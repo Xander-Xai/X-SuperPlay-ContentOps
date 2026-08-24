@@ -159,6 +159,12 @@ Problem + Code + User + Distribution → Product
 ```text
 .
 ├── README.md                         # 项目总览与导航
+├── 00-Governance/                    # 权威顺序、术语、生命周期和数据边界
+│   ├── README.md
+│   ├── glossary.md
+│   ├── lifecycle.md
+│   ├── public-private-data-policy.md
+│   └── decision-log.md
 ├── 01-Strategy/                      # 母战略、品牌结构、闭环与判断框架
 │   └── AI-Content-Driven-Entrepreneurship-Strategy-V3.md
 ├── 02-Accounts/                      # 两个账号的定位、栏目、边界与成功标准
@@ -172,14 +178,10 @@ Problem + Code + User + Distribution → Product
 │   ├── 抖音自媒体视频制作流程与能力要求调研报告.md
 │   ├── 01_小红书自媒体制作深度调研.md
 │   └── 公众号推文制作流程与能力要求调研报告.md
-├── 05-Opportunities/                 # 待验证机会与 Problem Thesis（逐步建立）
-├── 06-Experiments/                   # 公开实验、用户测试与结果（逐步建立）
-├── 07-MVP/                           # Demo、Workflow、服务与产品（逐步建立）
-├── 08-Reviews/                       # 周期复盘、阶段决策与淘汰记录（逐步建立）
-└── 90-Templates/                     # Problem Log、访谈、内容和实验模板（逐步建立）
+└── 90-Templates/                     # 记录字段、交接和平台收据模板
 ```
 
-当前仓库已落地 `01-Strategy` 至 `04-Research`；后四个目录是按验证进展逐步填充的工作区，不把空目录误写成已有资产。
+当前仓库已落地 `00-Governance`、`01-Strategy` 至 `04-Research` 和 `90-Templates`。`05-Opportunities`、`06-Experiments`、`07-MVP`、`08-Reviews` 暂不创建空目录，待第一个真实、脱敏、可追踪的端到端实验启动时再按模板建立实例。
 
 ## 7. 工作原则与边界
 
@@ -206,8 +208,9 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 1. 先读本 README，理解 Explore / Build 闭环。
 2. 阅读 [母战略 V3](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md)。
 3. 阅读两个 [账号定位](02-Accounts/) 文档，确认内容边界和栏目。
-4. 阅读 [平台层研究](04-Research/README.md)，决定平台角色与验证顺序。
-5. 按 [30 / 60 / 90 天计划](03-Execution/30-60-90-Day-Validation-Plan.md) 执行并复盘。
+4. 阅读 [治理规则](00-Governance/README.md) 和 [记录模板](90-Templates/README.md)。
+5. 阅读 [平台层研究](04-Research/README.md)，决定平台角色与验证顺序。
+6. 按 [30 / 60 / 90 天计划](03-Execution/30-60-90-Day-Validation-Plan.md) 执行并复盘。
 
 ## 9. 当前判断
 
