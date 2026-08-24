@@ -1,6 +1,6 @@
 # X•超玩 Content-to-Startup OS
 
-> X•超玩1024 × X•超玩未来智能：AI 内容驱动创业战略与创业实验知识库。
+> X超玩•1024 × X超玩•未来智能：AI 内容驱动创业战略与创业实验知识库。
 
 ## 核心战略
 
@@ -10,8 +10,8 @@
 
 两个账号承担不同职责：
 
-- **X•超玩1024 = Explore**：发现 AI 新能力、新玩法、新场景和新商业机会。
-- **X•超玩未来智能 = Build**：把经过验证的机会沉淀为工程能力、真实项目和解决方案。
+- **X超玩•1024 = Explore**：发现 AI 新能力、新玩法、新场景和新商业机会。
+- **X超玩•未来智能 = Build**：把经过验证的机会沉淀为工程能力、真实项目和解决方案。
 
 ## 仓库结构
 
@@ -64,8 +64,8 @@ Problem + Code + User + Distribution → Product
 
 ## 两个账号
 
-- [`X•超玩1024`](02-Accounts/X-SuperPlay-1024.md)
-- [`X•超玩未来智能`](02-Accounts/X-SuperPlay-Future-Intelligence.md)
+- [`X超玩•1024`](02-Accounts/X-SuperPlay-1024.md)
+- [`X超玩•未来智能`](02-Accounts/X-SuperPlay-Future-Intelligence.md)
 
 ## 执行计划
 
@@ -75,4 +75,4 @@ Problem + Code + User + Distribution → Product
 
 **战略判断：**
 
-> X•超玩1024 用 AI 探索未来；X•超玩未来智能把经过验证的发现做成能力、项目和产品。最终用内容寻找问题，用项目验证需求，用服务理解客户，再把重复问题产品化。
+> X超玩•1024 用 AI 探索未来；X超玩•未来智能把经过验证的发现做成能力、项目和产品。最终用内容寻找问题，用项目验证需求，用服务理解客户，再把重复问题产品化。
