@@ -1,9 +1,10 @@
 # X-SuperPlay 自媒体 ContentOps 增长系统 V1
 
-> 状态：Execution Strategy / Proposed until merged to `main`  
+> 状态：Active Execution Strategy  
+> 生效日期：2026-09-28  
 > 目标：把现有“视频工作流 + 图文工作流”升级为可学习、可度量、可分发、可回流到 OPC 的自媒体经营系统。  
 > OPC Workstream：`WS-008`（SUPPORTING）  
-> Parent：`Xander-Xai/X-SuperPlay-OPC-Blueprint#139`
+> Parent：`Xander-Xai/X-SuperPlay-OPC-Blueprint#141`
 
 ## 1. 核心判断
 
@@ -57,6 +58,8 @@ One Source Artifact
 → Many Native Platform Adapters
 ≠ Copy-paste the same post everywhere
 ```
+
+平台级执行细节见 `03-Execution/Platforms/`，机制与来源追踪见 `04-Research/Platform-Mechanism-Source-Registry.md`。
 
 ## 3. 平台执行机制
 

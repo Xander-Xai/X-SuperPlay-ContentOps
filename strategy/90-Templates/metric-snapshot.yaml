@@ -1,0 +1,32 @@
+schema_version: 1
+record_type: metric_snapshot
+metric_snapshot_id: MS-YYYYMMDD-NNN
+content_id: null
+experiment_id: null
+platform: null
+observed_at: null
+window: T+24H
+denominator_available: false
+impressions: null
+reach: null
+views_or_reads: null
+ctr: null
+avg_watch_time: null
+completion_or_retention: null
+likes: null
+comments: null
+saves: null
+shares: null
+profile_visits: null
+follows: null
+dms: null
+external_clicks: null
+github_actions: null
+qualified_signals: null
+founder_hours: null
+notes: null
+invariants:
+  append_only_by_snapshot_id: true
+  views_equal_validated_demand: false
+  comment_or_dm_equals_paid_demand: false
+  business_source_of_truth: Xander-Xai/X-SuperPlay-OPC-Blueprint

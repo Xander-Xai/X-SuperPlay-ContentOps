@@ -2,7 +2,7 @@
 
 这些模板只定义记录格式，不代表已有真实内容、用户、实验、MVP 或平台资格。复制模板时必须赋予唯一 ID，并把真实证据放在受控位置。
 
-## 模板索引
+## 基础模板索引
 
 - [Content Brief](content-brief.md)
 - [Problem Log](problem-log.md)
@@ -12,9 +12,20 @@
 - [Platform Receipt](platform-receipt.md)
 - [Review](review.md)
 
+## ContentOps V1 模板
+
+- [`source-artifact.yaml`](source-artifact.yaml)：一切跨平台内容的可追溯母资产。
+- [`content-experiment.yaml`](content-experiment.yaml)：Topic × Packaging × Platform 的可归因实验。
+- [`platform-adapter.yaml`](platform-adapter.yaml)：从 Source 到平台原生包装、门禁和发布方式。
+- [`metric-snapshot.yaml`](metric-snapshot.yaml)：`T+2H / T+24H / T+72H / T+7D` 指标快照。
+- [`contentops-operating-record.yaml`](contentops-operating-record.yaml)：聚合结构，便于一次查看 Source / Experiment / Metric / Market Signal / Weekly Review。
+
+独立模板用于工作流节点和单一记录；聚合模板用于审计、示例和跨对象检查。两者不得制造平行业务事实。
+
 ## 公共记录最小要求
 
 - 不写真实联系方式、私信原文、客户资料、支付/税务和平台后台秘密。
-- 使用 `CONTENT-YYYYMMDD-NNN`、`PROBLEM-YYYYMMDD-NNN` 等唯一 ID。
+- 使用稳定唯一 ID；ContentOps 推荐 `SRC-* / CEXP-* / PAD-* / MS-*`。
 - 所有状态变更都保留日期、owner、证据引用和原因。
 - 不能因为模板字段存在，就把假设写成事实。
+- 播放、收藏、评论、私信和技术完成默认只是执行证据；商业事实仍以 `X-SuperPlay-OPC-Blueprint` 为准。

@@ -1,6 +1,7 @@
 # X•超玩 Content-to-Startup OS
 
-> **X超玩•1024 × X超玩•未来智能**：一个用 AI 内容发现问题、用真实项目验证需求、再把重复问题产品化的创业实验知识库。
+> **X超玩•1024 × X超玩•未来智能**：一个用 AI 内容发现问题、用真实项目验证需求、再把重复问题产品化的创业实验知识库。  
+> OPC Workstream：`WS-008 / SUPPORTING / self_media_strategy_and_distribution_intelligence`。
 
 本仓库不是单纯的自媒体选题库，也不是孤立的项目代码仓库。它把内容、研究、用户问题、工程能力和商业验证放进同一条闭环：
 
@@ -8,6 +9,8 @@
 趋势 / 新技术 / 用户问题
           ↓
 X超玩•1024：发现、实测、挑战、实验
+          ↓
+ContentOps：平台实验、分发、指标回收、学习
           ↓
 内容反馈、评论、私信、访谈
           ↓
@@ -65,17 +68,23 @@ Demo / Workflow / 服务 / MVP
 ### 统一的内容→产品 SOP
 
 ```text
-发现选题
+发现选题 / Source
   ↓
 实测 / 记录环境、成本、失败和限制
   ↓
-形成内容母资产与证据链
+Source Artifact + Evidence
   ↓
-按平台原生改写并发布
+Content Experiment
   ↓
-收集评论、私信、访谈和行为信号
+Platform Adapter / 发布
   ↓
-写入 Problem Log / Problem Thesis
+T+2H / T+24H / T+72H / T+7D 指标回收
+  ↓
+Winner / Loser / Repackage / Retire
+  ↓
+评论、私信、访谈和行为信号
+  ↓
+Problem Log / Problem Thesis
   ↓
 Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 ```
@@ -86,40 +95,44 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
 
-### 国内主链
+当前 ContentOps 组合：
 
-```text
-抖音 / 小红书：发现与快速测试
-          ↓
-B站 / 知乎：完整实验、搜索与信任
-          ↓
-公众号 / 视频号：证据沉淀、交付与关系链转化
-```
+| 平台 | 状态 | 主要角色 |
+|---|---|---|
+| 抖音 | Active | Discovery / Hook Lab |
+| 小红书 | Active | Search / Save |
+| B站 | Active | Trust / Deep Proof |
+| 视频号 | Derived | WeChat Relationship |
+| 公众号 | Derived | Owned Depth Hub |
+| 知乎 | Derived | Question Intent |
+| CSDN | Derived | Developer Search |
+| YouTube | Experiment | Global Deep / Search |
+| X | Experiment | Public Lab |
+| GitHub | Infrastructure | Proof / Reproduction |
 
-- **抖音**：结果、挑战和反常识切入，负责快速验证；不把播放量直接当作收入。
-- **小红书**：实验总结、流程图、Checklist 和案例复盘，负责发现、检索与收藏。
-- **B站**：完整实验、项目拆解、Build in Public 和长期信任。
-- **知乎**：围绕真实问题给出证据、边界、反例和方法。
-- **公众号 / 视频号**：保存可审计长文、资料、更新日志、直播和后续交付。
-- **快手 / 微博 / 西瓜或头条**：按账号后台资格和小批量结果决定是否扩张，不为旧计划门槛单独堆产量。
+详细执行：
 
-### 海外首批验证
-
-第一批不是同时经营所有海外平台，而是：
-
-- **YouTube**：长视频、Shorts、项目复盘和双语内容母版；验证搜索流量和观看时长。
-- **LinkedIn**：B2B AI、专业信誉、企业问题和咨询线索；不把它当作统一广告分成平台。
-- **X**：实时 AI 讨论、线程、实验日志和生态关系；收益计划处于切换期，不纳入近期现金流预算。
-
-第二批再测试 **TikTok / Instagram / Facebook** 的英文短视频分发；具备连续研究供给且 Stripe、税务和地区资格可行后，再考虑 **Substack**。Medium、Reddit、Twitch、Patreon 和 Spotify 作为低频或邻接渠道。
+- [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)
+- [42 天增长 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md)
+- [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
+- [平台级 Playbook](03-Execution/Platforms/README.md)
+- [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)
 
 完整平台规则、内容形式、AI 标识、收益资格、地区支付限制和引用来源见 [AI 自媒体平台层战略、规则、内容形态与收益机制调研报告](04-Research/AI自媒体平台层战略与规则收益调研报告.md)。
 
 > 平台收益机制不等于收入保证。执行时必须分开记录：`内容可发布`、`功能可见`、`资格已批准`、`款项可提现`。未完成实际账号后台核验的资格不计入预算。
 
-## 4. 30 / 60 / 90 天验证
+## 4. 30 / 60 / 90 天验证与 42 天 ContentOps Sprint
 
-完整方案见 [30 / 60 / 90 天验证计划](03-Execution/30-60-90-Day-Validation-Plan.md)。
+长期验证见 [30 / 60 / 90 天验证计划](03-Execution/30-60-90-Day-Validation-Plan.md)。
+
+当前分发/增长执行基线见 [ContentOps 42 天增长 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md)：
+
+- Week 1：历史内容、Rolling Baseline、ID、数据窗口和 Founder 工时校准；
+- Week 2–3：`3 Topic Cluster × 3 Packaging` 受控 EXPLORE；
+- Week 4：按 Reach × Signal × Commercial × Cost 砍方向；
+- Week 5–6：对 Winner 做 EXPLOIT，对衰减方向 RE-EXPLORE；
+- 不用未经验证的固定完播/点赞算法阈值作为硬规则。
 
 ### 前 30 天：验证内容方向
 
@@ -158,32 +171,71 @@ Problem + Code + User + Distribution → Product
 
 ```text
 .
-├── README.md                         # 项目总览与导航
-├── 00-Governance/                    # 权威顺序、术语、生命周期和数据边界
+├── README.md
+├── OPC-LINK.yaml                     # 与 OPC 总库的机器可读边界
+├── 00-Governance/
 │   ├── README.md
+│   ├── OPC-Relationship.md
 │   ├── glossary.md
 │   ├── lifecycle.md
 │   ├── public-private-data-policy.md
 │   └── decision-log.md
-├── 01-Strategy/                      # 母战略、品牌结构、闭环与判断框架
-│   └── AI-Content-Driven-Entrepreneurship-Strategy-V3.md
-├── 02-Accounts/                      # 两个账号的定位、栏目、边界与成功标准
+├── 01-Strategy/
+│   ├── AI-Content-Driven-Entrepreneurship-Strategy-V3.md
+│   └── Self-Media-ContentOps-Growth-System-V1.md
+├── 02-Accounts/
 │   ├── X-SuperPlay-1024.md
 │   └── X-SuperPlay-Future-Intelligence.md
-├── 03-Execution/                     # 30/60/90 天验证与周复盘
-│   └── 30-60-90-Day-Validation-Plan.md
-├── 04-Research/                      # 平台、内容生产与规则收益研究
+├── 03-Execution/
+│   ├── 30-60-90-Day-Validation-Plan.md
+│   ├── ContentOps-42-Day-Growth-Sprint.md
+│   ├── Platform-Operating-Matrix.md
+│   └── Platforms/
+│       ├── README.md
+│       ├── Douyin.md
+│       ├── Xiaohongshu.md
+│       ├── Bilibili.md
+│       ├── WeChat-Channels.md
+│       ├── WeChat-Official-Account.md
+│       ├── Zhihu.md
+│       ├── CSDN.md
+│       ├── YouTube.md
+│       └── X.md
+├── 04-Research/
 │   ├── README.md
+│   ├── Platform-Mechanism-Source-Registry.md
 │   ├── AI自媒体平台层战略与规则收益调研报告.md
 │   ├── 抖音自媒体视频制作流程与能力要求调研报告.md
 │   ├── 01_小红书自媒体制作深度调研.md
 │   └── 公众号推文制作流程与能力要求调研报告.md
-└── 90-Templates/                     # 记录字段、交接和平台收据模板
+└── 90-Templates/
+    ├── README.md
+    ├── source-artifact.yaml
+    ├── content-experiment.yaml
+    ├── platform-adapter.yaml
+    ├── metric-snapshot.yaml
+    ├── contentops-operating-record.yaml
+    └── 既有 Problem / Experiment / MVP / Review 等模板
 ```
 
-当前仓库已落地 `00-Governance`、`01-Strategy` 至 `04-Research` 和 `90-Templates`。`05-Opportunities`、`06-Experiments`、`07-MVP`、`08-Reviews` 暂不创建空目录，待第一个真实、脱敏、可追踪的端到端实验启动时再按模板建立实例。
+`05-Opportunities`、`06-Experiments`、`07-MVP`、`08-Reviews` 不因“看起来完整”而创建空实例；待真实、脱敏、可追踪对象启动时再按模板建立。
 
-## 7. 工作原则与边界
+## 7. 与 OPC 总库的关系
+
+本仓库是 `WS-008` 的实现事实源，不是第二套 Business Source of Truth。详细边界见 [OPC Relationship](00-Governance/OPC-Relationship.md)。
+
+永久保持：
+
+```text
+Views != Validated Demand
+Comment / DM != Paid Demand
+Content Activity != Commercial Progress
+Technical Completion != Commercial Progress
+```
+
+商业 Stage、Offer、Opportunity 接纳、PD 晋升、Revenue、Payment/Acceptance、Productization 和 Founder Business Decision 仍以 `X-SuperPlay-OPC-Blueprint` 为准。
+
+## 8. 工作原则与边界
 
 - **真实实测**：不把新闻、GitHub README 或模型宣传当成实测结果。
 - **证据优先**：保留来源、环境、版本、成本、失败、限制和发布时间。
@@ -192,8 +244,9 @@ Problem + Code + User + Distribution → Product
 - **用户隐私**：不公开 Cookie、手机号、私信、精确地址和未脱敏客户资料。
 - **服务边界**：可以做简历诊断、项目规划、Code Review、作品集指导和 AI 实施；不做代写论文、代做作业、虚构经历或代替面试。
 - **先验证再产品化**：重复问题、真实行为和付费信号优先于“先做一个大而全的 SaaS”。
+- **自动化有边界**：优先官方 API/OAuth；浏览器自动化只做受控助手，不绕过平台风控、身份、地区或发布限制。
 
-## 8. 如何使用
+## 9. 如何使用
 
 ### GitHub
 
@@ -205,15 +258,17 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 
 ### 推荐阅读顺序
 
-1. 先读本 README，理解 Explore / Build 闭环。
+1. 先读本 README，理解 Explore / Build / ContentOps / OPC 闭环。
 2. 阅读 [母战略 V3](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md)。
-3. 阅读两个 [账号定位](02-Accounts/) 文档，确认内容边界和栏目。
-4. 阅读 [治理规则](00-Governance/README.md) 和 [记录模板](90-Templates/README.md)。
-5. 阅读 [平台层研究](04-Research/README.md)，决定平台角色与验证顺序。
-6. 按 [30 / 60 / 90 天计划](03-Execution/30-60-90-Day-Validation-Plan.md) 执行并复盘。
+3. 阅读 [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)。
+4. 阅读两个 [账号定位](02-Accounts/) 文档。
+5. 阅读 [42 天 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md) 与 [平台 Playbook](03-Execution/Platforms/README.md)。
+6. 阅读 [平台机制来源追踪](04-Research/Platform-Mechanism-Source-Registry.md) 与平台研究报告。
+7. 使用 [ContentOps 模板](90-Templates/README.md) 建 Source / Experiment / Adapter / Metric 记录。
+8. 涉及商业判断时按 [OPC Relationship](00-Governance/OPC-Relationship.md) 回流 OPC，而不是在本仓自行晋升商业状态。
 
-## 9. 当前判断
+## 10. 当前判断
 
-> **X超玩•1024 用 AI 探索未来，发现新能力、新场景和新生意；X超玩•未来智能把这些发现沉淀成工程能力、真实项目和解决方案。两个账号共同把内容变成市场研究，把项目变成用户验证，最终从公开实验中发现并构建真正值得长期投入的 AI 产品。**
+> **X超玩•1024 用 AI 探索未来；ContentOps 把真实实验变成平台原生内容并从数据中学习；X超玩•未来智能把验证后的问题沉淀成工程能力、真实项目和解决方案；OPC 总库负责把合格市场信号进入商业证据与经营决策。**
 
-平台研究中的规则、地区、邀请资格、支付和收益政策会变化；发布前应回到对应平台官方页面和账号后台复核。研究报告保留了官方来源超链接，不能替代法律、税务或平台运营意见。
+平台研究中的规则、地区、邀请资格、支付和收益政策会变化；发布前应回到对应平台官方页面和账号后台复核。研究报告保留官方来源超链接，不能替代法律、税务或平台运营意见。

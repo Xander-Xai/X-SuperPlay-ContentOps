@@ -1,0 +1,25 @@
+schema_version: 1
+record_type: platform_adapter
+adapter_id: PAD-YYYYMMDD-NNN
+source_id: null
+content_experiment_id: null
+platform: null
+platform_role: null
+entry_gate: null
+native_opening: null
+native_body: []
+search_terms: []
+visual_requirements: []
+cta: null
+claim_refs: []
+permission_refs: []
+source_mechanism_refs: []
+human_approval_required: true
+publisher_mode: manual | authorized_api | controlled_browser_assist
+publish_receipt_required: true
+fallback_route: null
+pause_conditions: []
+invariants:
+  copy_paste_cross_platform: false
+  bypass_platform_controls: false
+  platform_metric_equals_business_truth: false
