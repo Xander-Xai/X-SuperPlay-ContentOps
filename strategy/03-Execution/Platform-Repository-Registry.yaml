@@ -1,0 +1,169 @@
+schema_version: 1
+
+strategy:
+  repo: Xander-Xai/X-SuperPlay-Strategy
+  authority:
+    - platform portfolio role and status
+    - account-to-platform strategy
+    - ContentOps experiment design
+    - source-to-platform routing policy
+    - cross-platform metric interpretation
+    - exploit/repackage/retire/pause decisions
+  does_not_own:
+    - platform-specific workflow implementation
+    - local production artifacts
+    - platform credentials or login state
+    - publication action without human approval
+    - business truth owned by X-SuperPlay-OPC-Blueprint
+
+execution_contract:
+  strategy_to_execution:
+    - account role
+    - platform role
+    - source artifact / topic thesis
+    - experiment id when applicable
+    - platform adapter requirements
+    - evidence and disclosure requirements
+  execution_to_strategy:
+    - production status
+    - publication receipt or canonical pointer
+    - metric snapshots
+    - workflow failures and constraints
+    - audience / demand signals with evidence level
+    - reusable learnings for platform playbooks
+  invariants:
+    - execution_success_does_not_equal_validated_demand
+    - content_activity_does_not_equal_commercial_progress
+    - platform_metrics_do_not_auto_change_portfolio_status
+    - child_repo_does_not_override_strategy_without_review
+    - strategy_does_not_override_child_workflow_gate_state
+    - credentials_and_private_user_data_never_cross_repo
+
+platform_repositories:
+  douyin:
+    platform: 抖音
+    strategy_status: Active
+    system_role: Discovery / Hook Lab
+    repo: Xander-Xai/douyin-1024
+    account_scope:
+      - id: explorer
+        strategy_account: X超玩•1024
+        execution_identity: X•超玩1024
+    strategy_playbook: 03-Execution/Platforms/Douyin.md
+    execution_authority:
+      - task-driven pre-production workflow
+      - canonical copy-to-video production chain
+      - evidence, asset, render and delivery gates
+      - local feedback / workflow-improvement records
+    notes: >-
+      The repository is the canonical Douyin execution baseline. Multi-platform safety
+      policy inside the child repo is an implementation control and does not replace
+      Strategy portfolio decisions.
+
+  xiaohongshu:
+    platform: 小红书
+    strategy_status: Active
+    system_role: Search / Save
+    repo: Xander-Xai/xhs-FA
+    account_scope:
+      - id: thinktank
+        strategy_account: X超玩•未来智能
+        execution_identity: X超玩·未来智能
+    strategy_playbook: 03-Execution/Platforms/Xiaohongshu.md
+    execution_authority:
+      - evidence-first topic and reproduction workflow
+      - card / visual production gates
+      - draft-box handoff
+      - post-publication receipt, 2h/24h/72h metrics and review
+    notes: >-
+      Post-publication metrics are execution evidence. Strategy decides whether the
+      result becomes an EXPLOIT, REPACKAGE, RETIRE or platform-level status change.
+
+  bilibili:
+    platform: B站
+    strategy_status: Active
+    system_role: Trust / Deep Proof
+    repo: Xander-Xai/bilibili-matrix-skills
+    account_scope:
+      - id: explorer
+        strategy_account: X超玩•1024
+        execution_skill: bilibili-ai-sentinel-workflow
+      - id: thinktank
+        strategy_account: X超玩•未来智能
+        execution_skill: bilibili-ai-thinktank-workflow
+    strategy_playbook: 03-Execution/Platforms/Bilibili.md
+    execution_authority:
+      - Bilibili account workflow skills
+      - deep proof / tutorial production routing
+      - local validation and publish-package preparation
+    notes: >-
+      AI哨兵 maps to the Explore role and AI智库 maps to the Build role for strategy
+      purposes; branding differences do not create a third strategic account.
+
+  wechat_channels:
+    platform: 视频号
+    strategy_status: Derived
+    system_role: WeChat Relationship
+    repo: Xander-Xai/shipinhao-matrix-skills
+    account_scope:
+      - id: matrix
+        strategy_accounts:
+          - X超玩•1024
+          - X超玩•未来智能
+        execution_skills:
+          - ai-content-matrix-sop
+          - ai-sentinel-account
+          - ai-thinktank-account
+    strategy_playbook: 03-Execution/Platforms/WeChat-Channels.md
+    execution_authority:
+      - matrix routing and stage gates
+      - sentinel / thinktank account skills
+      - draft-ready distribution package preparation
+    notes: >-
+      The platform remains Derived until Strategy evidence supports promotion to Active.
+      Child-repo technical completeness alone is not promotion evidence.
+
+  wechat_official_account:
+    platform: 公众号
+    strategy_status: Derived
+    system_role: Owned Depth Hub
+    repo: Xander-Xai/gzh-Future-Intelligence
+    account_scope:
+      - id: thinktank
+        strategy_account: X超玩•未来智能
+        execution_identity: X超玩•未来智能
+    strategy_playbook: 03-Execution/Platforms/WeChat-Official-Account.md
+    execution_authority:
+      - evidence-first long-form article workflow
+      - visual and source provenance gates
+      - WeChat draft submission and read-back verification
+      - article workspace lifecycle
+    notes: >-
+      This repo is the canonical Future Intelligence official-account workflow.
+      Draft creation, technical validation or article completion does not imply public
+      publication, validated demand or commercial progress.
+
+unbound_strategy_platforms:
+  - platform: 知乎
+    strategy_status: Derived
+    strategy_playbook: 03-Execution/Platforms/Zhihu.md
+    execution_repo: null
+  - platform: CSDN
+    strategy_status: Derived
+    strategy_playbook: 03-Execution/Platforms/CSDN.md
+    execution_repo: null
+  - platform: YouTube
+    strategy_status: Experiment
+    strategy_playbook: 03-Execution/Platforms/YouTube.md
+    execution_repo: null
+  - platform: X
+    strategy_status: Experiment
+    strategy_playbook: 03-Execution/Platforms/X.md
+    execution_repo: null
+
+business_boundary:
+  repo: Xander-Xai/X-SuperPlay-OPC-Blueprint
+  rule: >-
+    Platform repositories and this registry may provide qualified content / market
+    signals, but Opportunity acceptance, Offer state, revenue, payment, acceptance,
+    productization and Founder business decisions remain in the OPC business source of truth.
