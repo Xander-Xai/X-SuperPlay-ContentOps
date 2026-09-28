@@ -1,0 +1,179 @@
+# 自媒体平台运行矩阵
+
+> 用途：把平台研究转换成可执行 Adapter，不把“平台很多”误解为“每个平台都要独立生产”。  
+> 规则与资格细节以 `04-Research/AI自媒体平台层战略与规则收益调研报告.md` 和平台官方后台为准。
+
+| 平台 | 系统角色 | 原生内容入口 | 主要观察信号 | 典型 CTA | 状态 |
+|---|---|---|---|---|---|
+| 抖音 | Discovery / Hook Lab | 结果、冲突、Demo、挑战 | 停留/观看、分享、主页访问、具体评论 | 提交问题/职业/场景 | Active |
+| 小红书 | Search / Save | 问题词、封面、清单、配置、案例 | 搜索、收藏、主页访问、私信、资料请求 | 求配置/代码/问题 | Active |
+| B站 | Trust / Deep Proof | 完整实验、教程、失败复盘、Coding | 点击、留存、回访、收藏、技术提问 | GitHub/复现/问题 | Active |
+| 视频号 | WeChat Relationship | 职场、效率、行业、商业价值 | 分享、关系链反馈、主页/公众号动作 | 公众号/微信生态承接 | Derived |
+| 公众号 | Owned Depth Hub | 长文、SOP、资料、案例、更新 | 阅读深度、搜索、收藏/转发、后续咨询 | 资料/产品/服务 | Derived |
+| 知乎 | Question Intent | 问答、比较、原因、方法与边界 | 搜索、赞同/收藏、追问、主页行为 | 完整案例/代码/深读 | Derived |
+| CSDN | Developer Search | Error/Root Cause/Solution/Code | 搜索、收藏、代码动作、技术评论 | GitHub/复现 | Derived |
+| YouTube | Global Deep / Search | 英文长视频、Shorts、Benchmark | Impression、CTR、Retention、Returning | Repo/subscribe/next video | Experiment |
+| X | Public Lab | Thread、GIF、Benchmark、Build in Public | Reply、Repost、Profile/Repo action | discuss/reproduce | Experiment |
+| GitHub | Proof Infrastructure | Repo、README、Demo、Issue、Evidence | clone/visitor、Issue、Discussion、引用 | reproduce/contribute | Infrastructure |
+
+## 1. 平台 Adapter 规则
+
+### 抖音
+
+```yaml
+opening: result_or_conflict
+body: demo_then_conclusion
+full_tutorial: false
+preferred_source:
+  - visual_result
+  - challenge
+  - benchmark
+  - new_capability
+```
+
+### 小红书
+
+```yaml
+opening: searchable_problem_plus_result
+body:
+  - conclusion
+  - environment
+  - steps
+  - pitfalls
+  - checklist
+preferred_source:
+  - configuration
+  - workflow
+  - before_after
+  - summary
+```
+
+### B站
+
+```yaml
+opening: problem_and_stakes
+body:
+  - setup
+  - method
+  - real_process
+  - failure
+  - evidence
+  - conclusion
+  - reproduction
+preferred_source:
+  - complex_experiment
+  - engineering_postmortem
+  - project_build
+```
+
+### 视频号
+
+```yaml
+opening: work_or_business_implication
+body: practical_case_then_implication
+preferred_source:
+  - productivity
+  - business_case
+  - industry_case
+```
+
+### 知乎
+
+```yaml
+opening: answer_the_question_first
+body:
+  - definition_or_boundary
+  - evidence
+  - comparison
+  - counterexample
+  - actionable_method
+preferred_source:
+  - explicit_question
+  - recurring_confusion
+```
+
+### CSDN
+
+```yaml
+opening: problem_environment
+body:
+  - symptom
+  - root_cause
+  - solution
+  - code
+  - verification
+  - limitations
+preferred_source:
+  - bugfix
+  - deployment
+  - configuration
+  - benchmark
+```
+
+### 公众号
+
+```yaml
+opening: why_this_matters
+body:
+  - context
+  - complete_method
+  - evidence
+  - links
+  - next_step
+preferred_source:
+  - durable_asset
+  - weekly_digest
+  - full_case
+```
+
+### YouTube
+
+```yaml
+entry_gate: chinese_winner_or_global_first_party_signal
+body:
+  - packaging_for_global_audience
+  - strong_first_30_seconds
+  - evidence_and_retention_structure
+preferred_source:
+  - benchmark
+  - build
+  - tutorial
+```
+
+### X
+
+```yaml
+opening: finding_or_experiment
+body:
+  - screenshot_or_gif
+  - findings
+  - code_or_benchmark
+  - question
+preferred_source:
+  - build_in_public
+  - github
+  - benchmark
+```
+
+## 2. Router
+
+```text
+Source has executable code?        → GitHub + CSDN
+Source has strong visual outcome?   → 抖音 + 视频号
+Source has checklist/configuration? → 小红书
+Source needs process/evidence?       → B站
+Source answers a known question?    → 知乎
+Source has durable reference value? → 公众号
+Source proven in Chinese market?     → YouTube / X experiment
+```
+
+## 3. 退出条件
+
+一个平台进入 `paused`，当：
+- 连续多个周期无有效信号；
+- 独立生产成本过高且无法从 Source 派生；
+- 账号资格/地区/支付/合规条件不成立；
+- 平台作用与另一个 Active 平台高度重叠；
+- 数据无法支撑继续投入。
+
+一个平台从 `derived/experiment` 升级 `active`，必须有真实数据证明其独立价值，不因为“别人都在做”升级。

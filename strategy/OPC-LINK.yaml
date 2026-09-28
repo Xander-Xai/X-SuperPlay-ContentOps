@@ -1,0 +1,55 @@
+schema_version: 1
+
+opc_parent:
+  repo: Xander-Xai/X-SuperPlay-OPC-Blueprint
+  rollout_issue: Xander-Xai/X-SuperPlay-OPC-Blueprint#139
+
+workstream:
+  id: WS-008
+  class: SUPPORTING
+  role: self_media_strategy_and_distribution_intelligence
+
+business_progress:
+  direct: false
+  note: >-
+    Self-media strategy, distribution learning, and qualified signal capture support OPC
+    discovery and commercial learning but do not themselves prove commercial progress.
+
+authority:
+  owns:
+    - self-media portfolio strategy
+    - account and channel role design
+    - platform research and platform playbooks
+    - ContentOps experiment design
+    - source-to-platform adaptation strategy
+    - channel-level metric baselines and learning
+    - self-media technical execution backlog
+  does_not_own:
+    - Personal Economic Stage
+    - canonical Offer state or priority
+    - Opportunity acceptance into OPC
+    - PD evidence promotion
+    - revenue truth
+    - payment or acceptance truth
+    - productization decision
+    - founder business decision
+
+feeds:
+  - target: Xander-Xai/X-SuperPlay-OPC-Blueprint
+    object: Qualified Content / Market Signal
+    promotion_requires: OPC evidence mapping and Founder Review
+  - target: Xander-Xai/X-SuperPlay-OPC-Blueprint
+    object: Content-derived Opportunity / Experiment Candidate
+    promotion_requires: OPC Opportunity or Experiment acceptance
+
+consumes:
+  - workstream: WS-006
+    repo: Xander-Xai/X-SuperPlay-GenAI-Creation-Playbook
+    object: reusable generative content creation and rendering capability
+
+invariants:
+  implementation_source_of_truth: Xander-Xai/X-SuperPlay-Strategy
+  business_source_of_truth: Xander-Xai/X-SuperPlay-OPC-Blueprint
+  technical_completion_equals_commercial_progress: false
+  content_activity_equals_validated_demand: false
+  ai_agent_is_business_source_of_truth: false

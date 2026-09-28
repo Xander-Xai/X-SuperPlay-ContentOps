@@ -1,0 +1,128 @@
+schema_version: 1
+purpose: X-SuperPlay self-media ContentOps operating record
+note: >-
+  Channel metrics and user signals are execution evidence only. They do not by themselves
+  change OPC Stage, Offer, PD evidence state, Revenue, Acceptance, or Productization.
+
+source_artifact:
+  source_id: null
+  created_at: null
+  source_type: null
+  source_refs: []
+  topic_cluster: null
+  problem: null
+  audience: []
+  experiment:
+    environment: null
+    task: null
+    method: null
+    result: null
+  evidence:
+    screenshots: []
+    videos: []
+    commits: []
+    timings: []
+    cost: null
+  findings: []
+  limitations: []
+  permission_status: unknown
+  proof_level: null
+
+content_experiment:
+  experiment_id: null
+  source_id: null
+  platform: null
+  account: null
+  content_format: null
+  topic_cluster: null
+  packaging: null
+  hook: null
+  angle: null
+  audience: null
+  search_intent: null
+  cta: null
+  hypothesis: null
+  primary_variable: null
+  comparison_baseline: null
+  planned_at: null
+  publish_status: draft
+  publish_receipt: null
+  stop_condition: null
+
+metric_snapshot:
+  content_id: null
+  experiment_id: null
+  platform: null
+  observed_at: null
+  window: T+24H
+  denominator_available: false
+  impressions: null
+  reach: null
+  views_or_reads: null
+  ctr: null
+  avg_watch_time: null
+  completion_or_retention: null
+  likes: null
+  comments: null
+  saves: null
+  shares: null
+  profile_visits: null
+  follows: null
+  dms: null
+  external_clicks: null
+  github_actions: null
+  qualified_signals: null
+  discovery_refs: []
+  notes: null
+
+market_signal:
+  signal_id: null
+  source_content_id: null
+  source_channel: null
+  source_type: null
+  observed_at: null
+  raw_signal_text: null
+  raw_signal_redaction: none
+  normalized_summary: null
+  actor_or_buyer: null
+  job_or_context: null
+  pain_cluster: null
+  feedback_type: null
+  intent_class: null
+  artifact_requested: null
+  help_requested: null
+  budget_signal: null
+  commercial_action: null
+  related_problem_id: null
+  related_offer_id: null
+  privacy_status: null
+  next_route: null
+  next_human_action: null
+  status: raw
+
+weekly_review:
+  week: null
+  active_platforms: []
+  source_artifacts: 0
+  publication_units: 0
+  founder_hours: null
+  rolling_baseline_window: 20
+  winners: []
+  normal: []
+  losers: []
+  repackage_candidates: []
+  exploit_candidates: []
+  retire_candidates: []
+  qualified_signals: 0
+  discovery_refs: []
+  commercial_refs: []
+  automation_candidates: []
+  incidents: []
+  next_week_primary_tests: []
+
+invariants:
+  views_equal_validated_demand: false
+  content_activity_equals_commercial_progress: false
+  comment_or_dm_equals_paid_demand: false
+  technical_completion_equals_commercial_progress: false
+  business_source_of_truth: Xander-Xai/X-SuperPlay-OPC-Blueprint
