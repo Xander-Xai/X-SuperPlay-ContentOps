@@ -15,6 +15,7 @@ implementation_entrypoints:
   contentops_sprint: 03-Execution/ContentOps-42-Day-Growth-Sprint.md
   platform_matrix: 03-Execution/Platform-Operating-Matrix.md
   research_registry: 04-Research/Platform-Mechanism-Source-Registry.md
+  ai_media_cost_snapshot: 04-Research/Self-Media-AI-Media-Cost-Snapshot-20260930.md
 
 downstream_execution:
   - repo: Xander-Xai/douyin-1024
