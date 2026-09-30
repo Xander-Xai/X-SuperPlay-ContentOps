@@ -9,6 +9,22 @@ workstream:
   class: SUPPORTING
   role: self_media_strategy_and_distribution_intelligence
 
+implementation_entrypoints:
+  execution_index: 03-Execution/README.md
+  production_lanes: 03-Execution/Self-Media-Production-Lanes-and-Budget-Gates.md
+  contentops_sprint: 03-Execution/ContentOps-42-Day-Growth-Sprint.md
+  platform_matrix: 03-Execution/Platform-Operating-Matrix.md
+  research_registry: 04-Research/Platform-Mechanism-Source-Registry.md
+
+downstream_execution:
+  - repo: Xander-Xai/douyin-1024
+    role: douyin_video_production_runtime
+    guidance_entrypoint: docs/workflow/README.md
+    note: >-
+      Baseline/Enhanced/Strict profile guidance is consumed here; the current machine executable
+      contract in douyin-1024 remains canonical-copy-to-video-v2 until separate code/schema/test
+      changes implement additional executable profiles.
+
 business_progress:
   direct: false
   note: >-
@@ -53,3 +69,5 @@ invariants:
   technical_completion_equals_commercial_progress: false
   content_activity_equals_validated_demand: false
   ai_agent_is_business_source_of_truth: false
+  experimental_lane_may_block_baseline: false
+  local_cost_minimum_equals_system_optimum: false
