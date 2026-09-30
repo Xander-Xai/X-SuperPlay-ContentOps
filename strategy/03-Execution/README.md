@@ -17,6 +17,9 @@
    - 定义 Active / Derived / Experiment / Infrastructure 平台状态。
 5. [平台级 Playbook](Platforms/README.md)
    - 各平台原生表达、发布和反馈执行。
+6. [AI 文本 / 生图 / 生视频成本快照 — 2026-09-30](../04-Research/Self-Media-AI-Media-Cost-Snapshot-20260930.md)
+   - 保存 DeepSeek 与 Google 官方 API 的日期化价格证据，用于解释为什么普通文本 token 不是当前主要成本中心，而生成视频秒数、重跑与 Founder 人工才需要严格预算 Gate。
+   - 该文件是 Research Evidence，不是长期 Provider Runtime 合同；采购前必须重新核验官方价格与实际账户权益。
 
 ## 生产与增长的关系
 
