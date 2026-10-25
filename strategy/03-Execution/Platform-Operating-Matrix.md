@@ -14,7 +14,7 @@
 | 知乎 | Question Intent | 问答、比较、原因、方法与边界 | 搜索、赞同/收藏、追问、主页行为 | 完整案例/代码/深读 | Derived | 未绑定 |
 | CSDN | Developer Search | Error/Root Cause/Solution/Code | 搜索、收藏、代码动作、技术评论 | GitHub/复现 | Derived | 未绑定 |
 | YouTube | Global Deep / Search | 英文长视频、Shorts、Benchmark | Impression、CTR、Retention、Returning | Repo/subscribe/next video | Experiment | 未绑定 |
-| X | Public Lab | Thread、GIF、Benchmark、Build in Public | Reply、Repost、Profile/Repo action | discuss/reproduce | Experiment | 未绑定 |
+| X | Public Lab | Thread、GIF、Benchmark、Build in Public | Reply、Repost、Profile/Repo action | discuss/reproduce | Experiment | [`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（V0 半手动） |
 | GitHub | Proof Infrastructure | Repo、README、Demo、Issue、Evidence | clone/visitor、Issue、Discussion、引用 | reproduce/contribute | Infrastructure | 多仓库基础设施，不单独绑定 |
 
 > “执行事实源”表示该仓库拥有平台专属 Workflow / Skill、门禁、生产产物或发布回执；它不拥有 Strategy 的平台状态，也不拥有 OPC 的商业事实。

@@ -6,6 +6,8 @@
 
 ## 报告
 
+- [2026-10-25 自媒体全生命周期增长、指标及开源项目调研](ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)：针对 X / YouTube / 抖音 / 小红书 / B站 / 视频号 / 公众号 / 知乎 / CSDN / GitHub 的运营、诊断、合规与学习顺序；注意公众号2026统计接口变更核验。
+
 - [自媒体迟迟未启动根因与双工作流收敛探索记录（2026-09-30）](自媒体迟迟未启动根因与双工作流收敛探索记录-20260930.md)：复盘已有较强视频能力却未形成稳定更新的结构性原因，收敛为“4 条/周稳定自动叙事 + 0–2 条人工创意增强 + 按风险启用 Strict Evidence”的双工作流方案，并定义 Web/API、账号、平台与预算边界。
 - [仓库架构反向审查与修订报告](X-SuperPlay-Strategy仓库架构反向审查与修订报告.md)：对战略、账号、执行、平台研究和未来数据治理的对抗性审查。
 - [AI 自媒体平台层战略与规则收益调研报告](AI自媒体平台层战略与规则收益调研报告.md)：中国与海外平台总报告，含 YouTube、TikTok、Facebook、Instagram、X、LinkedIn、Reddit、Substack、Medium 等。

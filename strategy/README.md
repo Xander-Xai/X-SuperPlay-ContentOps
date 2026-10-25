@@ -114,6 +114,9 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 - [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)
 - [42 天增长 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md)
+- [全生命周期运营手册：X 起步、数据回收、周复盘](03-Execution/ContentOps-Lifecycle-Operations-Runbook.md)
+- [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
+- [2026-10-25 全平台生命周期与 GitHub 工具调研](04-Research/ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)
 - [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
 - [平台级 Playbook](03-Execution/Platforms/README.md)
 - [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)

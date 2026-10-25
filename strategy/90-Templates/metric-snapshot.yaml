@@ -4,8 +4,18 @@ metric_snapshot_id: MS-YYYYMMDD-NNN
 content_id: null
 experiment_id: null
 platform: null
-observed_at: null
-window: T+24H
+observed_at: null            # ISO 8601 with time zone
+published_at: null           # post publication date/time, when known
+post_url: null               # real published URL only; never use draft link
+account_alias: null          # non-identifying role/account alias, not credential
+content_format: null
+window: T+24H               # T+2H | T+24H | T+72H | T+7D
+metric_source: null         # native_manual | native_export | official_api
+metric_definition_version: null
+data_access: unknown        # available | partial | unavailable | unknown
+missing_reason: null        # explain unknown/missing metrics; null != 0
+organic_paid: unknown       # organic | paid | mixed | unknown
+timezone: null
 denominator_available: false
 impressions: null
 reach: null
@@ -18,7 +28,9 @@ comments: null
 saves: null
 shares: null
 profile_visits: null
-follows: null
+follows: null                # retained legacy field; provider metric, not guessed
+follows_attributed: null    # only if official attribution exists
+account_net_follower_change: null  # account-wide; never assign to a post
 dms: null
 external_clicks: null
 github_actions: null
@@ -27,6 +39,10 @@ founder_hours: null
 notes: null
 invariants:
   append_only_by_snapshot_id: true
+  compare_same_platform_format_window: true
+  unknown_not_equal_zero: true
+  cross_platform_metric_definitions_not_interchangeable: true
+  account_net_follower_change_not_post_attribution: true
   views_equal_validated_demand: false
   comment_or_dm_equals_paid_demand: false
   business_source_of_truth: Xander-Xai/X-SuperPlay-OPC-Blueprint

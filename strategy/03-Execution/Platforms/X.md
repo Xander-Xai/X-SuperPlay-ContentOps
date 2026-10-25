@@ -2,6 +2,7 @@
 
 > 状态：`Experiment`  
 > 主任务：公开实验室、Build in Public、Benchmark、GitHub/AI 生态讨论与关系建立。
+> 执行仓库：[`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)；当前半手动创作、人工审核/发布并记录 URL，不能把 API 自动发布、自动数据采集视为已完成。
 
 ## 1. 进入条件
 

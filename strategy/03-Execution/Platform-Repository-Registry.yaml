@@ -143,6 +143,21 @@ platform_repositories:
       Draft creation, technical validation or article completion does not imply public
       publication, validated demand or commercial progress.
 
+  x:
+    platform: X
+    strategy_status: Experiment
+    system_role: Public Lab / English technical discussion
+    repo: Xander-Xai/X-SuperPlay-X-Growth-OS
+    strategy_playbook: 03-Execution/Platforms/X.md
+    execution_authority:
+      - source-evidence-first English post preparation
+      - manual human-reviewed publication and URL receipts
+      - post log and weekly X review
+    notes: >-
+      V0 is a semi-manual workflow. It does not demonstrate that X API publishing,
+      automated platform metrics ingestion or automated replies are live. Keep
+      Strategy content and platform-level decisions here.
+
 unbound_strategy_platforms:
   - platform: 知乎
     strategy_status: Derived
@@ -155,10 +170,6 @@ unbound_strategy_platforms:
   - platform: YouTube
     strategy_status: Experiment
     strategy_playbook: 03-Execution/Platforms/YouTube.md
-    execution_repo: null
-  - platform: X
-    strategy_status: Experiment
-    strategy_playbook: 03-Execution/Platforms/X.md
     execution_repo: null
 
 business_boundary:

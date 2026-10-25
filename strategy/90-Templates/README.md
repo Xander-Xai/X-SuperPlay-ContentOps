@@ -18,6 +18,8 @@
 - [`content-experiment.yaml`](content-experiment.yaml)：Topic × Packaging × Platform 的可归因实验。
 - [`platform-adapter.yaml`](platform-adapter.yaml)：从 Source 到平台原生包装、门禁和发布方式。
 - [`metric-snapshot.yaml`](metric-snapshot.yaml)：`T+2H / T+24H / T+72H / T+7D` 指标快照。
+- [每周 ContentOps 复盘工作表](weekly-contentops-review.md)：已发 URL、曝光/兴趣/有效问题分层、工时、主变量实验与人工商业交接。
+- [平台指标权限核查表](platform-metric-access-checklist.md)：十平台官方后台/导出/API 可用性与真实账号 POC 审查；所有初始权限均未验证。
 - [`contentops-operating-record.yaml`](contentops-operating-record.yaml)：聚合结构，便于一次查看 Source / Experiment / Metric / Market Signal / Weekly Review。
 
 独立模板用于工作流节点和单一记录；聚合模板用于审计、示例和跨对象检查。两者不得制造平行业务事实。

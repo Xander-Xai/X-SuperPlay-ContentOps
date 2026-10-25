@@ -21,6 +21,10 @@
    - 保存 DeepSeek 与 Google 官方 API 的日期化价格证据，用于解释为什么普通文本 token 不是当前主要成本中心，而生成视频秒数、重跑与 Founder 人工才需要严格预算 Gate。
    - 该文件是 Research Evidence，不是长期 Provider Runtime 合同；采购前必须重新核验官方价格与实际账户权益。
 
+## 本阶段可直接开始的闭环
+
+- [ContentOps 全生命周期最小运营手册](ContentOps-Lifecycle-Operations-Runbook.md)：X 人工发布/互动、数据快照、周度诊断、14天验收和自动化权限门禁。是现有42天 Sprint 的执行补充，不另外设工作量配额。
+
 ## 生产与增长的关系
 
 ```text
