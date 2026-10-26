@@ -1,3 +1,7 @@
+> **2026-10-26 X 数据恢复治理补充：** X 执行仓库的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
+
+---
+
 # ContentOps 全生命周期最小运营手册：从 X 跑通，再延伸到九平台
 
 > 本手册是 `ContentOps-42-Day-Growth-Sprint.md` 的**执行补充**，不建立第二个独立增长战略；先手工形成可追溯闭环，再申请自动化权限。初始 MVP：X + 1 个已 Active 的中文平台，只用用户当前能够登录核验的官方后台。
