@@ -45,22 +45,27 @@ Market Signal + Reusable Asset + Commercial Signal
 1–2 个真实 Source Artifact
 ```
 
-再按双账号职责派生：
+每个 Source 先按共享 Content Kernel 形成一个可追溯 `Content Bundle`，再按双账号职责派生：
 
 ```text
 真实 Source / Experiment / Repo / Problem
               ↓
+      Source Artifact + Evidence
+              ↓
+     Content Thesis / Claims
+              ↓
+         Content Bundle
      ┌────────┴────────┐
      ↓                 ↓
 X超玩•1024          X超玩•未来智能
-Explore             Build
+Explore Treatment    Build Treatment
      ↓                 ↓
 结果 / 冲突 / 新能力   原理 / 实现 / 工程 / 交付
      ↓                 ↓
 1–2 条              1–2 条
 ```
 
-禁止为了“4 条配额”制造 4 个虚假项目或做 4 次完整研究。
+Bundle 保存共享 Evidence、Claim/Permission 边界、Account Treatment、素材需求和 AIGC provenance；平台执行仓再按 Adapter 生产真实产物。禁止为了“4 条配额”制造 4 个虚假项目或做 4 次完整研究。
 
 ---
 
@@ -82,19 +87,23 @@ Founder 工时可持续
 ### 3.2 推荐最短路径
 
 ```text
-Source Artifact
-→ Claims / Research
+Source Artifact + Evidence
+→ Content Thesis / Claims / Permission
+→ Account Treatment
+→ Content Bundle
 → Master Script
 → Low-cost Draft Worker
 → High-quality Review
 → TTS / Voice
-→ Simple Visual Plan
+→ Resolve Bundle Asset Requirements
 → Existing Assets / Screenshot / Screen Record / Diagram
 → Optional Generated Images
 → FFmpeg / Remotion / Simple Editor
 → QC
 → Publish
 ```
+
+`Content Bundle` 是 Baseline 的上游输入合同，不是发布状态；真实 Render、门禁和 Publish Receipt 仍由平台执行仓拥有。
 
 ### 3.3 默认不要求
 
@@ -388,9 +397,12 @@ Local GPU
 
 ```yaml
 video_id:
-account:
 source_id:
+bundle_id:
+account: explorer | thinktank
+account_treatment: explorer | thinktank
 lane: baseline | enhanced | experimental
+execution_profile_hint: default | strict_evidence
 published: true | false
 cash_cost_cny:
 founder_minutes:
@@ -404,7 +416,7 @@ reused_assets:
 new_reusable_assets:
 ```
 
-发布后继续进入既有 T+2H / T+24H / T+72H / T+7D 指标窗口。
+生产记录必须能反查 Bundle；发布后继续进入既有 T+2H / T+24H / T+72H / T+7D 指标窗口。
 
 ---
 
@@ -448,12 +460,13 @@ Enhanced + Experimental: 0–2 / week
 
 动作：
 
-1. 选 1–2 个真实 Source；
-2. 优先做 Baseline；
-3. 所有非关键媒体失败立即 Fallback；
-4. 记录 Founder Minutes / Cash / Handoffs / Rework；
-5. 不增加固定订阅；
-6. 不做与本周发布无关的 Workflow 美化。
+1. 选 1–2 个真实 Source，并形成可追溯 Content Bundle；
+2. 给两个账号生成 Explore / Build Account Treatment；
+3. 优先做 Baseline；
+4. 所有非关键媒体失败立即 Fallback；
+5. 记录 Bundle ID、Founder Minutes / Cash / Handoffs / Rework；
+6. 不增加固定订阅；
+7. 不做与本周发布无关的 Workflow 美化。
 
 ### Week 2
 
@@ -467,6 +480,7 @@ Enhanced + Experimental: 0–2 / week
 - 哪个高级能力真正提升了结果？
 - 哪个便宜工具造成了返工？
 - 哪个手工步骤已经值得 API 化？
+- Content Bundle 是否真实减少了重复研究与素材整理？
 
 两周结束后才允许重排自动化 Backlog。
 
@@ -505,4 +519,4 @@ Founder Minutes Saved
 
 ## 13. 一句话运行规则
 
-> **Lane A 保证不断更，Lane B 放大已经值得投入的内容，Lane C 探索未来能力；任何探索都不能再次让基础生产停摆。**
+> **Lane A 保证不断更，Lane B 放大已经值得投入的内容，Lane C 探索未来能力；所有生产先从可追溯 Content Bundle 进入平台执行，任何探索都不能再次让基础生产停摆。**

@@ -11,7 +11,7 @@
 1. 哪些 `Topic Cluster × Packaging` 能稳定进入本账号 Rolling Baseline 上位区间；
 2. 哪些内容产生具体问题、代码/资料请求、私信和 Discovery，而不仅是播放；
 3. 哪些平台真正适合当前 X-SuperPlay 内容，而不是理论上“都可以发”；
-4. 能否把 1 个真实 Source Artifact 稳定派生为多个原生平台资产，同时把 Founder 工时控制在可持续范围内。
+4. 能否把 1 个真实 Source Artifact 稳定收敛为 Content Bundle，再派生为多个原生平台资产，同时把 Founder 工时控制在可持续范围内。
 
 ## 2. 平台状态
 
@@ -40,7 +40,7 @@ infrastructure:
 连续 2 周硬门槛通过
 AND 有稳定 Source 供给
 AND Active 平台至少出现 Qualified Signal
-AND 新平台可由现有 Source 派生
+AND 新平台可由现有 Content Bundle 派生
 AND Founder 工时仍在预算内
 ```
 
@@ -66,6 +66,8 @@ Q = Question-first 问题型
 
 ```yaml
 source_id:
+bundle_id:
+account_treatment: explorer | thinktank
 platform:
 topic_cluster:
 packaging: R | C | Q
@@ -75,7 +77,7 @@ window:
 stop_condition:
 ```
 
-一次内容不要同时大改标题、封面、时长、叙事、CTA、配音、音乐等全部变量，否则无法归因。
+`bundle_id` 用于固定本次 Experiment 所使用的 Account Treatment、production lane、asset requirements 与 provenance 上下文。一次内容不要同时大改标题、封面、时长、叙事、CTA、配音、音乐等全部变量，否则无法归因。
 
 ## 4. Week 1：系统校准，不追爆款
 
@@ -84,9 +86,9 @@ stop_condition:
 - [ ] 建立/启用 ContentOps 记录模板；
 - [ ] 导入最近 20–50 条历史内容（若可取得）；
 - [ ] 按平台/格式建立 Rolling Baseline；
-- [ ] 给历史内容补 `topic_cluster`、`format`、`source_id`（能追溯时）；
+- [ ] 给历史内容补 `topic_cluster`、`format`、`source_id`（能追溯时）；历史内容若无法重建 Bundle，不伪造 `bundle_id`；
 - [ ] 建平台状态 `active / derived / experiment / paused`；
-- [ ] 选 3 个真实 Source Artifact；
+- [ ] 选 3 个真实 Source Artifact，并为新生产记录建立 Content Bundle；
 - [ ] 明确本 Sprint Founder 内容工时预算；
 - [ ] 建 `T+2H / T+24H / T+72H / T+7D` 指标窗口；
 - [ ] 建 Qualified Signal 定义。
@@ -106,12 +108,20 @@ stop_condition:
 建议每个 Source 的派生顺序：
 
 ```text
-Source Artifact
+Source Artifact + Evidence
+→ Content Thesis / Claims / Permission
+→ Content Bundle
+   ├─ Explore Treatment
+   ├─ Build Treatment
+   ├─ Asset Requirements
+   └─ AIGC Provenance
 → 抖音 1–2 个包装实验
 → 小红书 1 个搜索/收藏版本
 → B站（仅复杂实验需要）
 → 根据 Router 派生知乎/CSDN/公众号/视频号
 ```
+
+平台 Adapter 与 Content Experiment 必须保存 `bundle_id`，不能只保留 `source_id`，否则同一 Source 的不同 Bundle / Treatment 无法区分。
 
 ### 本阶段回答
 
@@ -120,6 +130,7 @@ Source Artifact
 - 哪类内容收藏或高质量评论更强？
 - 哪类内容产生“怎么做 / 有源码吗 / 能帮做吗 / 多少钱”等信号？
 - 哪个平台需要完全不同的表达，而不是简单改标题？
+- Content Bundle 是否减少了重复研究、重复素材整理和跨平台上下文搬运？
 
 ## 6. Week 4：第一次砍方向
 
@@ -137,7 +148,7 @@ Founder Cost
 
 - 系列化；
 - 建栏目；
-- 复用 Source；
+- 复用 Source / Bundle 结构；
 - 提高平台权重。
 
 ### B：低 Reach + 高 Signal
@@ -145,7 +156,7 @@ Founder Cost
 
 - 不直接砍 Topic；
 - 优先改 Hook、标题、封面、开头、搜索词；
-- 保留问题本身。
+- 保留问题本身与 Bundle Evidence 边界。
 
 ### C：高 Reach + 低 Signal
 动作：`ACQUISITION_ONLY`
@@ -197,10 +208,10 @@ AND 工时/复用率可接受
 |---|---|---|
 | 周一 | 选 Source / 问题 / 主要变量 | Weekly Experiment Card |
 | 周二 | 完成真实实验与 Evidence | Source Artifact |
-| 周三 | 生成母脚本 + 抖音/小红书 Adapter | Drafts |
-| 周四 | Claim / Permission / Platform QC | QC receipt |
+| 周三 | 建 Account Treatment + Content Bundle + 母脚本 + 平台 Adapter | Bundle + Drafts |
+| 周四 | Claim / Permission / Asset Requirement / Platform QC | QC receipt |
 | 周五 | 发布第一批内容 | Publish receipts |
-| 周六 | 派生深度/搜索资产 | B站/知乎/CSDN/公众号等 |
+| 周六 | 从同一 Bundle 派生深度/搜索资产 | B站/知乎/CSDN/公众号等 |
 | 每日 | 记录评论、私信、搜索和 Artifact Request | Market Signal |
 | 周日 | 指标快照 + Winner/Loser Review | Weekly Review |
 
@@ -278,6 +289,8 @@ if chinese_winner_and_global_relevance:
   → YouTube + X
 ```
 
+Router 选择平台后，仍消费同一 `bundle_id` 的事实、Treatment、Asset Requirement 和 provenance，再由各平台 Adapter 原生改写。
+
 ## 12. 自动化接入顺序
 
 ### Phase A：Sensing
@@ -305,6 +318,7 @@ Agent 只做：
 - 候选摘要；
 - Topic Cluster；
 - Hook 候选；
+- Account Treatment 草稿；
 - Platform Adapter 草稿；
 - 周报草稿；
 - Signal 聚类。
@@ -320,12 +334,13 @@ Agent 只做：
 1. 是否至少找到 1–2 个可重复 Winner Content Family？
 2. 是否知道抖音、小红书、B站各自最适合什么角色？
 3. 是否把历史和新内容纳入同一指标记录？
-4. 是否能从 Source Artifact 稳定派生多个平台资产？
-5. 是否产生可复核 Qualified Signal？
-6. 是否有内容信号进入 OPC Opportunity / Discovery / Experiment？
-7. Founder 每条 Qualified Signal 的工时是否下降？
-8. 哪些平台/格式应暂停？
-9. 哪些步骤已稳定到值得自动化？
+4. 是否能从 Source Artifact 稳定建立 Content Bundle，并从 Bundle 派生多个平台资产？
+5. Experiment / Adapter / Execution 是否都能反查 `bundle_id`？
+6. 是否产生可复核 Qualified Signal？
+7. 是否有内容信号进入 OPC Opportunity / Discovery / Experiment？
+8. Founder 每条 Qualified Signal 的工时是否下降？
+9. 哪些平台/格式应暂停？
+10. 哪些步骤已稳定到值得自动化？
 
 ## 14. 停止与降级规则
 
@@ -334,7 +349,7 @@ Agent 只做：
 → 改问题 / Packaging / CTA，不加产量
 
 连续 2 周低曝光且账号/内容正常
-→ 检查 Source、搜索意图和平台 Adapter
+→ 检查 Source、Content Bundle、搜索意图和平台 Adapter
 
 内容工时 >10h/week
 → 减平台、减格式、提高复用
@@ -346,4 +361,4 @@ Permission / Claim / Privacy 事故
 → 不制造内容，回 Research / Build / Delivery 获取真实工作
 ```
 
-本 Sprint 的成功标准是形成可持续的 Content Learning Loop，而不是短期“全平台日更”。
+本 Sprint 的成功标准是形成可持续的 `Source → Content Bundle → Platform Execution → Metric / Signal → Learning` 回路，而不是短期“全平台日更”。

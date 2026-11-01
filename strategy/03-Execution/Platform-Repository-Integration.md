@@ -12,11 +12,13 @@
 ```text
 X-SuperPlay-Strategy
   ├─ 决定账号角色、平台角色、优先级和状态
-  ├─ 决定 Source → Platform 的路由与实验假设
+  ├─ 将 Source / Evidence 收敛为 Account Treatment + Content Bundle
+  ├─ 决定 Content Bundle → Platform 的路由与实验假设
   ├─ 定义统一指标、复盘口径与 EXPLOIT/REPACKAGE/RETIRE/PAUSE
   └─ 汇总跨平台学习
            ↓
 平台执行仓库
+  ├─ 消费 Content Bundle / Account Treatment / Asset Requirements
   ├─ 实现平台专属生产 Workflow / Skill
   ├─ 管理证据、素材、门禁、草稿和发布回执
   ├─ 记录真实执行失败、限制和平台特有约束
@@ -50,17 +52,22 @@ X-SuperPlay-OPC-Blueprint
 - `account_role`：Explore / Build 或对应正式账号；
 - `platform_role`：该平台在矩阵中的任务；
 - `source_artifact` / `topic_thesis`：为什么做这条内容；
+- `content_bundle_id`：本次跨账号、跨平台母资产 ID；
+- `account_treatment`：该账号对同一 Source 的叙事处理；
+- `asset_requirements`：需要什么能力、证据角色、是否必需、允许怎样 fallback；
+- `aigc_provenance`：生成/第三方素材声明与标识所需指针；
 - `experiment_id`：属于 ContentOps 实验时填写；
 - `platform_adapter`：平台包装要求；
 - `evidence_requirement`：哪些 claim 必须绑定证据；
 - `disclosure_requirement`：AI、转载、商业关系等必要披露。
 
-Strategy 只定义意图和约束，不伪造平台执行状态。
+Strategy 只定义意图和约束，不伪造平台执行状态。`Content Bundle` 也不是已发布内容，更不是平台执行仓的二进制产物副本。
 
 ### 平台仓库 → Strategy
 
 平台执行完成后，应回传或保存可追溯指针：
 
+- `content_bundle_execution_pointer`：该平台执行对应的 Bundle / production package 指针；
 - `production_status`：实际走到哪一个门禁；
 - `publication_receipt`：草稿、人工发布或公开页面的真实状态；
 - `metric_snapshot`：按 Strategy 时间窗记录的真实指标；
@@ -74,6 +81,7 @@ Strategy 只定义意图和约束，不伪造平台执行状态。
 
 ### Strategy 拥有
 
+- Content Kernel / Content Bundle / Account Treatment 的共享契约；
 - 平台组合与状态：Active / Derived / Experiment / Paused；
 - 平台角色与账号组合；
 - ContentOps 实验设计；
@@ -104,6 +112,7 @@ Strategy 只定义意图和约束，不伪造平台执行状态。
 永久保持：
 
 ```text
+Content Bundle != Published
 Workflow PASS != Published
 Published != Content Winner
 Content Winner != Validated Demand
@@ -122,6 +131,7 @@ Technical Completion != Commercial Progress
 
 | 变更类型 | 应进入的仓库 |
 |---|---|
+| Content Kernel / Bundle / Account Treatment / 跨平台素材需求契约 | `X-SuperPlay-Strategy` |
 | 平台角色、Active/Derived/Experiment 状态调整 | `X-SuperPlay-Strategy` |
 | 统一 ContentOps 指标、实验设计、跨平台 Router | `X-SuperPlay-Strategy` |
 | 抖音视频生产门禁、素材、渲染、Delivery | `douyin-1024` |
@@ -141,5 +151,5 @@ Technical Completion != Commercial Progress
 2. 新仓库建立自己的执行事实源和人工审批边界；
 3. 在 `Platform-Repository-Registry.yaml` 登记；
 4. 对应 Playbook 增加执行仓库链接；
-5. 至少完成一次真实内容 Handoff 与指标回收，才视为“已关联”；
+5. 至少完成一次真实 `Content Bundle → Platform Adapter → Execution → Metric` Handoff 与指标回收，才视为“已关联”；
 6. 不因为仓库创建完成就把平台状态升级为 Active。

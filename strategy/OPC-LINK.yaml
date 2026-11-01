@@ -10,6 +10,9 @@ workstream:
   role: self_media_strategy_and_distribution_intelligence
 
 implementation_entrypoints:
+  strategy_index: 01-Strategy/README.md
+  content_kernel: 01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md
+  content_bundle_template: 90-Templates/content-bundle.yaml
   execution_index: 03-Execution/README.md
   production_lanes: 03-Execution/Self-Media-Production-Lanes-and-Budget-Gates.md
   contentops_sprint: 03-Execution/ContentOps-42-Day-Growth-Sprint.md
@@ -36,6 +39,7 @@ authority:
   owns:
     - self-media portfolio strategy
     - account and channel role design
+    - shared Content Kernel and Content Bundle contract
     - platform research and platform playbooks
     - ContentOps experiment design
     - source-to-platform adaptation strategy

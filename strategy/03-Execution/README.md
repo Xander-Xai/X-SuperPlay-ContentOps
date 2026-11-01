@@ -2,6 +2,15 @@
 
 本目录是 `WS-008 / self_media_strategy_and_distribution_intelligence` 的执行入口。执行文件必须服务于真实发布、可归因学习和 Founder 工时约束，不把内部工作量当成商业进展。
 
+## 上游共享内容架构
+
+执行层不再从平台各自重新组织 Source。统一先消费：
+
+- [Content Kernel 与 Content Bundle 架构](../01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)：定义 `Source → Account Treatment → Content Bundle → Platform Adapter → Execution Repo`；
+- [`content-bundle.yaml`](../90-Templates/content-bundle.yaml)：跨账号、跨平台母资产记录模板。
+
+永久保持：`Content Bundle != Published Content`，平台执行仓仍拥有真实生产产物、门禁与发布回执。
+
 ## 当前执行主线
 
 1. [自媒体三生产线与预算门槛](Self-Media-Production-Lanes-and-Budget-Gates.md)
@@ -29,6 +38,8 @@
 
 ```text
 1–2 Source Artifacts / week
+→ Account Treatment
+→ Content Bundle
 → Baseline production
 → 4 stable video outputs / week across two accounts
 → publish receipts + T+2H/T+24H/T+72H/T+7D metrics

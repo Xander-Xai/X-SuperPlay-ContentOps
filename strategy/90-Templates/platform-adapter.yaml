@@ -2,6 +2,8 @@ schema_version: 1
 record_type: platform_adapter
 adapter_id: PAD-YYYYMMDD-NNN
 source_id: null
+bundle_id: null
+account_treatment: null
 content_experiment_id: null
 platform: null
 platform_role: null
@@ -20,6 +22,7 @@ publish_receipt_required: true
 fallback_route: null
 pause_conditions: []
 invariants:
+  bundle_link_preserves_account_treatment_and_asset_context: true
   copy_paste_cross_platform: false
   bypass_platform_controls: false
   platform_metric_equals_business_truth: false

@@ -5,6 +5,7 @@ strategy:
   authority:
     - platform portfolio role and status
     - account-to-platform strategy
+    - shared Content Kernel and Content Bundle contract
     - ContentOps experiment design
     - source-to-platform routing policy
     - cross-platform metric interpretation
@@ -21,10 +22,13 @@ execution_contract:
     - account role
     - platform role
     - source artifact / topic thesis
+    - content bundle id / account treatment
+    - asset requirements / AIGC provenance
     - experiment id when applicable
     - platform adapter requirements
     - evidence and disclosure requirements
   execution_to_strategy:
+    - content bundle execution pointer
     - production status
     - publication receipt or canonical pointer
     - metric snapshots
@@ -32,6 +36,7 @@ execution_contract:
     - audience / demand signals with evidence level
     - reusable learnings for platform playbooks
   invariants:
+    - content_bundle_does_not_equal_published_content
     - execution_success_does_not_equal_validated_demand
     - content_activity_does_not_equal_commercial_progress
     - platform_metrics_do_not_auto_change_portfolio_status
@@ -55,10 +60,28 @@ platform_repositories:
       - canonical copy-to-video production chain
       - evidence, asset, render and delivery gates
       - local feedback / workflow-improvement records
+    runtime_evolution:
+      status: backlog
+      issue: Xander-Xai/douyin-1024#26
+      executable_truth_until_acceptance: canonical-copy-to-video-v2
+      target_capabilities:
+        - preserve content_bundle_id and claim/evidence handoff
+        - baseline-narrative execution profile
+        - enhanced manual-premium asset ingest
+        - capability-driven asset resolver
+        - package-level budget gate supplied by upstream OPC policy
+        - reusable canonical master output
+        - strict profile compatibility and license/territory gate
+      acceptance_rule: >-
+        The backlog does not become executable truth until the child repository completes
+        code/schema/test/backward-compatibility/document-registry/split-manifest/workflow-integrity
+        acceptance. Strategy must not infer runtime availability from this registry entry.
     notes: >-
       The repository is the canonical Douyin execution baseline. Multi-platform safety
       policy inside the child repo is an implementation control and does not replace
-      Strategy portfolio decisions.
+      Strategy portfolio decisions. Current portfolio guidance may consume Content Bundle,
+      but douyin-1024 remains single-account runtime authority for X•超玩1024 until its
+      own executable contract explicitly changes.
 
   xiaohongshu:
     platform: 小红书
@@ -174,6 +197,7 @@ unbound_strategy_platforms:
 
 business_boundary:
   repo: Xander-Xai/X-SuperPlay-OPC-Blueprint
+  current_self_media_experiment: Xander-Xai/X-SuperPlay-OPC-Blueprint#156
   rule: >-
     Platform repositories and this registry may provide qualified content / market
     signals, but Opportunity acceptance, Offer state, revenue, payment, acceptance,

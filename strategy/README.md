@@ -74,9 +74,13 @@ Demo / Workflow / 服务 / MVP
   ↓
 Source Artifact + Evidence
   ↓
-Content Experiment
+Content Thesis + Account Treatment
   ↓
-Platform Adapter / 发布
+Content Bundle
+  ↓
+Content Experiment / Platform Adapter
+  ↓
+平台执行仓生产 / 发布
   ↓
 T+2H / T+24H / T+72H / T+7D 指标回收
   ↓
@@ -88,6 +92,8 @@ Problem Log / Problem Thesis
   ↓
 Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 ```
+
+`Content Bundle` 是 Source 与平台执行之间的跨账号、跨平台母资产层：共享 Evidence、Claim/Permission 边界、Explore/Build Treatment、素材需求/复用素材与 AIGC provenance；平台 Adapter 和执行仓仍负责原生包装、真实生产、门禁和发布回执。架构见 [Content Kernel 与 Content Bundle V1](01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)。
 
 每周复盘四件事：哪些内容有高质量需求、哪些问题重复出现、哪些能力值得沉淀、哪些方向应降频或停止。
 
@@ -112,7 +118,9 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 详细执行：
 
+- [Content Kernel 与 Content Bundle V1](01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)
 - [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)
+- [WS-008 执行索引](03-Execution/README.md)
 - [42 天增长 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md)
 - [全生命周期运营手册：X 起步、数据回收、周复盘](03-Execution/ContentOps-Lifecycle-Operations-Runbook.md)
 - [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
@@ -184,12 +192,16 @@ Problem + Code + User + Distribution → Product
 │   ├── public-private-data-policy.md
 │   └── decision-log.md
 ├── 01-Strategy/
+│   ├── README.md
 │   ├── AI-Content-Driven-Entrepreneurship-Strategy-V3.md
-│   └── Self-Media-ContentOps-Growth-System-V1.md
+│   ├── Self-Media-ContentOps-Growth-System-V1.md
+│   └── Content-Kernel-and-Bundle-Architecture-V1.md
 ├── 02-Accounts/
 │   ├── X-SuperPlay-1024.md
 │   └── X-SuperPlay-Future-Intelligence.md
 ├── 03-Execution/
+│   ├── README.md
+│   ├── Self-Media-Production-Lanes-and-Budget-Gates.md
 │   ├── 30-60-90-Day-Validation-Plan.md
 │   ├── ContentOps-42-Day-Growth-Sprint.md
 │   ├── Platform-Operating-Matrix.md
@@ -214,6 +226,7 @@ Problem + Code + User + Distribution → Product
 └── 90-Templates/
     ├── README.md
     ├── source-artifact.yaml
+    ├── content-bundle.yaml
     ├── content-experiment.yaml
     ├── platform-adapter.yaml
     ├── metric-snapshot.yaml
@@ -263,15 +276,15 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 
 1. 先读本 README，理解 Explore / Build / ContentOps / OPC 闭环。
 2. 阅读 [母战略 V3](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md)。
-3. 阅读 [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)。
+3. 阅读 [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md) 与 [Content Kernel / Bundle V1](01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)。
 4. 阅读两个 [账号定位](02-Accounts/) 文档。
-5. 阅读 [42 天 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md) 与 [平台 Playbook](03-Execution/Platforms/README.md)。
+5. 阅读 [WS-008 执行索引](03-Execution/README.md)、[42 天 Sprint](03-Execution/ContentOps-42-Day-Growth-Sprint.md) 与 [平台 Playbook](03-Execution/Platforms/README.md)。
 6. 阅读 [平台机制来源追踪](04-Research/Platform-Mechanism-Source-Registry.md) 与平台研究报告。
-7. 使用 [ContentOps 模板](90-Templates/README.md) 建 Source / Experiment / Adapter / Metric 记录。
+7. 使用 [ContentOps 模板](90-Templates/README.md) 建 `Source → Bundle → Experiment / Adapter → Metric` 记录。
 8. 涉及商业判断时按 [OPC Relationship](00-Governance/OPC-Relationship.md) 回流 OPC，而不是在本仓自行晋升商业状态。
 
 ## 10. 当前判断
 
-> **X超玩•1024 用 AI 探索未来；ContentOps 把真实实验变成平台原生内容并从数据中学习；X超玩•未来智能把验证后的问题沉淀成工程能力、真实项目和解决方案；OPC 总库负责把合格市场信号进入商业证据与经营决策。**
+> **X超玩•1024 用 AI 探索未来；Content Kernel 把真实 Source 组织成可复用的跨账号 / 跨平台 Content Bundle；ContentOps 通过平台原生 Adapter 与真实指标学习；X超玩•未来智能把验证后的问题沉淀成工程能力、真实项目和解决方案；OPC 总库负责把合格市场信号进入商业证据与经营决策。**
 
 平台研究中的规则、地区、邀请资格、支付和收益政策会变化；发布前应回到对应平台官方页面和账号后台复核。研究报告保留官方来源超链接，不能替代法律、税务或平台运营意见。
