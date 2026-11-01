@@ -15,6 +15,11 @@
 
 README 只做导航和当前状态，不复制下游文档的全部细节。
 
+## 执行方法
+
+- [事实驱动的 ContentOps 执行适配](Evidence-Driven-ContentOps-Execution.md)：将 OPC 总仓的“事实 → 拆解 → 假设 → 最小验证 → 证据 → 结果 → 沉淀”方法映射到 `WS-008`。它复用现有 Source Artifact、Content Experiment、Platform Adapter 与 Metric Snapshot，不创建平行状态机。
+- Canonical Method 位于 `Xander-Xai/X-SuperPlay-OPC-Blueprint/00-Governance/Evidence-Driven-Engineering-and-Learning-Loop.md`；本仓只拥有 ContentOps 角色适配。
+
 ## 当前事实与目标设计
 
 - **当前事实**：必须能在当前仓库文件、Git 历史或公开来源中核验。
@@ -35,3 +40,4 @@ README 只做导航和当前状态，不复制下游文档的全部细节。
 3. 新建目录不代表已有实验、用户或产品证据；没有实例时只放 README/模板。
 4. 平台规则、收益资格和账号后台状态必须带来源日期与复核日期。
 5. 重大决策写入决策记录，保留被否决方案和原因。
+6. 学习、研究和实验不得以“已阅读/已发布/已写完”为结果；应明确事实、假设、验证证据、结论与下一步。
