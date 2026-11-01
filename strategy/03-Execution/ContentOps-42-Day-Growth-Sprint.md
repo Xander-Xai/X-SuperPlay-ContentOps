@@ -79,6 +79,18 @@ stop_condition:
 
 `bundle_id` 用于固定本次 Experiment 所使用的 Account Treatment、production lane、asset requirements 与 provenance 上下文。一次内容不要同时大改标题、封面、时长、叙事、CTA、配音、音乐等全部变量，否则无法归因。
 
+### 3.1 可选同源配对：成果展示 vs 原理解释（2026-10-17 研究输入）
+
+[研究与反证来源](../04-Research/AI-Application-Results-vs-Principles-Content-Research-20261017.md) 提出一个未证实的受众假设：结果型内容可能更易理解，但问题驱动的工程解释也可能取得更高质量的需求信号。**这是现有 Sprint 中的包装表达子实验，不替代**上文的 `A/B/C Topic Cluster` 和 `R/C/Q Packaging`，也不新增发布配额或更改 Baseline。
+
+- 对同一个可公开 Source Artifact 制作 `result_demo` 与 `mechanism_explanation` 两种表达；两者都必须基于真实证据与同样的 Claim / Permission 边界。
+- 优先取现有客服 Agent（合成数据、只读）、Beauty RAG（合规文档、引用/拒答）作为素材；每组保持平台/账号/时长/CTA/发布时间尽量接近，变化项及无法控制的差异要记录。
+- 记录 `source_id`、`content_experiment_id`、`presentation_variant`（研究标签，仅作为现有记录的备注或扩展元数据，**不改机器 Schema**）、`controlled_dimensions`、`publish_receipt_ref`、T+2H/24H/72H/7D 快照、`qualified_signals`、`founder_minutes`。
+- 以相对基线和成对比较观察播放、分享/收藏、每千次观看有效问题、Founder 工时；没有真实发布/真实样本时记 `unknown`，不补 0、不宣布胜出。
+- 小样本只做方向性学习；分发规则、商业需求晋级、付费与产品化仍受既有平台 Gate 与 OPC 唯一商业事实源约束。
+
+**运行门槛**：不损害求职/现金与 Baseline，不使用未验证的企业生产指标，不为了凑四组/八条内容制造案例；这项学习可因容量不足而延期，不得以研究结果直接改变现有账号定位。
+
 ## 4. Week 1：系统校准，不追爆款
 
 ### 必做

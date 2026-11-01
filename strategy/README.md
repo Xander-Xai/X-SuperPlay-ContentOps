@@ -129,6 +129,10 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 - [平台级 Playbook](03-Execution/Platforms/README.md)
 - [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)
 
+新增研究入口：[AI 应用成果 vs 技术原理——传播、买方与商业化验证（2026-10-17）](04-Research/AI-Application-Results-vs-Principles-Content-Research-20261017.md)。该研究为待验证假设，使用既有双账号与 ContentOps 配对实验，不改变 OPC 的 Stage / Offer / Revenue 事实。
+
+交接与消费者导航：[研究 → RAG/客服工程证据 → ContentOps 制作 → 发布回执 → OPC 商业事实](03-Execution/README.md)。此导航仅映射现有仓库、权威和待补缺口，不代表自动接入或真实内容已发布。
+
 完整平台规则、内容形式、AI 标识、收益资格、地区支付限制和引用来源见 [AI 自媒体平台层战略、规则、内容形态与收益机制调研报告](04-Research/AI自媒体平台层战略与规则收益调研报告.md)。
 
 > 平台收益机制不等于收入保证。执行时必须分开记录：`内容可发布`、`功能可见`、`资格已批准`、`款项可提现`。未完成实际账号后台核验的资格不计入预算。

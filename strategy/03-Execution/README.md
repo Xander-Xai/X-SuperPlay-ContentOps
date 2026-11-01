@@ -63,6 +63,38 @@ Baseline blocked
 
 新工具或 Provider 只有在重复可用、验收稳定，并实测降低 Founder Minutes 或提高质量/吞吐后，才可晋级生产路径。
 
+
+## 本轮研究的跨仓消费链：从结果证据到经营决策（2026-10-17）
+
+> **研究原件**：[AI 应用成果 vs 技术原理：传播、买方与商业化研究](../04-Research/AI-Application-Results-vs-Principles-Content-Research-20261017.md)。该研究是 `WS-008` 的研究输入，不是已运行实验或经批准的产品路线。跨仓权威仍以本仓 [OPC-LINK.yaml](../OPC-LINK.yaml) 和父仓 [WS-008 工作流](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/02-Content/Self-Media-Strategy-Workstream.md) 为准。
+
+| 链路节点 / 职责 | 权威位置（直接可查） | 交给下游的对象 | 当前边界 |
+|---|---|---|---|
+| 业务方向、商机与商业事实 | [OPC Problem-to-Value Kernel](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/01-Strategy/Problem-to-Value-Business-Kernel.md) / [Self-Media Circuit](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/01-Strategy/Self-Media-Growth-and-Intelligence-Circuit.md) | 真实问题/合规要求/候选 Source | 不由本仓更改 Stage、Offer 或收入 |
+| 客服 Agent 的可公开工程证据 | [Customer-Service-AI-Agent](https://github.com/Xander-Xai/Customer-Service-AI-Agent) · [Provenance](https://github.com/Xander-Xai/Customer-Service-AI-Agent/blob/main/DATA_PROVENANCE.md) · [Limitations](https://github.com/Xander-Xai/Customer-Service-AI-Agent/blob/main/docs/limitations.md) | 合成数据演示、可复现测试链接 | 非真实 ERP / 客户生产案例 |
+| RAG 的可公开工程证据 | [Beauty-Industry-RAG-QA-System](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System) · [Provenance](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/blob/main/DATA_PROVENANCE.md) | 带出处的问答与拒答演示、代码/评测证据 | Benchmark/P99/生产就绪必须以当前工程仓库记录为准 |
+| 内容定位、同源对照和平台选择 | [本仓研究](../04-Research/AI-Application-Results-vs-Principles-Content-Research-20261017.md) → [Source Artifact 模板](../90-Templates/source-artifact.yaml) → [Content Experiment 模板](../90-Templates/content-experiment.yaml) → [本 Sprint](ContentOps-42-Day-Growth-Sprint.md) | `source_id`、`CEXP-*`、Audience、Claim/Permission、实验假设 | 此处的 `CEXP-*` 是内容包装实验，不是 OPC `EXP-*` 商业实验 |
+| 内容生产/质量/人工审查 | [ContentOps SourceArtifact 契约](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/docs/SOURCE-ARTIFACT-CONTRACT.md) · [跨仓接入说明](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/docs/CROSS-REPO-INTEGRATION.md) · [实际状态](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/docs/CURRENT-STATE.md) | 可公开内容资产、构建/QC/Human Review 收据（实际产生时） | **不是已接通的自动化链路**；目前 `config/repos.yaml` 未在 main 找到，Adapter 文档标注 `planned`；仅许可人工受控 handoff |
+| 真实发布与测量 | [本仓 Metric Snapshot](../90-Templates/metric-snapshot.yaml) + [ContentOps 42 天 Sprint](ContentOps-42-Day-Growth-Sprint.md)；[OPC Content Record](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/02-Content/Self-Media-Operating-System.md) | 真正的 `publication_instance_id`、平台发布回执、T+2H/24H/72H/7D 快照、`MS-*` | `QC PASS`、`final.mp4`、`publishable=true` **都不等于 PUBLISHED** |
+| 市场信号 → 商业事实 | [OPC 内容/信号记录模板](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/90-Templates/Self-Media-Content-and-Signal-Record.md) → [Problem Opportunity Ledger](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/04-Opportunities/Problem-Opportunity-Ledger.md) → [Feishu Evidence Promotion（该文件在 OPC main 当前标注 Proposed）](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/11-Operating-Data/feishu-evidence-promotion-contract.md) | 脱敏原话/有效问题/候选 Discovery；经 Founder 审核的经营事实 | Views、DM、Quote 不自动代表 PD4/付款/验收；付款事实只由 OPC 晋级 |
+
+**复盘与能力复用（非商业真相源）**：经脱敏的设计取舍、反例、独立复现和验收方法可引用到 [AI-Native-Work-Learning-OS](https://github.com/Xander-Xai/AI-Native-Work-Learning-OS) 的既有学习治理体系；该仓不接收客户、支付或平台账号私密数据，亦不取代工程仓的测试事实。
+
+### 交接核对（不增加第二套 Schema）
+
+1. **源到研究：** 工程仓先证明运行与数据权利，Strategy 只持有工程证据**引用**（仓库/commit/测试/截图的受控引用），不复制真实企业数据与原工程记录，也不声称所有例子已经演示成功。
+2. **研究到制作：** `90-Templates/source-artifact.yaml`（`source_id`）是 Strategy 自身选题记录；ContentOps `SourceArtifact.id` 是运行时输入模型。字段语义不完全等价，**不得假设两仓已自动同步**。接入可用且经过单独工程验证时再建立映射；目前手工传递时明确同源 ID、权限和 Claim。
+3. **实验到发布：** `CEXP-*`、生产收据、真实 `publication_instance_id` 分开记录；作品生成成功 ≠ 平台发布。两种表达变体只能在同一 Source 可复现且各自有发布证据后比较。
+4. **信号回父仓：** `MS-*`、评论/私信只是 Strategy 层测量；隐私清理、去重、资格判断和 PD/商业事件仍归 OPC，**不在本仓复制 Opportunity、Lead、Payment 账本**。
+5. **缺口与失败：** 如果运行证据、权限、ContentOps Adapter、平台发布或后台数据缺失，填 `unknown / pending / not_executed` 并保留下一动作；不要为了打通架构而伪造运行记录。
+
+### 当前已知集成缺口（不是新开发承诺）
+
+- **有契约，不等于运行连接：** ContentOps 的跨仓接入说明仍标注 RepoSourceAdapter / `config/repos.yaml` 为 planned；`main` 读取未找到该 YAML。需要真正投产才在 ContentOps 单独建 Issue/PR、测试与权限 Gate。
+- **有策略，不等于发布：** WS-008 研究和本 Sprint 已有入口，但没有因此新增的真实发布回执、观看数据或付费结果；当前不能将本次文档工作报告成商业运行闭环。
+- **父仓阅读不应依赖复制研究：** 父仓存放研究消费者导航/经营权限，本仓研究是唯一长文权威；将研究原文复制回 OPC 会制造漂移。
+
+
 ## 跨仓库关系
 
 - Business Source of Truth：`Xander-Xai/X-SuperPlay-OPC-Blueprint`
