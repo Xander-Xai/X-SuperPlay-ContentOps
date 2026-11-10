@@ -126,6 +126,8 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 - [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
 - [2026-10-25 全平台生命周期与 GitHub 工具调研](04-Research/ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)
 - [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
+- [X 原创内容奖励资格冲刺 V1（2026-11-10）](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：主帖原创优先、人工互动辅助、滚动 90 天 50 万合格曝光及可核验复盘。
+- [X 每日资格快照与周复盘](90-Templates/x-original-rewards-daily-review.md)
 - [平台级 Playbook](03-Execution/Platforms/README.md)
 - [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)
 

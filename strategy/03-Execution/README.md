@@ -30,6 +30,12 @@
    - 保存 DeepSeek 与 Google 官方 API 的日期化价格证据，用于解释为什么普通文本 token 不是当前主要成本中心，而生成视频秒数、重跑与 Founder 人工才需要严格预算 Gate。
    - 该文件是 Research Evidence，不是长期 Provider Runtime 合同；采购前必须重新核验官方价格与实际账户权益。
 
+## X 专项：2026-11-10 Original Content Rewards 冲刺
+
+- [X 阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动 90 天合格首页曝光 500k 门槛、主帖与回复分工、14/30/90 天验证。
+- [X 专属 Playbook](Platforms/X.md)：新的频率实验优先于 2026-10-26 旧恢复期 3–4 条/周建议，继续守住净掉粉与工时风险。
+- [X 账号级每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)：与逐帖 `MS-*` 分开，禁止把普通总曝光等同合格曝光。
+
 ## 本阶段可直接开始的闭环
 
 - [ContentOps 全生命周期最小运营手册](ContentOps-Lifecycle-Operations-Runbook.md)：X 人工发布/互动、数据快照、周度诊断、14天验收和自动化权限门禁。是现有42天 Sprint 的执行补充，不另外设工作量配额。

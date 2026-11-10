@@ -27,6 +27,18 @@
 | YouTube | 官方将内容表现归纳为 Appeal / Engagement / Satisfaction；Search 关注相关性与互动/质量 | https://support.google.com/youtube/answer/16559650?hl=en ; https://support.google.com/youtube/answer/9962575?hl=en | A | 重点看 CTR、前段留存、观看时长、满意度/回访与搜索意图 |
 | X | 官方 For You 说明从关注网络和网络外召回内容，并基于持续训练的交互相关性排序 | https://help.x.com/en/resources/recommender-systems/for-you-home-timeline-recommendations | A | 做可讨论的 Finding/Benchmark/Build in Public，不采用单一权重公式 |
 
+## 2.1 X Original Content Rewards 资格规则（2026-11-10 日期化复核）
+
+| 规则 | 官方链接 | 等级 | 注意 |
+|---|---|---|---|
+| 资格：滚动 90 天 500,000 verified users Home Timeline impressions；回复曝光排除；500 verified followers；其他账户条件与审核 | https://help.x.com/en/using-x/original-content-rewards | A | 主帖普通曝光不等于进度条；用户自述的 102 / 665 尚未后台核验 |
+| 合格曝光：Premium 首页唯一展示、至少 50% 内容可见；排除重复、付费/欺诈曝光 | https://help.x.com/en/using-x/original-content-rewards | A | 不反向推算单帖合格曝光；不把蓝 V 互动当直接分子 |
+| 原创和奖励资格：不能低增值聚合、无原创转载、纯收益优化内容或自动方式创作/发布的作品 | https://help.x.com/en/using-x/original-content-rewards | A | 以人工原创与发布为默认；与一般自动发布规则区分 |
+| 自动化：普通合规信息自动发布可允许，但不可非 API 网页脚本/自动低质互动；AI 自动回复须事先书面批准 | https://help.x.com/en/rules-and-policies/x-automation | A | **自动化允许 ≠ 原创奖励可计数** |
+| 进度条刷新周期 | 官方未公布固定 SLA | unknown | “通常延迟数小时”不能作为平台硬保证；靠时间戳快照观察 |
+
+本表是来源索引，不取代 [X 运营阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。上述门槛、官方定义和账号真实状态应分别记录。
+
 ## 3. 自动化与 GitHub 工具来源
 
 | 能力 | 项目 | 用途 | 边界 |

@@ -20,7 +20,9 @@
 | 知乎 | Derived | [Zhihu](Zhihu.md) | Question Intent | 未绑定 |
 | CSDN | Derived | [CSDN](CSDN.md) | Developer Search | 未绑定 |
 | YouTube | Experiment | [YouTube](YouTube.md) | Global Deep / Search | 未绑定 |
-| X | Experiment | [X](X.md) | Public Lab | 未绑定 |
+| X | Experiment | [X](X.md) | Original Content Rewards 资格冲刺 / Public Lab | [X-SuperPlay-X-Growth-OS](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（实际运行态待核验） |
+
+X 当前阶段的 [2026-11-10 原创内容资格冲刺方案](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 已替代 10 月恢复实验的旧发布频率建议；目标为单账号滚动 90 天 50 万合格曝光，具体执行与快照模板见 [X Playbook](X.md) 和 [每日记录](../../90-Templates/x-original-rewards-daily-review.md)。不改变其他平台状态与内容工时约束。
 
 GitHub 继续作为 Proof Infrastructure，不作为独立流量生产平台。
 
