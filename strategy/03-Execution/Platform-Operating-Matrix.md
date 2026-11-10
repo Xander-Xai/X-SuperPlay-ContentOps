@@ -16,6 +16,12 @@
 | YouTube | Global Deep / Search | 英文长视频、Shorts、Benchmark | Impression、CTR、Retention、Returning | Repo/subscribe/next video | Experiment | 未绑定 |
 | X | Original Content Rewards 资格实验 / Public Lab | 原创非回复主帖、观点、实测、图文/短视频 | **Creator Studio 滚动90天合格首页曝光（P0）**；Reply、Repost、Profile/Repo action 为诊断 | discuss/reproduce | Experiment | [`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（V0 半手动） |
 | GitHub | Proof Infrastructure | Repo、README、Demo、Issue、Evidence | clone/visitor、Issue、Discussion、引用 | reproduce/contribute | Infrastructure | 多仓库基础设施，不单独绑定 |
+| 稀土掘金 | Technical Syndication | 已审校技术实践、复盘、教程 | 搜索、收藏、代码动作 | GitHub/复现 | Candidate / Technical Syndication | 未绑定 |
+| LinkedIn | Global Professional Trust | 英文专业案例、文章 | 专业反馈、合格线索 | 资料/Discovery | Candidate / Global Later | 未绑定 |
+| Reddit | Community Signal | 遵守版规的原生技术回答 | 高质量追问、社区反馈 | 原生讨论 | Candidate / Signal Only | 未绑定 |
+| TikTok | Global Short-video Later | 验证过的 Hook 英文短片 | 完播、地区、转发 | 经许可的后续动作 | Candidate / Global Later | 未绑定 |
+
+> **当前登记总数 14 个 canonical ID：运营组合 10 个（3 Active、4 Derived、2 Experiment、1 Infrastructure），候选 4 个仅登记，不计入日常运营数量或发布配额。** [机器登记清单](Platform-Portfolio-Canonical-20261025.yaml) · [工作流审计](Platform-Coverage-and-Workflow-Audit-20261025.md) · [校验脚本](../scripts/check_platform_coverage.py)。X 目前仍为 Experiment，具体奖励与账号级指标见 [唯一完整 V1.1 策略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。
 
 > “执行事实源”表示该仓库拥有平台专属 Workflow / Skill、门禁、生产产物或发布回执；它不拥有 Strategy 的平台状态，也不拥有 OPC 的商业事实。
 

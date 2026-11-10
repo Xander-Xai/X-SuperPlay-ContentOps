@@ -30,6 +30,12 @@
    - 保存 DeepSeek 与 Google 官方 API 的日期化价格证据，用于解释为什么普通文本 token 不是当前主要成本中心，而生成视频秒数、重跑与 Founder 人工才需要严格预算 Gate。
    - 该文件是 Research Evidence，不是长期 Provider Runtime 合同；采购前必须重新核验官方价格与实际账户权益。
 
+## 14 平台登记与审查边界（2026-11-01 跨仓口径）
+
+- [Canonical 14 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 4 个研究候选**，不代表运行 14 个平台或所有第三方工具已经接入。
+- [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 14 ID 与 10/4 拆分；按需本地运行。
+- [开源工作流候选目录](../04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md)：仅作为研究证据，不构成自动发布许可或部署证明。
+
 ## X 专项：2026-11-10 Original Content Rewards 冲刺
 
 - [**X 阶段战略 V1.1（当前唯一完整 SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。

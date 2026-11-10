@@ -1,0 +1,36 @@
+schema_version: 1
+verified_on: 2026-10-25
+consolidated_on: 2026-11-01
+scope: adopted_operating_portfolio_and_registered_candidates
+canonical_strategy_repo: Xander-Xai/X-SuperPlay-Strategy
+business_governance_repo: Xander-Xai/X-SuperPlay-OPC-Blueprint
+counting_rule: >-
+  Count unique platform_id, not accounts, source channels or future candidates.
+  GitHub is counted as Infrastructure. WeChat Channels and WeChat Official Account
+  are separate platforms. TikTok and Douyin are separate platforms.
+canonical_id_count: 14
+adopted_count: 10
+candidate_count: 4
+platforms:
+  - {id: douyin, name: 抖音, status: Active, execution_repo: Xander-Xai/douyin-1024}
+  - {id: xiaohongshu, name: 小红书, status: Active, execution_repo: Xander-Xai/xhs-FA}
+  - {id: bilibili, name: B站, status: Active, execution_repo: Xander-Xai/bilibili-matrix-skills}
+  - {id: wechat_channels, name: 视频号, status: Derived, execution_repo: Xander-Xai/shipinhao-matrix-skills}
+  - {id: wechat_official_account, name: 公众号, status: Derived, execution_repo: Xander-Xai/gzh-Future-Intelligence}
+  - {id: zhihu, name: 知乎, status: Derived, execution_repo: null}
+  - {id: csdn, name: CSDN, status: Derived, execution_repo: null}
+  - {id: youtube, name: YouTube, status: Experiment, execution_repo: null}
+  - {id: x, name: X, status: Experiment, execution_repo: Xander-Xai/X-SuperPlay-X-Growth-OS}
+  - {id: github, name: GitHub, status: Infrastructure, execution_repo: null}
+candidates:
+  - {id: juejin, name: 稀土掘金, status: Candidate / Technical Syndication, execution_repo: null}
+  - {id: linkedin, name: LinkedIn, status: Candidate / Global Later, execution_repo: null}
+  - {id: reddit, name: Reddit, status: Candidate / Signal Only, execution_repo: null}
+  - {id: tiktok, name: TikTok, status: Candidate / Global Later, execution_repo: null}
+notes:
+  - Candidate registration does not activate a platform, add a publishing quota, or imply an execution repository.
+  - Existing statuses are not changed by this registry; promotion requires real published data and Founder Review.
+  - This machine-readable file must stay byte-identical with the OPC-Blueprint mirror; any change is reviewed on both sides.
+  - GitHub Discussions is a GitHub feature, not an independently counted publishing platform.
+
+# 2026-11-10 note: X execution migration is tracked separately by draft Strategy PR #20. The original 2026-10-25 registry snapshot does not approve migration or override X SOP V1.1.

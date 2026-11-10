@@ -209,3 +209,57 @@ business_boundary:
     Platform repositories and this registry may provide qualified content / market
     signals, but Opportunity acceptance, Offer state, revenue, payment, acceptance,
     productization and Founder business decisions remain in the OPC business source of truth.
+
+platform_coverage:
+  verified_on: 2026-10-25
+  canonical_ids:
+    - douyin
+    - xiaohongshu
+    - bilibili
+    - wechat_channels
+    - wechat_official_account
+    - zhihu
+    - csdn
+    - youtube
+    - x
+    - github
+    - juejin
+    - linkedin
+    - reddit
+    - tiktok
+  counting_rule: >-
+    Count unique platform_id, not accounts, source channels or future candidates.
+    Adopted operating portfolio is 10 (3 Active + 4 Derived + 2 Experiment +
+    1 Infrastructure). The 4 candidates are registered but not counted as
+    operating platforms and carry no content quota.
+  adopted_count: 10
+  candidate_count: 4
+  candidates:
+    juejin:
+      platform: 稀土掘金
+      strategy_status: Candidate / Technical Syndication
+      execution_repo: null
+      workflow_candidate: https://github.com/veeicwgy/ip-publisher
+    linkedin:
+      platform: LinkedIn
+      strategy_status: Candidate / Global Later
+      execution_repo: null
+      workflow_candidate: https://github.com/ZenFrogStudio/MixpostMCP
+    reddit:
+      platform: Reddit
+      strategy_status: Candidate / Signal Only
+      execution_repo: null
+      workflow_candidate: https://github.com/alfredang/socialmediapost
+    tiktok:
+      platform: TikTok
+      strategy_status: Candidate / Global Later
+      execution_repo: null
+      workflow_candidate: https://github.com/ZenFrogStudio/MixpostMCP
+  machine_portfolio: 03-Execution/Platform-Portfolio-Canonical-20261025.yaml
+  audit: 03-Execution/Platform-Coverage-and-Workflow-Audit-20261025.md
+  research_catalog: 04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md
+  caveat: >-
+    Candidate workflow repositories are references only. They are not integrated,
+    not end-to-end verified, and must not be described as production-ready.
+    Human review, legitimate publishing access, receipts and metric verification
+    remain mandatory before any status promotion.

@@ -12,6 +12,7 @@
 
 ## 报告
 
+- [14 平台覆盖与候选 OSS 工作流目录](Platform-Workflow-OSS-Catalog-and-Parity-20261025.md)：对齐 OPC 的 14 canonical ID（10 已采用/4 候选），仅为选型研究；实际运行与账号权限未核验。
 - [2026-10-25 自媒体全生命周期增长、指标及开源项目调研](ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)：针对 X / YouTube / 抖音 / 小红书 / B站 / 视频号 / 公众号 / 知乎 / CSDN / GitHub 的运营、诊断、合规与学习顺序；注意公众号2026统计接口变更核验。
 
 - [AI 应用成果与技术原理内容：传播、买方和商业化研究（2026-10-17）](AI-Application-Results-vs-Principles-Content-Research-20261017.md)：用 CNNIC、B站披露、TikTok 学术研究、麦肯锡与 Edelman/LinkedIn 的可复核证据审查“应用内容一定比原理流量大”的假设；映射 Explore / Build 双账号、工程仓库素材、商业边界和四周同源配对验证。此研究不代表新定位/Offer 已批准。

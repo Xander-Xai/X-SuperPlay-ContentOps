@@ -107,3 +107,67 @@ tradeoffs: 不因长期转化目标稀释当前Q主指标；算法知识不可�
 revisit_when: 14/30日真实X数据，或平台推荐与奖励政策发生变化
 status: accepted
 ```
+
+
+## DECISION-20261101-001 平台覆盖口径统一
+
+```yaml
+decision_id: DECISION-20261101-001
+date: 2026-11-01
+owner: Founder (Xander-Xai)
+scope: governance
+decision: >-
+  Strategy 的平台登记口径统一为 14 个 canonical platform ID，其中已采用运营组合 10 个
+  （3 Active + 4 Derived + 2 Experiment + 1 Infrastructure），候选 4 个
+  （稀土掘金、LinkedIn、Reddit、TikTok）只登记、不计入运营平台数、不增加内容配额。
+evidence_refs:
+  - 03-Execution/Platform-Portfolio-Canonical-20261025.yaml
+  - 03-Execution/Platform-Repository-Registry.yaml
+  - 03-Execution/Platform-Coverage-and-Workflow-Audit-20261025.md
+  - 04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md
+  - scripts/check_platform_coverage.py
+  - PR #12 / #13 / #14（三份并行草稿，已关闭）
+  - PR #18（收敛合并）
+options_considered:
+  - 只保留 10 平台口径（PR #13）
+  - 只保留 14 平台覆盖登记（PR #14）
+  - 只保留候选登记与开源目录（PR #12）
+  - 三合一：14 个 ID 为登记底座，10 个为已采用，4 个为候选
+chosen_reason: >-
+  两份口径实际兼容：10 个平台的状态在两仓一致，4 个候选在两仓都只做登记。
+  合并后既保留机器可校验的 ID 集合，又避免把「登记 14 个」误读为「运营 14 个」。
+tradeoffs: >-
+  文件数量增加（portfolio yaml + audit + research catalog + checker），
+  但消除了三份草稿互相覆盖同一份 registry 的维护风险。
+revisit_when: >-
+  已核实 OPC-Blueprint #186 于本次前合并，#184/#185 已关闭未合并；后续任一候选平台通过
+  Platform Activation Gate 晋级为 Active。
+status: accepted
+```
+
+## DECISION-20261101-002 分支与 PR 生命周期
+
+```yaml
+decision_id: DECISION-20261101-002
+date: 2026-11-01
+owner: Founder (Xander-Xai)
+scope: governance
+decision: >-
+  PR 合并后立即删除对应分支；仓库开启 delete_branch_on_merge。
+  已合并分支不得长期留存，未合并分支必须对应一个开放 PR。
+evidence_refs:
+  - 仓库设置 delete_branch_on_merge=true
+  - 2026-11-01 治理：17 个远端分支清理为 4 个
+options_considered:
+  - 保留合并后分支作为历史记录
+  - 合并即删并开启自动删除
+chosen_reason: >-
+  合并内容已在 main 与 PR 历史中可追溯，保留分支只增加分支列表噪声与
+  「哪些分支仍活跃」的判断成本。
+tradeoffs: >-
+  分支删除后若需继续开发须从 PR 重建；GitHub 保留已关闭 PR 的提交可访问性，
+  实际恢复成本低。
+revisit_when: 出现需要长期维护的 release 分支或热修复通道时。
+status: accepted
+```
+
