@@ -40,6 +40,18 @@
 
 本表是来源索引，不取代 [X 运营阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。上述门槛、官方定义和账号真实状态应分别记录。
 
+## 2.2 X 2026 年推荐与主页增长证据（2026-11-10）
+
+| 证据 | 官方来源 | 运营含义 | 边界 |
+|---|---|---|---|
+| 2026-10-08 Phoenix 排序增强停留时间预测 | https://github.com/xai-org/x-algorithm | 可以测试有价值的前两行与可读结构 | 停留≠保证曝光，不能逆推固定权重 |
+| 2026-10-13 Phoenix 检索训练覆盖读到结尾的内容 | https://github.com/xai-org/x-algorithm | 试验清楚、可读、值得看完的原创内容 | 并非“长帖自动增权” |
+| For You 关注网络及网络外相关性推荐 | https://help.x.com/en/resources/recommender-systems/for-you-home-timeline-recommendations | 长期稳定相关受众的内容价值 | 推荐系统与合格曝光资格不是同一个计数指标 |
+| Profile: 头像、封面、Bio；文案对话简洁、图片视频、1–2个相关标签 | https://business.x.com/en/basics/get-your-business-started-with-x | 主页5秒价值认知与原生包装 | 商业最佳实践不等于自然曝光算法权重 |
+| 普通View Counts 可能包含主页/搜索/多次浏览 | https://help.x.com/en/using-x/view-counts | 普通View不等于独立人次，更不等于90天合格Q | 始终以 Creator Studio Q 为资格主指标 |
+
+本仓 [X V1.1 完整 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 专门区分70/20/10资源框架、50/35/15冲刺主帖主题与40/35/25长期AI Builder主题分类，不把它们混为一个统计分母。
+
 ## 3. 自动化与 GitHub 工具来源
 
 | 能力 | 项目 | 用途 | 边界 |

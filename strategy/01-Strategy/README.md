@@ -8,7 +8,7 @@
 - [`Self-Media-ContentOps-Growth-System-V1.md`](Self-Media-ContentOps-Growth-System-V1.md)：Source Artifact、平台组合、Content Experiment、指标与增长学习系统。
 - [`Content-Kernel-and-Bundle-Architecture-V1.md`](Content-Kernel-and-Bundle-Architecture-V1.md)：统一 Source → Account Treatment → Content Bundle → Platform Adapter 的共享内容内核，避免每个平台重复生产与重复定义账号。
 
-- [X Original Content Rewards 资格冲刺 V1](X-Original-Content-Rewards-Growth-V1.md)：2026-11-10 起 X 平台阶段实验，明确 50 万合格曝光口径、账号自报数据、原创内容/人工互动策略、14/30/90 天验收与合规边界。
+- [X Original Content Rewards 冲刺 + 完整增长闭环 V1.1](X-Original-Content-Rewards-Growth-V1.md)：2026-11-10 的 X 阶段实验，以 50 万合格曝光为 P0，同时保留推荐机制、70/20/10长期运营框架、主页转粉、AI Builder 主题、四周实验与商业闭环（见第十一章）；与 50/35/15 当前主帖选题比例严格区分。
 
 ## 执行入口
 

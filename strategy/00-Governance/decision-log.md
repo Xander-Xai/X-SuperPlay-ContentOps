@@ -80,3 +80,30 @@ status: accepted
 ```
 
 该补充不取消 DECISION-20261110-001 的方向，仅纠正记录完整性和执行默认值；数据与账号后台仍需独立核验。
+
+## DECISION-20261110-003｜合并广义运营研究与资格冲刺 SOP
+
+```yaml
+decision_id: DECISION-20261110-003
+date: 2026-11-10
+owner: founder
+scope: platform
+decision: >-
+  在既有50万合格曝光P0战略不变的前提下，补全长期内容曝光、
+  高质量互动、主页转粉、专业信任与商业转化闭环；
+  区分70/20/10运营资源框架、50/35/15冲刺选题、
+  40/35/25长期AI Builder栏目，不混用分母。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 04-Research/X-Original-Rewards-SOP-Acceptance-20261110.md
+  - https://github.com/xai-org/x-algorithm
+  - https://help.x.com/en/using-x/original-content-rewards
+options_considered:
+  - 只保留短期冲资格策略
+  - 用长线商业化指标覆盖50万指标
+  - 双阶段目标并行记录，资格为当前P0
+chosen_reason: 避免遗漏推荐机制、主页转粉、内容定位和长期商业闭环
+tradeoffs: 不因长期转化目标稀释当前Q主指标；算法知识不可作流量保证
+revisit_when: 14/30日真实X数据，或平台推荐与奖励政策发生变化
+status: accepted
+```
