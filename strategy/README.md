@@ -101,6 +101,8 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
 
+**X 平台 2026-11-10 阶段优先级**：根据 [V1.1 完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 单独执行 `Creator Studio Q（过去90天合格首页曝光）` 冲刺，主帖优先、人工互动辅助；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
+
 当前 ContentOps 组合：
 
 | 平台 | 状态 | 主要角色 |
@@ -113,7 +115,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 | 知乎 | Derived | Question Intent |
 | CSDN | Derived | Developer Search |
 | YouTube | Experiment | Global Deep / Search |
-| X | Experiment | Public Lab |
+| X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（单账号） |
 | GitHub | Infrastructure | Proof / Reproduction |
 
 详细执行：
@@ -126,7 +128,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 - [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
 - [2026-10-25 全平台生命周期与 GitHub 工具调研](04-Research/ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)
 - [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
-- [X 原创内容奖励资格冲刺 V1（2026-11-10）](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：主帖原创优先、人工互动辅助、滚动 90 天 50 万合格曝光及可核验复盘。
+- [**X 原创内容奖励冲刺与长期增长闭环 V1.1（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：P0 单账号滚动90天 50万合格曝光；后续优化主页转粉、长期信任与真实商业转化。保留 70/20/10 资源分配、50/35/15 冲刺主帖主题、40/35/25 可切换长期主题的不同分母，不作为三套同时执行的配额。
 - [X 每日资格快照与周复盘](90-Templates/x-original-rewards-daily-review.md)
 - [平台级 Playbook](03-Execution/Platforms/README.md)
 - [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)

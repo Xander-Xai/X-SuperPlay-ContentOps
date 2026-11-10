@@ -1,5 +1,7 @@
 # ContentOps 每周复盘工作表（复制后填写）
 
+> X 的 50万资格专项、主页转粉与已认证关注者，必须**另外使用 [X 账号级 Q / ΔQ 每日/周复盘模板](x-original-rewards-daily-review.md)**：它来自 [X V1.1 唯一完整 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，不能将本表的普通总曝光/评论、账号粉丝净增等同资格进度或实际收入。
+
 > 填写前先读 [全生命周期运营 SOP](../03-Execution/ContentOps-Lifecycle-Operations-Runbook.md)；这是一张 WS-008 运营审查表，不是商业收入登记表。只填**真实**发布、真实数据，无法取得的指标用 `N/A（原因）`，不要填 0。个人私信、后台秘钥、未脱敏用户信息不进入仓库。
 
 ## 1. 本周边界与数据质量

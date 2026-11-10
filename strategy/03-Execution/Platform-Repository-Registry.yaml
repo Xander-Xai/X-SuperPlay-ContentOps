@@ -169,7 +169,7 @@ platform_repositories:
   x:
     platform: X
     strategy_status: Experiment
-    system_role: Public Lab / English technical discussion
+    system_role: Original Content Rewards qualification experiment / Public Lab
     repo: Xander-Xai/X-SuperPlay-X-Growth-OS
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
@@ -179,7 +179,14 @@ platform_repositories:
     notes: >-
       V0 is a semi-manual workflow. It does not demonstrate that X API publishing,
       automated platform metrics ingestion or automated replies are live. Keep
-      Strategy content and platform-level decisions here.
+      Strategy content and platform-level decisions here. Current single source of
+      truth for the 2026-11-10 X phase is
+      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.1): reward
+      qualification uses per-account Creator Studio rolling-90-day Q, not
+      general views/reply impressions; Explore/Build account attribution,
+      real posting receipts and 102/665 user-reported baseline require
+      verification. The X sprint has a distinct daily post experiment,
+      not a change to global video Baseline or an extra automated publishing grant.
 
 unbound_strategy_platforms:
   - platform: 知乎

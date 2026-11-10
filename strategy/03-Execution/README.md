@@ -32,9 +32,10 @@
 
 ## X 专项：2026-11-10 Original Content Rewards 冲刺
 
-- [X 阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动 90 天合格首页曝光 500k 门槛、主帖与回复分工、14/30/90 天验证。
+- [**X 阶段战略 V1.1（当前唯一完整 SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。
 - [X 专属 Playbook](Platforms/X.md)：新的频率实验优先于 2026-10-26 旧恢复期 3–4 条/周建议，继续守住净掉粉与工时风险。
-- [X 账号级每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)：与逐帖 `MS-*` 分开，禁止把普通总曝光等同合格曝光。
+- [X 账号级每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)：与逐帖 `MS-*` 分开；真实账号分开记录 Creator Studio `Q/ΔQ`、认证关注者及长期转粉信号。
+- **资源预算约束**：X 每日50–65分钟按7天计算约5.8–7.6小时/周，已经消耗跨平台 Sprint 建议的6–10小时/周预算中的较大比例；实际若与视频 Baseline、求职和生活事务冲突，先降发帖密度/减其他低效任务并记录，而不是无上限追加工时。X 的日更文字实验**不等同**跨平台基线每周4条视频，也不能声称两者已自动整合。
 
 ## 本阶段可直接开始的闭环
 
