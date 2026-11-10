@@ -296,3 +296,19 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 > **X超玩•1024 用 AI 探索未来；Content Kernel 把真实 Source 组织成可复用的跨账号 / 跨平台 Content Bundle；ContentOps 通过平台原生 Adapter 与真实指标学习；X超玩•未来智能把验证后的问题沉淀成工程能力、真实项目和解决方案；OPC 总库负责把合格市场信号进入商业证据与经营决策。**
 
 平台研究中的规则、地区、邀请资格、支付和收益政策会变化；发布前应回到对应平台官方页面和账号后台复核。研究报告保留官方来源超链接，不能替代法律、税务或平台运营意见。
+
+## 跨仓战略职责与上下游索引（2026-10-30；2026-11-10 核验）
+
+> 已核实关联 [Personal OS 仓库角色地图 PR #15](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS/pull/15) 与 [OPC 商业层职责 PR #194](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/pull/194) 均已合并；这里仅登记跨仓导航与职责，不改变它们的事实源和审批状态。
+
+| 边界 | 本仓拥有 / 应当交付 | 不应宣称 |
+|---|---|---|
+| **Strategy / WS-008** | 双账号 Explore / Build 定位、跨平台策略、Source 与内容方向、运营实验、反馈与平台状态决策 | OPC 全部经营战略、收入/付款或业务 Stage/Offer 决策 |
+| **制作与发布仓** | 消费 Strategy 的 Source / 内容要求；按当前已核验执行事实源完成审核、人工发布、真实 URL 回执与指标快照 | 准备好视频、生成素材、QC 通过即代表发布成功 |
+| **OPC Blueprint** | 接收合规脱敏的问题线索和证据指针、审核商业机会/Offer/Stage/付款 | X 曝光/回复/私信自动代表付费需求 |
+| **Personal OS** | 全仓角色地图与跨领域选仓导航 | 不直接替代业务经营或平台实际运行状态 |
+
+- **实际链路**：`真实工作/实验 → Source / Evidence → 本仓内容选择与平台 Adapter → 执行仓合规创作/人工发布 → 真实 URL + 数据 → 本仓复盘/合格问题信号 → OPC 审核`；保留稳定证据 ID，不能复制客户/付款/登录私密信息。
+- X 平台 **当前唯一策略**：[Original Content Rewards + 增长闭环 V1.1](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数应按实际账号的 Creator Studio Q 记录，不能把普通评论总浏览量算入门槛。
+- X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。另有 Draft [X → ContentOps 迁移 PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20) 独立等待 Owner 对整体迁移及兼容性审批；不把尚待批准的迁移或旧私有仓退休写成已完成。
+- 跨领域选仓使用 [Personal OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)，商业 Stage/Offer、机会接纳、交付与收款依据 [OPC Blueprint](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint)。本仓可以保存问题反馈的匿名摘要，但无权晋升商业事实。
