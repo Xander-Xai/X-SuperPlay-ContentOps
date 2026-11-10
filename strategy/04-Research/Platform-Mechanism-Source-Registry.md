@@ -1,7 +1,7 @@
 # 平台机制与来源追踪表
 
 > 用途：把平台执行 Playbook 的关键假设绑定到可复核来源，避免把经验帖、固定“算法公式”或旧规则写成永久事实。  
-> 最近整理：2026-09-28  
+> 最初整理：2026-09-28；X Original Content Rewards 条目复核：2026-11-10  
 > 规则：发布前遇到平台资格、AI 标识、商业内容、自动化、支付/收益等高时效事项，必须回到官方页面或账号后台复核。
 
 ## 1. 来源等级
@@ -35,6 +35,7 @@
 | 合格曝光：Premium 首页唯一展示、至少 50% 内容可见；排除重复、付费/欺诈曝光 | https://help.x.com/en/using-x/original-content-rewards | A | 不反向推算单帖合格曝光；不把蓝 V 互动当直接分子 |
 | 原创和奖励资格：不能低增值聚合、无原创转载、纯收益优化内容或自动方式创作/发布的作品 | https://help.x.com/en/using-x/original-content-rewards | A | 以人工原创与发布为默认；与一般自动发布规则区分 |
 | 自动化：普通合规信息自动发布可允许，但不可非 API 网页脚本/自动低质互动；AI 自动回复须事先书面批准 | https://help.x.com/en/rules-and-policies/x-automation | A | **自动化允许 ≠ 原创奖励可计数** |
+| 申请附加条件：地区清单、18+、账号状态/类型、合格 Premium 订阅、审核批准；非美 Stripe 与身份验证，支付门槛 $30/两周 | https://help.x.com/en/using-x/original-content-rewards | A | 官方当前列表包含新加坡/香港/澳门，未列中国大陆；观看者 Premium Basic 与创作者合格订阅不能混为一谈 |
 | 进度条刷新周期 | 官方未公布固定 SLA | unknown | “通常延迟数小时”不能作为平台硬保证；靠时间戳快照观察 |
 
 本表是来源索引，不取代 [X 运营阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。上述门槛、官方定义和账号真实状态应分别记录。

@@ -50,3 +50,33 @@ status: accepted
 ```
 
 **证据边界**：用户自报 102 次合格曝光和 665 个蓝粉均非本仓后台核验值；两账号归属待确认。2026-10-26 旧方案的**发布频率建议**由本决策取代，恢复实验的账号/数据/安全原则仍保留；X 执行仓未确认同步。该决策不等于已经成功发帖、获得资格或产生商业收入。
+
+## DECISION-20261110-002｜严格验收后恢复完整用户 SOP 的量化基线
+
+```yaml
+decision_id: DECISION-20261110-002
+date: 2026-11-10
+owner: founder
+scope: platform
+decision: >-
+  以用户2026-11-10完整九章SOP为唯一操作基线：
+  每天1-3条原创非回复主帖、Day1-14约2条/天、
+  人工精选5-10条回复、每日50-65分钟、
+  四种帖子模板A/B/C/D、50/35/15内容实验比例、
+  以及每帖算术目标5556/2778/1852。
+  质量/净掉粉/时间风险允许临时减至1条/天，但必须显式记录偏差。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 04-Research/X-Original-Rewards-SOP-Acceptance-20261110.md
+  - https://help.x.com/en/using-x/original-content-rewards
+options_considered:
+  - 继续仅保留上轮策略摘要
+  - 用首周1帖替代用户原定约2帖/天
+  - 恢复用户完整SOP，同时保留风险兜底
+chosen_reason: 严格验收发现量化项目未被原样保存并存在首阶段频率偏差
+tradeoffs: 高频执行需受原创、信息质量和Founder实际工时约束
+revisit_when: 7/14/30天真实后台数据复盘或官方资格政策变更
+status: accepted
+```
+
+该补充不取消 DECISION-20261110-001 的方向，仅纠正记录完整性和执行默认值；数据与账号后台仍需独立核验。
