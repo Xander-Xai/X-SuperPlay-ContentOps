@@ -99,6 +99,9 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 ## 3. 平台层策略
 
+**2026-11-11 海外渠道观察池（不改变正式 14 平台 canonical 组合）：**[Facebook、Instagram、Threads 与 WhatsApp、LINE 补充方案](03-Execution/Overseas-Channel-Expansion-20261111.md)。前三者是未启用的公域预候选；后两者仅为私域转化触点。具体可验证的候选 Playbook 见 [平台执行 Playbook 索引](03-Execution/Platforms/README.md)。
+
+
 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
 
 **X 平台 2026-11-10 阶段优先级**：根据 [V1.1 完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 单独执行 `Creator Studio Q（过去90天合格首页曝光）` 冲刺，主帖优先、人工互动辅助；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
