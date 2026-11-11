@@ -349,3 +349,31 @@
 - **战略判据**：发一条内容，除了给平台带去流量，还给自己留下了什么可复用资产、真实反馈或客户价值？
 
 沿用 [X 每日/周复盘模板](../90-Templates/x-original-rewards-daily-review.md)、[通用 ContentOps 周报](../90-Templates/weekly-contentops-review.md)；涉及商机、实际收款、付款与验收只回流 [OPC Self-Media Circuit](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/01-Strategy/Self-Media-Growth-and-Intelligence-Circuit.md)，不建第二套 CRM。
+
+
+### 12.6 可执行验收：ICP、线索资格、订阅回本与正式切换门槛
+
+> 严格验收补丁（2026-11-12）：上一节为候选实验，不得把未批准的低容量获客档写成已经替换原有 Q 冲刺的经营决策。本节补充启动条件与验收标准，不创建第二套商机台账。
+
+**启动前最小检查（仅单账号）**
+
+1. 选择 Explore 或 Build 一个账号，记录受众 ICP、主页 URL、一个可公开 GitHub/Demo 证据和可自愿咨询的入口；不清楚填 unknown。
+2. 默认先匹配 OPC 已有的 [FD-03 Open-source AI Repo Run / Rescue](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/blob/main/04-Opportunities/Stage-0-to-1-Front-Door-SKU-and-Channel-Map.md)，展示有边界的开源项目环境跑通/修复，而非发明新 Offer。FD-07/08 仍为候选，不能因为帖子讨论自动晋级。
+3. 用可自愿选择的 CTA，例如「我把环境修复 Demo 与复现限制整理到 GitHub，遇到类似开源项目报错，可提供已脱敏的环境和报错交流」。不强迫关注、不群发私信，不承诺保解决或未经授权站外交易。
+4. 记录最近 7 天基线：已发内容、可查的主页/外链访问、同龄曝光、真实工时、实付订阅及工具成本、已出现的去重咨询、现有可复用资产。不能取到的数据记 unknown。
+5. 每周复盘明确所选模式：qualification_sprint / proposed_low_capacity / paused。正式切换平台主 KPI 必须由 Founder 明确批准，不能同时要求完成两套发布配额。
+
+**什么算“有效咨询”**：合法且可追溯、去重、具体任务和卡点明确、对方自愿继续澄清、任务与现有能力/交付边界有合理关联。点赞、泛泛互关、没有需求场景的夸奖不计。价格、预算、截止时间可留 unknown；真正的报价、合同、付款和交付只由 OPC 的既有证据流程审核。公开仓库仅保存脱敏摘要、公开来源和下一步，不保存个人联系方式。
+
+**订阅回本要分账**：
+
+- **平台分成现金账**：真实到账的 X 分成 − 分摊到该计划的 Premium 实付 − 为该计划额外购买的工具现金成本；没能核验到账时用 unknown 或 none_verified，不根据总浏览量/Q 估算分成。
+- **自有获客现金账**：OPC 核验并能以证据归因到内容的真实客户收款 − 为获客额外发生的现金成本；归因无法证明写 unknown。
+- **劳动机会成本账**：真实 Founder 工时 × 自选的假设小时价值；估算经济贡献 = 现金净贡献 − 时间机会成本。这是决策估算，不能伪装成真实现金支出。
+- 如果合并现金账，订阅费和工具支出**只扣一次**；保留费用分配依据。多账号、多渠道来源不明时不要伪造分摊与转化率。
+
+**30 天验收 Gate**：公开主页/作品/Demo/CTA 实际可用；有真实发布 URL、同龄指标与工时/费用记录；单独报告资格 Q、合格咨询、可复用资产、OPC 已核验的销售/回款、劳动机会成本。1–3 个合格咨询只是试验目标，不是成交保证。无法执行标 NOT_EXECUTED，证据缺失标 DATA_GAP；零样本先调整 ICP、Proof、CTA 或降频，不机械增加帖子数量。
+
+**正式战略迁移条件**：若以后确定将「客户需求与可复用资产」从附加指标晋级为 X 的阶段主 KPI，必须由 Founder 另行明确决策，并同步 [Decision Log](../00-Governance/decision-log.md)、本 SOP 前文、[X Playbook](../03-Execution/Platforms/X.md)、[Execution Index](../03-Execution/README.md)和复盘模板；本补丁不代替该批准动作。
+
+**原创奖励专项风险（官方规则复核 2026-11-12）**：[Original Content Rewards](https://help.x.com/en/using-x/original-content-rewards) 将专门围绕 monetization coaching / monetization discussion / maximizing payouts 的内容排除出奖励资格，也排除通过自动化方式创建或发布的内容。因此「蓝 V 付费打工」讨论帖可作为观察用户态度的观点内容，**但不得事先当作奖励合格内容**。一般自动化发布许可与原创奖励资格是两个不同判断。
