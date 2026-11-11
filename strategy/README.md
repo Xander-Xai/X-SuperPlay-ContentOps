@@ -144,6 +144,8 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 > 平台收益机制不等于收入保证。执行时必须分开记录：`内容可发布`、`功能可见`、`资格已批准`、`款项可提现`。未完成实际账号后台核验的资格不计入预算。
 
+**2026-11-12 反平台依赖与获客经营回报补充**：[X 完整 SOP 第十二章](01-Strategy/X-Original-Content-Rewards-Growth-V1.md#十二平台依赖与自主商业化复盘2026-11-12)与[X Playbook](03-Execution/Platforms/X.md)记录了「平台触达 → GitHub/Demo → 合格问题 → OPC 商业审核」的低成本候选路线、30 天复盘及订阅停损。它**没有**废除现行 50 万 Q 阶段目标，也未证明已经获客或盈利。
+
 ## 4. 30 / 60 / 90 天验证与 42 天 ContentOps Sprint
 
 长期验证见 [30 / 60 / 90 天验证计划](03-Execution/30-60-90-Day-Validation-Plan.md)。
