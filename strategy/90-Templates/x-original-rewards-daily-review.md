@@ -96,3 +96,19 @@
 - [ ] 本周只产生一次证据驱动的后续决策；不自行修改 OPC 收入事实
 
 参见：[阶段战略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) · [X 平台 Playbook](../03-Execution/Platforms/X.md) · [官方奖励政策](https://help.x.com/en/using-x/original-content-rewards)。
+
+## 5. 平台依赖与经营回报复盘（2026-11-12 追加）
+
+> 这是新增的**候选低容量获客实验观察区**，不会将 X 资格 Q 改成经营收入，也不取代 50–65 分钟/天的原定基线。只在实际选择该实验档且取得数据后填写；没执行填 not_executed，没证据填 unknown。不得将私人聊天、支付详情上传公开仓库。
+
+- 本周模式：qualification_sprint / low_capacity_acquisition_candidate / paused / unknown；启用原因及批准/复盘日期：
+- 目标客户 ICP、问题、公开 GitHub/Demo、主页/置顶/合法咨询入口：
+- X 与其他渠道真实发布 URL（平台原生处理）、可复用 Source 和资产：
+- 实际投入（研究/制作/互动/分发/复盘去重）：__ 分钟；预算差异及是否影响求职：
+- Premium 本期实付与可说明分摊：__；仅因实验增加的工具/制作现金成本：__；币种/周期/证据：
+- 主页/作品访问（仅原生可得）：__；去重脱敏的合格问题/自愿咨询：__；下一步 Discovery 候选：
+- OPC 审核的咨询、合同、到账或交付事实指针：__；无则 none_verified；不得把私信和浏览当收入：
+- 当期可归因已收现金：__；归因不能证明则 unknown；增量现金成本：__；净现金贡献：__；Founder Hours：__；每小时现金贡献：__；每合格信号所需小时：__
+- 第 7 / 14 / 30 天决策：CONTINUE / ADJUST / PAUSE / INCONCLUSIVE；下周唯一变量；停止/降频理由：
+
+计算规则：净现金贡献 = 可归因实际已收现金 − 增量现金成本；每小时现金贡献 = 净贡献 / 真实投入小时；每合格信号小时数 = 真实投入小时 / 去重合格信号数。**0 分母写 undefined，未知归因写 unknown**。参考 [阶段战略第十二章](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md#十二平台依赖与自主商业化复盘2026-11-12)，正式商业事实只有 OPC 总库可裁定。
