@@ -34,6 +34,7 @@
 
 - [跨平台冷启动执行 SOP V1.2](Cross-Platform-Cold-Start-Distribution-SOP.md)：把“串门互动 + 原创内容 + 14天验证 + 发布窗口内按需答疑”归入**现有**42天 Sprint；按平台类型区分互动价值，沿用原有 Founder 工时上限、发布配额、数据模板和事实边界。它是执行补充，不替代 X V1.1 的 50万合格首页曝光 Q、现行每日50–65分钟实验，也不把 Threads/Instagram/Facebook 候选升级成 Active。
 - **当前状态：**策略已写入；没有因此产生真实帖子、后台账号数据或互动实验结论。勿将“日更/高评论”当作推荐算法强制门槛。
+- [发布后回复节奏 A/B 实验 Issue #27](https://github.com/Xander-Xai/X-SuperPlay-Strategy/issues/27)：已创建具体 14 天交叉实验任务，当前 `BLOCKED`（X 账号登录与基线未确认）；**只测试自帖答疑时机**，原对外串门 H/L 延后，不额外增加发帖与互动预算。
 
 ## 14 平台登记与审查边界（2026-11-01 跨仓口径）
 
