@@ -12,6 +12,7 @@
 - `03-Execution/Platform-Operating-Matrix.md`：抖音、小红书、B站、视频号、公众号、知乎、CSDN、YouTube、X、GitHub 平台角色。
 - `90-Templates/contentops-operating-record.yaml`：Source / Experiment / Snapshot / Signal / Weekly Review 数据契约。
 - `X-SuperPlay-X-Growth-OS`：已有半手动 X 创作与发布 SOP、帖子记录和周度复盘模板；尚不能视为已实现自动读取平台私有数据或 X API 发布。
+  - **2026-11-12 更新**：该仓名在已认证账户下已无法解析，其 SOP 与模板未迁入当前执行仓 `X-SuperPlay-ContentOps`（`projects/x-growth-en`，`INTEGRATED / MANUAL_ONLY`）。本条保留 2026-10-25 的历史盘点，不作为当前执行事实源。
 
 **本次新增的价值**：把平台学习、分发动作、指标定义、诊断方法、数据采集权限、工具选型与执行验收连接起来。避免新增第二份“42 天计划”。
 

@@ -3,6 +3,8 @@
 > 本文件整合此前三份并行草稿：14 平台覆盖核对、逐平台整链工作流审计、开源工作流目录。
 > 权威边界：`X-SuperPlay-Strategy` 拥有平台状态与 ID 集合；`X-SuperPlay-OPC-Blueprint` 拥有运营组合、商业与营收决策；子仓库拥有具体生产实现与账号凭据。
 
+> **执行路由已变更（2026-11-12）**：下表中的 `douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS` 在已认证账户下已无法解析（见[可达性核验](Platform-Repo-Access-Verification-20261112.md)）。这五个平台的执行仓已统一改指 `X-SuperPlay-ContentOps`。**本表保留 2026-10-25 的历史结论与边界判断**，其「首选工作流基座」一列反映当时状态；当前执行绑定以 [Platform Repository Registry](Platform-Repository-Registry.yaml) 为准，平台状态与 10/4 拆分未因此改变。
+
 ## 1. 口径与结论
 
 - strategy 侧与 OPC 侧统一到 **14 个 canonical platform ID**：`douyin, xiaohongshu, bilibili, wechat_channels, wechat_official_account, zhihu, csdn, youtube, x, github, juejin, linkedin, reddit, tiktok`。
@@ -64,6 +66,7 @@ candidate           项目可作为基座
 ## 4. 候选仓库与风险
 
 - 优先复用既有执行仓：douyin-1024、xhs-FA、bilibili-matrix-skills、shipinhao-matrix-skills、gzh-Future-Intelligence、X-SuperPlay-X-Growth-OS；不因找到新项目就替换。
+  - **2026-11-12 更新**：上述除 `gzh-Future-Intelligence` 外的 5 个仓名在已认证账户下已无法解析，实际执行仓已统一为 `X-SuperPlay-ContentOps`；「优先复用」原则本身不变。
 - [veeicwgy/ip-publisher](https://github.com/veeicwgy/ip-publisher)：知识库文章、事实审查、七平台发布包与草稿同步；适合知乎/掘金，**不是免审直发**。
 - [LDJ-creat/MediaManager](https://github.com/LDJ-creat/MediaManager)：选题、文章、配图、多平台发布及数据模块；接口稳定性、登录与许可待验。
 - [yanhua1010/self-media-content-workflow](https://github.com/yanhua1010/self-media-content-workflow)：平台原生内容与跨端发布的人审框架；执行能力取决于具体运行环境。

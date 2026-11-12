@@ -36,12 +36,22 @@
 - **当前状态：**策略已写入；没有因此产生真实帖子、后台账号数据或互动实验结论。勿将“日更/高评论”当作推荐算法强制门槛。
 - [发布后回复节奏 A/B 实验 Issue #27](https://github.com/Xander-Xai/X-SuperPlay-Strategy/issues/27)：已创建具体 14 天交叉实验任务，当前 `BLOCKED`（X 账号登录与基线未确认）；**只测试自帖答疑时机**，原对外串门 H/L 延后，不额外增加发帖与互动预算。
 
-## 14 平台登记与审查边界（2026-11-01 跨仓口径）
+## 抖音生产层补齐（2026-11-12）
+
+抖音是当前唯一被定为 `Discovery / Hook Lab` 的平台，但此前只有 61 行定性 Playbook，没有可执行的生产规格。本轮补齐三件事，**不改变平台状态、发布配额、Founder 工时预算或执行仓归属**：
+
+- [抖音执行 Playbook](Platforms/Douyin.md)：平台职责与 Explore/Build 账号隔离、Source 准入、三秒 Hook 结构学（首帧画面 + 首屏文字 + 0–3 秒口播）、时长—内容类型起始档位、首屏文字与字幕规范、完播率优化清单、实验变量白名单、冷启动节奏（主杠杆是 Hook 而非互动量）、指标回收与口径纪律、决策门禁、发布门禁、Strategy 与执行仓分工边界。
+- [抖音 Hook 候选库](Platforms/Douyin-Hook-Library.md)：Hook 句式骨架 + `Cluster A/B/C × Packaging R/C/Q` 种子候选卡 + 轮换与污染防护规则。候选**不是结论**，绑定真实 Source 前一律 `unbound`。
+- [抖音短视频脚本卡](../90-Templates/douyin-video-script.md)：生产侧记录 `DS-*`，字段与 `CEXP-*` / `PAD-*` / `CB-*` 对齐，不新建机器 Schema。
+
+**能力边界（不要误读）**：执行路由指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED` / `RIGHTS_UNRESOLVED`）。以上是**待生产的规格**，不代表账号已绑定、已发布或已有样本；抖音的 AI 标识、商业内容与发布限制等官方来源**尚缺核验**，发布前必须回官方页面与账号后台复核。
+
+## 14 平台登记与审查边界（2026-11-01 跨仓口径；2026-11-12 路由更新）
 
 - [Canonical 14 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 4 个研究候选**，不代表运行 14 个平台或所有第三方工具已经接入。
-- [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 14 ID 与 10/4 拆分；按需本地运行。
+- [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 14 ID 与 10/4 拆分，并校验 Registry 与机器清单的**执行仓逐平台一致**；按需本地运行。
 - [本地文档检查与测试说明](../README.md#10-文档检查与持续维护)：执行离线链接/索引校验及平台一致性检查；自动检查不覆盖外链可用性与语义事实核验。
-- [执行仓远端可达性核验（2026-11-12）](Platform-Repo-Access-Verification-20261112.md)：日期化只读快照；5 个 Registry 执行仓引用在已认证 CLI 与账户清单下均无法解析（不存在或已改名），活跃执行仓为 `X-SuperPlay-ContentOps`；Registry 处置需 Owner 决策，本次未修改。
+- [执行仓远端可达性核验（2026-11-12）](Platform-Repo-Access-Verification-20261112.md)：日期化只读快照与已执行的路由决策；5 个 Registry 执行仓引用已改指 `X-SuperPlay-ContentOps` 并保留 `previous_repo` 标注，**路由变更不等于能力变更**；OPC 侧镜像同步与旧仓迁移验收仍待协调。
 - [开源工作流候选目录](../04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md)：仅作为研究证据，不构成自动发布许可或部署证明。
 
 ## X 专项：2026-11-10 Original Content Rewards 冲刺
@@ -123,7 +133,9 @@ Baseline blocked
 
 - Business Source of Truth：`Xander-Xai/X-SuperPlay-OPC-Blueprint`
 - WS-008 Implementation Source of Truth：本仓库
-- 抖音视频生产实现：`Xander-Xai/douyin-1024`
+- 平台执行仓（2026-11-12 起）：`Xander-Xai/X-SuperPlay-ContentOps` —— 承载抖音、小红书、B站、视频号与 X 的规格、交付脚本和 X 项目；公众号仍为 `Xander-Xai/gzh-Future-Intelligence`
 - 生成式创作能力输入：`WS-006 / X-SuperPlay-GenAI-Creation-Playbook`
 
 具体 Authority 与 reciprocal mapping 见仓库根目录 `OPC-LINK.yaml`。
+
+> 上表不是完整清单：还有 OPC、Personal OS 等跨仓导航，完整登记以 [Platform Repository Registry](Platform-Repository-Registry.yaml) 为准。

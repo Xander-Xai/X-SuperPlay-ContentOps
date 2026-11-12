@@ -2,13 +2,13 @@
 
 > **2026-11-10 当前阶段性优先级**：以 [Original Content Rewards 资格冲刺与增长闭环 V1.1](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为当前 X **阶段实验**：非回复原创主帖优先，用户原 SOP 前 14 天约 2 条/天作为基线，遇到质量/净掉粉/时间成本风险时可主动降至 1 条并记录原因；阶段测试范围每天 1–3 条；人工精选评论辅助关系建设；**Creator Studio 滚动 90 天合格曝光**为资格主指标。此策略覆盖 2026-10-26 恢复实验中“每周 3–4 条”这一历史临时发布频率建议，**不废除**旧实验对净掉粉、内容质量、账号角色、真实 URL、人工审查和 Founder 预算的风险约束。
 >
-> **历史记录**：2026-10-26 曾因作品数据差/净掉粉启动 [14 天恢复实验（执行仓历史链接）](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md)。本次未读取到执行仓文件，不声明该实验已经结束或代码已经同步；原记录仅为此前策略背景。
+> **历史记录**：2026-10-26 曾因作品数据差/净掉粉启动 [14 天恢复实验（执行仓历史链接）](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md)。该仓名在已认证账户下已无法解析（2026-11-12 核验），其恢复协议、DAILY-OPERATIONS 与 WEEKLY-REVIEW 模板未迁入当前执行仓，因此**不声明该实验已经结束或代码已经同步**；原记录仅为此前策略背景，其低频、低质量门槛与 Founder 预算约束继续作为有效风险约束。
 
 ## 平台职责与账号隔离
 
 - 状态：`Experiment`，暂不提升为全平台 Active。
 - 主任务：原创首页合格曝光、公开实验室、真实 AI/科技/商业讨论、与目标用户建立信任。
-- 执行事实源：[`X-SuperPlay-X-Growth-OS`](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（本次访问未成功，具体内容/权限/运行态均待核验）。
+- 执行事实源：[`X-SuperPlay-ContentOps` 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（2026-11-12 路由变更；原 `X-SuperPlay-X-Growth-OS` 已无法解析）。ContentOps 自身将该平台标为 `INTEGRATED / MANUAL_ONLY`：离线门禁产出待人工发布的包，**没有**返回 `PUBLISHED` 的分支，`PublishMode.API` 会抛错，也不摄取任何指标。其 [X 90 天实验方案](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md) 在 ContentOps 侧仍标记 `PROPOSED / OWNER_REVIEW_REQUIRED`——**其存在不证明方案已批准、已真实发布或已获得 X 平台数据访问**。
 - **两个账号必须分别标记 `Explore / Build`**，不把粉丝、Creator Studio 进度、作品或认证资格跨账号合计。
 - 与跨平台母战略关系：本次是 X 平台阶段目标偏移，不代表更改 WS-008 的 OPC/商业事实源或自动调整其他平台配额。
 

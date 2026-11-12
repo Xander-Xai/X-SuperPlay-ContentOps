@@ -154,7 +154,9 @@ Execution Profile = child-runtime implementation choice
 Strategy hint != child executable contract
 ```
 
-因此 `X-SuperPlay-Strategy` 不得通过 Bundle 字段静默把 `douyin-1024` 的 `canonical-copy-to-video-v2` 降级、迁移或改写；真正 Profile 变更必须在子仓完成 code / schema / test / migration 验收。
+因此 `X-SuperPlay-Strategy` 不得通过 Bundle 字段静默把执行仓的 Profile 契约降级、迁移或改写；真正 Profile 变更必须在执行仓完成 code / schema / test / migration 验收。
+
+> **2026-11-12 更新**：抖音执行仓已由 `douyin-1024` 改为 `X-SuperPlay-ContentOps`（原仓名在已认证账户下已无法解析）。原 `canonical-copy-to-video-v2` 契约随该仓一并不可再核验，按历史契约处理，不视为当前运行时事实；新 Profile 需在 ContentOps 内重新验收。
 
 ## 6. 素材解析原则：Capability-driven，而不是 Provider-driven
 

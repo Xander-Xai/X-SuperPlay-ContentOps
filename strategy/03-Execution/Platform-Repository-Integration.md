@@ -35,14 +35,16 @@ X-SuperPlay-OPC-Blueprint
 
 | 平台 | Strategy 状态 | Strategy 角色 | 执行仓库 | 账号 / Skill 映射 |
 |---|---|---|---|---|
-| 抖音 | Active | Discovery / Hook Lab | `Xander-Xai/douyin-1024` | `X超玩•1024` ↔ `X•超玩1024` |
-| 小红书 | Active | Search / Save | `Xander-Xai/xhs-FA` | `X超玩•未来智能` / `thinktank` |
-| B站 | Active | Trust / Deep Proof | `Xander-Xai/bilibili-matrix-skills` | Explore ↔ `bilibili-ai-sentinel-workflow`; Build ↔ `bilibili-ai-thinktank-workflow` |
-| 视频号 | Derived | WeChat Relationship | `Xander-Xai/shipinhao-matrix-skills` | matrix SOP + sentinel / thinktank Skills |
+| 抖音 | Active | Discovery / Hook Lab | `Xander-Xai/X-SuperPlay-ContentOps` | `X超玩•1024` ↔ `X•超玩1024`；ContentOps 行 `PLANNED / ACCOUNT_NOT_PUBLIC` |
+| 小红书 | Active | Search / Save | `Xander-Xai/X-SuperPlay-ContentOps` | `X超玩•未来智能` / `thinktank`；ContentOps 行 `PLANNED / RIGHTS_UNRESOLVED` |
+| B站 | Active | Trust / Deep Proof | `Xander-Xai/X-SuperPlay-ContentOps` | Explore ↔ `bilibili-ai-sentinel-workflow`; Build ↔ `bilibili-ai-thinktank-workflow`（角色映射，非已安装 Skill 断言）；ContentOps 行 `PLANNED` |
+| 视频号 | Derived | WeChat Relationship | `Xander-Xai/X-SuperPlay-ContentOps` | matrix SOP + sentinel / thinktank 角色映射；ContentOps 行 `PLANNED` |
 | 公众号 | Derived | Owned Depth Hub | `Xander-Xai/gzh-Future-Intelligence` | `X超玩•未来智能` / `thinktank` |
-| X | Experiment | Original Content Rewards / Public Lab | `Xander-Xai/X-SuperPlay-X-Growth-OS` | 账号映射及实际运行态见 [X Playbook](Platforms/X.md) 与 [Registry](Platform-Repository-Registry.yaml)；执行仓登记不证明迁移获批或自动化已运行 |
+| X | Experiment | Original Content Rewards / Public Lab | `Xander-Xai/X-SuperPlay-ContentOps`（`projects/x-growth-en`） | 账号映射及实际运行态见 [X Playbook](Platforms/X.md) 与 [Registry](Platform-Repository-Registry.yaml)；ContentOps 行 `INTEGRATED / MANUAL_ONLY`，其 90 天方案仍为 `PROPOSED / OWNER_REVIEW_REQUIRED` |
 
 以上关联以 [Platform Repository Registry](Platform-Repository-Registry.yaml) 为本仓路由登记依据；远端仓库权限、迁移审批及生产运行状态须另行核验。未登记执行仓的平台继续由 Strategy Playbook 管理；这不代表它们已经拥有可运行的自动化生产链。
+
+> **执行路由变更（2026-11-12）**：抖音、小红书、B站、视频号、X 的执行仓由原 5 个独立仓改为统一的 `X-SuperPlay-ContentOps`（原仓名在已认证账户下已无法解析，见[可达性核验](Platform-Repo-Access-Verification-20261112.md)）。**路由指向变更不等于能力具备**：ContentOps 自身 registry 中这四个视频平台仍为 `PLANNED`，X 为 `INTEGRATED / MANUAL_ONLY`；旧仓的历史记录与未合并分支未被声称已迁移。
 
 ## 3. 双向 Handoff Contract
 
@@ -135,10 +137,11 @@ Technical Completion != Commercial Progress
 | Content Kernel / Bundle / Account Treatment / 跨平台素材需求契约 | `X-SuperPlay-Strategy` |
 | 平台角色、Active/Derived/Experiment 状态调整 | `X-SuperPlay-Strategy` |
 | 统一 ContentOps 指标、实验设计、跨平台 Router | `X-SuperPlay-Strategy` |
-| 抖音视频生产门禁、素材、渲染、Delivery | `douyin-1024` |
-| 小红书卡片、草稿箱、发布后指标记录 | `xhs-FA` |
-| B站 Skill 路由与生产能力 | `bilibili-matrix-skills` |
-| 视频号矩阵 Skill、分发适配 | `shipinhao-matrix-skills` |
+| 抖音视频生产门禁、素材、渲染、Delivery | `X-SuperPlay-ContentOps`（`config/platforms/video-platforms.yaml`、`scripts/video_deliver.py`） |
+| 小红书卡片、草稿箱、发布后指标记录 | `X-SuperPlay-ContentOps`（`config/platforms/graphic-platforms.yaml`、`scripts/video_deliver.py`） |
+| B站 Skill 路由与生产能力 | `X-SuperPlay-ContentOps`（`config/platforms/video-platforms.yaml`、`scripts/bilibili_metrics.py`） |
+| 视频号矩阵 Skill、分发适配 | `X-SuperPlay-ContentOps`（`config/platforms/video-platforms.yaml`、`scripts/video_deliver.py`） |
+| X 原创准备、离线门禁、人工发布交接与回执 | `X-SuperPlay-ContentOps`（`projects/x-growth-en`） |
 | 公众号文章、视觉、证据、草稿与回读 | `gzh-Future-Intelligence` |
 | 商业 Opportunity / Offer / Revenue / Productization | `X-SuperPlay-OPC-Blueprint` |
 

@@ -13,7 +13,7 @@
 - **时间**：2026-11-12。
 - 未读取 Cookie、Token、私钥或仓库内容；未修改任何 Registry 状态。
 
-> 复核者注意：本文件第 5 节的 Registry 处置建议**尚未执行**，需 Owner 决策；本文件不构成对 Registry 现状的批准或追认。
+> 复核者注意：第 5 节记录的是 Founder 已作出并已执行的路由决策；第 6 节列出的跨仓镜像同步与旧仓迁移验收**尚未完成**，不构成对它们的批准。
 
 ## 2. 结果
 
@@ -50,9 +50,45 @@
 - 本核验不涉及：仓库内容比对、分支保护、Actions 运行状态、发布权限、Adapter 连通性、账号后台数据。
 - ContentOps 自身的 `PLATFORM-INTEGRATION-STATUS.md` 明确 `PLANNED` 不等于已发布、`INTEGRATED` 不等于有发布授权；引用其状态时同样不得越界。
 
-## 5. 后续动作（需 Owner 决策，不在本次自动执行）
+## 5. Owner 决策与执行（2026-11-12）
 
-1. **确认 5 条 Registry 执行仓引用的处置**：改指 `X-SuperPlay-ContentOps`、标记为已合并/已改名，或保留为历史登记并标注状态。Registry 与 `Platform-Portfolio-Canonical-20261025.yaml` 要求与 OPC 仓镜像字节一致，改动必须两侧协调并留决策记录。
-2. **确认 PR #20 的迁移审批**：是否按其范围把 X 执行路由切到 ContentOps。
-3. **重新核验**：Owner 更新 Registry 或合并 PR #20 后，重跑 `python -B scripts/check_repo_refs.py`（带 `GITHUB_TOKEN`）复核。
-4. 下次触发：执行仓路由变更、迁移 PR 审核、或季度复核。
+Founder 决策：**改指 `X-SuperPlay-ContentOps`，并标注已合并/已改名**。已执行：
+
+| 平台 | Registry `repo` | `previous_repo` | 状态标注 |
+|---|---|---|---|
+| 抖音 | `Xander-Xai/X-SuperPlay-ContentOps` | `Xander-Xai/douyin-1024` | `MERGED_OR_RENAMED` |
+| 小红书 | `Xander-Xai/X-SuperPlay-ContentOps` | `Xander-Xai/xhs-FA` | `MERGED_OR_RENAMED` |
+| B站 | `Xander-Xai/X-SuperPlay-ContentOps` | `Xander-Xai/bilibili-matrix-skills` | `MERGED_OR_RENAMED` |
+| 视频号 | `Xander-Xai/X-SuperPlay-ContentOps` | `Xander-Xai/shipinhao-matrix-skills` | `MERGED_OR_RENAMED` |
+| X | `Xander-Xai/X-SuperPlay-ContentOps`（`projects/x-growth-en`） | `Xander-Xai/X-SuperPlay-X-Growth-OS` | `MERGED_OR_RENAMED` |
+| 公众号 | `Xander-Xai/gzh-Future-Intelligence` | — | 未变更（该仓可访问） |
+
+同步更新：机器清单 `Platform-Portfolio-Canonical-20261025.yaml`、运行矩阵、平台 Playbook 索引、跨仓集成文档、`OPC-LINK.yaml`、Content Kernel 架构文档。平台状态与 14 canonical ID / 10-4 拆分**未改变**。
+
+### 路由变更不等于能力变更
+
+ContentOps 自身 `config/registry/platforms.json` 的实际状态：
+
+| 平台 | ContentOps 状态 | 阻塞项 |
+|---|---|---|
+| 抖音 | `PLANNED` | `ACCOUNT_NOT_PUBLIC`、`PUBLISH_NOT_IMPLEMENTED` |
+| 小红书 | `PLANNED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`、`PUBLISH_NOT_IMPLEMENTED` |
+| B站 | `PLANNED` | `ACCOUNT_NOT_PUBLIC`、`PUBLISH_NOT_IMPLEMENTED` |
+| 视频号 | `PLANNED` | `ACCOUNT_NOT_PUBLIC`、`PUBLISH_NOT_IMPLEMENTED` |
+| X | `INTEGRATED` / `MANUAL_ONLY` | 无 API 发布分支、无指标摄取；90 天方案为 `PROPOSED / OWNER_REVIEW_REQUIRED` |
+
+因此文档同时声明「路由已切换」与「能力未获得」，未把旧仓的执行能力声明平移到新仓。
+
+### 仍未核验、也未声称
+
+- 旧仓的历史数据、Skills、DAILY-OPERATIONS/WEEKLY-REVIEW 模板与未合并分支**是否已迁移**。
+- 账号是否已绑定、发布是否已实现、指标是否可摄取。
+- ContentOps X 90 天方案是否获批。
+
+## 6. 后续动作
+
+1. **OPC 侧镜像同步**：`X-SuperPlay-OPC-Blueprint` 的 `02-Content/Self-Media-14-Platform-Sync-and-Workflow-Registry-20261025.md` 与 `00-Governance/Repository-Semantic-Manifest.yaml`（`ws_008_downstream_video_runtime`）仍指向旧仓名，需协调更新；本仓本次未改动 OPC 仓。
+2. **PR #20 的处置**：该 Draft 基于 `97c2c57` 旧基线，其 `Platforms/X.md` diff 会覆盖 2026-11-10 的 V1.1 Playbook 与时间线互动 SOP，**不适合作为合并源**；建议保留为迁移背景存档，或由 Owner 重新基于最新 main 提交。迁移内容以本仓当前 registry / matrix / playbook 为准。
+3. **旧仓迁移验收**：若需要保留旧仓历史数据，需单独完成迁移验收并经 Owner 批准后归档或删除。
+4. **重新核验**：Owner 更新 OPC 镜像或处置 PR #20 后，重跑 `python -B scripts/check_repo_refs.py`（带 `GITHUB_TOKEN`）复核。
+5. 下次触发：执行仓路由变更、迁移验收、或季度复核。

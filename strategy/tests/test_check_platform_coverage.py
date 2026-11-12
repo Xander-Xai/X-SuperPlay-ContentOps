@@ -7,22 +7,41 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_platform_coverage as coverage  # noqa: E402
 
 
+BOUND_REPOS = {
+    "douyin": "Xander-Xai/ContentOps",
+    "xiaohongshu": "Xander-Xai/ContentOps",
+    "bilibili": "Xander-Xai/ContentOps",
+    "wechat_channels": "Xander-Xai/ContentOps",
+    "wechat_official_account": "Xander-Xai/gzh-Future-Intelligence",
+    "x": "Xander-Xai/ContentOps",
+}
+
+
 def registry(ids):
     lines = ["platform_coverage:", "  canonical_ids:"]
     lines += [f"    - {platform_id}" for platform_id in ids]
     lines.append("  other_field: value")
+    lines.append("platform_repositories:")
+    for platform_id, repo in BOUND_REPOS.items():
+        lines.append(f"  {platform_id}:")
+        lines.append(f"    repo: {repo}")
+    lines.append("unbound_strategy_platforms:")
+    lines.append("  - platform: zhihu")
+    lines.append("    execution_repo: null")
     return "\n".join(lines)
 
 
 def portfolio(adopted, candidates):
     lines = ["platforms:"]
     lines += [
-        f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, status: Active}}"
+        f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, status: Active, "
+        f"execution_repo: {BOUND_REPOS.get(platform_id, 'null')}}}"
         for platform_id in adopted
     ]
     lines.append("candidates:")
     lines += [
-        f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, status: Candidate}}"
+        f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, status: Candidate, "
+        f"execution_repo: null}}"
         for platform_id in candidates
     ]
     return "\n".join(lines)
@@ -31,6 +50,35 @@ def portfolio(adopted, candidates):
 def matrix(names):
     lines = ["| 平台 | 状态 |", "|---|---|"]
     lines += [f"| {name} | Active |" for name in names]
+    return "\n".join(lines)
+
+
+def registry_with_repos(repos):
+    """Registry text where each platform_repositories entry carries a repo."""
+    lines = ["platform_repositories:"]
+    for platform_id, repo in repos.items():
+        lines.append(f"  {platform_id}:")
+        lines.append(f"    repo: {repo}")
+    lines.append("unbound_strategy_platforms:")
+    lines.append("  - platform: zhihu")
+    lines.append("    execution_repo: null")
+    return "\n".join(lines)
+
+
+def portfolio_with_repos(adopted, candidates, repos):
+    lines = ["platforms:"]
+    for platform_id in adopted:
+        repo = repos.get(platform_id, "null")
+        lines.append(
+            f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, "
+            f"status: Active, execution_repo: {repo}}}"
+        )
+    lines.append("candidates:")
+    for platform_id in candidates:
+        lines.append(
+            f"  - {{id: {platform_id}, name: {coverage.EXPECTED[platform_id]}, "
+            f"status: Candidate, execution_repo: null}}"
+        )
     return "\n".join(lines)
 
 
@@ -47,6 +95,39 @@ def fixture(registry_ids=None, adopted=None, candidates=None, matrix_names=None)
 class CompareTest(unittest.TestCase):
     def test_canonical_fixture_passes(self):
         self.assertEqual(coverage.compare(*fixture()), [])
+
+    def test_registry_and_portfolio_disagree_on_execution_repo_fails(self):
+        reg = registry_with_repos(BOUND_REPOS)
+        port = portfolio_with_repos(
+            list(coverage.ADOPTED), list(coverage.CANDIDATES), BOUND_REPOS
+        )
+        port = port.replace(
+            "{id: douyin, name: 抖音, status: Active, execution_repo: Xander-Xai/ContentOps}",
+            "{id: douyin, name: 抖音, status: Active, execution_repo: Xander-Xai/Other}",
+        )
+        failures = coverage.compare(reg, port, matrix(list(coverage.EXPECTED.values())))
+        self.assertTrue(any("execution repo" in failure for failure in failures))
+
+    def test_matching_execution_repos_pass(self):
+        reg = registry_with_repos(BOUND_REPOS)
+        port = portfolio_with_repos(
+            list(coverage.ADOPTED), list(coverage.CANDIDATES), BOUND_REPOS
+        )
+        failures = coverage.compare(reg, port, matrix(list(coverage.EXPECTED.values())))
+        self.assertEqual([f for f in failures if "execution repo" in f], [])
+
+    def test_portfolio_repo_without_registry_binding_fails(self):
+        repos = dict(BOUND_REPOS)
+        repos["zhihu"] = "Xander-Xai/SomeRepo"
+        port = portfolio_with_repos(
+            list(coverage.ADOPTED), list(coverage.CANDIDATES), repos
+        )
+        failures = coverage.compare(
+            registry_with_repos(BOUND_REPOS),
+            port,
+            matrix(list(coverage.EXPECTED.values())),
+        )
+        self.assertTrue(any("zhihu" in failure and "unbound" in failure for failure in failures))
 
     def test_missing_registry_id_fails(self):
         ids = [platform_id for platform_id in coverage.EXPECTED if platform_id != "x"]

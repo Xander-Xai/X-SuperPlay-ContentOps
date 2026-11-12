@@ -75,6 +75,80 @@ def matrix_names(text):
     return names
 
 
+def registry_execution_repos(text):
+    """Map bound canonical platform id -> execution repo declared in platform_repositories.
+
+    Only platforms present in the `platform_repositories` block are returned; a
+    platform absent from that block is unbound here and its portfolio entry must
+    be null.
+    """
+    if "platform_repositories:" not in text:
+        raise FormatError("registry has no platform_repositories block")
+    block = text.split("platform_repositories:", 1)[1]
+    block = re.split(r"^[a-z_]+:", block, maxsplit=1, flags=re.M)[0]
+    repos = {}
+    current = None
+    for line in block.splitlines():
+        entry = re.match(r"^  ([a-z_]+):\s*$", line)
+        if entry:
+            current = entry.group(1)
+            continue
+        repo = re.match(r"^    repo:\s*(\S+)\s*$", line)
+        if repo and current:
+            repos[current] = repo.group(1)
+    return repos
+
+
+def portfolio_execution_repos(text):
+    """Map canonical platform id -> execution repo declared in the platform list."""
+    repos = {}
+    for match in re.finditer(
+        r"^  - \{id: ([a-z_]+), name: .*?, execution_repo: ([^},]+)\}", text, re.M
+    ):
+        repos[match.group(1)] = match.group(2).strip()
+    return repos
+
+
+def normalize_repo(repo):
+    """`null` and missing both mean 'no execution repository'."""
+    if repo is None:
+        return None
+    return None if repo in {"null", "None", "~"} else repo
+
+
+def compare_execution_repos(registry_text, portfolio_text):
+    """Registry and the machine-readable portfolio must name the same repo per platform."""
+    failures = []
+    try:
+        registry_repos = registry_execution_repos(registry_text)
+    except FormatError as exc:
+        return [str(exc)]
+    portfolio_repos = portfolio_execution_repos(portfolio_text)
+
+    for platform_id, registry_repo in sorted(registry_repos.items()):
+        if platform_id not in portfolio_repos:
+            failures.append(
+                f"execution repo mismatch for {platform_id}: "
+                f"registry={registry_repo} portfolio=<missing entry>"
+            )
+            continue
+        if normalize_repo(registry_repo) != normalize_repo(portfolio_repos[platform_id]):
+            failures.append(
+                f"execution repo mismatch for {platform_id}: "
+                f"registry={registry_repo} portfolio={portfolio_repos[platform_id]}"
+            )
+
+    for platform_id, portfolio_repo in sorted(portfolio_repos.items()):
+        if platform_id in registry_repos:
+            continue
+        if normalize_repo(portfolio_repo) is not None:
+            failures.append(
+                f"execution repo mismatch for {platform_id}: "
+                f"registry=<unbound> portfolio={portfolio_repo}"
+            )
+    return failures
+
+
 def compare(registry_text, portfolio_text, matrix_text):
     """Return a list of human-readable failures for the given file contents."""
     failures = []
@@ -112,6 +186,7 @@ def compare(registry_text, portfolio_text, matrix_text):
             f"portfolio split must be 10 adopted / 4 candidate, "
             f"got {len(adopted)}/{len(candidates)}"
         )
+    failures.extend(compare_execution_repos(registry_text, portfolio_text))
     return failures
 
 

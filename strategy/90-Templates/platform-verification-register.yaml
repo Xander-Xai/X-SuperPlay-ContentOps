@@ -9,7 +9,7 @@ rules:
   - status is one of 待核验 / 已核验 / 已过期 / 无法核验
   - only set last_verified_at after an actual check; never refresh it to "now" by default
   - evidence_ref points to a redacted record, not to credentials or raw screenshots
-  - owner is a real role or 待认领; never imply periodic review is running when no owner exists
+  - owner names who performs the verification; an agent owner still requires a human with the relevant access to supply the evidence
   - a verification does not by itself approve publishing, payment eligibility or migration
 fields:
   - claim_id
@@ -33,7 +33,7 @@ entries:
     source_type: 账号后台 / 导出 / 官方页面
     evidence_ref: null
     status: 待核验
-    owner: 待认领
+    owner: Claude Code（登记与跟踪；核验需有账号后台权限者提供证据）
     last_verified_at: null
     next_review_trigger: 申请资格前 / 预算承诺前 / 政策变化时
     notes: 模板示例，不得当作真实读数；自报数值不等于后台核验值。

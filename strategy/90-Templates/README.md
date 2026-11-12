@@ -20,6 +20,7 @@
 - [`platform-adapter.yaml`](platform-adapter.yaml)：从 Source 到平台原生包装、门禁和发布方式。
 - [`metric-snapshot.yaml`](metric-snapshot.yaml)：`T+2H / T+24H / T+72H / T+7D` 指标快照。
 - [X Original Content Rewards 每日资格快照和周复盘](x-original-rewards-daily-review.md)：X 单账号资格 Q / ΔQ、已认证关注者、每日 50–65 分钟 SOP、A/B/C/D 内容实验、申请前其他资格 Gate（不替代通用 `MS-*`）。
+- [抖音短视频脚本卡](douyin-video-script.md)：抖音生产侧补充卡（`DS-*`），记录 Hook 三要素、逐段口播/字幕/画面、权利与合规勾选、制作工时与发布回执；字段与 `CEXP-*` / `PAD-*` / `CB-*` 对齐，不新建机器 Schema。平台规格见[抖音 Playbook](../03-Execution/Platforms/Douyin.md)。
 - [每周 ContentOps 复盘工作表](weekly-contentops-review.md)：已发 URL、曝光/兴趣/有效问题分层、工时、主变量实验与人工商业交接。
 - [平台指标权限核查表](platform-metric-access-checklist.md)：十平台官方后台/导出/API 可用性与真实账号 POC 审查；所有初始权限均未验证。
 - [`platform-verification-register.yaml`](platform-verification-register.yaml)：登记有时效的平台/跨仓事实（资格、状态、复核人、下次触发条件）；示例条目为「待核验」，不得当作真实读数。

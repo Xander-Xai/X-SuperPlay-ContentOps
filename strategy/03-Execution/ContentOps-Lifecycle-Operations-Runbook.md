@@ -1,6 +1,8 @@
 > **2026-11-10 X 阶段优先级更新：** 本仓新增 [X Original Content Rewards 冲刺与长期增长闭环 V1.1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，当前 X 实验采用“每天 1–3 条为可测试区间、前14天用户计划约2条/天（质量/工时风险时可降至1条并说明原因）、人工审核与发布、合格曝光专项读数为主指标”；它覆盖下段 2026-10-26 恢复期的临时频率建议，保留旧实验的净掉粉/账号定位/证据/工时保护。以下通用 X 每日 SOP 为**低容量基础路径**，不是限制当前新实验一天只能发一条；每日资格快照优先参考 [X 专项模板](../90-Templates/x-original-rewards-daily-review.md)。
 
-> **2026-10-26 X 历史恢复治理记录（频率建议已被 2026-11-10 新实验替代）：** X 执行仓库的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
+> **2026-10-26 X 历史恢复治理记录（频率建议已被 2026-11-10 新实验替代）：** X 执行仓当时使用的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
+>
+> **执行路由更新（2026-11-12）：** X 执行仓改为 [`X-SuperPlay-ContentOps` 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)；原 `X-SuperPlay-X-Growth-OS` 仓名在已认证账户下已无法解析，其恢复协议与运营模板未迁入，**不作为当前执行事实源**。ContentOps 侧 X 为 `INTEGRATED / MANUAL_ONLY`，其 90 天方案仍为 `PROPOSED / OWNER_REVIEW_REQUIRED`。
 
 ---
 
@@ -13,7 +15,7 @@
 
 
 1. 打开本库 `README.md`、`03-Execution/Platform-Operating-Matrix.md`、`03-Execution/ContentOps-42-Day-Growth-Sprint.md`；保留既定 Account Role、平台状态和每周时间预算。
-2. 在执行库（当前 X 为 `X-SuperPlay-X-Growth-OS`）建立或补充真实发布回执；只有 URL + 可访问证据才能写 `published`。
+2. 在执行库（当前 X 为 `X-SuperPlay-ContentOps` 的 `projects/x-growth-en`）建立或补充真实发布回执；只有 URL + 可访问证据才能写 `published`。
 3. 选 `topic_cluster=A/B/C`、`packaging=R/C/Q`、目标受众、具体问题、主 CTA。一次实验主要只改变一种因素。
 4. 检查各平台实际账号能看见哪些指标、能否 CSV 导出、能否官方 API/OAuth、授权状态与限制；填写能力矩阵，不可假设有权限。
 5. 如果历史不足20条：标注 `cold_start=true`，逐条保留 24/72 小时快照，不宣称统计意义上的 Top 25%。
@@ -30,7 +32,7 @@
 | 收数（3–5 min） | 处理到期的前期帖子 T+24h、72h、7d 数据，不以随机截图代替固定窗口 | `snapshot_id` |
 | 收尾（2 min） | 记工时、失败、下条候选，不做多平台独立内容生产 | `time_cost / next_test` |
 
-当前执行仓库 [X-SuperPlay-X-Growth-OS](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS) `docs/DAILY-OPERATIONS.md` 与 `templates/WEEKLY-REVIEW.md` 是 X 专属执行事实源。此处不声称已接入 X API 或账号分析。
+当前 X 执行事实源是 [`X-SuperPlay-ContentOps` 的 X 项目](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)，其 `projects/x-growth-en/` 下的 posts、receipts、资格快照与周复盘模板承接专属执行（该仓为 `INTEGRATED / MANUAL_ONLY`：离线门禁产出待人工发布的包，不接 X API、不摄取指标）。旧私有 `X-SuperPlay-X-Growth-OS` 已无法解析，不作为执行事实源。此处不声称已接入 X API 或账号分析。
 
 ## C. 数据记录（优先复用现有 YAML；CSV 是兼容视图）
 

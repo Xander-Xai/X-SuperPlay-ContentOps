@@ -121,6 +121,8 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 | X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（单账号） |
 | GitHub | Infrastructure | Proof / Reproduction |
 
+> **平台状态 ≠ 执行能力。** 执行路由已于 2026-11-12 统一指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音/小红书/B站/视频号仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED`），X 为 `INTEGRATED / MANUAL_ONLY`。本仓写完 Playbook 不等于账号已绑定或已具备发布能力。
+
 详细执行：
 
 - [Content Kernel 与 Content Bundle V1](01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)
@@ -134,6 +136,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 - [**X 原创内容奖励冲刺与长期增长闭环 V1.1（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：P0 单账号滚动90天 50万合格曝光；后续优化主页转粉、长期信任与真实商业转化。保留 70/20/10 资源分配、50/35/15 冲刺主帖主题、40/35/25 可切换长期主题的不同分母，不作为三套同时执行的配额。
 - [X 每日资格快照与周复盘](90-Templates/x-original-rewards-daily-review.md)
 - [平台级 Playbook](03-Execution/Platforms/README.md)
+- **抖音生产层（2026-11-12 补齐）**：[抖音执行 Playbook](03-Execution/Platforms/Douyin.md)（Hook 三要素、时长档位、字幕规范、实验变量白名单、决策门禁）· [Hook 候选库](03-Execution/Platforms/Douyin-Hook-Library.md)（未绑定真实 Source 一律 `unbound`）· [短视频脚本卡](90-Templates/douyin-video-script.md)（`DS-*`）
 - [平台机制与来源追踪](04-Research/Platform-Mechanism-Source-Registry.md)
 
 新增研究入口：[AI 应用成果 vs 技术原理——传播、买方与商业化验证（2026-10-17）](04-Research/AI-Application-Results-vs-Principles-Content-Research-20261017.md)。该研究为待验证假设，使用既有双账号与 ContentOps 配对实验，不改变 OPC 的 Stage / Offer / Revenue 事实。
@@ -290,11 +293,13 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 
 文档更新遵循 [治理变更规则](00-Governance/README.md#文档维护与复核)：先改权威事实源，再同步目录索引与本 README；动态政策与跨仓状态只在实际核验后更新复核日期。
 
+平台执行仓路由变更必须同时更新 Registry、机器清单、运行矩阵与 Playbook 索引；`check_platform_coverage.py` 会校验 Registry 与机器清单的**逐平台执行仓一致**，防止路由漂移。
+
 本地检查（离线、仅标准库；在仓库根目录执行）：
 
 ```powershell
 python -B scripts/check_docs.py                 # 关键入口存在 + 本地链接 + 标题锚点
-python -B scripts/check_platform_coverage.py    # 14 平台登记 / 矩阵一致性
+python -B scripts/check_platform_coverage.py    # 14 平台登记 / 矩阵 / 执行仓一致性
 python -B -m unittest discover -s tests -v      # 检查器的回归测试
 python -B scripts/check_external_links.py       # 可选、需联网：外链可达性
 python -B scripts/check_repo_refs.py            # 可选、需联网：Registry 仓库引用
@@ -309,19 +314,19 @@ git diff --check
 
 平台研究中的规则、地区、邀请资格、支付和收益政策会变化；发布前应回到对应平台官方页面和账号后台复核。研究报告保留官方来源超链接，不能替代法律、税务或平台运营意见。
 
-## 跨仓战略职责与上下游索引（2026-10-30；2026-11-10 核验）
+## 跨仓战略职责与上下游索引（2026-10-30；2026-11-12 核验）
 
 > 已核实关联 [Personal OS 仓库角色地图 PR #15](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS/pull/15) 与 [OPC 商业层职责 PR #194](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint/pull/194) 均已合并；这里仅登记跨仓导航与职责，不改变它们的事实源和审批状态。
 
 | 边界 | 本仓拥有 / 应当交付 | 不应宣称 |
 |---|---|---|
 | **Strategy / WS-008** | 双账号 Explore / Build 定位、跨平台策略、Source 与内容方向、运营实验、反馈与平台状态决策 | OPC 全部经营战略、收入/付款或业务 Stage/Offer 决策 |
-| **制作与发布仓** | 消费 Strategy 的 Source / 内容要求；按当前已核验执行事实源完成审核、人工发布、真实 URL 回执与指标快照 | 准备好视频、生成素材、QC 通过即代表发布成功 |
+| **制作与发布仓**（当前为 `X-SuperPlay-ContentOps`） | 消费 Strategy 的 Source / 内容要求；按当前已核验执行事实源完成审核、人工发布、真实 URL 回执与指标快照 | 准备好视频、生成素材、QC 通过即代表发布成功；路由指向该仓即代表平台已具备生产能力 |
 | **OPC Blueprint** | 接收合规脱敏的问题线索和证据指针、审核商业机会/Offer/Stage/付款 | X 曝光/回复/私信自动代表付费需求 |
 | **Personal OS** | 全仓角色地图与跨领域选仓导航 | 不直接替代业务经营或平台实际运行状态 |
 
 - **实际链路**：`真实工作/实验 → Source / Evidence → 本仓内容选择与平台 Adapter → 执行仓合规创作/人工发布 → 真实 URL + 数据 → 本仓复盘/合格问题信号 → OPC 审核`；保留稳定证据 ID，不能复制客户/付款/登录私密信息。
 - X 平台 **当前唯一策略**：[Original Content Rewards + 增长闭环 V1.1](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数应按实际账号的 Creator Studio Q 记录，不能把普通评论总浏览量算入门槛。
-- X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。另有 Draft [X → ContentOps 迁移 PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20) 独立等待 Owner 对整体迁移及兼容性审批；不把尚待批准的迁移或旧私有仓退休写成已完成。
-- **可达性核验（2026-11-12）**：4 个跨仓/执行仓引用可访问；5 个执行仓引用（`douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS`）在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名。活跃的统一执行仓为 `X-SuperPlay-ContentOps`；Registry 处置需 Owner 决策，本次未修改。详见[执行仓远端可达性核验](03-Execution/Platform-Repo-Access-Verification-20261112.md)。
+- X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。执行路由已于 2026-11-12 切换至 `X-SuperPlay-ContentOps`；原 [Draft PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20)（X → ContentOps 迁移）基于旧基线、其 diff 会覆盖当前 V1.1 X Playbook，因此**不作为合并源**，迁移内容以本仓当前 registry/matrix/playbook 为准；旧私有仓历史数据与未合并分支的迁移验收仍待 Owner 单独批准，不写成已完成。
+- **可达性核验（2026-11-12）**：4 个跨仓/执行仓引用可访问；5 个执行仓引用（`douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS`）在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名。Registry 已按 Owner 决策改指 `X-SuperPlay-ContentOps` 并保留 `previous_repo` / `MERGED_OR_RENAMED` 标注；**这是路由指向变更，不是能力变更**——四个视频平台在 ContentOps 侧仍为 `PLANNED`，X 为 `INTEGRATED / MANUAL_ONLY`。详见[执行仓远端可达性核验](03-Execution/Platform-Repo-Access-Verification-20261112.md)。
 - 跨领域选仓使用 [Personal OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)，商业 Stage/Offer、机会接纳、交付与收款依据 [OPC Blueprint](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint)。本仓可以保存问题反馈的匿名摘要，但无权晋升商业事实。

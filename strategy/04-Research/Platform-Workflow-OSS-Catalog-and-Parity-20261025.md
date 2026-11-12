@@ -10,8 +10,9 @@
 
 开源仓库只是构件或参考，不保证覆盖平台完整发布 API、自动登录、合规或账号资格。严禁 Cookie/Token 入库和绕过反爬与发布权限。表中「工作流」为**针对平台的人工可执行 SOP 设计**，不是声称所引第三方仓库能单独一键完成整条流程。
 
-| ID | 平台 | Strategy 状态 | 常规内容形态 | 制作流程（人工发布门禁） | GitHub 开源参考 | 既有执行仓 |
-|---|---|---|---|---|---|---|
+> **「既有执行仓」列已过期（2026-11-12）**：表中 `douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS` 在已认证账户下已无法解析，执行仓已统一改指 `X-SuperPlay-ContentOps`。本表保留 2026-10-25 的历史快照；当前执行绑定以 [Platform Repository Registry](../03-Execution/Platform-Repository-Registry.yaml) 为准。
+
+| ID | 平台 | Strategy 状态 | 常规内容形态 | 制作流程（人工发布门禁） | GitHub 开源参考 | 既有执行仓 ||---|---|---|---|---|---|---|
 | `douyin` | 抖音 | Active | 结果导向短视频 | 真实效果/问题→三秒冲突→30–90 秒脚本→录屏/图表→配音字幕→9:16 视频→人工发布→留存复盘 | [`remotion-dev/remotion`](https://github.com/remotion-dev/remotion)、[`openai/whisper`](https://github.com/openai/whisper)、[`ffmpeg/ffmpeg`](https://github.com/ffmpeg/ffmpeg) | `Xander-Xai/douyin-1024` |
 | `xiaohongshu` | 小红书 | Active | 可收藏图文教程 | 可验证技术→搜索问题词→标题封面→步骤图卡→风险/前后对照→人工发布→搜索/收藏复盘 | [`doocs/md`](https://github.com/doocs/md)、[`doocs/cose`](https://github.com/doocs/cose) | `Xander-Xai/xhs-FA` |
 | `bilibili` | B站 | Active | 完整视频教程 | 可复现实验→教学大纲→录屏与演示→Remotion/FFmpeg 剪辑→Whisper 字幕→章节/封面→人工发布→观看留存复盘 | [`remotion-dev/remotion`](https://github.com/remotion-dev/remotion)、[`openai/whisper`](https://github.com/openai/whisper)、[`ffmpeg/ffmpeg`](https://github.com/ffmpeg/ffmpeg) | `Xander-Xai/bilibili-matrix-skills` |

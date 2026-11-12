@@ -21,13 +21,22 @@ implementation_entrypoints:
   ai_media_cost_snapshot: 04-Research/Self-Media-AI-Media-Cost-Snapshot-20260930.md
 
 downstream_execution:
-  - repo: Xander-Xai/douyin-1024
-    role: douyin_video_production_runtime
+  - repo: Xander-Xai/X-SuperPlay-ContentOps
+    role: platform_execution_runtime
+    guidance_entrypoint: docs/PLATFORM-ADAPTER-CONTRACT.md
+    platforms: [douyin, xiaohongshu, bilibili, wechat_channels, x]
+    note: >-
+      ContentOps carries the platform packaging specifications, delivery scripts and the
+      X project. Routing to it does not imply a bound account, an implemented uploader or
+      a production receipt; ContentOps declares four of these platforms PLANNED and X
+      INTEGRATED / MANUAL_ONLY. The former per-platform repositories
+      (douyin-1024, xhs-FA, bilibili-matrix-skills, shipinhao-matrix-skills,
+      X-SuperPlay-X-Growth-OS) no longer resolve and are recorded as historical.
+  - repo: Xander-Xai/gzh-Future-Intelligence
+    role: wechat_official_account_workflow
     guidance_entrypoint: docs/workflow/README.md
     note: >-
-      Baseline/Enhanced/Strict profile guidance is consumed here; the current machine executable
-      contract in douyin-1024 remains canonical-copy-to-video-v2 until separate code/schema/test
-      changes implement additional executable profiles.
+      Remains the official-account article workflow repository for X超玩•未来智能.
 
 business_progress:
   direct: false

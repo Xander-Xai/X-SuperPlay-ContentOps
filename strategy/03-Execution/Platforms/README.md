@@ -12,15 +12,17 @@
 
 | 平台 | 状态 | Playbook | 主任务 | 执行事实源 |
 |---|---|---|---|---|
-| 抖音 | Active | [Douyin](Douyin.md) | Discovery / Hook Lab | [`douyin-1024`](https://github.com/Xander-Xai/douyin-1024) |
-| 小红书 | Active | [Xiaohongshu](Xiaohongshu.md) | Search / Save | [`xhs-FA`](https://github.com/Xander-Xai/xhs-FA) |
-| B站 | Active | [Bilibili](Bilibili.md) | Trust / Deep Proof | [`bilibili-matrix-skills`](https://github.com/Xander-Xai/bilibili-matrix-skills) |
-| 视频号 | Derived | [WeChat Channels](WeChat-Channels.md) | WeChat Relationship | [`shipinhao-matrix-skills`](https://github.com/Xander-Xai/shipinhao-matrix-skills) |
+| 抖音 | Active | [Douyin](Douyin.md) | Discovery / Hook Lab | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
+| 小红书 | Active | [Xiaohongshu](Xiaohongshu.md) | Search / Save | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
+| B站 | Active | [Bilibili](Bilibili.md) | Trust / Deep Proof | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
+| 视频号 | Derived | [WeChat Channels](WeChat-Channels.md) | WeChat Relationship | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps) |
 | 公众号 | Derived | [WeChat Official Account](WeChat-Official-Account.md) | Owned Depth Hub | [`gzh-Future-Intelligence`](https://github.com/Xander-Xai/gzh-Future-Intelligence) |
 | 知乎 | Derived | [Zhihu](Zhihu.md) | Question Intent | 未绑定 |
 | CSDN | Derived | [CSDN](CSDN.md) | Developer Search | 未绑定 |
 | YouTube | Experiment | [YouTube](YouTube.md) | Global Deep / Search | 未绑定 |
-| X | Experiment | [X](X.md) | Original Content Rewards 资格冲刺 / Public Lab | [X-SuperPlay-X-Growth-OS](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS)（实际运行态待核验） |
+| X | Experiment | [X](X.md) | Original Content Rewards 资格冲刺 / Public Lab | [`X-SuperPlay-ContentOps`](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/tree/main/projects/x-growth-en)（X 离线门禁 + 人工发布） |
+
+> **执行路由变更（2026-11-12）**：抖音、小红书、B站、视频号、X 的执行仓统一指向 `X-SuperPlay-ContentOps`（原 5 个仓名在已认证账户下已无法解析，见[可达性核验](../Platform-Repo-Access-Verification-20261112.md)）。**路由变更不等于能力具备**：ContentOps 自身 registry 中这四个视频平台仍为 `PLANNED`（无绑定账号、未实现发布），X 为 `INTEGRATED / MANUAL_ONLY`。公众号仍指向 `gzh-Future-Intelligence`。
 
 ### 海外渠道预候选（不计入正式矩阵或发布配额）
 
@@ -38,6 +40,16 @@ X 当前阶段的 [2026-11-10 原创内容资格冲刺与长期转粉商业闭�
 GitHub 继续作为 Proof Infrastructure，不作为独立流量生产平台。
 
 这里的“执行事实源”只表示平台专属 Workflow / Skill、生产门禁、真实产物和发布回执的权威位置。平台仓库不能自行改变 Strategy 中的渠道状态，也不能把技术完成晋升为商业事实。
+
+## 抖音生产层（2026-11-12 补齐）
+
+抖音是当前唯一被定为 `Discovery / Hook Lab` 的平台，也是此前执行深度最薄的一环。本轮补齐**生产规格**，不改变平台状态、发布配额或执行仓归属：
+
+- [抖音 Playbook](Douyin.md)：平台职责与账号隔离、Source 准入、三秒 Hook 结构学、时长档位、首屏文字与字幕规范、完播率优化清单、实验变量白名单、冷启动节奏、指标回收、决策门禁、发布门禁、Strategy 与执行仓分工。
+- [抖音 Hook 候选库](Douyin-Hook-Library.md)：Hook 句式骨架 + `Cluster × Packaging` 种子候选卡 + 轮换与污染防护规则。**候选不是结论**，未绑定真实 Source Artifact 前一律 `unbound`，不进入任何平台结论或 Winner 列表。
+- [抖音短视频脚本卡](../../90-Templates/douyin-video-script.md)：生产侧记录（`DS-*`），字段与 `CEXP-*` / `PAD-*` / `CB-*` 对齐，不新建机器 Schema。
+
+**当前能力边界**：执行路由指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED` / `RIGHTS_UNRESOLVED`）。上述三份文件是**待生产的规格**，不是已运行的流程；本仓不声称具备抖音发布能力。抖音的 AI 标识、商业内容、发布限制等官方来源**尚缺核验**，发布前必须回官方页面与账号后台复核。
 
 ## 统一执行契约
 

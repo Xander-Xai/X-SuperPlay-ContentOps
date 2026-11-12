@@ -49,21 +49,36 @@ platform_repositories:
     platform: 抖音
     strategy_status: Active
     system_role: Discovery / Hook Lab
-    repo: Xander-Xai/douyin-1024
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_entrypoints:
+      - config/platforms/video-platforms.yaml
+      - scripts/video_deliver.py
+    previous_repo: Xander-Xai/douyin-1024
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-11-12). Whether it was renamed, merged into ContentOps or removed
+      was not directly observed; only that the name is gone and that ContentOps now
+      carries the Douyin video specification and delivery scripts. The former
+      canonical-copy-to-video-v2 executable contract therefore cannot be re-verified
+      and is treated as historical, not as current runtime truth.
     account_scope:
       - id: explorer
         strategy_account: X超玩•1024
         execution_identity: X•超玩1024
     strategy_playbook: 03-Execution/Platforms/Douyin.md
     execution_authority:
-      - task-driven pre-production workflow
-      - canonical copy-to-video production chain
-      - evidence, asset, render and delivery gates
-      - local feedback / workflow-improvement records
+      - Douyin video packaging specification and delivery handoff in ContentOps
+      - strategy-side topic, packaging and experiment decisions stay here
+    local_runtime_status: >-
+      Declared PLANNED by ContentOps with BLOCKED: ACCOUNT_NOT_PUBLIC and
+      publish_mode NOT_IMPLEMENTED. Routing to ContentOps means the adapter and
+      delivery path live there; it does not mean a publishable account, an
+      automated uploader or a production receipt exists.
     runtime_evolution:
-      status: backlog
-      issue: Xander-Xai/douyin-1024#26
-      executable_truth_until_acceptance: canonical-copy-to-video-v2
+      status: unverified_historical
+      issue: null
+      executable_truth_until_acceptance: null
       target_capabilities:
         - preserve content_bundle_id and claim/evidence handoff
         - baseline-narrative execution profile
@@ -73,40 +88,62 @@ platform_repositories:
         - reusable canonical master output
         - strict profile compatibility and license/territory gate
       acceptance_rule: >-
-        The backlog does not become executable truth until the child repository completes
-        code/schema/test/backward-compatibility/document-registry/split-manifest/workflow-integrity
-        acceptance. Strategy must not infer runtime availability from this registry entry.
+        The former backlog does not become executable truth again until the current
+        execution repository completes code/schema/test/backward-compatibility/
+        document-registry/split-manifest/workflow-integrity acceptance. Strategy must
+        not infer runtime availability from this registry entry.
     notes: >-
-      The repository is the canonical Douyin execution baseline. Multi-platform safety
-      policy inside the child repo is an implementation control and does not replace
-      Strategy portfolio decisions. Current portfolio guidance may consume Content Bundle,
-      but douyin-1024 remains single-account runtime authority for X•超玩1024 until its
-      own executable contract explicitly changes.
+      ContentOps is the current routing target for Douyin execution. Its multi-platform
+      safety policy is an implementation control and does not replace Strategy portfolio
+      decisions. Current portfolio guidance may consume Content Bundle, but no single
+      account runtime authority is claimed until the platform row is not PLANNED.
 
   xiaohongshu:
     platform: 小红书
     strategy_status: Active
     system_role: Search / Save
-    repo: Xander-Xai/xhs-FA
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_entrypoints:
+      - config/platforms/video-platforms.yaml
+      - config/platforms/graphic-platforms.yaml
+      - scripts/video_deliver.py
+    previous_repo: Xander-Xai/xhs-FA
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-11-12). Historical drafts, receipts and review records of that
+      repository were not migrated into this repo and are not claimed as present.
     account_scope:
       - id: thinktank
         strategy_account: X超玩•未来智能
         execution_identity: X超玩·未来智能
     strategy_playbook: 03-Execution/Platforms/Xiaohongshu.md
     execution_authority:
-      - evidence-first topic and reproduction workflow
-      - card / visual production gates
-      - draft-box handoff
-      - post-publication receipt, 2h/24h/72h metrics and review
+      - Xiaohongshu video and graphic packaging specifications in ContentOps
+      - strategy-side topic, packaging and experiment decisions stay here
+    local_runtime_status: >-
+      Declared PLANNED by ContentOps with BLOCKED: ACCOUNT_NOT_PUBLIC,
+      BLOCKED: RIGHTS_UNRESOLVED and publish_mode NOT_IMPLEMENTED. Routing does not
+      claim a bound account, cleared rights or a published draft.
     notes: >-
       Post-publication metrics are execution evidence. Strategy decides whether the
       result becomes an EXPLOIT, REPACKAGE, RETIRE or platform-level status change.
+      No such evidence is claimed for Xiaohongshu while the ContentOps row is PLANNED.
 
   bilibili:
     platform: B站
     strategy_status: Active
     system_role: Trust / Deep Proof
-    repo: Xander-Xai/bilibili-matrix-skills
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_entrypoints:
+      - config/platforms/video-platforms.yaml
+      - scripts/bilibili_metrics.py
+    previous_repo: Xander-Xai/bilibili-matrix-skills
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-11-12). Its sentinel/thinktank matrix skills are not claimed as
+      present in the current execution repository.
     account_scope:
       - id: explorer
         strategy_account: X超玩•1024
@@ -116,18 +153,32 @@ platform_repositories:
         execution_skill: bilibili-ai-thinktank-workflow
     strategy_playbook: 03-Execution/Platforms/Bilibili.md
     execution_authority:
-      - Bilibili account workflow skills
-      - deep proof / tutorial production routing
-      - local validation and publish-package preparation
+      - Bilibili video packaging specification and delivery handoff in ContentOps
+      - public-counter reading into a receipt via scripts/bilibili_metrics.py
+      - strategy-side deep-proof routing decisions stay here
+    local_runtime_status: >-
+      Declared PLANNED by ContentOps with BLOCKED: ACCOUNT_NOT_PUBLIC and
+      BLOCKED: PUBLISH_NOT_IMPLEMENTED. The metric script can read public counters
+      into a receipt; it does not upload or set a production-ready flag.
     notes: >-
       AI哨兵 maps to the Explore role and AI智库 maps to the Build role for strategy
-      purposes; branding differences do not create a third strategic account.
+      purposes; branding differences do not create a third strategic account. The
+      skill names above record the intended role mapping, not a verified installed skill.
 
   wechat_channels:
     platform: 视频号
     strategy_status: Derived
     system_role: WeChat Relationship
-    repo: Xander-Xai/shipinhao-matrix-skills
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_entrypoints:
+      - config/platforms/video-platforms.yaml
+      - scripts/video_deliver.py
+    previous_repo: Xander-Xai/shipinhao-matrix-skills
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-11-12). Its matrix routing and sentinel/thinktank account skills
+      are not claimed as present in the current execution repository.
     account_scope:
       - id: matrix
         strategy_accounts:
@@ -139,9 +190,12 @@ platform_repositories:
           - ai-thinktank-account
     strategy_playbook: 03-Execution/Platforms/WeChat-Channels.md
     execution_authority:
-      - matrix routing and stage gates
-      - sentinel / thinktank account skills
-      - draft-ready distribution package preparation
+      - WeChat Channels video packaging specification and delivery handoff in ContentOps
+      - strategy-side matrix routing and stage-gate decisions stay here
+    local_runtime_status: >-
+      Declared PLANNED by ContentOps with BLOCKED: ACCOUNT_NOT_PUBLIC and
+      publish_mode NOT_IMPLEMENTED. The uploader exposes a draft switch, but no
+      operator grant or bound account is claimed.
     notes: >-
       The platform remains Derived until Strategy evidence supports promotion to Active.
       Child-repo technical completeness alone is not promotion evidence.
@@ -170,23 +224,43 @@ platform_repositories:
     platform: X
     strategy_status: Experiment
     system_role: Original Content Rewards qualification experiment / Public Lab
-    repo: Xander-Xai/X-SuperPlay-X-Growth-OS
+    repo: Xander-Xai/X-SuperPlay-ContentOps
+    execution_project: projects/x-growth-en
+    execution_plan: projects/x-growth-en/original-content-rewards-90d.md
+    previous_repo: Xander-Xai/X-SuperPlay-X-Growth-OS
+    previous_repo_status: MERGED_OR_RENAMED
+    previous_repo_note: >-
+      The former repo name no longer resolves under the authenticated owner account
+      (verified 2026-11-12). Its 14-day recovery protocol, DAILY-OPERATIONS and
+      WEEKLY-REVIEW templates, and any unpublished branch backlog were not migrated
+      and are not claimed as present. The 2026-10-26 recovery cadence remains a
+      historical constraint source, not a current operating instruction.
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
-      - source-evidence-first English post preparation
-      - manual human-reviewed publication and URL receipts
-      - post log and weekly X review
+      - source-evidence-first English post preparation and human editorial/image gates
+      - manual human-reviewed publication handoff and actual post URL receipts
+      - post log, eligibility snapshot and human weekly review
+    local_runtime_status: >-
+      Declared INTEGRATED with publish_mode MANUAL_ONLY by ContentOps. No branch
+      returns PUBLISHED, PublishMode.API raises and no metric is ingested. ContentOps
+      itself marks its X 90-day plan PROPOSED / OWNER_REVIEW_REQUIRED, so existence of
+      the project proves neither approved workflow, real publishing nor X platform data
+      access.
+    limitations:
+      - no verified X automated publishing or automated replies
+      - no X API or official reward metrics ingestion claimed
+      - no completed legacy private-repo migration acceptance claimed
+      - no rewards eligibility, application acceptance or payout claimed
     notes: >-
-      V0 is a semi-manual workflow. It does not demonstrate that X API publishing,
-      automated platform metrics ingestion or automated replies are live. Keep
-      Strategy content and platform-level decisions here. Current single source of
-      truth for the 2026-11-10 X phase is
-      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.1): reward
-      qualification uses per-account Creator Studio rolling-90-day Q, not
-      general views/reply impressions; Explore/Build account attribution,
-      real posting receipts and 102/665 user-reported baseline require
-      verification. The X sprint has a distinct daily post experiment,
-      not a change to global video Baseline or an extra automated publishing grant.
+      ContentOps is the only execution target for X. Its offline X integration is not a
+      claim of real publication or platform credential access. Keep Strategy content
+      and platform-level decisions here. Current single source of truth for the
+      2026-11-10 X phase is 01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.1):
+      reward qualification uses per-account Creator Studio rolling-90-day Q, not
+      general views/reply impressions; Explore/Build account attribution, real posting
+      receipts and 102/665 user-reported baseline require verification. The X sprint
+      has a distinct daily post experiment, not a change to global video Baseline or an
+      extra automated publishing grant.
 
 unbound_strategy_platforms:
   - platform: 知乎

@@ -213,7 +213,109 @@ status: accepted
 
 **证据边界**：分支已推送并创建 PR #28，CI 离线检查在 GitHub 上实际运行通过（run 43137773696）。
 5 个执行仓引用在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名；活跃的统一执行仓为
-`X-SuperPlay-ContentOps`。Registry 未因此修改：改指或标注合并需 Owner 决策并与 OPC 仓镜像协调。
+`X-SuperPlay-ContentOps`。
 外链检查两轮均只发现 3 个明确 404，其余为环境超时或鉴权拒绝，均按未核验处理。
 该决策不代表已建立自动化的语义时效保证。
+
+## DECISION-20261112-002｜平台执行仓路由统一至 ContentOps
+
+```yaml
+decision_id: DECISION-20261112-002
+date: 2026-11-12
+owner: Founder (Xander-Xai)
+scope: platform
+decision: >-
+  抖音、小红书、B站、视频号、X 的执行仓统一改指 Xander-Xai/X-SuperPlay-ContentOps，
+  并在 Registry 中保留 previous_repo 与 previous_repo_status: MERGED_OR_RENAMED 标注。
+  公众号保持 gzh-Future-Intelligence。平台状态（Active/Derived/Experiment/Infrastructure）、
+  14 canonical ID 与 10/4 拆分均不变。
+  同时指定 Claude Code 为平台核验登记的复核负责人。
+evidence_refs:
+  - 03-Execution/Platform-Repo-Access-Verification-20261112.md
+  - 03-Execution/Platform-Verification-Register.yaml
+  - 03-Execution/Platform-Repository-Registry.yaml
+  - 03-Execution/Platform-Portfolio-Canonical-20261025.yaml
+  - https://github.com/Xander-Xai/X-SuperPlay-ContentOps（config/registry/platforms.json、
+    config/platforms/video-platforms.yaml、config/platforms/graphic-platforms.yaml、projects/x-growth-en/）
+options_considered:
+  - 保留旧仓名并标注为不可达（不迁移路由）
+  - 直接合并 Draft PR #20 的迁移 diff
+  - 基于最新 main 重做路由变更，保留旧仓历史标注
+chosen_reason: >-
+  旧 5 个仓名在已认证账户下确实无法解析，路由指向不存在的仓库等于无法执行；
+  ContentOps 实际承载这五个平台的规格文件、交付脚本与 X 项目。
+  PR #20 基于 97c2c57 旧基线，其 X.md diff 会覆盖 2026-11-10 V1.1 Playbook
+  与时间线互动 SOP，合并即回退已生效的策略，因此不能作为合并源。
+  采用「基于最新 main 重做 + 保留 previous_repo 标注」既修正可执行性，
+  又不丢失旧仓的历史信息与未决迁移事项。
+tradeoffs: >-
+  路由变更不等于能力变更。ContentOps 自身 registry 中抖音/小红书/B站/视频号仍为
+  PLANNED（ACCOUNT_NOT_PUBLIC、PUBLISH_NOT_IMPLEMENTED、RIGHTS_UNRESOLVED），
+  X 为 INTEGRATED / MANUAL_ONLY，其 X 90 天方案仍是 PROPOSED / OWNER_REVIEW_REQUIRED。
+  因此文档必须同时声明「路由已切换」与「能力未获得」。旧仓历史数据、Skills 与
+  未合并分支未被声称已迁移。
+revisit_when: >-
+  任一平台的 ContentOps 行离开 PLANNED、X 90 天方案获 Owner 批准、
+  旧私有仓历史数据完成迁移验收、或季度复核发现新的执行仓归属变化。
+status: accepted
+```
+
+**证据边界**：已核验的是「路由指向已改」与「ContentOps 承载这些平台的规格与交付脚本」。
+**未核验、也不声称**：账号已绑定、发布已实现、指标可摄取、X 90 天方案获批、旧仓内容已迁移完毕。
+OPC-Blueprint 侧的 14 平台同步登记仍指向旧仓名，两侧镜像尚待协调，本仓本次未改动 OPC 仓。
+PR #20 保持 Draft 未合并，作为迁移背景留存。
+
+## DECISION-20261112-003｜抖音生产层规格补齐
+
+```yaml
+decision_id: DECISION-20261112-003
+date: 2026-11-12
+owner: Founder (Xander-Xai)（2026-11-12 选择「抖音生产层补齐（P0）」；文档由 Claude Code 起草）
+scope: platform
+decision: >-
+  为抖音补齐生产层规格，把抖音从「只有定性 Playbook」推进到「有可执行生产标准」：
+  (1) 抖音 Playbook 扩写为平台职责与 Explore/Build 账号隔离、Source 准入、
+  三秒 Hook 结构学（第 1 帧画面 + 首屏文字 + 0-3 秒口播）、时长起始档位、
+  首屏文字与字幕规范、完播率优化清单、实验变量白名单、冷启动节奏、
+  指标口径纪律、决策门禁、发布门禁、Strategy 与执行仓分工；
+  (2) 新增抖音 Hook 候选库，候选一律 unbound，未绑定真实 Source 不产生任何结论；
+  (3) 新增抖音短视频脚本卡 DS-*，字段与 CEXP-*/PAD-*/CB-* 对齐，不新建机器 Schema。
+  不改变平台状态、发布配额、Founder 工时预算、42 天 Sprint 的 A/B/C × R/C/Q
+  实验契约与 OPC 商业事实源。
+evidence_refs:
+  - 03-Execution/Platforms/Douyin.md
+  - 03-Execution/Platforms/Douyin-Hook-Library.md
+  - 90-Templates/douyin-video-script.md
+  - 03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md
+  - 03-Execution/ContentOps-42-Day-Growth-Sprint.md
+  - 03-Execution/Platform-Operating-Matrix.md
+  - 03-Execution/Platform-Repository-Registry.yaml
+  - 04-Research/Platform-Mechanism-Source-Registry.md
+options_considered:
+  - 维持现状，抖音规格等账号绑定后再写
+  - 只补 Hook 句式库，不动 Playbook 与模板
+  - 补齐 Playbook 生产规格 + 候选库 + 脚本卡三件套
+  - 另建抖音独立指标体系或独立内容台账
+chosen_reason: >-
+  抖音是当前唯一被定为 Discovery / Hook Lab 的平台，却只有 61 行定性描述；
+  全仓讨论了 R/C/Q 包装，却没有落到第 1 帧画面、首屏文字与时长档位，
+  执行时无法据此生产。而执行仓侧抖音仍为 PLANNED，账号公开与发布器实现需要
+  Owner 权限，不在本仓可控范围。先补齐本仓能独立闭合的生产规格，是不依赖外部权限、
+  且能立即缩短「Source → 可发布资产」距离的唯一路径。另建指标体系或台账会与
+  既有 CEXP/MS/周复盘契约重复，故不采用。
+tradeoffs: >-
+  规格先行会在账号尚未绑定时产生「看起来已就绪」的错觉，因此三份文件都强制声明
+  能力边界与 unbound 状态；候选库与脚本卡也可能被误当成已验证结论，
+  故候选卡必须绑定真实 Source 才能流转，且本库自身不产出平台级结论。
+  时长档位与完播清单是行业经验假设而非官方规则，必须用本账号真实后台数据校准。
+revisit_when: >-
+  抖音账号公开或发布器实现、ContentOps registry 中抖音离开 PLANNED、
+  首个真实抖音发布回执与同龄窗口指标产生、或首轮 Hook 实验给出方向性结论时。
+status: accepted
+```
+
+**证据边界**：本决策登记的是**规格与模板的存在**，不是执行成果。未核验、也不声称：
+抖音账号已绑定、已发布任何内容、已产生任何 Hook 结论、后台指标已读取、
+抖音 AI 标识与商业内容规则已完成官方核验（机制来源登记中抖音当前仅 1 条，等级 A）。
+文中时长档位与完播优化清单为行业经验假设，不是抖音官方规则或流量保证。
 
