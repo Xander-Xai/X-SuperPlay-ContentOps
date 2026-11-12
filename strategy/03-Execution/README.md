@@ -30,6 +30,11 @@
    - 保存 DeepSeek 与 Google 官方 API 的日期化价格证据，用于解释为什么普通文本 token 不是当前主要成本中心，而生成视频秒数、重跑与 Founder 人工才需要严格预算 Gate。
    - 该文件是 Research Evidence，不是长期 Provider Runtime 合同；采购前必须重新核验官方价格与实际账户权益。
 
+## 跨平台冷启动：主动触达与高质量原创（2026-11-12）
+
+- [跨平台冷启动执行 SOP V1.0](Cross-Platform-Cold-Start-Distribution-SOP.md)：把“串门互动 + 原创内容 + 14天验证”归入**现有**42天 Sprint；按平台类型区分互动价值，沿用原有 Founder 工时上限、发布配额、数据模板和事实边界。它是执行补充，不替代 X V1.1 的 50万合格首页曝光 Q、现行每日50–65分钟实验，也不把 Threads/Instagram/Facebook 候选升级成 Active。
+- **当前状态：**策略已写入；没有因此产生真实帖子、后台账号数据或互动实验结论。勿将“日更/高评论”当作推荐算法强制门槛。
+
 ## 14 平台登记与审查边界（2026-11-01 跨仓口径）
 
 - [Canonical 14 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 4 个研究候选**，不代表运行 14 个平台或所有第三方工具已经接入。
