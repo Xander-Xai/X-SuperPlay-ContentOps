@@ -77,6 +77,8 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
 
 **现有权威不变**：具体原创频率、资格指标与策略依 [X 增长 SOP V1.1](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)；记录按 [X 每日与周复盘模板](../../90-Templates/x-original-rewards-daily-review.md) 和 [生命周期运营手册](../ContentOps-Lifecycle-Operations-Runbook.md)。本节仅细化上方「人工最小 SOP」第 3 步，**不另建发布流程、指标定义或自动化系统**。
 
+**2026-11-12 人工互动观察（候选实验，不变更现有配额）**：[分组人工互动与正向反馈验证卡](../X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 将“20 条候选消息一组”定义为筛选/复盘单位，不是实际发送数量或平台最优配额；AI 辅助理解与拟稿，人工负责真实性、交流和发布。仍遵守上述每日预算、主帖优先和平台规则。
+
 ## 转粉/长期增长的补充操作
 
 - **人工 5 秒主页检查**：新访客能否理解领域、你提供什么、有何可复核的项目/成果、为什么应该关注。
