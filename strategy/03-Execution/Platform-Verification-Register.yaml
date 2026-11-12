@@ -45,8 +45,8 @@ entries:
   - claim_id: REPO-ACCESS-20261112
     platform: cross-repo
     account: null
-    claim: 9 个 Registry/跨仓导航仓库引用是否可访问
-    claimed_value: 4 可访问 / 5 不存在或已改名
+    claim: Registry/跨仓导航仓库引用是否可访问
+    claimed_value: 4/4 全部可访问（路由切换后复核）
     source_type: git ls-remote + 未认证 API + gh 已认证 CLI + 账户仓库清单
     evidence_ref: 03-Execution/Platform-Repo-Access-Verification-20261112.md
     status: 已核验
@@ -54,11 +54,12 @@ entries:
     last_verified_at: 2026-11-12
     next_review_trigger: 执行仓路由变更 / 迁移 PR 审核 / 季度复核
     notes: >-
-      4 个引用可访问；5 个（douyin-1024、xhs-FA、bilibili-matrix-skills、
-      shipinhao-matrix-skills、X-SuperPlay-X-Growth-OS）在已认证 CLI 与账户清单下均无法解析，
-      判为「不存在或已改名」，而非权限问题。2026-11-12 经 Owner 决策，Registry 与
-      Portfolio 的执行仓引用已改指 X-SuperPlay-ContentOps，并保留 previous_repo 与
-      MERGED_OR_RENAMED 标注；旧仓历史记录是否完整迁移仍未核验。
+      初始核验时 9 个引用中 4 个可访问、5 个（douyin-1024、xhs-FA、
+      bilibili-matrix-skills、shipinhao-matrix-skills、X-SuperPlay-X-Growth-OS）在已认证 CLI
+      与账户清单下均无法解析，判为「不存在或已改名」，而非权限问题。
+      2026-11-12 经 Owner 决策，Registry 与 Portfolio 的执行仓引用已改指
+      X-SuperPlay-ContentOps 并保留 previous_repo 与 MERGED_OR_RENAMED 标注；
+      切换后复核 4 个现行引用全部可访问。旧仓历史记录是否完整迁移仍未核验。
   - claim_id: EXEC-ROUTING-CONTENTOPS-20261112
     platform: cross-repo
     account: null

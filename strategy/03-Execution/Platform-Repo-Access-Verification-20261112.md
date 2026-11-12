@@ -85,9 +85,22 @@ ContentOps 自身 `config/registry/platforms.json` 的实际状态：
 - 账号是否已绑定、发布是否已实现、指标是否可摄取。
 - ContentOps X 90 天方案是否获批。
 
+### 路由变更后的复核（2026-11-12，变更后重跑）
+
+改指 ContentOps 后重跑 `scripts/check_repo_refs.py`（带 `GITHUB_TOKEN`），Registry 现行的 4 个仓库引用**全部可访问**：
+
+| 仓库引用 | 状态 | 可见性 | 默认分支 |
+|---|---|---|---|
+| `Xander-Xai/X-SuperPlay-ContentOps` | EXISTS | PUBLIC | `main` |
+| `Xander-Xai/X-SuperPlay-OPC-Blueprint` | EXISTS | PRIVATE | `main` |
+| `Xander-Xai/X-SuperPlay-Strategy` | EXISTS | PRIVATE | `main` |
+| `Xander-Xai/gzh-Future-Intelligence` | EXISTS | PRIVATE | `main` |
+
+路由不再指向任何无法解析的仓库。
+
 ## 6. 后续动作
 
-1. **OPC 侧镜像同步**：`X-SuperPlay-OPC-Blueprint` 的 `02-Content/Self-Media-14-Platform-Sync-and-Workflow-Registry-20261025.md` 与 `00-Governance/Repository-Semantic-Manifest.yaml`（`ws_008_downstream_video_runtime`）仍指向旧仓名，需协调更新；本仓本次未改动 OPC 仓。
+1. **OPC 侧镜像同步**：`X-SuperPlay-OPC-Blueprint` 的 `02-Content/Self-Media-14-Platform-Sync-and-Workflow-Registry-20261025.md` 与 `00-Governance/Repository-Semantic-Manifest.yaml`（`ws_008_downstream_video_runtime`）仍指向旧仓名，需按该仓自身治理流程协调更新；本仓本次未改动 OPC 仓，已向该仓会话提出协调请求，**在对方完成前不声称两侧已一致**。
 2. **PR #20 的处置**：该 Draft 基于 `97c2c57` 旧基线，其 `Platforms/X.md` diff 会覆盖 2026-11-10 的 V1.1 Playbook 与时间线互动 SOP，**不适合作为合并源**；建议保留为迁移背景存档，或由 Owner 重新基于最新 main 提交。迁移内容以本仓当前 registry / matrix / playbook 为准。
 3. **旧仓迁移验收**：若需要保留旧仓历史数据，需单独完成迁移验收并经 Owner 批准后归档或删除。
 4. **重新核验**：Owner 更新 OPC 镜像或处置 PR #20 后，重跑 `python -B scripts/check_repo_refs.py`（带 `GITHUB_TOKEN`）复核。
