@@ -32,7 +32,7 @@
 
 ## 跨平台冷启动：主动触达与高质量原创（2026-11-12）
 
-- [跨平台冷启动执行 SOP V1.0](Cross-Platform-Cold-Start-Distribution-SOP.md)：把“串门互动 + 原创内容 + 14天验证”归入**现有**42天 Sprint；按平台类型区分互动价值，沿用原有 Founder 工时上限、发布配额、数据模板和事实边界。它是执行补充，不替代 X V1.1 的 50万合格首页曝光 Q、现行每日50–65分钟实验，也不把 Threads/Instagram/Facebook 候选升级成 Active。
+- [跨平台冷启动执行 SOP V1.1](Cross-Platform-Cold-Start-Distribution-SOP.md)：把“串门互动 + 原创内容 + 14天验证”归入**现有**42天 Sprint；按平台类型区分互动价值，沿用原有 Founder 工时上限、发布配额、数据模板和事实边界。它是执行补充，不替代 X V1.1 的 50万合格首页曝光 Q、现行每日50–65分钟实验，也不把 Threads/Instagram/Facebook 候选升级成 Active。
 - **当前状态：**策略已写入；没有因此产生真实帖子、后台账号数据或互动实验结论。勿将“日更/高评论”当作推荐算法强制门槛。
 
 ## 14 平台登记与审查边界（2026-11-01 跨仓口径）
