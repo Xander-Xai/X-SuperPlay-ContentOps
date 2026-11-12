@@ -40,6 +40,8 @@
 
 - [Canonical 14 平台清单](Platform-Portfolio-Canonical-20261025.yaml) 和 [端到端工作流/缺口审计](Platform-Coverage-and-Workflow-Audit-20261025.md)：**10 个已采用 + 4 个研究候选**，不代表运行 14 个平台或所有第三方工具已经接入。
 - [本地一致性校验](../scripts/check_platform_coverage.py)：对比平台注册表、机器清单、运行矩阵的 14 ID 与 10/4 拆分；按需本地运行。
+- [本地文档检查与测试说明](../README.md#10-文档检查与持续维护)：执行离线链接/索引校验及平台一致性检查；自动检查不覆盖外链可用性与语义事实核验。
+- [执行仓远端可达性核验（2026-11-12）](Platform-Repo-Access-Verification-20261112.md)：日期化只读快照；5 个 Registry 执行仓引用在已认证 CLI 与账户清单下均无法解析（不存在或已改名），活跃执行仓为 `X-SuperPlay-ContentOps`；Registry 处置需 Owner 决策，本次未修改。
 - [开源工作流候选目录](../04-Research/Platform-Workflow-OSS-Catalog-and-Parity-20261025.md)：仅作为研究证据，不构成自动发布许可或部署证明。
 
 ## X 专项：2026-11-10 Original Content Rewards 冲刺

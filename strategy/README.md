@@ -106,7 +106,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 **X 平台 2026-11-10 阶段优先级**：根据 [V1.1 完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 单独执行 `Creator Studio Q（过去90天合格首页曝光）` 冲刺，主帖优先、人工互动辅助；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
 
-当前 ContentOps 组合：
+当前 ContentOps 组合（10 个已采用平台；正式登记另含 4 个研究候选，详见 [Canonical 14 平台清单](03-Execution/Platform-Portfolio-Canonical-20261025.yaml) 与 [运行矩阵](03-Execution/Platform-Operating-Matrix.md)）：
 
 | 平台 | 状态 | 主要角色 |
 |---|---|---|
@@ -191,7 +191,9 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 Problem + Code + User + Distribution → Product
 ```
 
-## 6. 仓库结构
+## 6. 仓库结构概览
+
+> 以下仅展示主要目录与代表性入口，不是完整文件清单；新增文件以 Git 跟踪清单及各目录 README 为准。
 
 ```text
 .
@@ -203,48 +205,36 @@ Problem + Code + User + Distribution → Product
 │   ├── glossary.md
 │   ├── lifecycle.md
 │   ├── public-private-data-policy.md
+│   ├── Evidence-Driven-ContentOps-Execution.md
 │   └── decision-log.md
 ├── 01-Strategy/
 │   ├── README.md
 │   ├── AI-Content-Driven-Entrepreneurship-Strategy-V3.md
 │   ├── Self-Media-ContentOps-Growth-System-V1.md
-│   └── Content-Kernel-and-Bundle-Architecture-V1.md
+│   ├── Content-Kernel-and-Bundle-Architecture-V1.md
+│   └── X-Original-Content-Rewards-Growth-V1.md
 ├── 02-Accounts/
 │   ├── X-SuperPlay-1024.md
 │   └── X-SuperPlay-Future-Intelligence.md
 ├── 03-Execution/
 │   ├── README.md
-│   ├── Self-Media-Production-Lanes-and-Budget-Gates.md
-│   ├── 30-60-90-Day-Validation-Plan.md
-│   ├── ContentOps-42-Day-Growth-Sprint.md
-│   ├── Platform-Operating-Matrix.md
-│   └── Platforms/
-│       ├── README.md
-│       ├── Douyin.md
-│       ├── Xiaohongshu.md
-│       ├── Bilibili.md
-│       ├── WeChat-Channels.md
-│       ├── WeChat-Official-Account.md
-│       ├── Zhihu.md
-│       ├── CSDN.md
-│       ├── YouTube.md
-│       └── X.md
+│   ├── Platform-Repository-Registry.yaml       # 平台执行仓路由登记
+│   ├── Platform-Portfolio-Canonical-20261025.yaml
+│   ├── Platform-Repository-Integration.md
+│   ├── Platform-Verification-Register.yaml     # 有时效事实与复核状态
+│   ├── ContentOps-Lifecycle-Operations-Runbook.md
+│   └── Platforms/README.md
 ├── 04-Research/
 │   ├── README.md
 │   ├── Platform-Mechanism-Source-Registry.md
-│   ├── AI自媒体平台层战略与规则收益调研报告.md
-│   ├── 抖音自媒体视频制作流程与能力要求调研报告.md
-│   ├── 01_小红书自媒体制作深度调研.md
-│   └── 公众号推文制作流程与能力要求调研报告.md
-└── 90-Templates/
-    ├── README.md
-    ├── source-artifact.yaml
-    ├── content-bundle.yaml
-    ├── content-experiment.yaml
-    ├── platform-adapter.yaml
-    ├── metric-snapshot.yaml
-    ├── contentops-operating-record.yaml
-    └── 既有 Problem / Experiment / MVP / Review 等模板
+│   └── External-Link-Health-20261112.md
+├── 90-Templates/README.md
+├── scripts/
+│   ├── check_platform_coverage.py
+│   ├── check_docs.py
+│   ├── check_external_links.py
+│   └── check_repo_refs.py
+└── tests/                              # 文档检查回归测试
 ```
 
 `05-Opportunities`、`06-Experiments`、`07-MVP`、`08-Reviews` 不因“看起来完整”而创建空实例；待真实、脱敏、可追踪对象启动时再按模板建立。
@@ -296,7 +286,24 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 7. 使用 [ContentOps 模板](90-Templates/README.md) 建 `Source → Bundle → Experiment / Adapter → Metric` 记录。
 8. 涉及商业判断时按 [OPC Relationship](00-Governance/OPC-Relationship.md) 回流 OPC，而不是在本仓自行晋升商业状态。
 
-## 10. 当前判断
+## 10. 文档检查与持续维护
+
+文档更新遵循 [治理变更规则](00-Governance/README.md#文档维护与复核)：先改权威事实源，再同步目录索引与本 README；动态政策与跨仓状态只在实际核验后更新复核日期。
+
+本地检查（离线、仅标准库；在仓库根目录执行）：
+
+```powershell
+python -B scripts/check_docs.py                 # 关键入口存在 + 本地链接 + 标题锚点
+python -B scripts/check_platform_coverage.py    # 14 平台登记 / 矩阵一致性
+python -B -m unittest discover -s tests -v      # 检查器的回归测试
+python -B scripts/check_external_links.py       # 可选、需联网：外链可达性
+python -B scripts/check_repo_refs.py            # 可选、需联网：Registry 仓库引用
+git diff --check
+```
+
+`.github/workflows/docs.yml` 在推送与 Pull Request 时运行离线检查与测试；每月定时额外运行外链与仓库引用检查，并在运行摘要中提示人工复核项（网络结果仅代表当时快照）。自动检查不验证平台后台状态、跨仓内容或语义时效；这类事实登记在 [平台核验登记](03-Execution/Platform-Verification-Register.yaml)（格式见[模板](90-Templates/platform-verification-register.yaml)），未实际核验时保持“待核验”。最近一次跨仓可达性结果见 [执行仓远端可达性核验（2026-11-12）](03-Execution/Platform-Repo-Access-Verification-20261112.md)，外链快照见 [外链健康核验（2026-11-12）](04-Research/External-Link-Health-20261112.md)。
+
+## 11. 当前判断
 
 > **X超玩•1024 用 AI 探索未来；Content Kernel 把真实 Source 组织成可复用的跨账号 / 跨平台 Content Bundle；ContentOps 通过平台原生 Adapter 与真实指标学习；X超玩•未来智能把验证后的问题沉淀成工程能力、真实项目和解决方案；OPC 总库负责把合格市场信号进入商业证据与经营决策。**
 
@@ -316,4 +323,5 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 - **实际链路**：`真实工作/实验 → Source / Evidence → 本仓内容选择与平台 Adapter → 执行仓合规创作/人工发布 → 真实 URL + 数据 → 本仓复盘/合格问题信号 → OPC 审核`；保留稳定证据 ID，不能复制客户/付款/登录私密信息。
 - X 平台 **当前唯一策略**：[Original Content Rewards + 增长闭环 V1.1](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数应按实际账号的 Creator Studio Q 记录，不能把普通评论总浏览量算入门槛。
 - X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。另有 Draft [X → ContentOps 迁移 PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20) 独立等待 Owner 对整体迁移及兼容性审批；不把尚待批准的迁移或旧私有仓退休写成已完成。
+- **可达性核验（2026-11-12）**：4 个跨仓/执行仓引用可访问；5 个执行仓引用（`douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS`）在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名。活跃的统一执行仓为 `X-SuperPlay-ContentOps`；Registry 处置需 Owner 决策，本次未修改。详见[执行仓远端可达性核验](03-Execution/Platform-Repo-Access-Verification-20261112.md)。
 - 跨领域选仓使用 [Personal OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)，商业 Stage/Offer、机会接纳、交付与收款依据 [OPC Blueprint](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint)。本仓可以保存问题反馈的匿名摘要，但无权晋升商业事实。

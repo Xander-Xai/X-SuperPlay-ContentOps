@@ -1,0 +1,39 @@
+schema_version: 1
+purpose: >-
+  Track date-bound platform and cross-repository facts that cannot be checked
+  offline. This register records what was verified, by whom, when, and when it
+  must be re-checked. It never stores credentials, backend screenshots or user
+  data; evidence stays in the controlled private workspace and only a redacted
+  pointer or conclusion is recorded here.
+rules:
+  - status is one of 待核验 / 已核验 / 已过期 / 无法核验
+  - only set last_verified_at after an actual check; never refresh it to "now" by default
+  - evidence_ref points to a redacted record, not to credentials or raw screenshots
+  - owner is a real role or 待认领; never imply periodic review is running when no owner exists
+  - a verification does not by itself approve publishing, payment eligibility or migration
+fields:
+  - claim_id
+  - platform
+  - account
+  - claim
+  - claimed_value
+  - source_type
+  - evidence_ref
+  - status
+  - owner
+  - last_verified_at
+  - next_review_trigger
+  - notes
+entries:
+  - claim_id: EXAMPLE-X-Q
+    platform: X
+    account: X超玩•1024
+    claim: Creator Studio 过去 90 天合格首页曝光（Q）
+    claimed_value: null
+    source_type: 账号后台 / 导出 / 官方页面
+    evidence_ref: null
+    status: 待核验
+    owner: 待认领
+    last_verified_at: null
+    next_review_trigger: 申请资格前 / 预算承诺前 / 政策变化时
+    notes: 模板示例，不得当作真实读数；自报数值不等于后台核验值。

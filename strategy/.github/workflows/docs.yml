@@ -1,0 +1,77 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Monthly reminder run (UTC). Off the top of the hour to avoid the busy window.
+    - cron: "17 3 1 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check required entry points and local Markdown links
+        run: python -B scripts/check_docs.py
+
+      - name: Check platform coverage consistency
+        run: python -B scripts/check_platform_coverage.py
+
+      - name: Run documentation check tests
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Monthly manual review reminder
+        if: github.event_name == 'schedule'
+        run: |
+          {
+            echo "### 月度文档复核提醒"
+            echo
+            echo "自动检查只覆盖本地链接、锚点结构与平台 ID 集合。请人工复核："
+            echo "- 来源台账中与近期执行相关的高时效平台规则（资格、支付、AI 标识、自动化）；"
+            echo "- 根 README 与各目录索引的入口是否仍指向当前权威；"
+            echo "- 跨仓登记的执行状态与迁移审批是否被误写成已完成；"
+            echo "- 平台核验登记中的“待核验”条目与复核负责人（未指派时标记“待认领”）。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  external-links:
+    # Point-in-time network snapshot; never a required PR gate.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check external link reachability
+        run: python -B scripts/check_external_links.py --timeout 10
+      - name: Publish summary
+        if: always()
+        run: echo "External link results are a dated snapshot; 401/403/405/429 mean unverified from the runner, not dead." >> "$GITHUB_STEP_SUMMARY"
+
+  repo-refs:
+    # Private repositories appear as unverified without a token that can read them.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check registry repository references
+        run: python -B scripts/check_repo_refs.py

@@ -22,6 +22,7 @@
 - [X Original Content Rewards 每日资格快照和周复盘](x-original-rewards-daily-review.md)：X 单账号资格 Q / ΔQ、已认证关注者、每日 50–65 分钟 SOP、A/B/C/D 内容实验、申请前其他资格 Gate（不替代通用 `MS-*`）。
 - [每周 ContentOps 复盘工作表](weekly-contentops-review.md)：已发 URL、曝光/兴趣/有效问题分层、工时、主变量实验与人工商业交接。
 - [平台指标权限核查表](platform-metric-access-checklist.md)：十平台官方后台/导出/API 可用性与真实账号 POC 审查；所有初始权限均未验证。
+- [`platform-verification-register.yaml`](platform-verification-register.yaml)：登记有时效的平台/跨仓事实（资格、状态、复核人、下次触发条件）；示例条目为「待核验」，不得当作真实读数。
 - [`contentops-operating-record.yaml`](contentops-operating-record.yaml)：聚合结构，便于一次查看 Source / Experiment / Metric / Market Signal / Weekly Review。
 
 `Content Bundle` 的架构和 Authority Boundary 见 [`../01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md`](../01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)。

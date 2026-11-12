@@ -7,6 +7,10 @@ Checks, with no network calls and no third-party dependencies:
   3. Platform-Operating-Matrix.md  table rows
 
 All three must contain exactly the same 14 platform IDs, split 10 adopted / 4 candidate.
+
+This is a format-convention guard, not a YAML or Markdown parser: adding,
+removing or reclassifying a canonical platform requires updating this script,
+its tests, and the cross-repository mirror on purpose.
 """
 from pathlib import Path
 import re
@@ -38,17 +42,24 @@ CANDIDATES = {
 EXPECTED = {**ADOPTED, **CANDIDATES}
 
 
+class FormatError(Exception):
+    """Raised when an input file no longer matches the expected textual shape."""
+
+
 def registry_ids(text):
     block = text.split("canonical_ids:", 1)
     if len(block) != 2:
-        sys.exit("FAIL: registry has no platform_coverage.canonical_ids block")
+        raise FormatError("registry has no platform_coverage.canonical_ids block")
     body = re.split(r"^  \w", block[1], maxsplit=1, flags=re.M)[0]
     return re.findall(r"^    - ([a-z_]+)$", body, re.M)
 
 
 def portfolio_ids(text):
-    adopted = re.findall(r"^  - \{id: ([a-z_]+), name: ", text.split("\ncandidates:", 1)[0], re.M)
-    candidates = re.findall(r"^  - \{id: ([a-z_]+), name: ", text.split("\ncandidates:", 1)[1], re.M)
+    if "\ncandidates:" not in text:
+        raise FormatError("portfolio has no candidates: block")
+    adopted_text, candidates_text = text.split("\ncandidates:", 1)
+    adopted = re.findall(r"^  - \{id: ([a-z_]+), name: ", adopted_text, re.M)
+    candidates = re.findall(r"^  - \{id: ([a-z_]+), name: ", candidates_text, re.M)
     return adopted, candidates
 
 
@@ -64,31 +75,65 @@ def matrix_names(text):
     return names
 
 
-failures = []
+def compare(registry_text, portfolio_text, matrix_text):
+    """Return a list of human-readable failures for the given file contents."""
+    failures = []
 
-reg = registry_ids(REGISTRY.read_text(encoding="utf-8"))
-adopted, candidates = portfolio_ids(PORTFOLIO.read_text(encoding="utf-8"))
-matrix = matrix_names(MATRIX.read_text(encoding="utf-8"))
+    try:
+        reg = registry_ids(registry_text)
+    except FormatError as exc:
+        reg = []
+        failures.append(str(exc))
+    try:
+        adopted, candidates = portfolio_ids(portfolio_text)
+    except FormatError as exc:
+        adopted, candidates = [], []
+        failures.append(str(exc))
+    matrix = matrix_names(matrix_text)
 
-for label, got, expected in (
-    ("registry canonical_ids", reg, EXPECTED),
-    ("portfolio platforms", adopted, ADOPTED),
-    ("portfolio candidates", candidates, CANDIDATES),
-    ("matrix platform names", matrix, set(EXPECTED.values())),
-):
-    got_set = set(got)
-    if len(got) != len(got_set):
-        failures.append(f"{label}: duplicate entries in {sorted(got)}")
-    if got_set != set(expected):
-        missing = sorted(set(expected) - got_set)
-        extra = sorted(got_set - set(expected))
-        failures.append(f"{label}: missing={missing} unexpected={extra}")
+    for label, got, expected in (
+        ("registry canonical_ids", reg, EXPECTED),
+        ("portfolio platforms", adopted, ADOPTED),
+        ("portfolio candidates", candidates, CANDIDATES),
+        ("matrix platform names", matrix, set(EXPECTED.values())),
+    ):
+        got_set = set(got)
+        if len(got) != len(got_set):
+            failures.append(f"{label}: duplicate entries in {sorted(got)}")
+        if got_set != set(expected):
+            missing = sorted(set(expected) - got_set)
+            extra = sorted(got_set - set(expected))
+            failures.append(f"{label}: missing={missing} unexpected={extra}")
 
-if len(reg) != 14:
-    failures.append(f"registry must list 14 canonical ids, got {len(reg)}")
-if len(adopted) != 10 or len(candidates) != 4:
-    failures.append(f"portfolio split must be 10 adopted / 4 candidate, got {len(adopted)}/{len(candidates)}")
+    if len(reg) != 14:
+        failures.append(f"registry must list 14 canonical ids, got {len(reg)}")
+    if len(adopted) != 10 or len(candidates) != 4:
+        failures.append(
+            f"portfolio split must be 10 adopted / 4 candidate, "
+            f"got {len(adopted)}/{len(candidates)}"
+        )
+    return failures
 
-if failures:
-    sys.exit("FAIL: " + " ; ".join(failures))
-print("PASS: registry, portfolio and operating matrix agree on 14 canonical platforms (10 adopted / 4 candidate)")
+
+def read(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise FormatError(f"cannot read {path}: {exc}") from exc
+
+
+def main():
+    try:
+        failures = compare(read(REGISTRY), read(PORTFOLIO), read(MATRIX))
+    except FormatError as exc:
+        sys.exit(f"FAIL: {exc}")
+    if failures:
+        sys.exit("FAIL: " + " ; ".join(failures))
+    print(
+        "PASS: registry, portfolio and operating matrix agree on "
+        "14 canonical platforms (10 adopted / 4 candidate)"
+    )
+
+
+if __name__ == "__main__":
+    main()

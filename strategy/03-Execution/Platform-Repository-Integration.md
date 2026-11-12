@@ -40,8 +40,9 @@ X-SuperPlay-OPC-Blueprint
 | B站 | Active | Trust / Deep Proof | `Xander-Xai/bilibili-matrix-skills` | Explore ↔ `bilibili-ai-sentinel-workflow`; Build ↔ `bilibili-ai-thinktank-workflow` |
 | 视频号 | Derived | WeChat Relationship | `Xander-Xai/shipinhao-matrix-skills` | matrix SOP + sentinel / thinktank Skills |
 | 公众号 | Derived | Owned Depth Hub | `Xander-Xai/gzh-Future-Intelligence` | `X超玩•未来智能` / `thinktank` |
+| X | Experiment | Original Content Rewards / Public Lab | `Xander-Xai/X-SuperPlay-X-Growth-OS` | 账号映射及实际运行态见 [X Playbook](Platforms/X.md) 与 [Registry](Platform-Repository-Registry.yaml)；执行仓登记不证明迁移获批或自动化已运行 |
 
-没有登记执行仓库的平台继续由 Strategy Playbook 管理；这不代表它们已经拥有可运行的自动化生产链。
+以上关联以 [Platform Repository Registry](Platform-Repository-Registry.yaml) 为本仓路由登记依据；远端仓库权限、迁移审批及生产运行状态须另行核验。未登记执行仓的平台继续由 Strategy Playbook 管理；这不代表它们已经拥有可运行的自动化生产链。
 
 ## 3. 双向 Handoff Contract
 

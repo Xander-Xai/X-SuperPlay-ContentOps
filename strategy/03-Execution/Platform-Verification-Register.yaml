@@ -1,0 +1,72 @@
+schema_version: 1
+purpose: >-
+  Date-bound platform and cross-repository facts that cannot be verified offline.
+  Format and rules are defined in 90-Templates/platform-verification-register.yaml.
+  No credentials, screenshots or user data are stored here.
+last_reviewed: 2026-11-12
+review_owner: 待认领
+entries:
+  - claim_id: X-1024-Q
+    platform: X
+    account: X超玩•1024
+    claim: Creator Studio 过去 90 天合格首页曝光（Q）
+    claimed_value: 102  # 账号自报，不是官方后台核验值
+    source_type: 账号自报 / 待后台核对
+    evidence_ref: null
+    status: 待核验
+    owner: 待认领
+    last_verified_at: null
+    next_review_trigger: 申请原创奖励资格前 / 任何预算承诺前
+    notes: README 与账号文档中的 Q=102 不得当作后台读数，也不得与另一账号合并。
+  - claim_id: X-1024-VERIFIED-FOLLOWERS
+    platform: X
+    account: X超玩•1024
+    claim: verified_followers
+    claimed_value: 665  # 账号自报，不是官方后台核验值
+    source_type: 账号自报 / 待后台核对
+    evidence_ref: null
+    status: 待核验
+    owner: 待认领
+    last_verified_at: null
+    next_review_trigger: 申请资格前 / 复核增长结论前
+    notes: 与 Q 分开记录；两个账号不可合并计算。
+  - claim_id: X-OCR-ELIGIBILITY
+    platform: X
+    account: X超玩•1024
+    claim: Original Content Rewards 资格与门（50万合格曝光等具体条款）
+    claimed_value: null
+    source_type: 官方页面 + 账号后台
+    evidence_ref: 04-Research/Platform-Mechanism-Source-Registry.md
+    status: 待核验
+    owner: 待认领
+    last_verified_at: null
+    next_review_trigger: 申请前 / 官方政策更新时
+    notes: 来源台账的复核日期不等于当前后台资格状态。
+  - claim_id: REPO-ACCESS-20261112
+    platform: cross-repo
+    account: null
+    claim: 9 个 Registry/跨仓导航仓库引用是否可访问
+    claimed_value: 4 可访问 / 5 不存在或已改名
+    source_type: git ls-remote + 未认证 API + gh 已认证 CLI + 账户仓库清单
+    evidence_ref: 03-Execution/Platform-Repo-Access-Verification-20261112.md
+    status: 已核验
+    owner: Claude Code（受用户委托，只读）
+    last_verified_at: 2026-11-12
+    next_review_trigger: 执行仓路由变更 / 迁移 PR 审核 / 季度复核
+    notes: >-
+      4 个引用可访问；5 个（douyin-1024、xhs-FA、bilibili-matrix-skills、
+      shipinhao-matrix-skills、X-SuperPlay-X-Growth-OS）在已认证 CLI 与账户清单下均无法解析，
+      判为「不存在或已改名」，而非权限问题。Registry 未因此修改：改指 ContentOps 或标注
+      合并需 Owner 决策并与 OPC 仓镜像协调。
+  - claim_id: METRIC-API-PERMISSIONS
+    platform: cross-platform
+    account: null
+    claim: 十平台官方后台/导出/API 权限可用性
+    claimed_value: null
+    source_type: 账号后台 POC
+    evidence_ref: 90-Templates/platform-metric-access-checklist.md
+    status: 待核验
+    owner: 待认领
+    last_verified_at: null
+    next_review_trigger: 接入自动采数前 / 季度复核
+    notes: 清单存在不代表权限已核验。

@@ -171,3 +171,49 @@ revisit_when: 出现需要长期维护的 release 分支或热修复通道时。
 status: accepted
 ```
 
+## DECISION-20261112-001｜文档时效以离线检查 + 有时效事实登记维护
+
+```yaml
+decision_id: DECISION-20261112-001
+date: 2026-11-12
+owner: claude-code（受 founder 委托执行）
+scope: governance
+decision: >-
+  文档时效改为三层机制：(1) 离线自动检查本地链接、标题锚点、关键入口文件与
+  14 平台 ID 集合；(2) 联网快照检查外链可达性与 Registry 仓库引用，仅作日期化快照、
+  不作 PR 门禁；(3) 有时效的平台/跨仓事实登记在 Platform-Verification-Register.yaml，
+  只有实际核验后才写 last_verified_at，未核验保持「待核验」。
+  离线检查进入推送与 PR 工作流，联网检查进入每月定时工作流并输出人工复核清单。
+evidence_refs:
+  - scripts/check_docs.py
+  - scripts/check_platform_coverage.py
+  - scripts/check_external_links.py
+  - scripts/check_repo_refs.py
+  - tests/
+  - .github/workflows/docs.yml
+  - 03-Execution/Platform-Verification-Register.yaml
+  - 03-Execution/Platform-Repo-Access-Verification-20261112.md
+  - 04-Research/External-Link-Health-20261112.md
+options_considered:
+  - 只写文档规范，依赖人工自觉执行
+  - 引入外部 Markdown/YAML 解析框架与网络依赖作为 PR 门禁
+  - 标准库离线检查 + 联网快照 + 显式事实登记
+chosen_reason: >-
+  仓库是知识库而非应用代码，漂移主要来自导航与时效事实，而不是语法错误。
+  标准库离线检查可离线复现、不引入供应链依赖；联网结果在本地与 CI 网络下都不可靠，
+  因此只作快照；平台后台读数无法由任何自动检查得到，必须由有权限的人核验并登记。
+tradeoffs: >-
+  自动检查覆盖不到语义正确性、平台后台状态与跨仓内容，仍需人工月度/季度复核；
+  关键入口列表硬编码在脚本中，新增权威文件需同步脚本与测试。
+revisit_when: >-
+  出现需要硬门禁的文档类型（如必须逐字一致的跨仓镜像），或本地/运行环境
+  无法稳定执行离线检查时。
+status: accepted
+```
+
+**证据边界**：分支已推送并创建 PR #28，CI 离线检查在 GitHub 上实际运行通过（run 43137773696）。
+5 个执行仓引用在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名；活跃的统一执行仓为
+`X-SuperPlay-ContentOps`。Registry 未因此修改：改指或标注合并需 Owner 决策并与 OPC 仓镜像协调。
+外链检查两轮均只发现 3 个明确 404，其余为环境超时或鉴权拒绝，均按未核验处理。
+该决策不代表已建立自动化的语义时效保证。
+
