@@ -12,6 +12,12 @@
 - **两个账号必须分别标记 `Explore / Build`**，不把粉丝、Creator Studio 进度、作品或认证资格跨账号合计。
 - 与跨平台母战略关系：本次是 X 平台阶段目标偏移，不代表更改 WS-008 的 OPC/商业事实源或自动调整其他平台配额。
 
+### 账号与语言（ContentOps 侧实际绑定）
+
+ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-english`，`language: en`，`role: Grow`，`publication_mode: MANUAL_ONLY`，`status: DRAFT`；其 `vendor` 指向 `vendor/x-growth-os`（旧 Growth-OS 资产已作为 vendor 并入）。**不能未经核实把这个英语项目默认为所有 X 账号或已批准的双语账号**：先核实实际 handle、Explorer/Builder 角色、语言与 ICP。若确认同一账号双语，需记录一次明确批准的语言实验；若为不同账号，则各自独立基线、独立内容与快照。
+
+> **ContentOps 执行资产**：[`x-organic-growth-operator` Skill](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/skills/x-organic-growth-operator/SKILL.md)（发现—写作—发布—测量的人工编排流程）、`scripts/x_growth_pipeline.py`、`src/contentops/publish/x_growth_bridge.py`、`projects/x-growth-en/templates/` 下的 posts / 账号快照 / 指标快照 / 奖励资格快照 CSV 与周复盘模板。
+
 ## 双目标（资格优先，转粉/商业为后续闭环）
 
 当前 P0：Creator Studio 的滚动 90 天合格曝光；P1：相关粉丝、主页访问、专业信任；P2：业务咨询/真实商业信号，按 OPC 人工审核。本仓的**70/20/10 运营资源框架**与**50/35/15 当前主帖选题比例**分母不同；另有**40/35/25 AI Builder 长期垂直内容轴**作为未来可切换主题实验，不能机械相加。完整解释见 [SOP V1.1 第十一章](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。
@@ -89,12 +95,35 @@
 - 未有后台可复核数据时结论为 `INCONCLUSIVE`；避免声称限流或算法奖励特定行为。
 - 商业需求信号继续走 OPC 的证据交接，不把奖励资格与收入直接等同。
 
+### 账号级资格读数与帖子级指标的分离
+
+ContentOps 的执行模板按官方 Creator Studio 字段名记录，**不得用帖子级普通 impressions 或总粉丝数估算资格**：
+
+| 层级 | 字段 / 口径 | 说明 |
+|---|---|---|
+| 账号级资格 | `verified_followers`、`verified_home_timeline_impressions_rolling_90d` | 资格门槛读数；滚动窗口，超期掉出 |
+| 账号级普通 | `total followers` 与净变化 | 与认证关注者分开核算，不互相换算 |
+| 帖子级内容反馈 | 同龄窗口的普通 impressions、replies、reposts、profile clicks、真实技术问答 | 用于诊断包装效果，不进资格门槛 |
+
+回复曝光不计入奖励门槛；不批量自动评论/点赞/互粉。高曝光无真实反馈则改 ICP/表达，高相关问题而低曝光则改包装，低覆盖/信息缺失则保持 `INCONCLUSIVE`。发布频率与比例都是受控假设，不是平台秘密算法。
+
+### 90 天执行阶段（与资格窗口一致）
+
+- D0–14：账号与资格核实、历史对账、语言/ICP 与恢复期指标基线；
+- D15–30：同受众测试真实开发经验与技术拆解；
+- D31–60：系列化独立原创，提高可复现内容质量；
+- D61–90：滚动窗口资格核验、审核申请准备或合理降级。
+
+该阶段划分来自 ContentOps `projects/x-growth-en/original-content-rewards-90d.md`，该方案在 ContentOps 侧仍为 `PROPOSED / OWNER_REVIEW_REQUIRED`，未获批准前不作为已排定的执行计划。
+
 ## 证据和规则
 
 - [X 原创奖励政策](https://help.x.com/en/using-x/original-content-rewards)（2026-11-10 复核）
+- [X 真实性规则](https://help.x.com/en/rules-and-policies/authenticity)
 - [X 自动化规则](https://help.x.com/en/rules-and-policies/x-automation)（2026-11-10 复核）
 - [For You 推荐机制](https://help.x.com/en/resources/recommender-systems/for-you-home-timeline-recommendations)
 - [本仓平台来源登记](../../04-Research/Platform-Mechanism-Source-Registry.md)
+- [ContentOps X 90 天方案（PROPOSED / OWNER_REVIEW_REQUIRED）](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/projects/x-growth-en/original-content-rewards-90d.md)
 
 **本轮文档不代表发布了 X 内容、读取了 Creator Studio 后台数据、取得平台批准或实施了自动化。**
 
