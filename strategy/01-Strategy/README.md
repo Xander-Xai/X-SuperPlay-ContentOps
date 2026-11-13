@@ -9,7 +9,7 @@
 - [`Self-Media-ContentOps-Growth-System-V1.md`](Self-Media-ContentOps-Growth-System-V1.md)：Source Artifact、平台组合、Content Experiment、指标与增长学习系统。
 - [`Content-Kernel-and-Bundle-Architecture-V1.md`](Content-Kernel-and-Bundle-Architecture-V1.md)：统一 Source → Account Treatment → Content Bundle → Platform Adapter 的共享内容内核，避免每个平台重复生产与重复定义账号。
 
-- [X Original Content Rewards 冲刺 + 完整增长闭环 V1.1](X-Original-Content-Rewards-Growth-V1.md)：2026-11-10 的 X 阶段实验，以 50 万合格曝光为 P0，同时保留推荐机制、70/20/10长期运营框架、主页转粉、AI Builder 主题、四周实验与商业闭环（见第十一章）；与 50/35/15 当前主帖选题比例严格区分。
+- [X 唯一运营 SOP V1.2：每日 100 条人工回复目标 + 10 条中英原创候选](X-Original-Content-Rewards-Growth-V1.md)：2026-11-13 当前批准的跨账号运营计划（A25/B25/C50，中6/英4），逐条人工审核、合规及真实工时优先；旧 1–3 主帖/天、70/20/10 和 50/35/15 等仅是历史框架，不叠加。阶段 P0 仍为 Creator Studio 滚动 90 天 50 万合格曝光，达到目标不保证资格和收入。
 
 - **2026-11-12 平台依赖与自主商业化增量**：见 [X 完整 SOP 第十二章](X-Original-Content-Rewards-Growth-V1.md#十二平台依赖与自主商业化复盘2026-11-12)，记录反分成依赖原则、候选 30 天低容量获客试验、成本核算与停损；**不自动修改已批准的 Q 阶段 P0**，也不新增商业事实账本。
 
