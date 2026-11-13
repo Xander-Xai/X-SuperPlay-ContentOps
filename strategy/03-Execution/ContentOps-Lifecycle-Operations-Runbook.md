@@ -1,3 +1,5 @@
+> **每次执行先提醒：守规则、做原创、稳节奏、重反馈、持续迭代。** [长期主义与平台合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)约束所有平台：先质量与合规，再计划数量；高强度目标不强制刷满，出现风险或不可持续工时可降量/暂停。
+>
 > **2026-11-13 X V1.2 新运营基线（当前）**：以 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为权威，每日目标为 **A灵感泛娱乐25条+B灵感AI科技25条+C时间线AI科技50条=100条合规人工回复**，以及 **中文6条+英文4条=10条原创候选**，允许非技术选题。旧每日1–3原创/5–10互动/50–65分钟及恢复期3–4条/周均为历史，不得误作当前上限。实际发送须逐条人工审查，禁止高频重复/无关/骚扰和自动化批量发送。详见 [更新后的每日模板](../90-Templates/x-original-rewards-daily-review.md)。
 >
 > **2026-10-26 X 历史恢复治理记录（频率建议已被 2026-11-10 新实验替代）：** X 执行仓当时使用的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
@@ -14,7 +16,7 @@
 > 可直接复制的运营表单：[每周复盘](../90-Templates/weekly-contentops-review.md)、[平台指标权限核查](../90-Templates/platform-metric-access-checklist.md)、[可追溯快照](../90-Templates/metric-snapshot.yaml)。优先复用原有字段；不要把一个账号的未知权限写成所有平台都支持。
 
 
-1. 打开本库 `README.md`、`03-Execution/Platform-Operating-Matrix.md`、`03-Execution/ContentOps-42-Day-Growth-Sprint.md`；保留既定 Account Role、平台状态和每周时间预算。
+1. 先阅读 [长期主义与平台合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) 并主动提醒 Founder；再打开本库 `README.md`、`03-Execution/Platform-Operating-Matrix.md`、`03-Execution/ContentOps-42-Day-Growth-Sprint.md`，保留现有 Account Role、平台状态、真实工时和质量门禁。
 2. 在执行库（当前 X 为 `X-SuperPlay-ContentOps` 的 `projects/x-growth-en`）建立或补充真实发布回执；只有 URL + 可访问证据才能写 `published`。
 3. 选 `topic_cluster=A/B/C`、`packaging=R/C/Q`、目标受众、具体问题、主 CTA。一次实验主要只改变一种因素。
 4. 检查各平台实际账号能看见哪些指标、能否 CSV 导出、能否官方 API/OAuth、授权状态与限制；填写能力矩阵，不可假设有权限。
