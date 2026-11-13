@@ -237,7 +237,7 @@ platform_repositories:
       historical constraint source, not a current operating instruction.
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
-      - same-account bilingual Chinese/English original preparation (zh6/en4 daily) and human editorial/image gates
+      - same-account bilingual Chinese/English original preparation (zh20/en4 daily) and human editorial/image gates
       - manual human-reviewed publication handoff and actual post URL receipts
       - post log, eligibility snapshot and human weekly review
     local_runtime_status: >-
@@ -255,10 +255,10 @@ platform_repositories:
       ContentOps is the only execution target for X. Its offline X integration is not a
       claim of real publication or platform credential access. Keep Strategy content
       and platform-level decisions here. The current X phase is governed by
-      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.2): exactly ONE
+      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.3): exactly ONE
       integrated bilingual X account via x-growth-en / x-superplay-english
-      (legacy identifiers); daily manual reply goals A25/B25/C50=100 and
-      original publication goals Chinese 6 + English 4 = 10, nontechnical topics
+      (legacy identifiers); daily manual reply goals A40/B40/C80=160 and
+      original publication goals Chinese 20 + English 4 = 24, nontechnical topics
       allowed. No separate Explore/Build or Chinese X account. Qualification
       uses one Creator Studio rolling-90-day Q per actual account; neither
       reply views nor duplicate language totals are Q. True posting receipts,

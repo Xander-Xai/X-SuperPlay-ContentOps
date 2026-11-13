@@ -25,7 +25,7 @@
 
 > **海外渠道观察池（2026-11-11）**：Facebook、Instagram、Threads 已补充[独立的预候选 Playbook 与最小实验计划](Overseas-Channel-Expansion-20261111.md)；WhatsApp、LINE 仅作为私域转化触点，不是独立公域发布平台。**本表仍为 14 个 canonical ID 的正式矩阵**；观察池不进入本表计数、脚本校验、发布配额或执行权限。若要正式纳入，必须先同步 Strategy 与 OPC 的平台镜像及覆盖校验。
 
-> **当前登记总数 14 个 canonical ID：运营组合 10 个（3 Active、4 Derived、2 Experiment、1 Infrastructure），候选 4 个仅登记，不计入日常运营数量或发布配额。** [机器登记清单](Platform-Portfolio-Canonical-20261025.yaml) · [工作流审计](Platform-Coverage-and-Workflow-Audit-20261025.md) · [校验脚本](../scripts/check_platform_coverage.py)。X 目前仍为 Experiment，具体奖励与账号级指标见 [唯一完整 V1.1 策略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。
+> **当前登记总数 14 个 canonical ID：运营组合 10 个（3 Active、4 Derived、2 Experiment、1 Infrastructure），候选 4 个仅登记，不计入日常运营数量或发布配额。** [机器登记清单](Platform-Portfolio-Canonical-20261025.yaml) · [工作流审计](Platform-Coverage-and-Workflow-Audit-20261025.md) · [校验脚本](../scripts/check_platform_coverage.py)。X 目前仍为 Experiment，具体奖励与账号级指标见 [唯一完整 V1.3 策略](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)。
 
 > “执行事实源”表示该仓库拥有平台专属 Workflow / Skill、门禁、生产产物或发布回执；它不拥有 Strategy 的平台状态，也不拥有 OPC 的商业事实。
 

@@ -4,7 +4,7 @@
 > Workstream：`WS-008`  
 > 原则：不以日更和全平台铺量为目标，以可归因的内容学习、Qualified Signal 和可复用资产为目标。
 >
-> **X 专项例外的层级说明（2026-11-10）**：这一份是**跨平台42天** ContentOps 实验，不是 X 的单独增长排程。X 平台可依 [V1.1 单平台 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 在当前阶段测试每天1–3条原创非回复短帖（前14天约2条可降频），以单个真实账号的 `Creator Studio Q` 为 P0；跨平台 Sprint 的 Qualified Signal / Cost 是另一类观察指标，**不能代替 Q，也不能凭日更改变 X=Experiment 的状态**。该专项使用既有 Founder 6–10h/周预算，不额外自动生成每日视频生产任务。
+> **X 专项例外的现行口径（2026-11-13，V1.3）**：本文件是跨平台42天实验，不是X的独立日配额来源。**唯一已接入双语X账号**现由[单平台SOP V1.3](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)管理：每天160条合规人工回复目标（A40/B40/C80）+24条原创真实发布目标（中文20/英文4），题材不限技术。旧V1.1每日1–3条、50–65分钟与跨平台6–10h/周预算不能用作此计划的可完成承诺。真实工时、健康/求职优先级、平台规则与人工发布门禁均须保留；无法合规完成则减少并记真实差额。X单账号Creator Studio Q仍为P0，跨平台Qualified Signal/Cost不可代替Q，X状态仍为Experiment；不得自动批量运营或创建第二账号。
 
 ## 1. Sprint 目标
 

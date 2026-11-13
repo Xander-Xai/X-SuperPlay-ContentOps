@@ -1,6 +1,6 @@
 # X 灵感 vs 时间线：曝光 × 兴趣转化 × 原创承接专项实验（2026-11-13）
 
-> **状态：V1.2 HIGH-INTENSITY_MANUAL_PILOT / PLAN_ONLY（用户已批准新计划；尚无真实100+10执行数据）**。本文件只负责本次研究发现转成可执行的小实验；不代替 [X 增长 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)、[X 人工互动试点](X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 和 [跨平台冷启动 SOP](Cross-Platform-Cold-Start-Distribution-SOP.md) 的配额、权限、质量与健康约束。原始截图、私密后台报表与账号信息只保存在本地。
+> **状态：V1.3 HIGH-INTENSITY_MANUAL_PILOT / PLAN_ONLY（用户已批准新计划；尚无真实160+24执行数据）**。本文件只负责本次研究发现转成可执行的小实验；不代替 [X 增长 SOP V1.3](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)、[X 人工互动试点](X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 和 [跨平台冷启动 SOP](Cross-Platform-Cold-Start-Distribution-SOP.md) 的配额、权限、质量与健康约束。原始截图、私密后台报表与账号信息只保存在本地。
 
 ## 0. 核心认知（事实、观察、待验证假设）
 
@@ -15,13 +15,13 @@
 
 | 组 | 来源标签 `experiment_variable` | 候选来源 | 受众/意图 | 用于验证 |
 |---|---|---|---|---|
-| A | `source:inspiration_broad` | 灵感 / 高热泛娱乐 | 受众未必匹配 | **计划25条/天**；大曝光是否只是低兴趣的广谱注意力 |
-| B | `source:inspiration_ai` | 灵感 / AI科技 | 相关目标用户 | **计划25条/天**；高热度与相关性是否共存 |
-| C | `source:timeline_ai` | 时间线 / AI科技 | 相关目标用户 | **计划50条/天**；同话题时的关系质量与主页兴趣 |
+| A | `source:inspiration_broad` | 灵感 / 高热泛娱乐 | 受众未必匹配 | **计划40条/天**；大曝光是否只是低兴趣的广谱注意力 |
+| B | `source:inspiration_ai` | 灵感 / AI科技 | 相关目标用户 | **计划40条/天**；高热度与相关性是否共存 |
+| C | `source:timeline_ai` | 时间线 / AI科技 | 相关目标用户 | **计划80条/天**；同话题时的关系质量与主页兴趣 |
 
 **核心比较 B vs C**：**同一个X账号**内、同单帖语言（zh或en）、同主题簇、类似发布时间/观察窗口、回复形式、自然流量；A 是探索性参考组，**不是**证明“灵感 vs 时间线”的有效对照（主题、受众不同）。所有投稿均人工回复，可跳过任何一组；不足样本返回 INCONCLUSIVE。原创单独记 `source:original`，不混进回复来源组。
 
-**V1.2 当前计划：A25+B25+C50=每日100条人工回复目标；另做每天计划实际发布中文6条、英文4条原创主帖（先准备候选，真人逐条核查）。** 旧32条回复/天、5–10条互动、50–65分钟/天与3–4原创/周均已废止为历史数量。此处的100条是**计划上限/挑战目标而不是许可无差别发送的指令**：必须先筛选上下文和相关性，逐条人工决定，重复、批量骚扰、脱离话题或疑似刷量一律跳过。无高质量候选时合法完成数可低于100，记录差额。**中文6条和英文4条都由同一个已接入的双语X账号人工发布**，保留每条语言与真实发布URL；不存在另一个待绑定的中文账号。14天复盘不以强行刷满为合格标准。
+**V1.3 当前计划：A40+B40+C80=每日160条人工回复目标；另做每天计划实际发布中文20条、英文4条原创主帖（先准备候选，真人逐条核查）。** 旧32条回复/天、5–10条互动、50–65分钟/天与3–4原创/周均已废止为历史数量。此处的160条是**计划上限/挑战目标而不是许可无差别发送的指令**：必须先筛选上下文和相关性，逐条人工决定，重复、批量骚扰、脱离话题或疑似刷量一律跳过。无高质量候选时合法完成数可低于160，记录差额。**中文20条和英文4条都由同一个已接入的双语X账号人工发布**，保留每条语言与真实发布URL；不存在另一个待绑定的中文账号。14天复盘不以强行刷满为合格标准。
 
 ## 2. 选帖评分与人工筛选
 
@@ -35,13 +35,13 @@
 
 ## 3. 逐日 SOP（在已有工时之内，不增加动作量）
 
-1. 从灵感（中文/英文语言过滤）与时间线分别人工收集**足量真实候选**，以 A25/B25/C50 为每日计划目标；阅读完整语境并仅录入公开有权查看的 URL。实际筛选与写作耗时如实记录，不再承诺10分钟完成。
-2. 在本地跑候选评分，优先自己原创帖下的真实问题，再筛选 A25/B25/C50 的高质量讨论。各组的候选数/通过数/实际人工回复数分开记；不为了100条计划硬回低分帖。
-3. Skill 辅助按原帖语言生成**每帖优先一个自然评论草稿**（需要再给备选），核对事实与相似文案，人工决定实际发布。另独立制作并计划发布**中文6、英文4**的原创主帖，先保持候选待审状态，不照搬第三方帖；每条必须与发布账号 DNA 匹配。
+1. 从灵感（中文/英文语言过滤）与时间线分别人工收集**足量真实候选**，以 A40/B40/C80 为每日计划目标；阅读完整语境并仅录入公开有权查看的 URL。实际筛选与写作耗时如实记录，不再承诺10分钟完成。
+2. 在本地跑候选评分，优先自己原创帖下的真实问题，再筛选 A40/B40/C80 的高质量讨论。各组的候选数/通过数/实际人工回复数分开记；不为了160条计划硬回低分帖。
+3. Skill 辅助按原帖语言生成**每帖优先一个自然评论草稿**（需要再给备选），核对事实与相似文案，人工决定实际发布。另独立制作并计划发布**中文20、英文4**的原创主帖，先保持候选待审状态，不照搬第三方帖；每条必须与发布账号 DNA 匹配。
 4. 在 ContentOps 本地 `posts.csv` 手工记**自己的已发回复 URL**、账号、`experiment_variable=source:...`、发布时间。候选原帖 URL 放 `source_url`；没有真实发布 URL 不纳入效果对照。
 5. 固定 T+24H / T+72H 观察已发布内容。在 `x-experiment-context.csv` 填真实 `experiment_id` / `topic_cluster` / `language`，如有手工实记可填 `founder_minutes` / `qualified_conversations`；在 `x-metric-snapshots.csv` 填能看到的 `metric_definition_version`、`impressions` / `profile_clicks` / 互动（未知留空），账号粉丝变化单列 `x-account-snapshots.csv`；不可把粉丝净增归到单条回复，不能用总截图拆分各组。
 6. 原创主帖仍执行 X SOP 的质量与 Q 优先约束；用账号简介、置顶的真实案例/复现链接承接兴趣，不因泛娱乐热度随意漂移定位。
-7. **100+10 不自动改变实验定义或软件统计阈值**。每周用 `python scripts/x_learning_loop.py analyze --account x-superplay-english --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1` 生成受控的本地 Learning Brief（前提是每条发布记录均填本地 `x-experiment-context.csv`）。Founder 审核后，只有 DESCRIPTIVE_ONLY 和 CONTINUE/ADJUST 决策可通过带 `--report-id --decision --reviewer --topic --evidence-url --confirm` 的本地 `route` 进入原有待审选题流程。数据不足则 INSUFFICIENT_DATA；未受控汇总仅 EXPLORATORY_ONLY；**不得自动发帖**。
+7. **160+24 不自动改变实验定义或软件统计阈值**。每周用 `python scripts/x_learning_loop.py analyze --account x-superplay-english --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1` 生成受控的本地 Learning Brief（前提是每条发布记录均填本地 `x-experiment-context.csv`）。Founder 审核后，只有 DESCRIPTIVE_ONLY 和 CONTINUE/ADJUST 决策可通过带 `--report-id --decision --reviewer --topic --evidence-url --confirm` 的本地 `route` 进入原有待审选题流程。数据不足则 INSUFFICIENT_DATA；未受控汇总仅 EXPLORATORY_ONLY；**不得自动发帖**。
 
 ## 4. 评价口径与合格结论
 
@@ -67,7 +67,7 @@
 
 - [x] 三组假设、对照边界、原创承接和阶段性目标明确。
 - [x] 人工筛选评分、来源标记、离线复盘命令、Skill 与生产回流都有明确接口。
-- [x] 已按用户新决策**调整计划数量为100回复+10原创（中6英4）**；不自动化平台操作、不把案例截图数字上 Git，实际结果未验证。
+- [x] 已按用户新决策**调整计划数量为160回复+24原创（中20英4）**；不自动化平台操作、不把案例截图数字上 Git，实际结果未验证。
 - [ ] **需真实本地验证**：完成 14 天内实际记录、人工审核实验结果，不能由代码自动冒充。
 - [ ] **需人工认证**：账号真实的主语言、受众画像和 X 后台可取得的逐帖点击口径。
 
@@ -75,6 +75,6 @@
 
 ## 执行一致性与版本边界（2026-11-13 补充）
 
-本专项**不得覆盖**唯一 X SOP 与新版 ContentOps 账号 DNA。`x-superplay-english` 是**唯一双语X账号的历史兼容slug**，每天原创目标10条（中文6、英文4）、人工回复目标100条（A25/B25/C50），真实发布仍受人审与质量约束。旧英文4条/天、28条/周及更早低频计划均为历史。Skill 中的 /100 文案启发评分、热帖主观 0–5 排序和账号 DNA 的 24/30 原创审核门槛属于**不同阶段**：前两者不能替代后者，更不能代替真人审核。
+本专项**不得覆盖**唯一 X SOP 与新版 ContentOps 账号 DNA。`x-superplay-english` 是**唯一双语X账号的历史兼容slug**，每天原创目标24条（中文20、英文4）、人工回复目标160条（A40/B40/C80），真实发布仍受人审与质量约束。旧英文4条/天、28条/周及更早低频计划均为历史。Skill 中的 /100 文案启发评分、热帖主观 0–5 排序和账号 DNA 的 24/30 原创审核门槛属于**不同阶段**：前两者不能替代后者，更不能代替真人审核。
 
 数据分析仅能对严格绑定的 account + experiment + topic + language + metric version + age window 做 B/C 观察对照。系统输出的“哪组观察中位率更高”只是**供 Founder 审核的信息，不授权自动调整配额或生产**。报告 ID 写入本地历史文件，下一轮只接人工确认的单一变量和真实 HTTPS 证据源；任何推测性公式都不能升级为 X 官方排序机制。

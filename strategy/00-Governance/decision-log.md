@@ -20,10 +20,50 @@ status: proposed|accepted|rejected|superseded
 
 本日志只登记已明确决策；真实发布、运营结果和后台数值仍须由对应平台执行证据证明，历史战略内容见 `01-Strategy` 和对应账号/执行文档。
 
-> **历史决策解释（2026-11-13）**：2026-11-10 的 DECISION-001/002/003 **不再授权旧的 1–3 原创/天、5–10 回复/天、50–65 分钟等执行配额**；它们作为当时决策保留，X 资格 P0 与证据边界仍有效。新频率以本日志 DECISION-20261113-002、唯一账号归属以DECISION-20261113-003和 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准，均受 DECISION-20261113-001 的合规和可持续约束。
+> **现行决策（2026-11-13）**：**DECISION-20261113-004** 覆盖此前所有 X 每日数量（包括002/003中的100回复、中文6+英文4），唯一X账号边界继承003，合规与长期主义继承001。现行唯一[SOP V1.3](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)为 **A40+B40+C80=160条人工回复目标、中文20+英文4=24条原创发布目标**，同一账号、同一Creator Studio Q。下方001/002/003保留历史决策记录，其中旧量均已停用，不得作为执行上限。
 
 
-## DECISION-20261113-003｜X 唯一已接入双语账号与100+10目标正式验收
+## DECISION-20261113-004｜X V1.3 唯一双语账号160回复+24原创量化调整（当前唯一运营数量）
+
+```yaml
+decision_id: DECISION-20261113-004
+date: 2026-11-13
+owner: Founder (Xander-Xai)
+scope: account
+decision: >-
+  对唯一已接入X账号 x-superplay-english （历史兼容slug，实际同一个双语账号）
+  保持人工回复三组原25%/25%/50%比例，但每日总量从100改为160：
+  A 灵感泛娱乐40条；B 灵感AI科技40条；C 时间线AI科技80条。
+  中文原创每日目标从6条提高到20条；英文原创继续为4条；
+  每日原创发布目标共24条，满额每周168条。
+  以上都是有安全和内容质量条件的人工运营目标，不是实际已发布、
+  X平台核准的发送量或可强制自动完成的数量。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 03-Execution/Platforms/X.md
+  - 90-Templates/x-original-rewards-daily-review.md
+  - https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/config/accounts/x-superplay-english.json
+  - https://help.x.com/en/rules-and-policies/authenticity
+  - https://help.x.com/en/rules-and-policies/x-limits
+options_considered:
+  - 继续旧V1.2 A25/B25/C50 + zh6/en4
+  - 新V1.3 A40/B40/C80 + zh20/en4，保持单账号与高优先级平台安全约束
+chosen_reason: >-
+  Founder明确要求按原分组比例扩容回复至160、中文原创增至20，
+  英文原创4不变，并要求双仓前后一致、经过CI与回归验收。
+tradeoffs: >-
+  X的技术数量上限不意味着平台会允许激进的高频未请求回复。
+  保留人工逐帖审核、非重复、事实核实、可持续投入与真实本人URL回执；
+  若无足够合格对话或原创，停止并记录planned/eligible/published/skipped，
+  不得为凑目标刷量或规避风控。账号级Q/净粉丝不可按语言重复计。
+  实际X @handle、发布记录、后台资格与效果仍需手工可核验证据。
+revisit_when: >-
+  平台规则/账号安全变化、7/14/30日实测时间与质量趋势、
+  或Founder再次明确调整运营目标。
+status: accepted
+```
+
+## DECISION-20261113-003｜历史单账号验收：V1.2 100+10 数量已由004替代
 
 ```yaml
 decision_id: DECISION-20261113-003
@@ -95,7 +135,7 @@ scope: strategy
 decision: >-
   所有平台运营必须先遵守官方规则、原创与人工审核、真实互动以及可持续
   工时/健康边界；持续认真创作、记录证据、周复盘改进优先于一天刷满数量。
-  X 当前 V1.2 的唯一双语账号每日100人工回复目标和10中英原创发布目标继续有效，
+  2026-11-13 当时的V1.2单账号100回复+10原创目标曾获批准；其数量后来被004替代，
   但任一候选不合格须跳过，允许降量/休息，不将目标数冒充已发布。
 evidence_refs:
   - 01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
@@ -112,7 +152,7 @@ chosen_reason: >-
   可持续质量；高频不是天然违规，但缺少真实价值的高频存在风险。
 tradeoffs: >-
   实际发帖/回复数可能小于计划；旧低频区间仍是历史记录；
-  不改写 V1.2、Creator Studio Q 阶段目标或执行账号绑定事实。
+  当时不改写 V1.2 的Q阶段目标或执行账号绑定事实；最新每日数量以004为准。
 revisit_when: >-
   平台规则变化、实际质量和风控/健康状态变化、14/30天复盘的
   实际工时及受众反馈证明需要调整经营节奏时，由 Founder 决定。
