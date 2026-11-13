@@ -65,3 +65,5 @@
 ## 6. 灵感与时间线来源专项（2026-11-13）
 
 本文件测试“人工分批互动和反馈”；来源差异的单变量实验单独见 [灵感 vs 时间线专项](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md)。三组 A/B/C、候选筛选、同龄窗口与 Learning Brief 在专项中维护；**不叠加评论量、不建立第二份 Canonical SOP**。该专项目前只有方法与代码，真实逐帖数据仍需用户本地采集验收。
+
+> **2026-11-13 统一补充**：本 H/L 人工回复强度试验与灵感 vs 时间线 B/C 发现来源试验不能在同一观察窗口同时改变两种主变量；X 英文账号 DNA 的每周 3–4 条原创/最多每天 1 条以及 10–15 分钟社区参与限制优先。来源分析及数据回流服从 [唯一 X SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 与 [B/C 专项](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md)，不将 H/L 样本自动混入 B/C 实验。

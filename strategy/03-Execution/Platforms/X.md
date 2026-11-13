@@ -1,6 +1,8 @@
 # X 平台执行 Playbook
 
-> **2026-11-10 当前阶段性优先级**：以 [Original Content Rewards 资格冲刺与增长闭环 V1.1](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为当前 X **阶段实验**：非回复原创主帖优先，用户原 SOP 前 14 天约 2 条/天作为基线，遇到质量/净掉粉/时间成本风险时可主动降至 1 条并记录原因；阶段测试范围每天 1–3 条；人工精选评论辅助关系建设；**Creator Studio 滚动 90 天合格曝光**为资格主指标。此策略覆盖 2026-10-26 恢复实验中“每周 3–4 条”这一历史临时发布频率建议，**不废除**旧实验对净掉粉、内容质量、账号角色、真实 URL、人工审查和 Founder 预算的风险约束。
+> **唯一执行优先级（2026-11-13 同步）**：以 [X SOP V1.1 的执行口径优先级](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md#执行口径优先级2026-11-13统一全-x-模块) 为准；Strategy 的 1–3/day 是整体试验区间，**不能覆盖 ContentOps 当前 X 账号 DNA 的 3–4/week、最多 1/day**。本 Playbook 是摘要，不得定义第二套配额、X 评分阈值或自动发布资格。B/C 来源实验详见 [专项实验](../X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md)，实际测量参见 ContentOps 的本地 X Learning 手册。
+
+> **2026-11-10 当前阶段性优先级**：以 [Original Content Rewards 资格冲刺与增长闭环 V1.1](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为当前 X **阶段实验**：非回复原创主帖优先，早期总体计划曾提出前 14 天约 2 条/天、试验区间每天 1–3 条，**并非单账号执行配额**；具体账号先按 DNA 执行，例如 x-superplay-english 每周 3–4 条原创、每天最多 1 条；人工精选评论辅助关系建设；**Creator Studio 滚动 90 天合格曝光**为资格主指标。策略目标不自动覆盖 ContentOps 当前账号 DNA 中已声明的每周 3–4 条、每天最多 1 条英文原创执行上限，**不废除**旧实验对净掉粉、内容质量、账号角色、真实 URL、人工审查和 Founder 预算的风险约束。
 >
 > **历史记录**：2026-10-26 曾因作品数据差/净掉粉启动 [14 天恢复实验（执行仓历史链接）](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md)。该仓名在已认证账户下已无法解析（2026-11-12 核验），其恢复协议、DAILY-OPERATIONS 与 WEEKLY-REVIEW 模板未迁入当前执行仓，因此**不声明该实验已经结束或代码已经同步**；原记录仅为此前策略背景，其低频、低质量门槛与 Founder 预算约束继续作为有效风险约束。
 
@@ -45,7 +47,7 @@ ContentOps 的 X 项目 `x-growth-en` 绑定的是 `account_slug: x-superplay-en
 
 与 [完整 SOP](../../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 一致，四种结构都要测试：**A 热点观点（事件→事实→判断→讨论）**、**B 工具实测（工具→测试→成本/效果→人群）**、**C 争议讨论（常见观点→反证→结论）**、**D 清单教程（痛点→解决方案→步骤→实测）**。
 
-每日计划为 10 分钟选题 + 20–30 分钟原创主帖 + 10–15 分钟人工精选评论 + 5 分钟维护自己帖子 + 5 分钟后台记录，**合计约 50–65 分钟**；预算不能保证每天 3 条，质量优先。不再将旧“每周3–4帖”直接作为当前发布上限。
+每日计划为 10 分钟选题 + 20–30 分钟原创主帖 + 10–15 分钟人工精选评论 + 5 分钟维护自己帖子 + 5 分钟后台记录，**合计约 50–65 分钟**；预算不能保证每天 3 条，质量优先。该 50–65 分钟是 Strategy 的整体参考时间预算；具体 x-superplay-english 仍遵守账号 DNA：每周 3–4 条原创、每天最多 1 条、社区 10–15 分钟，实际资源不足则优先质量与求职。
 
 ## 人工最小 SOP
 

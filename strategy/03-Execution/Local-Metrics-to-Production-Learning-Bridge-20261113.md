@@ -1,6 +1,6 @@
 # 运营指标 → 策略学习 → 下一轮内容生产（本地数据桥）
 
-状态：PROPOSED / human-reviewed handoff。2026-11-13。
+状态：LOCAL_PILOT_IMPLEMENTED / human-reviewed handoff，真实账号结果尚未验收。2026-11-13。
 本文件不是第二套指标 Schema、第二套实验 SOP 或自动发帖授权。
 
 ## 唯一责任分配
@@ -18,10 +18,10 @@
 ## 一轮实际执行
 
 1. 依既有 Content Experiment 契约确定实验 ID、账号、唯一主要变量。来源渠道实验的变量为 discovery_source。
-2. 使用 ContentOps 本地目录中的 posts.csv、x-metric-snapshots.csv 和 x-account-snapshots.csv 记录真实 URL 和官方可得指标。X 模块的灵感/时间线来源只表示**发现路径**，不是 X 官方曝光归因。
-3. 在同一账号、同一同龄窗口及自然流量口径生成本地 Learning Brief。
+2. 使用 ContentOps 本地目录中的 posts.csv、x-metric-snapshots.csv 和 x-account-snapshots.csv 记录真实 URL 和官方可得指标。X 的严格 B/C 比较额外使用本地 x-experiment-context.csv 绑定 experiment_id/topic_cluster/language/founder_minutes/qualified_conversations，并锁定 metric_definition_version。X 模块的灵感/时间线来源只表示**发现路径**，不是 X 官方曝光归因。
+3. 在同一账号、同一实验 ID、同一语言、同一 topic_cluster、同一指标定义、同一同龄窗口及自然流量口径生成本地 Learning Brief；未严格配置仅为 EXPLORATORY_ONLY。正式 B/C 各至少 5 条有效逐帖曝光与主页点击数据时才为 DESCRIPTIVE_ONLY。
 4. Strategy 人工审阅：保留数据缺失、混杂因素，输出 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE，选择下一轮一个主变量及一个具有真实证据的主题。不要把账号净增粉归因到某条回复。
-5. 由操作者显式运行 ContentOps 的 route --topic --reviewer --confirm；该命令只接已有 content_route.py 的待审核 Topic 路由，不发布、不批准文案。
+5. 由操作者在最新报告 ID 不变、报告为 DESCRIPTIVE_ONLY、人审决策 CONTINUE/ADJUST 且有真实证据 URL 时，显式运行 ContentOps 的 route --report-id --decision --topic --reviewer --evidence-url --confirm；该命令只接已有 content_route.py 的待审核 Topic 路由，不发布、不批准文案。
 6. 后续仍走已有 Account Treatment → Content Bundle → 内容制作 → 人工审核 → 平台手动发布 → 真实回执；从新的真实样本开始下一轮。
 
 ## 数据边界
@@ -66,7 +66,7 @@
 
 实施手册：ContentOps 的 docs/PLATFORM-LOCAL-LEARNING-LOOP.md。
 此入口兼容 Strategy 的 90-Templates/metric-snapshot.yaml 列名；仅增加本地 content-index.csv 记录候选选题的发现渠道、内容格式和话题簇，**不新建第二个指标标准**。
-X 专属数据继续走原先 scripts/x_learning_loop.py 的三张 CSV，避免破坏已收集记录。
+X 专属数据继续走 scripts/x_learning_loop.py 现有三张发布/指标表 + 一张本地实验上下文辅助 CSV，避免破坏已收集记录。
 
 注意 discovery_source 只是创作者**从哪里发现选题**，不等于视频或回复的实际流量来源。平台真正提供的推荐/搜索来源指标应作为另一类原生报表处理，不得强行推导曝光归因。
 
@@ -79,3 +79,7 @@ X 专属数据继续走原先 scripts/x_learning_loop.py 的三张 CSV，避免�
 4. 真实发布数据在本地形成下一轮快照；商业验证仍在 OPC。
 
 验收状态：本地通用 CLI 和 X CLI 均可验证合成数据，**但尚无可核实的真实跨平台逐帖数据**。因此机制完成不意味着“哪种平台涨粉最佳”已经被实验验证。
+
+## 本轮统一的执行命令与报告历史
+
+在 ContentOps 运行 `python scripts/x_learning_loop.py init`；只有 `--compare --experiment-id CEXP-... --topic-cluster ai_agent --language en --definition native_v1` 才能产生严格 B/C 结果。生成本地 `learning/latest.json` 和 `learning/history/XL-<hash>.json`。主比较为逐帖主页点击/千曝光的**中位数**；加权合并比率为辅助；有效交流/工时仅按双字段均实记计算。Strategy 只记录脱敏报告 ID + DECISION + 唯一变量，不复制原始 CSV。平台通用报告使用 PL- 前缀且仅在账号别名与注册 Profile 精确匹配时路由。此规范仍服从 X 唯一 SOP 及账户 DNA。

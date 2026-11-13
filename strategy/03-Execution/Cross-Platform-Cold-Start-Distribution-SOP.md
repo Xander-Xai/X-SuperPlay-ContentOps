@@ -7,10 +7,12 @@
 ## 0. 权威与不变量（执行前先读）
 
 - 上位跨平台增长系统：[ContentOps Growth System](../01-Strategy/Self-Media-ContentOps-Growth-System-V1.md)；当前实验：[42 天 Sprint](ContentOps-42-Day-Growth-Sprint.md)；平台状态：[Platform Operating Matrix](Platform-Operating-Matrix.md)。
-- **X 例外：**[X Original Content Rewards V1.1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 是 X 频率、奖励资格与优先级的唯一完整权威；本 SOP 不修改其 Creator Studio 滚动 90 天合格首页曝光 Q（P0）、原创非回复主帖优先级、双账号分离、每日 1–3 条的实验区间和 50–65 分钟基线。回复曝光/普通浏览量**不是** Q。
+- **X 例外：**[X Original Content Rewards V1.1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 是 X 频率、奖励资格与优先级的唯一完整权威；本 SOP 不修改其 Creator Studio 滚动 90 天合格首页曝光 Q（P0）、原创非回复主帖优先级、双账号分离、总体每日 1–3 条的历史试验区间与 50–65 分钟整体预算（不得覆盖单账号 DNA：英文 X 目前为每周 3–4 条、最多每天 1 条）。回复曝光/普通浏览量**不是** Q。
 - **预算例外不能叠加：**本仓 [生产 Lane 与预算门槛](Self-Media-Production-Lanes-and-Budget-Gates.md) 的 Baseline 视频两账号合计 4 条/周与 X 文字主帖是**不同产物**；跨平台 [42 天 Sprint](ContentOps-42-Day-Growth-Sprint.md) 的 Founder 内容投入建议 6–10 小时/周已覆盖互动、制作、发布与复盘，不因本 SOP 自动加量。X 候选 30 分钟低容量获客档需单独决策，不与既有 50–65 分钟档相加。
 - 平台状态不变：抖音/小红书/B站为 Active，X/YouTube 为 Experiment；Threads、Instagram、Facebook 是 [预候选观察池](Overseas-Channel-Expansion-20261111.md)，不能因写入本表视为账号已登录、已发布、已纳入 14 个 canonical ID 或已拥有 API 权限。
 - 本 SOP 只安排**人工真实交流 + 原创/原生改写 + 可核实复盘**；不新增第二套 CRM、机会台账、自动评论器、平台插件或发布配额。商业事实唯一源为 X-SuperPlay-OPC-Blueprint。
+
+> **X 策略与执行边界（2026-11-13）**：X 官方和账号 DNA 优先于本跨平台策略；真实 X 英文账号发布方式 MANUAL_ONLY，现存原创上限 3–4/week、max 1/day。对照 B/C 灵感/时间线来源时采用 [唯一专项实验](X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md) 的同账号/同语言/同主题/同指标版本，不在 H/L 评论强度实验里同时更换发现来源。未声明的原始数据不归因于任何平台。
 
 ## 1. 先辨明冷启动问题，而不是误判“算法看不见我”
 
@@ -92,7 +94,7 @@
 - **D1–D7：**按 `H-L-H-L-H-L-H` 预设参与档位；**D8–D14：**按 `L-H-L-H-L-H-L` 反转。这样同一个星期几（如 D1 对 D8）各经历一次 H 和 L。若真实休息/漏发，照实记偏差，不倒填调组来改善结果。
 - **H（高参与，计划标签）：**在既有 X 社区 **10–15 分钟**内，人工阅读约 5–10 条相关候选讨论，**实际发表至少 3 条不重复、有新增事实/经验/反例/真问题的对外回复**才算 `H_realized`；做不到则 `H_not_realized`，不得凑数。
 - **L（低参与，计划标签）：**对外主动回复 **0–1 条**，仍正常回答自己帖子下的实际问题；记录为 `L_realized`。实际对外回复 2 条或更多则标 `L_contaminated`，不强制删除有价值的互动。
-- **两档都不改变**原 X V1.1 原创主帖计划：1–3 条/天是已存在的质量与预算约束内测试范围，不是这里新增频率。用于对比的日期尽量保持主题、主帖数量/格式、发帖时段与是否付费推广一致；无法保持则记混杂原因。**H 的最低回复数是实验分组定义，不是日常运营 KPI；优先合规和真实交流。**
+- **两档都不改变**原 X V1.1 原创主帖计划：1–3 条/天是 Strategy 先前提出的整体参考范围，并不覆盖实际账号 DNA 中更严格的每周 3–4 条、最多每天 1 条，不是这里新增频率。用于对比的日期尽量保持主题、主帖数量/格式、发帖时段与是否付费推广一致；无法保持则记混杂原因。**H 的最低回复数是实验分组定义，不是日常运营 KPI；优先合规和真实交流。**
 - 非 X 平台仅在其已批准、实际运营的账号上按**原有**预算做同理试验；Threads / Instagram / Facebook 等预候选不能被本 SOP 自动启用。非 X 的 H/L 不得据此增配每日工时。
 
 ### 5.2 逐日记录（只记真实值，不得把“浏览候选帖子”算成“已评论”）
