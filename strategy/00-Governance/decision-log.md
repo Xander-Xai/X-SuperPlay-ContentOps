@@ -21,6 +21,40 @@ status: proposed|accepted|rejected|superseded
 本日志只登记已明确决策；真实发布、运营结果和后台数值仍须由对应平台执行证据证明，历史战略内容见 `01-Strategy` 和对应账号/执行文档。
 
 
+## DECISION-20261113-001｜自媒体长跑与合规经营作为仓库第一原则
+
+```yaml
+decision_id: DECISION-20261113-001
+date: 2026-11-13
+owner: Founder (Xander-Xai)
+scope: strategy
+decision: >-
+  所有平台运营必须先遵守官方规则、原创与人工审核、真实互动以及可持续
+  工时/健康边界；持续认真创作、记录证据、周复盘改进优先于一天刷满数量。
+  X 当前 V1.2 的每日100人工回复目标和10中英原创候选目标继续有效，
+  但任一候选不合格须跳过，允许降量/休息，不将目标数冒充已发布。
+evidence_refs:
+  - 01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - https://help.x.com/en/rules-and-policies/authenticity
+  - https://help.x.com/en/rules-and-policies/x-automation
+  - https://support.google.com/youtube/answer/13616979
+  - https://support.google.com/youtube/answer/16533387
+options_considered:
+  - 为完成每日数额而牺牲相关性、原创与人工审核
+  - 保留行动目标但令合规、可持续质量和反馈迭代成为硬约束
+chosen_reason: >-
+  X 官方禁止重复、无关和骚扰式/操纵式互动，YouTube 官方强调长期
+  可持续质量；高频不是天然违规，但缺少真实价值的高频存在风险。
+tradeoffs: >-
+  实际发帖/回复数可能小于计划；旧低频区间仍是历史记录；
+  不改写 V1.2、Creator Studio Q 阶段目标或执行账号绑定事实。
+revisit_when: >-
+  平台规则变化、实际质量和风控/健康状态变化、14/30天复盘的
+  实际工时及受众反馈证明需要调整经营节奏时，由 Founder 决定。
+status: accepted
+```
+
 ## DECISION-20261110-001｜X 平台资格冲刺优先级调整
 
 ```yaml
