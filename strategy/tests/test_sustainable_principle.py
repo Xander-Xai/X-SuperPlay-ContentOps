@@ -136,6 +136,42 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("zh20/en4", read("03-Execution/Platform-Repository-Registry.yaml"))
 
 
+    def test_current_entrypoint_counts_and_historical_decision_states(self):
+        # Guard the public homepage too: an older test missed its platform matrix.
+        homepage = read("README.md")
+        self.assertIn("zh20/en4", homepage)
+        self.assertIn("A40/B40/C80", homepage)
+        current_paths = (
+            "README.md", "AGENTS.md", "CLAUDE.md",
+            ".github/copilot-instructions.md",
+            "01-Strategy/README.md", "03-Execution/README.md",
+            "03-Execution/Platforms/README.md",
+            "03-Execution/Platform-Repository-Registry.yaml",
+        )
+        for path in current_paths:
+            with self.subTest(path=path):
+                content = read(path)
+                for old in ("zh6/en4", "A25/B25/C50", "100+10"):
+                    self.assertNotIn(old, content)
+
+        decisions = read("00-Governance/decision-log.md")
+        def section(decision_id):
+            start = decisions.index("## " + decision_id + "｜")
+            end = decisions.find("\\n## ", start + 3)
+            return decisions[start:end if end >= 0 else None]
+
+        current = section("DECISION-20261113-004")
+        self.assertIn("status: accepted", current)
+        self.assertIn("A", current)
+        old_quota = section("DECISION-20261113-002")
+        self.assertIn("status: superseded", old_quota)
+        self.assertIn("superseded_by: DECISION-20261113-004", old_quota)
+        identity = section("DECISION-20261113-003")
+        self.assertIn("active_scope: account_identity_only", identity)
+        self.assertIn("daily_quantity_status: superseded", identity)
+        self.assertIn("quantity_superseded_by: DECISION-20261113-004", identity)
+
+
     def test_weekly_review_does_not_describe_v11_as_current_x_sop(self):
         weekly = read("90-Templates/weekly-contentops-review.md")
         self.assertIn("X V1.3", weekly)

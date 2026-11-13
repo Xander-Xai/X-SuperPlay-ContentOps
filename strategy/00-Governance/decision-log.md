@@ -20,6 +20,8 @@ status: proposed|accepted|rejected|superseded
 
 本日志只登记已明确决策；真实发布、运营结果和后台数值仍须由对应平台执行证据证明，历史战略内容见 `01-Strategy` 和对应账号/执行文档。
 
+> **2026-11-14 二次验收补充**：`DECISION-20261113-002` 整体每日数量状态为 `superseded`；`DECISION-20261113-003` 仅保留唯一双语账号身份约束（`active_scope: account_identity_only`），其100+10数量标记为已被004替代。仅004拥有生效的日目标，历史原文用于审计回溯。
+
 > **现行决策（2026-11-13）**：**DECISION-20261113-004** 覆盖此前所有 X 每日数量（包括002/003中的100回复、中文6+英文4），唯一X账号边界继承003，合规与长期主义继承001。现行唯一[SOP V1.3](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)为 **A40+B40+C80=160条人工回复目标、中文20+英文4=24条原创发布目标**，同一账号、同一Creator Studio Q。下方001/002/003保留历史决策记录，其中旧量均已停用，不得作为执行上限。
 
 
@@ -92,6 +94,10 @@ tradeoffs: >-
 revisit_when: >-
   7/14/30天同账号真实运营复盘、平台风险或Founder明确调整目标时。
 status: accepted
+active_scope: account_identity_only
+daily_quantity_status: superseded
+quantity_superseded_by: DECISION-20261113-004
+current_daily_target: "A40/B40/C80=160 replies; zh20/en4=24 originals"
 ```
 
 ## DECISION-20261113-002｜X V1.2 高强度计划替代旧频率（仅目标、不强制刷量）
@@ -122,7 +128,10 @@ tradeoffs: >-
 revisit_when: >-
   实际账号与工时确认、平台风险事件、7/14/30天的同口径复盘，
   或用户明确批准新的账户级执行目标时。
-status: accepted
+status: superseded
+superseded_by: DECISION-20261113-004
+superseded_scope: daily_reply_and_original_post_counts
+account_identity_ref: DECISION-20261113-003
 ```
 
 ## DECISION-20261113-001｜自媒体长跑与合规经营作为仓库第一原则

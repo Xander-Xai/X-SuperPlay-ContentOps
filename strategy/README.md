@@ -120,7 +120,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 | 知乎 | Derived | Question Intent |
 | CSDN | Derived | Developer Search |
 | YouTube | Experiment | Global Deep / Search |
-| X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（**唯一已接入双语账号zh6/en4**） |
+| X | Experiment | Original Content Rewards 50万合格曝光冲刺 / Public Lab（**唯一已接入双语账号zh20/en4，回复A40/B40/C80**） |
 | GitHub | Infrastructure | Proof / Reproduction |
 
 > **平台状态 ≠ 执行能力。** 执行路由已于 2026-11-12 统一指向 `X-SuperPlay-ContentOps`，但该仓自身 registry 中抖音/小红书/B站/视频号仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC` / `PUBLISH_NOT_IMPLEMENTED`），X 为 `INTEGRATED / MANUAL_ONLY`。本仓写完 Playbook 不等于账号已绑定或已具备发布能力。
