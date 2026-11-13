@@ -26,7 +26,7 @@
 
 ## 数据边界
 
-- X 2026-11-06 至 2026-11-12 的七天截图：110.6K 曝光、464 主页访问、11-12 单日 89,268 曝光和 0.85% 互动率。这些只用于**账号级基线**，不能推断灵感/时间线的具体转化差异。
+- 账号原始截图及真实七天指标只留在用户本地。总体账号指标只能用作账号级基线，不能推断灵感/时间线的具体转化差异。
 - X Creator Studio 的合格首页曝光 Q 与普通回复曝光分离；不得从此报告推算 Q 或平台收益。
 - 同龄窗口 T+24H/T+72H/T+7D 不得混比。漏值记 unknown，不填 0。
 - 平台间 CTR、impressions、views、reached users 定义不同，严禁硬比较一个统一总指标。
@@ -47,3 +47,35 @@
 - [ ] Learning Brief 为描述统计并标记人工审核
 - [ ] 显式 route 执行后只能进入既有内容路由草案，不可自动发布
 - [ ] 一份匿名化周复盘说明下一轮一个主变量
+
+
+## 跨平台通用层（2026-11-13 补充）
+
+**普适的是可检验的运营假设，不是某个平台的“官方统一算法”：**
+外部热点/讨论可以成为发现用户的入口；目标受众匹配、内容形式和持续价值承接可能改善复访/转化。不能因为“X 灵感模块回复量大”就推断所有平台的热搜评论都能带来同样效果。
+
+推荐入口的官方资料：
+- X Conversations：https://help.x.com/en/resources/recommender-systems/conversations-recommendations （回复受跟随关系、原作者互动等排序）
+- TikTok：https://support.tiktok.com/en/using-tiktok/exploring-videos/how-tiktok-recommends-content （推荐流/关注流/搜索/评论使用不同信号）
+- YouTube：https://blog.youtube/inside-youtube/on-youtubes-recommendation-system/ （推荐重视点击、观看时长和满意度等）
+
+新增**本地跨平台执行入口**，仍在现有 ContentOps，不新建仓库：
+
+    python scripts/platform_learning_loop.py init
+    python scripts/platform_learning_loop.py analyze --platform youtube --account ai_lab --format video --topic-cluster ai_agent --window T+24H --metric views_or_reads --interest saves --definition native_v1
+
+实施手册：ContentOps 的 docs/PLATFORM-LOCAL-LEARNING-LOOP.md。
+此入口兼容 Strategy 的 90-Templates/metric-snapshot.yaml 列名；仅增加本地 content-index.csv 记录候选选题的发现渠道、内容格式和话题簇，**不新建第二个指标标准**。
+X 专属数据继续走原先 scripts/x_learning_loop.py 的三张 CSV，避免破坏已收集记录。
+
+注意 discovery_source 只是创作者**从哪里发现选题**，不等于视频或回复的实际流量来源。平台真正提供的推荐/搜索来源指标应作为另一类原生报表处理，不得强行推导曝光归因。
+
+跨平台分析必须在**同一平台＋同一账号＋同一格式＋同一主题簇＋同一同龄窗口＋同一指标定义版本**内部对比。未知数据不可补零，不跨平台加总浏览量、阅读量、回放量或账号净增粉。样本少或没有对照，结论为 INCONCLUSIVE。
+
+运营决策流程：
+1. ContentOps 读取本地用户采集的 CSV，产出本地 Learning Brief；不将明细上传公开仓库。
+2. Founder 在 Strategy 审核，明确数据缺口、下一轮主变量、可核验主题来源及 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。
+3. 经显式人工确认后，ContentOps 的 platform_learning_loop.py route 调用已有 content_route.py 创建待审 Topic；仍需账户 Profile 与现有生产门禁。缺少平台适配器时只能形成策略建议，不能宣称发布能力。
+4. 真实发布数据在本地形成下一轮快照；商业验证仍在 OPC。
+
+验收状态：本地通用 CLI 和 X CLI 均可验证合成数据，**但尚无可核实的真实跨平台逐帖数据**。因此机制完成不意味着“哪种平台涨粉最佳”已经被实验验证。

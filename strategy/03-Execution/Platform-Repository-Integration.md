@@ -157,3 +157,20 @@ Technical Completion != Commercial Progress
 4. 对应 Playbook 增加执行仓库链接；
 5. 至少完成一次真实 `Content Bundle → Platform Adapter → Execution → Metric` Handoff 与指标回收，才视为“已关联”；
 6. 不因为仓库创建完成就把平台状态升级为 Active。
+
+
+## 本地数据反馈接口（2026-11-13）
+
+跨平台 Learning Brief 的可执行入口已统一由
+[X-SuperPlay-ContentOps](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/docs/PLATFORM-LOCAL-LEARNING-LOOP.md)
+维护；X 现有专属分析继续保留。数据在运营者的 .local/ 或指定的非 Git 本地路径。
+策略仓只保存经人工审核的下一轮实验结论和内容路由意图，不复制后台原始报表。
+
+回流顺序：本机内容索引 + Strategy 同名指标快照 → 同平台/同账号/同格式/同窗口分析 →
+Learning Brief → Founder 审核 → ContentOps 现有 content_route.py 待审主题运行 →
+人工制作/发布/取数。对于未拥有注册 Account Profile 和平台适配器的目标渠道，
+只能输出实验建议，绝不可声明已具备真实分发能力。
+
+发现热点的渠道（discovery_source）不等于平台官方归因的流量来源；
+「热点带来曝光，用户匹配带来转化」仍是待验证的广义假设，
+并非 X / 抖音 / YouTube 共享的算法规则。
