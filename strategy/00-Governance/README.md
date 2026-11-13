@@ -15,6 +15,8 @@
 
 README 只做导航和当前状态，不复制下游文档的全部细节。
 
+**仓库第一经营原则：**[长期主义与平台合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)。每次启动策略或运营任务先提醒；它约束质量与边界，不另行定义平台级频率或收益算法。
+
 ## 执行方法
 
 - [事实驱动的 ContentOps 执行适配](Evidence-Driven-ContentOps-Execution.md)：将 OPC 总仓的“事实 → 拆解 → 假设 → 最小验证 → 证据 → 结果 → 沉淀”方法映射到 `WS-008`。它复用现有 Source Artifact、Content Experiment、Platform Adapter 与 Metric Snapshot，不创建平行状态机。
