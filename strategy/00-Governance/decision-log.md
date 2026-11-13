@@ -20,6 +20,39 @@ status: proposed|accepted|rejected|superseded
 
 本日志只登记已明确决策；真实发布、运营结果和后台数值仍须由对应平台执行证据证明，历史战略内容见 `01-Strategy` 和对应账号/执行文档。
 
+> **历史决策解释（2026-11-13）**：2026-11-10 的 DECISION-001/002/003 **不再授权旧的 1–3 原创/天、5–10 回复/天、50–65 分钟等执行配额**；它们作为当时决策保留，X 资格 P0 与证据边界仍有效。新频率以本日志 DECISION-20261113-002 和 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准，均受 DECISION-20261113-001 的合规和可持续约束。
+
+
+## DECISION-20261113-002｜X V1.2 高强度计划替代旧频率（仅目标、不强制刷量）
+
+```yaml
+decision_id: DECISION-20261113-002
+date: 2026-11-13
+owner: Founder (Xander-Xai)
+scope: platform
+decision: >-
+  X 每日人工回复计划 A25/B25/C50（共100）与中文6/英文4原创候选及合规发布计划
+  已作为 X 唯一 SOP V1.2 的当前目标；旧1–3原创/天、5–10人工回复/天、
+  50–65分钟、3–4原创/周仅保留历史用途。目标数不等于已发、平台授权上限，
+  不合格、重复、无关、超工时、健康或平台风控风险时允许跳过、降量或暂停。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md
+  - 03-Execution/Platforms/X.md
+options_considered:
+  - 保持历史低频试验作为当前目标
+  - 使用新100+10计划，但由合规、人审、真实成本与反馈质量约束执行
+chosen_reason: >-
+  Founder 已提出最新高强度运营目标；运营计划必须保留可持续性、
+  平台合规以及草稿/合格/已发/跳过的清晰口径，不能为数量损害账户。
+tradeoffs: >-
+  中文发布账号与语言路由需在实际执行仓独立核实；目标无法自动等同实际完成；
+  不改变单账号 Q 计数、人工发布要求和 OPC 商业事实源。
+revisit_when: >-
+  实际账号与工时确认、平台风险事件、7/14/30天的同口径复盘，
+  或用户明确批准新的账户级执行目标时。
+status: accepted
+```
 
 ## DECISION-20261113-001｜自媒体长跑与合规经营作为仓库第一原则
 
