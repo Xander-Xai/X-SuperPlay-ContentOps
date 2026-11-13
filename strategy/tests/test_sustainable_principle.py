@@ -40,7 +40,7 @@ class SustainableStrategyTest(unittest.TestCase):
 
     def test_current_x_target_is_not_an_automatic_or_guaranteed_quota(self):
         sop = read(SOP)
-        self.assertIn("V1.3", sop)
+        self.assertTrue(sop.startswith("# X（Twitter）账号运营增长 SOP V1.4"))
         self.assertIn("160", sop)
         self.assertIn("24", sop)
         self.assertIn("人工", sop)
@@ -132,7 +132,7 @@ class SustainableStrategyTest(unittest.TestCase):
                   "| **合计** | **184** |"):
             self.assertIn(v, daily)
         self.assertIn("DECISION-20261113-004", read("00-Governance/decision-log.md"))
-        self.assertIn("V1.3", read("AGENTS.md"))
+        self.assertIn("V1.4", read("AGENTS.md"))
         self.assertIn("zh20/en4", read("03-Execution/Platform-Repository-Registry.yaml"))
 
 
@@ -190,13 +190,43 @@ class SustainableStrategyTest(unittest.TestCase):
 
     def test_weekly_review_does_not_describe_v11_as_current_x_sop(self):
         weekly = read("90-Templates/weekly-contentops-review.md")
-        self.assertIn("X V1.3", weekly)
+        self.assertIn("X V1.4", weekly)
         self.assertIn("PAUSED", weekly)
         self.assertIn("人工审核", weekly)
 
     def test_accepted_decision_is_recorded(self):
         self.assertIn("DECISION-20261113-001",
                       read("00-Governance/decision-log.md"))
+
+    def test_v14_case_is_marked_unverified_and_all_active_entrypoints_agree(self):
+        """Prevent green CI while X readers are still routed to superseded SOP labels."""
+        case = read("04-Research/X-22-Day-Creator-Case-Review-20261114.md")
+        self.assertIn("UNVERIFIED_ANECDOTE", case)
+        self.assertIn("500+", case)
+        sop = read(SOP)
+        self.assertIn("## 十三、外部「22 天通关」经验的受控吸收", sop)
+        for marker in ("160", "中文20", "英文4", "不新增 D 组", "7/14 天"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, sop)
+        for path in (
+            "README.md", "AGENTS.md", "CLAUDE.md",
+            ".github/copilot-instructions.md",
+            "01-Strategy/README.md", "03-Execution/README.md",
+            "03-Execution/Platforms/README.md",
+            "03-Execution/Platforms/X.md",
+            "03-Execution/ContentOps-Lifecycle-Operations-Runbook.md",
+            "03-Execution/ContentOps-42-Day-Growth-Sprint.md",
+            "03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md",
+            "03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md",
+            "90-Templates/weekly-contentops-review.md",
+            "90-Templates/x-original-rewards-daily-review.md",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("V1.4", read(path))
+        self.assertIn("V1.4", read("03-Execution/Platform-Repository-Registry.yaml"))
+        self.assertIn("X-22-Day-Creator-Case-Review-20261114.md", read("04-Research/README.md"))
+        self.assertIn("SOP V1.4", read("00-Governance/decision-log.md"))
+        self.assertIn("2026-11-14", read("01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md"))
 
 
 if __name__ == "__main__":

@@ -4,10 +4,10 @@
 
 治理、状态、数据边界和模板的权威定义见 [00-Governance](../00-Governance/README.md) 与 [90-Templates](../90-Templates/README.md)。研究结论不能替代平台后台收据，也不能把模板字段当作已存在的运行数据。
 
-## X 近期规则与完整策略入口（2026-11-10）
+## X 近期规则与完整策略入口（更新至 2026-11-14）
 
-- [X 50万合格曝光冲刺与长期增长闭环 **V1.1 权威 SOP**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：从短期 `Q` 指标到长期互动、主页转粉与商业化，原有九章、11章增量保持统一；X 的内容比例是不同分母的**实验建议**。
-- [X 原创奖励 SOP 完整性严格验收记录](X-Original-Rewards-SOP-Acceptance-20261110.md)：保留 2026-11-10 两轮补充验收的发现及尚未验证的真实后台/运行边界。
+- [X 50万合格曝光冲刺与长期增长闭环 **V1.4 唯一权威 SOP**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：从短期 `Q` 指标到长期互动、主页转粉与商业化，V1.4 继承已批准的 160 条人工互动、24 条双语原创计划，并纳入内容形式、话题、关系回访与工时约束；数量不是强制发送许可。
+- [X「22 天通关」未核实个案研究卡（2026-11-14）](X-22-Day-Creator-Case-Review-20261114.md)：不把 25 主帖与 500+ 评论视作算法公式；只吸收三轴内容分类与真实关系回访，后续以 7/14 天可核数据验证。\n- [X 原创奖励 SOP 完整性严格验收记录](X-Original-Rewards-SOP-Acceptance-20261110.md)：保留 2026-11-10 两轮补充验收的发现及尚未验证的真实后台/运行边界。
 - [平台机制官方来源登记](Platform-Mechanism-Source-Registry.md)：包括 Original Content Rewards、X Automation Rules、Phoenix 推荐算法日期化变化；官方政策有更新时应先核验后修订，不反向修改旧研究的历史记录。
 
 ## 报告
