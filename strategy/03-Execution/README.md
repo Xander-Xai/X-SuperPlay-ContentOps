@@ -56,7 +56,7 @@
 
 ## X 专项：2026-11-10 Original Content Rewards 冲刺
 
-- [**X 阶段战略 V1.2（当前唯一完整 SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。
+- [**X 阶段战略 V1.2（唯一X账号中6英4+回复100的完整SOP）**](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：滚动90天50万合格曝光 Q 是 P0；主页转粉与专业信任是 P1；真实咨询/商业化交给 OPC。四周30天实验与14/30/90天目标是同一 X 专项的不同观察层次，**不另外创建第二套运营配额**。
 - [X 专属 Playbook](Platforms/X.md)：2026-11-13更新为每日100条人工回复目标（A25/B25/C50）+中文6条英文4条原创候选；早期3–4条/周已属历史，仍保留真实性、质量和工时风险边界。
 - [人工高价值互动与正向反馈候选实验（2026-11-12）](X-Operator-Feedback-and-Interaction-Pilot-20261112.md)：探索小批次人工筛选与过程反馈的持续性；20 条仅为候选池，不新增发帖/评论配额，为历史H/L备查，现已暂停；不取代X V1.2的新100+10计划。
 - [X 账号级每日/每周记录模板](../90-Templates/x-original-rewards-daily-review.md)：与逐帖 `MS-*` 分开；真实账号分开记录 Creator Studio `Q/ΔQ`、认证关注者及长期转粉信号。

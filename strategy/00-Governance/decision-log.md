@@ -20,8 +20,39 @@ status: proposed|accepted|rejected|superseded
 
 本日志只登记已明确决策；真实发布、运营结果和后台数值仍须由对应平台执行证据证明，历史战略内容见 `01-Strategy` 和对应账号/执行文档。
 
-> **历史决策解释（2026-11-13）**：2026-11-10 的 DECISION-001/002/003 **不再授权旧的 1–3 原创/天、5–10 回复/天、50–65 分钟等执行配额**；它们作为当时决策保留，X 资格 P0 与证据边界仍有效。新频率以本日志 DECISION-20261113-002 和 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准，均受 DECISION-20261113-001 的合规和可持续约束。
+> **历史决策解释（2026-11-13）**：2026-11-10 的 DECISION-001/002/003 **不再授权旧的 1–3 原创/天、5–10 回复/天、50–65 分钟等执行配额**；它们作为当时决策保留，X 资格 P0 与证据边界仍有效。新频率以本日志 DECISION-20261113-002、唯一账号归属以DECISION-20261113-003和 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准，均受 DECISION-20261113-001 的合规和可持续约束。
 
+
+## DECISION-20261113-003｜X 唯一已接入双语账号与100+10目标正式验收
+
+```yaml
+decision_id: DECISION-20261113-003
+date: 2026-11-13
+owner: Founder (Xander-Xai)
+scope: account
+decision: >-
+  全部X运营只对应ContentOps项目projects/x-growth-en已接入的唯一X账号；
+  保留历史兼容slug x-superplay-english，但该账号language:multi，支持zh/en。
+  同账号每天人工回复目标A25/B25/C50（100条），原创真实发布目标中文6/英文4（10条）；
+  不限于AI/技术题材。中文/英文和Explore/Build内容角色绝不代表第二个X账号。
+  账号级Creator Studio Q、粉丝和资格只记录一次，帖子级比较可按语言分组。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 03-Execution/Platforms/X.md
+  - https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/main/config/accounts/x-superplay-english.json
+options_considered:
+  - 错误拆分为英文账号与待绑定中文账号
+  - 仅使用目前已接入的唯一账号，允许双语且逐帖声明语言
+chosen_reason: >-
+  Founder明确确认所有X账号引用均指同一已接入项目账号，消除策略与执行代码矛盾。
+tradeoffs: >-
+  新目标是受规则、质量及工时制约的人工计划，不保证平台允许100条任何类型的发送；
+  禁止高频无关、重复、骚扰及自动批量回复。无审核、真实本人X URL不可记已发；
+  真实@handle、平台Q及用户自报数字仍需原生证据核实。
+revisit_when: >-
+  7/14/30天同账号真实运营复盘、平台风险或Founder明确调整目标时。
+status: accepted
+```
 
 ## DECISION-20261113-002｜X V1.2 高强度计划替代旧频率（仅目标、不强制刷量）
 
@@ -31,7 +62,7 @@ date: 2026-11-13
 owner: Founder (Xander-Xai)
 scope: platform
 decision: >-
-  X 每日人工回复计划 A25/B25/C50（共100）与中文6/英文4原创候选及合规发布计划
+  X 唯一账号每日人工回复目标A25/B25/C50（共100）与中文6/英文4原创真实发布目标
   已作为 X 唯一 SOP V1.2 的当前目标；旧1–3原创/天、5–10人工回复/天、
   50–65分钟、3–4原创/周仅保留历史用途。目标数不等于已发、平台授权上限，
   不合格、重复、无关、超工时、健康或平台风控风险时允许跳过、降量或暂停。
@@ -46,7 +77,7 @@ chosen_reason: >-
   Founder 已提出最新高强度运营目标；运营计划必须保留可持续性、
   平台合规以及草稿/合格/已发/跳过的清晰口径，不能为数量损害账户。
 tradeoffs: >-
-  中文发布账号与语言路由需在实际执行仓独立核实；目标无法自动等同实际完成；
+  本决定早期假设曾要求另行确认中文账号，现已由DECISION-20261113-003正式取代：同一个X账号支持中英双语；目标无法自动等同实际完成；
   不改变单账号 Q 计数、人工发布要求和 OPC 商业事实源。
 revisit_when: >-
   实际账号与工时确认、平台风险事件、7/14/30天的同口径复盘，
@@ -64,7 +95,7 @@ scope: strategy
 decision: >-
   所有平台运营必须先遵守官方规则、原创与人工审核、真实互动以及可持续
   工时/健康边界；持续认真创作、记录证据、周复盘改进优先于一天刷满数量。
-  X 当前 V1.2 的每日100人工回复目标和10中英原创候选目标继续有效，
+  X 当前 V1.2 的唯一双语账号每日100人工回复目标和10中英原创发布目标继续有效，
   但任一候选不合格须跳过，允许降量/休息，不将目标数冒充已发布。
 evidence_refs:
   - 01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md

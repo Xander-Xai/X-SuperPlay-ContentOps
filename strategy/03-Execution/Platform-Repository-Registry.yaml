@@ -237,7 +237,7 @@ platform_repositories:
       historical constraint source, not a current operating instruction.
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
-      - source-evidence-first English post preparation and human editorial/image gates
+      - same-account bilingual Chinese/English original preparation (zh6/en4 daily) and human editorial/image gates
       - manual human-reviewed publication handoff and actual post URL receipts
       - post log, eligibility snapshot and human weekly review
     local_runtime_status: >-
@@ -254,13 +254,16 @@ platform_repositories:
     notes: >-
       ContentOps is the only execution target for X. Its offline X integration is not a
       claim of real publication or platform credential access. Keep Strategy content
-      and platform-level decisions here. Current single source of truth for the
-      2026-11-10 X phase is 01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.1):
-      reward qualification uses per-account Creator Studio rolling-90-day Q, not
-      general views/reply impressions; Explore/Build account attribution, real posting
-      receipts and 102/665 user-reported baseline require verification. The X sprint
-      has a distinct daily post experiment, not a change to global video Baseline or an
-      extra automated publishing grant.
+      and platform-level decisions here. The current X phase is governed by
+      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.2): exactly ONE
+      integrated bilingual X account via x-growth-en / x-superplay-english
+      (legacy identifiers); daily manual reply goals A25/B25/C50=100 and
+      original publication goals Chinese 6 + English 4 = 10, nontechnical topics
+      allowed. No separate Explore/Build or Chinese X account. Qualification
+      uses one Creator Studio rolling-90-day Q per actual account; neither
+      reply views nor duplicate language totals are Q. True posting receipts,
+      the actual @handle and user-reported 102/665 baseline require verification.
+      No automatic publication or extra permission to send unsolicited replies.
 
 unbound_strategy_platforms:
   - platform: 知乎

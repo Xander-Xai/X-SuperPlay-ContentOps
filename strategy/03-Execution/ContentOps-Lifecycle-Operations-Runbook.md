@@ -1,6 +1,6 @@
 > **每次执行先提醒：守规则、做原创、稳节奏、重反馈、持续迭代。** [长期主义与平台合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)约束所有平台：先质量与合规，再计划数量；高强度目标不强制刷满，出现风险或不可持续工时可降量/暂停。
 >
-> **2026-11-13 X V1.2 新运营基线（当前）**：以 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为权威，每日目标为 **A灵感泛娱乐25条+B灵感AI科技25条+C时间线AI科技50条=100条合规人工回复**，以及 **中文6条+英文4条=10条原创候选**，允许非技术选题。旧每日1–3原创/5–10互动/50–65分钟及恢复期3–4条/周均为历史，不得误作当前上限。实际发送须逐条人工审查，禁止高频重复/无关/骚扰和自动化批量发送。详见 [更新后的每日模板](../90-Templates/x-original-rewards-daily-review.md)。
+> **2026-11-13 X V1.2 新运营基线（当前）**：以 [X 唯一 SOP V1.2](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为权威，每日目标为 **A灵感泛娱乐25条+B灵感AI科技25条+C时间线AI科技50条=100条合规人工回复**，以及 **同一个X账号中文6条+英文4条=10条原创发布目标**，允许非技术选题。旧每日1–3原创/5–10互动/50–65分钟及恢复期3–4条/周均为历史，不得误作当前上限。实际发送须逐条人工审查，禁止高频重复/无关/骚扰和自动化批量发送。详见 [更新后的每日模板](../90-Templates/x-original-rewards-daily-review.md)。
 >
 > **2026-10-26 X 历史恢复治理记录（频率建议已被 2026-11-10 新实验替代）：** X 执行仓当时使用的 [14 天增长恢复协议](https://github.com/Xander-Xai/X-SuperPlay-X-Growth-OS/blob/main/docs/X-GROWTH-RECOVERY-2026-10-26.md) 在试验期间优先适用于 X 选题与节奏；不改变此处跨平台的分层权威。用户确认 2026-10-26 三篇 X 作品已人工发布，但还未取得真实 X URL/发布时间/后台指标，因此状态为 `reported_published_url_pending`，**不是 verified published**。优先记录真实链接、同年龄快照、账号级 follower 时序与账号角色/ICP，缺失不可补零。不推断限流，不用重复发布或自动互动追涨粉。试验每个 X 账号 3–4 原创/周为人工可调整上限建议，不是算法黄金频率，同时服从 ContentOps Founder 每周 6–10 小时全平台预算。
 >
@@ -30,8 +30,8 @@
 | A组人工回复 | 25 | 灵感模块 · 泛娱乐热点；语境相关、非骚扰，实际发送需有人审和真URL |
 | B组人工回复 | 25 | 灵感模块 · AI科技热点；真实观点、技术机制或可验证问题 |
 | C组人工回复 | 50 | 时间线 · AI科技相关；优先真实关系和具体讨论，不能机械模板 |
-| 中文原创候选 | 6 | 题材不限技术；中文发布账号未确认时只记草稿 |
-| 英文原创候选 | 4 | 现有英文账号最多4条/日；图片/证据/人审门禁仍生效 |
+| 中文原创发布目标 | 6 | 与英文相同的唯一X账号，语言zh；人审后按真实URL计已发 |
+| 英文原创发布目标 | 4 | 与中文相同的唯一X账号，语言en；图片/证据/人审门禁仍生效 |
 
 **实际工时应记录**，不能预设旧25–45/50–65分钟足以完成。按来源/账号分别记录候选、合格、真实已发、跳过，不为目标量发送无关回复。下面的旧低容量流程仅作历史资料参考。
 
@@ -56,9 +56,9 @@ content_id: CT-YYYYMMDD-NNN
 source_id: SOURCE-...
 experiment_id: EXP-...
 platform: x
-account: explorer_or_builder
+account: x-superplay-english  # 唯一已接入X账号的历史兼容别名
 format: single_post
-topic_cluster: A | B | C
+topic_cluster: A | B | C  # 仅内容簇，不代表多个X账号
 packaging: R | C | Q
 audience: null
 hook: null

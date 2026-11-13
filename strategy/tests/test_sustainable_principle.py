@@ -51,6 +51,58 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("不是 X 官方发送配额", principle)
         self.assertIn("允许减少", read("README.md") + read("AGENTS.md") + principle)
 
+    def test_x_uses_one_account_for_both_languages_and_all_reply_groups(self):
+        sop = read(SOP)
+        self.assertIn("X 仅有一个已接入的账号", sop)
+        self.assertIn("account_slug: x-superplay-english", sop)
+        self.assertIn("language:multi", sop)
+        for marker in ("A25+B25+C50=100", "中文6", "英文4", "同一个X账号"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, sop)
+        for path in (
+            "03-Execution/Platforms/X.md",
+            "03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md",
+            "01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md",
+            "90-Templates/x-original-rewards-daily-review.md",
+        ):
+            with self.subTest(path=path):
+                body = read(path)
+                self.assertIn("100", body)
+                self.assertTrue(any(word in body for word in ("同一账号", "同一个X账号", "唯一X账号", "唯一双语X账号", "唯一已接入X账号")))
+
+    def test_x_active_execution_docs_do_not_require_a_second_chinese_account(self):
+        for path in (
+            SOP,
+            "03-Execution/Platforms/X.md",
+            "03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md",
+            "03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md",
+            "90-Templates/x-original-rewards-daily-review.md",
+        ):
+            with self.subTest(path=path):
+                body = read(path)
+                for stale in ("中文账号尚未绑定", "中文账号尚需确认",
+                              "中文账号未绑定时", "每天最多4条英文原创"):
+                    self.assertNotIn(stale, body)
+
+
+    def test_entrypoints_and_registry_preserve_one_bilingual_x_identity(self):
+        governance = read("00-Governance/decision-log.md")
+        self.assertIn("DECISION-20261113-003", governance)
+        for path in ("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md",
+                     "01-Strategy/README.md", "03-Execution/Platforms/README.md",
+                     "03-Execution/Platform-Repository-Registry.yaml"):
+            with self.subTest(path=path):
+                body = read(path)
+                self.assertTrue(any(s in body for s in
+                    ("唯一", "ONE", "同一X账号", "同一个X账号", "same-account")),
+                    path)
+        agents = read("AGENTS.md")
+        self.assertNotIn("中文账号/语言路由要独立确认", agents)
+        self.assertNotIn("英文已注册账号每天最多4条英文原创", agents)
+        registry = read("03-Execution/Platform-Repository-Registry.yaml")
+        self.assertIn("A25/B25/C50=100", registry)
+
+
     def test_weekly_review_does_not_describe_v11_as_current_x_sop(self):
         weekly = read("90-Templates/weekly-contentops-review.md")
         self.assertIn("X V1.2", weekly)
