@@ -5,6 +5,7 @@
 > 目标：把现有“视频工作流 + 图文工作流”升级为可学习、可度量、可分发、可回流到 OPC 的自媒体经营系统。  
 > OPC Workstream：`WS-008`（SUPPORTING）  
 > Parent：`Xander-Xai/X-SuperPlay-OPC-Blueprint#141`
+> **仓库级永久原则（2026-11-13）**：[长期主义与平台合规原则](Sustainable-Creation-and-Platform-Compliance-20261113.md)优先于无约束的产量冲刺：守规则、做原创、稳节奏、重反馈、持续迭代。该原则不另立平台配额；各平台按官方规则、真实账号执行限制与唯一 SOP 操作，允许休息、降频和证据驱动地调整策略。
 
 ## 1. 核心判断
 
