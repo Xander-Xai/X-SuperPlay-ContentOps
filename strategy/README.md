@@ -106,7 +106,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
 
-**X 平台 2026-11-13 新运营计划**：根据 [V1.2 唯一完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 以**每日100条合规人工回复目标（A25/B25/C50）与10条中英原创候选（中文6/英文4）**进行高强度实验，题材不限AI技术。每条仍需相关性、事实审核与人工操作；`Creator Studio Q（过去90天合格首页曝光）`仍是P0奖励资格指标；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
+**X 平台 2026-11-13 新运营计划**：根据 [V1.2 唯一完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 以**每日100条合规人工回复目标（A25/B25/C50）与10条中英原创发布目标（中文6/英文4）**进行高强度实验，题材不限AI技术。每条仍需相关性、事实审核与人工操作；`Creator Studio Q（过去90天合格首页曝光）`仍是P0奖励资格指标；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
 
 当前 ContentOps 组合（10 个已采用平台；正式登记另含 4 个研究候选，详见 [Canonical 14 平台清单](03-Execution/Platform-Portfolio-Canonical-20261025.yaml) 与 [运行矩阵](03-Execution/Platform-Operating-Matrix.md)）：
 
