@@ -136,6 +136,22 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("zh20/en4", read("03-Execution/Platform-Repository-Registry.yaml"))
 
 
+    def test_v13_text_and_media_rules_plus_general_interest_scores(self):
+        sop = read(SOP)
+        playbook = read("03-Execution/Platforms/X.md")
+        daily = read("90-Templates/x-original-rewards-daily-review.md")
+        self.assertIn("| 中文原创 | **20 条主帖** |", sop)
+        self.assertNotIn("| 中文原创 | **6 条主帖** |", sop)
+        for label in ("post_format=text", "post_format=image", "ORIGINAL_OBSERVATION",
+                      "general_interest", "≥4"):
+            self.assertIn(label, sop)
+        for marker in ("post_format=text", "post_format=image"):
+            self.assertIn(marker, playbook)
+        for marker in ("post_format=text|image", "mode=general_interest",
+                       "平均人工分钟"):
+            self.assertIn(marker, daily)
+
+
     def test_current_entrypoint_counts_and_historical_decision_states(self):
         # Guard the public homepage too: an older test missed its platform matrix.
         homepage = read("README.md")
