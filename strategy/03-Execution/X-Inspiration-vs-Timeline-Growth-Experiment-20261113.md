@@ -1,6 +1,6 @@
 # X 灵感 vs 时间线：曝光 × 兴趣转化 × 原创承接专项实验（2026-11-13）
 
-> **状态：V1.3 HIGH-INTENSITY_MANUAL_PILOT / PLAN_ONLY（用户已批准新计划；尚无真实160+24执行数据）**。本文件只负责本次研究发现转成可执行的小实验；不代替 [X 增长 SOP V1.3](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)、[X 人工互动试点](X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 和 [跨平台冷启动 SOP](Cross-Platform-Cold-Start-Distribution-SOP.md) 的配额、权限、质量与健康约束。原始截图、私密后台报表与账号信息只保存在本地。
+> **状态：V1.4 HIGH-INTENSITY_MANUAL_PILOT / PLAN_ONLY（用户已批准新计划；尚无真实160+24执行数据）**。本文件只负责本次研究发现转成可执行的小实验；不代替 [X 增长 SOP V1.4](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)、[X 人工互动试点](X-Operator-Feedback-and-Interaction-Pilot-20261112.md) 和 [跨平台冷启动 SOP](Cross-Platform-Cold-Start-Distribution-SOP.md) 的配额、权限、质量与健康约束。原始截图、私密后台报表与账号信息只保存在本地。
 
 ## 0. 核心认知（事实、观察、待验证假设）
 
@@ -78,3 +78,11 @@
 本专项**不得覆盖**唯一 X SOP 与新版 ContentOps 账号 DNA。`x-superplay-english` 是**唯一双语X账号的历史兼容slug**，每天原创目标24条（中文20、英文4）、人工回复目标160条（A40/B40/C80），真实发布仍受人审与质量约束。旧英文4条/天、28条/周及更早低频计划均为历史。Skill 中的 /100 文案启发评分、热帖主观 0–5 排序和账号 DNA 的 24/30 原创审核门槛属于**不同阶段**：前两者不能替代后者，更不能代替真人审核。
 
 数据分析仅能对严格绑定的 account + experiment + topic + language + metric version + age window 做 B/C 观察对照。系统输出的“哪组观察中位率更高”只是**供 Founder 审核的信息，不授权自动调整配额或生产**。报告 ID 写入本地历史文件，下一轮只接人工确认的单一变量和真实 HTTPS 证据源；任何推测性公式都不能升级为 X 官方排序机制。
+
+## 7. 外部案例的实验约束（2026-11-14，V1.4）
+
+- 新增的「纯文字 / 图文 / 原创视频」只是**形式标签**；「泛娱乐 / AI / 商业」是话题标签，「触达 / 关系 / 证明」是内容任务。**A/B/C 仍然只指候选发现来源与话题组，不引入 D 组，也不改变 A40/B40/C80 分配和 24 条中英原创计划**。
+- 对自己的原创帖下真实后续问题或他人继续回复的**回访**，标记为原讨论关系的后续动作，计入真实人工工时；不要把它伪装成另一组首次发现样本、复制外部回复、另行给它编造 160 之外的硬配额。
+- 原 B/C 来源对比必须固定 `account + language + topic_cluster + age_window + metric_version`；若测试形式，先单独运行另一期试验，避免一次同时改变发现来源、媒体形式、话题和时段。旧数据仍按本文件既有标准解释。
+- 新的 7/14 天摘要优先看单位工时有意义的交流、主页真实点击、原创承接与账户 Q（相互独立）；若逐帖点击缺失返回 `INSUFFICIENT_DATA`，不得把回访或认证账号点赞当作资格 Q。详细边界见 [唯一 SOP 第十三章](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md#十三外部22-天通关经验的受控吸收v142026-11-14)。
+- 外部「22 天、25 帖、500+ 评论」仅为未核实个案，没有原始 URL、审查和收益证明；不作为 160/24 数量调整依据。平台风险与权限高于运营挑战目标。
