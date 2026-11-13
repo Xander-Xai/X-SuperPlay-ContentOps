@@ -104,7 +104,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 
 平台不是越多越好。先建立一个可审计的内容母资产，再按平台任务做原生改写。
 
-**X 平台 2026-11-10 阶段优先级**：根据 [V1.1 完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 单独执行 `Creator Studio Q（过去90天合格首页曝光）` 冲刺，主帖优先、人工互动辅助；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
+**X 平台 2026-11-13 新运营计划**：根据 [V1.2 唯一完整 SOP](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 以**每日100条合规人工回复目标（A25/B25/C50）与10条中英原创候选（中文6/英文4）**进行高强度实验，题材不限AI技术。每条仍需相关性、事实审核与人工操作；`Creator Studio Q（过去90天合格首页曝光）`仍是P0奖励资格指标；长期围绕「内容曝光→相关互动→主页转粉→专业信任→商业转化」。全平台 Source/ContentOps/OPC 的长期职责不变，X 仍为 `Experiment`，不因一份 SOP 自动变成 Active。账号自报的 `Q=102`、`verified_followers=665` 不是官方后台核验值，不可跨 Explore / Build 两个账号合并。
 
 当前 ContentOps 组合（10 个已采用平台；正式登记另含 4 个研究候选，详见 [Canonical 14 平台清单](03-Execution/Platform-Portfolio-Canonical-20261025.yaml) 与 [运行矩阵](03-Execution/Platform-Operating-Matrix.md)）：
 
@@ -133,7 +133,7 @@ Concierge MVP → 内部 Workflow → 半自动工具 → SaaS
 - [可直接填写的每周复盘模板](90-Templates/weekly-contentops-review.md) · [平台数据权限核查](90-Templates/platform-metric-access-checklist.md)
 - [2026-10-25 全平台生命周期与 GitHub 工具调研](04-Research/ContentOps-Full-Lifecycle-Growth-and-Analytics-Review-20261025.md)
 - [平台运行矩阵](03-Execution/Platform-Operating-Matrix.md)
-- [**X 原创内容奖励冲刺与长期增长闭环 V1.1（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：P0 单账号滚动90天 50万合格曝光；后续优化主页转粉、长期信任与真实商业转化。保留 70/20/10 资源分配、50/35/15 冲刺主帖主题、40/35/25 可切换长期主题的不同分母，不作为三套同时执行的配额。
+- [**X 100条人工回复 + 10条中英原创高强度运营 V1.2（当前唯一完整 SOP）**](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)：A25/B25/C50人工回复目标；中文6/英文4原创候选（题材不限技术）。P0仍是Creator Studio单账号滚动90天合格首页曝光。70/20/10资源分配及50/35/15旧主题配比保留为历史背景，不覆盖最新语言及数量方案。
 - [X 每日资格快照与周复盘](90-Templates/x-original-rewards-daily-review.md)
 - [平台级 Playbook](03-Execution/Platforms/README.md)
 - **抖音生产层（2026-11-12 补齐）**：[抖音执行 Playbook](03-Execution/Platforms/Douyin.md)（Hook 三要素、时长档位、字幕规范、实验变量白名单、决策门禁）· [Hook 候选库](03-Execution/Platforms/Douyin-Hook-Library.md)（未绑定真实 Source 一律 `unbound`）· [短视频脚本卡](90-Templates/douyin-video-script.md)（`DS-*`）
@@ -326,7 +326,7 @@ git diff --check
 | **Personal OS** | 全仓角色地图与跨领域选仓导航 | 不直接替代业务经营或平台实际运行状态 |
 
 - **实际链路**：`真实工作/实验 → Source / Evidence → 本仓内容选择与平台 Adapter → 执行仓合规创作/人工发布 → 真实 URL + 数据 → 本仓复盘/合格问题信号 → OPC 审核`；保留稳定证据 ID，不能复制客户/付款/登录私密信息。
-- X 平台 **当前唯一策略**：[Original Content Rewards + 增长闭环 V1.1](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数应按实际账号的 Creator Studio Q 记录，不能把普通评论总浏览量算入门槛。
+- X 平台 **当前唯一策略**：[V1.2：每日100条合规人工回复目标 + 10条原创候选（中6/英4）](01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，资格读数仍按实际账号的Creator Studio Q记录，不能把评论浏览量算入门槛。
 - X **执行仓路由与迁移状态**：以 [Platform Repository Registry](03-Execution/Platform-Repository-Registry.yaml) 为准。执行路由已于 2026-11-12 切换至 `X-SuperPlay-ContentOps`；原 [Draft PR #20](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/20)（X → ContentOps 迁移）基于旧基线、其 diff 会覆盖当前 V1.1 X Playbook，因此**不作为合并源**，迁移内容以本仓当前 registry/matrix/playbook 为准；旧私有仓历史数据与未合并分支的迁移验收仍待 Owner 单独批准，不写成已完成。
 - **可达性核验（2026-11-12）**：4 个跨仓/执行仓引用可访问；5 个执行仓引用（`douyin-1024`、`xhs-FA`、`bilibili-matrix-skills`、`shipinhao-matrix-skills`、`X-SuperPlay-X-Growth-OS`）在**已认证** CLI 与账户仓库清单下均无法解析，判为不存在或已改名。Registry 已按 Owner 决策改指 `X-SuperPlay-ContentOps` 并保留 `previous_repo` / `MERGED_OR_RENAMED` 标注；**这是路由指向变更，不是能力变更**——四个视频平台在 ContentOps 侧仍为 `PLANNED`，X 为 `INTEGRATED / MANUAL_ONLY`。详见[执行仓远端可达性核验](03-Execution/Platform-Repo-Access-Verification-20261112.md)。
 - 跨领域选仓使用 [Personal OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS)，商业 Stage/Offer、机会接纳、交付与收款依据 [OPC Blueprint](https://github.com/Xander-Xai/X-SuperPlay-OPC-Blueprint)。本仓可以保存问题反馈的匿名摘要，但无权晋升商业事实。
