@@ -1,6 +1,6 @@
 # X•超玩 Content-to-Startup OS
 
-> **每次进入本仓先提醒自己：守规则、做原创、稳节奏、重反馈、持续迭代。宁可少而精，不拿账号安全、信誉和健康换短期数字。** 自媒体靠长期高质量投入而不是机械日更；认真创作、真实互动、定期反思，必要时降频、休息或停止无效做法。阅读 [仓库级长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)。支持仓库说明的 AI 协作者另须读 [AGENTS.md](AGENTS.md)，在每次运营/战略任务主动提醒。
+> **每次进入本仓先提醒自己：守规则、做原创、稳节奏、重反馈、持续迭代。宁可少而精，不拿账号安全、信誉和健康换短期数字。** 自媒体靠长期高质量投入而不是机械日更；认真创作、真实互动、定期反思，必要时降频、休息或停止无效做法。阅读 [仓库级长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)。支持仓库说明的 AI 协作者须读 [AGENTS.md](AGENTS.md)；Claude Code 使用 [CLAUDE.md](CLAUDE.md)，GitHub Copilot 使用 [.github/copilot-instructions.md](.github/copilot-instructions.md)，在每次运营/战略任务主动提醒。静态网页不提供自动弹窗。
 
 > **X超玩•1024 × X超玩•未来智能**：一个用 AI 内容发现问题、用真实项目验证需求、再把重复问题产品化的创业实验知识库。  
 > OPC Workstream：`WS-008 / SUPPORTING / self_media_strategy_and_distribution_intelligence`。
