@@ -19,6 +19,10 @@ INLINE_MD = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 CODE_SPAN = re.compile(r"`([^`]*)`")
 REQUIRED = (
     "README.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".github/copilot-instructions.md",
+    "01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md",
     "00-Governance/README.md",
     "03-Execution/README.md",
     "03-Execution/Platform-Repository-Registry.yaml",
