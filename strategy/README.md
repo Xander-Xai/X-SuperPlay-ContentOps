@@ -1,5 +1,7 @@
 # X•超玩 Content-to-Startup OS
 
+> **每次进入本仓先提醒自己：守规则、做原创、稳节奏、重反馈、持续迭代。宁可少而精，不拿账号安全、信誉和健康换短期数字。** 自媒体靠长期高质量投入而不是机械日更；认真创作、真实互动、定期反思，必要时降频、休息或停止无效做法。阅读 [仓库级长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)。支持仓库说明的 AI 协作者另须读 [AGENTS.md](AGENTS.md)，在每次运营/战略任务主动提醒。
+
 > **X超玩•1024 × X超玩•未来智能**：一个用 AI 内容发现问题、用真实项目验证需求、再把重复问题产品化的创业实验知识库。  
 > OPC Workstream：`WS-008 / SUPPORTING / self_media_strategy_and_distribution_intelligence`。
 
@@ -259,6 +261,8 @@ Technical Completion != Commercial Progress
 
 ## 8. 工作原则与边界
 
+**第一原则：**[长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md) 对所有平台生效。官方规则、账号 DNA 与人工审核优先；数量目标仅是受约束的可调整实验参数，不是推荐算法秘诀。既有 X 频率与曾讨论的「10 主帖 + 100 回复/天」尚无同一账号统一验收，不能直接当作当前必须刷满的配额，需人工确认质量、工时、风控与跨仓同步。
+
 - **真实实测**：不把新闻、GitHub README 或模型宣传当成实测结果。
 - **证据优先**：保留来源、环境、版本、成本、失败、限制和发布时间。
 - **平台原生改写**：同一母资产可以复用，但不直接跨平台搬运；重新检查版权、商业关系、AI/转载标识和 CTA。
@@ -280,7 +284,7 @@ GitHub 保存战略、研究、版本历史、公开资产、实验记录和阶�
 
 ### 推荐阅读顺序
 
-1. 先读本 README，理解 Explore / Build / ContentOps / OPC 闭环。
+1. 先读本 README 和 [长期主义与平台合规原则](01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)；支持仓库指令的 AI 协作者还须读 [AGENTS.md](AGENTS.md) 并在本仓策略任务启动时提醒。
 2. 阅读 [母战略 V3](01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md)。
 3. 阅读 [ContentOps 增长系统 V1](01-Strategy/Self-Media-ContentOps-Growth-System-V1.md) 与 [Content Kernel / Bundle V1](01-Strategy/Content-Kernel-and-Bundle-Architecture-V1.md)。
 4. 阅读两个 [账号定位](02-Accounts/) 文档。
