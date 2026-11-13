@@ -4,6 +4,7 @@
 
 ## 当前长期战略
 
+- **[长期主义与平台合规原则（2026-11-13）](Sustainable-Creation-and-Platform-Compliance-20261113.md)**：每次进入仓库、制定运营计划、创作、互动或复盘时先提醒「守规则、做原创、稳节奏、重反馈、持续迭代」；可持续质量优先，任何数量只能是受规则和实际账号 DNA 约束的实验参数。
 - [`AI-Content-Driven-Entrepreneurship-Strategy-V3.md`](AI-Content-Driven-Entrepreneurship-Strategy-V3.md)：双账号内容驱动创业总战略，连接 Explore → Problem → Build → Product。
 - [`Self-Media-ContentOps-Growth-System-V1.md`](Self-Media-ContentOps-Growth-System-V1.md)：Source Artifact、平台组合、Content Experiment、指标与增长学习系统。
 - [`Content-Kernel-and-Bundle-Architecture-V1.md`](Content-Kernel-and-Bundle-Architecture-V1.md)：统一 Source → Account Treatment → Content Bundle → Platform Adapter 的共享内容内核，避免每个平台重复生产与重复定义账号。
