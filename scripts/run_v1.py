@@ -181,18 +181,28 @@ def fit_image_to_video(image: Path, out_png: Path, w: int = 1080, h: int = 1920)
 
 
 def make_title_card(text: str, out_png: Path, w: int = 1080, h: int = 1920) -> bool:
-    """Render a clean text card with ffmpeg drawtext."""
-    safe = text.replace(":", r"\:").replace("'", r"\'").replace("%", r"\%").replace("\\", "\\\\")
+    """Render a clean light wrapped editorial text card (high contrast, zero edge clipping)."""
+    import textwrap
+
+    wrapped_lines = []
+    for raw_line in (text or "").splitlines() or [text or ""]:
+        wrapped_lines.extend(textwrap.wrap(raw_line.strip(), width=15) or [""])
+    wrapped = "\n".join(wrapped_lines[:8])
+    txt_file = out_png.with_suffix(".txt")
+    txt_file.write_text(wrapped, encoding="utf-8")
+    txt_escaped = str(txt_file).replace("\\", "/").replace(":", r"\:")
     vf = (
-        f"drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':text='{safe}':"
-        f"fontcolor=white:fontsize=64:x=(w-text_w)/2:y=(h-text_h)/2:"
-        f"box=1:boxcolor=black@0.55:boxborderw=24"
+        f"drawbox=x=72:y=560:w={w-144}:h=760:color=0xFFFFFF@0.96:t=fill,"
+        f"drawbox=x=72:y=560:w=10:h=760:color=0x087FA6@1.0:t=fill,"
+        f"drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':textfile='{txt_escaped}':"
+        f"fontcolor=0x141414:fontsize=50:line_spacing=18:x=120:y=(h-text_h)/2"
     )
     res = hidden_run(
-        ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:d=1",
+        ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0xF4F2ED:s={w}x{h}:d=1",
          "-vf", vf, "-frames:v", "1", str(out_png)],
         timeout=60,
     )
+    txt_file.unlink(missing_ok=True)
     return res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0
 
 
@@ -420,9 +430,27 @@ def run_easel(project: Path, voice_provider: str = "edge",
     return res
 
 
+def _parse_master_script_lines(project: Path) -> list[tuple[str, str, int]]:
+    """Extract spoken segments from script/master.md so fallback never silently recites Easel."""
+    md = project / "script" / "master.md"
+    if not md.is_file():
+        return []
+    lines: list[tuple[str, str, int]] = []
+    cursor = 0
+    for raw in md.read_text(encoding="utf-8").splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#") or s.startswith(">") or s.startswith("```"):
+            continue
+        secs = max(3, min(10, round(len(s) / 4.2)))
+        lines.append((f"{cursor}-{cursor + secs}", s, secs))
+        cursor += secs
+    return lines[:12]
+
+
 def run(project: Path, voice_provider: str = "", engine: str = "easel",
         narration: "Path | None" = None,
-        narration_receipt: "Path | None" = None) -> dict:
+        narration_receipt: "Path | None" = None,
+        diagnostic_default_script: bool = False) -> dict:
     project = project.resolve()
     project_yaml = project / "project.yaml"
     if not project_yaml.exists():
@@ -445,16 +473,22 @@ def run(project: Path, voice_provider: str = "", engine: str = "easel",
     real_images = find_real_images(project)
     evidence_count = len(real_images)
 
-    # --- 2) Build per-shot wav + image ---
+    # --- 2) Spoken lines: prefer actual project script/master.md unless diagnostic fixture requested ---
+    script_lines = [] if diagnostic_default_script else _parse_master_script_lines(project)
+    used_default_script = False
+    if not script_lines:
+        script_lines = list(DEFAULT_SCRIPT_LINES)
+        used_default_script = True
+
     W, H = 1080, 1920
     segments = []
     voice_files = []
     voice_quality = "unknown"
     generated_count = 0
     srt_path = assets_captions / "default.srt"
-    write_srt(DEFAULT_SCRIPT_LINES, srt_path)
+    write_srt(script_lines, srt_path)
 
-    for idx, (tag, text, secs) in enumerate(DEFAULT_SCRIPT_LINES):
+    for idx, (tag, text, secs) in enumerate(script_lines):
         # voice
         wav = assets_voice / f"shot_{idx:02d}.wav"
         ok = synth_voice_wav(text, wav, target_secs=float(secs))
@@ -582,7 +616,8 @@ def run(project: Path, voice_provider: str = "", engine: str = "easel",
             "policy": "real_assets_first",
         },
         "shots": len(segments),
-        "script_lines": len(DEFAULT_SCRIPT_LINES),
+        "script_lines": len(script_lines),
+        "used_default_diagnostic_script": used_default_script,
         "srt": str(srt_path),
     }
 
@@ -614,6 +649,8 @@ def main() -> int:
     p.add_argument("--narration-receipt", default=None,
                    help="with --voice-provider existing: the provider receipt that binds "
                         "that audio to the current script text")
+    p.add_argument("--diagnostic-default-script", action="store_true",
+                   help="use internal diagnostic Easel script fixture even when script/master.md exists")
     args = p.parse_args()
 
     if args.engine == "easel":
@@ -632,7 +669,8 @@ def main() -> int:
     result = run(project, voice_provider=args.voice_provider, engine=args.engine,
                  narration=Path(args.narration) if args.narration else None,
                  narration_receipt=(Path(args.narration_receipt)
-                                    if args.narration_receipt else None))
+                                    if args.narration_receipt else None),
+                 diagnostic_default_script=bool(args.diagnostic_default_script))
     try:
         receipt = write_build_receipt(project, result)
         result = {"build_receipt": str(receipt), **result}

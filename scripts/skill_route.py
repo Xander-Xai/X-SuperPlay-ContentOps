@@ -783,6 +783,12 @@ def main() -> int:
     parser.add_argument("--sources", action="store_true", help="list every catalog root")
     parser.add_argument("--doctor", action="store_true",
                         help="check catalog roots, duplicates, permissions and paths")
+    parser.add_argument("--audit", action="store_true",
+                        help="run 9-state skill governance & host context-budget audit")
+    parser.add_argument("--archive-plan", action="store_true",
+                        help="build a read-only, reversible archive proposal across global skill stores")
+    parser.add_argument("--isolate-codex", default="",
+                        help="write a non-destructive ContentOps CODEX_HOME profile directory (e.g. .verify-tmp/codex-profile)")
     parser.add_argument("--capabilities", action="store_true",
                         help="list declared capabilities and their verdicts")
     parser.add_argument("--resolve", default="",
@@ -793,6 +799,46 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--limit", type=int, default=5)
     args = parser.parse_args()
+
+    if args.archive_plan:
+        sys.path.insert(0, str(ROOT / "src"))
+        from contentops.skills.governance import audit_global_skill_roots
+
+        plan = audit_global_skill_roots(shared_root=SHARED_SKILL_ROOT)
+        print(json.dumps(plan, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.isolate_codex:
+        sys.path.insert(0, str(ROOT / "src"))
+        from contentops.skills.governance import build_codex_isolation_profile
+
+        profile_dir = Path(args.isolate_codex)
+        if not profile_dir.is_absolute():
+            profile_dir = ROOT / profile_dir
+        profile = build_codex_isolation_profile(ROOT, profile_dir, shared_root=SHARED_SKILL_ROOT)
+        print(json.dumps(profile, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.audit:
+        sys.path.insert(0, str(ROOT / "src"))
+        from contentops.skills.governance import audit_skills
+
+        report = audit_skills(ROOT, shared_root=SHARED_SKILL_ROOT)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            s = report["summary"]
+            hs = report["host_store"]
+            print(f"host shared skills: {hs['installed_count']} (safe budget: {hs['safe_budget']})")
+            if hs.get("budget_warning"):
+                print(f"  [WARN] {hs['budget_warning']}")
+            print(f"core roster: {s['installed_core']}/{s['core_roster_count']} installed, "
+                  f"{s['executable_core']} declared-executable, {s['overlap_clusters']} overlap clusters, "
+                  f"{s['stale_dna_openclaw_refs']} stale DNA openclaw refs")
+            for row in report["core_roster"]:
+                print(f"  [{row['governance_state']:<27}] {row['id']:<32} ({row['stage']})")
+            print("execution NOT AUTHORIZED")
+        return 0
 
     if args.doctor:
         report = doctor()

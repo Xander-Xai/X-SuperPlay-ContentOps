@@ -83,11 +83,54 @@ _env_loaded = False
 
 def _is_ignored(rel: str) -> bool:
     """Whether Git ignores this path -- i.e. it is local, untracked state."""
+    return _is_ignored_at(REPO_ROOT, rel)
+
+
+def _is_ignored_at(repo: Path, rel: str) -> bool:
     try:
-        proc = hidden_run(["git", "check-ignore", "-q", "--", rel], cwd=str(REPO_ROOT))
+        proc = hidden_run(["git", "check-ignore", "-q", "--", rel], cwd=str(repo))
     except Exception:  # pragma: no cover - no git, no judgement
         return False
     return proc.returncode == 0
+
+
+def main_checkout_root(repo_root: Optional[Path] = None) -> Path:
+    """Return the main checkout holding shared `.runtime/` & `.env` (or repo_root if standalone)."""
+    base = Path(repo_root).resolve() if repo_root is not None else REPO_ROOT
+    try:
+        proc = hidden_run(["git", "-C", str(base), "rev-parse", "--git-common-dir"], cwd=str(base))
+        if proc.returncode == 0 and proc.stdout.strip():
+            common = Path(proc.stdout.strip().splitlines()[-1])
+            if not common.is_absolute():
+                common = (base / common).resolve()
+            else:
+                common = common.resolve()
+            if common.name == ".git":
+                return common.parent
+    except Exception:
+        pass
+    return base
+
+
+def runtime_dir(name: str, repo_root: Optional[Path] = None, *, env_var: Optional[str] = None) -> Path:
+    """Resolve `.runtime/<name>` across standalone checkouts and linked git worktrees.
+
+    Synthetic test directories without `.git` stay isolated and do not fall back to
+    the host checkout's `.runtime/`, preserving unit-test mock boundaries.
+    """
+    if env_var:
+        raw = os.environ.get(env_var, "").strip()
+        if raw:
+            return Path(raw).expanduser().resolve()
+    base = Path(repo_root).resolve() if repo_root is not None else REPO_ROOT
+    local = base / ".runtime" / name
+    if local.exists():
+        return local
+    if (base / ".git").exists():
+        shared = main_checkout_root(base) / ".runtime" / name
+        if shared.exists():
+            return shared
+    return local
 
 
 def load_repo_env() -> None:
@@ -111,8 +154,13 @@ def load_repo_env() -> None:
     _env_loaded = True
     env_file = REPO_ROOT / ".env"
     if not env_file.is_file():
+        main_root = main_checkout_root(REPO_ROOT)
+        candidate = main_root / ".env"
+        if candidate.is_file() and _is_ignored_at(main_root, ".env"):
+            env_file = candidate
+    if not env_file.is_file():
         return
-    if not _is_ignored(".env"):
+    if env_file.parent == REPO_ROOT and not _is_ignored(".env"):
         return
     try:
         lines = env_file.read_text(encoding="utf-8").splitlines()

@@ -54,6 +54,7 @@ ACCOUNT_ALIASES = {
 }
 
 GATES = (
+    "task_contract",
     "account",
     "copy_review",
     "evidence_links",
@@ -312,14 +313,23 @@ def minimax_policy(root: Path = ROOT) -> Dict[str, Any]:
 def _env_has(key: str, root: Path) -> bool:
     """Whether a provider key is configured. Never reads or prints its value."""
     import os
+    from contentops.paths import main_checkout_root
 
     if os.environ.get(key):
         return True
-    try:
-        text = (root / ".env").read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return re.search(rf"^{re.escape(key)}\s*=\s*\S", text, re.MULTILINE) is not None
+    candidates = [root / ".env"]
+    if (root / ".git").exists():
+        shared_env = main_checkout_root(root) / ".env"
+        if shared_env not in candidates:
+            candidates.append(shared_env)
+    for candidate in candidates:
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if re.search(rf"^{re.escape(key)}\s*=\s*\S", text, re.MULTILINE) is not None:
+            return True
+    return False
 
 
 def _motion_runtime_present(root: Path = ROOT) -> bool:
@@ -340,9 +350,81 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
 
 def _graphic_validator_present(root: Path = ROOT) -> bool:
     """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                 / "gzh-design" / "scripts" / "validate_gzh_html.py")
-    return validator.is_file()
+    from contentops.paths import runtime_dir
+
+    bases = [runtime_dir("easel", root, env_var="CONTENTOPS_EASEL_RUNTIME"), root / ".runtime" / "easel"]
+    for base in bases:
+        validator = base / "skills" / "openclaw" / "gzh-design" / "scripts" / "validate_gzh_html.py"
+        if validator.is_file():
+            return True
+    return False
+
+
+def task_contract_state(project: Path, intent: Optional[Dict[str, Any]] = None,
+                        root: Path = ROOT, *, is_graphic: bool = False) -> Dict[str, Any]:
+    """Fail-closed verification of receipts/task-contract.json and context-pack.json."""
+    from contentops.workflow import task_harness
+
+    contract = _read_json(project / task_harness.CONTRACT_FILE)
+    pack = _read_json(project / task_harness.CONTEXT_PACK_FILE)
+    if not contract or contract.get("schema") != task_harness.CONTRACT_SCHEMA:
+        return {
+            "ok": False,
+            "state": "CONTRACT_MISSING",
+            "detail": (f"missing {task_harness.CONTRACT_FILE}; run "
+                       f"`python scripts/make_content.py context --project {project.name} --request \"...\" --write`"),
+        }
+    if contract.get("status") == "CONFLICT_BLOCKED":
+        codes = [c.get("code") for c in contract.get("conflicts") or [] if c.get("severity") == "HARD_BLOCK"]
+        return {
+            "ok": False,
+            "state": "CONFLICT_BLOCKED",
+            "detail": f"hard conflict(s) in task-contract.json: {', '.join(codes) or 'HARD_BLOCK'}",
+        }
+    if not pack or pack.get("schema") != task_harness.CONTEXT_PACK_SCHEMA:
+        return {
+            "ok": False,
+            "state": "CONTEXT_PACK_MISSING",
+            "detail": f"missing {task_harness.CONTEXT_PACK_FILE}; regenerate via make_content.py context --write",
+        }
+    if pack.get("contract_sha256") != contract.get("contract_sha256"):
+        return {
+            "ok": False,
+            "state": "CONTEXT_PACK_STALE",
+            "detail": "context-pack.json contract_sha256 does not match task-contract.json; regenerate context --write",
+        }
+    c_acc = contract.get("account_slug")
+    if intent and intent.get("account_slug") and c_acc and c_acc != intent.get("account_slug"):
+        return {
+            "ok": False,
+            "state": "CONTRACT_ACCOUNT_MISMATCH",
+            "detail": f"task-contract targets {c_acc!r}, intent targets {intent.get('account_slug')!r}",
+        }
+    c_fmt = str(contract.get("content_format") or "")
+    if is_graphic and c_fmt == "VIDEO":
+        return {
+            "ok": False,
+            "state": "CONTRACT_FORMAT_MISMATCH",
+            "detail": "task-contract specifies VIDEO, but project inputs are GRAPHIC_TEXT",
+        }
+    if not is_graphic and c_fmt == "GRAPHIC_TEXT":
+        return {
+            "ok": False,
+            "state": "CONTRACT_FORMAT_MISMATCH",
+            "detail": "task-contract specifies GRAPHIC_TEXT, but project inputs are VIDEO",
+        }
+    if is_graphic and any("xiaohongshu" in str(p) for p in (contract.get("platforms") or [])):
+        return {
+            "ok": False,
+            "state": "PLATFORM_XHS_VIDEO_ONLY",
+            "detail": "Xiaohongshu is VIDEO-only; cannot run GRAPHIC_TEXT for xiaohongshu",
+        }
+    return {
+        "ok": True,
+        "state": "CURRENT",
+        "contract_sha256": contract.get("contract_sha256"),
+        "detail": f"task-contract & context-pack verified ({str(contract.get('contract_sha256'))[:12]})",
+    }
 
 
 def runtime_readiness(project: Path, intent: Dict[str, Any],
@@ -558,6 +640,10 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     def add(gate: str, ok: bool, detail: str, **extra):
         rows.append({"gate": gate, "ok": bool(ok), "detail": detail, **extra})
 
+    tc = task_contract_state(project, intent=intent, root=root, is_graphic=True)
+    add("task_contract", tc["ok"], tc["detail"], state=tc["state"],
+        contract_sha256=tc.get("contract_sha256"))
+
     try:
         slug = resolve_account(intent.get("account", ""), root)
         add("account", slug == intent.get("account_slug"),
@@ -667,6 +753,11 @@ def check(project: Path, *, root: Path = ROOT,
     # misleading video result or a blanket refusal.
     if _is_graphic_line(project):
         return check_graphic(project, intent, root)
+
+    # 0. Task Contract & Context Pack: never silently execute without verified contract.
+    tc = task_contract_state(project, intent=intent, root=root, is_graphic=False)
+    add("task_contract", tc["ok"], tc["detail"], state=tc["state"],
+        contract_sha256=tc.get("contract_sha256"))
 
     # 1. Account: the single field that makes DNA-driven capabilities fire.
     try:

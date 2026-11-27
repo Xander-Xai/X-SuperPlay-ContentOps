@@ -181,7 +181,7 @@ def main() -> int:
     print(f"  - created_at:   {created_at}")
     if args.account_slug:
         print(f"  - account_slug: {args.account_slug}")
-    print(f"Next: drop real source assets into sources/, then run scripts/run_v1.py {project_arg}")
+    print(f"Next: run python scripts/make_content.py prepare --project {project_arg} --request \"...\"")
     return 0
 
 

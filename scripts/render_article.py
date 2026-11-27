@@ -43,11 +43,12 @@ from contentops.graphic.articles import (  # noqa: E402
     run,
     write_receipt,
 )
+from contentops.paths import runtime_dir  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 from contentops.easel.path_safety import is_linklike as linked  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+RUNTIME_ROOT = runtime_dir("easel", ROOT, env_var="CONTENTOPS_EASEL_RUNTIME")
 
 
 def _article_python() -> str:

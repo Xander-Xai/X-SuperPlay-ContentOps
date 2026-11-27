@@ -136,6 +136,9 @@ def cmd_start(args: argparse.Namespace) -> int:
             draft=draft,
             notes=args.notes or "",
         )
+    only_sources = [s.strip() for item in (getattr(args, "sources", None) or []) for s in item.split(",") if s.strip()]
+    if getattr(args, "offline", False) and not only_sources:
+        only_sources = ["trendradar-sqlite"]
     result = router.start(
         args.account,
         _mode_to_route(args.mode),
@@ -143,6 +146,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         pillar=args.pillar,
         freshness_hours=args.freshness_hours,
         per_source_limit=args.per_source_limit,
+        only_sources=only_sources or None,
         accept_off_profile=args.accept_off_profile,
         override_note=args.note or "",
         selected_by=args.by or "",
@@ -371,6 +375,10 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--pillar", default=None, help="restrict a hotspot run to one pillar")
     start.add_argument("--freshness-hours", type=int, default=72)
     start.add_argument("--per-source-limit", type=int, default=30)
+    start.add_argument("--sources", "--source", dest="sources", action="append", default=[],
+                       help="restrict hotspot collection to comma-separated source ID(s), e.g. trendradar-sqlite")
+    start.add_argument("--offline", action="store_true",
+                       help="restrict hotspot discovery to offline local sources (trendradar-sqlite)")
     start.add_argument("--plan-only", action="store_true",
                        help="write the search plan and stop")
     start.add_argument("--accept-off-profile", action="store_true",

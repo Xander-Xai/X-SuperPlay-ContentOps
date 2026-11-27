@@ -43,19 +43,24 @@ from contentops.graphic.cards import (  # noqa: E402
     run,
     write_receipt,
 )
+from contentops.paths import runtime_dir  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+RUNTIME_ROOT = runtime_dir("easel", ROOT, env_var="CONTENTOPS_EASEL_RUNTIME")
 
 
 def _card_python() -> str:
-    """The interpreter for the card tools, defaulting to this one.
-
-    The renderer needs a Playwright whose bundled Chromium is present on this
-    machine; a project venv may pin a Playwright that expects an absent build.
-    """
-    return os.environ.get("CONTENTOPS_CARD_PYTHON") or sys.executable
+    """The interpreter for the card tools, preferring an explicit override or `.runtime/gzh-wf-venv`."""
+    explicit = os.environ.get("CONTENTOPS_CARD_PYTHON")
+    if explicit:
+        return explicit
+    venv_dir = runtime_dir("gzh-wf-venv", ROOT)
+    for rel in ("Scripts/python.exe", "bin/python"):
+        candidate = venv_dir / rel
+        if candidate.is_file():
+            return str(candidate)
+    return sys.executable
 
 
 def _runner(argv, *, timeout: int = 300):
