@@ -2,7 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
-> Last verified: 2026-11-16 on `feat/173-easel-m0-pin`.
+> Last verified: 2026-11-27 on `feat/233-unified-production-rebuild` (`config/accounts/prompts/*.prompt.md` updated to light `#F4F2ED` / `#E9EDEF` tokens and `make_content.py` / `video_director` entry guidance; R1 recording-intake gate and `manual_recording` boundaries unchanged; 2026-11-16 `feat/173-easel-m0-pin` baseline retained).
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.
 > This document turns the real production line "I record the screen by hand → the project
 > processes it → two accounts → several platforms" into acceptance criteria. Every
