@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-11-27（`feat/233-unified-production-rebuild`）：重建浅色图文模板与连续帧视频渲染引擎（`render_graphic_templates.py` 8 套模板、`direct_video.py` + `render_film.py --mode formal`）、渐进式任务契约与上下文包（`make_content.py context|prepare|draft`）及 12 场景 Harness 评测（`eval_harness.py`）；未获发布授权或 Owner 终审。
 > 最后验证：2026-11-27，新增 ops_brief 一屏运营简报、editorial quick-create（4 项输入）与 score、copy_quality、draft.py 按账号 DNA 生成开场收束、pinned source 截图 contain 修复。
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
 > 最后验证：2026-11-21，核对 #204/#205 的 ASR 与字幕拆分：只更改实现分层，不新增正式成片、平台发布或人工审批能力。

@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-11-27 (`feat/233-unified-production-rebuild`): added progressive harness (`workflow/task_harness.py`, `skills/governance.py`), unified editorial gates (`workflow/content_value.py`, `workflow/editorial_draft.py`, `workflow/creative_review.py`), 8-template graphic renderer (`graphic/templates.py`, `graphic/design_system.py`), and continuous dual-aspect Huashu video director + SAPI/om-sound pipeline (`media/video_director.py`, `media/tts_local.py`, `scripts/direct_video.py`, `scripts/render_film.py`). `make_content.py run` and `qc_video.py` remain bound to V1/M5 compatibility paths until final wiring.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).

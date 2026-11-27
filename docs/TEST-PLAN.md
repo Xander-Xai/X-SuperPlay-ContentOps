@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`). Added `tests/test_harness_governance.py` (14 offline tests covering task contract, 6-tier conflict blocking, progressive context pack, skill audit, content value gate, AI-slop diagnostics, light design lint, 8 graphic templates, dual-aspect video director, and L1–L4 layered review), `tests/test_agent_eval.py` (4 tests wrapping the 12-scenario `scripts/eval_harness.py`, SRT caption segmentation, template rendering, and video chart evidence), both wired into `.github/workflows/ci.yml`.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).

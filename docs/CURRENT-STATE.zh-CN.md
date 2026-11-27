@@ -12,6 +12,7 @@ translation_status: synced
 >
 
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
+> 分支增量（2026-11-27，`feat/233-unified-production-rebuild`，PR #233）：新增统一任务契约与渐进式上下文包（`scripts/make_content.py context|prepare|draft|verify-instructions`）、`trafilatura`/HTML 正文证据提取（`scripts/evidence_pack.py`）、9 态 Skill 治理审计（`scripts/skill_route.py --audit`）、内容信息增量门禁（`src/contentops/workflow/content_value.py`）、中文编辑风格与去 AI 味诊断（`copy_quality.py` 兼容 `lines`/`beats`/`scenes`）、浅色视觉令牌（`config/design/design-tokens.json`）与 8 套可复用图文模板（`scripts/render_graphic_templates.py`，含 Playwright DOM 几何检查与公众号 HTML 校验接入）、多角色双画幅视频导演编排（`scripts/direct_video.py` + `tts_local.py` 本地 SAPI 配音与字幕对齐）与正式连续帧渲染路径（`scripts/render_film.py --mode formal --workers 1` 含 `om sound` 钢琴/lofi 自动混音闪避）、12 场景 Harness 评测（`scripts/eval_harness.py`）以及 L1–L4 分层质量审校契约（`src/contentops/workflow/creative_review.py`）。边界说明：`make_content.py run` 与 `qc_video.py` 目前仍绑定 V1/M5 `storyboard.json` 流程，尚未直接串联 `direct_video.py`；所有产物保持 `production_ready: false` / `publish_authorized: false`，等待 Owner 验收。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
 > 最后验证：2026-11-21，对照 #213 合并后的受保护 `main` @ `ffb87ad96eab6283c773bfd150c81497979b536a`；M5 编排器瘦身和 #199 真实视频交付未完成，未授予发布或人工审核通过。
 > 下列带具体日期的 Git 表格仅为历史快照，不代表今天的远程分支数量。
