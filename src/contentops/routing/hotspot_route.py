@@ -78,11 +78,13 @@ class CollectionResult:
 
 def make_plan(profile: AccountProfile, *, pillar: Optional[str] = None,
               freshness_hours: int = 72,
-              per_source_limit: int = 30) -> Dict[str, Any]:
+              per_source_limit: int = 30,
+              only_sources: Optional[List[str] | Tuple[str, ...]] = None) -> Dict[str, Any]:
     """The search plan for an account. Pure: it touches no network."""
     return build_search_plan(profile, pillar=pillar,
                              freshness_hours=freshness_hours,
-                             per_source_limit=per_source_limit)
+                             per_source_limit=per_source_limit,
+                             only_sources=only_sources)
 
 
 def collect(profile: AccountProfile, plan: Dict[str, Any], *,

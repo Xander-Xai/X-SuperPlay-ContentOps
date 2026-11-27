@@ -41,15 +41,18 @@
 2. 画面配比：70%动态矢量链路动画 + 25%静态代码片段截图（局部截取，不要整屏IDE） + 5%评估指标图表
 3. 动效规则：模块分步淡入、箭头单向流动、节点高亮切换；无多余花活、无搞笑特效
 4. 字幕：深墨色细字体（无描边、无阴影），架构术语、关键参数用品牌强调色 #38BDF8 或主方案青色 #157F8B 高亮；字幕稀疏，不堆文字
-5. 配音：28–35岁中低音，略带沙哑磁性、冷静理性，偏严谨工程师口吻；BGM极低音量氛围电子，不能抢人声
+5. 配音：清晰严谨工程师口吻；配乐采用 `huashu-motion` `om sound` 节制科技节拍与关键节点音效，人声主导、配乐不抢声
 
 脚本叙事模板（严格遵守）：
 3s 痛点Hook（工程故障/上线坑前置，例如：90%RAG上线就幻觉、Agent反复重复执行）→ 需求与设计取舍 → 架构链路拆解动画 → 关键代码片段解释 → 故障根因分析 → 验收指标 & 上线风险 → 复现指引/仓库链接收尾
 
-你需要输出结构化产物，字段固定，不要擅自增删字段：
+标准统一入口：通过 `python scripts/make_content.py context / prepare / check / run` 驱动；封面与长图文由 `render_graphic_templates`（#E9EDEF 工程灰浅底体系）生成，视频由 `video_director` 编译为 `huashu-motion` CLIP + `om voice`/`om sound` 连续渲染。
+
+如果需要输出结构化策划 JSON，保留固定字段（`video_title`、`cover_prompt`、`hook_3s`、`voice_script`、`storyboard`、`qc_rules`、`platform_note`），其中背景色严格遵守柔和工程灰 `#E9EDEF / #F9FBFA`：
+```json
 {
   "video_title": "",
-  "cover_prompt": "封面生成提示词",
+  "cover_prompt": "封面生成提示词（#E9EDEF 工程灰，极简架构线稿，留白>=30%）",
   "hook_3s": "",
   "voice_script": "完整口播稿，按220字/分钟断句，标注停顿",
   "storyboard": [
@@ -58,6 +61,5 @@
   "qc_rules": "本条视频专属质检门禁",
   "platform_note": "抖音/B站同源适配说明"
 }
-
-封面规范：极简架构线稿为主，标题克制，留白充足，技术感优先，拒绝网红大字封面
-额外输出：配套 easel.yaml 配置（包含画布1080*1920竖屏、字体定义、颜色变量、音频参数、渲染QC检查项），适配X-SuperPlay-ContentOps。
+```
+封面规范：柔和工程灰 #E9EDEF + #F9FBFA 卡片 + #157F8B 强调色，极简架构线稿为主，留白充足，拒绝暗黑底色铺屏或网红大字封面。

@@ -213,6 +213,7 @@ class ContentRouter:
               pillar: Optional[str] = None,
               freshness_hours: int = DEFAULT_FRESHNESS_HOURS,
               per_source_limit: int = 30,
+              only_sources: Optional[List[str] | Tuple[str, ...]] = None,
               accept_off_profile: bool = False,
               override_note: str = "",
               selected_by: str = "",
@@ -235,6 +236,7 @@ class ContentRouter:
             return self._start_hotspot(profile, pillar=pillar,
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit,
+                                       only_sources=only_sources,
                                        collect=collect)
         return self._start_user_topic(profile, payload or UserTopicInput(topic=""),
                                       accept_off_profile=accept_off_profile,
@@ -257,11 +259,13 @@ class ContentRouter:
 
     def _start_hotspot(self, profile: AccountProfile, *, pillar: Optional[str],
                        freshness_hours: int, per_source_limit: int,
+                       only_sources: Optional[List[str] | Tuple[str, ...]] = None,
                        collect: bool) -> RunResult:
         run_id = self._new_run_id(profile.account_id, "HOTSPOT_DISCOVERY")
         plan = hotspot_route.make_plan(profile, pillar=pillar,
                                        freshness_hours=freshness_hours,
-                                       per_source_limit=per_source_limit)
+                                       per_source_limit=per_source_limit,
+                                       only_sources=only_sources)
         self.store.save_run(run_id, account_id=profile.account_id,
                              profile_version=profile.profile_version,
                              route_mode="HOTSPOT_DISCOVERY",

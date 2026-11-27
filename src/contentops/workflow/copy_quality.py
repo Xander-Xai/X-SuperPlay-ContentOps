@@ -36,10 +36,49 @@ not a block.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
+from .content_value import detect_ungrounded_first_person
+
 SCHEMA = "contentops.copy-quality/v1"
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def load_style_guide(root: Optional[Path] = None) -> Dict[str, Any]:
+    """Load the repository editorial style guide when present."""
+    base = Path(root) if root else _REPO_ROOT
+    path = base / "config" / "style" / "editorial-style-guide.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def parse_markdown_lines(text: str) -> List[str]:
+    """Extract readable paragraphs/lines from a Markdown/plain copy file for copy_quality checks."""
+    out: List[str] = []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("```") or line.startswith("---"):
+            continue
+        if line.startswith("#"):
+            heading = line.lstrip("#").strip()
+            if heading:
+                out.append(heading)
+            continue
+        if line.startswith("> "):
+            line = line[2:].strip()
+        if line.startswith(("- ", "* ")) and (line.startswith("- claim:") or line.startswith("- limit:") or line.startswith("- 原始出处:") or line.startswith("- 画面建议:")):
+            continue
+        cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line).strip()
+        if cleaned:
+            out.append(cleaned)
+    return out
 
 #: Openings that announce the programme instead of hooking the viewer.
 TEMPLATE_OPENINGS = (
@@ -75,6 +114,23 @@ FILLER_PHRASES = (
     "众所周知", "需要注意的是", "总的来说", "综上所述", "不得不说的是",
     "毫无疑问", "显而易见", "换句话说", "简单来说", "事实上", "大家都知道",
     "让我们来看看", "可以看到", "值得一提的是",
+)
+
+#: AI-slop throat-clearing, hollow elevation, and translationese (Humanizer-zh / zh-writing-humanizer).
+AI_SLOP_PHRASES = (
+    "在人工智能飞速发展的今天", "随着AI技术的飞速发展", "随着技术的不断进步", "在当今快节奏的时代",
+    "不可否认的是", "正如硬币都有两面", "这不仅是一次技术创新",
+    "为行业带来无限可能", "打造全新的智能生态", "开启全新篇章",
+    "值得我们深入思考", "从而实现真正的价值闭环", "深度赋能", "全面赋能",
+    "重塑行业格局", "让我们拭目以待", "未来可期",
+    "在很大程度上", "发挥了重要作用", "总而言之", "毋庸置疑",
+    "质的飞跃", "降本增效", "行云流水", "稳如磐石", "新纪元", "极具潜力", "深刻改变", "独特魅力",
+)
+
+MECHANICAL_SYMMETRY_RE = re.compile(r"(?:不仅[^。！？\n]{2,20}更|不是[^。！？\n]{2,20}而是|一方面[^。！？\n]{2,25}另一方面)")
+
+VIEWPOINT_MARKERS = (
+    "原因", "代价", "实际上", "反而", "取舍", "限制", "前提", "否则", "本质", "对比", "核心问题", "换言之", "真正的问题",
 )
 
 #: A concrete line names a number, a path, a named tool, an English term or a URL.
@@ -136,22 +192,25 @@ def _norm_lines(lines: Iterable[Any]) -> List[str]:
 FORMATS = ("video", "article", "text")
 
 
-def diagnose(lines: Sequence[Any], format: str = "video") -> Dict[str, Any]:
-    """Measure a narration script and return structure signals plus advice.
-
-    ``lines`` is the spoken lines in playback order. The first non-empty line is
-    the opening and the last is the ending; the body is everything between (or
-    everything, for very short scripts).
-
-    ``format`` tunes the ending check: a video needs an explicit ask
-    ("关注/下一条"), while a long article may close on a concrete action
-    ("留下一件能检查的东西") and still count as a call to action.
-    """
+def diagnose(
+    lines: Sequence[Any],
+    format: str = "video",
+    *,
+    root: Optional[Path] = None,
+    evidence_basis: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Measure a narration/article draft against structural and editorial rules."""
     if format not in FORMATS:
         raise ValueError(f"unknown format {format!r}")
     texts = _norm_lines(lines)
     if not texts:
         raise ValueError("no narration lines to diagnose")
+    guide = load_style_guide(root)
+    banned_cfg = list(((guide.get("ai_slop_rules") or {}).get("banned_openings") or [])) + list(
+        ((guide.get("ai_slop_rules") or {}).get("banned_cliches") or [])
+    )
+    active_slop_phrases = sorted(set(AI_SLOP_PHRASES) | {str(p) for p in banned_cfg if p})
+    spoken_max = int(((guide.get("oral_rhythm_rules") or {}).get("spoken_sentence_max_chars") or 28))
     if len(texts) == 1:
         texts = [texts[0], texts[0]]  # opening == ending for a one-liner
 
@@ -214,6 +273,40 @@ def diagnose(lines: Sequence[Any], format: str = "video") -> Dict[str, Any]:
     if filler_hits:
         suggestions.append("删除空洞套话：" + "、".join(sorted(set(filler_hits))) + "。")
 
+    joined_all = "\n".join(texts)
+    compact_all = re.sub(r"\s+", "", joined_all)
+    ai_slop_hits = sorted({ph for ph in active_slop_phrases if ph in compact_all})
+    symmetry_count = len(MECHANICAL_SYMMETRY_RE.findall(joined_all))
+    long_spoken_lines = [
+        i + 1 for i, t in enumerate(texts)
+        if format == "video" and len(_norm(t)) > max(48, spoken_max)
+    ]
+    ungrounded_fp = (
+        detect_ungrounded_first_person(joined_all, evidence_basis=evidence_basis)
+        if evidence_basis else []
+    )
+    viewpoint_hits = sum(1 for s in body_sentences if any(m in s for m in VIEWPOINT_MARKERS))
+    viewpoint_ratio = round(viewpoint_hits / total, 3)
+    stem_counts: Dict[str, int] = {}
+    for s in body_sentences:
+        head = _norm(s)[:4]
+        if len(head) >= 3:
+            stem_counts[head] = stem_counts.get(head, 0) + 1
+    repetitive_stems = sorted(k for k, cnt in stem_counts.items() if cnt >= 3)
+
+    if ai_slop_hits:
+        suggestions.append("删去 AI 套话与空洞拔高：" + "、".join(ai_slop_hits) + "，改成具体对象、数据或边界。")
+    if symmetry_count >= 3:
+        suggestions.append(f"检测到 {symmetry_count} 处机械对称句式（不仅…更…/不是…而是…），建议打破重复结构。")
+    if long_spoken_lines:
+        suggestions.append(f"视频口播第 {long_spoken_lines[:4]} 行超过 48 字，朗读容易一口气喘不过来，建议拆短留气口。")
+    if ungrounded_fp:
+        suggestions.append(f"检测到未授权第一人称实测措辞（{', '.join(ungrounded_fp)}），请改回文档/来源归因表述。")
+    if viewpoint_hits == 0 and total >= 3:
+        suggestions.append("缺少明确判断或因果取舍（如原因/代价/限制/对比），避免写成分条资料罗列。")
+    if repetitive_stems:
+        suggestions.append(f"检测到重复句首开头（{', '.join(repetitive_stems)}），建议变换句式增强人话节奏。")
+
     return {
         "schema": SCHEMA,
         "line_count": len(texts),
@@ -224,13 +317,24 @@ def diagnose(lines: Sequence[Any], format: str = "video") -> Dict[str, Any]:
             "sentence_count": total,
             "person_ratio": person_ratio,
             "concrete_ratio": concrete_ratio,
+            "viewpoint_ratio": viewpoint_ratio,
             "filler_hits": sorted(set(filler_hits)),
             "filler_lines": filler_lines,
+        },
+        "editorial_audit": {
+            "style_guide_loaded": bool(guide),
+            "ai_slop_hits": ai_slop_hits,
+            "mechanical_symmetry_count": symmetry_count,
+            "long_spoken_lines": long_spoken_lines,
+            "oral_rhythm_ok": not long_spoken_lines,
+            "ungrounded_first_person": ungrounded_fp,
+            "viewpoint_hits": viewpoint_hits,
+            "repetitive_stems": repetitive_stems,
         },
         "suggestions": suggestions,
         "format": format,
         "disclaimer": (
-            f"结构完整性信号（{format} 口径），不是内容价值或播放量预测；不自动改写文案，"
+            f"结构与编辑信号（{format} 口径），不是内容价值或播放量预测；不自动改写文案，"
             "不阻塞生产，人工编辑拥有最终判断。"
         ),
     }

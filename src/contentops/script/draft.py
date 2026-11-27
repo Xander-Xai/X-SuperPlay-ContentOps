@@ -114,6 +114,8 @@ class Draft:
     master: str
     report: Dict[str, Any]
     evidence_files: Dict[str, bytes] = field(default_factory=dict)
+    copy_quality_report: Optional[Dict[str, Any]] = None
+    content_value_report: Optional[Dict[str, Any]] = None
 
 
 def _now() -> str:
@@ -266,6 +268,26 @@ def build(project: Path, *, root: Optional[Path] = None,
         length_note = (f"预计 {seconds:.1f} 秒，超过 {profile.account_id} 的 "
                        f"{low:.0f}–{high:.0f} 秒窗口，复制评审时需要删减")
 
+    # Wire editorial quality + content value audit directly into every draft build.
+    from ..workflow import content_value, copy_quality
+
+    repo_root = Path(root) if root else Path(__file__).resolve().parents[3]
+    value_path = project / REPORT_DIR / "value-brief.json"
+    value_report: Optional[Dict[str, Any]] = None
+    basis = "verified_official_docs"
+    if value_path.is_file():
+        try:
+            vb = json.loads(value_path.read_text(encoding="utf-8"))
+            if isinstance(vb, dict):
+                basis = str(vb.get("evidence_basis") or basis)
+                value_report = content_value.evaluate_value_brief(vb, draft_text="\n".join(b["text"] for b in beats))
+                if not value_report["ok"] and any(i["code"] == "UNGROUNDED_FIRST_PERSON" for i in value_report.get("issues") or []):
+                    raise ScriptBlocked("UNGROUNDED_FIRST_PERSON", "value-brief/draft claims ungrounded first-person execution")
+        except ValueError:
+            value_report = None
+    quality_report = copy_quality.diagnose([b["text"] for b in beats], format="video", root=repo_root, evidence_basis=basis)
+    quality_report["style_guide_version"] = (copy_quality.load_style_guide(repo_root).get("schema"))
+
     lines_doc = {
         "schema": LINES_SCHEMA,
         "package_id": project.name,
@@ -324,12 +346,21 @@ def build(project: Path, *, root: Optional[Path] = None,
                                   if verdict.get("preview_only") else
                                   "required before any narration is synthesised"),
                   "evidence": "every spoken fact is bound to a collected, hashed document"},
+        "copy_quality": {
+            "score": quality_report["score"],
+            "ai_slop_hits": quality_report["editorial_audit"]["ai_slop_hits"],
+            "ungrounded_first_person": quality_report["editorial_audit"]["ungrounded_first_person"],
+        },
+        **({"content_value": {"ok": value_report["ok"], "issues": value_report["issues"]}}
+           if value_report is not None else {}),
     }
     return Draft(project=str(project), brief_id=str(brief.get("brief_id") or ""),
                  account_id=account_id, lines=lines_doc, claim_map=claim_map,
                  storyboard=storyboard,
                  master=_master(profile, brief, beats, claims, report, storyboard),
-                 report=report)
+                 report=report,
+                 copy_quality_report=quality_report,
+                 content_value_report=value_report)
 
 
 def _bind_documents(project: Path, pack: EvidencePack) -> None:
@@ -609,6 +640,16 @@ def write(draft: Draft) -> Dict[str, Path]:
     report.write_text(json.dumps(draft.report, ensure_ascii=False, indent=2) + "\n",
                       encoding="utf-8")
     written[REPORT_FILE] = report
+    receipts_dir = project / "receipts"
+    receipts_dir.mkdir(parents=True, exist_ok=True)
+    if draft.copy_quality_report is not None:
+        cq_path = receipts_dir / "copy-quality.json"
+        cq_path.write_text(json.dumps(draft.copy_quality_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        written["copy-quality.json"] = cq_path
+    if draft.content_value_report is not None:
+        cv_path = receipts_dir / "content-value.json"
+        cv_path.write_text(json.dumps(draft.content_value_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        written["content-value.json"] = cv_path
     return written
 
 

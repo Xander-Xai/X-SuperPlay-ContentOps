@@ -59,13 +59,14 @@ def build_search_plan(profile: Any, *,
                       freshness_hours: int = DEFAULT_FRESHNESS_HOURS,
                       per_source_limit: int = DEFAULT_PER_SOURCE_LIMIT,
                       limit_override: Optional[Dict[str, int]] = None,
+                      only_sources: Optional[List[str] | Tuple[str, ...]] = None,
                       created_at: Optional[str] = None) -> Dict[str, Any]:
     """Build the search plan for one account, and for one pillar if named.
 
     The plan is a plain document so it can be written to disk, hashed and
     compared. Nothing here touches the network.
     """
-    selected, rejected = resolve_sources(profile)
+    selected, rejected = resolve_sources(profile, only_sources=only_sources)
     limit_override = limit_override or {}
 
     terms_zh = [keyword.term for keyword in profile.keywords_positive

@@ -203,7 +203,9 @@ def all_sources() -> List[Source]:
     return [SOURCES[key] for key in sorted(SOURCES)]
 
 
-def resolve_sources(profile: Any) -> Tuple[List[Source], List[Dict[str, Any]]]:
+def resolve_sources(profile: Any, *,
+                    only_sources: Optional[Tuple[str, ...] | List[str]] = None
+                    ) -> Tuple[List[Source], List[Dict[str, Any]]]:
     """The sources an account may contact, and why each rejection happened.
 
     The order of the rules is the point. A source is contacted only when the
@@ -213,10 +215,12 @@ def resolve_sources(profile: Any) -> Tuple[List[Source], List[Dict[str, Any]]]:
 
     A blocklist entry wins over an allowlist entry, because the blocklist is
     the account owner's "not this one" and the allowlist is their "these are
-    candidates".
+    candidates". When ``only_sources`` is explicitly given, collection is further
+    scoped to those listed source IDs that remain allowed.
     """
     allowed = list(getattr(profile, "source_allowlist", ()) or ())
     blocked = set(getattr(profile, "source_blocklist", ()) or ())
+    scoped = {s.strip() for s in (only_sources or ()) if str(s).strip()}
 
     selected: List[Source] = []
     rejected: List[Dict[str, Any]] = []
@@ -226,6 +230,13 @@ def resolve_sources(profile: Any) -> Tuple[List[Source], List[Dict[str, Any]]]:
                 "source_id": source_id,
                 "reason": "BLOCKED_BY_ACCOUNT",
                 "detail": "the account lists this source on its blocklist",
+            })
+            continue
+        if scoped and source_id not in scoped:
+            rejected.append({
+                "source_id": source_id,
+                "reason": "FILTERED_BY_RUN_OPTION",
+                "detail": "omitted by explicit --sources / --offline filter for this run",
             })
             continue
         source = SOURCES.get(source_id)
