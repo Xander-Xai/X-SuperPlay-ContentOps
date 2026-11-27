@@ -1,45 +1,105 @@
 #!/usr/bin/env python3
-"""Stitch sampled Huashu film stills into a playable animatic MP4.
+"""Render a Huashu Motion film to a continuous H.264 MP4 (formal) or stills animatic.
 
-Why this exists
----------------
-ContentOps fed Huashu one hand-built HTML template and took only its mp4, so
-every shot came back a black text card -- it bypassed Huashu's own director and
-quality toolchain. The slow render paths are not reliable on this machine:
-``om render`` drives Chrome CDP and its screenshot call fails, and driving
-Playwright frame-by-frame runs at ~2s/frame for 1080x1920. The path that works
-and stays honest is: ``om still`` samples the film's real timeline into
-``index-<t>s.png`` (deterministic, uses Huashu's own layout), then this script
-lays those frames on their true durations with FFmpeg. The result is an
-*animatic preview*, not a frame-accurate final render, and it says so.
+Two honest render tiers (T09):
+- ``--mode formal`` (default): runs ``om check`` then ``om render --workers 1``
+  through the pinned local Huashu Motion CLI (Chrome CDP continuous frame-by-frame
+  rendering). Using ``--workers 1`` avoids the multi-Chrome Windows CDP pipe
+  exhaustion that broke default multi-worker renders in PR #231. Optionally muxes
+  narration audio (``--audio``) and writes a verifiable ``render-receipt.json``
+  tagged ``CONTINUOUS_VIDEO_CANDIDATE``.
+- ``--mode animatic``: stitches ``om still`` PNG snapshots via FFmpeg on their
+  true timeline durations. Honestly tagged ``ANIMATIC_PREVIEW_ONLY`` — never
+  presented as a formal continuous render.
 
-Usage
------
-    om still <film-dir> --at 0,2,5,8,11
-    python scripts/render_film.py --film <film-dir> --out out.mp4 [--fps 24]
+Both modes always keep ``production_ready: false`` and ``publish_authorized: false``.
 
-Exit codes
-----------
-0  an animatic was written
-2  no stills found, or ffmpeg failed (nothing written)
+Usage:
+    python scripts/render_film.py --film <film-dir> --out out.mp4 [--mode formal|animatic] [--fps 24]
 """
 
 from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
+import json
 import os
 import re
+import shutil
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+for candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
 from process_utils import hidden_run  # noqa: E402
 
-WIDTH, HEIGHT = 1080, 1920
+DEFAULT_WIDTH, DEFAULT_HEIGHT = 1080, 1920
 
 
-def _collect(film: Path) -> list[tuple[float, Path]]:
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _find_om_cli() -> Optional[Path]:
+    sys.path.insert(0, str(ROOT / "src"))
+    from contentops.paths import runtime_dir
+
+    candidate = runtime_dir("huashu-motion", ROOT, env_var="CONTENTOPS_HUASHU_MOTION_RUNTIME")
+    om = candidate / "cli" / "om.js"
+    if om.is_file():
+        return om.resolve()
+    env = os.environ.get("HUASHU_MOTION_RUNTIME")
+    if env and (Path(env) / "cli" / "om.js").is_file():
+        return (Path(env) / "cli" / "om.js").resolve()
+    return None
+
+
+def _probe_video(path: Path) -> Dict[str, Any]:
+    proc = hidden_run([
+        "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path),
+    ], timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffprobe failed on {path.name}: {(proc.stderr or '')[-300:]}")
+    info = json.loads(proc.stdout or "{}")
+    vstream = next((s for s in info.get("streams") or [] if s.get("codec_type") == "video"), None)
+    if not vstream:
+        raise RuntimeError(f"no video stream in {path.name}")
+    astream = next((s for s in info.get("streams") or [] if s.get("codec_type") == "audio"), None)
+    return {
+        "codec": vstream.get("codec_name"),
+        "width": int(vstream.get("width") or 0),
+        "height": int(vstream.get("height") or 0),
+        "fps": vstream.get("avg_frame_rate"),
+        "nb_frames": int(vstream.get("nb_frames") or 0),
+        "duration_s": round(float((info.get("format") or {}).get("duration") or 0.0), 3),
+        "has_audio": astream is not None,
+        "bytes": path.stat().st_size,
+    }
+
+
+def _film_dimensions(film: Path) -> tuple[int, int]:
+    text = (film / "index.html").read_text(encoding="utf-8", errors="replace")
+    wm = re.search(r'data-width\s*=\s*["\']?(\d+)', text)
+    hm = re.search(r'data-height\s*=\s*["\']?(\d+)', text)
+    return (int(wm.group(1)) if wm else DEFAULT_WIDTH, int(hm.group(1)) if hm else DEFAULT_HEIGHT)
+
+
+def _collect(film: Path) -> List[tuple[float, Path]]:
     frames = []
     for path in glob.glob(str(film / "index-*s.png")):
         m = re.search(r"index-([0-9.]+)s\.png", os.path.basename(path))
@@ -49,11 +109,11 @@ def _collect(film: Path) -> list[tuple[float, Path]]:
     return frames
 
 
-def _build(frames: list[tuple[float, Path]], out: Path, fps: int) -> None:
+def _build_animatic(frames: List[tuple[float, Path]], out: Path, fps: int, width: int, height: int) -> None:
     if len(frames) < 2:
         raise SystemExit("need at least two stills; run `om still <film> --at ...` first")
     times = [t for t, _ in frames]
-    lines: list[str] = []
+    lines: List[str] = []
     for i, (t, path) in enumerate(frames):
         dur = (times[i + 1] - t) if i + 1 < len(times) else 0.5
         lines.append(f"file '{path.as_posix()}'")
@@ -63,38 +123,312 @@ def _build(frames: list[tuple[float, Path]], out: Path, fps: int) -> None:
     lst.write_text("\n".join(lines) + "\n", encoding="utf-8")
     cmd = [
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
-        "-vf", f"scale={WIDTH}:{HEIGHT}:flags=lanczos,fps={fps},format=yuv420p",
+        "-vf", f"scale={width}:{height}:flags=lanczos,fps={fps},format=yuv420p",
         "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", str(out),
     ]
-    proc = hidden_run(cmd, capture_output=True, text=True, errors="replace", timeout=300)
+    proc = hidden_run(cmd, timeout=300)
     lst.unlink(missing_ok=True)
     if proc.returncode != 0:
-        raise SystemExit("ffmpeg failed:/n" + (proc.stderr or "")[-600:])
+        raise SystemExit("ffmpeg failed:\n" + (proc.stderr or "")[-600:])
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Stills -> animatic MP4")
+def _mix_audio(video_path: Path, audio_path: Path, out_path: Path, *, bgm_path: Optional[Path] = None, bgm_volume: float = 0.20) -> None:
+    if bgm_path and bgm_path.is_file():
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", str(video_path),
+            "-i", str(audio_path),
+            "-stream_loop", "-1", "-i", str(bgm_path),
+            "-filter_complex",
+            f"[1:a]aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=7,asplit=2[vo][vo_sc];"
+            f"[2:a]aresample=48000,volume={bgm_volume:.3f},afade=t=in:st=0:d=0.8[bg_pre];"
+            f"[bg_pre][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=320[bg_duck];"
+            f"[vo][bg_duck]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]",
+            "-map", "0:v:0", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+            "-movflags", "+faststart", str(out_path),
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y", "-i", str(video_path), "-i", str(audio_path),
+            "-af", "aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=7,alimiter=limit=0.95",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+            "-movflags", "+faststart", str(out_path),
+        ]
+    proc = hidden_run(cmd, timeout=300)
+    if proc.returncode != 0:
+        raise RuntimeError("audio mux failed: " + (proc.stderr or "")[-400:])
+
+
+def _burn_subtitles(video_path: Path, srt_path: Path, out_path: Path, *, width: int = 1080, height: int = 1920) -> None:
+    """Burn UTF-8 SRT subtitles inside the bottom safe zone using relative cwd filename."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_srt = out_path.parent / "_burn_subtitles_tmp.srt"
+    shutil.copy2(srt_path, tmp_srt)
+    portrait = width <= height
+    font_size = 11 if portrait else 12
+    margin_v = 26 if portrait else 14
+    style = (
+        f"FontName=Microsoft YaHei,FontSize={font_size},Bold=1,PrimaryColour=&H00FFFFFF,"
+        f"OutlineColour=&H0018232B,BackColour=&H6618232B,BorderStyle=1,Outline=1.1,Shadow=0.6,"
+        f"Alignment=2,MarginL=28,MarginR=28,MarginV={margin_v}"
+    )
+    cmd = [
+        "ffmpeg", "-y", "-i", str(video_path),
+        "-vf", f"subtitles={tmp_srt.name}:charenc=UTF-8:force_style='{style}'",
+        "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+        "-c:a", "copy", "-movflags", "+faststart", str(out_path),
+    ]
+    try:
+        proc = hidden_run(cmd, cwd=str(out_path.parent), timeout=600)
+    finally:
+        tmp_srt.unlink(missing_ok=True)
+    if proc.returncode != 0:
+        raise RuntimeError("subtitle burn failed: " + (proc.stderr or "")[-500:])
+
+
+def _render_single_om(om_cli: Path, film: Path, *, fps: int, workers: int) -> tuple[Path, bool, float]:
+    t0 = time.monotonic()
+    chk = hidden_run(["node", str(om_cli), "check", str(film), "--json"], cwd=str(om_cli.parents[1]), timeout=300)
+    check_ok = chk.returncode == 0
+    proc = hidden_run([
+        "node", str(om_cli), "render", str(film),
+        "--format", "mp4", "--fps", str(fps), "--workers", str(workers), "--silent",
+    ], cwd=str(om_cli.parents[1]), timeout=1800)
+    elapsed = round(time.monotonic() - t0, 2)
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if proc.returncode != 0:
+        raise RuntimeError(f"om render failed (exit {proc.returncode}): {combined[-800:].strip()}")
+
+    matches = re.findall(r"(?:[A-Za-z]:[\\/]|/)[^\r\n]*?\.mp4", proc.stdout or "", re.IGNORECASE)
+    rendered = Path(matches[-1].strip().strip('"')) if matches else None
+    if rendered is None or not rendered.is_file():
+        out_candidates = sorted((film / "out").glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+        rendered = out_candidates[0] if out_candidates else None
+    if rendered is None or not rendered.is_file():
+        raise RuntimeError("om render exited 0 but no MP4 output was found")
+    return rendered, check_ok, elapsed
+
+
+def _render_chunked_scenes(om_cli: Path, film: Path, *, fps: int, workers: int, chunk_size: int) -> tuple[Optional[List[Dict[str, Any]]], Optional[Path], float]:
+    """Render long multi-scene Director plans in cached scene-group chunks and concat losslessly."""
+    plan_path = film / "director-plan.json"
+    if not plan_path.is_file():
+        return None, None, 0.0
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    scenes = list(plan.get("scenes") or [])
+    if len(scenes) <= chunk_size:
+        return None, None, 0.0
+
+    from contentops.media.video_director import build_director_plan, compile_huashu_film
+
+    chunks_dir = film / ".chunks"
+    chunks_dir.mkdir(parents=True, exist_ok=True)
+    chunk_records: List[Dict[str, Any]] = []
+    chunk_mp4s: List[Path] = []
+    total_elapsed = 0.0
+    aspect = str(plan.get("aspect") or ("16:9" if int(plan.get("width") or 0) > int(plan.get("height") or 0) else "9:16"))
+    acc = str(plan.get("account_slug") or "x-superplay-1024")
+
+    for idx in range(0, len(scenes), chunk_size):
+        grp = scenes[idx: idx + chunk_size]
+        grp_sha = hashlib.sha256(json.dumps({"scenes": grp, "fps": fps, "aspect": aspect, "account": acc}, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+        c_dir = chunks_dir / f"chunk-{idx // chunk_size + 1:02d}-{grp_sha}"
+        cached_mp4 = c_dir / "rendered.mp4"
+        if cached_mp4.is_file() and cached_mp4.stat().st_size > 10_000:
+            chunk_records.append({"chunk": c_dir.name, "scenes": [s.get("scene_id") for s in grp], "reused": True, "sha256": _sha256(cached_mp4)})
+            chunk_mp4s.append(cached_mp4)
+            continue
+        sub_plan = build_director_plan(root=ROOT, account_slug=acc, title=str(plan.get("title") or "chunk"), aspect=aspect, scenes=grp)
+        compile_huashu_film(sub_plan, root=ROOT, out_dir=c_dir)
+        rendered, ok_chk, el = _render_single_om(om_cli, c_dir, fps=fps, workers=workers)
+        shutil.copy2(rendered, cached_mp4)
+        total_elapsed += el
+        chunk_records.append({"chunk": c_dir.name, "scenes": [s.get("scene_id") for s in grp], "reused": False, "om_check_passed": ok_chk, "elapsed_s": el, "sha256": _sha256(cached_mp4)})
+        chunk_mp4s.append(cached_mp4)
+
+    concat_list = chunks_dir / "concat.txt"
+    concat_list.write_text("\n".join(f"file '{p.as_posix()}'" for p in chunk_mp4s) + "\n", encoding="utf-8")
+    merged = chunks_dir / "merged-silent.mp4"
+    proc = hidden_run([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+        "-c", "copy", "-movflags", "+faststart", str(merged),
+    ], timeout=300)
+    if proc.returncode != 0 or not merged.is_file():
+        raise RuntimeError("chunk concat failed: " + (proc.stderr or "")[-400:])
+    return chunk_records, merged, round(total_elapsed, 2)
+
+
+def render_formal(
+    film: Path,
+    out: Path,
+    *,
+    fps: int = 24,
+    workers: int = 1,
+    audio: Optional[Path] = None,
+    srt: Optional[Path] = None,
+    bgm: Optional[Path] = None,
+    bgm_volume: float = 0.20,
+    chunk_scenes: int = 0,
+    auto_sound: bool = True,
+) -> Dict[str, Any]:
+    om_cli = _find_om_cli()
+    if om_cli is None:
+        raise RuntimeError("HUASHU_OM_CLI_MISSING: set CONTENTOPS_HUASHU_MOTION_RUNTIME")
+
+    # Auto-detect synced TTS assets inside film directory unless explicitly passed
+    if audio is None and (film / "assets" / "voice.wav").is_file():
+        audio = film / "assets" / "voice.wav"
+    if srt is None and (film / "assets" / "captions.srt").is_file():
+        srt = film / "assets" / "captions.srt"
+
+    sound_report: Optional[str] = None
+    sound_error: Optional[str] = None
+    if auto_sound and bgm is None:
+        snd = hidden_run(["node", str(om_cli), "sound", str(film)], cwd=str(om_cli.parents[1]), timeout=120)
+        if snd.returncode == 0 and (film / "assets" / "sound.wav").is_file():
+            bgm = film / "assets" / "sound.wav"
+            sound_report = (snd.stdout or "").strip()[-400:]
+        else:
+            msg = ((snd.stderr or "") + "\n" + (snd.stdout or "")).strip()
+            sound_error = f"exit {snd.returncode}: {msg[-300:]}" if msg else f"exit {snd.returncode}"
+
+    chunks_used = None
+    rendered: Optional[Path] = None
+    check_ok = True
+    elapsed = 0.0
+    if chunk_scenes and chunk_scenes > 0:
+        chunks_used, rendered, elapsed = _render_chunked_scenes(om_cli, film, fps=fps, workers=workers, chunk_size=chunk_scenes)
+    if rendered is None:
+        rendered, check_ok, elapsed = _render_single_om(om_cli, film, fps=fps, workers=workers)
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staged_audio = out.with_suffix(".audio_tmp.mp4")
+    if audio and audio.is_file():
+        _mix_audio(rendered, audio, staged_audio if (srt and srt.is_file()) else out, bgm_path=bgm, bgm_volume=bgm_volume)
+        cur_video = staged_audio if (srt and srt.is_file()) else out
+    elif bgm and bgm.is_file():
+        shutil.copy2(rendered, staged_audio if (srt and srt.is_file()) else out)
+        # No spoken narration, use BGM/SFX as primary audio track
+        _mix_audio(rendered, bgm, staged_audio if (srt and srt.is_file()) else out, bgm_path=None)
+        cur_video = staged_audio if (srt and srt.is_file()) else out
+    else:
+        if srt and srt.is_file():
+            shutil.copy2(rendered, staged_audio)
+            cur_video = staged_audio
+        else:
+            shutil.copy2(rendered, out)
+            cur_video = out
+
+    subtitles_burned = False
+    if srt and srt.is_file():
+        w, h = _film_dimensions(film)
+        _burn_subtitles(cur_video, srt, out, width=w, height=h)
+        subtitles_burned = True
+        staged_audio.unlink(missing_ok=True)
+
+    qa_report: Optional[Dict[str, Any]] = None
+    qa_proc = hidden_run(["node", str(om_cli), "qa", str(out), "--json"], cwd=str(om_cli.parents[1]), timeout=120)
+    if qa_proc.returncode == 0 and (qa_proc.stdout or "").strip():
+        try:
+            qa_report = json.loads(qa_proc.stdout)
+        except Exception:
+            qa_report = {"raw": (qa_proc.stdout or "")[-300:]}
+
+    probe = _probe_video(out)
+    return {
+        "schema": "contentops.film-render/v1",
+        "rendered_at": _now(),
+        "mode": "formal",
+        "render_tier": "CONTINUOUS_VIDEO_CANDIDATE",
+        "engine": "huashu-motion-om-render",
+        "workers": workers,
+        "om_check_passed": check_ok,
+        "om_sound": sound_report,
+        "om_sound_error": sound_error,
+        "om_qa": qa_report,
+        "chunked_scenes": chunks_used,
+        "audio": audio.name if (audio and audio.is_file()) else None,
+        "subtitles_burned": subtitles_burned,
+        "srt": srt.name if (srt and subtitles_burned) else None,
+        "bgm": bgm.name if (bgm and bgm.is_file()) else None,
+        "elapsed_s": elapsed,
+        "output": str(out.name),
+        "output_sha256": _sha256(out),
+        "technical": probe,
+        "production_ready": False,
+        "publish_authorized": False,
+        "human_review": "PENDING_FOUNDER_REVIEW",
+    }
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Render Huashu film to continuous MP4 or animatic preview")
     parser.add_argument("--film", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--mode", choices=("formal", "animatic"), default="animatic")
     parser.add_argument("--fps", type=int, default=24)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--audio", type=Path, default=None)
+    parser.add_argument("--srt", type=Path, default=None)
+    parser.add_argument("--bgm", type=Path, default=None)
+    parser.add_argument("--bgm-volume", type=float, default=0.20)
+    parser.add_argument("--no-sound", action="store_true", help="disable automatic om sound BGM/SFX generation")
+    parser.add_argument("--chunk-scenes", type=int, default=0, help="render in cached N-scene chunks before concat")
+    parser.add_argument("--receipt", type=Path, default=None)
     args = parser.parse_args(argv)
 
     film = args.film.resolve()
     if not (film / "index.html").exists():
         raise SystemExit(f"not a film dir (no index.html): {film}")
-    frames = _collect(film)
-    if not frames:
-        raise SystemExit(
-            f"no index-<t>s.png stills in {film}; sample them first:/n"
-            f"  om still {film} --at 0,2,5,8,11")
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    _build(frames, args.out, args.fps)
-    print(f"ANIMATIC: {args.out} ({args.out.stat().st_size} bytes, "
-          f"{len(frames)} frames, {args.fps}fps)")
-    print("note: animatic from sampled stills, not a frame-accurate final render",
-          file=sys.stderr)
+
+    out = args.out.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.mode == "formal":
+        try:
+            receipt = render_formal(
+                film, out, fps=args.fps, workers=args.workers,
+                audio=args.audio, srt=args.srt, bgm=args.bgm,
+                bgm_volume=args.bgm_volume, chunk_scenes=args.chunk_scenes,
+                auto_sound=not bool(args.no_sound),
+            )
+        except Exception as exc:
+            print(json.dumps({"state": "BLOCKED", "mode": "formal", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+            return 2
+    else:
+        frames = _collect(film)
+        if not frames:
+            raise SystemExit(
+                f"no index-<t>s.png stills in {film}; sample them first:\n"
+                f"  om still {film} --at 0,2,5,8,11"
+            )
+        w, h = _film_dimensions(film)
+        _build_animatic(frames, out, args.fps, w, h)
+        probe = _probe_video(out)
+        receipt = {
+            "schema": "contentops.film-render/v1",
+            "rendered_at": _now(),
+            "mode": "animatic",
+            "render_tier": "ANIMATIC_PREVIEW_ONLY",
+            "engine": "om-still-ffmpeg-concat",
+            "still_count": len(frames),
+            "output": str(out.name),
+            "output_sha256": _sha256(out),
+            "technical": probe,
+            "production_ready": False,
+            "publish_authorized": False,
+            "note": "Animatic from sampled stills, not a frame-accurate continuous render.",
+        }
+
+    receipt_path = args.receipt or out.with_suffix(".render-receipt.json")
+    receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(receipt, ensure_ascii=False, indent=2))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
