@@ -158,7 +158,27 @@ class FixtureCase(unittest.TestCase):
         kw = {**INTENT_KW, **overrides}
         intent = gates.write_intent(self.project, **kw, root=ROOT)
         gates.apply_project_config(self.project, intent)
+        self._seed_contract(intent)
         return intent
+
+    def _seed_contract(self, intent: dict, *, request: str = "", **contract_kw):
+        from contentops.workflow import task_harness
+
+        is_graphic = gates._is_graphic_line(self.project)
+        fmt = "GRAPHIC_TEXT" if is_graphic else "VIDEO"
+        req = request or f"为 {intent['account_slug']} 制作一个{fmt}候选产物"
+        contract = task_harness.build_task_contract(
+            req,
+            root=ROOT,
+            project=self.project,
+            account=intent["account_slug"],
+            content_format=fmt,
+            platforms=["wechat_article"] if is_graphic else ["douyin"],
+            **contract_kw,
+        )
+        pack = task_harness.build_context_pack(contract, root=ROOT, project=self.project)
+        task_harness.write_contract_and_pack(self.project, contract, pack)
+        return contract, pack
 
 
 class AccountTests(FixtureCase):
@@ -290,6 +310,38 @@ class EntrypointTests(FixtureCase):
         self.assertEqual(code, 0)
         self.assertIn("PREFLIGHT_PASS_DRY_RUN", stream.getvalue())
 
+    def test_missing_task_contract_blocks_check_and_run(self):
+        self._answer()
+        (self.project / "receipts" / "task-contract.json").unlink()
+        report = gates.check(self.project, root=ROOT)
+        self.assertFalse(report["ok"])
+        tc_gate = next(r for r in report["gates"] if r["gate"] == "task_contract")
+        self.assertEqual(tc_gate["state"], "CONTRACT_MISSING")
+        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
+        with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+            code = make_content.cmd_run(args)
+        self.assertEqual(code, 4)
+        producer.assert_not_called()
+
+    def test_conflict_blocked_contract_and_stale_context_pack_block(self):
+        intent = self._answer(account="thinktank")
+        self._seed_contract(intent, request="给未来智能做一期桌面录屏和 AI 生成证据的视频")
+        report = gates.check(self.project, root=ROOT)
+        self.assertFalse(report["ok"])
+        tc_gate = next(r for r in report["gates"] if r["gate"] == "task_contract")
+        self.assertEqual(tc_gate["state"], "CONFLICT_BLOCKED")
+
+        # Valid contract + stale context-pack sha256 must also fail closed
+        self._seed_contract(intent, request="为未来智能制作技术原理视频")
+        cp_path = self.project / "receipts" / "context-pack.json"
+        cp = json.loads(cp_path.read_text(encoding="utf-8"))
+        cp["contract_sha256"] = "0" * 64
+        _write(cp_path, cp)
+        stale_report = gates.check(self.project, root=ROOT)
+        self.assertFalse(stale_report["ok"])
+        stale_gate = next(r for r in stale_report["gates"] if r["gate"] == "task_contract")
+        self.assertEqual(stale_gate["state"], "CONTEXT_PACK_STALE")
+
     def test_check_command_exit_code(self):
         args = SimpleNamespace(project=str(self.project))
         with redirect_stdout(io.StringIO()):
@@ -413,18 +465,64 @@ class GraphicLineTests(FixtureCase):
     def test_run_routes_to_the_graphic_producer_not_m5(self):
         # The 2026-11-12 acceptance bug: five green graphic gates, then
         # produce_video blocked the run at M5's brief gate.
+        from contentops.workflow import task_harness
+
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
         with mock.patch.object(
                 make_content, "_produce_graphic",
                 return_value={"state": "AWAITING_MANUAL_REVIEW",
                               "package": "receipts/graphic-package.json"}) as graphic, \
+                mock.patch.object(
+                    task_harness, "verify_instruction_adherence",
+                    return_value={"schema": task_harness.ADHERENCE_SCHEMA, "verdict": "VERIFIED",
+                                  "passed": True, "checks": [], "production_ready": False,
+                                  "publish_authorized": False}), \
                 mock.patch("produce_video.produce") as producer, \
                 redirect_stdout(io.StringIO()):
             code = make_content.cmd_run(args)
         graphic.assert_called_once()
         producer.assert_not_called()
         self.assertEqual(code, 1)  # AWAITING_MANUAL_REVIEW, not QC_PASSED
+
+    def test_graphic_run_executes_templates_quality_and_adherence(self):
+        self._answer()
+        (self.project / "bundle.json").write_text("{}", encoding="utf-8")
+        handoff = self.project / "receipts" / "bundle-handoff-graphic_text.json"
+        bundle_sha = "0" * 64
+        import hashlib
+        bundle_sha = hashlib.sha256((self.project / "bundle.json").read_bytes()).hexdigest()
+        _write(handoff, {
+            "schema": "contentops.bundle-handoff/v1",
+            "bundle_id": "CB-TEST", "bundle_sha256": bundle_sha,
+            "bundle_path": "bundle.json", "bundle_scope": "project",
+            "account": "explorer",
+            "platform": {"platform_id": "wechat_article"},
+            "content_format": "GRAPHIC_TEXT",
+            "project_slug": self.project.name,
+            "state": "READY_FOR_MANUAL_PACKAGE", "blockers": [],
+            "production_ready": False, "publish_authorized": False,
+        })
+        from PIL import Image
+        Image.new("RGB", (64, 64), (244, 242, 237)).save(self.project / "assets" / "images" / "a.png")
+        _write(self.project / "graphic-spec.json", {
+            "account": "x-superplay-1024",
+            "html_only": True,
+            "platforms": ["wechat_article"],
+            "cards": [{"id": "c1", "template_id": "tech_cover", "data": {"title": "测试封面", "subtitle": "真实证据"}}],
+            "article": {"title": "测试文章", "lead": "结论先行：测试集成链路。", "sections": [{"heading": "核验", "paragraphs": ["第一段说明。"]}]},
+        })
+        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
+        with redirect_stdout(io.StringIO()):
+            code = make_content.cmd_run(args)
+        self.assertEqual(code, 1)  # AWAITING_MANUAL_REVIEW with VERIFIED adherence (not BLOCKED=4)
+        self.assertTrue((self.project / "receipts" / "copy-quality.json").is_file())
+        self.assertTrue((self.project / "receipts" / "layered-review.json").is_file())
+        self.assertTrue((self.project / "receipts" / "instruction-adherence.json").is_file())
+        adh = json.loads((self.project / "receipts" / "instruction-adherence.json").read_text(encoding="utf-8"))
+        self.assertTrue(adh["passed"], adh)
+        self.assertEqual(adh["verdict"], "VERIFIED")
+        self.assertTrue((self.project / "assets" / "cards" / "c1.html").is_file())
 
     def test_produce_graphic_builds_the_manual_package(self):
         handoff = self.project / "receipts" / "bundle-handoff-graphic_text.json"
