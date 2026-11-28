@@ -200,14 +200,15 @@ def test_plan_requires_parameters():
 
 
 def test_m5_accepts_remotion_and_still_rejects_an_unknown_name():
-    assert m5_production._select_motion_backend({"backend": "remotion"}, None) == "remotion"
-    assert m5_production._select_motion_backend({}, "art-motion") == "huashu-art-motion"
-    try:
-        m5_production._select_motion_backend({"backend": "other"}, "huashu-art-motion")
-    except m5_production.M5Blocked as exc:
-        assert "unsupported motion backend" in str(exc)
-    else:
-        raise AssertionError("unknown backend was accepted")
+    # Active engines pass via EngineRouter; deprecated engines ('remotion', 'huashu-art-motion') fail closed.
+    assert m5_production._select_motion_backend({"backend": "hyperframes"}, None) == "hyperframes"
+    for bad in ("remotion", "huashu-art-motion", "other"):
+        try:
+            m5_production._select_motion_backend({"backend": bad}, "hyperframes")
+        except m5_production.M5Blocked as exc:
+            assert "deprecated" in str(exc) or "unsupported" in str(exc)
+        else:
+            raise AssertionError(f"deprecated/unknown engine {bad!r} was accepted")
 
 
 def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
@@ -218,36 +219,23 @@ def test_m5_dispatches_an_explicit_remotion_shot_to_the_clip_adapter():
         plan_path.write_text(json.dumps({"shots": [{
             "id": "line-1",
             "asset_id": "clip-1",
-            "spec": "motion/rag.json",
+            "beat_type": "tech_demo_pip",
             "source_asset_id": "src-1",
-            "backend": "remotion",
-            "purpose": "test",
+            "engine_id": "hyperframes",
+            "duration_s": 2.0,
         }]}), encoding="utf-8")
-        commands = []
-        old_run = m5_production.hidden_run
-
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED", "reused": False,
-                                     "adapter_receipt": "project://receipts/animation-clip-1.json"}}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
-
-        m5_production.hidden_run = fake_run
-        try:
-            result = m5_production.stage_motion(
-                project,
-                {"motion": {"backend": "remotion", "shot_plan": "motion/plan.json"}},
-                {"lines": [{"id": "line-1", "asset_id": "src-1"}]},
-                require_copy_review=False,
-            )
-        finally:
-            m5_production.hidden_run = old_run
-    assert result["state"] == "OK"
-    assert result["backend"] == "remotion"
-    joined = " ".join(commands[0])
-    assert "animation_render.py" in joined
-    assert "huashu_motion" not in joined
-    assert "--purpose" in commands[0] and "test" in commands[0]
+        result = m5_production.stage_motion(
+            project,
+            {"account_slug": "x-superplay-1024", "dry_run_motion": True,
+             "motion": {"shot_plan": "motion/plan.json"}},
+            {"lines": [{"id": "line-1", "asset_id": "src-1", "narration": "实测链路"}]},
+            require_copy_review=False,
+        )
+        assert result["state"] == "OK"
+        assert result["backend"] == "hyperframes"
+        routing = json.loads((project / "receipts" / "engine_routing.json").read_text(encoding="utf-8"))
+        assert routing["beats"][0]["engine_id"] == "hyperframes"
+        assert routing["beats"][0]["beat_type"] == "tech_demo_pip"
 
 
 def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
@@ -260,9 +248,9 @@ def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
                 require_copy_review=False,
             )
         except m5_production.M5Blocked as exc:
-            assert "shot_plan" in str(exc)
+            assert "deprecated" in str(exc)
         else:
-            raise AssertionError("remotion fell through to the Huashu auto-plan")
+            raise AssertionError("deprecated remotion was accepted")
 
 
 def test_current_account_dna_brand_palette_wins_over_legacy_motion_profile():

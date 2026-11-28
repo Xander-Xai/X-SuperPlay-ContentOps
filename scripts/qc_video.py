@@ -526,8 +526,25 @@ def qc(project: Path, target: str = "") -> dict:
 
     shots = sb.get("shots", []) or []
     real_floor, evidence_mode, content_type = _real_source_floor(project)
-    real_n = sum(1 for s in shots if s.get("source_type") in REAL_SOURCE_TYPES)
-    gen_n = sum(1 for s in shots if s.get("source_type") in GENERATED_SOURCE_TYPES)
+    measured = check_real_source_duration(project, output_duration_s=duration,
+                                          min_ratio=real_floor)
+    verified_real_by_shot = {
+        str(iv.get("shot_id") or ""): bool(iv.get("real"))
+        for iv in (measured.get("intervals") or [])
+        if isinstance(iv, dict)
+    }
+    real_n = sum(
+        1
+        for idx, s in enumerate(shots)
+        if str(s.get("source_type") or "").strip().lower() in REAL_SOURCE_TYPES
+        or verified_real_by_shot.get(str(s.get("shot_id") or s.get("placement") or f"shot-{idx}"), False)
+    )
+    gen_n = sum(
+        1
+        for idx, s in enumerate(shots)
+        if str(s.get("source_type") or "").strip().lower() in GENERATED_SOURCE_TYPES
+        and not verified_real_by_shot.get(str(s.get("shot_id") or s.get("placement") or f"shot-{idx}"), False)
+    )
     declared_n = real_n + gen_n
     ratio = (real_n / declared_n) if declared_n else 0.0
     checks.append({
@@ -547,8 +564,6 @@ def qc(project: Path, target: str = "") -> dict:
     # hard failure for a project that declares an account (A/B) and a warning
     # for the historical samples, which predate the rule and are not re-graded
     # retroactively.
-    measured = check_real_source_duration(project, output_duration_s=duration,
-                                          min_ratio=real_floor)
     required = evidence_mode in {"EXPLANATORY", "EVIDENCE_LED"}
     if measured["state"] == RSD_PASS:
         severity = "PASS"

@@ -205,11 +205,24 @@ def measure(
         reason = "real capture" if real else (
             "declared non-real" if kind in NON_REAL_SOURCE_KINDS
             else "unclassified source is not evidence")
+        perm_source = source
+        if not real:
+            # A composite stage render (e.g. HyperFrames PIP/evidence stage) carries real
+            # source duration only when backed by a verified capture asset in sources/assets.json.
+            ev_source = str(shot.get("evidence_source") or "").strip()
+            ev_entry = by_path.get(ev_source) if ev_source else None
+            if ev_entry is not None:
+                ev_kind = _normalise(ev_entry.get("type") or ev_entry.get("kind"))
+                if ev_kind in REAL_SOURCE_KINDS:
+                    real = True
+                    kind = ev_kind
+                    perm_source = ev_source
+                    reason = "composite stage displaying verified real capture"
         if real and require_permission:
-            entry = by_path.get(source)
+            entry = by_path.get(perm_source)
             permission = str((entry or {}).get("permission") or "")
             if permission not in USABLE_PERMISSIONS:
-                missing_permission.append(f"{shot_id}: {source or '(no source)'}")
+                missing_permission.append(f"{shot_id}: {perm_source or '(no source)'}")
         intervals.append(Interval(shot_id=shot_id, start=start, end=end, kind=kind,
                                   real=real, source=source, reason=reason))
 

@@ -276,13 +276,17 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     except (OSError, ValueError):
         return None
     contact_sheet_ref = visual.get("contact_sheet")
-    contact_sheet = project / "receipts" / "visual-contact-sheet.png"
+    contact_sheet = project / "receipts" / (
+        "qa_contact_sheet.png"
+        if contact_sheet_ref == "project://receipts/qa_contact_sheet.png"
+        else "visual-contact-sheet.png"
+    )
     if (report.get("overall") != "PASS"
             or report.get("graded_target") != f"project://final/{project.name}.mp4"
             or receipt.get("video_sha256") != _hash_file(video)
             or visual.get("video_sha256") != _hash_file(video)
             or visual.get("state") not in {"PASS", "WARN"}
-            or contact_sheet_ref != "project://receipts/visual-contact-sheet.png"
+            or contact_sheet_ref not in ("project://receipts/qa_contact_sheet.png", "project://receipts/visual-contact-sheet.png")
             or not contact_sheet.is_file()):
         return None
     if require_avatar:

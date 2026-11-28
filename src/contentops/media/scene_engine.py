@@ -1,0 +1,459 @@
+"""Unified plugin contract for video scene engines (`BaseSceneEngine`).
+
+All video scene generators (`HyperFramesEngine`, `ManimEngine`, future engines)
+implement `BaseSceneEngine` consuming `BeatSpec` + account-merged `design_tokens`
+and returning standardized `RenderedClip` artifacts measured by ffprobe.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import wave
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+from contentops.media.engine_router import EngineRouter
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+class EngineRenderError(RuntimeError):
+    """Base error raised when a scene engine fails or rejects invalid inputs."""
+
+
+class EngineUnavailableError(EngineRenderError):
+    """Raised when an active engine runtime (e.g. Manim venv) is unavailable.
+
+    Callers MUST surface this error explicitly and MUST NOT silently fall back
+    to another engine.
+    """
+
+
+@dataclass(frozen=True)
+class BeatSpec:
+    """Engine-agnostic input specification for rendering a single beat/scene."""
+
+    beat_id: str
+    start_ms: int
+    end_ms: int
+    duration_ms: int
+    beat_type: str
+    payload: Dict[str, Any] = field(default_factory=dict)
+    trigger_keyword: Optional[str] = None
+    transition: str = "hard_cut"
+    transition_duration_s: float = 0.0
+    chapter_boundary: bool = False
+
+    def __post_init__(self) -> None:
+        if self.duration_ms <= 0:
+            raise EngineRenderError(f"BeatSpec {self.beat_id!r}: duration_ms must be positive ({self.duration_ms})")
+        if self.end_ms < self.start_ms:
+            raise EngineRenderError(f"BeatSpec {self.beat_id!r}: end_ms ({self.end_ms}) < start_ms ({self.start_ms})")
+
+
+@dataclass(frozen=True)
+class RenderedClip:
+    """Standardized scene output returned by every `BaseSceneEngine`."""
+
+    beat_id: str
+    engine_id: str
+    clip_path: Path
+    target_duration_ms: int
+    actual_duration_ms: int
+    drift_ms: int
+    width: int = 1080
+    height: int = 1920
+    fps: int = 30
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+
+def _hidden_run(cmd: List[str], *, cwd: Path = ROOT, env: Optional[Dict[str, str]] = None, timeout: int = 300):
+    import sys
+
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from process_utils import hidden_run
+
+    return hidden_run(cmd, cwd=str(cwd), env=env, timeout=timeout)
+
+
+def probe_video_stream(video_path: Path) -> Tuple[int, int, int, float]:
+    """Return `(duration_ms, width, height, fps)` via ffprobe."""
+    if not video_path.is_file():
+        raise EngineRenderError(f"rendered clip missing: {video_path}")
+    cmd = [
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+        "-of", "json", str(video_path),
+    ]
+    proc = _hidden_run(cmd, timeout=60)
+    if proc.returncode != 0:
+        raise EngineRenderError(f"ffprobe failed for {video_path}: {(proc.stderr or '')[:300]}")
+    try:
+        info = json.loads(proc.stdout or "{}")
+    except ValueError as exc:
+        raise EngineRenderError(f"ffprobe returned invalid JSON for {video_path}: {exc}") from None
+    streams = info.get("streams") or []
+    stream0 = streams[0] if streams else {}
+    width = int(stream0.get("width") or 0)
+    height = int(stream0.get("height") or 0)
+    rate_raw = str(stream0.get("r_frame_rate") or "30/1")
+    fps = 30.0
+    if "/" in rate_raw:
+        num, den = rate_raw.split("/", 1)
+        if float(den or 1) > 0:
+            fps = float(num or 30) / float(den or 1)
+    elif rate_raw:
+        fps = float(rate_raw)
+    dur_s = float((info.get("format") or {}).get("duration") or 0.0)
+    return int(round(dur_s * 1000.0)), width, height, round(fps, 3)
+
+
+def _write_silence_wav(path: Path, duration_ms: int, sample_rate: int = 32000) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frames = int(round((max(200, duration_ms) / 1000.0) * sample_rate))
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(b"\x00\x00" * frames)
+
+
+def _merge_design_tokens(account_slug: str, design_tokens: Mapping[str, Any]) -> Dict[str, Any]:
+    pal = dict(design_tokens.get("palette") or {})
+    overrides = dict((((design_tokens.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
+    merged_pal = {**pal, **overrides}
+    # Normalize "background" -> "base" expected by HyperFrames templates
+    if "background" in merged_pal and "base" not in merged_pal:
+        merged_pal["base"] = merged_pal["background"]
+    safe = dict(((design_tokens.get("safe_zones") or {}).get("douyin")) or design_tokens.get("safe_zone") or {})
+    return {
+        "palette": merged_pal,
+        "safe_zone": safe,
+        "typography": dict(design_tokens.get("typography") or {}),
+    }
+
+
+class BaseSceneEngine(ABC):
+    """Abstract contract for every video scene rendering backend."""
+
+    engine_id: str = ""
+
+    @abstractmethod
+    def probe(self) -> Dict[str, Any]:
+        """Return readiness details dict with at least ``available: bool``."""
+
+    @abstractmethod
+    def render_beat(
+        self,
+        beat: BeatSpec,
+        design_tokens: Mapping[str, Any],
+        *,
+        work_dir: Path,
+        out_path: Path,
+        context: Optional[Mapping[str, Any]] = None,
+    ) -> RenderedClip:
+        """Render ``beat`` into ``out_path`` and return measured ``RenderedClip``."""
+
+
+class HyperFramesEngine(BaseSceneEngine):
+    """Concrete ``BaseSceneEngine`` adapter backed by ``scripts/render_hyperframes.py``."""
+
+    engine_id = "hyperframes"
+
+    def probe(self) -> Dict[str, Any]:
+        npx_bin = shutil.which("npx")
+        tpl_ok = (ROOT / "templates" / "video" / "tech-demo-pip" / "index.html").is_file()
+        if not npx_bin:
+            return {"available": False, "engine_id": self.engine_id, "reason": "npx not found on PATH"}
+        if not tpl_ok:
+            return {"available": False, "engine_id": self.engine_id, "reason": "locked template tech-demo-pip missing"}
+        return {"available": True, "engine_id": self.engine_id, "npx": npx_bin}
+
+    def render_beat(
+        self,
+        beat: BeatSpec,
+        design_tokens: Mapping[str, Any],
+        *,
+        work_dir: Path,
+        out_path: Path,
+        context: Optional[Mapping[str, Any]] = None,
+    ) -> RenderedClip:
+        import sys
+
+        ctx = dict(context or {})
+        skip_render = bool(ctx.get("skip_render", False))
+        if not skip_render:
+            status = self.probe()
+            if not status["available"]:
+                raise EngineUnavailableError(status["reason"])
+
+        scripts_dir = str(ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import render_hyperframes as rh  # noqa: E402
+
+        account_slug = str(ctx.get("account_slug") or "x-superplay-1024")
+        template = str(ctx.get("template") or "tech-demo-pip")
+        asset_base_dir = Path(ctx["asset_base_dir"]) if ctx.get("asset_base_dir") else ROOT
+        merged_tokens = _merge_design_tokens(account_slug, design_tokens)
+
+        work_dir.mkdir(parents=True, exist_ok=True)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Keep generated silence WAV outside work_dir since hydrate_composition resets work_dir.
+        # Avoid leading '.' so static HTTP servers during hyperframes check/render never return 404.
+        audio_path = work_dir.parent / f"_{beat.beat_id}-silence.wav"
+        _write_silence_wav(audio_path, beat.duration_ms)
+
+        raw_wt = ctx.get("word_timestamps_doc")
+        sliced_words: List[Dict[str, Any]] = []
+        if isinstance(raw_wt, Mapping) and raw_wt.get("words"):
+            for item in raw_wt["words"]:
+                ws = int(item.get("start_ms", 0))
+                we = int(item.get("end_ms", ws))
+                if we <= beat.start_ms or ws >= beat.end_ms:
+                    continue
+                sliced_words.append({
+                    "word": str(item.get("word") or ""),
+                    "start_ms": max(0, ws - beat.start_ms),
+                    "end_ms": min(beat.duration_ms, max(1, we - beat.start_ms)),
+                })
+        if not sliced_words:
+            sliced_words = [
+                {
+                    "word": str(beat.trigger_keyword or beat.payload.get("headline") or beat.beat_id)[:12],
+                    "start_ms": 0,
+                    "end_ms": min(beat.duration_ms, 800),
+                }
+            ]
+        wt_doc = {
+            "schema": "contentops.word-timestamps/v1",
+            "duration_ms": beat.duration_ms,
+            "words": sliced_words,
+        }
+
+        payload_copy = dict(beat.payload)
+        beat_pips = list(payload_copy.pop("pips", None) or ctx.get("pips") or [])
+        plan_spec = {
+            "header": dict(ctx.get("header") or {"kicker": account_slug, "episode_tag": beat.beat_type}),
+            "caption_highlights": list(ctx.get("caption_highlights") or []),
+            "beats": [
+                {
+                    "id": beat.beat_id,
+                    "beat_type": beat.beat_type,
+                    "start_ms": 0,
+                    "trigger_keyword": None,
+                    "transition": beat.transition,
+                    "transition_duration_s": beat.transition_duration_s,
+                    "slots": payload_copy,
+                }
+            ],
+            "pips": beat_pips,
+        }
+        if ctx.get("captions") is not None:
+            plan_spec["captions"] = list(ctx["captions"])
+
+        timeline = rh.build_timeline(
+            account_slug=account_slug,
+            template=template,
+            word_timestamps_doc=dict(wt_doc),
+            plan_spec=plan_spec,
+            audio_path=audio_path,
+        )
+        # Apply design_tokens overrides strictly without bypassing safe zones
+        if merged_tokens["palette"]:
+            for k in ("base", "surface", "ink", "muted", "accent", "problem"):
+                if merged_tokens["palette"].get(k):
+                    timeline["meta"]["palette"][k] = merged_tokens["palette"][k]
+        if merged_tokens["safe_zone"]:
+            timeline["meta"]["safe_zone"] = {
+                **dict(timeline["meta"].get("safe_zone") or {}),
+                **merged_tokens["safe_zone"],
+            }
+        # Enforce exact Beat duration on single-clip timeline
+        timeline["meta"]["duration_ms"] = beat.duration_ms
+        timeline["beats"][0]["start_ms"] = 0
+        timeline["beats"][0]["end_ms"] = beat.duration_ms
+
+        quality = str(ctx.get("quality") or "high")
+        if skip_render:
+            rh.validate_timeline(timeline, base_dir=asset_base_dir, enforce_pacing=False)
+            rh.hydrate_composition(timeline, work_dir=work_dir, asset_base_dir=asset_base_dir)
+            return RenderedClip(
+                beat_id=beat.beat_id,
+                engine_id=self.engine_id,
+                clip_path=out_path,
+                target_duration_ms=beat.duration_ms,
+                actual_duration_ms=beat.duration_ms,
+                drift_ms=0,
+                metadata={"dry_run": True, "template": template, "beat_type": beat.beat_type},
+            )
+
+        receipt = rh.render_from_timeline(
+            timeline,
+            work_dir=work_dir,
+            out_mp4=out_path,
+            asset_base_dir=asset_base_dir,
+            quality=quality,
+            skip_render=False,
+        )
+        actual_ms, width, height, fps = probe_video_stream(out_path)
+        return RenderedClip(
+            beat_id=beat.beat_id,
+            engine_id=self.engine_id,
+            clip_path=out_path,
+            target_duration_ms=beat.duration_ms,
+            actual_duration_ms=actual_ms,
+            drift_ms=actual_ms - beat.duration_ms,
+            width=width or 1080,
+            height=height or 1920,
+            fps=int(round(fps or 30)),
+            metadata={"receipt": receipt, "template": template, "beat_type": beat.beat_type},
+        )
+
+
+class ManimEngine(BaseSceneEngine):
+    """``BaseSceneEngine`` adapter stub wrapping ``scripts/manim_render.py``.
+
+    Fails fast with ``EngineUnavailableError`` if the isolated Manim runtime
+    is missing or lacks the `manim` module; NEVER silently degrades.
+    """
+
+    engine_id = "manim"
+
+    def probe(self) -> Dict[str, Any]:
+        router = EngineRouter()
+        probe_cfg = dict((router.get_engine("manim").get("probe") or {}))
+        env_var = str(probe_cfg.get("env_var") or "CONTENTOPS_MANIM_PYTHON")
+        env_val = os.environ.get(env_var, "").strip()
+        cand_py: Optional[Path] = Path(env_val).expanduser() if env_val else None
+        if cand_py is None:
+            lock_path = ROOT / str(probe_cfg.get("lock_file") or "runtime/manim.lock.json")
+            if lock_path.is_file():
+                try:
+                    lock_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                    vp = str(lock_doc.get("venv_python") or "").strip()
+                    if vp:
+                        cand_py = Path(vp).expanduser()
+                except (OSError, ValueError):
+                    cand_py = None
+        if cand_py is None or not cand_py.is_file():
+            import sys
+
+            cand_py = Path(sys.executable)
+        proc = _hidden_run([str(cand_py), "-m", "manim", "--version"], timeout=30)
+        if proc.returncode != 0:
+            reason = (proc.stderr or proc.stdout or "No module named manim").strip()
+            return {
+                "available": False,
+                "engine_id": self.engine_id,
+                "python": str(cand_py),
+                "reason": reason[:300],
+            }
+        return {
+            "available": True,
+            "engine_id": self.engine_id,
+            "python": str(cand_py),
+            "version": (proc.stdout or "").strip(),
+        }
+
+    def render_beat(
+        self,
+        beat: BeatSpec,
+        design_tokens: Mapping[str, Any],
+        *,
+        work_dir: Path,
+        out_path: Path,
+        context: Optional[Mapping[str, Any]] = None,
+    ) -> RenderedClip:
+        status = self.probe()
+        if not status.get("available"):
+            raise EngineUnavailableError(
+                f"ManimEngine unavailable ({status.get('reason')}); "
+                "explicitly failing without silent fallback"
+            )
+        ctx = dict(context or {})
+        project = Path(ctx.get("project") or work_dir)
+        account_id = str(ctx.get("account_slug") or "x-superplay-future-intelligence")
+        spec_path = Path(ctx.get("spec_path") or (work_dir / f"{beat.beat_id}.manim.json"))
+        spec_path.parent.mkdir(parents=True, exist_ok=True)
+        if not spec_path.is_file():
+            spec_payload = {
+                "beat_id": beat.beat_id,
+                "beat_type": beat.beat_type,
+                "duration_s": round(beat.duration_ms / 1000.0, 3),
+                "payload": dict(beat.payload),
+                "design_tokens": dict(design_tokens),
+            }
+            spec_path.write_text(json.dumps(spec_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        import sys
+
+        scripts_dir = str(ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from process_utils import python_executable  # noqa: E402
+
+        cmd = [
+            python_executable(), str(ROOT / "scripts" / "manim_render.py"),
+            str(project),
+            "--render",
+            "--spec", str(spec_path),
+            "--placement-id", beat.beat_id,
+            "--asset-id", f"manim-{beat.beat_id}",
+            "--account", account_id,
+            "--json",
+        ]
+        proc = _hidden_run(cmd, timeout=900)
+        if proc.returncode != 0:
+            raise EngineRenderError(f"manim_render.py failed for {beat.beat_id}: {(proc.stderr or proc.stdout or '')[:400]}")
+        try:
+            receipt = json.loads(proc.stdout or "{}")
+        except ValueError:
+            receipt = {}
+        clip_raw = ((receipt.get("execution") or {}).get("output")) or str(out_path)
+        rendered_path = Path(clip_raw)
+        if not rendered_path.is_absolute():
+            rendered_path = project / rendered_path
+        if rendered_path.is_file() and rendered_path.resolve() != out_path.resolve():
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(rendered_path, out_path)
+        actual_ms, width, height, fps = probe_video_stream(out_path)
+        return RenderedClip(
+            beat_id=beat.beat_id,
+            engine_id=self.engine_id,
+            clip_path=out_path,
+            target_duration_ms=beat.duration_ms,
+            actual_duration_ms=actual_ms,
+            drift_ms=actual_ms - beat.duration_ms,
+            width=width or 1080,
+            height=height or 1920,
+            fps=int(round(fps or 30)),
+            metadata={"receipt": receipt, "beat_type": beat.beat_type},
+        )
+
+
+_SCENE_ENGINES: Dict[str, type[BaseSceneEngine]] = {
+    "hyperframes": HyperFramesEngine,
+    "manim": ManimEngine,
+}
+
+
+def get_scene_engine(engine_id: str) -> BaseSceneEngine:
+    """Instantiate the concrete `BaseSceneEngine` for an active `engine_id`."""
+    key = str(engine_id or "").strip()
+    if key in _SCENE_ENGINES:
+        return _SCENE_ENGINES[key]()
+    router = EngineRouter()
+    entry = router.get_engine(key)
+    if entry.get("status") == "deprecated":
+        raise EngineRenderError(
+            f"engine {key!r} is deprecated (superseded by {entry.get('superseded_by')!r})"
+        )
+    raise EngineRenderError(f"no BaseSceneEngine adapter registered for {key!r}")

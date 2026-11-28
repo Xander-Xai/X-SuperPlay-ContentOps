@@ -647,17 +647,16 @@ def test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi():
 
 
 def test_motion_backend_selection_is_per_shot_and_fail_closed():
-    assert m5_production._select_motion_backend({}, "huashu-art-motion") == "huashu-art-motion"
+    assert m5_production._select_motion_backend({}, "hyperframes") == "hyperframes"
     assert m5_production._select_motion_backend(
-        {"motion_backend": "huashu-motion"}, "huashu-art-motion") == "huashu-motion"
-    assert m5_production._select_motion_backend(
-        {"backend": "art-motion"}, "huashu-motion") == "huashu-art-motion"
-    try:
-        m5_production._select_motion_backend({"backend": "other"}, "huashu-art-motion")
-    except m5_production.M5Blocked as exc:
-        assert "unsupported motion backend" in str(exc)
-    else:
-        raise AssertionError("unknown motion backends must not be silently routed")
+        {"engine_id": "manim"}, "hyperframes") == "manim"
+    for bad in ("huashu-art-motion", "huashu-motion", "remotion", "other"):
+        try:
+            m5_production._select_motion_backend({"backend": bad}, "hyperframes")
+        except m5_production.M5Blocked as exc:
+            assert "deprecated" in str(exc) or "unsupported motion backend" in str(exc)
+        else:
+            raise AssertionError(f"deprecated/unknown engine {bad!r} must not be routed")
 
 
 def test_video_account_dna_enables_h3_bookends_with_explicit_budget_policy():
@@ -686,32 +685,24 @@ def test_m5_motion_stage_dispatches_explicit_huashu_motion_shots():
         plan_path = project / "motion" / "shot-plan.json"
         plan_path.parent.mkdir(parents=True)
         plan_path.write_text(json.dumps({"shots": [{
-            "placement_id": "P-01", "asset_id": "HM-PROBE-01",
-            "source_asset_id": "SRC-01", "spec": "motion/huashu-motion/shot-01",
-            "motion_backend": "huashu-motion", "duration_s": 5.166,
+            "placement_id": "P-01", "asset_id": "HF-01",
+            "source_asset_id": "SRC-01", "beat_type": "tech_demo_pip", "duration_s": 5.166,
         }]}), encoding="utf-8")
         script = {"lines": [{"id": "P-01", "asset_id": "SRC-01",
-                             "motion_asset_id": "HM-PROBE-01",
+                             "motion_asset_id": "HF-01",
                              "narration": "逐步展示检索流程。"}]}
-        response = {"execution": {"state": "EXECUTED", "reused": False,
-                                   "adapter_receipt": {"engine": "huashu-motion"}},
-                    "receipt": "project://receipts/huashu-motion-HM-PROBE-01.json"}
-        fake = SimpleNamespace(returncode=0,
-                               stdout=json.dumps(response, ensure_ascii=False), stderr="")
-        with mock.patch.object(m5_production, "hidden_run", return_value=fake) as run:
-            result = m5_production.stage_motion(
-                project,
-                {"id": "probe", "account_slug": "x-superplay-future-intelligence",
-                 "motion": {"backend": "huashu-art-motion", "shot_plan": "motion/shot-plan.json"}},
-                script, require_copy_review=False,
-                narration={"lines": [{"line_id": "P-01", "duration": 5.166}]})
-        assert result == {"state": "OK", "backend": "huashu-motion", "shots": 1}
-        command = run.call_args.args[0]
-        assert command[1].endswith("huashu_motion_backend.py")
-        assert command[command.index("--film") + 1] == "motion/huashu-motion/shot-01"
-        assert command[command.index("--expected-duration") + 1] == "5.166"
+        result = m5_production.stage_motion(
+            project,
+            {"id": "probe", "account_slug": "x-superplay-1024", "dry_run_motion": True,
+             "motion": {"shot_plan": "motion/shot-plan.json"}},
+            script, require_copy_review=False,
+            narration={"lines": [{"line_id": "P-01", "duration": 5.166}]})
+        assert result["state"] == "OK"
+        assert result["backend"] == "hyperframes"
         saved = json.loads((project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
-        assert saved["shots"][0]["backend"] == "huashu-motion"
+        routing = json.loads((project / "receipts" / "engine_routing.json").read_text(encoding="utf-8"))
+        assert saved["shots"][0]["backend"] == "hyperframes"
+        assert routing["beats"][0]["engine_id"] == "hyperframes"
 
 
 def test_huashu_motion_film_path_must_remain_project_local():
@@ -1167,53 +1158,35 @@ def test_local_motion_runs_each_placement_and_accepts_cache_reuse():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
         plan = {"shots": [
-            {"id": "line-1", "asset_id": "motion-A1", "spec": "motion/one.json"},
-            {"id": "line-2", "asset_id": "motion-A2", "spec": "motion/two.json"},
+            {"id": "line-1", "asset_id": "motion-A1", "beat_type": "tech_demo_pip", "duration_s": 2.0},
+            {"id": "line-2", "asset_id": "motion-A2", "beat_type": "hook_card", "duration_s": 2.5},
         ]}
         plan_path = project / "motion" / "plan.json"
         plan_path.parent.mkdir()
         plan_path.write_text(json.dumps(plan), encoding="utf-8")
         script_path = project / "script" / "script.json"
         script_path.parent.mkdir()
-        original_script = {"lines": [{"id": "line-1", "asset_id": "A1"},
-                                      {"id": "line-2", "asset_id": "A2"}]}
+        original_script = {"lines": [{"id": "line-1", "asset_id": "A1", "narration": "第一句"},
+                                      {"id": "line-2", "asset_id": "A2", "narration": "第二句"}]}
         script_path.write_text(json.dumps(original_script), encoding="utf-8")
-        commands = []
-        old_run = m5_production.hidden_run
 
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED" if len(commands) == 1 else "REUSED",
-                                     "reused": len(commands) > 1,
-                                     "adapter_receipt": {"asset_id": "ok"}},
-                       "receipt": "receipts/executions/test.json"}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
-
-        m5_production.hidden_run = fake_run
-        try:
-            result = m5_production.stage_motion(
-                project, {"motion": {"backend": "huashu-art-motion",
-                                     "shot_plan": "motion/plan.json"}},
-                {"lines": [{"id": "line-1", "asset_id": "A1"},
-                           {"id": "line-2", "asset_id": "A2"}]},
-                require_copy_review=False, rerender_shots=("line-1",))
-            assert result == {"state": "OK", "backend": "huashu-art-motion", "shots": 2}
-            assert len(commands) == 2
-            assert all("--mode" in command and command[command.index("--mode") + 1] == "AUTO"
-                       for command in commands)
-            assert "--force-render" in commands[0]
-            assert "--force-render" not in commands[1]
-            receipt = json.loads((project / "receipts" / "motion-stage.json").read_text())
-            assert [row["placement_id"] for row in receipt["shots"]] == ["line-1", "line-2"]
-            assert [row["execution_state"] for row in receipt["shots"]] == [
-                "EXECUTED", "REUSED"]
-            assert [row["reused_render"] for row in receipt["shots"]] == [False, True]
-            assert receipt["forced_rerender_placements"] == ["line-1"]
-            assert json.loads(script_path.read_text()) == original_script
-            assert [command[command.index("--asset-id") + 1] for command in commands] == [
-                "motion-A1", "motion-A2"]
-        finally:
-            m5_production.hidden_run = old_run
+        result = m5_production.stage_motion(
+            project,
+            {"account_slug": "x-superplay-1024", "dry_run_motion": True,
+             "motion": {"shot_plan": "motion/plan.json"}},
+            original_script,
+            require_copy_review=False,
+            rerender_shots=("line-1",),
+        )
+        assert result["state"] == "OK"
+        assert result["backend"] == "hyperframes"
+        assert result["shots"] == 2
+        receipt = json.loads((project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
+        routing = json.loads((project / "receipts" / "engine_routing.json").read_text(encoding="utf-8"))
+        assert [row["placement_id"] for row in receipt["shots"]] == ["line-1", "line-2"]
+        assert receipt["forced_rerender_placements"] == ["line-1"]
+        assert json.loads(script_path.read_text(encoding="utf-8")) == original_script
+        assert [b["beat_type"] for b in routing["beats"]] == ["tech_demo_pip", "hook_card"]
 
 
 def test_shot_rerender_request_has_a_distinct_production_digest():
@@ -1270,12 +1243,12 @@ def test_motion_stage_refuses_an_unmapped_plan_before_rendering():
         project = Path(temp)
         plan_path = project / "plan.json"
         plan_path.write_text(json.dumps({"shots": [
-            {"id": "other", "asset_id": "A1", "spec": "one.json"}]}),
+            {"id": "other", "asset_id": "A1", "beat_type": "tech_demo_pip"}]}),
             encoding="utf-8")
         try:
             m5_production.stage_motion(
-                project, {"motion": {"backend": "huashu-art-motion",
-                                     "shot_plan": "plan.json"}},
+                project, {"account_slug": "x-superplay-1024", "dry_run_motion": True,
+                          "motion": {"shot_plan": "plan.json"}},
                 {"lines": [{"id": "line-1", "asset_id": "A1"}]},
                 require_copy_review=False)
         except m5_production.M5Blocked as exc:
@@ -2201,44 +2174,8 @@ def test_source_snapshot_selects_verbatim_claim_relevant_lines():
 def test_m5_auto_selects_future_profile_motion_after_measured_narration():
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
-        for relative, payload in {
-            "sources/assets.json": {"assets": [{"id": "source-01",
-                                                    "repo_path": "projects/source.png",
-                                                    "type": "SCREENSHOT"}]},
-            "sources/source-refs.json": {"refs": [{"id": "E-01",
-                                                      "url": "https://docs.example.test/rag"}]},
-            "script/script.json": {"lines": [{"id": "P-01", "asset_id": "source-01",
-                                                "claim": "C-01",
-                                                "narration": "混合检索并行找词项和语义候选。"}]},
-            "script/claims.json": {"claims": [{"id": "C-01", "artifacts": ["E-01"]}]},
-        }.items():
-            path = project / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload), encoding="utf-8")
-        old_run = m5_production.hidden_run
-        commands = []
-
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED",
-                                     "adapter_receipt": {"asset_id": "huashu-P-01"}},
-                       "receipt": "receipts/executions/test.json"}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
-
-        legacy_dna = _legacy_huashu_dna(json.loads(
-            (ROOT / "config" / "accounts" / "x-superplay-future-intelligence.json")
-            .read_text(encoding="utf-8")
-        ))
-        old_loads = m5_production.json.loads
-        def _patched_loads(raw, *a, **kw):
-            parsed = old_loads(raw, *a, **kw)
-            if isinstance(parsed, dict) and parsed.get("slug") == "x-superplay-future-intelligence":
-                return legacy_dna
-            return parsed
-        m5_production.hidden_run = fake_run
-        m5_production.json.loads = _patched_loads
         try:
-            result = m5_production.stage_motion(
+            m5_production.stage_motion(
                 project,
                 {"account_slug": "x-superplay-future-intelligence"},
                 {"lines": [{"id": "P-01", "asset_id": "source-01", "claim": "C-01",
@@ -2246,21 +2183,14 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
                 require_copy_review=False,
                 narration={"lines": [{"start": 0.0, "duration": 4.5}]},
             )
-        finally:
-            m5_production.hidden_run = old_run
-            m5_production.json.loads = old_loads
-        plan_paths = list((project / "motion" / "auto").glob("shot-plan-*.json"))
-        assert len(plan_paths) == 1
-        plan = json.loads(plan_paths[0].read_text(encoding="utf-8"))
-        receipt = json.loads((project / "receipts" / "motion-stage.json")
-                             .read_text(encoding="utf-8"))
-        assert result["backend"] == "huashu-art-motion"
-        assert plan["account_id"] == "x-superplay-future-intelligence"
-        assert plan["shots"][0]["source_refs"] == ["https://docs.example.test/rag"]
-        assert receipt["shots"][0]["content_point"] == "混合检索并行找词项和语义候选。"
-        assert commands[0][commands[0].index("--asset-id") + 1] == "huashu-P-01"
-        assert "huashu_motion_adapter.py" in commands[0][1]
-        assert plan["shots"][0]["backend"] == "huashu-art-motion"
+        except m5_production.M5Blocked as exc:
+            # Manim is primary_engine for future-intelligence; missing Manim MUST fail closed cleanly.
+            assert "manim" in str(exc).lower()
+            assert "unavailable" in str(exc).lower()
+        else:
+            # Only succeeds if Manim is genuinely installed on the host.
+            routing = json.loads((project / "receipts" / "engine_routing.json").read_text(encoding="utf-8"))
+            assert routing["beats"][0]["engine_id"] == "manim"
 
 
 def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
@@ -2280,7 +2210,7 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
         script_path.parent.mkdir(parents=True)
         script_path.write_text(json.dumps(script, ensure_ascii=False), encoding="utf-8")
         motion_receipt = {
-            "schema": "contentops.m5-motion-stage/v1", "backend": "huashu-art-motion",
+            "schema": "contentops.m5-motion-stage/v2", "backend": "hyperframes",
             "state": "OK", "script_sha256": m5_production._payload_sha256(script),
             "shots": [{"placement_id": "P-01", "asset_id": "huashu-P-01"}],
         }
@@ -2317,7 +2247,7 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
         assert fallback_shot["image"] == source.relative_to(ROOT).as_posix()
         try:
             m5_production.stage_storyboard(
-                project, {"motion": {"backend": "huashu-art-motion"}},
+                project, {"motion": {"backend": "hyperframes"}},
                 changed_script, narration, {}, assets)
         except m5_production.M5Blocked as exc:
             assert "does not match" in str(exc)

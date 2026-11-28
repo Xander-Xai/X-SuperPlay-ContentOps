@@ -70,17 +70,46 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Optional[str]:
-    """Resolve per-shot MotionBackend without silently changing an explicit request."""
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
-    selected = shot.get("motion_backend") or shot.get("backend") or default
-    if selected is None:
+def _load_design_tokens_doc() -> Dict[str, Any]:
+    path = ROOT / "config" / "design_tokens.json"
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _select_motion_backend(shot: Dict[str, Any], default: Optional[str], *,
+                           account_dna: Optional[Mapping[str, Any]] = None,
+                           beat_type: Optional[str] = None) -> Optional[str]:
+    """Resolve active engine ID strictly via EngineRouter + config/engine_registry.json."""
+    from contentops.media.engine_router import EngineRouteError, EngineRouter
+
+    explicit = shot.get("engine_id") or shot.get("motion_backend") or shot.get("backend") or default
+    router = EngineRouter()
+    if account_dna is not None:
+        try:
+            routed = router.resolve_engine(
+                account_dna,
+                beat_type=beat_type,
+                explicit_engine=str(explicit).strip() if explicit else None,
+            )
+            return str(routed["engine_id"])
+        except EngineRouteError as exc:
+            raise M5Blocked(str(exc)) from None
+    if explicit is None:
         return None
-    selected = normalize_backend(str(selected))
-    allowed = set(HUASHU_BACKENDS) | set(CLIP_BACKENDS)
-    if selected not in allowed:
-        raise M5Blocked(f"unsupported motion backend {selected!r}")
-    return selected
+    req = str(explicit).strip()
+    try:
+        entry = router.get_engine(req)
+    except EngineRouteError as exc:
+        raise M5Blocked(f"unsupported motion backend {req!r}: {exc.detail}") from None
+    if entry.get("status") != "active":
+        raise M5Blocked(
+            f"deprecated motion engine {req!r} is forbidden (superseded by {entry.get('superseded_by')!r})"
+        )
+    return req
 
 
 def _apply_clip_overlay(project: Path, auto_plan: Dict[str, Any],
@@ -724,42 +753,39 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
                  rerender_shots: Optional[tuple[str, ...]] = None) -> Dict[str, Any]:
-    """Render account-profile or explicitly planned local Huashua clips.
+    """Route and render scene beats via `EngineRouter` + `BaseSceneEngine`."""
+    from contentops.media.engine_router import EngineRouteError, EngineRouter
+    from contentops.media.scene_engine import (
+        BeatSpec,
+        EngineRenderError,
+        EngineUnavailableError,
+        RenderedClip,
+        get_scene_engine,
+    )
 
-    An M5 video account with a Huashua profile receives an automatic plan when
-    no hand-authored plan is present. Unsupported content or missing source
-    anchors stop before execution. The managed adapter remains the only render
-    path; this local, non-paid action does not use a project execution grant.
-    """
     motion = config.get("motion") or {}
     if not isinstance(motion, dict):
         motion = {}
-    account_id = str(config.get("account_slug") or config.get("account_id") or "")
-    dna_path = ROOT / "config" / "accounts" / f"{account_id}.json" if account_id else None
-    account_dna = None
-    if dna_path and dna_path.is_file():
+    account_id = str(config.get("account_slug") or config.get("account_id") or "").strip()
+    router = EngineRouter()
+    account_dna: Optional[Dict[str, Any]] = None
+    if account_id:
         try:
-            account_dna = json.loads(dna_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise M5Blocked(f"account DNA is invalid: {account_id}") from None
-    if not motion.get("backend") and account_dna:
-        visual = account_dna.get("visual") or {}
-        profile = visual.get("motion", {}).get("motion_profile") or visual.get("motion_profile")
-        if ((account_dna.get("pipeline") or "M5") == "M5"
-                and isinstance(profile, dict)
-                and profile.get("backend") in {"huashu-art-motion", "huashu-motion"}):
-            motion = {**motion, "backend": profile["backend"], "auto_profile": True}
-    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
-    default_backend = motion.get("backend")
-    normalized_default = normalize_backend(str(default_backend)) if default_backend else None
-    if default_backend and normalized_default not in set(HUASHU_BACKENDS) | set(CLIP_BACKENDS):
-        raise M5Blocked(f"unsupported motion backend {default_backend!r}")
-    default_backend = normalized_default
-    if not default_backend:
-        default_backend = None
-    if default_backend is None:
+            account_dna = router.load_account_dna(account_id)
+            policy_failures = router.validate_engine_policy(account_dna)
+            if policy_failures:
+                raise M5Blocked(f"invalid engine_policy for {account_id}: {'; '.join(policy_failures)}")
+        except EngineRouteError as exc:
+            raise M5Blocked(str(exc)) from None
+
+    explicit_backend = motion.get("engine_id") or motion.get("backend")
+    if explicit_backend is not None:
+        _select_motion_backend({}, str(explicit_backend), account_dna=account_dna)
+
+    plan_arg = str(motion.get("shot_plan") or "").strip()
+    if not account_dna and not explicit_backend and not plan_arg:
         if rerender_shots:
-            raise M5Blocked("cannot re-render a motion placement: no Huashu backend is configured")
+            raise M5Blocked("cannot re-render a motion placement: no active engine configured")
         _write_json(project / "receipts" / "motion-stage.json", {
             "schema": "contentops.m5-motion-stage/v1",
             "backend": None,
@@ -769,203 +795,12 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             "production_ready": False,
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
-    plan_arg = str(motion.get("shot_plan") or "").strip()
-    if not plan_arg and default_backend in CLIP_BACKENDS:
-        raise M5Blocked(
-            "a clip backend needs an explicit motion.shot_plan; "
-            "the Huashu auto-plan is not a substitute"
-        )
-    if not plan_arg:
-        if not account_id or not account_dna or not narration:
-            raise M5Blocked("automatic Huashua motion needs account DNA and measured narration")
-        from contentops.media.motion_planner import MotionPlanError, build_auto_plan
-        try:
-            claim_doc = json.loads((project / "script" / "claims.json")
-                                   .read_text(encoding="utf-8"))
-            refs_doc = json.loads((project / "sources" / "source-refs.json")
-                                  .read_text(encoding="utf-8"))
-            source_doc = json.loads((project / "sources" / "assets.json")
-                                    .read_text(encoding="utf-8"))
-            claims_by_id = {str(row.get("id")): row
-                            for row in (claim_doc.get("claims") or [])}
-            refs_by_id = {str(row.get("id")): row
-                          for row in (refs_doc.get("refs") or [])}
-            source_assets = source_doc.get("assets") or []
-            semantic_lines = script.get("lines") or []
-            lines_by_segment = {str(row.get("id") or ""): dict(row)
-                                for row in semantic_lines}
-            visual_plan = script.get("visual_shots")
-            if visual_plan is None:
-                planning_rows = [
-                    {"shot_id": str(row.get("id") or ""),
-                     "segment_id": str(row.get("id") or ""),
-                     "asset_id": row.get("asset_id"),
-                     "visual_role": row.get("visual_role"),
-                     "evidence_ref": row.get("evidence_ref")}
-                    for row in semantic_lines
-                ]
-            else:
-                planning_rows = list(visual_plan)
-            enriched_visuals = []
-            for visual_row in planning_rows:
-                segment_id = str(visual_row.get("segment_id") or "")
-                original = lines_by_segment.get(segment_id)
-                if original is None:
-                    raise M5Blocked(
-                        f"visual shot references unknown narration segment {segment_id!r}")
-                placement = str(visual_row.get("shot_id") or visual_row.get("placement_id") or "")
-                line = {**original, **visual_row, "id": placement,
-                        "asset_id": visual_row.get("asset_id") or original.get("asset_id"),
-                        "segment_id": segment_id}
-                claim = claims_by_id.get(str(line.get("claim"))) or {}
-                artifacts = [refs_by_id.get(str(ref), {})
-                             for ref in (claim.get("artifacts") or [])]
-                line["source_refs"] = [str(item.get("url") or item.get("path") or "")
-                                       for item in artifacts
-                                       if item.get("url") or item.get("path")]
-                # Legacy script lines often all point to anchor-01, which
-                # repeats the wrong file for engine/retriever claims.
-                ocr_asset_id = _ocr_local_asset_for_placement(
-                    project, placement, source_assets)
-                snapshot_id = (None if ocr_asset_id else
-                               _source_snapshot_for_refs(artifacts, source_assets))
-                requested_asset_id = str(visual_row.get("asset_id") or "")
-                requested_asset = next((item for item in source_assets
-                                        if str(item.get("id") or "") == requested_asset_id), None)
-                requested_matches_claim = bool(
-                    requested_asset
-                    and str(requested_asset.get("type") or "").upper() == "CODE_SNAPSHOT"
-                    and requested_asset.get("evidence_capable") is False
-                    and any(str(requested_asset.get("source_document_sha256") or "").lower()
-                            == str(artifact.get("sha256") or "").lower()
-                            for artifact in artifacts)
-                )
-                if requested_matches_claim:
-                    line["asset_id"] = requested_asset_id
-                elif ocr_asset_id:
-                    line["asset_id"] = ocr_asset_id
-                elif snapshot_id:
-                    line["asset_id"] = snapshot_id
-                enriched_visuals.append({
-                    **visual_row,
-                    "shot_id": placement,
-                    "segment_id": segment_id,
-                    "asset_id": line["asset_id"],
-                    "source_refs": line["source_refs"],
-                })
-            # Keep narration semantic: the planner itself splits each measured
-            # segment span across its visual placements using duration_weight.
-            plan_script = {**script, "lines": semantic_lines,
-                           "visual_shots": enriched_visuals}
-            generated = build_auto_plan(
-                project=project, account_id=account_id, account_dna=account_dna,
-                script=plan_script, narration=narration,
-                source_assets={str(item.get("id")): item for item in source_assets},
-            )
-            if default_backend == "huashu-motion":
-                from huashu_motion_backend import BackendError, author_auto_film
-                lines_by_id = {}
-                semantic_by_id = {str(row.get("id") or ""): row
-                                  for row in plan_script.get("lines") or []}
-                for visual_row in plan_script.get("visual_shots") or []:
-                    placement = str(visual_row.get("shot_id") or "")
-                    segment_id = str(visual_row.get("segment_id") or "")
-                    semantic = semantic_by_id.get(segment_id)
-                    if placement and semantic:
-                        lines_by_id[placement] = {
-                            **semantic, **visual_row, "id": placement,
-                            "segment_id": segment_id,
-                        }
-                narration_lines = narration.get("lines") or []
-                timings_by_id = {str(row.get("line_id")): row
-                                 for row in narration_lines if row.get("line_id")}
-                slots_by_placement = {}
-                total_audio_duration = float(narration.get("duration_s") or 0.0)
-                for index, timing_row in enumerate(narration_lines):
-                    placement_key = str(timing_row.get("line_id") or
-                                        (plan_script.get("lines") or [{}])[index].get("id", ""))
-                    start_s = float(timing_row.get("start") or 0.0)
-                    if index + 1 < len(narration_lines):
-                        end_s = float(narration_lines[index + 1].get("start") or 0.0)
-                    else:
-                        end_s = total_audio_duration or start_s + float(timing_row.get("duration") or 0.0)
-                    if placement_key:
-                        slots_by_placement[placement_key] = max(
-                            float(timing_row.get("duration") or 0.0), end_s - start_s)
-                timings_by_placement = {
-                    str(line_row.get("id")): narration_lines[index]
-                    for index, line_row in enumerate(plan_script.get("lines") or [])
-                    if index < len(narration_lines)
-                }
-                auto_plan = dict(generated["plan"])
-                auto_plan["backend"] = "huashu-motion"
-                for shot in auto_plan.get("shots") or []:
-                    placement = str(shot.get("placement_id") or "")
-                    line = lines_by_id.get(placement)
-                    timing = timings_by_id.get(placement) or timings_by_placement.get(placement) or {}
-                    if not line or not (timing.get("duration") or shot.get("duration_s")):
-                        raise M5Blocked(
-                            f"{placement}: Huashu Motion needs a measured narration duration"
-                        )
-                    shot["asset_id"] = f"huashu-motion-{placement}"
-                    shot["backend"] = "huashu-motion"
-                    render_duration = float(shot.get("duration_s")
-                                            or slots_by_placement.get(placement)
-                                            or timing["duration"])
-                    shot["duration_s"] = render_duration
-                    shot["spec"] = author_auto_film(
-                        project, shot, line, account_dna, render_duration
-                    )
-                clip_switched = _apply_clip_overlay(project, auto_plan, narration_lines)
-                if clip_switched:
-                    auto_plan["backend"] = "hybrid"
-                    auto_plan["clip_overlay_placements"] = clip_switched
-                auto_path = project / "motion" / "auto" / (
-                    f"huashu-motion-shot-plan-{generated['input_sha256'][:12]}.json"
-                )
-                auto_path.write_text(
-                    json.dumps(auto_plan, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8",
-                )
-                generated = {**generated, "path": auto_path, "plan": auto_plan}
-        except (OSError, ValueError, RuntimeError, MotionPlanError) as exc:
-            raise M5Blocked(f"automatic Huashua shot plan: {exc}") from None
-        plan_arg = generated["path"].relative_to(project).as_posix()
-        motion = {**motion, "shot_plan": plan_arg,
-                  "plan_sha256": generated["input_sha256"], "auto_profile": True}
-    plan_path = (project / plan_arg).resolve()
-    try:
-        plan_path.relative_to(project.resolve())
-    except ValueError:
-        raise M5Blocked("motion.shot_plan must stay inside the project") from None
-    if not plan_path.is_file():
-        raise M5Blocked(f"motion shot plan is missing: {plan_arg}")
-    try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise M5Blocked(f"motion shot plan is invalid: {exc}") from None
-    shots = plan.get("shots") if isinstance(plan, dict) else None
-    if not isinstance(shots, list) or not shots:
-        raise M5Blocked("motion shot plan must contain a non-empty shots list")
-    _enforce_orchestration(project, shots, plan if isinstance(plan, dict) else None)
-    script_assets = project / "script" / "assets.json"
-    if not script_assets.exists():
-        # This is an adapter-maintained output map, not an approval record.
-        # M5 owns its empty initialization so callers need not hand-author it.
-        _write_json(script_assets, {"schema": "contentops.m5-script-assets/v1",
-                                    "assets": {}})
-    else:
-        try:
-            mapped = json.loads(script_assets.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise M5Blocked(f"script asset map is invalid: {exc}") from None
-        if not isinstance(mapped, dict) or not isinstance(mapped.get("assets"), dict):
-            raise M5Blocked("script/assets.json must contain an assets object")
-    semantic_lines = script.get("lines") or []
+
+    semantic_lines = list(script.get("lines") or [])
     lines_by_segment = {str(row.get("id") or ""): dict(row) for row in semantic_lines}
     visual_plan = script.get("visual_shots")
     if visual_plan is None:
-        line_by_id = {str(row.get("id")): row for row in semantic_lines}
+        line_by_id = {str(row.get("id")): dict(row) for row in semantic_lines}
     else:
         line_by_id = {}
         for visual_row in visual_plan:
@@ -981,119 +816,326 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 "segment_id": segment_id,
                 "asset_id": visual_row.get("asset_id") or original.get("asset_id"),
             }
+
+    if plan_arg:
+        plan_path = (project / plan_arg).resolve()
+        try:
+            plan_path.relative_to(project.resolve())
+        except ValueError:
+            raise M5Blocked("motion.shot_plan must stay inside the project") from None
+        if not plan_path.is_file():
+            raise M5Blocked(f"motion shot plan is missing: {plan_arg}")
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise M5Blocked(f"motion shot plan is invalid: {exc}") from None
+        shots = list(plan.get("shots") or []) if isinstance(plan, dict) else []
+        if not shots:
+            raise M5Blocked("motion shot plan must contain a non-empty shots list")
+        _enforce_orchestration(project, shots, plan if isinstance(plan, dict) else None)
+    else:
+        # Derive Beat routing items automatically from script + narration timings
+        shots = []
+        policy = ((account_dna or {}).get("render") or {}).get("engine_policy") or {}
+        routing_map = dict(policy.get("beat_routing") or {})
+        default_slot = (
+            "tech_demo_pip" if "tech_demo_pip" in routing_map
+            else next(iter(routing_map), "tech_demo_pip")
+        )
+        nar_lines = list((narration or {}).get("lines") or [])
+        dur_by_seg: Dict[str, float] = {}
+        start_by_seg: Dict[str, float] = {}
+        for idx, nr in enumerate(nar_lines):
+            lid = str(nr.get("line_id") or (semantic_lines[idx].get("id") if idx < len(semantic_lines) else ""))
+            if lid:
+                dur_by_seg[lid] = max(0.5, float(nr.get("duration") or 2.0))
+                start_by_seg[lid] = float(nr.get("start") or 0.0)
+        for pid, line in line_by_id.items():
+            seg_id = str(line.get("segment_id") or pid)
+            btype = str(line.get("capability_slot") or line.get("beat_type") or default_slot)
+            # Map HyperFrames visual templates onto EngineRouter capability slot names cleanly
+            slot_map = {
+                "HOOK_FULL": "hook_card",
+                "EVIDENCE_STAGE": "ui_callout",
+                "PIP_OVERLAY": "tech_demo_pip",
+                "CONCEPT_CARD": "insight_cards",
+                "KINETIC_CALLOUT": "ui_callout",
+            }
+            routed_slot = slot_map.get(btype.upper(), btype)
+            if routed_slot not in routing_map:
+                routed_slot = default_slot
+            shots.append({
+                "placement_id": pid,
+                "asset_id": str(line.get("motion_asset_id") or f"scene-{pid}"),
+                "source_asset_id": str(line.get("asset_id") or ""),
+                "segment_id": seg_id,
+                "beat_type": routed_slot,
+                "visual_beat_template": btype,
+                "start_ms": int(round(start_by_seg.get(seg_id, 0.0) * 1000)),
+                "duration_s": dur_by_seg.get(seg_id, float(line.get("duration_s") or 3.0)),
+                "headline": line.get("headline") or line.get("caption") or line.get("narration") or "",
+                "chapter_boundary": bool(line.get("chapter_boundary", False)),
+            })
+
     if len(shots) != len(line_by_id):
         raise M5Blocked("motion shot count must match the planned visual placements")
-    rerender_set = {str(value).strip() for value in (rerender_shots or ()) if str(value).strip()}
-    planned_placements = {
-        str(row.get("placement_id") or row.get("id") or "")
-        for row in shots if isinstance(row, dict)
-    }
+
+    script_assets_path = project / "script" / "assets.json"
+    if not script_assets_path.exists():
+        _write_json(script_assets_path, {"schema": "contentops.m5-script-assets/v1", "assets": {}})
+
+    rerender_set = {str(v).strip() for v in (rerender_shots or ()) if str(v).strip()}
+    planned_placements = {str(r.get("placement_id") or r.get("id") or "") for r in shots if isinstance(r, dict)}
     unknown_rerenders = sorted(rerender_set - planned_placements)
     if unknown_rerenders:
-        raise M5Blocked("unknown motion placement requested for re-render: "
-                        + ", ".join(unknown_rerenders))
-    seen_placements = set()
-    adapter = ROOT / "scripts" / "huashu_motion_adapter.py"
-    motion_adapter = ROOT / "scripts" / "huashu_motion_backend.py"
-    results = []
-    mode = "REVIEW" if require_copy_review else "AUTO"
-    narration_timings = {
-        str(row.get("line_id")): row
-        for row in (narration or {}).get("lines", [])
-        if row.get("line_id") is not None
+        raise M5Blocked("unknown motion placement requested for re-render: " + ", ".join(unknown_rerenders))
+
+    design_tokens = _load_design_tokens_doc()
+    wt_doc = _read_json_or_none(project / "assets" / "voice" / "word_timestamps.json")
+    audio_wav = project / "assets" / "voice" / "narration.wav"
+    assets_doc = _read_json_or_none(project / "sources" / "assets.json") or {}
+    source_media_by_id = {
+        str(row.get("id")): (
+            row.get("repo_path")
+            or row.get("file")
+            or row.get("path")
+            or row.get("origin")
+            or ""
+        )
+        for row in (assets_doc.get("assets") or [])
+        if isinstance(row, dict) and row.get("id")
     }
-    ordered_narration = (narration or {}).get("lines", [])
-    narration_slots = {}
-    total_audio_duration = float((narration or {}).get("duration_s") or 0.0)
-    for index, timing_row in enumerate(ordered_narration):
-        placement = str(timing_row.get("line_id") or "")
-        start_s = float(timing_row.get("start") or 0.0)
-        if index + 1 < len(ordered_narration):
-            end_s = float(ordered_narration[index + 1].get("start") or 0.0)
-        else:
-            end_s = total_audio_duration or start_s + float(timing_row.get("duration") or 0.0)
-        if placement:
-            narration_slots[placement] = max(float(timing_row.get("duration") or 0.0),
-                                             end_s - start_s)
+
+    current_script_sha = _payload_sha256(script)
+    prev_routing_doc = _read_json_or_none(project / "receipts" / "engine_routing.json") or {}
+    prev_routing_by_id = (
+        {
+            str(b.get("beat_id")): b
+            for b in (prev_routing_doc.get("beats") or [])
+            if isinstance(b, dict) and b.get("beat_id")
+        }
+        if prev_routing_doc.get("script_sha256") == current_script_sha
+        else {}
+    )
+    prev_sa_doc = _read_json_or_none(script_assets_path) or {}
+    prev_assets_map = prev_sa_doc.get("assets") if isinstance(prev_sa_doc.get("assets"), dict) else {}
+
+    routing_records: List[Dict[str, Any]] = []
+    results: List[Dict[str, Any]] = []
+    seen_placements: set[str] = set()
+    cursor_ms = 0
+    mode = "REVIEW" if require_copy_review else "AUTO"
+    dry_run_motion = bool(config.get("dry_run_motion") or motion.get("dry_run"))
+
     for shot in shots:
         if not isinstance(shot, dict):
             raise M5Blocked("motion shot entries must be objects")
         placement_id = str(shot.get("placement_id") or shot.get("id") or "")
         asset_id = str(shot.get("asset_id") or placement_id)
-        spec = str(shot.get("spec") or "").strip()
         if not placement_id or placement_id not in line_by_id:
             raise M5Blocked(f"motion placement does not map to an M5 line: {placement_id!r}")
         if placement_id in seen_placements:
             raise M5Blocked(f"duplicate motion placement: {placement_id}")
         seen_placements.add(placement_id)
+
         line = line_by_id[placement_id]
-        shot_backend = _select_motion_backend(shot, default_backend)
-        source_asset_id = str(shot.get("source_asset_id") or line.get("asset_id") or "")
-        if not source_asset_id or (line.get("motion_asset_id")
-                                   and line.get("motion_asset_id") != asset_id):
-            raise M5Blocked(f"{placement_id}: motion asset_id must map to its visual shot")
-        if not spec:
-            raise M5Blocked(f"{placement_id}: motion shot plan has no spec path")
-        if shot_backend in CLIP_BACKENDS:
-            command = [python_executable(), str(ROOT / "scripts" / "animation_render.py"),
-                       str(project), "--render", "--backend", shot_backend,
-                       "--spec", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--account", account_id, "--json"]
-            if str(shot.get("purpose") or "") == "test":
-                command.extend(["--purpose", "test"])
-        elif shot_backend == "huashu-motion":
-            command = [python_executable(), str(motion_adapter), str(project),
-                       "--film", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--account-id", account_id]
-            timing = narration_timings.get(placement_id) or {}
-            expected_duration = (narration_slots.get(placement_id)
-                                 or timing.get("duration") or shot.get("duration_s"))
-            if expected_duration:
-                command.extend(["--expected-duration", str(expected_duration)])
-            if placement_id in rerender_set:
-                command.append("--force-render")
-        else:
-            command = [python_executable(), str(adapter), str(project), "--render",
-                       "--mode", mode, "--spec", spec, "--placement-id", placement_id,
-                       "--asset-id", asset_id, "--json"]
-            if placement_id in rerender_set:
-                command.append("--force-render")
-        proc = hidden_run(command, timeout=3600, cwd=str(ROOT),
-                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+        beat_type = str(shot.get("beat_type") or "tech_demo_pip")
+        explicit = shot.get("engine_id") or shot.get("motion_backend") or shot.get("backend") or explicit_backend
         try:
-            result = json.loads(proc.stdout or "{}")
-        except ValueError:
-            result = {}
-        execution = result.get("execution") or {}
-        if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
-            detail = (execution.get("error") or
-                      (result.get("decision") or {}).get("detail") or
-                      (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
-            raise M5Blocked(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
-        results.append({"placement_id": placement_id, "asset_id": asset_id,
-                        "source_asset_id": shot.get("source_asset_id", line.get("asset_id")),
-                        "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
-                        "visual_role": shot.get("visual_role", line.get("visual_role") or "explain"),
-                        "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
-                        "content_point": shot.get("content_point", line.get("narration")),
-                        "backend": shot_backend,
-                        "motion_syntax": shot.get("motion_syntax", "explicit-shot-plan"),
-                        "execution_state": execution.get("state"),
-                        "reused_render": execution.get("reused") is True,
-                        "duration_s": shot.get("duration_s"),
-                        "source_refs": shot.get("source_refs", []),
-                        "visual_match": shot.get("visual_match", "PENDING_FRAME_REVIEW"),
-                        "execution_receipt": result.get("receipt"),
-                        "adapter_receipt": execution.get("adapter_receipt")})
-    backends = sorted({str(row.get("backend")) for row in results})
-    payload = {"schema": "contentops.m5-motion-stage/v1",
-               "backend": backends[0] if len(backends) == 1 else "hybrid",
-               "mode": mode, "state": "OK",
-               "script_sha256": _payload_sha256(script), "shots": results,
-               "forced_rerender_placements": sorted(rerender_set),
-               "production_ready": False}
-    _write_json(project / "receipts" / "motion-stage.json", payload)
-    return {"state": "OK", "backend": payload["backend"], "shots": len(results)}
+            if account_dna is not None:
+                route_info = router.resolve_engine(
+                    account_dna,
+                    beat_type=beat_type if explicit is None or beat_type in ((account_dna.get("render") or {}).get("engine_policy") or {}).get("beat_routing", {}) else None,
+                    explicit_engine=str(explicit).strip() if explicit else None,
+                )
+                engine_id = str(route_info["engine_id"])
+                adapter_script = str(route_info.get("adapter_script") or "")
+            else:
+                engine_id = str(_select_motion_backend(shot, explicit_backend))
+                adapter_script = str(router.get_engine(engine_id).get("adapter_script") or "")
+        except (EngineRouteError, Exception) as exc:
+            if isinstance(exc, M5Blocked):
+                raise
+            raise M5Blocked(str(exc)) from None
+
+        start_ms = int(shot.get("start_ms") if shot.get("start_ms") is not None else cursor_ms)
+        dur_ms = max(400, int(round(float(shot.get("duration_s") or 3.0) * 1000)))
+        end_ms = start_ms + dur_ms
+        cursor_ms = end_ms
+
+        src_asset_id = str(shot.get("source_asset_id") or line.get("asset_id") or "")
+        media_rel = str(shot.get("media_path") or line.get("media_path") or source_media_by_id.get(src_asset_id) or "")
+        beat_payload = {
+            "tag": str(shot.get("tag") or line.get("tag") or "实测"),
+            "headline": str(shot.get("headline") or line.get("headline") or line.get("caption") or line.get("narration") or placement_id),
+            "summary": str(shot.get("summary") or line.get("narration") or ""),
+            **({"media_path": media_rel} if media_rel else {}),
+            **({"media_fit": shot.get("media_fit") or line.get("media_fit")} if (shot.get("media_fit") or line.get("media_fit")) else {}),
+            **({"media_label": shot.get("media_label") or line.get("media_label")} if (shot.get("media_label") or line.get("media_label")) else {}),
+            **({"points": shot.get("points") or line.get("points")} if (shot.get("points") or line.get("points")) else {}),
+            **({"strike_value": shot.get("strike_value") or line.get("strike_value"), "new_value": shot.get("new_value") or line.get("new_value"), **({"unit": shot.get("unit") or line.get("unit")} if (shot.get("unit") or line.get("unit")) else {})} if (shot.get("strike_value") or line.get("strike_value")) else {}),
+            **({"counter_to": shot.get("counter_to") or line.get("counter_to"), **({"unit": shot.get("unit") or line.get("unit")} if (shot.get("unit") or line.get("unit")) else {})} if (shot.get("counter_to") is not None or line.get("counter_to") is not None) else {}),
+            **({"focus_zoom": shot.get("focus_zoom") or line.get("focus_zoom")} if (shot.get("focus_zoom") or line.get("focus_zoom")) else {}),
+            **({"highlight_sweep": shot.get("highlight_sweep") or line.get("highlight_sweep")} if (shot.get("highlight_sweep") or line.get("highlight_sweep")) else {}),
+            **({"highlight_box": shot.get("highlight_box") or line.get("highlight_box")} if (shot.get("highlight_box") or line.get("highlight_box")) else {}),
+            **({"pips": shot.get("pips") or line.get("pips")} if (shot.get("pips") or line.get("pips")) else {}),
+        }
+        beat_spec = BeatSpec(
+            beat_id=placement_id,
+            start_ms=start_ms,
+            end_ms=end_ms,
+            duration_ms=dur_ms,
+            beat_type=str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type),
+            payload=beat_payload,
+            trigger_keyword=shot.get("trigger_keyword") or line.get("trigger_keyword"),
+            transition="fade" if shot.get("chapter_boundary") else "hard_cut",
+            transition_duration_s=0.25 if shot.get("chapter_boundary") else 0.0,
+            chapter_boundary=bool(shot.get("chapter_boundary", False)),
+        )
+
+        clip_out = project / "assets" / "generated" / engine_id / f"{asset_id}.mp4"
+        work_dir = project / "work" / engine_id / placement_id
+        reused_render = False
+        prev_row = prev_routing_by_id.get(placement_id)
+        prev_asset_entry = prev_assets_map.get(asset_id) if isinstance(prev_assets_map.get(asset_id), dict) else {}
+        if (
+            not dry_run_motion
+            and placement_id not in rerender_set
+            and isinstance(prev_row, dict)
+            and prev_row.get("engine_id") == engine_id
+            and prev_row.get("beat_type") == beat_type
+            and prev_row.get("visual_template") == beat_spec.beat_type
+            and int(prev_row.get("target_duration_ms") or 0) == dur_ms
+            and bool(prev_asset_entry.get("displays_source_media")) == bool(media_rel)
+            and clip_out.is_file()
+            and clip_out.stat().st_size > 1024
+            and prev_asset_entry.get("sha256") == _sha256(clip_out)
+        ):
+            actual_dur = int(prev_row.get("actual_duration_ms") or dur_ms)
+            rendered = RenderedClip(
+                beat_id=placement_id,
+                engine_id=engine_id,
+                clip_path=clip_out,
+                target_duration_ms=dur_ms,
+                actual_duration_ms=actual_dur,
+                drift_ms=actual_dur - dur_ms,
+                metadata={"reused": True},
+            )
+            reused_render = True
+        else:
+            engine = get_scene_engine(engine_id)
+            try:
+                rendered = engine.render_beat(
+                    beat_spec,
+                    design_tokens,
+                    work_dir=work_dir,
+                    out_path=clip_out,
+                    context={
+                        "project": project,
+                        "account_slug": account_id or "x-superplay-1024",
+                        "asset_base_dir": project if media_rel and not Path(media_rel).is_absolute() and (project / media_rel).exists() else ROOT,
+                        "word_timestamps_doc": wt_doc,
+                        "audio_path": audio_wav if audio_wav.is_file() else None,
+                        "caption_highlights": list(script.get("caption_highlights") or []),
+                        "quality": str(motion.get("quality") or "draft"),
+                        "skip_render": dry_run_motion,
+                        "spec_path": shot.get("spec"),
+                    },
+                )
+            except EngineUnavailableError as exc:
+                raise M5Blocked(f"{engine_id} unavailable for {placement_id}: {exc}") from None
+            except EngineRenderError as exc:
+                raise M5Blocked(f"{engine_id} render failed for {placement_id}: {exc}") from None
+
+        if not dry_run_motion and rendered.clip_path.is_file():
+            try:
+                repo_rel = rendered.clip_path.resolve().relative_to(ROOT.resolve()).as_posix()
+            except ValueError:
+                repo_rel = str(rendered.clip_path.resolve())
+            try:
+                sa_doc = json.loads(script_assets_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                sa_doc = {"schema": "contentops.m5-script-assets/v1", "assets": {}}
+            sa_doc.setdefault("assets", {})[asset_id] = {
+                "asset_id": asset_id,
+                "type": f"generated_{engine_id}_clip",
+                "generated": True,
+                "evidence_capable": False,
+                "production_ready": False,
+                "publish_authorized": False,
+                "engine": engine_id,
+                "placement_id": placement_id,
+                "source_asset_id": src_asset_id,
+                "displays_source_media": bool(media_rel),
+                "repo_path": repo_rel,
+                "file": _logical_path(rendered.clip_path, project) or rendered.clip_path.as_posix(),
+                "sha256": _sha256(rendered.clip_path),
+            }
+            _write_json(script_assets_path, sa_doc)
+
+        routing_records.append({
+            "beat_id": placement_id,
+            "beat_type": beat_type,
+            "visual_template": beat_spec.beat_type,
+            "engine_id": engine_id,
+            "adapter_script": adapter_script,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "target_duration_ms": rendered.target_duration_ms,
+            "actual_duration_ms": rendered.actual_duration_ms,
+            "drift_ms": rendered.drift_ms,
+            "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
+            "chapter_boundary": beat_spec.chapter_boundary,
+        })
+        results.append({
+            "placement_id": placement_id,
+            "asset_id": asset_id,
+            "source_asset_id": src_asset_id,
+            "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
+            "visual_role": shot.get("visual_role", line.get("visual_role") or "explain"),
+            "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
+            "content_point": shot.get("content_point", line.get("narration")),
+            "backend": engine_id,
+            "beat_type": beat_type,
+            "execution_state": "DRY_RUN" if dry_run_motion else "EXECUTED",
+            "reused_render": reused_render,
+            "duration_s": round(rendered.actual_duration_ms / 1000.0, 3),
+            "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
+            "visual_match": "PENDING_FRAME_REVIEW",
+        })
+
+    engines_used = sorted({str(r["engine_id"]) for r in routing_records})
+    policy_doc = ((account_dna or {}).get("render") or {}).get("engine_policy") or {}
+    routing_payload = {
+        "schema": "contentops.engine-routing/v1",
+        "account_slug": account_id or None,
+        "default_compositor": policy_doc.get("default_compositor") or "hyperframes",
+        "primary_engine": policy_doc.get("primary_engine") or (engines_used[0] if engines_used else "hyperframes"),
+        "engines_used": engines_used,
+        "script_sha256": _payload_sha256(script),
+        "beats": routing_records,
+        "production_ready": False,
+    }
+    _write_json(project / "receipts" / "engine_routing.json", routing_payload)
+
+    motion_payload = {
+        "schema": "contentops.m5-motion-stage/v2",
+        "backend": engines_used[0] if len(engines_used) == 1 else "multi-engine",
+        "mode": mode,
+        "state": "OK",
+        "script_sha256": _payload_sha256(script),
+        "shots": results,
+        "forced_rerender_placements": sorted(rerender_set),
+        "engine_routing_receipt": "receipts/engine_routing.json",
+        "production_ready": False,
+    }
+    _write_json(project / "receipts" / "motion-stage.json", motion_payload)
+    return {
+        "state": "OK",
+        "backend": motion_payload["backend"],
+        "shots": len(results),
+        "engine_routing": "receipts/engine_routing.json",
+    }
 
 
 def _load_script(project: Path) -> Dict[str, Any]:
@@ -1568,7 +1610,9 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
         text_sha = _text_sha(text)
         payload = {
             "schema": "contentops.m5-narration/v1",
+            "provider": "minimax_native",
             "engine": "minimax_speech",
+            "is_mock": False,
             "voice_provider": "minimax_temporary_system_voice" if temporary_voice
             else "minimax_cloned_voice",
             "voice": voice,
@@ -1865,11 +1909,22 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
     )
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
-    motion_configured = (config.get("motion") or {}).get("backend") in {
-        "huashu-art-motion", "huashu-motion", "art-motion", "motion",
-    }
+    motion_configured = bool(
+        (config.get("motion") or {}).get("backend") in {"hyperframes", "manim"}
+        or (config.get("motion") or {}).get("shot_plan")
+    )
     if motion_configured and not motion_receipt.is_file():
         raise M5Blocked("motion backend was requested but no motion-stage receipt was written")
+    generated_assets_map: Dict[str, Dict[str, Any]] = {}
+    sa_path = project / "script" / "assets.json"
+    if sa_path.is_file():
+        try:
+            sa_doc = json.loads(sa_path.read_text(encoding="utf-8"))
+            if isinstance(sa_doc, dict) and isinstance(sa_doc.get("assets"), dict):
+                generated_assets_map = dict(sa_doc["assets"])
+        except (OSError, ValueError):
+            generated_assets_map = {}
+    merged_assets = {**generated_assets_map, **assets}
     if motion_receipt.is_file():
         try:
             motion_data = json.loads(motion_receipt.read_text(encoding="utf-8"))
@@ -1885,7 +1940,10 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
                     str(row.get("placement_id")): str(row.get("asset_id"))
                     for row in motion_data.get("shots", [])
                     if row.get("placement_id") and row.get("asset_id")
+                    and row.get("execution_state") != "DRY_RUN"
+                    and str(row.get("asset_id")) in merged_assets
                 }
+    assets = merged_assets
     storyboard_lines = []
     for original in script["lines"]:
         line = dict(original)
@@ -1930,6 +1988,14 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
     except StoryboardContractError as exc:
         raise M5Blocked(f"storyboard contract: {exc}")
     shots = _align_shots_to_narration(shots, narration["lines"])
+    for shot in shots:
+        motion_asset = assets.get(str(shot.get("asset_id") or ""))
+        if isinstance(motion_asset, dict) and motion_asset.get("displays_source_media"):
+            src_id = str(motion_asset.get("source_asset_id") or "")
+            src_asset = assets.get(src_id)
+            if isinstance(src_asset, dict) and src_asset.get("repo_path"):
+                shot["evidence_source"] = str(src_asset["repo_path"])
+                shot["evidence_source_type"] = str(src_asset.get("type") or "")
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
         str(shot.get("asset_id")) for shot in shots
@@ -1937,6 +2003,13 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
         and (bool(assets[shot["asset_id"]].get("generated"))
              or str(assets[shot["asset_id"]].get("type") or "").lower().startswith("generated_"))
     })
+    routing_meta = _read_json_or_none(project / "receipts" / "engine_routing.json") or {}
+    motion_cfg = config.get("motion") if isinstance(config.get("motion"), dict) else {}
+    recorded_engine = str(
+        routing_meta.get("primary_engine")
+        or motion_cfg.get("backend")
+        or "unified_compositor"
+    )
     storyboard = {
         "size": target,
         "image_motion": "static",
@@ -1944,7 +2017,7 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
         "shots": shots,
         "narration": f"{relative_label(project)}/assets/voice/narration.wav",
         "subtitle": f"{relative_label(project)}/assets/captions/default.srt",
-        "engine": "easel",
+        "engine": recorded_engine,
         "voice_provider": (f"{narration.get('voice_provider', narration.get('engine', 'unknown'))}"
                            f"/{narration.get('voice') or 'unspecified'}"),
         "generated_visuals": {
@@ -1955,31 +2028,44 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
         },
     }
 
-    # Audio supplied by the media_use stage is a support track mixed underneath
-    # the narration by the pinned Easel assembler. It is never a claim source and
-    # never replaces the voice track.
-    if media_audio:
-        bgm = media_audio.get("bgm")
-        if bgm:
-            if not (ROOT / bgm["repo_path"]).is_file():
-                raise M5Blocked(f"bgm file missing: {bgm['repo_path']}")
-            storyboard["bgm"] = bgm["repo_path"]
-            storyboard["bgm_volume"] = bgm["volume"]
+    # Audio supplied by the media_use stage (or project config) is a support track
+    # mixed underneath the narration by the unified master compositor. It is never
+    # a claim source and never replaces the voice track.
+    if media_audio and media_audio.get("bgm"):
+        bgm = media_audio["bgm"]
+        if not (ROOT / bgm["repo_path"]).is_file():
+            raise M5Blocked(f"bgm file missing: {bgm['repo_path']}")
+        storyboard["bgm"] = bgm["repo_path"]
+        storyboard["bgm_volume"] = bgm["volume"]
+    elif config.get("bgm"):
+        local_bgm = str(config["bgm"]).strip()
+        if (project / local_bgm).is_file():
+            storyboard["bgm"] = local_bgm
+        elif (ROOT / local_bgm).is_file():
+            storyboard["bgm"] = local_bgm
+
+    sfx_source = (media_audio.get("sfx") if media_audio else None) or config.get("sfx") or []
+    if sfx_source:
         total = float(narration.get("duration_s") or 0.0)
         placements = []
-        for sfx in media_audio.get("sfx") or []:
-            if not (ROOT / sfx["repo_path"]).is_file():
-                raise M5Blocked(f"sfx file missing: {sfx['repo_path']}")
-            at = float(sfx["at"])
+        for sfx in sfx_source:
+            if not isinstance(sfx, dict):
+                continue
+            raw_rel = str(sfx.get("repo_path") or sfx.get("file") or sfx.get("path") or "").strip()
+            if not raw_rel:
+                continue
+            if not ((project / raw_rel).is_file() or (ROOT / raw_rel).is_file()):
+                raise M5Blocked(f"sfx file missing: {raw_rel}")
+            at = float(sfx.get("at") if sfx.get("at") is not None else float(sfx.get("time_ms") or 0.0) / 1000.0)
             if total and at >= total:
                 raise M5Blocked(
-                    f"{sfx['id']}: sfx placement {at:.3f}s is at or beyond the "
+                    f"{sfx.get('id', raw_rel)}: sfx placement {at:.3f}s is at or beyond the "
                     f"{total:.3f}s narration timeline"
                 )
-            entry = {"file": sfx["repo_path"], "at": at, "volume": sfx["volume"]}
+            entry = {"file": raw_rel, "at": at, "volume": float(sfx.get("volume", 0.35))}
             if any(old["file"] == entry["file"] and old["at"] == entry["at"]
                    for old in placements):
-                raise M5Blocked(f"{sfx['id']}: duplicate sfx placement")
+                raise M5Blocked(f"{sfx.get('id', raw_rel)}: duplicate sfx placement")
             placements.append(entry)
         if placements:
             storyboard["sfx"] = placements
@@ -2003,47 +2089,53 @@ def _logical_path(path: Any, project: Path) -> Optional[str]:
 
 
 def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
-    import assemble_easel
+    """Assemble final episode MP4 via engine-agnostic unified master compositor."""
+    from contentops.media.compositor import CompositorError, compose_episode
 
     previous_video = project / "final" / f"{slug}.mp4"
     preserved_previous = project / "final" / f"{slug}-before-avatar-refresh.mp4"
     if previous_video.is_file() and not preserved_previous.exists():
         shutil.copy2(previous_video, preserved_previous)
-    result = assemble_easel.run(project, out_name=slug)
-    # The engine that actually produced this file, read from the one registry
-    # rather than inferred from the lock: a receipt that names an engine by
-    # version alone cannot be diffed after a switch, because the version string
-    # stays the same while the commit does not.
-    engine_block = result.get("easel") or {}
-    if not engine_block:
-        try:
-            from contentops.easel import pins as easel_pins
 
-            engine = easel_pins.active()
-            engine_block = {"engine_id": engine.engine_id, "tag": engine.tag,
-                            "commit": engine.commit, "tree_sha256": engine.tree_sha256,
-                            "layout": engine.layout}
-        except Exception:  # noqa: BLE001 - a receipt must not invent an engine
-            engine_block = {}
-    stamp = engine_block.get("tag") or "unrecorded"
-    upstream_path = Path(result.get(
-        "upstream", "skills/openclaw/auto-short-video/scripts/assemble.py"
-    )).as_posix()
-    upstream_suffix = (upstream_path.split("/skills/", 1)[-1]
-                       if "/skills/" in upstream_path else
-                       upstream_path.removeprefix("skills/"))
+    sb_path = project / "script" / "storyboard.json"
+    if not sb_path.is_file():
+        raise M5Blocked(f"compose: missing {sb_path}")
+    storyboard = json.loads(sb_path.read_text(encoding="utf-8"))
+
+    routing_doc = _read_json_or_none(project / "receipts" / "engine_routing.json") or {}
+    routed_clips = list(routing_doc.get("beats") or [])
+    master_cand = project / "work" / "hyperframes" / "episode-master.mp4"
+    master_video = master_cand if master_cand.is_file() else None
+
+    out_mp4 = project / "final" / f"{slug}.mp4"
+    try:
+        result = compose_episode(
+            project=project,
+            storyboard=storyboard,
+            out_mp4=out_mp4,
+            routed_clips=routed_clips,
+            master_video=master_video,
+        )
+    except CompositorError as exc:
+        receipt = {"status": "BLOCKED", "compositor": "unified_ffmpeg_master", "reason": str(exc)}
+        _write_json(project / "receipts" / "compose.json", receipt)
+        raise M5Blocked(f"compose: {exc}") from None
+
+    final_alias = project / "final" / "final.mp4"
+    if out_mp4.is_file() and slug != "final":
+        shutil.copy2(out_mp4, final_alias)
+
     receipt = {
-        "status": result.get("status"),
+        "schema": "contentops.m5-compose/v2",
+        "status": result.get("status", "OK"),
+        "compositor": result.get("compositor"),
         "video": _logical_path(result.get("video"), project),
-        "subtitles_burned": result.get("subtitles_burned"),
-        "upstream": f"easel@{stamp}:skills/{upstream_suffix}",
-        "easel": engine_block or None,
-        "reason": result.get("reason"),
+        "subtitles_burned": bool(result.get("subtitles_burned")),
+        "cut_stats": result.get("cut_stats"),
+        "audio_stats": result.get("audio_stats"),
+        "clips": result.get("clips"),
     }
-    receipt = {key: value for key, value in receipt.items() if value is not None}
     _write_json(project / "receipts" / "compose.json", receipt)
-    if result.get("status") != "OK":
-        raise M5Blocked(f"compose: {result.get('reason')}")
     return receipt
 
 
@@ -2568,14 +2660,12 @@ def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
 
 
 def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
-    """Run frame sampling plus Huashu's calibrated motion/blank-frame gate.
+    """Run engine-agnostic universal visual + A/V + freeze + MiniMax QC gate.
 
-    This remains an automated screen: it never grants production readiness or
-    founder approval. Missing tools, malformed output, and uncertain verdicts
-    fail closed. The source video and its hash bind both receipts.
+    Generates ``receipts/qa_contact_sheet.png`` at 0%/20%/40%/60%/80%/95% with
+    timestamp and engine-name corner labels. Never depends on Huashu film_gate.py.
     """
-    from contentops.media.huashu_runtime import find_runtime
-    from contentops.media.visual_gate import evaluate_film_gate
+    from contentops.media.universal_visual_qc import run_universal_visual_qc
 
     video = project / "final" / f"{slug}.mp4"
     if not video.is_file():
@@ -2583,99 +2673,26 @@ def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     video_sha = _file_sha256(video)
     receipts = project / "receipts"
     visual_receipt_path = receipts / "visual-gate.json"
-    contact_sheet = receipts / "visual-contact-sheet.png"
-    visual_qc_path = receipts / "visual-qc.json"
-
-    # Fixed-interval samples make a contact sheet for required human playback.
-    sample = hidden_run(
-        [python_executable(), str(ROOT / "scripts" / "qc_visual.py"), str(project),
-         "--video", f"{slug}.mp4"], cwd=str(ROOT), timeout=300,
-    )
-    visual_qc = _read_json_or_none(visual_qc_path)
-    if visual_qc is not None:
-        recorded_video = visual_qc.get("video")
-        try:
-            same_video = bool(recorded_video) and Path(recorded_video).resolve() == video.resolve()
-        except (OSError, RuntimeError):
-            same_video = False
-        if not same_video:
-            visual_qc = None
-    if visual_qc is not None:
-        if visual_qc.get("contact_sheet") and contact_sheet.is_file():
-            visual_qc["contact_sheet"] = "project://receipts/visual-contact-sheet.png"
-        visual_qc.pop("project", None)
-        visual_qc.pop("video", None)
-        visual_qc["video_sha256"] = video_sha
-        _write_json(visual_qc_path, visual_qc)
-    frame_summary = (visual_qc or {}).get("summary") or {}
-    frame_sampling_valid = (
-        sample.returncode == 0
-        and visual_qc is not None
-        and visual_qc.get("status") in {"PASS", "WARN"}
-        and contact_sheet.is_file()
-        and frame_summary.get("extraction_failures", 10) <= 3
-    )
 
     try:
-        runtime = find_runtime(ROOT)
-    except (OSError, RuntimeError):
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "no supported local Huashu Art Motion installation was found",
+        result = run_universal_visual_qc(project=project, slug=slug, video_path=video)
+    except Exception as exc:  # noqa: BLE001
+        blocked = {
+            "schema": "contentops.visual-gate/v2",
+            "state": "BLOCKED",
+            "reason": f"universal visual QC error: {exc}",
             "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
-            "production_ready": False, "publish_authorized": False,
+            "production_ready": False,
+            "publish_authorized": False,
             "human_review": "PENDING_FOUNDER_REVIEW",
         }
-        _write_json(visual_receipt_path, result)
-        raise M5Blocked("visual motion gate blocked: Huashu film_gate.py unavailable") from None
+        _write_json(visual_receipt_path, blocked)
+        raise M5Blocked(blocked["reason"]) from None
 
-    gate_script = runtime / "scripts" / "film_gate.py"
-    if not gate_script.is_file():
-        result = {
-            "schema": "contentops.visual-gate/v1", "state": "BLOCKED",
-            "reason": "Huashu installation has no scripts/film_gate.py",
-            "video_sha256": video_sha,
-            "contact_sheet": "project://receipts/visual-contact-sheet.png"
-            if contact_sheet.is_file() else None,
-            "production_ready": False, "publish_authorized": False,
-            "human_review": "PENDING_FOUNDER_REVIEW",
-        }
-        _write_json(visual_receipt_path, result)
-        raise M5Blocked("visual motion gate blocked: film_gate.py missing")
-
-    proc = hidden_run(
-        [python_executable(), str(gate_script), str(video), "--json",
-         "--vertical", "yes", "--no-template"], cwd=str(ROOT), timeout=900,
-    )
-    try:
-        payload = json.loads(proc.stdout or "")
-    except (TypeError, ValueError):
-        payload = {}
-    result = evaluate_film_gate(payload, proc.returncode)
-    sampling_block_reason = None
-    if not frame_sampling_valid and result["state"] not in {"FAIL", "BLOCKED"}:
-        result["state"] = "BLOCKED"
-        sampling_block_reason = "fixed-interval frame sampling or contact sheet is incomplete"
-    result.update({
-        "video_sha256": video_sha,
-        "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
-        "frame_sampling_failures": (visual_qc.get("summary") or {}).get("extraction_failures")
-        if visual_qc else None,
-        "contact_sheet": "project://receipts/visual-contact-sheet.png"
-        if contact_sheet.is_file() else None,
-        "reason": sampling_block_reason or (
-            None if result["state"] in {"PASS", "WARN"}
-            else ((payload.get("summary") if isinstance(payload, dict) else None)
-                  or (result.get("metrics") or {}).get("explain")
-                  or "Huashu film gate returned an unrecognized result")
-        ),
-    })
+    result["video_sha256"] = video_sha
     _write_json(visual_receipt_path, result)
-    if result["state"] in {"BLOCKED", "FAIL"}:
-        raise M5Blocked(f"visual motion gate {result['state']}: {result.get('reason') or result.get('gate_light')}")
+    if result.get("state") in {"BLOCKED", "FAIL"}:
+        raise M5Blocked(f"visual motion gate {result['state']}: {result.get('reason')}")
     return result
 
 
