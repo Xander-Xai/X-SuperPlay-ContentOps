@@ -259,7 +259,7 @@
     "authority": "vendor/x-growth-os/docs/POST-IMAGE-DELIVERY-GATE.md",
     "video_motion": {
       "enabled_only_when_requested": true,
-      "backend": "huashu-art-motion",
+      "backend": "hyperframes",
       "grammars": [
         "t2_keynote_ui",
         "y3_whiteboard",
@@ -278,6 +278,12 @@
     ],
     "default_post_format": "image",
     "media_policy": "A text-only ORIGINAL_POST is valid without image, image brief or ALT when post_format=text; a post_format=image requires a real 1600x900 PNG/JPEG and accurate ALT. Never claim an image was attached to a text post. A real image is optional for plain-text originality, not waived when selected."
+  },
+  "voice_binding": {
+    "status": "NOT_APPLICABLE_TEXT_ONLY",
+    "voice_id": null,
+    "provider": "minimax_native",
+    "note": "Text/image X account; default TTS voice is unbound (explicit video_motion runs require an explicit voice_id or remain non-narrated)."
   },
   "publication": {
     "mode": "MANUAL_ONLY",

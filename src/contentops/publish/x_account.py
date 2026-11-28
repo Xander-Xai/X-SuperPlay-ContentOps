@@ -25,7 +25,7 @@ X_REQUIRED_TOP_LEVEL = (
     "core_audience", "content_pillars", "non_negotiable", "evidence",
     "evidence_ladder", "editorial", "visual", "publication", "cadence",
     "business", "acceptance_metrics", "forbidden", "brand", "prompt",
-    "skill_route", "pipeline",
+    "skill_route", "pipeline", "voice_binding",
 )
 
 X_REQUIRED_PROMPT_FIELDS = (
@@ -299,6 +299,13 @@ def check_x_account(
         failures.append("visual.default_post_format must be image for legacy records")
     if visual.get("alt_required") is not True:
         failures.append("visual.alt_required must be true for image-format posts")
+    vb = dna.get("voice_binding") or {}
+    vb_status = str(vb.get("status") or "").strip()
+    if vb_status not in ("NOT_APPLICABLE_TEXT_ONLY", "BOUND", "UNASSIGNED"):
+        failures.append(
+            f"voice_binding.status is {vb_status!r}; expected 'NOT_APPLICABLE_TEXT_ONLY', 'BOUND', or 'UNASSIGNED'")
+    elif vb_status == "BOUND" and not str(vb.get("voice_id") or "").strip():
+        failures.append("voice_binding.status is 'BOUND' but voice_binding.voice_id is empty")
     image_statuses = [str(item) for item in visual.get("image_status_enum") or []]
     expected_image = sorted(X_IMAGE_STATUS)
     if sorted(image_statuses) != expected_image:

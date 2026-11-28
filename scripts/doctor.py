@@ -182,6 +182,8 @@ def _check_minimax() -> dict:
     ).strip().rstrip("/")
 
     expected_voices: dict[str, str] = {}
+    account_voice_status: dict[str, dict[str, str | None]] = {}
+    undeclared_accounts: list[str] = []
     accounts_dir = ROOT / "config" / "accounts"
     if accounts_dir.is_dir():
         for path in sorted(accounts_dir.glob("*.json")):
@@ -189,9 +191,22 @@ def _check_minimax() -> dict:
                 dna = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
+            slug = str(dna.get("slug") or path.stem)
             vid = str((((dna.get("audio") or {}).get("voice") or {}).get("voice_id")) or "").strip()
             if vid:
-                expected_voices[dna.get("slug") or path.stem] = vid
+                expected_voices[slug] = vid
+                account_voice_status[slug] = {"status": "BOUND", "voice_id": vid}
+                continue
+            vb = dna.get("voice_binding")
+            if isinstance(vb, dict) and str(vb.get("status") or "").strip():
+                vb_status = str(vb.get("status")).strip()
+                vb_vid = str(vb.get("voice_id") or "").strip() or None
+                account_voice_status[slug] = {"status": vb_status, "voice_id": vb_vid}
+                if vb_status == "BOUND" and vb_vid:
+                    expected_voices[slug] = vb_vid
+            else:
+                account_voice_status[slug] = {"status": "UNDECLARED", "voice_id": None}
+                undeclared_accounts.append(slug)
 
     try:
         provider = MiniMaxVoiceCloneProvider(credential=resolved, base_url=base_url)
@@ -213,7 +228,7 @@ def _check_minimax() -> dict:
         if str(item.get("voice_id") or item.get("id") or "")
     ]
     missing = {slug: vid for slug, vid in expected_voices.items() if vid not in available_ids}
-    ok = not missing and bool(available_ids)
+    ok = not missing and not undeclared_accounts and bool(available_ids)
     out = {
         "name": "minimax_tts",
         "ok": ok,
@@ -222,10 +237,13 @@ def _check_minimax() -> dict:
         "credential_class": resolved.credential_class,
         "available_voice_ids": available_ids,
         "account_voice_bindings": expected_voices,
+        "account_voice_status": account_voice_status,
         "sapi_fallback": False,
     }
     if missing:
         out["reason"] = f"declared account voice_id(s) absent from MiniMax inventory: {missing}"
+    elif undeclared_accounts:
+        out["reason"] = f"account(s) lack voice_id or explicit voice_binding status: {undeclared_accounts}"
     elif not available_ids:
         out["reason"] = "MiniMax inventory returned 0 cloned voices"
     return out
