@@ -17,6 +17,7 @@ htmlcov/
 
 # Virtual envs
 .venv/
+.venv-manim/
 venv/
 env/
 

@@ -443,6 +443,13 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if motion_choice == "hyperframes":
             if not (root / "scripts" / "render_hyperframes.py").is_file() or not (root / "templates" / "video").is_dir():
                 problems.append("HyperFrames templates or scripts/render_hyperframes.py are missing")
+        elif motion_choice == "manim":
+            from contentops.media.engine_router import probe_active_engines
+
+            eng_report = probe_active_engines(root=root)
+            manim_row = next((r for r in eng_report.get("active", []) if r.get("id") == "manim"), None)
+            if not manim_row or not manim_row.get("ok"):
+                problems.append("Manim isolated runtime (.venv-manim or CONTENTOPS_MANIM_PYTHON) is not ready")
         elif not _motion_runtime_present(root):
             problems.append("the Huashu motion runtime is not discoverable on this host")
 

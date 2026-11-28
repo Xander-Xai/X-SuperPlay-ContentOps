@@ -143,6 +143,14 @@ def _check_engine_registry() -> tuple[list[dict], dict]:
             entry["version"] = row["version"]
         if row.get("source"):
             entry["source"] = row["source"]
+        for extra_k in (
+            "text_vector_ready",
+            "mathtex_latex_available",
+            "latex_required",
+            "render_capabilities",
+        ):
+            if extra_k in row:
+                entry[extra_k] = row[extra_k]
         if not entry["ok"] and row.get("reason"):
             entry["reason"] = row["reason"]
         engine_checks.append(entry)

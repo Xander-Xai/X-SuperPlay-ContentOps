@@ -43,7 +43,14 @@
         "kind": "python_module",
         "module": "manim",
         "env_var": "CONTENTOPS_MANIM_PYTHON",
-        "lock_file": "runtime/manim.lock.json"
+        "python_path": "",
+        "lock_file": "runtime/manim.lock.json",
+        "venv_candidates": [
+          ".venv-manim/Scripts/python.exe",
+          ".venv-manim/bin/python"
+        ],
+        "text_vector_only": true,
+        "latex_optional": true
       },
       "description": "Isolated headless vector animation renderer for mathematical derivations, algorithm diagrams, attention matrices, and graph flows (uses Pango Text, no LaTeX)."
     },

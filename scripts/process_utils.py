@@ -315,6 +315,17 @@ def _stdin_can_be_inherited() -> bool:
         return False
 
 
+def _bounded_windows_env(env: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    """Bound OpenBLAS/OMP thread arenas on high-core Windows hosts to prevent OOM."""
+    if os.name != "nt":
+        return env
+    merged = dict(env if env is not None else os.environ)
+    merged.setdefault("OPENBLAS_NUM_THREADS", "1")
+    merged.setdefault("OMP_NUM_THREADS", "2")
+    merged.setdefault("MKL_NUM_THREADS", "2")
+    return merged
+
+
 def hidden_run(
     cmd: Sequence[str],
     *,
@@ -374,8 +385,9 @@ def hidden_run(
         "shell": False,
     }
     run_kwargs.update(_text_kwargs(text, encoding, errors))
-    if env is not None:
-        run_kwargs["env"] = env
+    bounded_env = _bounded_windows_env(env)
+    if bounded_env is not None:
+        run_kwargs["env"] = bounded_env
     if input_text is not None:
         # subprocess.run turns this into a real pipe; no file descriptor is
         # needed on Windows, unlike passing a StringIO as stdin.
@@ -429,8 +441,9 @@ def hidden_popen(
         "shell": False,
     }
     popen_kwargs.update(_text_kwargs(text, encoding, errors))
-    if env is not None:
-        popen_kwargs["env"] = env
+    bounded_env = _bounded_windows_env(env)
+    if bounded_env is not None:
+        popen_kwargs["env"] = bounded_env
     popen_kwargs.update(_get_hidden_kwargs())
 
     return subprocess.Popen(list(cmd), **popen_kwargs)

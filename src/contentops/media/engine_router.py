@@ -244,11 +244,27 @@ class EngineRouter:
 
 
 def _resolve_manim_python(root: Path, probe_cfg: Mapping[str, Any]) -> tuple[Optional[Path], str]:
+    """Resolve the isolated Python interpreter for Manim.
+
+    Priority:
+      1. Environment variable (``CONTENTOPS_MANIM_PYTHON``)
+      2. Explicit config ``probe.python_path`` or ``runtime/manim.lock.json`` ``venv_python``
+      3. Isolated ``.venv-manim`` under repo root (``venv_candidates``)
+      4. Current Python interpreter (``sys.executable``)
+    """
     env_name = str(probe_cfg.get("env_var") or "CONTENTOPS_MANIM_PYTHON")
     env_val = os.environ.get(env_name, "").strip()
     if env_val:
         p = Path(env_val).expanduser()
         return (p if p.is_file() else None), f"env:{env_name}"
+
+    cfg_py = str(probe_cfg.get("python_path") or "").strip()
+    if cfg_py:
+        raw_p = Path(cfg_py).expanduser()
+        p = raw_p if raw_p.is_absolute() else (root / raw_p)
+        if p.is_file():
+            return p, "config:engine_registry.python_path"
+
     lock_rel = str(probe_cfg.get("lock_file") or "runtime/manim.lock.json")
     lock_path = root / lock_rel
     if lock_path.is_file():
@@ -256,11 +272,23 @@ def _resolve_manim_python(root: Path, probe_cfg: Mapping[str, Any]) -> tuple[Opt
             lock_doc = json.loads(lock_path.read_text(encoding="utf-8"))
             vp = str(lock_doc.get("venv_python") or "").strip()
             if vp:
-                p = Path(vp).expanduser()
+                raw_p = Path(vp).expanduser()
+                p = raw_p if raw_p.is_absolute() else (root / raw_p)
                 if p.is_file():
                     return p, f"lock:{lock_rel}"
         except (OSError, ValueError):
             pass
+
+    venv_candidates = probe_cfg.get("venv_candidates")
+    if not isinstance(venv_candidates, (list, tuple)) or not venv_candidates:
+        venv_candidates = (".venv-manim/Scripts/python.exe", ".venv-manim/bin/python")
+    for rel in venv_candidates:
+        cand = Path(str(rel)).expanduser()
+        if not cand.is_absolute():
+            cand = root / cand
+        if cand.is_file():
+            return cand, f"venv:{str(rel).split('/')[0]}"
+
     import sys
 
     return Path(sys.executable), "current_python"
@@ -324,16 +352,37 @@ def probe_active_engines(
                 })
             else:
                 try:
-                    proc = runner([str(py_path), "-m", mod, "--version"], timeout=20)
+                    if mod == "manim":
+                        check_code = (
+                            "import manim, manimpango, cairo; "
+                            "print(manim.__version__)"
+                        )
+                        proc = runner([str(py_path), "-c", check_code], timeout=30)
+                        latex_bin = shutil.which("latex") or shutil.which("pdflatex") or shutil.which("xelatex")
+                        dvisvgm_bin = shutil.which("dvisvgm")
+                        mathtex_ok = bool(latex_bin and dvisvgm_bin)
+                    else:
+                        proc = runner([str(py_path), "-m", mod, "--version"], timeout=20)
+                        mathtex_ok = False
                     out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
-                    ver = out.splitlines()[0] if out else ""
+                    ver = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+                    ver_str = ver[-1] if ver else (out.splitlines()[0] if out else "")
                     ok = proc.returncode == 0
                     item.update({
                         "ok": ok,
                         "path": str(py_path),
                         "source": source,
-                        "version": ver if ok else None,
+                        "version": ver_str if ok else None,
                     })
+                    if mod == "manim":
+                        item["text_vector_ready"] = ok
+                        item["mathtex_latex_available"] = mathtex_ok
+                        item["latex_required"] = not bool(probe.get("latex_optional", True))
+                        item["render_capabilities"] = (
+                            ["text_vector_animation", "mathtex_latex"]
+                            if ok and mathtex_ok
+                            else (["text_vector_animation"] if ok else [])
+                        )
                     if not ok:
                         item["reason"] = out[-240:] or f"{mod} module unavailable in {py_path}"
                 except Exception as exc:  # noqa: BLE001
