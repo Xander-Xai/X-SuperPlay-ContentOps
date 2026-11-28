@@ -24,7 +24,7 @@ def _clean_text(text: Any) -> str:
 
 
 def split_spoken_captions(text: str, *, max_chars: int = 18) -> List[str]:
-    """Split natural Chinese/mixed prose into punchy 9:16 caption chunks (no mid-word breaks)."""
+    """Split natural Chinese/mixed prose into punchy 9:16 caption chunks (no mid-word breaks or tiny orphans)."""
     raw = _clean_text(text)
     if not raw:
         return []
@@ -32,26 +32,44 @@ def split_spoken_captions(text: str, *, max_chars: int = 18) -> List[str]:
     out: List[str] = []
     for cl in clauses:
         subparts = [s.strip() for s in re.split(r"[，,、：:]+", cl) if s.strip()]
+        clause_chunks: List[str] = []
         for part in subparts:
             if len(part) <= max_chars:
-                out.append(part)
+                clause_chunks.append(part)
                 continue
-            # Split cleanly on whitespace/ASCII boundaries when possible
-            words = part.split(" ")
+            # Keep CJK+ASCII mixed tokens intact; split on spaces and only hyphenated slugs if huge
+            tokens = [tok for tok in part.split(" ") if tok]
             buf = ""
-            for w in words:
-                candidate = f"{buf} {w}".strip() if buf else w
+            for tok in tokens:
+                candidate = f"{buf} {tok}".strip() if buf else tok
                 if len(candidate) <= max_chars:
                     buf = candidate
                 else:
                     if buf:
-                        out.append(buf)
-                    while len(w) > max_chars:
-                        out.append(w[:max_chars])
-                        w = w[max_chars:]
-                    buf = w
+                        clause_chunks.append(buf)
+                    if len(tok) > max_chars + 10 and "-" in tok:
+                        # Break long CLI flags/slugs cleanly on hyphens, never mid-identifier characters
+                        sub_toks = [p for p in re.split(r"(-)", tok) if p]
+                        h_buf = ""
+                        for st in sub_toks:
+                            if len(h_buf + st) <= max_chars + 4 or not h_buf:
+                                h_buf += st
+                            else:
+                                clause_chunks.append(h_buf)
+                                h_buf = st
+                        buf = h_buf
+                    else:
+                        buf = tok
             if buf:
-                out.append(buf)
+                clause_chunks.append(buf)
+        # Merge ultra-short orphan tail chunks (e.g. '亿', '成本', '代码') into neighbor in the same clause
+        merged: List[str] = []
+        for ch in clause_chunks:
+            if merged and len(re.sub(r"\s+", "", ch)) <= 3 and len(merged[-1]) + len(ch) <= max_chars + 6:
+                merged[-1] = f"{merged[-1]} {ch}" if merged[-1][-1].isascii() and ch[0].isascii() else f"{merged[-1]}{ch}"
+            else:
+                merged.append(ch)
+        out.extend(merged)
     return [line for line in out if line]
 
 
@@ -95,14 +113,18 @@ def build_video_draft_from_value_brief(
         s1_narr = hook_override
     else:
         s1_narr = (
-            f"你有没有想过：{viewer_problem}"
-            if not viewer_problem.endswith("？") and not viewer_problem.endswith("?")
-            else viewer_problem
+            f"{viewer_problem}"
+            if viewer_problem.endswith(("？", "?"))
+            else f"{viewer_problem}——先看账本里的硬数字。" if is_1024 else f"{viewer_problem}。先拆开它的底层前提。"
         )
         if is_1024 and judgment:
             s1_narr = f"{s1_narr} {judgment.split('。')[0]}。"
     s1_narration = _clean_text(s1_narr)
     s1_img = evidence_images[0] if evidence_images else None
+    s1_excerpt = value_brief.get("hook_excerpt") or (
+        {"source": source_summary, "quote": findings[0].get("observation"), "highlight": findings[0].get("label")}
+        if findings else None
+    )
     scenes.append({
         "scene_id": "s01",
         "role": "hook_conflict",
@@ -111,9 +133,12 @@ def build_video_draft_from_value_brief(
         "headline": _clean_text(value_brief.get("hook_headline") or title),
         "subtext": info_delta or viewer_problem,
         "metrics": list(value_brief.get("hook_metrics") or value_brief.get("metrics") or [])[:3],
+        "comparison_rows": list(comparison_rows or [])[:3],
+        "evidence_excerpt": s1_excerpt,
         "narration": s1_narration,
         "captions": split_spoken_captions(s1_narration),
         "image_path": s1_img.get("path") if isinstance(s1_img, dict) else None,
+        "source_type": s1_img.get("source_type") if isinstance(s1_img, dict) else None,
         "focus_box": s1_img.get("focus_box") if isinstance(s1_img, dict) else None,
         "source_label": source_summary,
     })
@@ -124,7 +149,7 @@ def build_video_draft_from_value_brief(
         f0 = findings[0] if findings else {}
         s2_narr = _clean_text(
             cmeta.get("narration")
-            or f"{f0.get('observation', '')} 这组数字背后，{info_delta}"
+            or f"{f0.get('observation', '')} 这组对比直接决定后面的判断：{info_delta}"
         )
         scenes.append({
             "scene_id": "s02",
@@ -133,8 +158,10 @@ def build_video_draft_from_value_brief(
             "duration_s": max(6.0, estimate_spoken_seconds(s2_narr)),
             "kicker": _clean_text(cmeta.get("kicker") or "CORE NUMBERS · 核心数据核对"),
             "headline": _clean_text(cmeta.get("title") or title),
-            "subtext": _clean_text(cmeta.get("unit") or f0.get("observation") or ""),
+            "subtext": _clean_text(cmeta.get("summary") or f0.get("observation") or cmeta.get("unit") or ""),
             "metrics": list(value_brief.get("metrics") or [])[:3],
+            "comparison_rows": list(comparison_rows or [])[:4],
+            "evidence_excerpt": value_brief.get("chart_excerpt"),
             "chart_title": _clean_text(cmeta.get("chart_title") or cmeta.get("unit") or "VERIFIED METRICS"),
             "chart": {
                 "kind": str(cmeta.get("kind") or "bar"),
@@ -162,9 +189,11 @@ def build_video_draft_from_value_brief(
             "kicker": "VERIFIED EVIDENCE · 一手文档/页面实证",
             "headline": _clean_text(img2.get("headline") or f0.get("label") or "关键实证对照"),
             "subtext": _clean_text(f0.get("observation") or ""),
+            "evidence_excerpt": img2.get("excerpt") or ({"source": f0.get("source_ref"), "quote": f0.get("observation")} if f0 else None),
             "narration": s2_narr,
             "captions": split_spoken_captions(s2_narr),
             "image_path": img2.get("path"),
+            "source_type": img2.get("source_type"),
             "focus_box": img2.get("focus_box"),
             "source_label": _clean_text(f0.get("source_ref") or source_summary),
         })
@@ -183,17 +212,21 @@ def build_video_draft_from_value_brief(
         ]
     if flow_nodes:
         f_mid = findings[1] if len(findings) > 1 else (findings[0] if findings else {})
-        s3_narr = _clean_text(
-            value_brief.get("mechanism_narration")
-            or f"拆开底层账本和机制来看：{f_mid.get('observation', '')} {judgment}"
+        f_mid_lbl = _clean_text(f_mid.get("label") or "")
+        default_mech_narr = (
+            f"把{f_mid_lbl}摆进整条资金和算力链里看：{f_mid.get('observation', '')} {judgment}"
+            if (is_1024 and f_mid_lbl)
+            else f"{f_mid.get('observation', '')} 这背后的因果链很直接：{judgment}"
         )
+        s3_narr = _clean_text(value_brief.get("mechanism_narration") or default_mech_narr)
         scenes.append({
-            "scene_id": f"s{len(scenes)+1:02d}",
+            "scene_id": "s{0:02d}".format(len(scenes) + 1),
             "role": "mechanism_flow",
             "duration_s": max(6.5, estimate_spoken_seconds(s3_narr)),
             "kicker": "UNIT ECONOMICS & CHAIN" if is_1024 else "MECHANISM & ROOT CAUSE",
             "headline": _clean_text(value_brief.get("mechanism_headline") or "底层机制与关键链条拆解"),
             "nodes": flow_nodes[:4],
+            "evidence_excerpt": value_brief.get("mechanism_excerpt"),
             "subtext": judgment,
             "narration": s3_narr,
             "captions": split_spoken_captions(s3_narr),
@@ -202,7 +235,10 @@ def build_video_draft_from_value_brief(
 
     # Scene 4: Code Walkthrough (for engineering topics / FI) OR Comparison Metrics
     if code_excerpt and code_excerpt.get("code_lines"):
-        c_narr = _clean_text(code_excerpt.get("narration") or "看这段核心实现，一行写法直接决定上限和可维护性。")
+        c_narr = _clean_text(
+            code_excerpt.get("narration")
+            or f"看 {code_excerpt.get('file_path') or '这段代码'} 的高亮行，关键改动就把原来的手写状态收进了原生边界。"
+        )
         scenes.append({
             "scene_id": f"s{len(scenes)+1:02d}",
             "role": "code_walkthrough",
@@ -213,6 +249,8 @@ def build_video_draft_from_value_brief(
             "code_lines": list(code_excerpt.get("code_lines") or [])[:10],
             "highlight_lines": list(code_excerpt.get("highlight_lines") or []),
             "callouts": list(code_excerpt.get("callouts") or []),
+            "image_path": code_excerpt.get("image_path"),
+            "source_type": code_excerpt.get("source_type"),
             "subtext": _clean_text(code_excerpt.get("subtext") or ""),
             "narration": c_narr,
             "captions": split_spoken_captions(c_narr),
@@ -231,10 +269,12 @@ def build_video_draft_from_value_brief(
             }
             for r in list(comparison_rows)[:3]
         ]
-    s5_narr = _clean_text(
-        value_brief.get("boundary_narration")
-        or f"不过这里有两条硬限制必须说清楚：{limits}"
+    default_boundary_narr = (
+        f"最后看硬约束与边界：{limits}"
+        if is_1024
+        else f"这套方案能成立，取决于一个前置条件：{limits}"
     )
+    s5_narr = _clean_text(value_brief.get("boundary_narration") or default_boundary_narr)
     scenes.append({
         "scene_id": f"s{len(scenes)+1:02d}",
         "role": "failure_boundary",
@@ -250,16 +290,18 @@ def build_video_draft_from_value_brief(
     })
 
     # Scene 6: Verdict & Actionable CTA
-    s6_narr = _clean_text(
-        value_brief.get("verdict_narration")
-        or f"给你一条可以直接拿去对照的建议：{takeaway} 你在实际项目里更看重这一步里的哪个取舍？评论区说说你的场景。"
+    default_verdict_narr = (
+        f"落在行动上只看这一条：{takeaway}"
+        if is_1024
+        else f"工程落地时优先核对这步：{takeaway}"
     )
+    s6_narr = _clean_text(value_brief.get("verdict_narration") or default_verdict_narr)
     scenes.append({
         "scene_id": f"s{len(scenes)+1:02d}",
         "role": "verdict_cta",
         "duration_s": max(4.8, estimate_spoken_seconds(s6_narr)),
         "kicker": "VERDICT · 结论与下一步",
-        "headline": _clean_text(value_brief.get("verdict_headline") or "看完怎么用：两条可验证动作"),
+        "headline": _clean_text(value_brief.get("verdict_headline") or "落地判断与可核对动作"),
         "subtext": takeaway,
         "cta_line": _clean_text(value_brief.get("cta_line") or takeaway),
         "narration": s6_narr,
@@ -303,52 +345,171 @@ def build_native_graphic_pack(
 
     base_sections = list(sections)
     if not base_sections:
-        base_sections = [
-            {
-                "heading": _clean_text(f.get("label") or f"核心事实与拆解 0{idx}"),
-                "paragraphs": [_clean_text(f.get("observation"))],
+        base_sections = []
+        for idx, f in enumerate(findings, start=1):
+            paras: List[str] = []
+            obs = _clean_text(f.get("observation"))
+            if obs:
+                paras.append(obs)
+            mech = _clean_text(f.get("mechanism") or f.get("context") or f.get("detail") or "")
+            if mech:
+                paras.append(mech)
+            imp = _clean_text(f.get("implication") or f.get("impact") or "")
+            if imp:
+                paras.append(imp)
+            claim_tag = str(f.get("claim_kind") or "").strip().lower()
+            prefix_tag = {"fact": "已披露事实", "inference": "结构推论", "opinion": "编辑判断"}.get(claim_tag, "来源核验")
+            base_sections.append({
+                "heading": _clean_text(f.get("label") or f"关键拆解 0{idx}"),
+                "paragraphs": paras,
                 "code": str(f.get("code") or ""),
-                "callout": _clean_text(f.get("callout") or f"来源核验：{f.get('source_ref', '见文末')}"),
-            }
-            for idx, f in enumerate(findings, start=1)
-        ]
+                "code_lang": str(f.get("code_lang") or code_lang or "text"),
+                "callout": _clean_text(f.get("callout") or f"{prefix_tag}：{f.get('source_ref', '见文末')}"),
+            })
 
-    # Genuine platform differentiation (not cloned prefixes)
-    zhihu_title = str(value_brief.get("zhihu_title") or f"{title}（附一手数据与边界拆解）")
-    zhihu_lead = f"**核心判断**：{judgment} 针对读者常见困惑（{viewer_problem}），本文逐项拆解：{info_delta}"
+    def _weighted_len(txt: str) -> int:
+        return sum(2 if ord(ch) > 127 else 1 for ch in txt)
+
+    def _clip_clean(txt: str, limit: int, *, weighted: bool = False) -> str:
+        t = txt.strip()
+        measure = _weighted_len if weighted else len
+        if measure(t) <= limit:
+            return t
+        # Trim conservatively until under limit without breaking ASCII words
+        lo, hi = 1, len(t)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if measure(t[:mid]) <= max(10, limit - 2):
+                lo = mid
+            else:
+                hi = mid - 1
+        cut = t[:lo]
+        for sep in ("。", "；", "！", "，", " "):
+            idx_s = cut.rfind(sep)
+            if idx_s >= int(len(cut) * 0.55):
+                return cut[:idx_s].rstrip("，； ") + "。"
+        if cut and cut[-1].isascii() and cut[-1].isalnum():
+            sp = cut.rfind(" ")
+            if sp >= int(len(cut) * 0.4):
+                return cut[:sp].rstrip("，； ") + "…"
+        return cut.rstrip("，； ") + "…"
+
+    def _sent(txt: str) -> str:
+        t = txt.strip()
+        return t if (not t or t.endswith(("。", "！", "？", ".", "!", "?"))) else f"{t}。"
+
+    def _join_title_suffix(base: str, suffix: str) -> str:
+        clean_base = str(base or "").strip().rstrip("？?!！。.:： ")
+        if not suffix:
+            return clean_base
+        sep = "｜" if ("：" in clean_base or ":" in clean_base) else "："
+        return f"{clean_base}{sep}{suffix}"
+
+    has_code = any(str(sec.get("code") or "").strip() for sec in base_sections)
+
+    # Genuine platform differentiation (not cloned headlines, prefixes, or copy-pasted bodies)
+    default_zh_suffix = "架构对比、适用边界与选型清单" if has_code else "公开数字背后的结构性取舍"
+    zhihu_title = str(value_brief.get("zhihu_title") or _join_title_suffix(title, default_zh_suffix))
+    zhihu_lead = (
+        f"**核心判断**：{_sent(judgment)} "
+        f"围绕「{viewer_problem}」，本文直接对照公开一手依据，按「机制/事实 → 结构对比 → 失效边界」拆清：{_sent(info_delta)}"
+    )
     zhihu_sections = [
         {
-            "heading": sec.get("heading"),
-            "paragraphs": list(sec.get("paragraphs") or []),
+            "heading": f"问题拆解 {idx}：{_clean_text(sec.get('heading'))}",
+            "paragraphs": [
+                _sent(p if p_i > 0 else f"从依据上看，{p}")
+                for p_i, p in enumerate(sec.get("paragraphs") or [])
+                if _clean_text(p)
+            ] + (
+                [f"边界核对：{_sent(sec.get('callout'))}"] if sec.get("callout") else []
+            ),
             "code": sec.get("code"),
-            "callout": sec.get("callout") or f"边界条件：{limits}",
+            "code_lang": sec.get("code_lang") or code_lang,
+            "callout": f"适用界限：{_sent(limits)}" if idx == len(base_sections) else "",
+        }
+        for idx, sec in enumerate(base_sections, start=1)
+    ] + [
+        {
+            "heading": "什么时候这套结论会失效？",
+            "paragraphs": [
+                f"前提约束：{_sent(limits)}",
+                f"建议核对动作：{_sent(takeaway)}",
+            ],
+        }
+    ]
+
+    if has_code:
+        csdn_title = str(value_brief.get("csdn_title") or f"【工程实录】{_join_title_suffix(title, '实战代码、运行步骤与避坑清单')}")
+        csdn_lead = f"面向日常开发与 Agent 工程配置：围绕「{viewer_problem}」，整理可直接核对的命令、代码写法与兼容性回退点。**实践结论**：{_sent(judgment)}"
+        csdn_close_heading = "上线前必查的兼容性与避坑清单"
+    else:
+        csdn_title = str(value_brief.get("csdn_title") or f"【数据拆解】{_join_title_suffix(title, '核心指标、口径核对与风险边界')}")
+        csdn_lead = f"面向技术基础设施与算力成本评估：围绕「{viewer_problem}」，结合一手公开披露逐项核对会计口径、杠杆比与现金支出边界。**分析结论**：{_sent(judgment)}"
+        csdn_close_heading = "评估算力架构前必查的风险边界"
+
+    csdn_sections = [
+        {
+            "heading": sec.get("heading"),
+            "paragraphs": [
+                _sent(f"【要点 {idx}.{p_i + 1}】{p}")
+                for p_i, p in enumerate(sec.get("paragraphs") or [])
+                if _clean_text(p)
+            ],
+            "code": sec.get("code"),
+            "code_lang": sec.get("code_lang") or code_lang,
+            "callout": sec.get("callout"),
+        }
+        for idx, sec in enumerate(base_sections, start=1)
+    ] + [
+        {
+            "heading": csdn_close_heading,
+            "paragraphs": [
+                f"- **边界约束**：{_sent(limits)}",
+                f"- **可执行核对**：{_sent(takeaway)}",
+            ],
+        }
+    ]
+
+    wechat_sections = [
+        {
+            "heading": sec.get("heading"),
+            "paragraphs": [_sent(p) for p in (sec.get("paragraphs") or []) if _clean_text(p)],
+            "code": sec.get("code"),
+            "code_lang": sec.get("code_lang") or code_lang,
+            "callout": sec.get("callout") or "",
         }
         for sec in base_sections
     ] + [
         {
-            "heading": "什么时候这套逻辑会失效？",
-            "paragraphs": [limits, f"给决策者的可验证建议：{takeaway}"],
+            "heading": "把结论放回实际场景：适用条件与核对清单",
+            "paragraphs": [
+                f"需要留意的是，{_sent(limits)}",
+                f"落地时的第一步建议：{takeaway.rstrip('。')}——欢迎结合你手头正在评估的项目对照这项边界。",
+            ],
+            "callout": f"核心边界：{limits}",
         }
     ]
 
-    csdn_title = str(value_brief.get("csdn_title") or f"【工程实录】{title}：核心配置、对照代码与避坑清单")
-    csdn_lead = f"本文针对 `{viewer_problem}` 问题，基于一手公开资料整理可复现步骤与关键对照。**结论速览**：{judgment}"
-    csdn_sections = list(base_sections) + [
+    figure_refs = [
         {
-            "heading": "上线前必查的边界与避坑清单",
-            "paragraphs": [limits, f"推荐下一步验证动作：{takeaway}"],
+            "id": str(c.get("id")),
+            "src": f"../cards/{c.get('id')}.png",
+            "caption": _clean_text((c.get("data") or {}).get("title") or c.get("id")),
         }
+        for c in list(cards or [])
+        if isinstance(c, Mapping) and c.get("id") and "gzh-cover" not in str(c.get("id"))
     ]
 
-    wechat_lead = f"{viewer_problem} {info_delta} 先说一个可核验的判断：{judgment}"
+    wechat_lead = f"{_sent(viewer_problem)} {_sent(info_delta)} 先给判断：{_sent(judgment)}"
     x_posts = [
-        f"{title}\n\n{judgment[:120]}\n\n以下 3 条关键事实，全部来自可核验公开记录：",
+        _clip_clean(f"{title}\n\n{_clip_clean(judgment, 130, weighted=True)}\n\n核心公开依据与关键拆解（Thread）：", 265, weighted=True),
     ]
     for idx, f in enumerate(findings[:3], start=1):
         obs = _clean_text(f.get("observation") or "")
         src = _clean_text(f.get("source_ref") or "")
-        x_posts.append(f"{idx}/ {obs[:160]} ({src})")
-    x_posts.append(f"适用边界：{limits[:140]}\n下一步：{takeaway[:120]}")
+        x_posts.append(_clip_clean(f"{idx}/ {obs} ({src})", 265, weighted=True))
+    x_posts.append(_clip_clean(f"适用边界：{_sent(limits)} 下一步：{takeaway}", 265, weighted=True))
 
     return {
         "schema": "contentops.graphic-spec/v1",
@@ -359,13 +520,8 @@ def build_native_graphic_pack(
             "title": title,
             "lead": wechat_lead,
             "code_lang": code_lang,
-            "sections": base_sections + [
-                {
-                    "heading": "适用范围、代价与下一步动作",
-                    "paragraphs": [limits, takeaway],
-                    "callout": f"核心判断汇总：{judgment}",
-                }
-            ],
+            "figure_refs": figure_refs,
+            "sections": wechat_sections,
             "sources": list(sources),
             "tags": list(tags),
             "platform_variants": {

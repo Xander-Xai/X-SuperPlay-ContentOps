@@ -44,7 +44,7 @@ __all__ = [
     "default_en_lexicon",
 ]
 
-LEXICON_VERSION = "zh-2026.10.04.1"
+LEXICON_VERSION = "zh-2026.11.27.1"
 
 #: Tokens the M2.0 sample proved get mispronounced without help. This is the
 #: regression vocabulary: a test asserts every entry survives a round trip.
@@ -71,10 +71,27 @@ _ZH_RULES: Mapping[str, str] = {
     "Qwen": "千问",
     # Version strings lose their separators.
     "v0.2.1": "v零点二点一",
+    "v0.3.0": "v零点三点零",
     # Added from the M2 narration ASR backcheck: the golden script's
     # "Web 工作台" was transcribed as "外部工作台", i.e. "Web" was read as a
     # Chinese word. A plain-text expansion is the right tool here.
     "Web 工作台": "网页工作台",
+    # Technical & financial narration tokens for natural zh-CN neural synthesis
+    "10-Q": "10 Q 季报",
+    "10-K": "10 K 年报",
+    "CapEx": "资本开支",
+    "EBITDA": "息税折旧摊销前利润",
+    "YoY": "同比",
+    "QoQ": "环比",
+    "field-sizing": "field sizing",
+    "interpolate-size": "interpolate size",
+    "@starting-style": "starting style",
+    "AbortSignal.any": "AbortSignal dot any",
+    "closedby": "closed by",
+    "commandfor": "command for",
+    "MCP": "M C P",
+    "CLI": "C L I",
+    "API": "A P I",
 }
 
 _EN_RULES: Mapping[str, str] = {

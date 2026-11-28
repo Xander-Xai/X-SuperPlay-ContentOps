@@ -135,13 +135,16 @@ def _assets_by_path(assets: Any) -> Dict[str, Dict[str, Any]]:
     """Index ``sources/assets.json`` entries by repository path."""
     index: Dict[str, Dict[str, Any]] = {}
     entries = assets.get("assets") if isinstance(assets, dict) else assets
-    for entry in entries or []:
+    iter_entries = entries.values() if isinstance(entries, dict) else (entries or [])
+    for entry in iter_entries:
         if not isinstance(entry, dict):
             continue
         for key in ("repo_path", "origin", "path"):
             value = str(entry.get(key) or "").strip()
             if value:
                 index.setdefault(value, entry)
+                norm = value.replace("\\", "/")
+                index.setdefault(norm, entry)
     return index
 
 

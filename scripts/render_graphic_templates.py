@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import sys
@@ -36,6 +37,10 @@ from contentops.graphic.templates import (  # noqa: E402
     validate_template_lock,
 )
 from process_utils import hidden_run  # noqa: E402
+
+CATALOG_BY_ID: Dict[str, Dict[str, Any]] = {
+    str(row["template_id"]): dict(row) for row in TEMPLATE_CATALOG
+}
 
 
 def _find_om_cli() -> Optional[Path]:
@@ -398,31 +403,118 @@ def render_batch(specs: List[Dict[str, Any]], out_dir: Path, *, render_png: bool
         else:
             it["dom_geometry"] = {"ok": True, "status": "SKIPPED_NO_PLAYWRIGHT" if render_png else "SKIPPED_BY_FLAG"}
 
-    # Build browsable gallery HTML
+    # Build rich browsable gallery HTML displaying complete P1-02 template metadata + real samples
+    def _esc(val: Any) -> str:
+        return html.escape(str(val or ""), quote=True)
+
     cards_markup = []
     for it in items:
-        img_tag = f'<img src="{it["png"]}" alt="{it["id"]}">' if it["png"] else f'<iframe src="{it["html"]}"></iframe>'
+        img_tag = f'<img src="{_esc(it["png"])}" alt="{_esc(it["id"])}">' if it["png"] else f'<iframe src="{_esc(it["html"])}"></iframe>'
         lint_ok = "PASS" if it["design_lint"]["ok"] else "FAIL"
+        dom_ok = (it.get("dom_geometry") or {}).get("ok", True)
+        dom_badge = f'<span class="lint-{"pass" if dom_ok else "fail"}">DOM {"PASS" if dom_ok else "FAIL"}</span>'
+        tmeta = CATALOG_BY_ID.get(str(it["template_id"]), {})
+        t_name_zh = tmeta.get("name_zh") or tmeta.get("name") or it["template_id"]
+        t_types = ", ".join(tmeta.get("content_types") or [])
+        t_cases = " / ".join(tmeta.get("use_cases") or [])
+        t_accs = ", ".join(tmeta.get("accounts") or [])
+        t_plats = ", ".join(tmeta.get("platforms") or [])
+        t_cap = ", ".join(f"{k}={v}" for k, v in (tmeta.get("capacity") or {}).items())
+        t_spec = str(tmeta.get("design_spec") or "")
+        t_flaws = str(tmeta.get("known_flaws") or "")
         cards_markup.append(
             '<article class="g-item">'
-            f'  <div class="g-meta"><b>{it["id"]}</b> · <span>{it["template_id"]}</span> · '
-            f'<span>{it["account"]}</span> · <span>{it["width"]}×{it["height"]}</span> · '
-            f'<span class="lint-{lint_ok.lower()}">LINT {lint_ok}</span></div>'
+            f'  <div class="g-head"><div><h2>{_esc(t_name_zh)}</h2>'
+            f'  <div class="g-meta"><b>{_esc(it["id"])}</b> · <code>{_esc(it["template_id"])}</code> · '
+            f'<span>{_esc(it["account"])}</span> · <span>{it["width"]}×{it["height"]}</span> · '
+            f'<span class="lint-{lint_ok.lower()}">LINT {lint_ok}</span> · {dom_badge}</div></div></div>'
+            f'  <dl class="g-spec">'
+            f'    <div><dt>适用内容类型</dt><dd>{_esc(t_types)}</dd></div>'
+            f'    <div><dt>实际使用场景</dt><dd>{_esc(t_cases)}</dd></div>'
+            f'    <div><dt>支持账号 / 平台</dt><dd>{_esc(t_accs)} · {_esc(t_plats)}</dd></div>'
+            f'    <div><dt>容量与排版阈值</dt><dd><code>{_esc(t_cap)}</code></dd></div>'
+            f'    <div><dt>设计规范</dt><dd>{_esc(t_spec)}</dd></div>'
+            f'    <div class="flaw"><dt>已知局限</dt><dd>{_esc(t_flaws)}</dd></div>'
+            f'  </dl>'
             f'  <div class="g-preview">{img_tag}</div>'
             '</article>'
         )
+
+    # Include Template 8 (case_teardown_article) multi-platform real sample card in standalone gallery renders
+    if any(it.get("id") == "fi-01-cover-wide" for it in items):
+        art_sample = {
+            "title": "Easel 工程拆解：982 个文件锁死后，为什么还要保留 ADAPTER 边界",
+            "lead": "生产级视频产线最怕的不是慢，而是静默漂移。把上游基线锁死在 bb3c8ff 并校验 982 个文件哈希，才能分清哪部分由自己控制、哪部分属于外部不可控故障。",
+            "sources": ["runtime/easel-pins.json", "docs/ARCHITECTURE.md", "docs/UPSTREAM-EASEL.md"],
+            "tags": ["AI工作流", "工程边界", "ContentOps", "Easel"],
+            "sections": [
+                {
+                    "heading": "把上游依赖放进隔离边界，而不是直接改源码",
+                    "code_lang": "python",
+                    "code": "from contentops.paths import runtime_dir\nbase = runtime_dir('easel', ROOT, env_var='CONTENTOPS_EASEL_RUNTIME')",
+                    "paragraphs": [
+                        "在 X-SuperPlay-ContentOps 里，所有 Easel 代码保持零修改冻结，外部适配统一收口在 scripts/assemble_easel.py 与 runtime/easel-pins.json。",
+                        "这样每次更新或换工作树，只需要核对一份锁定清单，不会在合并主干时把本地补丁冲丢。",
+                    ],
+                    "callout": "核心约束：不得直接修改 .runtime/easel/ 源码；任何升级必须走 docs/UPSTREAM-EASEL.md。",
+                },
+                {
+                    "heading": "把真实取证、模板渲染和人审放行拆成独立关卡",
+                    "paragraphs": [
+                        "文章和图卡输出始终标记 production_ready: false，只有 Owner 看完实样成片和引用链之后才人工签核。",
+                    ],
+                },
+            ],
+        }
+        pack = render_native_article_pack(account_tokens(ROOT, "x-superplay-future-intelligence"), art_sample)
+        art_dir = out_dir / "article-sample-pack"
+        art_dir.mkdir(parents=True, exist_ok=True)
+        (art_dir / "article-gzh.html").write_text(pack["wechat_article"], encoding="utf-8")
+        (art_dir / "article-zhihu.md").write_text(pack["zhihu"], encoding="utf-8")
+        (art_dir / "article-csdn.md").write_text(pack["csdn"], encoding="utf-8")
+        (art_dir / "post-x.txt").write_text(pack["x"], encoding="utf-8")
+        gzh_val = _validate_gzh_article_html(art_dir / "article-gzh.html")
+        t8 = CATALOG_BY_ID.get("case_teardown_article", {})
+        cards_markup.append(
+            '<article class="g-item">'
+            f'  <div class="g-head"><div><h2>{_esc(t8.get("name_zh") or "多平台原生长文打包器")}</h2>'
+            f'  <div class="g-meta"><b>art-09-case-teardown</b> · <code>case_teardown_article</code> · '
+            f'x-superplay-future-intelligence · 677px GZH + MD · '
+            f'<span class="lint-{"pass" if gzh_val.get("ok") else "fail"}">GZH {"PASS" if gzh_val.get("ok") else "FAIL"}</span></div></div></div>'
+            f'  <dl class="g-spec">'
+            f'    <div><dt>适用内容类型</dt><dd>{_esc(", ".join(t8.get("content_types") or []))}</dd></div>'
+            f'    <div><dt>实际使用场景</dt><dd>{_esc(" / ".join(t8.get("use_cases") or []))}</dd></div>'
+            f'    <div><dt>支持账号 / 平台</dt><dd>{_esc(", ".join(t8.get("accounts") or []))} · {_esc(", ".join(t8.get("platforms") or []))}</dd></div>'
+            f'    <div><dt>容量与排版阈值</dt><dd><code>sections=3..8, code_lang per section</code></dd></div>'
+            f'    <div><dt>设计规范</dt><dd>{_esc(t8.get("design_spec"))}</dd></div>'
+            f'    <div class="flaw"><dt>已知局限</dt><dd>{_esc(t8.get("known_flaws"))}</dd></div>'
+            f'  </dl>'
+            f'  <div class="g-links">'
+            f'    <a href="article-sample-pack/article-gzh.html" target="_blank">打开公众号 HTML 实样</a>'
+            f'    <a href="article-sample-pack/article-zhihu.md" target="_blank">知乎 Markdown</a>'
+            f'    <a href="article-sample-pack/article-csdn.md" target="_blank">CSDN Markdown</a>'
+            f'    <a href="article-sample-pack/post-x.txt" target="_blank">X 帖文</a>'
+            f'  </div>'
+            f'  <div class="g-preview"><iframe src="article-sample-pack/article-gzh.html" style="width:100%;height:560px;border:1px solid #E2E8EA;border-radius:8px;background:#FFF"></iframe></div>'
+            '</article>'
+        )
+
     gallery_html = (
         '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>ContentOps Graphic Template Gallery</title>'
-        '<style>body{margin:0;padding:40px;background:#EEF1F2;color:#18232B;font-family:"Noto Sans SC","Microsoft YaHei",sans-serif}'
-        'h1{margin:0 0 8px;font-size:32px}p.sub{margin:0 0 28px;color:#5C6970}'
-        '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:28px}'
-        '.g-item{background:#FFF;border:1px solid #CFD9DC;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}'
+        '<style>body{margin:0;padding:36px;background:#EEF1F2;color:#18232B;font-family:"Noto Sans SC","Microsoft YaHei",sans-serif}'
+        'h1{margin:0 0 8px;font-size:30px}h2{margin:0 0 6px;font-size:20px;color:#18232B}p.sub{margin:0 0 24px;color:#5C6970}'
+        '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:26px}'
+        '.g-item{background:#FFF;border:1px solid #CFD9DC;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px}'
         '.g-meta{font:600 13px/1.4 ui-monospace,monospace;color:#5C6970}.g-meta b{color:#18232B}'
-        '.lint-pass{color:#1F7A5A}.lint-fail{color:#BD5149}'
+        '.g-spec{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:0;padding:12px 14px;background:#F8F9FA;border:1px solid #E2E8EA;border-radius:8px;font-size:13px;line-height:1.45}'
+        '.g-spec div{display:flex;flex-direction:column;gap:2px}.g-spec dt{font-weight:700;color:#18232B}.g-spec dd{margin:0;color:#47545C}'
+        '.g-spec div.flaw dd{color:#9C3C34}'
+        '.g-links{display:flex;gap:12px;flex-wrap:wrap}.g-links a{padding:6px 12px;background:#E2F2F7;color:#087FA6;text-decoration:none;border-radius:6px;font-size:13px;font-weight:700}'
+        '.lint-pass{color:#1F7A5A;font-weight:700}.lint-fail{color:#BD5149;font-weight:700}'
         '.g-preview img{width:100%;height:auto;border-radius:8px;border:1px solid #E2E8EA;display:block}'
         '</style></head><body>'
-        '<h1>X-SuperPlay ContentOps · Reusable Graphic Template Gallery</h1>'
-        '<p class="sub">Account-DNA light design system (FI soft-engineering #E9EDEF + 1024 warm-editorial #F4F2ED). Review preview only (production_ready: false).</p>'
+        '<h1>X-SuperPlay ContentOps · 8套图文模板规范画册 (Gallery)</h1>'
+        '<p class="sub">Account-DNA 浅色设计系统 (FI #E9EDEF + 1024 #F4F2ED) · 全真实业务内容实样与容量/边界说明 (production_ready: false)。</p>'
         f'<div class="grid">{"".join(cards_markup)}</div></body></html>\n'
     )
     (out_dir / "gallery.html").write_text(gallery_html, encoding="utf-8")

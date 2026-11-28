@@ -36,74 +36,106 @@ TEMPLATE_CATALOG: Sequence[Dict[str, Any]] = (
     {
         "template_id": "tech_cover",
         "name": "Editorial Tech / Teardown Cover",
+        "name_zh": "观点冲突型编辑封面",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn", "x"],
         "content_types": ["tech_news_cover", "tutorial_cover", "opinion_cover"],
+        "use_cases": ["公众号 2.35:1 头图", "横版 16:9 文章导语图", "3:4 首图封卡（突出反常识冲突）"],
         "native_sizes": {"wechat_cover": [900, 383], "wide_16_9": [1600, 900], "card_3_4": [1080, 1440]},
-        "capacity": {"kicker_max": 28, "title_max": 26, "subtitle_max": 48},
+        "capacity": {"kicker_max": 28, "title_max": 26, "subtitle_max": 48, "wireframe_nodes": 4},
+        "design_spec": "主区非对称两栏（正文+SVG拓扑框线），保留 >=35% 呼吸留白，中文主标题启用 keep-all + balance 防孤字换行。",
+        "known_flaws": "900x383 紧凑比例下不宜堆叠超过 2 行副标题，若标题超过 28 字会压缩冲突标签空间。",
     },
     {
         "template_id": "mechanism_architecture",
         "name": "System Architecture & Data-Flow Diagram",
+        "name_zh": "系统链路与硬边界架构图",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn", "x"],
         "content_types": ["principle_explainer", "architecture_flow"],
+        "use_cases": ["工具架构链路拆解", "Agent 工作流状态机", "流程阻断点标注（红色 alert 节点）"],
         "native_sizes": {"wide_16_9": [1600, 900], "card_3_4": [1080, 1440]},
-        "capacity": {"nodes_min": 3, "nodes_max": 5, "title_max": 32},
+        "capacity": {"nodes_min": 3, "nodes_max": 5, "title_max": 32, "node_detail_max": 48},
+        "design_spec": "16:9 横排流水线 / 3:4 纵排节点卡片，每节点固定含 Step 编号、状态色顶栏、交付产物芯片（artifact），底部独立红线边界提示条。",
+        "known_flaws": "超过 5 个节点会横向挤压，复杂网状多分支结构需拆分为主干 4 节点 + 分步子卡。",
     },
     {
         "template_id": "code_annotated",
         "name": "Focused Code Excerpt & Engineering Callouts",
+        "name_zh": "浅色关键代码摘录与工程批注卡",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn"],
         "content_types": ["code_walkthrough", "bug_root_cause"],
+        "use_cases": ["核心 API / HTML / CSS 新旧对照", "真实源码报错定位", "配置文件关键行解析"],
         "native_sizes": {"wide_16_9": [1600, 900], "card_3_4": [1080, 1440]},
         "capacity": {"code_lines_max": 12, "callouts_max": 3},
+        "design_spec": "左源码窗（github-light 等宽行号 + 高亮行左强调条）+ 右最多 3 张批注卡；严格遵守不用全黑底规则。",
+        "known_flaws": "硬限制 12 行源码内；超长单行超过 75 字符在 3:4 竖卡中会折行影响缩进可读性。",
     },
     {
         "template_id": "measured_comparison",
         "name": "Measured Test / Selection Comparison Matrix + SVG Bar Chart",
+        "name_zh": "实测数据对比矩阵 + 定量条形图",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn", "x"],
         "content_types": ["measured_comparison", "tech_selection", "cost_limits"],
+        "use_cases": ["实测通过/失败项统计", "框架/API 前后体积与延迟对比", "企业财报核心口径并列拆解"],
         "native_sizes": {"wide_16_9": [1600, 900], "card_3_4": [1080, 1440]},
-        "capacity": {"rows_max": 6, "metrics_max": 4},
+        "capacity": {"rows_max": 6, "metrics_max": 4, "chart_bars_max": 5},
+        "design_spec": "顶部最多 4 张等宽数值卡（tabular-nums），中段支持 SVG 定量条形图与状态胶囊表格双栏对照，底部定性裁决条。",
+        "known_flaws": "表格列多于 4 列或单格超 36 字会在移动端窄屏触发换行拥挤，建议 1600x900 渲染。",
     },
     {
         "template_id": "step_workflow_timeline",
         "name": "Step-by-Step Playbook & Gotcha Rail",
+        "name_zh": "分步实操时间线与踩坑提醒卡",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn"],
         "content_types": ["software_steps", "troubleshooting", "timeline"],
+        "use_cases": ["CLI 上手核验步骤", "工程排错流程", "从旧写法迁移到原生 API 的分步清单"],
         "native_sizes": {"card_3_4": [1080, 1440], "wide_16_9": [1600, 900]},
-        "capacity": {"steps_max": 5},
+        "capacity": {"steps_max": 5, "step_detail_max": 60},
+        "design_spec": "左侧序号节点纵轴连线 + 右侧卡片嵌可复制命令框（$ command），底栏独立 PITFALL 红色预警卡。",
+        "known_flaws": "超过 5 步或每步含多条长命令会溢出 1440px 视口高度，长教程请分拆为多卡。",
     },
     {
         "template_id": "news_flash_brief",
         "name": "AI Industry Hotspot Flash Brief & Stakes Split Card",
+        "name_zh": "热点快讯与利害对照简报卡",
         "accounts": ["x-superplay-1024", "x-superplay-future-intelligence"],
         "platforms": ["wechat_article", "zhihu", "x"],
         "content_types": ["ai_news_brief", "earnings_teardown", "release_flash"],
+        "use_cases": ["突发财报/融资核心数字速报", "热点事件「已核实事实 vs 商业影响」拆分", "高杠杆与风险前置预警"],
         "native_sizes": {"card_3_4": [1080, 1440], "wide_16_9": [1600, 900]},
-        "capacity": {"metrics_max": 3, "facts_max": 4},
+        "capacity": {"metrics_max": 3, "facts_max": 3, "why_max": 3},
+        "design_spec": "三连核心指标条 + 左/上「已核实事实」与右/下「行业代价与影响」双面板隔离，严格区分事实与推论。",
+        "known_flaws": "每栏超过 3 条且单条超 55 字时易压迫底栏，适合信息密度高度提炼后的快讯表达。",
     },
     {
         "template_id": "infographic_summary",
         "name": "Dense Knowledge Cheat-Sheet & Do/Don't Infographic",
+        "name_zh": "高密度知识速查与正误对照图卡",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn", "x"],
         "content_types": ["knowledge_cheatsheet", "tutorial_summary", "checklist"],
+        "use_cases": ["现代 Web 原生 API 切换速查表", "实践原则 2x2 要点格", "团队规范 Do / Don't 对照清单一图存"],
         "native_sizes": {"card_3_4": [1080, 1440], "story_9_16": [1080, 1920]},
         "capacity": {"pillars_max": 4, "do_max": 3, "dont_max": 3},
+        "design_spec": "2x2 四象限要点栅格 + 双列红绿 Do/Don't 清单 + 底部单行命令条，字号 >=18px 兼顾手机竖屏速读。",
+        "known_flaws": "仅适配 4 个要点 + 各 3 条正反清单的平衡篇幅；多于 4 项会破坏双栏对称高度。",
     },
     {
         "template_id": "case_teardown_article",
         "name": "Platform-Native Long-Form Article Pack (GZH HTML + Zhihu/CSDN/X MD)",
+        "name_zh": "多平台原生深度长文打包器",
         "accounts": ["x-superplay-future-intelligence", "x-superplay-1024"],
         "platforms": ["wechat_article", "zhihu", "csdn", "x"],
         "content_types": ["long_article", "case_teardown", "tutorial_article"],
+        "use_cases": ["微信公众号全内联样式长文", "知乎深度分析长回答", "CSDN 工程复现长文", "X 多帖观点串"],
         "native_sizes": {"wechat_html": [677, 0]},
         "capacity": {"sections_min": 3, "sections_max": 8},
+        "design_spec": "按平台受众重构导语、章节标题、源码围栏语言标签（支持每节独立 code_lang）与来源清单；禁止一稿机械复制。",
+        "known_flaws": "WeChat HTML 不含外部 JS/复杂 Grid，需通过 validate_gzh_html.py 内联规范核验；X 串单条严格控制 <=260 字符。",
     },
 )
 
@@ -111,7 +143,10 @@ SUPPORTED_GRAPHIC_PLATFORMS = {"wechat_article", "zhihu", "csdn", "x"}
 
 
 def _e(value: Any) -> str:
-    return html.escape(str(value or ""), quote=True)
+    txt = str(value or "")
+    # Bind numbers to CJK measure units with NBSP so "7.09 亿美元" or "4 个" never splits across lines
+    txt = re.sub(r"(\d)\s+([亿万千百十倍项个条步年天月次种套款])", "\\1\u00a0\\2", txt)
+    return html.escape(txt, quote=True)
 
 
 def _page_shell(*, title: str, width: int, height: int, tokens: Dict[str, Any], extra_css: str, body: str) -> str:
@@ -122,7 +157,7 @@ def _page_shell(*, title: str, width: int, height: int, tokens: Dict[str, Any], 
         f"<title>{_e(title)}</title>\n<style>\n"
         f"{css_vars}"
         "* { box-sizing: border-box; }\n"
-        "h1, h2, h3, p { text-wrap: balance; word-break: normal; line-break: strict; overflow-wrap: break-word; }\n"
+        "h1, h2, h3, p, li, td, .arch-title, .arch-desc, .step-title, .step-detail, .pil-t, .pil-d, .co-title, .co-body, .verdict, .risk-bar, .pitfall { text-wrap: balance; word-break: keep-all; line-break: strict; overflow-wrap: break-word; }\n"
         f"html, body {{ margin: 0; padding: 0; width: {width}px; height: {height}px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font-sans); }}\n"
         f".canvas {{ position: relative; width: {width}px; height: {height}px; background: var(--bg); color: var(--ink); padding: var(--margin); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }}\n"
         ".eyebrow { font: 700 18px/1.2 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 10px; }\n"
@@ -164,23 +199,29 @@ def _gzh_code_html(raw_code: Any, colors: Mapping[str, str]) -> str:
 
 
 def _gzh_punct(text: Any) -> str:
-    """Normalize half-width punctuation next to CJK prose so WeChat validator has zero warnings."""
+    """Normalize half-width punctuation in prose while preserving ASCII quotes inside backtick code spans."""
     s = str(text or "")
-    for half, full in ((",", "，"), (";", "；"), ("!", "！"), ("?", "？")):
-        s = re.sub(rf"([\u4e00-\u9fff\u3400-\u4dbf]){re.escape(half)}", rf"\1{full}", s)
-    s = re.sub(r"([\u4e00-\u9fff]):(\s|$|[\u4e00-\u9fffA-Za-z0-9“])", r"\1：\2", s)
-    # Convert ASCII double quotes in prose to full-width curved Chinese quotes
-    out: List[str] = []
-    open_q = True
-    for ch in s:
-        if ch == '"':
-            out.append("“" if open_q else "”")
-            open_q = not open_q
-        elif ch == "'":
-            out.append("’")
-        else:
-            out.append(ch)
-    return "".join(out)
+    segments = re.split(r"(`[^`]+`)", s)
+    normalized: List[str] = []
+    for seg in segments:
+        if seg.startswith("`") and seg.endswith("`") and len(seg) >= 2:
+            normalized.append(seg)
+            continue
+        for half, full in ((",", "，"), (";", "；"), ("!", "！"), ("?", "？")):
+            seg = re.sub(rf"([\u4e00-\u9fff\u3400-\u4dbf]){re.escape(half)}", rf"\1{full}", seg)
+        seg = re.sub(r"([\u4e00-\u9fff]):(\s|$|[\u4e00-\u9fffA-Za-z0-9“])", r"\1：\2", seg)
+        out: List[str] = []
+        open_q = True
+        for ch in seg:
+            if ch == '"':
+                out.append("“" if open_q else "”")
+                open_q = not open_q
+            elif ch == "'":
+                out.append("’")
+            else:
+                out.append(ch)
+        normalized.append("".join(out))
+    return "".join(normalized)
 
 
 def render_tech_cover(tokens: Dict[str, Any], data: Mapping[str, Any], *, width: int = 1600, height: int = 900) -> str:
@@ -199,7 +240,7 @@ def render_tech_cover(tokens: Dict[str, Any], data: Mapping[str, Any], *, width:
 .canvas {{ padding: {pad}px; }}
 .cover-grid {{ display: grid; grid-template-columns: {('1.45fr 0.55fr' if width > height else '1fr')}; gap: {28 if is_compact else 48}px; align-items: center; flex: 1; }}
 .cover-main {{ display: flex; flex-direction: column; gap: {14 if is_compact else 26}px; }}
-.cover-title {{ margin: 0; font-family: var(--font-display); font-size: {title_px}px; line-height: 1.22; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }}
+.cover-title {{ margin: 0; font-family: var(--font-display); font-size: {title_px}px; line-height: 1.22; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }}
 .cover-sub {{ margin: 0; font-size: {20 if is_compact else 28}px; line-height: 1.5; color: var(--sub); max-width: 96%; word-break: keep-all; overflow-wrap: break-word; }}
 .conflict-pill {{ display: inline-flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--accent); padding: {8 if is_compact else 12}px {16 if is_compact else 20}px; border-radius: 6px; font-size: {16 if is_compact else 22}px; font-weight: 600; color: var(--ink); }}
 .wireframe-box {{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: {16 if is_compact else 28}px; display: flex; flex-direction: column; gap: 12px; }}
@@ -523,12 +564,12 @@ def render_news_flash_brief(tokens: Dict[str, Any], data: Mapping[str, Any], *, 
 .kpi-v.good {{ color: var(--success); }}
 .kpi-d {{ font-size: 16px; color: var(--sub); line-height: 1.35; }}
 .split-panels {{ flex: 1; display: grid; grid-template-columns: {'1fr 1fr' if horizontal else '1fr'}; gap: 18px; min-height: 0; }}
-.panel {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }}
+.panel {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px 26px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }}
 .panel.stakes {{ background: var(--bg); border-top: 5px solid var(--problem); }}
 .panel.facts {{ border-top: 5px solid var(--accent); }}
 .p-h {{ font: 800 18px/1.2 var(--font-mono); color: var(--ink); letter-spacing: 0.06em; }}
-.p-list {{ margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }}
-.p-list li {{ font-size: {19 if horizontal else 22}px; line-height: 1.5; color: var(--ink); padding-left: 16px; border-left: 3px solid var(--border); }}
+.p-list {{ margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 15px; }}
+.p-list li {{ font-size: {20 if horizontal else 23}px; line-height: 1.52; color: var(--ink); padding-left: 16px; border-left: 3px solid var(--border); }}
 .risk-bar {{ padding: 14px 20px; background: var(--problem-soft); border: 1px solid var(--problem); border-radius: 10px; font-size: 19px; line-height: 1.45; color: var(--ink); font-weight: 600; }}
 """
     kpi_html = "".join(
@@ -641,10 +682,14 @@ def render_native_article_pack(tokens: Dict[str, Any], article: Mapping[str, Any
                 sec_blocks.append(f'<p style="margin:12px 0;font-size:16px;color:{c["ink"]};"><span leaf="">{_e(_gzh_punct(para))}</span></p>')
             if idx - 1 < len(figures):
                 fig = figures[idx - 1]
+                fig_img = ""
+                if fig.get("src"):
+                    fig_img = f'<img src="{_e(fig["src"])}" alt="{_e(fig.get("caption") or fig.get("id") or "card")}" style="max-width:100%;height:auto;border-radius:6px;display:block;margin:8px auto;"/>'
                 sec_blocks.append(
                     f'<section style="margin:16px 0;padding:10px;background:{c["bg"]};border:1px solid {c["border"]};border-radius:8px;text-align:center;">'
                     f'<p style="margin:0 0 6px;font-size:12px;color:{c["sub"]};font-family:Consolas,monospace;"><span leaf="">配图卡片 · {_e(fig.get("id"))}</span></p>'
-                    f'<p style="margin:0;font-size:14px;color:{c["ink"]};font-weight:600;"><span leaf="">{_e(_gzh_punct(fig.get("caption") or ""))}</span></p></section>'
+                    f'{fig_img}'
+                    f'<p style="margin:4px 0 0;font-size:14px;color:{c["ink"]};font-weight:600;"><span leaf="">{_e(_gzh_punct(fig.get("caption") or ""))}</span></p></section>'
                 )
             if sec.get("code"):
                 sec_blocks.append(
@@ -671,9 +716,11 @@ def render_native_article_pack(tokens: Dict[str, Any], article: Mapping[str, Any
     if "zhihu" in platforms:
         zh_var = (article.get("platform_variants") or {}).get("zhihu") or {}
         zh_title = str(zh_var.get("title") or title)
-        zh_lead = str(zh_var.get("lead") or lead)
+        zh_lead = str(zh_var.get("lead") or lead).strip()
         zh_sections = list(zh_var.get("sections") or sections)
-        lead_prefix = "" if zh_lead.startswith(("直接说结论", "结论先行", "结论：", "**核心判断**")) else "**结论先行**："
+        zh_norm_head = re.sub(r"^[>*\s`#]+", "", zh_lead)
+        has_lead_tag = zh_norm_head.startswith(("直接说结论", "结论先行", "先说结论", "结论：", "结论:", "核心判断"))
+        lead_prefix = "" if has_lead_tag else "**结论先行**："
         zh_lines = [f"# {zh_title}", "", f"> {lead_prefix}{zh_lead}", ""]
         for sec in zh_sections:
             zh_lines.append(f"## {sec.get('heading')}")
@@ -682,7 +729,8 @@ def render_native_article_pack(tokens: Dict[str, Any], article: Mapping[str, Any
                 zh_lines.append(str(para))
                 zh_lines.append("")
             if sec.get("code"):
-                zh_lines.extend([f"```{code_lang}", str(sec["code"]).rstrip(), "```", ""])
+                sec_lang = str(sec.get("code_lang") or code_lang or "text")
+                zh_lines.extend([f"```{sec_lang}", str(sec["code"]).rstrip(), "```", ""])
             if sec.get("callout"):
                 co = str(sec["callout"])
                 co_prefix = "" if "：" in co[:10] else "**边界与限制**："
@@ -711,13 +759,15 @@ def render_native_article_pack(tokens: Dict[str, Any], article: Mapping[str, Any
             "",
         ]
         for idx, sec in enumerate(cs_sections, start=1):
-            csdn_lines.append(f"## {idx}. {sec.get('heading')}")
+            clean_h = re.sub(r"^\d+[\.、]\s*", "", str(sec.get("heading") or "").strip())
+            csdn_lines.append(f"## {idx}. {clean_h}")
             csdn_lines.append("")
             for para in sec.get("paragraphs") or []:
                 csdn_lines.append(str(para))
                 csdn_lines.append("")
             if sec.get("code"):
-                csdn_lines.extend([f"```{code_lang}", str(sec["code"]).rstrip(), "```", ""])
+                sec_lang = str(sec.get("code_lang") or code_lang or "text")
+                csdn_lines.extend([f"```{sec_lang}", str(sec["code"]).rstrip(), "```", ""])
             if sec.get("callout"):
                 co = str(sec["callout"])
                 co_prefix = "" if "：" in co[:10] else "**避坑提醒**："
