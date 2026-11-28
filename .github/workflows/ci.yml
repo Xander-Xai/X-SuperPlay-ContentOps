@@ -749,6 +749,9 @@ jobs:
       - name: Run P1-A multi-engine, compositor, visual QC, and 5-card carousel tests
         run: python tests/test_p1a_multi_engine_pipeline.py
 
+      - name: Run P1-B isolated Manim, TokenizedScene, unified subtitle, and dual-engine QC tests
+        run: python tests/test_p1b_manim_dual_engine.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 
