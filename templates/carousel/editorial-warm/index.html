@@ -13,27 +13,21 @@
         --c-accent2: #C4DCE3;
         --c-problem: #C84D42;
         --c-border: #DDD9CE;
+        --c-font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+        --c-font-mono: "JetBrains Mono", "Consolas", "Courier New", monospace;
         --card-w: 1080px;
         --card-h: 1440px;
+        --card-pad-y: 72px;
+        --card-pad-x: 72px;
       }
       * { box-sizing: border-box; }
       html, body {
         margin: 0;
         padding: 0;
         background: #E9E6DF;
-        font-family: "CardSans", "Microsoft YaHei", system-ui, sans-serif;
+        font-family: var(--c-font-sans);
         color: var(--c-ink);
         -webkit-font-smoothing: antialiased;
-      }
-      @font-face {
-        font-family: "CardSans";
-        src: url("fonts/msyh.ttc");
-        font-display: swap;
-      }
-      @font-face {
-        font-family: "CardMono";
-        src: url("fonts/consola.ttf");
-        font-display: swap;
       }
       #deck {
         display: flex;
@@ -42,30 +36,28 @@
         align-items: flex-start;
       }
       .card {
+        --card-font-scale: 1;
+        --card-lh-scale: 1;
         width: var(--card-w);
         height: var(--card-h);
         background: var(--c-base);
         position: relative;
         overflow: hidden;
-        padding: 72px 76px;
+        padding: var(--card-pad-y) var(--card-pad-x);
         display: flex;
         flex-direction: column;
         justify-content: space-between;
       }
-      .card.aspect-16x9 {
-        padding: 44px 56px;
-      }
+      .card.aspect-16x9 { padding: 44px 56px; }
       .card-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
         border-bottom: 2px solid var(--c-border);
-        padding-bottom: 20px;
+        padding-bottom: 18px;
         flex-shrink: 0;
       }
-      .card.aspect-16x9 .card-top {
-        padding-bottom: 14px;
-      }
+      .card.aspect-16x9 .card-top { padding-bottom: 12px; }
       .brand-kicker {
         font-size: 24px;
         font-weight: 700;
@@ -73,7 +65,7 @@
         color: var(--c-accent);
       }
       .page-num {
-        font-family: "CardMono", monospace;
+        font-family: var(--c-font-mono);
         font-size: 22px;
         color: var(--c-muted);
       }
@@ -83,20 +75,17 @@
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 28px;
-        padding: 28px 0;
+        gap: calc(22px * var(--card-lh-scale));
+        padding: 20px 0;
       }
-      .card.aspect-16x9 .card-body {
-        padding: 18px 0;
-        gap: 18px;
-      }
+      .card.aspect-16x9 .card-body { padding: 14px 0; gap: 14px; }
       .pill {
         align-self: flex-start;
         display: inline-block;
         padding: 8px 20px;
         border-radius: 999px;
-        font-size: 24px;
-        font-weight: 600;
+        font-size: calc(23px * var(--card-font-scale));
+        font-weight: 700;
         background: var(--c-surface);
         color: var(--c-accent);
         border: 1.5px solid var(--c-accent2);
@@ -109,137 +98,124 @@
       .cover-panel, .paper-card {
         background: var(--c-surface);
         border: 2px solid var(--c-border);
-        border-radius: 24px;
-        padding: 56px 52px;
+        border-radius: 22px;
+        padding: calc(46px * var(--card-lh-scale)) 46px;
         display: flex;
         flex-direction: column;
-        gap: 28px;
+        gap: calc(22px * var(--card-lh-scale));
       }
       .card.aspect-16x9 .cover-panel,
       .card.aspect-16x9 .paper-card {
-        padding: 32px 38px;
-        gap: 16px;
-        border-radius: 18px;
+        padding: 28px 36px;
+        gap: 14px;
+        border-radius: 16px;
       }
       .title-xl {
         margin: 0;
-        font-size: 66px;
-        line-height: 1.32;
+        font-size: calc(64px * var(--card-font-scale));
+        line-height: calc(1.30 * var(--card-lh-scale));
         font-weight: 800;
         letter-spacing: -0.02em;
         color: var(--c-ink);
       }
-      .card.aspect-16x9 .title-xl {
-        font-size: 46px;
-      }
+      .card.aspect-16x9 .title-xl { font-size: calc(44px * var(--card-font-scale)); }
       .title-lg {
         margin: 0;
-        font-size: 52px;
-        line-height: 1.24;
+        font-size: calc(48px * var(--card-font-scale));
+        line-height: calc(1.25 * var(--card-lh-scale));
         font-weight: 700;
         color: var(--c-ink);
       }
-      .card.aspect-16x9 .title-lg {
-        font-size: 36px;
-      }
+      .card.aspect-16x9 .title-lg { font-size: calc(34px * var(--card-font-scale)); }
       .lead-text {
         margin: 0;
-        font-size: 34px;
-        line-height: 1.5;
+        font-size: calc(31px * var(--card-font-scale));
+        line-height: calc(1.48 * var(--card-lh-scale));
         color: var(--c-muted);
       }
-      .card.aspect-16x9 .lead-text {
-        font-size: 24px;
-        line-height: 1.42;
-      }
+      .card.aspect-16x9 .lead-text { font-size: calc(23px * var(--card-font-scale)); }
       .callout-box {
-        padding: 24px 28px;
+        padding: 20px 24px;
         border-left: 6px solid var(--c-accent);
         background: var(--c-base);
         border-radius: 12px;
-        font-size: 30px;
-        line-height: 1.48;
+        font-size: calc(27px * var(--card-font-scale));
+        line-height: calc(1.45 * var(--card-lh-scale));
         color: var(--c-ink);
         font-weight: 600;
       }
-      .card.aspect-16x9 .callout-box {
-        padding: 16px 20px;
-        font-size: 22px;
+      .callout-box.problem { border-left-color: var(--c-problem); }
+      .math-block {
+        padding: 16px 22px;
+        background: var(--c-base);
+        border: 1.5px solid var(--c-border);
+        border-left: 5px solid var(--c-accent);
+        border-radius: 10px;
+        font-size: calc(28px * var(--card-font-scale));
+        color: var(--c-ink);
+        overflow-x: hidden;
       }
-      .points-list {
+      .points-list, .checklist-list {
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: calc(16px * var(--card-lh-scale));
       }
-      .card.aspect-16x9 .points-list {
-        gap: 12px;
-      }
-      .point-row {
+      .point-row, .check-row {
         background: var(--c-surface);
         border: 1.5px solid var(--c-border);
         border-radius: 16px;
-        padding: 24px 28px;
+        padding: calc(20px * var(--card-lh-scale)) 24px;
         display: flex;
-        gap: 20px;
+        gap: 18px;
         align-items: flex-start;
       }
-      .card.aspect-16x9 .point-row {
-        padding: 14px 18px;
-        gap: 14px;
+      .check-row.is-pitfall {
+        border-left: 6px solid var(--c-problem);
       }
-      .point-num {
-        font-family: "CardMono", monospace;
-        font-size: 28px;
+      .check-row.is-action {
+        border-left: 6px solid var(--c-accent);
+      }
+      .point-num, .check-badge {
+        font-family: var(--c-font-mono);
+        font-size: calc(24px * var(--card-font-scale));
         font-weight: 700;
         color: var(--c-accent);
         flex-shrink: 0;
+        padding-top: 2px;
       }
-      .point-title {
-        margin: 0 0 6px 0;
-        font-size: 30px;
+      .check-badge.problem { color: var(--c-problem); }
+      .point-title, .check-title {
+        margin: 0 0 4px 0;
+        font-size: calc(29px * var(--card-font-scale));
         font-weight: 700;
+        line-height: calc(1.32 * var(--card-lh-scale));
         color: var(--c-ink);
       }
-      .card.aspect-16x9 .point-title {
-        font-size: 22px;
-        margin-bottom: 2px;
-      }
-      .point-body {
+      .point-body, .check-text {
         margin: 0;
-        font-size: 26px;
-        line-height: 1.45;
+        font-size: calc(25px * var(--card-font-scale));
+        line-height: calc(1.44 * var(--card-lh-scale));
         color: var(--c-muted);
-      }
-      .card.aspect-16x9 .point-body {
-        font-size: 19px;
       }
       .compare-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 24px;
+        gap: 22px;
       }
       .compare-col {
         background: var(--c-surface);
         border: 2px solid var(--c-border);
         border-radius: 18px;
-        padding: 32px 28px;
+        padding: calc(26px * var(--card-lh-scale)) 24px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: calc(14px * var(--card-lh-scale));
       }
-      .card.aspect-16x9 .compare-col {
-        padding: 20px 22px;
-        gap: 10px;
-      }
-      .compare-col.problem {
-        border-color: var(--c-problem);
-      }
-      .compare-col.right {
-        border-color: var(--c-accent);
-      }
+      .compare-col.problem { border-color: var(--c-problem); }
+      .compare-col.right { border-color: var(--c-accent); }
       .col-title {
         margin: 0;
-        font-size: 28px;
+        font-size: calc(28px * var(--card-font-scale));
         font-weight: 700;
         color: var(--c-ink);
       }
@@ -250,30 +226,70 @@
         padding-left: 24px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        font-size: 26px;
-        line-height: 1.45;
+        gap: calc(12px * var(--card-lh-scale));
+        font-size: calc(25px * var(--card-font-scale));
+        line-height: calc(1.44 * var(--card-lh-scale));
         color: var(--c-ink);
       }
-      .card.aspect-16x9 .col-ul {
-        font-size: 20px;
-        gap: 8px;
+      .flow-steps {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .flow-node {
+        background: var(--c-surface);
+        border: 1.5px solid var(--c-border);
+        border-left: 6px solid var(--c-accent);
+        border-radius: 14px;
+        padding: calc(18px * var(--card-lh-scale)) 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .flow-node-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .flow-step-id {
+        font-family: var(--c-font-mono);
+        font-size: calc(22px * var(--card-font-scale));
+        font-weight: 700;
+        color: var(--c-accent);
+      }
+      .flow-title {
+        margin: 0;
+        font-size: calc(28px * var(--card-font-scale));
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .flow-desc {
+        margin: 0;
+        font-size: calc(24px * var(--card-font-scale));
+        line-height: calc(1.42 * var(--card-lh-scale));
+        color: var(--c-muted);
+      }
+      .flow-arrow {
+        align-self: center;
+        font-family: var(--c-font-mono);
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--c-accent);
+        line-height: 1;
       }
       .shot-wrap {
         background: var(--c-surface);
         border: 2px solid var(--c-border);
         border-radius: 18px;
-        padding: 20px;
+        padding: 18px;
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: 14px;
         flex: 1;
         min-height: 0;
       }
-      .card.aspect-16x9 .shot-wrap {
-        flex-direction: row;
-        padding: 16px;
-      }
+      .card.aspect-16x9 .shot-wrap { flex-direction: row; padding: 14px; }
       .shot-frame {
         flex: 1;
         min-height: 0;
@@ -285,59 +301,35 @@
         align-items: center;
         justify-content: center;
       }
-      .shot-frame img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-      }
-      .shot-notes {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .card.aspect-16x9 .shot-notes {
-        width: 380px;
-        justify-content: center;
-      }
+      .shot-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+      .shot-notes { display: flex; flex-direction: column; gap: 10px; }
+      .card.aspect-16x9 .shot-notes { width: 380px; justify-content: center; }
       .anno-chip {
         padding: 10px 14px;
         border-radius: 10px;
         background: var(--c-base);
         border-left: 4px solid var(--c-accent);
-        font-size: 24px;
-        line-height: 1.4;
+        font-size: calc(23px * var(--card-font-scale));
+        line-height: calc(1.4 * var(--card-lh-scale));
         color: var(--c-ink);
       }
-      .card.aspect-16x9 .anno-chip {
-        font-size: 19px;
-      }
-      .ending-card {
-        border-left: 10px solid var(--c-accent);
-      }
+      .ending-card { border-left: 10px solid var(--c-accent); }
       .quote-xl {
         margin: 0;
-        font-size: 50px;
-        line-height: 1.38;
+        font-size: calc(46px * var(--card-font-scale));
+        line-height: calc(1.38 * var(--card-lh-scale));
         font-weight: 700;
         color: var(--c-ink);
-      }
-      .card.aspect-16x9 .quote-xl {
-        font-size: 34px;
       }
       .card-footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
         border-top: 2px solid var(--c-border);
-        padding-top: 18px;
-        font-size: 22px;
+        padding-top: 16px;
+        font-size: 21px;
         color: var(--c-muted);
         flex-shrink: 0;
-      }
-      .card.aspect-16x9 .card-footer {
-        padding-top: 12px;
-        font-size: 18px;
       }
     </style>
   </head>
@@ -360,6 +352,11 @@
         if (pal.accent2) rootStyle.setProperty("--c-accent2", pal.accent2);
         if (pal.problem) rootStyle.setProperty("--c-problem", pal.problem);
 
+        var dt = doc.design_tokens || {};
+        var typo = dt.typography || {};
+        if (typo.primary_font_family) rootStyle.setProperty("--c-font-sans", typo.primary_font_family);
+        if (typo.mono_font_family) rootStyle.setProperty("--c-font-mono", typo.mono_font_family);
+
         var dims = doc.dimensions || { width: 1080, height: 1440 };
         rootStyle.setProperty("--card-w", dims.width + "px");
         rootStyle.setProperty("--card-h", dims.height + "px");
@@ -370,6 +367,61 @@
           if (cls) node.className = cls;
           if (text !== undefined && text !== null) node.textContent = String(text);
           return node;
+        }
+
+        function texToMathML(tex) {
+          var s = String(tex || "").trim();
+          var g = {
+            "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\delta": "δ", "\\Delta": "Δ",
+            "\\theta": "θ", "\\lambda": "λ", "\\mu": "μ", "\\sigma": "σ", "\\Sigma": "Σ",
+            "\\times": "×", "\\cdot": "·", "\\approx": "≈", "\\le": "≤", "\\ge": "≥",
+            "\\neq": "≠", "\\to": "→", "\\in": "∈", "\\infty": "∞"
+          };
+          Object.keys(g).forEach(function (k) { s = s.split(k).join(g[k]); });
+          var math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+          math.setAttribute("display", "block");
+          function buildExpr(expr) {
+            var fracM = expr.match(/^(.*?)\\frac\{([^{}]+)\}\{([^{}]+)\}(.*)$/);
+            var row = document.createElementNS("http://www.w3.org/1998/Math/MathML", "mrow");
+            if (fracM) {
+              if (fracM[1]) row.appendChild(buildExpr(fracM[1]));
+              var mf = document.createElementNS("http://www.w3.org/1998/Math/MathML", "mfrac");
+              mf.appendChild(buildExpr(fracM[2]));
+              mf.appendChild(buildExpr(fracM[3]));
+              row.appendChild(mf);
+              if (fracM[4]) row.appendChild(buildExpr(fracM[4]));
+              return row;
+            }
+            var subM = expr.match(/^(.*?)([A-Za-z0-9α-ωΑ-Ω])_\{([^{}]+)\}(.*)$/);
+            if (subM) {
+              if (subM[1]) row.appendChild(buildExpr(subM[1]));
+              var msub = document.createElementNS("http://www.w3.org/1998/Math/MathML", "msub");
+              var mi = document.createElementNS("http://www.w3.org/1998/Math/MathML", "mi");
+              mi.textContent = subM[2];
+              msub.appendChild(mi);
+              msub.appendChild(buildExpr(subM[3]));
+              row.appendChild(msub);
+              if (subM[4]) row.appendChild(buildExpr(subM[4]));
+              return row;
+            }
+            var miPlain = document.createElementNS("http://www.w3.org/1998/Math/MathML", "mtext");
+            miPlain.textContent = expr.replace(/\\text\{([^{}]+)\}/g, "$1");
+            row.appendChild(miPlain);
+            return row;
+          }
+          math.appendChild(buildExpr(s));
+          return math;
+        }
+
+        function appendFormula(container, tex) {
+          if (!tex) return;
+          var box = h("div", "math-block");
+          if (window.katex && typeof window.katex.render === "function") {
+            window.katex.render(String(tex), box, { displayMode: true, throwOnError: false });
+          } else {
+            box.appendChild(texToMathML(tex));
+          }
+          container.appendChild(box);
         }
 
         var deck = document.getElementById("deck");
@@ -393,9 +445,11 @@
 
           if (kind === "cover") {
             var panel = h("div", "cover-panel");
-            panel.appendChild(h("span", "pill" + (page.tone === "problem" ? " problem" : ""), page.tag || "实测专题"));
+            panel.appendChild(h("span", "pill" + (page.tone === "problem" ? " problem" : ""), page.tag || "封面钩子"));
             panel.appendChild(h("h1", "title-xl", page.title || ""));
             if (page.subtitle) panel.appendChild(h("p", "lead-text", page.subtitle));
+            if (page.conflict) panel.appendChild(h("div", "callout-box" + (page.tone === "problem" ? " problem" : ""), page.conflict));
+            appendFormula(panel, page.formula);
             body.appendChild(panel);
           } else if (kind === "hook") {
             var hook = h("div", "paper-card");
@@ -403,43 +457,79 @@
             hook.appendChild(h("h2", "title-lg", page.conflict || ""));
             hook.appendChild(h("p", "lead-text", page.statement || ""));
             if (page.callout) hook.appendChild(h("div", "callout-box", page.callout));
+            appendFormula(hook, page.formula);
             body.appendChild(hook);
-          } else if (kind === "points") {
-            body.appendChild(h("span", "pill", page.tag || "关键拆解"));
-            body.appendChild(h("h2", "title-lg", page.title || ""));
-            if (page.summary) body.appendChild(h("p", "lead-text", page.summary));
-            var list = h("div", "points-list");
-            (page.points || []).forEach(function (pt, pIdx) {
-              var row = h("div", "point-row");
-              row.appendChild(h("span", "point-num", String(pIdx + 1).padStart(2, "0")));
-              var txt = h("div");
-              if (typeof pt === "string") {
-                txt.appendChild(h("p", "point-body", pt));
-              } else {
-                if (pt.title) txt.appendChild(h("h3", "point-title", pt.title));
-                if (pt.body) txt.appendChild(h("p", "point-body", pt.body));
-              }
-              row.appendChild(txt);
-              list.appendChild(row);
-            });
-            body.appendChild(list);
           } else if (kind === "compare") {
-            body.appendChild(h("span", "pill", page.tag || "方案对比"));
+            body.appendChild(h("span", "pill", page.tag || "痛点对比"));
             body.appendChild(h("h2", "title-lg", page.title || ""));
             var grid = h("div", "compare-grid");
             var colL = h("div", "compare-col" + (page.left_tone === "problem" ? " problem" : ""));
-            colL.appendChild(h("h3", "col-title", page.left_title || "旧路径"));
+            colL.appendChild(h("h3", "col-title", page.left_title || "旧痛点"));
             var ulL = h("ul", "col-ul");
             (page.left_points || []).forEach(function (item) { ulL.appendChild(h("li", "", item)); });
             colL.appendChild(ulL);
             var colR = h("div", "compare-col right");
-            colR.appendChild(h("h3", "col-title", page.right_title || "新标准"));
+            colR.appendChild(h("h3", "col-title", page.right_title || "新范式"));
             var ulR = h("ul", "col-ul");
             (page.right_points || []).forEach(function (item) { ulR.appendChild(h("li", "", item)); });
             colR.appendChild(ulR);
             grid.appendChild(colL);
             grid.appendChild(colR);
             body.appendChild(grid);
+            appendFormula(body, page.formula);
+          } else if (kind === "flow") {
+            body.appendChild(h("span", "pill", page.tag || "流程架构"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            if (page.summary) body.appendChild(h("p", "lead-text", page.summary));
+            var flowSteps = page.steps || page.stages || page.nodes || [];
+            var stepsBox = h("div", "flow-steps");
+            flowSteps.forEach(function (st, sIdx) {
+              if (sIdx > 0) stepsBox.appendChild(h("div", "flow-arrow", "↓"));
+              var node = h("div", "flow-node");
+              var head = h("div", "flow-node-head");
+              var stTitle = typeof st === "string" ? st : (st.title || st.name || "");
+              head.appendChild(h("h3", "flow-title", stTitle));
+              head.appendChild(h("span", "flow-step-id", (st && st.badge) ? st.badge : ("STEP " + String(sIdx + 1).padStart(2, "0"))));
+              node.appendChild(head);
+              if (st && st.desc) node.appendChild(h("p", "flow-desc", st.desc));
+              stepsBox.appendChild(node);
+            });
+            body.appendChild(stepsBox);
+            if (page.image_path) {
+              var shotF = h("div", "shot-wrap");
+              var frm = h("div", "shot-frame");
+              var im = document.createElement("img");
+              im.src = page.image_path;
+              im.style.objectFit = page.image_fit === "cover" ? "cover" : "contain";
+              frm.appendChild(im);
+              shotF.appendChild(frm);
+              body.appendChild(shotF);
+            }
+            appendFormula(body, page.formula);
+          } else if (kind === "checklist" || kind === "points") {
+            body.appendChild(h("span", "pill", page.tag || (kind === "checklist" ? "实操避坑清单" : "关键拆解")));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            if (page.summary) body.appendChild(h("p", "lead-text", page.summary));
+            var rows = page.items || page.points || [];
+            var list = h("div", kind === "checklist" ? "checklist-list" : "points-list");
+            rows.forEach(function (pt, pIdx) {
+              var isPitfall = Boolean(pt && (pt.tone === "problem" || pt.pitfall));
+              var row = h("div", kind === "checklist" ? ("check-row " + (isPitfall ? "is-pitfall" : "is-action")) : "point-row");
+              var badgeTxt = (kind === "checklist") ? (isPitfall ? "[避坑]" : "[实操]") : String(pIdx + 1).padStart(2, "0");
+              row.appendChild(h("span", (kind === "checklist" ? "check-badge" : "point-num") + (isPitfall ? " problem" : ""), badgeTxt));
+              var txt = h("div");
+              if (typeof pt === "string") {
+                txt.appendChild(h("p", "point-body", pt));
+              } else {
+                if (pt.title) txt.appendChild(h("h3", "point-title", pt.title));
+                var bTxt = pt.body || pt.detail || "";
+                if (bTxt) txt.appendChild(h("p", "point-body", bTxt));
+              }
+              row.appendChild(txt);
+              list.appendChild(row);
+            });
+            body.appendChild(list);
+            appendFormula(body, page.formula);
           } else if (kind === "screenshot") {
             body.appendChild(h("span", "pill", page.tag || "实测截图"));
             body.appendChild(h("h2", "title-lg", page.title || ""));
@@ -452,17 +542,18 @@
             wrap.appendChild(frame);
             var notes = h("div", "shot-notes");
             if (page.caption) notes.appendChild(h("p", "lead-text", page.caption));
-            (page.annotations || []).forEach(function (a) {
-              notes.appendChild(h("div", "anno-chip", a));
-            });
+            (page.annotations || []).forEach(function (a) { notes.appendChild(h("div", "anno-chip", a)); });
             if (notes.childNodes.length) wrap.appendChild(notes);
             body.appendChild(wrap);
+            appendFormula(body, page.formula);
           } else {
             var end = h("div", "paper-card ending-card");
-            end.appendChild(h("span", "pill", page.tag || "核心结论"));
+            end.appendChild(h("span", "pill", page.tag || "总结互动"));
             end.appendChild(h("p", "quote-xl", page.quote || ""));
             if (page.summary) end.appendChild(h("p", "lead-text", page.summary));
-            if (page.cta) end.appendChild(h("div", "callout-box", page.cta));
+            var ctaText = page.interaction_prompt || page.cta;
+            if (ctaText) end.appendChild(h("div", "callout-box", ctaText));
+            appendFormula(end, page.formula);
             body.appendChild(end);
           }
           sec.appendChild(body);

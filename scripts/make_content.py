@@ -207,6 +207,144 @@ def _render_article(project: Path, html: Path) -> str:
         return f"BLOCKED: {exc}"
 
 
+def _build_companion_cards_from_project(project: Path, account_slug: str) -> Dict[str, Any]:
+    """Build a 5-card (3:4) deterministic carousel deck from an approved topic project."""
+    script_doc = gates._read_json(project / "script" / "script.json") or {}
+    brief_doc = gates._read_json(project / "00_brief" / "brief.json") or {}
+    lines = list(script_doc.get("lines") or [])
+    topic = str(
+        brief_doc.get("topic")
+        or brief_doc.get("title")
+        or script_doc.get("title")
+        or project.name
+    )
+    first_narration = str((lines[0].get("narration") if lines else "") or topic)
+    second_narration = str((lines[1].get("narration") if len(lines) > 1 else "") or "证据链逐帧同步，告别静态摆拍。")
+
+    flow_steps = []
+    for idx, line in enumerate(lines[:4]):
+        flow_steps.append({
+            "badge": f"STEP 0{idx + 1}",
+            "title": str(line.get("caption") or line.get("headline") or f"阶段 {idx + 1}")[:22],
+            "desc": str(line.get("narration") or "")[:48],
+        })
+    if not flow_steps:
+        flow_steps = [
+            {"badge": "STEP 01", "title": "MiniMax 原声合成", "desc": "输出逐词毫秒时间戳"},
+            {"badge": "STEP 02", "title": "EngineRouter 路由", "desc": "按账号 DNA 分配确定性引擎"},
+            {"badge": "STEP 03", "title": "FFmpeg 统一母带", "desc": "-14 LUFS 与 BGM 自动闪避"},
+        ]
+
+    checklist_items = []
+    for idx, line in enumerate(lines[:4]):
+        is_pit = (idx == 0) or str(line.get("status_tone") or "") == "problem"
+        checklist_items.append({
+            "pitfall": is_pit,
+            "title": str(line.get("headline") or line.get("caption") or f"要点 {idx + 1}")[:24],
+            "body": str(line.get("narration") or "")[:54],
+        })
+    if len(checklist_items) < 2:
+        checklist_items = [
+            {"pitfall": True, "title": "避免硬编码时长", "body": "PiP 与高亮严格绑定 word_timestamps 区间。"},
+            {"pitfall": False, "title": "安全区锁死字幕", "body": "底部 >=360px、右侧 >=160px，避开平台遮挡。"},
+            {"pitfall": False, "title": "先过通用视觉门禁", "body": "校验音画误差 <=100ms 且无 >4s 静态帧。"},
+        ]
+
+    return {
+        "schema": "contentops.carousel-cards/v1",
+        "account_slug": account_slug,
+        "skin": "editorial-warm",
+        "aspect": "3:4",
+        "kicker": "X超玩 · 1024",
+        "footer_note": "同源选题 · 一键生成",
+        "pages": [
+            {
+                "type": "cover",
+                "tag": "封面钩子",
+                "title": topic[:26],
+                "subtitle": first_narration[:54],
+                "conflict": "不拼手工剪辑，只用可验证工程流水线。",
+            },
+            {
+                "type": "compare",
+                "tag": "痛点对比",
+                "title": "旧手工拼接 vs P1 统一流水线",
+                "left_tone": "problem",
+                "left_title": "旧痛点",
+                "left_points": [
+                    "硬编码 3200ms 画中画与口播脱节",
+                    "字幕飘进抖音右侧/底部遮挡区",
+                    "多引擎混杂且缺少通用 QC 门禁",
+                ],
+                "right_title": "新标准",
+                "right_points": [
+                    "MiniMax 词级时间戳驱动 PiP 与高亮",
+                    "design_tokens 锁死克制配色与安全区",
+                    "BaseSceneEngine + FFmpeg -14 LUFS 合成",
+                ],
+            },
+            {
+                "type": "flow",
+                "tag": "流程架构",
+                "title": "Audio-First 多引擎执行链",
+                "summary": second_narration[:50],
+                "steps": flow_steps,
+            },
+            {
+                "type": "checklist",
+                "tag": "实操避坑清单",
+                "title": "上线前 3 条硬指标核对",
+                "items": checklist_items,
+            },
+            {
+                "type": "ending",
+                "tag": "总结互动",
+                "quote": "确定性模板 + 真实源码证据，让实操视频与图文一次同源落地。",
+                "summary": "同一份词级口播与证据清单，自动派生 9:16 实操视频与 3:4 五卡组图。",
+                "interaction_prompt": "评论区留言你最常卡住的音画同步环节。",
+            },
+        ],
+    }
+
+
+def _render_project_carousel(
+    project: Path,
+    account_slug: str,
+    *,
+    auto_from_script: bool = False,
+) -> Optional[Dict[str, Any]]:
+    import render_cards as rc
+
+    cards_json = next(
+        (cand for cand in (project / "cards.json", project / "graphic" / "cards.json") if cand.is_file()),
+        None,
+    )
+    if cards_json is None:
+        if not auto_from_script:
+            return None
+        cards_json = project / "cards.json"
+        doc = _build_companion_cards_from_project(project, account_slug)
+        cards_json.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    out_dir = project / "assets" / "cards"
+    receipt_out = project / "receipts" / "card-render.json"
+    try:
+        receipt = rc.render_cards_json(
+            cards_json_path=cards_json,
+            out_dir=out_dir,
+            account_slug=account_slug,
+            receipt_out=receipt_out,
+        )
+    except rc.CardRenderError as exc:
+        raise gates.GateError("CAROUSEL_RENDER_BLOCKED", f"{exc.code}: {exc.detail}") from None
+    return {
+        "status": receipt.get("status"),
+        "card_count": receipt.get("card_count"),
+        "receipt": "receipts/card-render.json",
+        "cards": [c.get("path") for c in (receipt.get("cards") or [])],
+    }
+
+
 def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
@@ -242,6 +380,9 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     article = project / "assets" / "article" / "article-gzh.html"
     if article.is_file():
         result["article"] = _render_article(project, article)
+    cards_res = _render_project_carousel(project, expected_account, auto_from_script=False)
+    if cards_res is not None:
+        result["cards"] = cards_res
     return result
 
 
@@ -282,6 +423,10 @@ def cmd_run(args) -> int:
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")
                 kwargs["avatar_generation_choice"] = "ask"
             result = produce_video.produce(project, **kwargs)
+            want_cards = bool(getattr(args, "with_cards", False)) or bool(intent.get("with_cards")) or (project / "cards.json").is_file()
+            if want_cards:
+                acc_slug = str(intent.get("account_slug") or "x-superplay-1024")
+                result["cards"] = _render_project_carousel(project, acc_slug, auto_from_script=bool(getattr(args, "with_cards", False)))
     except gates.GateError as exc:
         print(json.dumps({"state": "BLOCKED", "code": exc.code,
                           "reason": exc.detail,
@@ -301,6 +446,7 @@ def cmd_run(args) -> int:
         "gates": report["gates"],
         "producer_state": result.get("state"),
         "article": result.get("article"),
+        "cards": result.get("cards"),
         "human_review": result.get("human_review", "PENDING_FOUNDER_REVIEW"),
         "production_ready": False,
         "publish_authorized": False,
@@ -350,6 +496,7 @@ def build_parser():
     run = sub.add_parser("run", help="check gates, then produce")
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
+    run.add_argument("--with-cards", action="store_true", help="also render 5-card 3:4 companion deck via render_cards.py")
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
     run.set_defaults(func=cmd_run)
     return parser

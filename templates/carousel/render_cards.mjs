@@ -3,10 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 
 const require = createRequire(import.meta.url);
-
-import { execFileSync } from "node:child_process";
 
 function findPlaywrightModule() {
   const candidates = [];
@@ -136,38 +135,92 @@ async function main() {
     });
 
     const checks = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll(".card"));
-      return cards.map((card, idx) => {
+      const rawData = document.getElementById("cards-data")?.textContent?.trim() || "{}";
+      let doc = {};
+      try { doc = JSON.parse(rawData); } catch { doc = {}; }
+      const overflowCfg = (doc.design_tokens && doc.design_tokens.overflow) || {};
+      const fontSteps = Array.isArray(overflowCfg.font_scale_steps) && overflowCfg.font_scale_steps.length
+        ? overflowCfg.font_scale_steps : [1.0, 0.94, 0.88, 0.82];
+      const lhSteps = Array.isArray(overflowCfg.line_height_steps) && overflowCfg.line_height_steps.length
+        ? overflowCfg.line_height_steps : [1.0, 0.95, 0.90];
+      const minBodyFontPx = Number(overflowCfg.min_body_font_px || 22);
+
+      function measureCard(card, idx) {
         const cardRect = card.getBoundingClientRect();
         const overflowH = card.scrollHeight > card.clientHeight + 1;
         const overflowW = card.scrollWidth > card.clientWidth + 1;
         const clippedChildren = [];
+        let maxOverflowPx = Math.max(
+          0,
+          card.scrollHeight - card.clientHeight,
+          card.scrollWidth - card.clientWidth
+        );
+
+        const bodyEl = card.querySelector(".card-body");
+        let bodyFontTooSmall = false;
+        const bodySample = card.querySelector(".lead-text, .lead, .point-body, .point-b, .check-text, .flow-desc");
+        if (bodySample) {
+          const fsPx = parseFloat(window.getComputedStyle(bodySample).fontSize || "24");
+          if (fsPx < minBodyFontPx - 0.5) {
+            bodyFontTooSmall = true;
+          }
+        }
+
+        if (bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 2) {
+          const diff = Math.round(bodyEl.scrollHeight - bodyEl.clientHeight);
+          maxOverflowPx = Math.max(maxOverflowPx, diff);
+          clippedChildren.push({
+            tag: bodyEl.tagName,
+            className: bodyEl.className,
+            reason: "body_scroll_overflow",
+            overflowPx: diff,
+          });
+        }
+
         const textNodes = card.querySelectorAll("h1,h2,h3,p,li,div,span");
         for (const el of textNodes) {
           const cs = window.getComputedStyle(el);
-          const clippedContainer = cs.overflowY !== "visible" || el.classList.contains("card-body") || el.classList.contains("points-list") || el.classList.contains("points-grid");
+          const clippedContainer = cs.overflowY !== "visible"
+            || el.classList.contains("card-body")
+            || el.classList.contains("points-list")
+            || el.classList.contains("points-grid")
+            || el.classList.contains("checklist-list")
+            || el.classList.contains("flow-steps");
           if (clippedContainer && el.scrollHeight > el.clientHeight + 2 && el.clientHeight > 0) {
+            const diff = Math.round(el.scrollHeight - el.clientHeight);
+            maxOverflowPx = Math.max(maxOverflowPx, diff);
             clippedChildren.push({
               tag: el.tagName,
               className: el.className,
               scrollHeight: el.scrollHeight,
               clientHeight: el.clientHeight,
+              overflowPx: diff,
               text: (el.textContent || "").trim().slice(0, 48),
             });
           }
           const r = el.getBoundingClientRect();
           if (r.height > 0 && r.bottom > cardRect.bottom - 4) {
+            const diff = Math.round(r.bottom - (cardRect.bottom - 4));
+            maxOverflowPx = Math.max(maxOverflowPx, diff);
             clippedChildren.push({
               tag: el.tagName,
               className: el.className,
               reason: "exceeds_card_bottom",
-              bottomDiffPx: Math.round(r.bottom - cardRect.bottom),
+              bottomDiffPx: diff,
               text: (el.textContent || "").trim().slice(0, 48),
             });
           }
         }
+
+        const cardText = (bodyEl ? bodyEl.textContent : card.textContent) || "";
+        const charCount = cardText.replace(/\s+/g, "").length;
+        const passed = !overflowW && !overflowH && clippedChildren.length === 0 && !bodyFontTooSmall;
+        const suggestedTrimChars = passed
+          ? 0
+          : Math.max(10, Math.ceil((maxOverflowPx / Math.max(400, card.clientHeight)) * Math.max(40, charCount) * 1.35));
         return {
           page_index: idx,
+          card_number: idx + 1,
           type: card.getAttribute("data-page-type") || "",
           scrollWidth: card.scrollWidth,
           clientWidth: card.clientWidth,
@@ -175,8 +228,40 @@ async function main() {
           clientHeight: card.clientHeight,
           overflowW,
           overflowH,
+          overflow_px: Math.round(maxOverflowPx),
+          suggested_char_reduction: suggestedTrimChars,
           clippedChildren,
-          passed: !overflowW && !overflowH && clippedChildren.length === 0,
+          passed,
+        };
+      }
+
+      const cards = Array.from(document.querySelectorAll(".card"));
+      return cards.map((card, idx) => {
+        let res = measureCard(card, idx);
+        let autoFit = { applied: false, step: 0, font_scale: 1.0, line_height_scale: 1.0 };
+        if (!res.passed) {
+          const maxSteps = Math.max(fontSteps.length, lhSteps.length);
+          for (let step = 1; step < maxSteps; step++) {
+            const fsScale = Number(fontSteps[Math.min(step, fontSteps.length - 1)] || 0.85);
+            const lhScale = Number(lhSteps[Math.min(step, lhSteps.length - 1)] || 0.92);
+            card.style.setProperty("--card-font-scale", String(fsScale));
+            card.style.setProperty("--card-lh-scale", String(lhScale));
+            void card.offsetHeight;
+            const probe = measureCard(card, idx);
+            if (probe.passed) {
+              res = probe;
+              autoFit = { applied: true, step, font_scale: fsScale, line_height_scale: lhScale };
+              break;
+            }
+            res = probe;
+          }
+        }
+        return {
+          ...res,
+          auto_fit: autoFit,
+          message: res.passed
+            ? null
+            : `第${idx + 1}张卡(${res.type})超出 ${res.overflow_px}px（已降级至可读下限），建议精简约 ${res.suggested_char_reduction} 字`,
         };
       });
     });
@@ -187,7 +272,13 @@ async function main() {
       process.exit(4);
     }
     if (failed.length > 0) {
-      console.error(JSON.stringify({ ok: false, state: "DOM_OVERFLOW_DETECTED", checks, failed }, null, 2));
+      console.error(JSON.stringify({
+        ok: false,
+        state: "DOM_OVERFLOW_DETECTED",
+        summary: failed.map((f) => f.message).join("；"),
+        failed,
+        checks,
+      }, null, 2));
       process.exit(4);
     }
 

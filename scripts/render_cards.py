@@ -43,24 +43,44 @@ BLOCKED_EXIT = 4
 RUNTIME_ROOT = ROOT / ".runtime" / "easel"
 CAROUSEL_SCHEMA = "contentops.carousel-cards/v1"
 CAROUSEL_RENDER_SCHEMA = "contentops.carousel-render/v1"
+DESIGN_TOKENS_PATH = ROOT / "config" / "design_tokens.json"
 SUPPORTED_SKINS = ("editorial-warm", "tech-card-clean")
+CORE_FIVE_TEMPLATES = ("cover", "compare", "flow", "checklist", "ending")
 ASPECT_DIMENSIONS: Dict[str, Tuple[int, int]] = {
     "3:4": (1080, 1440),
     "16:9": (1200, 675),
 }
 REQUIRED_PAGE_FIELDS: Dict[str, Tuple[str, ...]] = {
     "cover": ("title",),
+    "compare": ("title", "left_points", "right_points"),
+    "flow": ("title", "steps"),
+    "checklist": ("title", "items"),
+    "ending": ("quote",),
     "hook": ("conflict", "statement"),
     "points": ("title", "points"),
-    "compare": ("title", "left_points", "right_points"),
     "screenshot": ("title", "image_path"),
-    "ending": ("quote",),
 }
 FORBIDDEN_CARD_CSS_TOKENS = (
     "backdrop-filter",
     "linear-gradient",
     "radial-gradient",
+    "box-shadow",
 )
+
+
+def _load_carousel_design_tokens(account_slug: str) -> Dict[str, Any]:
+    if not DESIGN_TOKENS_PATH.is_file():
+        return {}
+    doc = json.loads(DESIGN_TOKENS_PATH.read_text(encoding="utf-8"))
+    base_pal = dict(doc.get("palette") or {})
+    override = dict((((doc.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
+    merged = {**base_pal, **override}
+    return {
+        "palette": merged,
+        "typography": dict(doc.get("typography") or {}),
+        "overflow": dict(((doc.get("carousel") or {}).get("overflow")) or {}),
+        "safe_zone_3_4": dict(((doc.get("safe_zones") or {}).get("carousel_3_4")) or {}),
+    }
 
 
 def _sha256_file(path: Path) -> str:
@@ -138,24 +158,36 @@ def validate_cards_doc(
         raise CardRenderError("NO_PAGES", "cards.json must declare a non-empty pages list")
 
     base = asset_base_dir or ROOT
+    normalized_pages: List[Dict[str, Any]] = []
     for idx, page in enumerate(pages):
         if not isinstance(page, dict):
             raise CardRenderError("INVALID_PAGE", f"pages[{idx}] must be an object")
-        ptype = str(page.get("type") or "")
+        norm = dict(page)
+        ptype = str(norm.get("type") or "")
+        # Normalize flexible aliases for flow (stages/nodes -> steps) and checklist (points -> items)
+        if ptype == "flow" and "steps" not in norm:
+            for alt in ("stages", "nodes"):
+                if norm.get(alt):
+                    norm["steps"] = norm[alt]
+                    break
+        if ptype == "checklist" and "items" not in norm and norm.get("points"):
+            norm["items"] = norm["points"]
         if ptype not in REQUIRED_PAGE_FIELDS:
             raise CardRenderError(
                 "UNSUPPORTED_PAGE_TYPE",
                 f"pages[{idx}]: type {ptype!r} must be one of {tuple(REQUIRED_PAGE_FIELDS)}",
             )
         for req_key in REQUIRED_PAGE_FIELDS[ptype]:
-            val = page.get(req_key)
+            val = norm.get(req_key)
             if val is None or (isinstance(val, str) and not val.strip()) or (isinstance(val, list) and not val):
                 raise CardRenderError("MISSING_PAGE_SLOT", f"pages[{idx}] ({ptype}) missing required field {req_key!r}")
-        if ptype == "screenshot":
-            img_path = _resolve_asset(str(page["image_path"]), base)
+        if ptype in ("screenshot", "flow") and norm.get("image_path"):
+            img_path = _resolve_asset(str(norm["image_path"]), base)
             if not img_path.is_file():
                 raise CardRenderError("SCREENSHOT_NOT_FOUND", f"pages[{idx}] image not found: {img_path}")
+        normalized_pages.append(norm)
 
+    design_tokens = _load_carousel_design_tokens(resolved_account)
     return {
         "schema": CAROUSEL_SCHEMA,
         "account_slug": resolved_account,
@@ -163,9 +195,11 @@ def validate_cards_doc(
         "aspect": resolved_aspect,
         "dimensions": {"width": width, "height": height},
         "palette": palette,
+        "design_tokens": design_tokens,
+        "supports_math": True,
         "kicker": str(cards_doc.get("kicker") or "X超玩 · 1024"),
         "footer_note": str(cards_doc.get("footer_note") or "真实证据 · 冷静表达"),
-        "pages": json.loads(json.dumps(pages)),
+        "pages": json.loads(json.dumps(normalized_pages)),
     }
 
 
@@ -191,31 +225,32 @@ def hydrate_carousel_html(
         shutil.rmtree(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    fonts_dir = work_dir / "fonts"
-    fonts_dir.mkdir(parents=True, exist_ok=True)
-    for font_name in ("msyh.ttc", "consola.ttf"):
-        for font_root in (Path("C:/Windows/Fonts"), Path("/usr/share/fonts")):
-            cand = font_root / font_name
-            if cand.is_file():
-                shutil.copy2(cand, fonts_dir / font_name)
-                break
+    # Portable font discovery (no hardcoded OS C:/Windows/Fonts assumption): copy only optional bundled fonts if provided.
+    custom_fonts_dir = os.environ.get("CONTENTOPS_CAROUSEL_FONTS_DIR", "").strip()
+    if custom_fonts_dir and Path(custom_fonts_dir).is_dir():
+        fonts_dir = work_dir / "fonts"
+        fonts_dir.mkdir(parents=True, exist_ok=True)
+        for font_file in Path(custom_fonts_dir).iterdir():
+            if font_file.suffix.lower() in (".ttf", ".otf", ".ttc", ".woff2") and font_file.is_file():
+                shutil.copy2(font_file, fonts_dir / font_file.name)
 
     assets_dir = work_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     staged = json.loads(json.dumps(validated_doc))
     used_names: set[str] = set()
     for page in staged["pages"]:
-        if page.get("type") == "screenshot" and page.get("image_path"):
+        if page.get("image_path"):
             src = _resolve_asset(str(page["image_path"]), asset_base_dir)
-            name = src.name
-            stem, suffix = src.stem, src.suffix
-            counter = 1
-            while name in used_names:
-                name = f"{stem}-{counter}{suffix}"
-                counter += 1
-            used_names.add(name)
-            shutil.copy2(src, assets_dir / name)
-            page["image_path"] = f"assets/{name}"
+            if src.is_file():
+                name = src.name
+                stem, suffix = src.stem, src.suffix
+                counter = 1
+                while name in used_names:
+                    name = f"{stem}-{counter}{suffix}"
+                    counter += 1
+                used_names.add(name)
+                shutil.copy2(src, assets_dir / name)
+                page["image_path"] = f"assets/{name}"
 
     injected = json.dumps(staged, ensure_ascii=False).replace("</", "<\\/")
     rendered_html = raw_html.replace("__CARDS_JSON__", injected)
@@ -274,7 +309,13 @@ def render_cards_json(
         if res.returncode != 0:
             detail = (res.stderr or res.stdout or "").strip()
             code = "DOM_OVERFLOW_DETECTED" if "DOM_OVERFLOW_DETECTED" in detail else "PLAYWRIGHT_RENDER_FAILED"
-            raise CardRenderError(code, detail[-1500:])
+            try:
+                err_doc = json.loads(detail)
+                if isinstance(err_doc, dict) and err_doc.get("summary"):
+                    detail = f"{err_doc['summary']} | {detail}"
+            except ValueError:
+                pass
+            raise CardRenderError(code, detail[-1800:])
         pw_payload = json.loads(res.stdout or "{}")
 
     rendered_cards = []

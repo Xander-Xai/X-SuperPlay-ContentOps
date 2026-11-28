@@ -2,34 +2,48 @@
   "schema": "contentops.carousel-cards/v1",
   "skins": ["editorial-warm", "tech-card-clean"],
   "aspects": {
-    "3:4": { "width": 1080, "height": 1440, "use_case": "小红书 / 公众号组图" },
-    "16:9": { "width": 1200, "height": 675, "use_case": "X 配图" }
+    "3:4": { "width": 1080, "height": 1440, "use_case": "3:4 竖版核心图文组图" },
+    "16:9": { "width": 1200, "height": 675, "use_case": "16:9 横版信息卡" }
   },
+  "tokens_source": "config/design_tokens.json",
   "palette_source": "config/accounts/<account_slug>.json#brand.palette",
   "page_types": {
     "cover": {
+      "label": "封面钩子卡",
       "required": ["title"],
-      "optional": ["tag", "subtitle", "footer_note", "tone"]
+      "optional": ["tag", "subtitle", "conflict", "formula", "footer_note", "tone"]
+    },
+    "compare": {
+      "label": "痛点对比卡",
+      "required": ["title", "left_points", "right_points"],
+      "optional": ["tag", "left_title", "right_title", "left_tone", "formula"]
+    },
+    "flow": {
+      "label": "流程架构卡",
+      "required": ["title", "steps"],
+      "optional": ["tag", "summary", "image_path", "image_fit", "formula", "annotations"]
+    },
+    "checklist": {
+      "label": "实操避坑清单卡",
+      "required": ["title", "items"],
+      "optional": ["tag", "summary", "pitfalls", "formula"]
+    },
+    "ending": {
+      "label": "总结互动尾卡",
+      "required": ["quote"],
+      "optional": ["tag", "summary", "cta", "interaction_prompt", "formula"]
     },
     "hook": {
       "required": ["conflict", "statement"],
-      "optional": ["tag", "callout", "tone"]
+      "optional": ["tag", "callout", "tone", "formula"]
     },
     "points": {
       "required": ["title", "points"],
-      "optional": ["tag", "summary"]
-    },
-    "compare": {
-      "required": ["title", "left_points", "right_points"],
-      "optional": ["tag", "left_title", "right_title", "left_tone"]
+      "optional": ["tag", "summary", "formula"]
     },
     "screenshot": {
       "required": ["title", "image_path"],
-      "optional": ["tag", "caption", "annotations", "image_fit"]
-    },
-    "ending": {
-      "required": ["quote"],
-      "optional": ["tag", "summary", "cta"]
+      "optional": ["tag", "caption", "annotations", "image_fit", "formula"]
     }
   }
 }
