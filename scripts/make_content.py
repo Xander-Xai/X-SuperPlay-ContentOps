@@ -153,6 +153,7 @@ def cmd_context(args) -> int:
 
     platforms = [p for p in (args.platform or []) if p]
     edit_scope = [s for s in (args.edit_shot or []) if s]
+    forbid_assets = [s for s in (getattr(args, "forbid_asset", None) or []) if s]
     contract = task_harness.build_task_contract(
         args.request or "",
         root=ROOT,
@@ -163,6 +164,7 @@ def cmd_context(args) -> int:
         topic=args.topic,
         template_id=args.template,
         edit_scope=edit_scope,
+        forbid_assets=forbid_assets,
         preserve_facts=True if args.preserve_facts else None,
         style_override=args.style,
     )
@@ -304,7 +306,8 @@ def cmd_draft(args) -> int:
             md_lines.append(f"## {sec['heading']}\n")
             md_lines.extend(f"{p}\n" for p in (sec.get("paragraphs") or []))
             if sec.get("code"):
-                md_lines.append(f"```{art.get('code_lang', 'bash')}\n{sec['code']}\n```\n")
+                sec_lang = str(sec.get("code_lang") or art.get("code_lang") or "bash")
+                md_lines.append(f"```{sec_lang}\n{sec['code']}\n```\n")
         draft_text = "\n".join(md_lines)
         (project / "draft.md").write_text(draft_text, encoding="utf-8")
         cq_rep = copy_quality.diagnose(copy_quality.parse_markdown_lines(draft_text), format="article", root=ROOT, evidence_basis=str(vb.get("evidence_basis") or "verified_official_docs"))
@@ -411,19 +414,23 @@ def _produce_graphic(project: Path, intent: Dict[str, Any],
     # 2. Consume graphic templates + design system linter when graphic-spec.json is provided
     card_receipt: Optional[Dict[str, Any]] = None
     template_ids: List[str] = []
+    article_exports: Dict[str, str] = {}
     spec_path = project / "graphic-spec.json"
+    spec_doc: Dict[str, Any] = {}
     if spec_path.is_file():
         import render_graphic_templates
+        from contentops.graphic.design_system import account_tokens
+        from contentops.graphic.templates import render_native_article_pack
 
-        spec = gates._read_json(spec_path) or {}
-        account_slug = str(spec.get("account") or intent.get("account_slug") or (contract or {}).get("account_slug") or "")
+        spec_doc = gates._read_json(spec_path) or {}
+        account_slug = str(spec_doc.get("account") or intent.get("account_slug") or (contract or {}).get("account_slug") or "")
         locked = list((contract or {}).get("template_ids") or [])
         try:
             card_receipt = render_graphic_templates.render_spec(
                 account_slug,
-                spec,
+                spec_doc,
                 project / "assets" / "cards",
-                render_png=not bool(spec.get("html_only")),
+                render_png=not bool(spec_doc.get("html_only")),
                 template_lock=locked,
             )
         except ValueError as exc:
@@ -431,41 +438,78 @@ def _produce_graphic(project: Path, intent: Dict[str, Any],
         if not card_receipt.get("all_design_lint_passed", True):
             raise gates.GateError("GRAPHIC_DESIGN_LINT_FAILED", "one or more graphic templates failed design_lint")
         template_ids = sorted({str(it.get("template_id")) for it in card_receipt.get("items") or [] if it.get("template_id")})
-        # Mirror rendered WeChat article into canonical assets/article/article-gzh.html if absent
+        art_dir = project / "assets" / "article"
+        art_dir.mkdir(parents=True, exist_ok=True)
+        # Render native platform articles when platforms are configured
+        art_obj = spec_doc.get("article")
+        plats = [p for p in (spec_doc.get("platforms") or []) if "xiaohongshu" not in str(p).casefold()]
+        if isinstance(art_obj, dict) and plats:
+            acc_tokens = account_tokens(ROOT, account_slug or "x-superplay-1024")
+            native_pack = render_native_article_pack(acc_tokens, art_obj, platforms=plats)
+            ext_map = {"zhihu": "article-zhihu.md", "csdn": "article-csdn.md", "x": "article-x.txt"}
+            for p_name, p_body in native_pack.items():
+                fname = ext_map.get(p_name)
+                if fname:
+                    (art_dir / fname).write_text(p_body, encoding="utf-8")
+                    article_exports[p_name] = f"assets/article/{fname}"
+        # Mirror rendered WeChat article into canonical assets/article/article-gzh.html (always sync latest)
         gzh_rendered = project / "assets" / "cards" / "article-gzh.html"
-        gzh_canon = project / "assets" / "article" / "article-gzh.html"
-        if gzh_rendered.is_file() and not gzh_canon.is_file():
-            gzh_canon.parent.mkdir(parents=True, exist_ok=True)
+        gzh_canon = art_dir / "article-gzh.html"
+        if gzh_rendered.is_file():
             gzh_canon.write_text(gzh_rendered.read_text(encoding="utf-8"), encoding="utf-8")
+        if gzh_canon.is_file():
+            article_exports["wechat_article"] = "assets/article/article-gzh.html"
 
-    # 3. Build canonical offline manual graphic package (never bypasses handoff/rights/ALT)
+    # 3. Build canonical offline manual graphic package (legacy bundle-handoff or unified graphic-spec package)
     handoff = project / "receipts" / "bundle-handoff-graphic_text.json"
-    if not handoff.is_file():
+    if handoff.is_file():
+        from contentops.graphic import (GraphicPackageError, build_package,
+                                        write_package)
+
+        try:
+            package = build_package(project, handoff,
+                                    project / "graphic-input.json", ROOT, ROOT,
+                                    bundle_root=ROOT)
+            if contract and contract.get("contract_sha256"):
+                package["contract_sha256"] = contract["contract_sha256"]
+            if template_ids:
+                package["template_ids"] = template_ids
+            if card_receipt is not None:
+                package["card_render_receipt"] = "assets/cards/render-receipt.json"
+            if article_exports:
+                package["article_exports"] = article_exports
+            write_package(project, package, ROOT)
+        except GraphicPackageError as exc:
+            raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}")
+    elif spec_path.is_file():
+        rights = gates._graphic_asset_rights(project, ROOT)
+        if not rights["ok"]:
+            raise gates.GateError("GRAPHIC_ASSET_RIGHTS_BLOCKED", "; ".join(rights.get("problems") or ["asset rights invalid"]))
+        package = {
+            "schema": "contentops.graphic-package/v1",
+            "project": project.name,
+            "account": str(spec_doc.get("account") or intent.get("account_slug") or (contract or {}).get("account_slug") or ""),
+            "platforms": [p for p in (spec_doc.get("platforms") or []) if "xiaohongshu" not in str(p).casefold()],
+            "status": "AWAITING_MANUAL_REVIEW",
+            "contract_sha256": (contract or {}).get("contract_sha256"),
+            "template_ids": template_ids,
+            "card_render_receipt": "assets/cards/render-receipt.json" if card_receipt is not None else None,
+            "article_exports": article_exports,
+            "assets_checked": rights["images"],
+            "production_ready": False,
+            "publish_authorized": False,
+        }
+        gates._write_json(project / "receipts" / "graphic-package.json", package)
+    else:
         raise gates.GateError(
             "HANDOFF_MISSING",
-            "no receipts/bundle-handoff-graphic_text.json; create it with "
-            "scripts/bundle_handoff.py ... --format GRAPHIC_TEXT first")
-    from contentops.graphic import (GraphicPackageError, build_package,
-                                    write_package)
-
-    try:
-        package = build_package(project, handoff,
-                                project / "graphic-input.json", ROOT, ROOT,
-                                bundle_root=ROOT)
-        if contract and contract.get("contract_sha256"):
-            package["contract_sha256"] = contract["contract_sha256"]
-        if template_ids:
-            package["template_ids"] = template_ids
-        if card_receipt is not None:
-            package["card_render_receipt"] = "assets/cards/render-receipt.json"
-        write_package(project, package, ROOT)
-    except GraphicPackageError as exc:
-        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}")
+            "neither receipts/bundle-handoff-graphic_text.json nor graphic-spec.json exists")
 
     result: Dict[str, Any] = {
         "state": package.get("status"),
         "package": "receipts/graphic-package.json",
         "template_ids": template_ids,
+        "article_exports": article_exports,
     }
     article = project / "assets" / "article" / "article-gzh.html"
     if article.is_file():
@@ -493,10 +537,20 @@ def cmd_run(args) -> int:
         else:
             import produce_video
 
-            kwargs: Dict[str, Any] = {"mode": args.mode.upper(), "require_task_contract": True}
+            kwargs: Dict[str, Any] = {
+                "mode": args.mode.upper(),
+                "require_task_contract": True,
+                "force": bool(getattr(args, "force", False)),
+            }
+            if getattr(args, "aspect", None):
+                kwargs["director_aspect"] = args.aspect
+            if getattr(args, "spec", None):
+                kwargs["director_spec_rel"] = args.spec
             if intent["narration"] == "minimax-clone":
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"
+            elif intent["narration"] == "edge-tts":
+                kwargs["narration_provider"] = "edge-tts"
             else:
                 kwargs["narration_provider"] = "sapi"
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
@@ -539,8 +593,11 @@ def cmd_run(args) -> int:
         "intent_sha256": report.get("intent_sha256"),
         "gates": report["gates"],
         "producer_state": result.get("state"),
+        "video": result.get("video"),
+        "qc_receipt": result.get("qc_receipt"),
         "template_ids": result.get("template_ids") or [],
         "article": result.get("article"),
+        "article_exports": result.get("article_exports") or {},
         "layered_review": "receipts/layered-review.json",
         "human_review": result.get("human_review", "PENDING_FOUNDER_REVIEW"),
         "production_ready": False,
@@ -549,7 +606,9 @@ def cmd_run(args) -> int:
     }
     gates._write_json(project / RUN_RECEIPT, receipt)
 
-    adherence = task_harness.verify_instruction_adherence(contract, project=project)
+    adherence = task_harness.verify_instruction_adherence(
+        contract, project=project, used_entry_point="scripts/make_content.py"
+    )
     gates._write_json(project / "receipts" / "instruction-adherence.json", adherence)
     receipt["adherence"] = {
         "verdict": adherence["verdict"],
@@ -604,6 +663,7 @@ def build_parser():
     ctx.add_argument("--topic", default=None)
     ctx.add_argument("--template", default=None, help="requested graphic template_id")
     ctx.add_argument("--edit-shot", action="append", default=[], help="lock edits to specific shot id(s)")
+    ctx.add_argument("--forbid-asset", action="append", default=[], help="forbid named asset/file from output manifests")
     ctx.add_argument("--preserve-facts", action="store_true", help="lock verified claims verbatim")
     ctx.add_argument("--style", default=None, help="explicit visual style override")
     ctx.add_argument("--write", action="store_true", help="persist receipts/task-contract.json and context-pack.json")
@@ -645,6 +705,9 @@ def build_parser():
     run = sub.add_parser("run", help="check gates, then produce")
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
+    run.add_argument("--aspect", choices=("9:16", "16:9"), default=None, help="override Director aspect ratio")
+    run.add_argument("--spec", default=None, help="explicit Director spec JSON relative to project")
+    run.add_argument("--force", action="store_true", help="rerun even when inputs match cached digest")
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
     run.set_defaults(func=cmd_run)
     return parser

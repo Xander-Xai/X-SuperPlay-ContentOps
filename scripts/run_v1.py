@@ -657,7 +657,8 @@ def main() -> int:
         print(json.dumps({
             "status": "BLOCKED",
             "engine": "easel",
-            "reason": "run_v1 is not the production chain. Use scripts/produce_video.py. "
+            "reason": "run_v1 is legacy/deprecated and is not the production chain. "
+                      "Use scripts/make_content.py (which drives scripts/produce_video.py). "
                       "--engine fallback remains diagnostic only.",
             "production_ready": False,
             "publish_authorized": False,

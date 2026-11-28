@@ -132,47 +132,131 @@ def _build_animatic(frames: List[tuple[float, Path]], out: Path, fps: int, width
         raise SystemExit("ffmpeg failed:\n" + (proc.stderr or "")[-600:])
 
 
-def _mix_audio(video_path: Path, audio_path: Path, out_path: Path, *, bgm_path: Optional[Path] = None, bgm_volume: float = 0.20) -> None:
-    if bgm_path and bgm_path.is_file():
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", str(video_path),
-            "-i", str(audio_path),
-            "-stream_loop", "-1", "-i", str(bgm_path),
-            "-filter_complex",
-            f"[1:a]aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=7,asplit=2[vo][vo_sc];"
-            f"[2:a]aresample=48000,volume={bgm_volume:.3f},afade=t=in:st=0:d=0.8[bg_pre];"
-            f"[bg_pre][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=320[bg_duck];"
-            f"[vo][bg_duck]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]",
-            "-map", "0:v:0", "-map", "[aout]",
+def _probe_duration_s(media_path: Path) -> float:
+    proc = hidden_run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(media_path)],
+        timeout=20,
+    )
+    try:
+        return max(0.0, float((proc.stdout or "").strip().splitlines()[-1]))
+    except (ValueError, IndexError):
+        return 0.0
+
+
+def _hex_to_ass_bgr(hex_color: str, alpha_hex: str = "00") -> str:
+    raw = str(hex_color or "").strip().lstrip("#")
+    if len(raw) == 6:
+        rr, gg, bb = raw[0:2], raw[2:4], raw[4:6]
+        return f"&H{alpha_hex}{bb}{gg}{rr}".upper()
+    return f"&H{alpha_hex}FFFFFF"
+
+
+def _two_pass_loudnorm(video_path: Path, mixed_audio_wav: Path, out_path: Path) -> None:
+    """Measure mixed track and run linear two-pass EBU R128 loudnorm (-16 LUFS / -1.5 dBTP) into MP4."""
+    p1 = hidden_run(
+        ["ffmpeg", "-y", "-i", str(mixed_audio_wav), "-af", "loudnorm=I=-16:TP=-1.5:LRA=7:print_format=json", "-f", "null", "-"],
+        timeout=120,
+    )
+    stderr_txt = p1.stderr or ""
+    m = re.search(r"\{\s*\"input_i\"[\s\S]*?\}", stderr_txt)
+    af = "loudnorm=I=-16:TP=-1.5:LRA=7,alimiter=limit=0.95"
+    if m:
+        try:
+            stats = json.loads(m.group(0))
+            af = (
+                f"loudnorm=I=-16:TP=-1.5:LRA=7:linear=true:"
+                f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
+                f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
+                f"offset={stats['target_offset']},alimiter=limit=0.95"
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    proc = hidden_run(
+        [
+            "ffmpeg", "-y", "-i", str(video_path), "-i", str(mixed_audio_wav),
+            "-af", af, "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
             "-movflags", "+faststart", str(out_path),
-        ]
-    else:
-        cmd = [
-            "ffmpeg", "-y", "-i", str(video_path), "-i", str(audio_path),
-            "-af", "aresample=48000,loudnorm=I=-16:TP=-1.5:LRA=7,alimiter=limit=0.95",
-            "-map", "0:v:0", "-map", "1:a:0",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
-            "-movflags", "+faststart", str(out_path),
-        ]
-    proc = hidden_run(cmd, timeout=300)
+        ],
+        timeout=300,
+    )
     if proc.returncode != 0:
-        raise RuntimeError("audio mux failed: " + (proc.stderr or "")[-400:])
+        raise RuntimeError("two-pass loudnorm mux failed: " + (proc.stderr or "")[-400:])
 
 
-def _burn_subtitles(video_path: Path, srt_path: Path, out_path: Path, *, width: int = 1080, height: int = 1920) -> None:
-    """Burn UTF-8 SRT subtitles inside the bottom safe zone using relative cwd filename."""
+def _mix_audio(video_path: Path, audio_path: Path, out_path: Path, *, bgm_path: Optional[Path] = None, bgm_volume: float = 0.14) -> None:
+    dur_s = _probe_duration_s(video_path) or _probe_duration_s(audio_path) or 10.0
+    fade_out_st = max(0.2, round(dur_s - 1.2, 2))
+    mixed_wav = out_path.with_suffix(".mixed_norm.wav")
+    try:
+        if bgm_path and bgm_path.is_file():
+            # Critical fix: use normalize=0 on amix (otherwise FFmpeg halves levels -> -21.6 LUFS!)
+            # Duck subtle BGM cleanly under voice and fade out gently on final 1.2s.
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", str(audio_path),
+                "-stream_loop", "-1", "-i", str(bgm_path),
+                "-filter_complex",
+                f"[0:a]aresample=48000,asplit=2[vo][vo_sc];"
+                f"[1:a]aresample=48000,volume={bgm_volume:.3f},afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out_st:.2f}:d=1.2[bg_pre];"
+                f"[bg_pre][vo_sc]sidechaincompress=threshold=0.020:ratio=7:attack=20:release=280[bg_duck];"
+                f"[vo][bg_duck]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]",
+                "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(mixed_wav),
+            ]
+        else:
+            cmd = [
+                "ffmpeg", "-y", "-i", str(audio_path),
+                "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(mixed_wav),
+            ]
+        proc = hidden_run(cmd, timeout=240)
+        if proc.returncode != 0 or not mixed_wav.is_file():
+            raise RuntimeError("audio pre-mix failed: " + (proc.stderr or "")[-400:])
+        _two_pass_loudnorm(video_path, mixed_wav, out_path)
+    finally:
+        mixed_wav.unlink(missing_ok=True)
+
+
+def _film_palette_colors(film: Optional[Path]) -> Dict[str, str]:
+    default = {"bg": "#F8F9FA", "surface": "#FFFFFF", "ink": "#18232B", "accent": "#087FA6"}
+    if film is None:
+        return default
+    plan_p = film / "director-plan.json"
+    if not plan_p.is_file():
+        return default
+    try:
+        doc = json.loads(plan_p.read_text(encoding="utf-8")) or {}
+        colors = doc.get("colors") or {}
+        return {k: str(colors.get(k) or v) for k, v in default.items()}
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def _burn_subtitles(
+    video_path: Path,
+    srt_path: Path,
+    out_path: Path,
+    *,
+    width: int = 1080,
+    height: int = 1920,
+    film: Optional[Path] = None,
+) -> None:
+    """Burn crisp DNA-matched UTF-8 subtitles inside the bottom safe zone using opaque light plate."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_srt = out_path.parent / "_burn_subtitles_tmp.srt"
     shutil.copy2(srt_path, tmp_srt)
     portrait = width <= height
-    font_size = 11 if portrait else 12
-    margin_v = 26 if portrait else 14
+    font_size = 10 if portrait else 11
+    margin_v = 24 if portrait else 14
+    margin_x = 42 if portrait else 64
+    palette = _film_palette_colors(film)
+    ink_ass = _hex_to_ass_bgr(palette["ink"], "00")
+    # Opaque light backing pill on light DNA canvas avoids muddy white/black outlines
+    plate_ass = _hex_to_ass_bgr(palette["surface"], "18")
     style = (
-        f"FontName=Microsoft YaHei,FontSize={font_size},Bold=1,PrimaryColour=&H00FFFFFF,"
-        f"OutlineColour=&H0018232B,BackColour=&H6618232B,BorderStyle=1,Outline=1.1,Shadow=0.6,"
-        f"Alignment=2,MarginL=28,MarginR=28,MarginV={margin_v}"
+        f"FontName=Microsoft YaHei,FontSize={font_size},Bold=1,"
+        f"PrimaryColour={ink_ass},OutlineColour={plate_ass},BackColour={plate_ass},"
+        f"BorderStyle=3,Outline=4.5,Shadow=0,"
+        f"Alignment=2,MarginL={margin_x},MarginR={margin_x},MarginV={margin_v}"
     )
     cmd = [
         "ffmpeg", "-y", "-i", str(video_path),
@@ -324,7 +408,7 @@ def render_formal(
     subtitles_burned = False
     if srt and srt.is_file():
         w, h = _film_dimensions(film)
-        _burn_subtitles(cur_video, srt, out, width=w, height=h)
+        _burn_subtitles(cur_video, srt, out, width=w, height=h, film=film)
         subtitles_burned = True
         staged_audio.unlink(missing_ok=True)
 

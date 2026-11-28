@@ -86,7 +86,9 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                   avatar_outro_line: str | None = None,
                   avatar_intro_video: Path | None = None,
                   avatar_outro_video: Path | None = None,
-                  rerender_shots: tuple[str, ...] = ()) -> str:
+                  rerender_shots: tuple[str, ...] = (),
+                  director_aspect: str | None = None,
+                  director_spec_rel: str | None = None) -> str:
     """Hash declared production inputs, including local files named by assets."""
     local_source_ids: set[str] = set()
     source_files: list[tuple[str, str]] = []
@@ -135,6 +137,9 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         ).encode("utf-8")
     candidates = [
         project / "project.yaml",
+        project / "director-spec.json",
+        project / "director-spec-16x9.json",
+        project / "00_brief" / "value-brief.json",
         project / "00_brief" / "brief.json",
         project / "00_brief" / "evidence-pack.json",
         project / "00_brief" / "source-permissions.json",
@@ -222,6 +227,8 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         "avatar_intro_video_sha256": _hash_file(avatar_intro_video) if avatar_intro_video and avatar_intro_video.is_file() else None,
         "avatar_outro_video_sha256": _hash_file(avatar_outro_video) if avatar_outro_video and avatar_outro_video.is_file() else None,
         "rerender_shots": sorted(set(rerender_shots)),
+        "director_aspect": director_aspect,
+        "director_spec_rel": director_spec_rel,
     }
     digest.update(b"PRODUCTION_OPTIONS\0")
     digest.update(json.dumps(runtime_options, sort_keys=True, separators=(",", ":"))
@@ -589,7 +596,9 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             require_task_contract: bool = False,
             narration_srt: Path | None = None,
             bgm_path: Path | None = None,
-            chunk_scenes: int = 0) -> dict[str, Any]:
+            chunk_scenes: int = 0,
+            director_aspect: str | None = None,
+            director_spec_rel: str | None = None) -> dict[str, Any]:
     mode = mode.upper()
     if mode not in {"AUTO", "REVIEW", "STRICT"}:
         raise ValueError("mode must be AUTO, REVIEW, or STRICT")
@@ -597,7 +606,14 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         project = ROOT / project
     project = project.resolve()
     project_relative = _relative_to_root(project)
-    if not project.is_dir() or project_relative is None:
+    if project_relative is None:
+        from contentops.paths import relative_label, trusted_project_root
+
+        if project.is_dir() and trusted_project_root(project, ROOT) is not None:
+            project_relative = Path(relative_label(project, ROOT))
+        else:
+            raise ValueError("--project must be an existing project inside this repository")
+    if not project.is_dir():
         raise ValueError("--project must be an existing project inside this repository")
     # Stop before the first receipt is written. A dirty main checkout is the
     # reason earlier receipts were overwritten by the next experiment.
@@ -636,14 +652,22 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             raise m5_production.M5Blocked(f"user asset import: {exc}") from None
     if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
         avatar_assets_dir = ROOT / "assert"
+    is_director_project = (
+        not (project / "script" / "script.json").is_file()
+        and ((project / "director-spec.json").is_file()
+             or (project / "director-spec-16x9.json").is_file())
+    )
     prepare_started_at, prepare_started_clock = _now(), time.monotonic()
-    try:
-        brief_preparation = _prepare_brief_inputs(
-            project, mode=mode, refresh_local_assets=assets_dir is not None)
-    except m5_production.M5Blocked as exc:
-        _record_brief_preparation_failure(project, mode, exc,
-                                          prepare_started_at, prepare_started_clock)
-        raise
+    if is_director_project:
+        brief_preparation = {"state": "DIRECTOR_SPEC_ACTIVE", "written": []}
+    else:
+        try:
+            brief_preparation = _prepare_brief_inputs(
+                project, mode=mode, refresh_local_assets=assets_dir is not None)
+        except m5_production.M5Blocked as exc:
+            _record_brief_preparation_failure(project, mode, exc,
+                                              prepare_started_at, prepare_started_clock)
+            raise
     digest = _input_digest(
         project, assets_dir=assets_dir,
         narration_provider=narration_provider,
@@ -661,6 +685,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         avatar_intro_video=avatar_intro_video,
         avatar_outro_video=avatar_outro_video,
         rerender_shots=rerender_shots,
+        director_aspect=director_aspect,
+        director_spec_rel=director_spec_rel,
     )
     receipt_path = project / "receipts" / RECEIPT
     previous: dict[str, Any] = {}
@@ -750,37 +776,64 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             except m5_production.copy_review.CopyReviewRequired as exc:
                 raise m5_production.M5Blocked(f"copy review: {exc}") from None
 
-        # Wire copy_quality + content_value audit cleanly before rendering when script/value brief exist.
+        # Wire copy_quality + content_value audit cleanly before rendering when script or director spec exist.
         script_json_path = project / "script" / "script.json"
+        audit_lines: list[Any] = []
         if script_json_path.is_file():
+            try:
+                script_payload = json.loads(script_json_path.read_text(encoding="utf-8"))
+                audit_lines = script_payload.get("lines") or []
+            except (OSError, ValueError):
+                audit_lines = []
+        elif is_director_project:
+            for cand_spec in (project / "director-spec.json", project / "director-spec-16x9.json"):
+                if cand_spec.is_file():
+                    try:
+                        sp_doc = json.loads(cand_spec.read_text(encoding="utf-8"))
+                        audit_lines = [sc.get("narration") or "" for sc in (sp_doc.get("scenes") or []) if isinstance(sc, dict)]
+                    except (OSError, ValueError):
+                        audit_lines = []
+                    if audit_lines:
+                        break
+        if audit_lines:
             try:
                 from contentops.workflow import content_value, copy_quality
 
-                script_payload = json.loads(script_json_path.read_text(encoding="utf-8"))
-                raw_lines = script_payload.get("lines") or []
-                if raw_lines:
-                    basis = "first_hand_execution"
-                    vb_path = project / "00_brief" / "value-brief.json"
-                    if vb_path.is_file():
-                        vb = json.loads(vb_path.read_text(encoding="utf-8"))
-                        basis = str(vb.get("evidence_basis") or "verified_official_docs")
-                        val_rep = content_value.evaluate_value_brief(vb)
-                        (project / "receipts" / "content-value.json").write_text(
-                            json.dumps(val_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                        if not val_rep["ok"] and any(i["code"] == "UNGROUNDED_FIRST_PERSON" for i in val_rep.get("issues") or []):
-                            raise m5_production.M5Blocked("UNGROUNDED_FIRST_PERSON in 00_brief/value-brief.json")
-                    cq_rep = copy_quality.diagnose(raw_lines, format="video", root=ROOT, evidence_basis=basis)
-                    (project / "receipts" / "copy-quality.json").write_text(
-                        json.dumps(cq_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                    if (cq_rep.get("editorial_audit") or {}).get("ungrounded_first_person"):
-                        raise m5_production.M5Blocked(
-                            "UNGROUNDED_FIRST_PERSON in script/script.json: "
-                            + ", ".join(cq_rep["editorial_audit"]["ungrounded_first_person"]))
+                basis = "first_hand_execution"
+                vb_path = project / "00_brief" / "value-brief.json"
+                if vb_path.is_file():
+                    vb = json.loads(vb_path.read_text(encoding="utf-8"))
+                    basis = str(vb.get("evidence_basis") or "verified_official_docs")
+                    val_rep = content_value.evaluate_value_brief(vb)
+                    (project / "receipts" / "content-value.json").write_text(
+                        json.dumps(val_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    if not val_rep["ok"] and any(i["code"] == "UNGROUNDED_FIRST_PERSON" for i in val_rep.get("issues") or []):
+                        raise m5_production.M5Blocked("UNGROUNDED_FIRST_PERSON in 00_brief/value-brief.json")
+                cq_rep = copy_quality.diagnose(audit_lines, format="video", root=ROOT, evidence_basis=basis)
+                (project / "receipts" / "copy-quality.json").write_text(
+                    json.dumps(cq_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                if (cq_rep.get("editorial_audit") or {}).get("ungrounded_first_person"):
+                    raise m5_production.M5Blocked(
+                        "UNGROUNDED_FIRST_PERSON in script narration: "
+                        + ", ".join(cq_rep["editorial_audit"]["ungrounded_first_person"]))
             except (OSError, ValueError):
                 pass
 
-        director_spec_path = project / "director-spec.json"
-        if director_spec_path.is_file():
+        director_spec_path = None
+        if director_spec_rel:
+            cand = Path(director_spec_rel)
+            director_spec_path = cand if cand.is_absolute() else (project / cand)
+        elif director_aspect == "16:9" and (project / "director-spec-16x9.json").is_file():
+            director_spec_path = project / "director-spec-16x9.json"
+        elif (project / "director-spec.json").is_file():
+            director_spec_path = project / "director-spec.json"
+        elif (project / "director-spec-16x9.json").is_file():
+            director_spec_path = project / "director-spec-16x9.json"
+
+        target_stem = project.name
+        if director_spec_path is not None and director_spec_path.is_file():
+            import shutil
+            from contentops.media.tts_local import synth_director_narration
             from contentops.media.video_director import DirectorError, build_director_plan, compile_huashu_film
             import qc_video
             import render_film
@@ -789,28 +842,31 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             acc_slug = str(spec.get("account") or contract_doc.get("account_slug") or project_config.get("account_slug") or "")
             if contract_doc.get("account_slug") and acc_slug and acc_slug != contract_doc.get("account_slug"):
                 raise m5_production.M5Blocked(f"director-spec account {acc_slug!r} conflicts with task-contract {contract_doc.get('account_slug')!r}")
+            target_aspect = str(director_aspect or spec.get("aspect") or contract_doc.get("aspect_ratio") or "9:16")
+            base_spec = project / "director-spec.json"
+            base_aspect = ""
+            if base_spec.is_file():
+                try:
+                    base_aspect = str((json.loads(base_spec.read_text(encoding="utf-8")) or {}).get("aspect") or "")
+                except Exception:
+                    base_aspect = ""
+            use_variant_suffix = (
+                (target_aspect == "16:9" and director_spec_path.name != "director-spec.json")
+                or (target_aspect == "16:9" and base_aspect == "9:16")
+            )
+            stem_suffix = "-16x9" if use_variant_suffix else ""
+            target_stem = f"{project.name}{stem_suffix}"
+
             resolved_scenes = []
             for sc in spec.get("scenes") or []:
                 item = dict(sc)
                 img_raw = item.get("image_path")
-                if img_raw and not Path(img_raw).is_absolute() and (project / img_raw).is_file():
-                    item["image_path"] = str((project / img_raw).resolve())
+                if img_raw and not Path(img_raw).is_absolute():
+                    for base in (project, ROOT):
+                        if (base / img_raw).is_file():
+                            item["image_path"] = str((base / img_raw).resolve())
+                            break
                 resolved_scenes.append(item)
-            try:
-                plan = build_director_plan(
-                    root=ROOT,
-                    account_slug=acc_slug,
-                    title=str(spec.get("title") or project.name),
-                    aspect=str(spec.get("aspect") or contract_doc.get("aspect_ratio") or "9:16"),
-                    scenes=resolved_scenes,
-                    style_override=spec.get("style_override"),
-                )
-                film_dir = project / "motion" / "film"
-                compiled = compile_huashu_film(ROOT, plan, film_dir)
-            except DirectorError as exc:
-                raise m5_production.M5Blocked(f"director compile blocked: {exc}") from None
-            if not (compiled.get("design_lint") or {}).get("ok", True):
-                raise m5_production.M5Blocked(f"director design lint failed: {compiled.get('design_lint')}")
 
             def _resolve_proj_rel(candidate: Optional[Path], key: str) -> Optional[Path]:
                 if candidate and Path(candidate).is_file():
@@ -824,10 +880,73 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                             return cand.resolve()
                 return None
 
+            film_dir = project / "motion" / f"film{stem_suffix}"
+            film_dir.mkdir(parents=True, exist_ok=True)
             audio_file = _resolve_proj_rel(narration_audio, "audio")
             srt_file = _resolve_proj_rel(narration_srt, "srt")
             bgm_file = _resolve_proj_rel(bgm_path, "bgm")
-            video_out = project / "final" / f"{project.name}.mp4"
+            cues: list[dict[str, Any]] = []
+            voice_provider_used = str(spec.get("voice_provider") or narration_provider or "local-tts")
+
+            if audio_file is None or srt_file is None:
+                tts_kwargs: dict[str, Any] = {
+                    "out_dir": film_dir,
+                    "aspect": target_aspect,
+                }
+                # Forward provider/account/voice when enhanced tts_local supports them cleanly
+                import inspect
+                sig_params = inspect.signature(synth_director_narration).parameters
+                if "account_slug" in sig_params:
+                    tts_kwargs["account_slug"] = acc_slug
+                if "provider" in sig_params and narration_provider:
+                    tts_kwargs["provider"] = narration_provider
+                if "voice" in sig_params and narration_voice and (
+                    str(narration_provider or "") not in ("edge-tts", "sapi", "windows_sapi")
+                    or str(narration_voice).endswith("Neural")
+                ):
+                    tts_kwargs["voice"] = narration_voice
+                tts_res = synth_director_narration(resolved_scenes, **tts_kwargs)
+                resolved_scenes = list(tts_res.get("synced_scenes") or resolved_scenes)
+                if audio_file is None:
+                    audio_file = Path(tts_res["voice_wav"])
+                if srt_file is None:
+                    srt_file = Path(tts_res["srt_path"])
+                cues = list(tts_res.get("cues") or [])
+                voice_provider_used = str(tts_res.get("voice_provider") or voice_provider_used)
+                (project / "receipts" / f"tts-sync{stem_suffix}.json").write_text(
+                    json.dumps(tts_res, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+            if srt_file and srt_file.is_file():
+                cap_dir = project / "assets" / "captions"
+                cap_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(srt_file, cap_dir / f"{target_stem}.srt")
+                if not stem_suffix or not (cap_dir / "default.srt").is_file():
+                    shutil.copy2(srt_file, cap_dir / "default.srt")
+
+            try:
+                plan = build_director_plan(
+                    root=ROOT,
+                    account_slug=acc_slug,
+                    title=str(spec.get("title") or project.name),
+                    aspect=target_aspect,
+                    scenes=resolved_scenes,
+                    style_override=spec.get("style_override"),
+                )
+                plan["voice_provider"] = voice_provider_used
+                plan["director_spec"] = director_spec_path.name
+                compiled = compile_huashu_film(
+                    plan,
+                    root=ROOT,
+                    out_dir=film_dir,
+                    cues=cues or None,
+                    has_voice_wav=bool(audio_file and audio_file.is_file()),
+                )
+            except DirectorError as exc:
+                raise m5_production.M5Blocked(f"director compile blocked: {exc}") from None
+            if not (compiled.get("design_lint") or {}).get("ok", True):
+                raise m5_production.M5Blocked(f"director design lint failed: {compiled.get('design_lint')}")
+
+            video_out = project / "final" / f"{target_stem}.mp4"
             render_rep = render_film.render_formal(
                 film_dir,
                 video_out,
@@ -839,8 +958,13 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 chunk_scenes=chunk_scenes or int(spec.get("chunk_scenes") or 0),
             )
             render_rep["contract_sha256"] = contract_doc.get("contract_sha256")
-            (project / "receipts" / "render-receipt.json").write_text(
+            render_rep["voice_provider"] = voice_provider_used
+            render_rep["director_spec"] = director_spec_path.name
+            (project / "receipts" / f"render-receipt{stem_suffix}.json").write_text(
                 json.dumps(render_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            if not stem_suffix:
+                (project / "receipts" / "render-receipt.json").write_text(
+                    json.dumps(render_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             video_out.with_suffix(".render-receipt.json").write_text(
                 json.dumps(render_rep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             qc_res = qc_video.qc(project, target=video_out.name)
@@ -849,7 +973,9 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             receipt["director_compile"] = {
                 "plan_sha256": compiled["plan_sha256"],
                 "scene_count": compiled["scene_count"],
-                "render_receipt": "receipts/render-receipt.json",
+                "aspect": target_aspect,
+                "voice_provider": voice_provider_used,
+                "render_receipt": f"receipts/render-receipt{stem_suffix}.json",
             }
             receipt["human_review"] = "PENDING_FOUNDER_REVIEW"
         else:
@@ -889,13 +1015,13 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             receipt["m5_stages"] = m5_run.get("stages", {})
             receipt["stage_timings_seconds"] = m5_run.get("stage_timings_seconds", {})
             receipt["human_review"] = m5_run.get("human_review", "PENDING_FOUNDER_REVIEW")
-        video = project / "final" / f"{project.name}.mp4"
-        report_path = project / "receipts" / f"qc-report-{project.name}.json"
+        video = project / "final" / f"{target_stem}.mp4"
+        report_path = project / "receipts" / f"qc-report-{target_stem}.json"
         if not video.is_file() or not report_path.is_file():
-            raise m5_production.M5Blocked("M5 returned without a final video and QC receipt")
+            raise m5_production.M5Blocked("producer returned without a final video and QC receipt")
         report = json.loads(report_path.read_text(encoding="utf-8"))
         from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
-        graded_target = f"project://final/{project.name}.mp4"
+        graded_target = f"project://final/{target_stem}.mp4"
         decision = judge_technical_qc(
             report, has_audio=m5_production._has_audio(video),
             account_bound=project_is_account_bound(project),
@@ -970,8 +1096,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="re-render only this motion placement; all other valid shot renders stay cached, then recompose and QC")
     parser.add_argument("--assets", default=None,
                         help="explicit local image/video folder; imported media is local-preview-only")
-    parser.add_argument("--narration-provider", choices=("sapi", "existing", "minimax"),
-                        default=None, help="M5 narration provider; MiniMax never silently falls back")
+    parser.add_argument("--narration-provider", choices=("sapi", "edge-tts", "existing", "minimax"),
+                        default=None, help="narration provider; MiniMax never silently falls back")
     parser.add_argument("--narration-audio", default=None,
                         help="audio file for receipt-bound existing narration")
     parser.add_argument("--narration-receipt", default=None,
@@ -1004,6 +1130,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--srt", default=None, help="SRT file to burn into Director-rendered formal MP4")
     parser.add_argument("--bgm", default=None, help="optional licensed background audio track")
     parser.add_argument("--chunk-scenes", type=int, default=0, help="render Director scenes in N-scene cached chunks")
+    parser.add_argument("--aspect", choices=("9:16", "16:9"), default=None, help="explicit Director output aspect ratio")
+    parser.add_argument("--spec", default=None, help="explicit Director spec JSON relative to project")
     parser.add_argument("--json", action="store_true")
     # Credential resolution reads os.environ only. Load the gitignored .env once
     # at the entry so a key pasted there actually reaches the ASR backcheck.
@@ -1067,6 +1195,8 @@ def main(argv: list[str] | None = None) -> int:
                          narration_srt=(Path(args.srt).expanduser().resolve() if args.srt else None),
                          bgm_path=(Path(args.bgm).expanduser().resolve() if args.bgm else None),
                          chunk_scenes=args.chunk_scenes,
+                         director_aspect=args.aspect,
+                         director_spec_rel=args.spec,
                          avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
                                                    else args.avatar_generation_choice),
                          assets_dir=(Path(args.assets).expanduser().resolve()

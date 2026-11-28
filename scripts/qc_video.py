@@ -222,13 +222,91 @@ def parse_yaml(path: Path) -> dict:
 
 
 
-def _expected_canvas(project: Path) -> tuple[int, int, str]:
-    """Resolve QC geometry from the M5 project, never by guessing from the MP4.
+def audio_ebur128_and_silence(path: Path) -> dict:
+    """Measure integrated LUFS, LRA, True Peak (EBU R128) and sustained silences >= 0.4s."""
+    import re as _re
 
-    Legacy projects stay 1080x1920. An explicitly authored Bilibili native
-    relayout may opt into 1920x1080; merely padding/cropping an old vertical
-    output is not evidence of native layout or founder approval.
-    """
+    r = hidden_run(
+        ["ffmpeg", "-i", str(path), "-af", "ebur128=peak=true,silencedetect=n=-45dB:d=0.4", "-f", "null", "-"],
+        timeout=120,
+    )
+    text = r.stderr or ""
+    integrated_lufs = None
+    lra_lu = None
+    true_peak_dbfs = None
+    in_summary = False
+    for line in text.splitlines():
+        if "Summary:" in line:
+            in_summary = True
+        if in_summary:
+            m_i = _re.search(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", line)
+            if m_i:
+                integrated_lufs = float(m_i.group(1))
+            m_lra = _re.search(r"\bLRA:\s*(\d+(?:\.\d+)?)\s*LU", line)
+            if m_lra:
+                lra_lu = float(m_lra.group(1))
+            m_pk = _re.search(r"\bPeak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", line)
+            if m_pk:
+                true_peak_dbfs = float(m_pk.group(1))
+    silences = [float(m.group(1)) for m in _re.finditer(r"silence_duration:\s*(\d+(?:\.\d+)?)", text)]
+    max_sil = round(max(silences), 3) if silences else 0.0
+    total_sil = round(sum(silences), 3)
+    return {
+        "integrated_lufs": integrated_lufs,
+        "lra_lu": lra_lu,
+        "true_peak_dbfs": true_peak_dbfs,
+        "silence_count": len(silences),
+        "max_silence_s": max_sil,
+        "total_silence_s": total_sil,
+    }
+
+
+def _director_artifacts(project: Path, target: str = "") -> tuple[dict, dict, str]:
+    """Return (director_plan, director_spec, film_rel_dir) matching target stem if present."""
+    stem = Path(target).stem if target else ""
+    candidates_plan = (
+        [project / "motion" / "film-16x9" / "director-plan.json", project / "motion" / "film" / "director-plan.json"]
+        if stem.endswith("-16x9")
+        else [project / "motion" / "film" / "director-plan.json", project / "motion" / "film-16x9" / "director-plan.json"]
+    )
+    candidates_spec = (
+        [project / "director-spec-16x9.json", project / "director-spec.json"]
+        if stem.endswith("-16x9")
+        else [project / "director-spec.json", project / "director-spec-16x9.json"]
+    )
+    plan_doc: dict = {}
+    film_rel = "motion/film-16x9" if stem.endswith("-16x9") else "motion/film"
+    for p in candidates_plan:
+        if p.is_file():
+            try:
+                plan_doc = json.loads(p.read_text(encoding="utf-8")) or {}
+                film_rel = p.parent.relative_to(project).as_posix()
+                break
+            except (OSError, ValueError):
+                plan_doc = {}
+    spec_doc: dict = {}
+    for p in candidates_spec:
+        if p.is_file():
+            try:
+                spec_doc = json.loads(p.read_text(encoding="utf-8")) or {}
+                break
+            except (OSError, ValueError):
+                spec_doc = {}
+    return plan_doc, spec_doc, film_rel
+
+
+def _expected_canvas(project: Path, target: str = "") -> tuple[int, int, str]:
+    """Resolve QC geometry from project config or active Director plan/spec."""
+    plan_doc, spec_doc, _ = _director_artifacts(project, target)
+    has_legacy_sb = (project / "script" / "storyboard.json").is_file()
+    if (plan_doc or spec_doc) and not has_legacy_sb:
+        aspect = str(plan_doc.get("aspect") or spec_doc.get("aspect") or "").strip()
+        w = int(plan_doc.get("width") or 0)
+        h = int(plan_doc.get("height") or 0)
+        if aspect == "16:9" or (w == 1920 and h == 1080) or Path(target).stem.endswith("-16x9"):
+            return 1920, 1080, "16:9"
+        return EXPECTED_W, EXPECTED_H, "9:16"
+
     manifest = project / "project.yaml"
     if not manifest.is_file():
         return EXPECTED_W, EXPECTED_H, "9:16"
@@ -238,15 +316,15 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
         document = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
         if not isinstance(document, dict):
             raise ValueError("project.yaml must be a mapping")
-        target = document.get("target") or {}
-        if not isinstance(target, dict):
+        target_cfg = document.get("target") or {}
+        if not isinstance(target_cfg, dict):
             raise ValueError("target must be a mapping")
-        resolution = str(target.get("resolution") or f"{EXPECTED_W}x{EXPECTED_H}").lower()
+        resolution = str(target_cfg.get("resolution") or f"{EXPECTED_W}x{EXPECTED_H}").lower()
         if resolution == f"{EXPECTED_W}x{EXPECTED_H}":
             return EXPECTED_W, EXPECTED_H, "9:16"
         if resolution != "1920x1080":
             raise ValueError(f"unsupported QC canvas {resolution!r}")
-        if target.get("platform") != "bilibili" or target.get("native_relayout") is not True:
+        if target_cfg.get("platform") != "bilibili" or target_cfg.get("native_relayout") is not True:
             raise ValueError(
                 "1920x1080 requires target.platform=bilibili and "
                 "target.native_relayout=true; padded vertical carriers are not native")
@@ -330,11 +408,28 @@ def _subtitles_burned(video: Path, sb: dict) -> dict:
                 continue
             samples += 1
             band = data[band_start:expected]
-            bright = sum(1 for b in band if b > 200)
-            best = max(best, bright / max(len(band), 1))
+            # Measure high-contrast subtitle strokes relative to band median luma
+            # so both white-on-dark and dark-ink-on-light burned subtitles register
+            # without letting blank bright canvases pass falsely.
+            hist = [0] * 256
+            for b in band:
+                hist[b] += 1
+            half = len(band) // 2
+            acc = 0
+            median_lum = 128
+            for val, cnt in enumerate(hist):
+                acc += cnt
+                if acc >= half:
+                    median_lum = val
+                    break
+            contrast_px = sum(1 for b in band if abs(b - median_lum) > 52)
+            ratio_px = contrast_px / max(len(band), 1)
+            # Filter out full-card solid UI fills (>0.45): subtitles are crisp glyph strokes
+            if 0.002 < ratio_px < 0.45:
+                best = max(best, ratio_px)
     ok = best > 0.002
     return {"ok": ok, "method": "burned_in_scan",
-            "note": f"max bright-pixel ratio across {samples} samples = {best:.5f}"}
+            "note": f"max glyph-contrast pixel ratio across {samples} samples = {best:.5f}"}
 
 
 def qc(project: Path, target: str = "") -> dict:
@@ -349,7 +444,7 @@ def qc(project: Path, target: str = "") -> dict:
                 "reason": (f"QC_TARGET_INVALID: {target!r} is neither an engine name "
                            "nor an .mp4 filename; no receipt was written")}
     try:
-        expected_w, expected_h, expected_aspect = _expected_canvas(project)
+        expected_w, expected_h, expected_aspect = _expected_canvas(project, target=target)
     except ValueError as exc:
         return {"state": "BLOCKED", "overall": "FAIL", "reason": str(exc)}
     if target:
@@ -465,10 +560,17 @@ def qc(project: Path, target: str = "") -> dict:
         "value_count": len(source_refs) if isinstance(source_refs, list) else 0,
     })
 
-    srt = project / "assets" / "captions" / "default.srt"
+    srt_candidates = [
+        project / "assets" / "captions" / f"{target_name}.srt",
+        project / "assets" / "captions" / "default.srt",
+    ]
+    plan_doc, spec_doc, film_rel = _director_artifacts(project, target_name)
+    if plan_doc or spec_doc:
+        srt_candidates.append(project / film_rel / "assets" / "captions.srt")
+    srt = next((p for p in srt_candidates if p.is_file()), srt_candidates[1])
     checks.append({
-        "id": "caption_srt_present", "ok": srt.exists(),
-        "severity": "WARN" if not srt.exists() else "PASS",
+        "id": "caption_srt_present", "ok": srt.exists() and srt.stat().st_size > 0,
+        "severity": "WARN" if not (srt.exists() and srt.stat().st_size > 0) else "PASS",
         "path": str(srt),
     })
 
@@ -482,6 +584,7 @@ def qc(project: Path, target: str = "") -> dict:
 
     storyboard = project / "script" / "storyboard.json"
     sb = {}
+    is_director = False
     if storyboard.exists():
         try:
             sb = json.loads(storyboard.read_text(encoding="utf-8"))
@@ -491,10 +594,66 @@ def qc(project: Path, target: str = "") -> dict:
                 "id": "storyboard_parses", "ok": False, "severity": "FAIL",
                 "msg": f"invalid JSON: {e}",
             })
+    elif plan_doc or spec_doc:
+        is_director = True
+        src_scenes = list((plan_doc.get("scenes") or spec_doc.get("scenes") or []))
+        render_rec = {}
+        rec_candidates = (
+            [project / "receipts" / "render-receipt-16x9.json", project / "receipts" / "render-receipt.json"]
+            if target_name.endswith("-16x9")
+            else [project / "receipts" / "render-receipt.json"]
+        )
+        for rp in rec_candidates:
+            if rp.is_file():
+                try:
+                    render_rec = json.loads(rp.read_text(encoding="utf-8")) or {}
+                    break
+                except (OSError, ValueError):
+                    pass
+        synthetic_shots = []
+        for idx, sc in enumerate(src_scenes, start=1):
+            if not isinstance(sc, dict):
+                continue
+            sid = str(sc.get("scene_id") or f"s{idx:02d}")
+            img = str(sc.get("image_path") or "").strip()
+            declared_kind = str(sc.get("source_type") or "").strip()
+            if not declared_kind:
+                if img:
+                    declared_kind = "real_document" if "doc" in img.lower() or "filing" in img.lower() else "real_screenshot"
+                elif sc.get("code") or sc.get("role") == "real_evidence":
+                    declared_kind = "real_document"
+                elif sc.get("metrics") or sc.get("series"):
+                    declared_kind = "diagram"
+                else:
+                    declared_kind = "card"
+            src_rel = img
+            if img:
+                try:
+                    p_obj = Path(str(img))
+                    if p_obj.is_absolute():
+                        src_rel = p_obj.resolve().relative_to(project.resolve()).as_posix()
+                except ValueError:
+                    src_rel = str(img).replace("\\", "/")
+            synthetic_shots.append({
+                "shot_id": sid,
+                "start": float(sc.get("start_s") or 0.0),
+                "duration_s": float(sc.get("duration_s") or 3.0),
+                "source": src_rel or str(sc.get("source_label") or f"director:{sid}"),
+                "source_type": declared_kind,
+            })
+        sb = {
+            "schema": "contentops.director-storyboard-view/v1",
+            "shots": synthetic_shots,
+            "subtitle": srt.is_file() and srt.stat().st_size > 0,
+            "engine": "huashu-director",
+            "voice_provider": str(plan_doc.get("voice_provider") or render_rec.get("voice_provider") or spec_doc.get("voice_provider") or ""),
+        }
+
     checks.append({
         "id": "storyboard_exists", "ok": bool(sb.get("shots")),
         "severity": "FAIL" if not sb.get("shots") else "PASS",
         "shot_count": len(sb.get("shots", []) or []),
+        "source_mode": "director-plan" if is_director else "legacy-storyboard",
     })
 
     shots = sb.get("shots", []) or []
@@ -515,13 +674,20 @@ def qc(project: Path, target: str = "") -> dict:
                 "real_source_duration_ratio",
     })
 
-    # The measured gate. Shot count can pass while one long diagram fills the
-    # cut, so the ratio is over visible seconds of the rendered file. It is a
-    # hard failure for a project that declares an account (A/B) and a warning
-    # for the historical samples, which predate the rule and are not re-graded
-    # retroactively.
-    measured = check_real_source_duration(project, output_duration_s=duration,
-                                          min_ratio=real_floor)
+    if is_director:
+        from contentops.media.real_source_duration import measure as measure_rsd
+
+        assets_doc = {}
+        manifest_file = project / "sources" / "assets.json"
+        if manifest_file.is_file():
+            try:
+                assets_doc = json.loads(manifest_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                assets_doc = {}
+        measured = measure_rsd(sb, output_duration_s=duration, assets=assets_doc, min_ratio=real_floor)
+    else:
+        measured = check_real_source_duration(project, output_duration_s=duration,
+                                              min_ratio=real_floor)
     required = evidence_mode in {"EXPLANATORY", "EVIDENCE_LED"}
     if measured["state"] == RSD_PASS:
         severity = "PASS"
@@ -561,7 +727,7 @@ def qc(project: Path, target: str = "") -> dict:
         "value": engine or "unrecorded",
     })
 
-    # --- voice is actually audible --------------------------------------------
+    # --- voice is actually audible + EBU R128 loudness & silence gate ----------
     if final.exists():
         vol = audio_is_not_silence(final)
         checks.append({
@@ -569,6 +735,37 @@ def qc(project: Path, target: str = "") -> dict:
             "severity": "WARN" if not vol["ok"] else "PASS",
             "max_volume_db": vol["max_volume_db"],
             "mean_volume_db": vol["mean_volume_db"],
+        })
+        ebur = audio_ebur128_and_silence(final)
+        lufs = ebur["integrated_lufs"]
+        tp = ebur["true_peak_dbfs"]
+        lufs_ok = lufs is not None and -19.5 <= lufs <= -12.5
+        tp_ok = tp is not None and tp <= -0.5
+        if lufs is not None and lufs < -35.0:
+            loud_sev = "FAIL"
+        elif tp is not None and tp > 0.0:
+            loud_sev = "FAIL"
+        elif lufs_ok and tp_ok:
+            loud_sev = "PASS"
+        else:
+            loud_sev = "WARN"
+        checks.append({
+            "id": "audio_loudness_ebur128",
+            "ok": lufs_ok and tp_ok,
+            "severity": loud_sev,
+            "integrated_lufs": lufs,
+            "lra_lu": ebur["lra_lu"],
+            "true_peak_dbfs": tp,
+            "target_lufs": -16.0,
+        })
+        sil_ok = ebur["max_silence_s"] <= 1.2
+        checks.append({
+            "id": "audio_silence_segments",
+            "ok": sil_ok,
+            "severity": "WARN" if not sil_ok else "PASS",
+            "silence_count": ebur["silence_count"],
+            "max_silence_s": ebur["max_silence_s"],
+            "total_silence_s": ebur["total_silence_s"],
         })
 
     # --- subtitles are burned in ---------------------------------------------
@@ -594,8 +791,13 @@ def qc(project: Path, target: str = "") -> dict:
     manifest = project / "sources" / "assets.json"
     if manifest.is_file():
         try:
-            for asset in (json.loads(manifest.read_text(encoding="utf-8")).get("assets") or []):
-                if str(asset.get("type") or "").lower() not in REAL_SOURCE_TYPES:
+            raw_assets = json.loads(manifest.read_text(encoding="utf-8")).get("assets") or []
+            iter_assets = raw_assets.values() if isinstance(raw_assets, dict) else raw_assets
+            for asset in iter_assets:
+                if not isinstance(asset, dict):
+                    continue
+                kind = str(asset.get("type") or asset.get("source_type") or "").lower()
+                if kind not in REAL_SOURCE_TYPES:
                     continue
                 rel = asset.get("repo_path")
                 target = (ROOT / rel) if rel else (project / str(asset.get("path") or ""))
@@ -604,6 +806,13 @@ def qc(project: Path, target: str = "") -> dict:
                         declared += 1
         except (OSError, ValueError):
             declared = 0
+    if is_director:
+        for sc in (plan_doc.get("scenes") or spec_doc.get("scenes") or []):
+            raw_img = (sc or {}).get("image_path") if isinstance(sc, dict) else None
+            if raw_img:
+                p_img = Path(str(raw_img))
+                if p_img.is_file() or (project / p_img).is_file() or (ROOT / p_img).is_file():
+                    declared += 1
     checks.append({
         "id": "real_evidence_present", "ok": (len(real) + declared) > 0,
         "severity": "WARN" if (len(real) + declared) == 0 else "PASS",
@@ -620,7 +829,7 @@ def qc(project: Path, target: str = "") -> dict:
     provider = sb_provider or yaml_voice or "unknown"
     low = provider.lower()
     if "edge" in low:
-        vq, warn = "edge_tts_fallback", True
+        vq, warn = "edge_tts_neural", True
     elif "sapi" in low or "silence" in low or low == "fallback":
         vq, warn = "fallback", True
     elif provider == "unknown":

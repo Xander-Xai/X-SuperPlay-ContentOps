@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Director-grade multi-role video planner & Huashu film compiler CLI (T08).
+"""Internal Director-grade film compiler helper (Diagnostic / Library CLI).
 
-Usage:
+Standard production runs MUST enter through ``scripts/make_content.py``
+(``context`` -> ``draft`` -> ``answer`` -> ``check`` -> ``run``), which
+invokes ``produce_video.produce()`` -> ``video_director`` + ``render_film`` +
+``qc_video`` + ``verify_instruction_adherence``. Running ``direct_video.py``
+directly is for offline motion prototyping/diagnostics only and does not record
+``receipts/make-content.json`` or mark ``PRODUCTION_ENTRY=VERIFIED``.
+
+Usage (diagnostic only):
     python scripts/direct_video.py compile --spec director-spec.json --out-dir motion/film
     python scripts/direct_video.py demo --account x-superplay-future-intelligence --aspect 9:16 --out-dir .verify-tmp/fi-9x16
 """

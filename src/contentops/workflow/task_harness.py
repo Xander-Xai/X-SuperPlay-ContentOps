@@ -206,7 +206,8 @@ def _detect_intent_flags(request: str) -> Dict[str, Any]:
     )
     wants_desktop_recording = (not _neg_rec) and any(
         k in low for k in (
-            "桌面录屏", "桌面操作录屏", "桌面操作演示", "桌面录屏演示", "操作录屏",
+            "桌面录屏", "桌面实拍录屏", "桌面实拍", "实拍录屏", "实拍桌面", "桌面操作录屏",
+            "桌面操作演示", "桌面录屏演示", "桌面演示录屏", "操作录屏", "录屏演示",
             "录屏讲解", "屏幕录屏", "全程录制", "鼠标点击", "鼠标操作",
             "操作 vs code", "操作vscode", "手动录屏", "录屏过程", "整屏录屏",
         )
@@ -281,6 +282,13 @@ def _detect_intent_flags(request: str) -> Dict[str, Any]:
         if any(k in low for k in kws) and tid not in template_hints:
             template_hints.append(tid)
 
+    # Extract forbidden asset tokens/filenames (e.g. "禁止使用 stock-demo.png", "不要用 ai-hero.jpg")
+    forbid_assets: List[str] = []
+    for m in re.finditer(r"(?:禁止使用|不得使用|不要使用|禁止用|不能用)\s*([^\s，,。；;\"'<>()（）]{3,60})", request):
+        tok = m.group(1).strip()
+        if tok and tok not in ("桌面录屏", "录屏", "AI", "AI图", "生成图", "生成图片") and tok not in forbid_assets:
+            forbid_assets.append(tok)
+
     return {
         "wants_xhs_graphic": wants_xhs_graphic,
         "wants_desktop_recording": wants_desktop_recording,
@@ -289,6 +297,7 @@ def _detect_intent_flags(request: str) -> Dict[str, Any]:
         "preserve_facts": preserve_facts,
         "lock_other_shots": lock_other_shots,
         "edit_scope_shots": shot_ids,
+        "forbid_assets": forbid_assets,
         "wants_auto_publish": wants_auto_publish,
         "wants_fabricated_experience": wants_fabricated_experience,
         "aspect_ratio": aspect,
@@ -470,6 +479,7 @@ def build_task_contract(
     topic: Optional[str] = None,
     template_id: Optional[str] = None,
     edit_scope: Sequence[str] = (),
+    forbid_assets: Sequence[str] = (),
     preserve_facts: Optional[bool] = None,
     style_override: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -488,6 +498,7 @@ def build_task_contract(
         resolved_platforms = ["wechat_article"]
 
     merged_edit_scope = list(dict.fromkeys([*edit_scope, *flags["edit_scope_shots"]]))
+    merged_forbid_assets = list(dict.fromkeys([*forbid_assets, *(flags.get("forbid_assets") or [])]))
     effective_preserve_facts = flags["preserve_facts"] if preserve_facts is None else bool(preserve_facts)
     effective_style = style_override or flags["style_override"]
 
@@ -561,6 +572,7 @@ def build_task_contract(
             "lock_other_shots": bool(flags["lock_other_shots"] or merged_edit_scope),
             "preserve_facts": effective_preserve_facts,
             "forbid_ai_evidence": True,
+            "forbidden_assets": merged_forbid_assets,
             "style_override": effective_style,
             "manual_recording_policy": ((dna or {}).get("evidence") or {}).get("manual_recording"),
         },
@@ -750,16 +762,17 @@ DARK_BODY_HEXES = {"#000000", "#05070B", "#0A0D12", "#0B0F14", "#0F1117", "#1111
 def _scene_hashes_from_project(project: Path) -> Dict[str, Dict[str, Any]]:
     """Extract deterministic per-scene/per-shot digests from director-plan or storyboard."""
     out: Dict[str, Dict[str, Any]] = {}
-    plan = _read_json(project / "motion" / "film" / "director-plan.json")
-    if plan and isinstance(plan.get("scenes"), list):
-        for idx, s in enumerate(plan["scenes"]):
-            if not isinstance(s, dict):
-                continue
-            sid = str(s.get("scene_id") or f"s{idx + 1:02d}")
-            sha = str(s.get("scene_sha256") or _sha256_obj({k: v for k, v in s.items() if k != "scene_sha256"}))
-            out[sid] = {"sha256": sha, "role": s.get("role"), "bg": s.get("bg"), "source": "director-plan.json"}
-        if out:
-            return out
+    for rel_plan in (Path("motion") / "film" / "director-plan.json", Path("motion") / "film-16x9" / "director-plan.json"):
+        plan = _read_json(project / rel_plan)
+        if plan and isinstance(plan.get("scenes"), list):
+            for idx, s in enumerate(plan["scenes"]):
+                if not isinstance(s, dict):
+                    continue
+                sid = str(s.get("scene_id") or f"s{idx + 1:02d}")
+                sha = str(s.get("scene_sha256") or _sha256_obj({k: v for k, v in s.items() if k != "scene_sha256"}))
+                out[sid] = {"sha256": sha, "role": s.get("role"), "bg": s.get("bg"), "source": rel_plan.as_posix()}
+            if out:
+                return out
     sb = _read_json(project / "script" / "storyboard.json")
     if sb and isinstance(sb.get("shots"), list):
         for idx, sh in enumerate(sb["shots"]):
@@ -771,7 +784,7 @@ def _scene_hashes_from_project(project: Path) -> Dict[str, Dict[str, Any]]:
 
 
 def _claim_hashes_from_project(project: Path) -> Dict[str, Dict[str, Any]]:
-    """Extract deterministic claim digests from script/claims.json or script/claim-map.json."""
+    """Extract deterministic claim digests from script claims or 00_brief/value-brief.json."""
     out: Dict[str, Dict[str, Any]] = {}
     for rel in (Path("script") / "claims.json", Path("script") / "claim-map.json"):
         doc = _read_json(project / rel)
@@ -793,6 +806,22 @@ def _claim_hashes_from_project(project: Path) -> Dict[str, Dict[str, Any]]:
                         "source": str(rel).replace("\\", "/"),
                     }
             return out
+    vb = _read_json(project / "00_brief" / "value-brief.json")
+    findings = vb.get("real_findings") if isinstance(vb, dict) else None
+    if isinstance(findings, list) and findings:
+        for idx, f in enumerate(findings, start=1):
+            if not isinstance(f, dict):
+                continue
+            fid = str(f.get("id") or f"finding-{idx:02d}")
+            out[fid] = {
+                "sha256": _sha256_obj({
+                    "label": f.get("label"),
+                    "observation": f.get("observation") or f.get("fact"),
+                    "source_ref": f.get("source_ref") or f.get("url"),
+                }),
+                "kind": str(f.get("claim_kind") or "fact"),
+                "source": "00_brief/value-brief.json",
+            }
     return out
 
 
@@ -888,7 +917,11 @@ def verify_instruction_adherence(
     script_doc = _read_json(proj / "script" / "script.json") if has_proj else None
     storyboard_doc = _read_json(proj / "script" / "storyboard.json") if has_proj else None
     director_spec = _read_json(proj / "director-spec.json") if has_proj else None
+    if director_spec is None and has_proj:
+        director_spec = _read_json(proj / "director-spec-16x9.json")
     director_plan = _read_json(proj / "motion" / "film" / "director-plan.json") if has_proj else None
+    if director_plan is None and has_proj:
+        director_plan = _read_json(proj / "motion" / "film-16x9" / "director-plan.json")
     graphic_input = _read_json(proj / "graphic-input.json") if has_proj else None
     graphic_spec = _read_json(proj / "graphic-spec.json") if has_proj else None
     graphic_pkg = _read_json(proj / "receipts" / "graphic-package.json") if has_proj else None
@@ -1198,11 +1231,20 @@ def verify_instruction_adherence(
                 found_plats.add(pid)
                 if "xiaohongshu" in pid:
                     bad_plat.append(pid)
+        if graphic_pkg and isinstance(graphic_pkg.get("platforms"), list):
+            if "receipts/graphic-package.json" not in ev_plat:
+                ev_plat.append("receipts/graphic-package.json")
+            for pid_raw in graphic_pkg["platforms"]:
+                pid = str(pid_raw or "").strip()
+                if pid:
+                    found_plats.add(pid)
+                    if "xiaohongshu" in pid:
+                        bad_plat.append(pid)
         if card_receipt and isinstance(card_receipt.get("native_articles"), dict):
             ev_plat.append("assets/cards/render-receipt.json")
             found_plats.update(card_receipt["native_articles"].keys())
         if director_plan and director_plan.get("aspect"):
-            ev_plat.add(f"video:{director_plan.get('aspect')}")
+            found_plats.add(f"video:{director_plan.get('aspect')}")
             ev_plat.append("motion/film/director-plan.json")
         if has_proj:
             for p_bad in proj.rglob("*xiaohongshu*graphic*"):
@@ -1318,6 +1360,43 @@ def verify_instruction_adherence(
                                        "all receipts keep production_ready=false, publish_authorized=false"))
         else:
             checks.append(_check_entry("REVIEW_AND_TRUTH_BOUNDARY", "UNKNOWN", "no run receipts present"))
+
+    # 13. FORBIDDEN_ASSETS
+    forbid_list = [str(x).strip().casefold() for x in (constraints.get("forbidden_assets") or []) if str(x).strip()]
+    if not forbid_list:
+        checks.append(_check_entry("FORBIDDEN_ASSETS", "NOT_APPLICABLE", "no specific forbidden assets in contract"))
+    elif not has_proj:
+        checks.append(_check_entry("FORBIDDEN_ASSETS", "UNKNOWN", "project directory missing; cannot inspect assets"))
+    else:
+        checked_manifests: List[str] = []
+        used_forbidden: List[str] = []
+        for rel, doc in (
+            ("sources/assets.json", assets_doc),
+            ("director-spec.json", director_spec),
+            ("motion/film/director-plan.json", director_plan),
+            ("graphic-spec.json", graphic_spec),
+            ("graphic-input.json", graphic_input),
+        ):
+            if doc is not None:
+                checked_manifests.append(rel)
+                blob = json.dumps(doc, ensure_ascii=False).casefold()
+                for ftok in forbid_list:
+                    if ftok in blob:
+                        used_forbidden.append(f"{rel}:{ftok}")
+        if used_forbidden:
+            checks.append(_check_entry(
+                "FORBIDDEN_ASSETS", "FAILED",
+                f"VIOLATION: forbidden asset(s) referenced: {used_forbidden}",
+                evidence=checked_manifests,
+            ))
+        elif checked_manifests:
+            checks.append(_check_entry(
+                "FORBIDDEN_ASSETS", "VERIFIED",
+                f"inspected {len(checked_manifests)} manifest(s); zero forbidden assets used",
+                evidence=checked_manifests,
+            ))
+        else:
+            checks.append(_check_entry("FORBIDDEN_ASSETS", "UNKNOWN", "no asset/spec manifests found to verify"))
 
     statuses = {c["status"] for c in checks}
     if "FAILED" in statuses:

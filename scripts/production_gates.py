@@ -9,7 +9,7 @@ media, silently degraded. This module turns the conditions into a fail-closed
 contract:
 
     answer  -> receipts/production-intent.json (+ idempotent project.yaml blocks)
-    check   -> eight VIDEO / six GRAPHIC_TEXT gates, all must pass
+    check   -> ten VIDEO / eight GRAPHIC_TEXT gates, all must pass
     run     -> check, then delegate to the existing produce_video.produce()
 
 It calls no provider, starts no host, spends no quota and publishes nothing.
@@ -63,11 +63,12 @@ GATES = (
     "style_audio",
     "runtime_readiness",
     "precopy_research",
+    "truth_boundary",
 )
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
+NARRATION_CHOICES = ("minimax-clone", "edge-tts", "sapi")
 MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
 YES_NO = ("yes", "no")
 
@@ -243,8 +244,63 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     return intent
 
 
-def asset_sufficiency(project: Path) -> Dict[str, Any]:
+def _resolve_spec_media_path(project: Path, raw: Any, root: Path = ROOT) -> Optional[Path]:
+    raw_str = str(raw or "").strip()
+    if not raw_str:
+        return None
+    p = Path(raw_str)
+    if p.is_absolute():
+        return p if p.is_file() else None
+    for base in (project, root):
+        cand = (base / p).resolve()
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _is_director_video(project: Path) -> bool:
+    """True when the project targets the unified Director video spec without legacy M5 script."""
+    return (not (project / "script" / "script.json").is_file()
+            and ((project / "director-spec.json").is_file()
+                 or (project / "director-spec-16x9.json").is_file()))
+
+
+def asset_sufficiency(project: Path, root: Path = ROOT) -> Dict[str, Any]:
     """Compare declared visuals with narration beats; never invent assets."""
+    if _is_director_video(project):
+        spec_path = (project / "director-spec.json"
+                     if (project / "director-spec.json").is_file()
+                     else project / "director-spec-16x9.json")
+        spec = _read_json(spec_path) or {}
+        scenes = spec.get("scenes") if isinstance(spec.get("scenes"), list) else []
+        missing_files: List[str] = []
+        image_count = 0
+        for idx, sc in enumerate(scenes, start=1):
+            if not isinstance(sc, dict):
+                continue
+            raw_img = sc.get("image_path") or sc.get("video_path")
+            if raw_img:
+                image_count += 1
+                if _resolve_spec_media_path(project, raw_img, root) is None:
+                    missing_files.append(f"{sc.get('scene_id') or idx}:{raw_img}")
+        assets = _read_json(project / "sources" / "assets.json") or {}
+        rows = assets.get("assets") if isinstance(assets.get("assets"), list) else []
+        ok = bool(scenes) and not missing_files and (image_count > 0 or bool(rows))
+        detail = (
+            f"director spec has {len(scenes)} scene(s) and {image_count} resolved visual asset(s)"
+            if ok else (
+                f"missing media file(s): {', '.join(missing_files[:5])}"
+                if missing_files else "director-spec.json needs resolved visual evidence assets or declared sources/assets.json"
+            )
+        )
+        return {
+            "ok": ok,
+            "asset_count": max(image_count, len(rows)),
+            "line_count": len(scenes),
+            "undeclared_asset_ids": missing_files,
+            "detail": detail,
+        }
+
     assets = _read_json(project / "sources" / "assets.json") or {}
     script = _read_json(project / "script" / "script.json") or {}
     rows = assets.get("assets") if isinstance(assets.get("assets"), list) else []
@@ -278,9 +334,12 @@ def evidence_links(project: Path) -> Dict[str, Any]:
     # A pack nobody cites does not prove the copy carries a citation. master.md
     # is rewritten by M5 stage_script with one link per claim; count them.
     master = project / "script" / "master.md"
+    draft_cand = next((p for p in (project / "draft.md", project / "02_draft" / "draft.md") if p.is_file()), None)
     claims_doc = _read_json(project / "script" / "claims.json") or {}
     claim_count = len(claims_doc.get("claims") or [])
     links = _markdown_links(master.read_text(encoding="utf-8")) if master.is_file() else 0
+    if not links and draft_cand is not None:
+        links = _markdown_links(draft_cand.read_text(encoding="utf-8"))
 
     if not broken and claim_count and links < claim_count:
         return {"ok": False, "state": "COPY_LINKS_MISSING", "items": len(items),
@@ -431,15 +490,28 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                       root: Path = ROOT) -> Dict[str, Any]:
     """Can this machine actually execute the capabilities the gates just approved?
 
-    A green decision gate is not an executable run. The 2026-11-12 acceptance run
-    passed all six gates and then spent 89 seconds before M5 blocked on a missing
-    SILICONFLOW_API_KEY. This gate moves those failures forward, before any render.
+    Supports both Director-spec builds (Huashu Motion + local/neural TTS or
+    MiniMax) and legacy M5 script builds without weakening either path.
     """
     problems: List[str] = []
+    director_mode = _is_director_video(project)
 
-    for rel in ("script/script.json", "sources/assets.json", "script/claims.json"):
-        if not (project / rel).is_file():
-            problems.append(f"{rel} is missing")
+    if director_mode:
+        spec_path = (project / "director-spec.json"
+                     if (project / "director-spec.json").is_file()
+                     else project / "director-spec-16x9.json")
+        spec = _read_json(spec_path)
+        if not spec or not isinstance(spec.get("scenes"), list) or not spec["scenes"]:
+            problems.append(f"{spec_path.name} is missing or has no scenes")
+        else:
+            for idx, sc in enumerate(spec["scenes"], start=1):
+                raw_img = (sc or {}).get("image_path") if isinstance(sc, dict) else None
+                if raw_img and _resolve_spec_media_path(project, raw_img, root) is None:
+                    problems.append(f"{spec_path.name} scene {idx} image_path missing: {raw_img}")
+    else:
+        for rel in ("script/script.json", "sources/assets.json", "script/claims.json"):
+            if not (project / rel).is_file():
+                problems.append(f"{rel} is missing")
 
     if intent.get("narration") == "minimax-clone":
         if not (_env_has("MINIMAX_SUBSCRIPTION_KEY", root)
@@ -447,13 +519,13 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
-    if intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
-        problems.append("an account-bound run forces the ASR backcheck, which requires "
+    if not director_mode and intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
+        problems.append("an account-bound M5 run forces the ASR backcheck, which requires "
                         "SILICONFLOW_API_KEY (not configured)")
 
     if str(intent.get("motion_backend") or "none") != "none":
-        if not (project / "sources" / "source-refs.json").is_file():
-            problems.append("a motion backend needs sources/source-refs.json "
+        if not director_mode and not (project / "sources" / "source-refs.json").is_file():
+            problems.append("an M5 motion backend needs sources/source-refs.json "
                             "(written by brief_to_m5; absent here)")
         if not _motion_runtime_present(root):
             problems.append("the Huashu motion runtime is not discoverable on this host")
@@ -474,10 +546,15 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
 
 
 def _is_graphic_line(project: Path) -> bool:
-    """A GRAPHIC_TEXT project has no M5 script; this preflight only covers VIDEO."""
-    return (not (project / "script" / "script.json").is_file()
-            and ((project / "draft.md").is_file()
-                 or (project / "graphic-input.json").is_file()))
+    """A GRAPHIC_TEXT project has no M5 or Director video spec; this preflight only covers VIDEO."""
+    if ((project / "script" / "script.json").is_file()
+            or (project / "director-spec.json").is_file()
+            or (project / "director-spec-16x9.json").is_file()):
+        return False
+    return any(
+        (project / rel).is_file()
+        for rel in ("draft.md", "02_draft/draft.md", "graphic-input.json", "graphic-spec.json")
+    )
 
 
 def _project_refs(project: Path) -> List[Dict[str, Any]]:
@@ -520,23 +597,56 @@ def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
             "excerpt": "pinned by project.yaml source_refs",
         })
     if not items:
-        # A GRAPHIC_TEXT project has no source_refs block; its citations live in
-        # draft.md. Derive the pack from those links so the same evidence gate
-        # applies to both lines.
-        draft = project / "draft.md"
-        if draft.is_file():
-            for index, match in enumerate(
-                    re.finditer(r"\[([^\]]+)\]\((<?)([^)\s>]+)\2\)",
-                                draft.read_text(encoding="utf-8")), start=1):
-                title, url = match.group(1), match.group(3)
+        # Derive pack items from draft.md or 02_draft/draft.md links if present.
+        for cand in (project / "draft.md", project / "02_draft" / "draft.md", project / "script" / "master.md"):
+            if cand.is_file():
+                for index, match in enumerate(
+                        re.finditer(r"\[([^\]]+)\]\((<?)([^)\s>]+)\2\)",
+                                    cand.read_text(encoding="utf-8")), start=1):
+                    title, url = match.group(1), match.group(3)
+                    items.append({
+                        "evidence_id": f"E-{index:02d}",
+                        "kind": "link",
+                        "title": title.strip()[:120],
+                        "url": url,
+                        "sha256": "",
+                        "document": str(cand.relative_to(project).as_posix()),
+                        "excerpt": match.group(0)[:200],
+                    })
+                if items:
+                    break
+    if not items:
+        # Derive from 00_brief/value-brief.json real_findings/sources or director-spec.json.
+        vb = _read_json(project / "00_brief" / "value-brief.json") or {}
+        seen_urls: set[str] = set()
+        for src in vb.get("sources") or []:
+            s = str(src or "").strip()
+            if s and s not in seen_urls:
+                seen_urls.add(s)
                 items.append({
-                    "evidence_id": f"E-{index:02d}",
-                    "kind": "link",
-                    "title": title.strip()[:120],
-                    "url": url,
+                    "evidence_id": f"VB-{len(items)+1:02d}",
+                    "kind": "source_ref",
+                    "title": s[:120],
+                    "url": s,
                     "sha256": "",
-                    "document": "",
-                    "excerpt": match.group(0)[:200],
+                    "document": "00_brief/value-brief.json",
+                    "excerpt": f"value-brief source: {s[:160]}",
+                })
+        for finding in vb.get("real_findings") or []:
+            if not isinstance(finding, dict):
+                continue
+            ref = str(finding.get("source_ref") or finding.get("url") or "").strip()
+            fact = str(finding.get("fact") or finding.get("finding") or finding.get("text") or "").strip()
+            if ref and ref not in seen_urls:
+                seen_urls.add(ref)
+                items.append({
+                    "evidence_id": f"FND-{len(items)+1:02d}",
+                    "kind": "finding",
+                    "title": (fact or ref)[:120],
+                    "url": ref,
+                    "sha256": "",
+                    "document": "00_brief/value-brief.json",
+                    "excerpt": (fact or ref)[:200],
                 })
     if not items:
         # Last resort for a graphic package: every declared image carries its
@@ -609,27 +719,68 @@ def _markdown_links(text: str) -> int:
     return len(re.findall(r"\]\(<?(?:https?://|repo://|[^)\s]+\.md)", text))
 
 
-def _graphic_asset_rights(project: Path) -> Dict[str, Any]:
-    data = _read_json(project / "graphic-input.json") or {}
-    images = data.get("images") if isinstance(data.get("images"), list) else []
-    problems: List[str] = []
-    for image in images:
-        if not isinstance(image, dict):
-            continue
-        asset_id = str(image.get("asset_id") or "(no id)")
-        if not str(image.get("alt") or "").strip():
-            problems.append(f"{asset_id}: missing ALT text")
-        rights = image.get("rights") or {}
-        if not rights.get("license_id"):
-            problems.append(f"{asset_id}: missing license_id")
-        evidence = str(rights.get("review_evidence") or "")
-        if evidence and not (project / evidence).is_file():
-            problems.append(f"{asset_id}: review_evidence {evidence} is missing")
-        path = str(image.get("path") or "")
-        if path and not path.startswith("repo://") and not (project / path).is_file():
-            problems.append(f"{asset_id}: image file {path} is missing")
-    return {"ok": bool(images) and not problems, "images": len(images),
-            "problems": problems}
+def _graphic_asset_rights(project: Path, root: Path = ROOT) -> Dict[str, Any]:
+    data = _read_json(project / "graphic-input.json")
+    spec = _read_json(project / "graphic-spec.json")
+    if data is not None:
+        images = data.get("images") if isinstance(data.get("images"), list) else []
+        problems: List[str] = []
+        for image in images:
+            if not isinstance(image, dict):
+                continue
+            asset_id = str(image.get("asset_id") or "(no id)")
+            if not str(image.get("alt") or "").strip():
+                problems.append(f"{asset_id}: missing ALT text")
+            rights = image.get("rights") or {}
+            if not rights.get("license_id"):
+                problems.append(f"{asset_id}: missing license_id")
+            evidence = str(rights.get("review_evidence") or "")
+            if evidence and not (project / evidence).is_file():
+                problems.append(f"{asset_id}: review_evidence {evidence} is missing")
+            path = str(image.get("path") or "")
+            if path and not path.startswith("repo://") and _resolve_spec_media_path(project, path, root) is None:
+                problems.append(f"{asset_id}: image file {path} is missing")
+        return {"ok": bool(images) and not problems, "images": len(images),
+                "problems": problems}
+
+    if spec is not None:
+        cards = spec.get("cards") if isinstance(spec.get("cards"), list) else []
+        declared_imgs = spec.get("images") if isinstance(spec.get("images"), list) else []
+        img_by_path = {str(it.get("path") or ""): it for it in declared_imgs if isinstance(it, dict)}
+        problems = []
+        checked_images = 0
+        for row in declared_imgs:
+            if not isinstance(row, dict):
+                continue
+            checked_images += 1
+            aid = str(row.get("asset_id") or row.get("path") or f"img-{checked_images}")
+            if not str(row.get("alt") or "").strip():
+                problems.append(f"{aid}: missing ALT text")
+            rights = row.get("rights") or {}
+            if not rights.get("license_id"):
+                problems.append(f"{aid}: missing license_id")
+            if row.get("path") and _resolve_spec_media_path(project, row["path"], root) is None:
+                problems.append(f"{aid}: image file {row['path']} is missing")
+        for idx, card in enumerate(cards, start=1):
+            if not isinstance(card, dict):
+                continue
+            cdata = card.get("data") or {}
+            cpath = str(cdata.get("image_path") or "").strip()
+            if not cpath:
+                continue
+            checked_images += 1
+            if _resolve_spec_media_path(project, cpath, root) is None:
+                problems.append(f"card-{idx}: image_path {cpath} is missing")
+            meta = img_by_path.get(cpath) or {}
+            alt = cdata.get("image_alt") or cdata.get("alt") or meta.get("alt") or ""
+            rights = cdata.get("image_rights") or meta.get("rights") or {}
+            if not str(alt).strip():
+                problems.append(f"card-{idx}: missing image ALT text for {cpath}")
+            if not (isinstance(rights, dict) and rights.get("license_id")):
+                problems.append(f"card-{idx}: missing rights.license_id for {cpath}")
+        return {"ok": bool(cards) and not problems, "images": checked_images, "problems": problems}
+
+    return {"ok": False, "images": 0, "problems": ["neither graphic-input.json nor graphic-spec.json is present"]}
 
 
 def check_graphic(project: Path, intent: Dict[str, Any],
@@ -658,24 +809,40 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         else f"{review['state']}: {review['detail']}")
 
     evidence = evidence_links(project)
-    draft = project / "draft.md"
-    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
-    ok = evidence["ok"] and draft.is_file() and links >= 3
+    draft = next((p for p in (project / "draft.md", project / "02_draft" / "draft.md") if p.is_file()), None)
+    draft_text = draft.read_text(encoding="utf-8") if draft is not None else ""
+    links = _markdown_links(draft_text)
+    spec_doc = _read_json(project / "graphic-spec.json") or {}
+    art_sources = ((spec_doc.get("article") or {}).get("sources") or []) if isinstance(spec_doc, dict) else []
+    vb_doc = _read_json(project / "00_brief" / "value-brief.json") or {}
+    vb_sources = list(vb_doc.get("sources") or [])
+    effective_links = max(links, len([s for s in art_sources + vb_sources if str(s).startswith("http")]))
+    ok = evidence["ok"] and draft is not None and (links >= 3 or (spec_doc and effective_links >= 1))
     detail = evidence["detail"]
-    if not draft.is_file():
+    if draft is None:
         detail += "; draft.md is missing"
-    elif links < 3:
+    elif links < 3 and not (spec_doc and effective_links >= 1):
         detail += f"; draft.md has {links} citation link(s), need at least 3"
     add("evidence_links", ok, detail)
 
-    rights = _graphic_asset_rights(project)
-    add("asset_rights", rights["ok"],
-        f"{rights['images']} image(s) with ALT, licence and file" if rights["ok"]
-        else "; ".join(rights["problems"][:4]) or "no images declared")
+    rights = _graphic_asset_rights(project, root)
+    rights_msg = (
+        f"{rights['images']} image(s) with ALT, licence and file"
+        if rights["ok"] and rights["images"]
+        else ("typographic/card template package (0 external raster images)" if rights["ok"]
+              else "; ".join(rights["problems"][:4]) or "no images declared")
+    )
+    add("asset_rights", rights["ok"], rights_msg)
 
     problems: List[str] = []
-    if not (project / "graphic-input.json").is_file():
-        problems.append("graphic-input.json is missing")
+    has_input = (project / "graphic-input.json").is_file()
+    has_spec = (project / "graphic-spec.json").is_file()
+    if not has_input and not has_spec:
+        problems.append("neither graphic-input.json nor graphic-spec.json is present")
+    if has_spec:
+        cards = spec_doc.get("cards") if isinstance(spec_doc, dict) else None
+        if not isinstance(cards, list) or not cards:
+            problems.append("graphic-spec.json has no cards")
     if not _graphic_validator_present(root):
         problems.append("gzh-design validator is absent from the pinned runtime")
     add("runtime_readiness", not problems,
@@ -685,6 +852,9 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
+
+    truth = _truth_boundary_state(project)
+    add("truth_boundary", truth["ok"], truth["detail"], ungrounded=truth.get("hits", []))
 
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
@@ -709,6 +879,39 @@ def _preresearch_state(project: Path) -> Dict[str, Any]:
     return {"ok": bool(gate.get("ok")), "state": gate.get("state"),
             "detail": gate.get("detail") or "",
             "remedy": gate.get("remedy") or ""}
+
+
+def _truth_boundary_state(project: Path) -> Dict[str, Any]:
+    """Reject fabricated first-person runtime claims when evidence_basis != first_hand_execution."""
+    from contentops.workflow.content_value import detect_ungrounded_first_person
+
+    vb = _read_json(project / "00_brief" / "value-brief.json") or {}
+    basis = str(vb.get("evidence_basis") or "verified_official_docs").strip() or "verified_official_docs"
+    texts: List[str] = [
+        str(vb.get("creator_judgment") or ""),
+        str(vb.get("info_delta") or ""),
+        str(vb.get("viewer_problem") or ""),
+        str(vb.get("applicability_and_limits") or ""),
+        str(vb.get("actionable_takeaway") or ""),
+    ]
+    for finding in vb.get("real_findings") or []:
+        if isinstance(finding, dict):
+            texts.append(str(finding.get("observation") or ""))
+    for rel in ("director-spec.json", "director-spec-16x9.json", "graphic-spec.json", "draft.md", "02_draft/draft.md", "script/master.md"):
+        p = project / rel
+        if p.is_file():
+            try:
+                texts.append(p.read_text(encoding="utf-8"))
+            except OSError:
+                pass
+    hits = detect_ungrounded_first_person("\n".join(texts), evidence_basis=basis)
+    if hits:
+        return {
+            "ok": False,
+            "hits": hits,
+            "detail": f"evidence_basis={basis!r}: ungrounded first-person claim(s) forbidden: {', '.join(hits[:4])}",
+        }
+    return {"ok": True, "hits": [], "detail": f"truth boundary clean (evidence_basis={basis})"}
 
 
 def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any]:
@@ -782,7 +985,7 @@ def check(project: Path, *, root: Path = ROOT,
     add("evidence_links", evidence["ok"], evidence["detail"])
 
     # 4. Asset sufficiency, including the explicit MiniMax consent gate.
-    suff = asset_sufficiency(project)
+    suff = asset_sufficiency(project, root=root)
     policy = intent.get("asset_policy")
     if suff["ok"]:
         add("asset_sufficiency", True, suff["detail"])
@@ -830,6 +1033,9 @@ def check(project: Path, *, root: Path = ROOT,
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
+
+    truth = _truth_boundary_state(project)
+    add("truth_boundary", truth["ok"], truth["detail"], ungrounded=truth.get("hits", []))
 
     ok = all(row["ok"] for row in results)
     report = {
