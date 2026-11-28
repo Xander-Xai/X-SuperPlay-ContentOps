@@ -159,8 +159,8 @@ class _Adapters(dict):
 def test_two_accounts_produce_two_different_search_plans():
     with tempfile.TemporaryDirectory() as tmp:
         router = _router(_sandbox(tmp))
-        explore = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
-        build = router.start(ACCOUNT_BUILD, "HOTSPOT_DISCOVERY")
+        explore = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY", collect=False)
+        build = router.start(ACCOUNT_BUILD, "HOTSPOT_DISCOVERY", collect=False)
         plan_a = explore.detail["plan"]
         plan_b = build.detail["plan"]
         assert plan_a["plan_id"] != plan_b["plan_id"]

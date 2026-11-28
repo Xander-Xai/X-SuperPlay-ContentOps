@@ -41,7 +41,7 @@ EXPECTED_GAPS = (
 TESTS: list = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -58,7 +58,7 @@ def _codes(record: dict) -> set:
     return {issue.code for issue in validate_post(record, _account(), root=ROOT)}
 
 
-@test
+@_register_test
 def test_the_fixture_is_the_contract_the_skill_declares():
     record = _record()
     assert record["schema"] == "contentops.x-post/v1"
@@ -70,7 +70,7 @@ def test_the_fixture_is_the_contract_the_skill_declares():
     print("[ok] 1. the fixture carries the skill's own partial-contract claims")
 
 
-@test
+@_register_test
 def test_the_gate_names_every_missing_field_instead_of_accepting_the_record():
     codes = _codes(_record())
     missing = [code for code in EXPECTED_GAPS if code not in codes]
@@ -78,14 +78,14 @@ def test_the_gate_names_every_missing_field_instead_of_accepting_the_record():
     print(f"[ok] 2. the gate names all {len(EXPECTED_GAPS)} missing-field families")
 
 
-@test
+@_register_test
 def test_a_partial_contract_record_is_blocked_and_not_ready():
     verdict = post_verdict(_record(), _account(), root=ROOT)
     assert verdict == "BLOCKED", verdict
     print("[ok] 3. a partial-contract record is BLOCKED, never READY")
 
 
-@test
+@_register_test
 def test_unreviewed_is_not_a_human_review_and_the_gate_says_so():
     record = _record()
     record["review_status"] = "APPROVED"
@@ -94,7 +94,7 @@ def test_unreviewed_is_not_a_human_review_and_the_gate_says_so():
     print("[ok] 4. a label in the skill's contract is not a recorded human review")
 
 
-@test
+@_register_test
 def test_a_partial_contract_record_may_not_be_marked_published():
     record = _record()
     record["status"] = "published"
@@ -105,7 +105,7 @@ def test_a_partial_contract_record_may_not_be_marked_published():
     print("[ok] 5. the partial shape cannot be promoted to published")
 
 
-@test
+@_register_test
 def test_unknown_contract_fields_are_ignored_rather_than_trusted():
     record = _record()
     record["upstream_validator"] = "APPLIED"
@@ -117,7 +117,7 @@ def test_unknown_contract_fields_are_ignored_rather_than_trusted():
     print("[ok] 6. a caller cannot promote the record by adding a flag")
 
 
-@test
+@_register_test
 def test_the_gate_is_deterministic_on_the_same_fixture():
     first = [issue.as_dict() for issue in validate_post(
         copy.deepcopy(_record()), _account(), root=ROOT)]

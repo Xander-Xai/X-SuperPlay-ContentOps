@@ -88,12 +88,12 @@ def test_shipped_mirror_matches_the_strategy_fixture():
     assert report["mirror_drift"] == []
 
 
-def test_mirror_drift_is_detected_and_strict_fails(tmp_root: Path) -> None:
+def test_mirror_drift_is_detected_and_strict_fails(tmp_path: Path) -> None:
     drifted = FIXTURE_MATRIX.read_text(encoding="utf-8").replace(
         "| B站 | Trust / Deep Proof | 完整实验、教程、失败复盘、Coding | 点击、留存、回访、收藏、技术提问 | GitHub/复现/问题 | Active |",
         "| B站 | Trust / Deep Proof | 完整实验、教程、失败复盘、Coding | 点击、留存、回访、收藏、技术提问 | GitHub/复现/问题 | Derived |")
     assert "| B站" in drifted, "drift edit did not apply to the fixture"
-    strategy_root = _write_strategy_root(tmp_root, drifted)
+    strategy_root = _write_strategy_root(tmp_path, drifted)
     report = reconcile(strategy_root, ROOT)
     assert report["mirror_matches_strategy"] is False
     assert any(row["platform"] == "bilibili" and row["strategy"] == "Derived"

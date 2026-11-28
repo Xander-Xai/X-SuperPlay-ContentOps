@@ -241,8 +241,8 @@ def test_summary_reports_what_survives_an_audit():
         assert len(iter_backfills(Path(tmp))) == 2
 
 
-def test_cli_records_and_lists(tmp_root: Path) -> None:
-    project = tmp_root / "project"
+def test_cli_records_and_lists(tmp_path: Path) -> None:
+    project = tmp_path / "project"
     (project / "receipts").mkdir(parents=True)
     record_cmd = [
         python_executable(), str(ROOT / "scripts" / "publish_backfill.py"),

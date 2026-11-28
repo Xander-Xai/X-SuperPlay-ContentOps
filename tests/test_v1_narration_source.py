@@ -66,10 +66,11 @@ def test_a_named_provider_that_is_unreachable_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp))
         _approve(project)
-        result = run_v1.run_easel(project, voice_provider="minimax")
-        assert result["status"] == "BLOCKED", result
-        assert result["stage"] == "narration", result
-        assert "refusing to fall back" in result["reason"], result
+        for bad_provider in ("minimax", "edge", "sapi", ""):
+            result = run_v1.run_easel(project, voice_provider=bad_provider)
+            assert result["status"] == "BLOCKED", (bad_provider, result)
+            assert result["stage"] == "narration", (bad_provider, result)
+            assert "refusing to fall back" in result["reason"] or "disabled" in result["reason"], (bad_provider, result)
 
 
 def test_existing_narration_without_a_receipt_is_refused():

@@ -75,8 +75,9 @@ FORBIDDEN_MOTION_TOKENS = frozenset({
 })
 
 GSAP_CANDIDATES = (
-    ROOT / ".runtime" / "huashu-motion" / "templates" / "blank" / "vendor" / "gsap.min.js",
-    ROOT / ".runtime" / "huashu-motion" / "examples" / "showcase" / "vendor" / "gsap.min.js",
+    ROOT / "templates" / "video" / "vendor" / "gsap.min.js",
+    ROOT / "node_modules" / "gsap" / "dist" / "gsap.min.js",
+    ROOT / "extensions" / "animation-remotion" / "node_modules" / "gsap" / "dist" / "gsap.min.js",
 )
 
 
@@ -518,10 +519,18 @@ def validate_composition_html(html_text: str) -> None:
 
 
 def _resolve_gsap() -> Path:
+    explicit = os.environ.get("CONTENTOPS_GSAP_JS", "").strip()
+    if explicit:
+        cand = Path(explicit).expanduser()
+        if cand.is_file():
+            return cand
+        raise HyperFramesRenderError(f"CONTENTOPS_GSAP_JS not found: {cand}")
     for cand in GSAP_CANDIDATES:
         if cand.is_file():
             return cand
-    raise HyperFramesRenderError("local vendor/gsap.min.js not found")
+    raise HyperFramesRenderError(
+        "gsap.min.js not found in templates/video/vendor/gsap.min.js or node_modules/gsap"
+    )
 
 
 def _stage_asset(src: Path, assets_dir: Path, used_names: set[str]) -> str:

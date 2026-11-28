@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> 最后复核：2026-11-28——Phase 2 新增文案去 AI 味 `copy_lint`、HyperFrames 前 3 秒钩子与最长 6 秒静止画面间隔门禁、`hyperframes lint/check` 及 Playwright 卡片 DOM 溢出强校验（`scrollHeight <= clientHeight`）。
+> 最后复核：2026-11-29——P0 通过 `check_account_dna.py` 强制校验账号 DNA/Prompt/`engine_registry.json` 三方一致性、彻底切断 SAPI/`edge-tts` 回退（测试 `--mock-tts` 写 `is_mock: true`），并保留文案去 AI 味 `copy_lint`、节奏门禁、`hyperframes lint/check` 及 Playwright 卡片 DOM 溢出校验。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。
 

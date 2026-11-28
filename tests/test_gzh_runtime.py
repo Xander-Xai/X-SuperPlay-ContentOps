@@ -57,7 +57,7 @@ artifact_root:
 """
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -107,7 +107,7 @@ def _code(root: Path, lock: Path, **kwargs) -> str:
     return ""
 
 
-@test
+@_register_test
 def test_a_verified_root_is_verified_not_production_ready():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -123,7 +123,7 @@ def test_a_verified_root_is_verified_not_production_ready():
         print("[ok] 1. verified files do not grant production")
 
 
-@test
+@_register_test
 def test_cleared_rights_change_readiness_but_never_authority():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -135,7 +135,7 @@ def test_cleared_rights_change_readiness_but_never_authority():
         print("[ok] 2. cleared rights still do not authorize execution or publish")
 
 
-@test
+@_register_test
 def test_a_missing_root_is_blocked():
     with tempfile.TemporaryDirectory() as temp:
         result = status(Path(temp) / "no-such-root", lock_path=LOCK_PATH,
@@ -145,7 +145,7 @@ def test_a_missing_root_is_blocked():
         print("[ok] 3. no runtime is BLOCKED")
 
 
-@test
+@_register_test
 def test_a_root_inside_the_repository_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -155,7 +155,7 @@ def test_a_root_inside_the_repository_is_refused():
         print("[ok] 4. a root inside the declared repository boundary is refused")
 
 
-@test
+@_register_test
 def test_a_root_under_the_gitignored_runtime_tree_is_allowed():
     with tempfile.TemporaryDirectory() as temp:
         boundary = Path(temp) / "repo"
@@ -169,7 +169,7 @@ def test_a_root_under_the_gitignored_runtime_tree_is_allowed():
         print("[ok] 5. a gitignored .runtime root is allowed")
 
 
-@test
+@_register_test
 def test_a_missing_lock_is_blocked():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -179,7 +179,7 @@ def test_a_missing_lock_is_blocked():
         print("[ok] 5. a missing lock is BLOCKED")
 
 
-@test
+@_register_test
 def test_one_changed_byte_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -189,7 +189,7 @@ def test_one_changed_byte_is_refused():
         print("[ok] 6. hash drift is refused")
 
 
-@test
+@_register_test
 def test_a_wrong_identity_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp, identity=IDENTITY.replace("account_id: thinktank",
@@ -199,7 +199,7 @@ def test_a_wrong_identity_is_refused():
         print("[ok] 7. a live identity mismatch is refused")
 
 
-@test
+@_register_test
 def test_a_lock_naming_another_identity_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -213,7 +213,7 @@ def test_a_lock_naming_another_identity_is_refused():
         print("[ok] 8. a lock for another account is refused")
 
 
-@test
+@_register_test
 def test_a_lock_path_that_escapes_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -222,7 +222,7 @@ def test_a_lock_path_that_escapes_is_refused():
         print("[ok] 9. an escaping lock path is refused")
 
 
-@test
+@_register_test
 def test_a_missing_contract_file_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -233,7 +233,7 @@ def test_a_missing_contract_file_is_refused():
         print("[ok] 10. a root without the workspace contract is refused")
 
 
-@test
+@_register_test
 def test_the_lock_must_state_a_rights_status():
     with tempfile.TemporaryDirectory() as temp:
         root = _root(temp)
@@ -247,7 +247,7 @@ def test_the_lock_must_state_a_rights_status():
         print("[ok] 11. an unstated rights status is not 'cleared'")
 
 
-@test
+@_register_test
 def test_the_cli_has_no_execute_or_publish_command():
     import gzh_runtime
 

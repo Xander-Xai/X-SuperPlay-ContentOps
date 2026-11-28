@@ -44,7 +44,7 @@ SYNTHETIC_REVIEWER = "synthetic-fixture-reviewer"
 TESTS: list = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -136,7 +136,7 @@ def _codes(record: Dict[str, Any], project: Path) -> set:
     return {issue.code for issue in validate_post(record, _account(), root=project)}
 
 
-@test
+@_register_test
 def test_a_complete_synthetic_record_is_ready():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -146,7 +146,7 @@ def test_a_complete_synthetic_record_is_ready():
     print("[ok] 1. a complete synthetic record passes every gate")
 
 
-@test
+@_register_test
 def test_a_ready_record_builds_a_manual_publish_package():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -166,7 +166,7 @@ def test_a_ready_record_builds_a_manual_publish_package():
     print("[ok] 2. READY produces AWAITING_MANUAL_PUBLISH, never PUBLISHED")
 
 
-@test
+@_register_test
 def test_api_publication_still_raises():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -179,7 +179,7 @@ def test_api_publication_still_raises():
     print("[ok] 3. the API seam still raises; MANUAL_ONLY is the only mode")
 
 
-@test
+@_register_test
 def test_missing_evidence_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -191,7 +191,7 @@ def test_missing_evidence_is_refused():
     print("[ok] 4. a record with no evidence pointer is refused")
 
 
-@test
+@_register_test
 def test_missing_image_and_alt_are_refused_separately():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -207,7 +207,7 @@ def test_missing_image_and_alt_are_refused_separately():
     print("[ok] 5. a missing image and missing ALT are named refusals")
 
 
-@test
+@_register_test
 def test_missing_human_review_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -225,7 +225,7 @@ def test_missing_human_review_is_refused():
     print("[ok] 6. a record with no human review is refused")
 
 
-@test
+@_register_test
 def test_a_review_status_string_cannot_replace_a_review():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -244,7 +244,7 @@ def test_a_review_status_string_cannot_replace_a_review():
     print("[ok] 7. review_status='APPROVED' does not stand in for a review")
 
 
-@test
+@_register_test
 def test_a_ready_flag_cannot_bypass_the_gate():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -263,7 +263,7 @@ def test_a_ready_flag_cannot_bypass_the_gate():
     print("[ok] 8. ready_for_publish=true does not bypass the gate")
 
 
-@test
+@_register_test
 def test_url_syntax_is_not_a_publication_proof():
     url = "https://x.com/someone/status/123456789"
     assert valid_status_url(url), "the fixture URL is syntactically valid"
@@ -278,7 +278,7 @@ def test_url_syntax_is_not_a_publication_proof():
     print("[ok] 9. a plausible URL alone does not make the post published")
 
 
-@test
+@_register_test
 def test_paths_cannot_escape_the_project_or_the_repository():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -294,7 +294,7 @@ def test_paths_cannot_escape_the_project_or_the_repository():
     print("[ok] 10b. image and provenance paths cannot escape their roots")
 
 
-@test
+@_register_test
 def test_another_accounts_record_cannot_borrow_this_gate():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)

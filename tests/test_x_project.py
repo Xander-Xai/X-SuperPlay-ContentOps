@@ -40,7 +40,7 @@ ACCOUNT_PATH = ROOT / "config" / "accounts" / "x-superplay-english.json"
 PENDING = x_tables.PENDING_STATUS
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -82,7 +82,7 @@ def _write_row(project: Path, values: Dict[str, str]) -> None:
 # ------------------------------------------------------------------- the account
 
 
-@test
+@_register_test
 def test_the_shipped_project_resolves_its_account():
     dna = x_post.account_for(PROJECT)
     assert dna.get("schema") == X_SCHEMA, dna.get("schema")
@@ -90,7 +90,7 @@ def test_the_shipped_project_resolves_its_account():
     print("[ok] 1. the shipped project resolves its X account from project.yaml")
 
 
-@test
+@_register_test
 def test_a_project_without_an_account_slug_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp) / "bare"
@@ -105,7 +105,7 @@ def test_a_project_without_an_account_slug_is_refused():
     print("[ok] 2. a project with no account_slug is refused by name")
 
 
-@test
+@_register_test
 def test_an_unknown_or_path_like_slug_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         unknown = _project(temp, account_slug="no-such-account")
@@ -130,13 +130,13 @@ def test_an_unknown_or_path_like_slug_is_refused():
 # -------------------------------------------------------------------- the tables
 
 
-@test
+@_register_test
 def test_the_shipped_tables_match_the_contract():
     assert not x_tables.verify_tables(PROJECT, [])
     print("[ok] 4. the shipped project's three tables match the contract")
 
 
-@test
+@_register_test
 def test_a_missing_vendor_bundle_is_not_an_issue():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -145,7 +145,7 @@ def test_a_missing_vendor_bundle_is_not_an_issue():
     print("[ok] 5. a checkout without vendor/ is a valid project tree")
 
 
-@test
+@_register_test
 def test_verify_tables_refuses_a_foreign_header():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -156,7 +156,7 @@ def test_verify_tables_refuses_a_foreign_header():
     print("[ok] 6. a foreign header is refused")
 
 
-@test
+@_register_test
 def test_verify_tables_refuses_a_metric_that_is_not_a_number():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -168,7 +168,7 @@ def test_verify_tables_refuses_a_metric_that_is_not_a_number():
     print("[ok] 7. a metric that is a word is refused, not read as a number")
 
 
-@test
+@_register_test
 def test_verify_tables_keeps_a_blank_metric_distinct_from_a_zero():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -181,7 +181,7 @@ def test_verify_tables_keeps_a_blank_metric_distinct_from_a_zero():
     print("[ok] 8. a zero and a blank are both allowed, and neither is invented")
 
 
-@test
+@_register_test
 def test_verify_tables_refuses_a_pending_row_that_has_a_record():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -193,7 +193,7 @@ def test_verify_tables_refuses_a_pending_row_that_has_a_record():
     print("[ok] 9. a pending row is legal only while it has no record")
 
 
-@test
+@_register_test
 def test_verify_tables_refuses_a_published_row_with_no_url():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -244,7 +244,7 @@ def test_new_records_the_repo_owned_prompt_and_refuses_an_unknown_one():
     print("[ok] 11. --new resolves the repo-owned prompt and refuses an unknown name")
 
 
-@test
+@_register_test
 def test_a_new_record_is_a_draft_and_never_ready():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -256,7 +256,7 @@ def test_a_new_record_is_a_draft_and_never_ready():
     print("[ok] 12. a scaffolded record is a draft, not a ready post")
 
 
-@test
+@_register_test
 def test_the_gate_refuses_an_undeclared_prompt_and_a_missing_provenance():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)

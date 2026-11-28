@@ -39,7 +39,7 @@
 
 硬性视觉约束（单一事实源来自 `config/accounts/x-superplay-future-intelligence.json` `brand.palette`）：
 1. 唯一主配色方案：柔和工程灰 `#E9EDEF` 与浅面板 `#F9FBFA`，主文字深墨 `#18181B`，唯一强调色 `#157F8B`（失败/风险仅在失败帧使用 `#BD5149`），不使用整屏暗色代码卡与蓝紫渐变/玻璃拟态
-2. 画面配比：70%动态矢量链路动画 + 25%静态代码片段截图（局部截取，不要整屏IDE） + 5%评估指标图表（通过 HyperFrames 锁定模板填充 JSON 槽位渲染，禁止自由编写散装 CSS）
+2. 画面配比：70% 动态矢量链路动画 + 25% 静态代码片段截图（局部截取，不要整屏 IDE） + 5% 评估指标图表（通过 `EngineRouter` 读取 `config/engine_registry.json` 与 `render.engine_policy` 按 `beat_type` 调度：数学/算法链路主用 Manim，观点卡片/文字动效与总装走 HyperFrames 锁定模板，禁止自由编写散装 CSS）
 3. 动效规则：默认硬切或 `0.2s–0.3s` 线性/缓出位移与淡入；严禁旋转、抖动、过度弹跳、花哨转场
 4. 字幕：深墨色 `#18181B` 细字体（无描边、无阴影），单行不超过 14 个中文字符，架构术语/关键参数用唯一强调色 `#157F8B` 高亮；字幕稀疏，不堆文字
 5. 配音：28–35岁中低音，略带沙哑磁性、冷静理性，偏严谨工程师口吻；BGM极低音量氛围电子，不能抢人声
@@ -61,4 +61,4 @@
 }
 
 封面规范：极简架构线稿为主，标题克制，留白充足，技术感优先，拒绝网红大字封面
-额外输出：配套 easel.yaml 配置（包含画布1080*1920竖屏、字体定义、颜色变量、音频参数、渲染QC检查项），适配X-SuperPlay-ContentOps。
+额外输出：按 `config/engine_registry.json` 与本账号 `render.engine_policy` 生成 `EngineRouter` 结构化分镜与时间轴槽位 JSON（1080×1920 竖屏，Manim 原理动画 + HyperFrames 锁定模板混排；适配 X-SuperPlay-ContentOps）。

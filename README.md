@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-11-28（Phase 1 + Phase 2 单引擎收敛）：视频主链收敛为 **HyperFrames（唯一渲染引擎）+ MiniMax T2A v2 克隆音色词级时间戳（Fail-Fast，禁用 SAPI/edge-tts 回退）+ Allowlist-Only Skill 路由**；新增 `scripts/lint_copy.py`（去 AI 味门禁与 `[CUE:]` 编译）、`scripts/deconstruct_reference.py`（对标拉片 Blueprint）及 `scripts/render_cards.py --cards-json`（同源暖白 `1080×1440` / `1200×675` 确定性出图与 DOM 零溢出强校验）。既有 `huashu-art-motion`、`extensions/animation-remotion`、`manim`、`motion-canvas` 与默认 `run_v1.py` 入口已归档/停用；真实平台发布权与人工审核仍为独立门禁。
+> 最后验证：2026-11-29（P0 止血与 DNA 驱动多引擎治理）：视频路由升级为 **`EngineRouter`（`src/contentops/media/engine_router.py`）+ `config/engine_registry.json` + 账号 DNA `render.engine_policy`** 唯一事实来源（`active`：`hyperframes` 总装与卡片/UI 镜头、`manim` 公式与算法推导；`deprecated`：`easel`、`huashu-*`、`remotion`、`motion-canvas`）。彻底切断 Windows SAPI / `edge-tts` 静默降级，生产仅允许 `minimax_native`（测试仅显式 `--mock-tts` 放行并标记 `is_mock: true`）；新增 `pytest.ini` 与 `check_account_dna` Prompt/Registry 三方一致性检查，并将已损坏的 `scripts/build_evidence_package.py` 移入 `archive/`。真实平台发布权与人工审核仍为独立门禁。
 
 ## 日常生产 3 步 SOP
 

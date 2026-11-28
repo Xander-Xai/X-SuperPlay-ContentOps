@@ -266,14 +266,16 @@ def test_m5_does_not_auto_plan_huashu_for_a_clip_backend():
 
 
 def test_current_account_dna_brand_palette_wins_over_legacy_motion_profile():
-    for account in (ab.ACCOUNT_1024, ab.ACCOUNT_FUTURE):
+    expected = {
+        ab.ACCOUNT_1024: ("#F4F2ED", "#087FA6"),
+        ab.ACCOUNT_FUTURE: ("#E9EDEF", "#157F8B"),
+    }
+    for account, (exp_bg, exp_accent) in expected.items():
         dna = json.loads((ROOT / "config" / "accounts" / f"{account}.json").read_text(encoding="utf-8"))
         palette = ab.palette_from_dna(dna)
-        assert palette["bg"] == "#0F1117"
-        assert palette["accent"] == "#38BDF8"
+        assert palette["bg"] == exp_bg
+        assert palette["accent"] == exp_accent
     dna = json.loads((ROOT / "config" / "accounts" / f"{ab.ACCOUNT_1024}.json").read_text(encoding="utf-8"))
-    props = {"title": "x", "left_label": "a", "right_label": "b", "callout": "c",
-             "palette": {"bg": "#ffffff", "accent": "#000000", "ink": "#000000"}}
     props = {"title": "x", "left_label": "a", "right_label": "b", "callout": "c",
              "palette": {"bg": "#ffffff", "accent": "#000000", "ink": "#000000"}}
     spec = {"template": "annotation", "duration_s": 4, "props": props}
@@ -282,7 +284,7 @@ def test_current_account_dna_brand_palette_wins_over_legacy_motion_profile():
     rendered = _composition_props(spec, "test", effective)
     assert rendered["palette"]["bg"] == effective["bg"]
     assert rendered["palette"]["accent"] == effective["accent"]
-    assert effective["bg"] == "#0F1117" and effective["accent"] == "#38BDF8"
+    assert effective["bg"] == "#F4F2ED" and effective["accent"] == "#087FA6"
 
 
 def test_installed_runtime_cli_and_core_must_match_lock():
@@ -597,8 +599,8 @@ def test_title_card_composition_uses_dna_problem_colour_not_a_shot_prop():
             "props": {"conflict": "c", "stakes": "s", "problem": "#FFFFFF"}}
     out = _composition_props(spec, "test", palette)
     assert out["palette"]["problem"] == "#C84D42"
-    assert out["palette"]["bg"] == "#0F1117"
-    assert out["palette"]["accent"] == "#38BDF8"
+    assert out["palette"]["bg"] == "#F4F2ED"
+    assert out["palette"]["accent"] == "#087FA6"
     assert "测试用途" in out["testBanner"]
 
 
@@ -652,7 +654,7 @@ def test_hook_visual_contract_comes_from_dna_and_is_bounded():
     for account in (ab.ACCOUNT_1024, ab.ACCOUNT_FUTURE):
         dna = json.loads((ROOT / "config" / "accounts" / f"{account}.json").read_text(encoding="utf-8"))
         contract = ab.hook_visual_contract(dna)
-        assert contract["max_chars_per_line"] == 18
+        assert contract["max_chars_per_line"] == 14
         assert contract["margin_v_px"] == 120
         assert abs(contract["side_margin_ratio"] - 0.07) < 1e-9
         assert contract["font"] == "Noto Sans CJK SC"
@@ -675,7 +677,7 @@ def test_title_card_rejects_oversized_hook_and_strips_visual_overrides():
                         asset_id="a1", duration_s=3, props=base, dna=dna)
     assert "font_size_px" not in plan["props"] and "margin_v_px" not in plan["props"]
     assert "effect" not in plan["props"]
-    assert plan["props"]["hook_contract"]["max_chars_per_line"] == 18
+    assert plan["props"]["hook_contract"]["max_chars_per_line"] == 14
     too_long = {"conflict": "冲突" * 40, "stakes": "说明", "palette": palette}
     try:
         ab.plan_clip(account_id=ab.ACCOUNT_1024, template="title_card", placement_id="p1",
@@ -697,7 +699,7 @@ def test_title_card_production_ignores_caller_test_banner():
     assert production["testBanner"] == "", production
     test = _composition_props(spec, "test", palette)
     assert test["testBanner"] == "伪造测试标记"  # a test render may carry a test banner
-    assert test["visualContract"]["max_chars_per_line"] == 18
+    assert test["visualContract"]["max_chars_per_line"] == 14
 
 
 def test_capability_matrix_covers_all_backends_without_granting_execution():

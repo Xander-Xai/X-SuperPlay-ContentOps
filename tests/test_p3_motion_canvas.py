@@ -137,13 +137,13 @@ def test_plan_clip_rejects_bad_graphs_failure_tail_and_path_asset_ids():
 
 
 def test_colours_come_from_brand_palette_not_scene_literals():
-    assert PALETTE["bg"] == "#0F1117"
-    assert PALETTE["accent"] == "#38BDF8"
-    assert PALETTE["ink"] == "#202B31"
+    assert PALETTE["bg"] == "#E9EDEF"
+    assert PALETTE["accent"] == "#157F8B"
+    assert PALETTE["ink"] == "#18181B"
     source = (ROOT / "extensions" / "motion-canvas" / "src" / "scenes")
     for path in sorted(source.glob("*.tsx")):
         text = path.read_text(encoding="utf-8")
-        for token in ("#0F1117", "#38BDF8", "#202B31", "#BD5149"):
+        for token in ("#0F1117", "#38BDF8", "#202B31", "#E9EDEF", "#157F8B", "#18181B", "#BD5149"):
             assert token not in text, f"{path.name} hardcodes DNA colour {token}"
         assert "spec.palette" in text
     assert DNA["brand"]["palette"]["problem"] == "#BD5149"
@@ -160,7 +160,9 @@ def test_motion_canvas_heading_and_caption_use_contrasting_dna_palette_tokens():
         dna = json.loads((ROOT / "config" / "accounts" / f"{account}.json").read_text(
             encoding="utf-8"))
         palette = ab.palette_from_dna(dna)
-        contrast = (luminance(palette["surface"]) + 0.05) / (luminance(palette["bg"]) + 0.05)
+        lum_bg = luminance(palette["bg"])
+        lum_ink = luminance(palette["ink"])
+        contrast = (max(lum_bg, lum_ink) + 0.05) / (min(lum_bg, lum_ink) + 0.05)
         assert contrast >= 4.5, (account, contrast)
     scenes = ROOT / "extensions" / "motion-canvas" / "src" / "scenes"
     for filename in ("animated_system_graph.tsx", "agent_state_machine.tsx"):

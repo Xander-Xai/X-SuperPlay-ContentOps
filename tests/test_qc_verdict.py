@@ -27,7 +27,7 @@ import m5_production  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -36,7 +36,7 @@ def _report(overall: str, target: str = "project://final/demo.mp4") -> dict:
     return {"overall": overall, "graded_target": target, "checks": []}
 
 
-@test
+@_register_test
 def test_pass_keeps_pass_and_cannot_approve():
     decision = judge_technical_qc(
         _report("PASS"), has_audio=True, account_bound=True,
@@ -49,7 +49,7 @@ def test_pass_keeps_pass_and_cannot_approve():
     print("[ok] PASS stays PASS and cannot approve")
 
 
-@test
+@_register_test
 def test_account_warn_stays_warn_and_blocks():
     decision = judge_technical_qc(
         _report("WARN"), has_audio=True, account_bound=True,
@@ -62,7 +62,7 @@ def test_account_warn_stays_warn_and_blocks():
     print("[ok] account WARN is not rewritten to PASS")
 
 
-@test
+@_register_test
 def test_fail_blocks_without_rewriting():
     decision = judge_technical_qc(
         _report("FAIL"), has_audio=True, account_bound=False,
@@ -73,7 +73,7 @@ def test_fail_blocks_without_rewriting():
     print("[ok] FAIL blocks a historical sample too")
 
 
-@test
+@_register_test
 def test_missing_audio_blocks_even_when_overall_is_pass():
     decision = judge_technical_qc(
         _report("PASS"), has_audio=False, account_bound=False,
@@ -84,7 +84,7 @@ def test_missing_audio_blocks_even_when_overall_is_pass():
     print("[ok] missing audio blocks")
 
 
-@test
+@_register_test
 def test_a_report_for_another_render_blocks():
     decision = judge_technical_qc(
         _report("PASS", "project://final/other.mp4"), has_audio=True,
@@ -95,7 +95,7 @@ def test_a_report_for_another_render_blocks():
     print("[ok] a mismatched graded target blocks")
 
 
-@test
+@_register_test
 def test_historical_warn_is_kept_and_named():
     decision = judge_technical_qc(
         _report("WARN"), has_audio=True, account_bound=False,
@@ -108,7 +108,7 @@ def test_historical_warn_is_kept_and_named():
     print("[ok] historical WARN stays WARN and is labeled")
 
 
-@test
+@_register_test
 def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
     slug = "acct-warn"
     original_has_audio = m5_production._has_audio

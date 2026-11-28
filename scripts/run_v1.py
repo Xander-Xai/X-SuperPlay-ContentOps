@@ -117,53 +117,11 @@ def find_real_images(project_dir: Path) -> list[Path]:
 
 
 def synth_voice_wav(text: str, out_wav: Path, rate: int = 180, target_secs: float = 5.0) -> bool:
-    """Try Windows SAPI via PowerShell, then espeak, then fallback to silence WAV.
-
-    target_secs: desired audio duration. SAPI / espeak produce natural-length audio;
-    the silence fallback is padded to this duration.
-    """
-    # 1) PowerShell System.Speech.Synthesis (Windows native, free)
-    ps_cmd = [
-        "powershell", "-NoProfile", "-Command",
-        f"Add-Type -AssemblyName System.Speech; "
-        f"$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"$s.Rate = {max(-10, min(10, (rate - 150) // 10))}; "
-        f"$s.SetOutputToWaveFile('{str(out_wav).replace(chr(39), chr(39) + chr(39))}'); "
-        f"$s.Speak('{text.replace(chr(39), chr(39) + chr(39))}'); "
-        f"$s.Dispose();"
-    ]
-    try:
-        res = hidden_run(ps_cmd, timeout=60)
-        if res.returncode == 0 and out_wav.exists() and out_wav.stat().st_size > 1024:
-            return True
-    except Exception:
-        pass
-
-    # 2) espeak
-    if shutil.which("espeak"):
-        try:
-            res = hidden_run(
-                ["espeak", "-v", "zh+f3", "-s", str(rate), "-w", str(out_wav), text],
-                timeout=60, text=False,
-            )
-            if res.returncode == 0 and out_wav.exists() and out_wav.stat().st_size > 1024:
-                return True
-        except Exception:
-            pass
-
-    # 3) Silence fallback (marks voice_quality=fallback in QC)
-    try:
-        sr = 22050
-        duration_sec = max(2.0, float(target_secs))
-        n_samples = int(sr * duration_sec)
-        with wave.open(str(out_wav), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(sr)
-            wf.writeframes(b"\x00\x00" * n_samples)
-        return True
-    except Exception:
-        return False
+    """Deprecated SAPI/espeak/silence fallback removed — always fails fast."""
+    raise RuntimeError(
+        "Windows SAPI, espeak, and silent-WAV fallbacks are permanently removed; "
+        "use MiniMax native TTS (scripts/synthesize_narration.py)"
+    )
 
 
 def fit_image_to_video(image: Path, out_png: Path, w: int = 1080, h: int = 1920) -> bool:
@@ -301,10 +259,10 @@ def run_easel(project: Path, voice_provider: str = "edge",
         return {"status": "BLOCKED", "engine": "easel", "stage": "copy_review",
                 "reason": exc.reason, "remedy": exc.remedy}
 
-    if voice_provider not in ("edge", "existing"):
+    if voice_provider != "existing":
         return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                "reason": (f"voice provider {voice_provider!r} is not reachable in this "
-                           f"build; refusing to fall back to edge-tts")}
+                "reason": (f"voice provider {voice_provider!r} is disabled/unreachable in this "
+                           "build; refusing to fall back to edge-tts or Windows SAPI")}
 
     script_dir = project / "script"
     narration_txt = script_dir / "narration.txt"
@@ -318,56 +276,38 @@ def run_easel(project: Path, voice_provider: str = "edge",
     narration_mp3.parent.mkdir(parents=True, exist_ok=True)
     narration_srt.parent.mkdir(parents=True, exist_ok=True)
 
+    if voice_provider != "existing":
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": "edge-tts and Windows SAPI are disabled; pass --voice-provider existing"}
+    source = Path(narration) if narration else None
+    if source is None or not source.is_file():
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": "voice provider 'existing' needs --narration <file>"}
+    receipt_path = Path(narration_receipt) if narration_receipt else None
+    if receipt_path is None or not receipt_path.is_file():
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": ("an existing narration needs --narration-receipt: "
+                           "a path alone does not prove which text was spoken")}
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": f"narration receipt is not readable JSON: {exc}"}
+    bound = receipt.get("spoken_text_sha256") or receipt.get("display_text_sha256")
+    if bound != _text_sha(narration_text):
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": ("the narration receipt is not bound to the current script "
+                           "text — the audio speaks a different script")}
+    captions = sorted(script_dir.glob("*.srt"))
+    if len(captions) != 1:
+        return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
+                "reason": (f"existing narration needs exactly one caption in script/, "
+                           f"found {len(captions)}")}
+    narration_mp3 = narration_mp3.with_suffix(source.suffix or ".wav")
+    shutil.copyfile(source, narration_mp3)
+    shutil.copyfile(captions[0], narration_srt)
+    voice_note = f"existing:{receipt.get('model', 'unknown')}"
     runtime = None
-    if voice_provider == "existing":
-        source = Path(narration) if narration else None
-        if source is None or not source.is_file():
-            return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                    "reason": "voice provider 'existing' needs --narration <file>"}
-        receipt_path = Path(narration_receipt) if narration_receipt else None
-        if receipt_path is None or not receipt_path.is_file():
-            return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                    "reason": ("an existing narration needs --narration-receipt: "
-                               "a path alone does not prove which text was spoken")}
-        try:
-            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except ValueError as exc:
-            return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                    "reason": f"narration receipt is not readable JSON: {exc}"}
-        bound = receipt.get("spoken_text_sha256") or receipt.get("display_text_sha256")
-        if bound != _text_sha(narration_text):
-            return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                    "reason": ("the narration receipt is not bound to the current script "
-                               "text — the audio speaks a different script")}
-        captions = sorted(script_dir.glob("*.srt"))
-        if len(captions) != 1:
-            return {"status": "BLOCKED", "engine": "easel", "stage": "narration",
-                    "reason": (f"existing narration needs exactly one caption in script/, "
-                               f"found {len(captions)}")}
-        narration_mp3 = narration_mp3.with_suffix(source.suffix or ".wav")
-        shutil.copyfile(source, narration_mp3)
-        shutil.copyfile(captions[0], narration_srt)
-        voice_note = f"existing:{receipt.get('model', 'unknown')}"
-    else:
-        runtime = resolve_production_runtime()
-        if runtime["status"] != "OK":
-            return {"status": "BLOCKED", "engine": "easel",
-                    "reason": "Easel runtime not usable: "
-                              + "; ".join(runtime.get("reasons", ["unknown"])),
-                    "remedy": runtime.get("remedy")}
-        easel_dir = Path(runtime["easel_dir"])
-        tts_script = easel_dir / "skills" / "shared" / "scripts" / "tts.py"
-        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-        r = hidden_run(
-            [python_executable(), str(tts_script), "speak", "-f", str(narration_txt),
-             "-o", str(narration_mp3), "-v", "zh-CN-YunxiNeural",
-             "--engine", "edge", "--subtitle", str(narration_srt)],
-            env=env, timeout=600, cwd=str(easel_dir),
-        )
-        if r.returncode != 0 or not narration_mp3.exists():
-            return {"status": "BLOCKED", "engine": "easel", "stage": "tts",
-                    "reason": ((r.stdout or "") + (r.stderr or ""))[-600:]}
-        voice_note = "easel/tts-voiceover (edge-tts, zh-CN-YunxiNeural)"
 
     if runtime is None:
         runtime = resolve_production_runtime()
@@ -429,7 +369,7 @@ def run(project: Path, voice_provider: str = "", engine: str = "easel",
         return {"status": "BLOCKED", "reason": f"project.yaml missing at {project_yaml}"}
 
     if engine == "easel":
-        return run_easel(project, voice_provider=voice_provider or "edge",
+        return run_easel(project, voice_provider=voice_provider,
                          narration=narration, narration_receipt=narration_receipt)
 
     cfg = parse_yaml(project_yaml)
@@ -455,20 +395,12 @@ def run(project: Path, voice_provider: str = "", engine: str = "easel",
     write_srt(DEFAULT_SCRIPT_LINES, srt_path)
 
     for idx, (tag, text, secs) in enumerate(DEFAULT_SCRIPT_LINES):
-        # voice
-        wav = assets_voice / f"shot_{idx:02d}.wav"
-        ok = synth_voice_wav(text, wav, target_secs=float(secs))
-        voice_files.append(wav)
-        if ok and wav.exists():
-            try:
-                with wave.open(str(wav), "rb") as wf:
-                    dur = wf.getnframes() / wf.getframerate()
-                    if dur > 0.4:
-                        voice_quality = "windows_sapi"
-            except Exception:
-                pass
-        if voice_quality == "unknown":
-            voice_quality = "fallback"
+        return {
+            "status": "BLOCKED",
+            "engine": "fallback",
+            "stage": "narration",
+            "reason": "Windows SAPI / espeak / silent fallback TTS is permanently removed; use scripts/produce_video.py",
+        }
 
         # image (real first, then title-card fallback)
         shot_img = work / f"shot_{idx:02d}.png"
@@ -606,9 +538,9 @@ def main() -> int:
                    help="explicit diagnostic-only opt-in; default production path is deprecated")
     p.add_argument("--engine", choices=("easel", "fallback"), default="easel",
                    help="deprecated; use HyperFrames + MiniMax pipeline instead")
-    p.add_argument("--voice-provider", default="edge",
-                   choices=("edge", "existing"),
-                   help="legacy diagnostic option only")
+    p.add_argument("--voice-provider", default="existing",
+                   choices=("existing",),
+                   help="legacy diagnostic option only (SAPI and edge-tts removed)")
     p.add_argument("--narration", default=None,
                    help="with --voice-provider existing: the audio file to reuse")
     p.add_argument("--narration-receipt", default=None,

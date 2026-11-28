@@ -6,15 +6,54 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
+import { execFileSync } from "node:child_process";
+
 function findPlaywrightModule() {
-  const candidates = [
-    process.env.CONTENTOPS_PLAYWRIGHT_JS,
-    "D:/Toolchains/npm-global/node_modules/playwright-cli/node_modules/playwright",
-    "D:/Toolchains/npm-global/node_modules/playwright",
-  ].filter(Boolean);
+  const candidates = [];
+  if (process.env.CONTENTOPS_PLAYWRIGHT_JS) {
+    candidates.push(process.env.CONTENTOPS_PLAYWRIGHT_JS);
+  }
+  if (process.env.NODE_PATH) {
+    for (const seg of process.env.NODE_PATH.split(path.delimiter)) {
+      if (seg) candidates.push(path.join(seg, "playwright"));
+    }
+  }
+  try {
+    return require("playwright");
+  } catch {
+    // Fall back to explicit env/NODE_PATH or dynamically resolved global npm root.
+  }
   for (const cand of candidates) {
     if (fs.existsSync(cand)) {
       return require(cand);
+    }
+  }
+  const globalRoots = [];
+  for (const prefixEnv of [process.env.NPM_CONFIG_PREFIX, process.env.npm_config_prefix]) {
+    if (prefixEnv) {
+      globalRoots.push(path.join(prefixEnv, "node_modules"), prefixEnv);
+    }
+  }
+  if (process.env.APPDATA) {
+    globalRoots.push(path.join(process.env.APPDATA, "npm", "node_modules"));
+  }
+  try {
+    const out = process.platform === "win32"
+      ? execFileSync("cmd.exe", ["/c", "npm", "root", "-g"], { encoding: "utf-8", timeout: 5000 })
+      : execFileSync("npm", ["root", "-g"], { encoding: "utf-8", timeout: 5000 });
+    const detected = (out || "").trim().split(/\r?\n/).filter(Boolean).pop();
+    if (detected) globalRoots.unshift(detected);
+  } catch {
+    // Ignore global npm probe failure and let require fail clearly below.
+  }
+  for (const globalRoot of globalRoots) {
+    for (const rel of [
+      path.join(globalRoot, "playwright"),
+      path.join(globalRoot, "playwright-cli", "node_modules", "playwright"),
+    ]) {
+      if (fs.existsSync(rel)) {
+        return require(rel);
+      }
     }
   }
   return require("playwright");

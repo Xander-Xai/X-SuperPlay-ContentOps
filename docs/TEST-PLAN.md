@@ -4,7 +4,7 @@
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
-> Last verified: 2026-11-28 — Phase 1 + Phase 2 added `tests/test_hyperframes_render.py`, `tests/test_lint_copy.py`, and `tests/test_deconstruct_reference.py` (all wired into `.github/workflows/ci.yml`), plus expanded `tests/test_render_cards.py` with `cards.json` schema & Playwright DOM-overflow checks. See `ls tests/test_*.py | wc -l` and `.github/workflows/ci.yml` for the current suite count.
+> Last verified: 2026-11-29 — Added `pytest.ini`, normalized legacy `def test(fn):` collector decorators for zero-error `pytest` discovery, wired `scripts/check_account_dna.py` into `scripts/dev_check.py`, and added `tests/test_p0_engine_router_and_tts_gate.py` (wired into `.github/workflows/ci.yml`). See `.github/workflows/ci.yml` for all active test steps.
 > Last verified: 2026-11-17 on `feat/173-easel-m0-pin`; the 2026-11-17 clip-cache change extended `tests/test_animation_backend.py` only (no new top-level suite). The tree holds 107 suites under
 > `tests/test_*.py`, and `.github/workflows/ci.yml` names every one of them (107 steps).
 > The count is not asserted here; read it with `ls tests/test_*.py | wc -l`.

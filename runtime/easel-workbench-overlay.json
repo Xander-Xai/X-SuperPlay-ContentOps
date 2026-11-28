@@ -81,15 +81,15 @@
       "profiles/x-superplay-1024/audience.md": "657df9031ee52d1565aaaa15f4ebf4d4f4b43d1d01278f1605f31c541ed224c6",
       "profiles/x-superplay-1024/identity.md": "1cd9a4e641d30221d8b9d0de78ef87cd968c8b14f6f6ead6f675d87a193aeb12",
       "profiles/x-superplay-1024/memory.md": "04adf9fa7eb29df909781f850639e35cc797a9c66e2fc52868ee3d6dea2d4fe8",
-      "profiles/x-superplay-1024/platforms.md": "79e3705a7556e3c1b25893d490a8b06b55a0b2932234cfd15bb9c8d56a292c9c",
+      "profiles/x-superplay-1024/platforms.md": "30994192201668015ce8367254739601face14c4e7c896dabb953158d790ea00",
       "profiles/x-superplay-1024/preferences.md": "504b9b88348b09672ff27590f631fed79199a1c2dc2d9c167f8a23612e64d647",
-      "profiles/x-superplay-1024/style.md": "5293f2a72d59ef4fa84d2c6090ccfeb2b8af720adc632c508c90f60575c14cd7",
+      "profiles/x-superplay-1024/style.md": "c2ef3a13a45a61dbfe712832c4edeaf7d4dae81a6820e65be79f66accfde3b9c",
       "profiles/x-superplay-future-intelligence/audience.md": "5b8b39ff14195d5a576e1c1615a3029a81b2dfdb1d407ed401f2ea3bb3a08133",
       "profiles/x-superplay-future-intelligence/identity.md": "340032cde020e864905b5b698cd158fd2ba025dd8e36a97064d503007e4ed5d2",
       "profiles/x-superplay-future-intelligence/memory.md": "8f2453c20550fbf2c914c1036410b5fb43ae97e16f76450c5d12ec6e7a3f606b",
-      "profiles/x-superplay-future-intelligence/platforms.md": "576e171edd0c761e37182fd05a14faa1d000f198a53c38489bfe7bded3d52abd",
+      "profiles/x-superplay-future-intelligence/platforms.md": "a8cc213e90ad62f44d4316804a8356e49f53daa0ab1bcce62980f12e66ea18ea",
       "profiles/x-superplay-future-intelligence/preferences.md": "262d1204f39b3a452035003507ebebdb83dd522968955548d5e79ba89f3e51d5",
-      "profiles/x-superplay-future-intelligence/style.md": "e7bfa1bf3a60e7cbf8a122cff87898a5c4899783ee411af7ea0d73e3f7dd1690"
+      "profiles/x-superplay-future-intelligence/style.md": "c058dd403b56aa533a2026c16cec8c92c9d57ed9ca49ee83701b506673a37453"
     },
     "note": "Expected SHA-256 values for current DNA projections. These are separate from overlay.digests, which record the bytes currently installed in the existing workbench."
   },

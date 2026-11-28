@@ -10,7 +10,7 @@ translation_status: synced
 
 > 当前运行状态。仅记录可证实事实。以下状态摘要依据可用的仓库记录，基线为 2026-11-17 的 `5d031ae3f7eecb1fc492f03c8518ccc5e151979c`，已包含合并的 PR #196、#197、#200、#201 与 #202。本次文档整理未全面审计所有仓库 URL、环境或媒体产物，也未重新渲染。下方按日期记录的历史内容为追溯保留，应视为当时范围内的证据，而非当前主机检查。
 >
-> 最后验证：2026-11-28（Phase 1 + Phase 2）：视频主链已收敛为 **HyperFrames 单一引擎**（`templates/video/{tech-demo-pip,insight-cards}`、`scripts/render_hyperframes.py`）+ MiniMax T2A v2 克隆音色词级时间戳（`scripts/synthesize_narration.py`）、`scripts/lint_copy.py` 去 AI 味校验、`scripts/deconstruct_reference.py` 拉片与 `scripts/render_cards.py --cards-json` 暖白图文引擎；`huashu-art-motion`、`extensions/animation-remotion`、`manim`、`motion-canvas` 与默认 `run_v1.py` 已归档/停用。真实平台发布与人工审核仍为独立门禁。
+> 最后验证：2026-11-29（P0 止血与多引擎治理）：已建立 `config/engine_registry.json` 与 `EngineRouter`（`src/contentops/media/engine_router.py`），账号 DNA 升级为 `render.engine_policy`（`active`：`hyperframes`、`manim`；`deprecated`：`easel`、`huashu-art-motion`、`huashu-motion`、`remotion`、`motion-canvas`）；彻底切断 SAPI/`edge-tts` 静默降级，仅保留 `minimax_native`（测试 `--mock-tts` 写 `is_mock: true`）；升级 `doctor.py` 多引擎与 MiniMax 检查；已将缺失依赖的 `scripts/build_evidence_package.py` 移入 `archive/scripts/`。真实平台发布与人工审核仍为独立门禁。
 >
 > 最后验证：2026-11-23——在 `feat/208-shared-graphic-workflow` 上完成定向离线验证：图文工作流 55/55、MiniMax 图像回归 86/86、media-use 权利门 7/7、Windows 子进程 47/47、基础冒烟测试以及子进程策略、仓库策略、文档和 i18n 检查均通过。后续简化图文流程：生产门禁测试 39/39、预研相关测试 26/26 通过。按授权共运行两次 Codex：第一次被旧事件解析器阻断；第二次通过修复后的适配器，并在临时验收项目写入图片和生成回执。Codex 未报告额度变化。该项目是工作流 smoke test，并非经批准的用户文章；未完成文章打包、权利/质量审核，也未调用 MiniMax、渲染、上传或发布。下方基线摘要仍基于 `5d031ae3f7eecb1fc492f03c8518ccc5e151979c`（`main`，包含 PR #196/#197/#200/#201/#202）。
 

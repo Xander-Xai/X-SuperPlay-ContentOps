@@ -576,6 +576,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             narration_voice: str | None = None,
             narration_model: str = "speech-2.8-hd",
             temporary_narration_voice: bool = False,
+            mock_tts: bool = False,
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
@@ -739,7 +740,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             build_options["avatar_use_decision"] = avatar_generation_confirmed
         if (narration_provider is not None or narration_voice is not None
                 or narration_audio is not None or narration_receipt is not None
-                or temporary_narration_voice or cost_budget_cny != 0.0):
+                or temporary_narration_voice or mock_tts or cost_budget_cny != 0.0):
             build_options.update({
                 "narration_provider": narration_provider,
                 "narration_audio": narration_audio,
@@ -747,6 +748,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 "narration_voice": narration_voice,
                 "narration_model": narration_model,
                 "temporary_voice": temporary_narration_voice,
+                "mock_tts": mock_tts,
                 "cost_budget_cny": cost_budget_cny,
             })
         if (avatar_provider is not None or avatar_intro_video is not None
@@ -851,8 +853,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="re-render only this motion placement; all other valid shot renders stay cached, then recompose and QC")
     parser.add_argument("--assets", default=None,
                         help="explicit local image/video folder; imported media is local-preview-only")
-    parser.add_argument("--narration-provider", choices=("sapi", "existing", "minimax"),
-                        default=None, help="M5 narration provider; MiniMax never silently falls back")
+    parser.add_argument("--narration-provider", choices=("minimax_native", "existing"),
+                        default=None, help="M5 narration provider (minimax_native or receipt-bound existing; "
+                                           "Windows SAPI and edge-tts are disabled)")
+    parser.add_argument("--mock-tts", action="store_true",
+                        help="Test-only offline mock narration; writes is_mock=true and production_ready=false")
     parser.add_argument("--narration-audio", default=None,
                         help="audio file for receipt-bound existing narration")
     parser.add_argument("--narration-receipt", default=None,
@@ -950,6 +955,7 @@ def main(argv: list[str] | None = None) -> int:
                          narration_voice=args.narration_voice,
                          narration_model=args.narration_model,
                          temporary_narration_voice=args.temporary_narration_voice,
+                         mock_tts=args.mock_tts,
                          cost_budget_cny=args.cost_budget_cny,
                          avatar_provider=args.avatar_provider,
                          avatar_assets_dir=(Path(args.avatar_assets_dir).expanduser().resolve()

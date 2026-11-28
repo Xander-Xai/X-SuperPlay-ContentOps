@@ -64,7 +64,7 @@ HOST_LOCAL = [
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -137,7 +137,7 @@ def clean_clone() -> Optional[Path]:
     return _CLONE
 
 
-@test
+@_register_test
 def test_the_clone_really_has_no_host_local_voice_inputs():
     """Guard the guard.
 
@@ -158,7 +158,7 @@ def test_the_clone_really_has_no_host_local_voice_inputs():
     print(f"[ok] 1. clean clone carries none of the {len(HOST_LOCAL)} host-local inputs")
 
 
-@test
+@_register_test
 def test_the_production_evidence_lock_resolves_in_a_clean_clone():
     dest = clean_clone()
     if dest is None:
@@ -194,7 +194,7 @@ def _run_verify(dest: Path) -> subprocess.CompletedProcess:
     )
 
 
-@test
+@_register_test
 def test_both_canonical_narrations_resolve_to_the_approved_bytes():
     """The core claim: a clean checkout gets the approved narration, byte-exact."""
     dest = clean_clone()
@@ -218,7 +218,7 @@ def test_both_canonical_narrations_resolve_to_the_approved_bytes():
     print(f"[ok] 3. both canonical narrations resolve byte-exact ({len(EXPECTED)})")
 
 
-@test
+@_register_test
 def test_b_provider_receipt_resolves_and_binds_to_the_asset():
     """B's provenance is only checkable if the receipt travels with the audio."""
     dest = clean_clone()
@@ -238,7 +238,7 @@ def test_b_provider_receipt_resolves_and_binds_to_the_asset():
     print("[ok] 4. B provider receipt resolves and binds to the canonical asset")
 
 
-@test
+@_register_test
 def test_b_provenance_resolves_with_no_verify_tmp_at_all():
     """Run the real selector inside the clone.
 
@@ -286,7 +286,7 @@ def test_b_provenance_resolves_with_no_verify_tmp_at_all():
     print("[ok] 5. both selectors resolve from Git alone, 0 provider calls")
 
 
-@test
+@_register_test
 def test_the_variant_receipts_reference_canonical_assets():
     """A receipt naming ``.verify-tmp`` cannot be resolved by whoever reads it."""
     for arm in ("A", "B"):

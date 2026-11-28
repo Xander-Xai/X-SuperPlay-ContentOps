@@ -66,8 +66,8 @@ GATES = (
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("hyperframes", "huashu-art-motion", "huashu-motion", "none")
+NARRATION_CHOICES = ("minimax_native",)
+MOTION_CHOICES = ("hyperframes", "manim", "none")
 YES_NO = ("yes", "no")
 
 
@@ -425,10 +425,10 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if not (project / rel).is_file():
             problems.append(f"{rel} is missing")
 
-    if intent.get("narration") == "minimax-clone":
+    if intent.get("narration") == "minimax_native":
         if not (_env_has("MINIMAX_SUBSCRIPTION_KEY", root)
                 or _env_has("MINIMAX_API_KEY", root)):
-            problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
+            problems.append("narration=minimax_native requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
     if intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
@@ -773,10 +773,11 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
             (audio.get("digital_presenter") or {}).get("enabled")),
     }
     problems = []
-    if intent.get("narration") == "minimax-clone" and not hints["voice_provider_hint"]:
-        problems.append("account DNA has no narration provider_hint for voice clone")
-    if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
-        problems.append("account DNA has no motion_profile.backend")
+    if intent.get("narration") == "minimax_native" and not hints["voice_provider_hint"]:
+        problems.append("account DNA has no narration provider_hint for minimax_native")
+    policy = ((dna.get("render") or {}).get("engine_policy") or {})
+    if intent.get("motion_backend") != "none" and not (hints["motion_backend"] or policy.get("primary_engine")):
+        problems.append("account DNA has no render.engine_policy.primary_engine or motion_profile.backend")
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 

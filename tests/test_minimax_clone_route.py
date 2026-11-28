@@ -57,7 +57,7 @@ from contentops.media import minimax_voice_clone as vc  # noqa: E402
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -99,7 +99,7 @@ def _decide(pair: TwoKeyPair, **kwargs: Any) -> route.RouteDecision:
 # --- A. the clone credential is a declared intent, not an inferred prefix --------
 
 
-@test
+@_register_test
 def test_the_clone_key_never_inherits_the_subscription_resolver_fallback_chain():
     """The clone key has exactly one source, and that source is the clone variable.
 
@@ -127,7 +127,7 @@ def test_the_clone_key_never_inherits_the_subscription_resolver_fallback_chain()
     print("[ok] 1. the clone key resolves only from MINIMAX_CLONE_KEY, never by fallback")
 
 
-@test
+@_register_test
 def test_a_payg_credential_cannot_clone_unless_the_intent_was_declared():
     """Prefix family is not consent to spend.
 
@@ -198,7 +198,7 @@ def test_a_payg_credential_cannot_clone_unless_the_intent_was_declared():
     print("[ok] 2. PAYG/Subscription admission is a declared argument, never a prefix")
 
 
-@test
+@_register_test
 def test_the_payg_key_is_never_accepted_for_synthesis_policy():
     """Admitting a PAYG key for the clone must not loosen the TTS policy.
 
@@ -221,7 +221,7 @@ def test_the_payg_key_is_never_accepted_for_synthesis_policy():
 # --- B/C. configuration degeneracy must fail loudly ---------------------------
 
 
-@test
+@_register_test
 def test_two_identical_keys_are_refused_rather_than_treated_as_a_route():
     """A two-key route running on one key is a single-key route wearing a name."""
     env = {
@@ -245,7 +245,7 @@ def test_two_identical_keys_are_refused_rather_than_treated_as_a_route():
     print("[ok] 4. duplicate route keys are refused; a valid pair reports distinct safely")
 
 
-@test
+@_register_test
 def test_an_absent_clone_key_is_reported_as_a_provisioning_action_not_a_design_failure():
     """The most likely state is the un-provisioned one, and it has its own code.
 
@@ -267,7 +267,7 @@ def test_an_absent_clone_key_is_reported_as_a_provisioning_action_not_a_design_f
 # --- D. every blocker, not the first one --------------------------------------
 
 
-@test
+@_register_test
 def test_provisioning_the_clone_key_does_not_clear_the_payment_and_billing_gates():
     """The decisive trap: fixing the easy blocker must not look like a working route.
 
@@ -306,7 +306,7 @@ def test_provisioning_the_clone_key_does_not_clear_the_payment_and_billing_gates
     print("[ok] 6. a provisioned clone key clears the key gate but not the money gates")
 
 
-@test
+@_register_test
 def test_a_zero_cash_balance_blocks_an_authorised_fee_from_being_charged():
     """An approved CNY 9.90 is not payable money.
 
@@ -336,7 +336,7 @@ def test_a_zero_cash_balance_blocks_an_authorised_fee_from_being_charged():
     print("[ok] 7. an authorised fee with an empty balance still fails closed")
 
 
-@test
+@_register_test
 def test_the_activation_character_fee_is_never_written_as_zero():
     """The small number is the dangerous one.
 
@@ -369,7 +369,7 @@ def test_the_activation_character_fee_is_never_written_as_zero():
     print("[ok] 8. the activation character fee is unknown, gated, and never zero")
 
 
-@test
+@_register_test
 def test_billable_characters_follows_the_published_counting_rule():
     """One CJK ideograph counts as 2; everything else counts as 1.
 
@@ -388,7 +388,7 @@ def test_billable_characters_follows_the_published_counting_rule():
     print("[ok] 9. billable characters count CJK as 2 and everything else as 1")
 
 
-@test
+@_register_test
 def test_vendor_confirmation_is_recorded_as_commercial_evidence_not_api_success():
     """The correction must not overshoot into calling the route VERIFIED.
 
@@ -424,7 +424,7 @@ def test_vendor_confirmation_is_recorded_as_commercial_evidence_not_api_success(
     print("[ok] 10. vendor confirmation is commercial evidence; the route stays unverified")
 
 
-@test
+@_register_test
 def test_every_blocker_is_listed_so_a_partial_fix_cannot_read_as_complete():
     """A single-valued verdict is what makes a partial fix look like a whole one."""
     decision = _decide(
@@ -454,7 +454,7 @@ def test_every_blocker_is_listed_so_a_partial_fix_cannot_read_as_complete():
     print("[ok] 11. all five independent gates are reported, provisioning action first")
 
 
-@test
+@_register_test
 def test_billing_must_be_provable_before_the_clone_not_after():
     """A non-zero voucher means paid funds could be consumed, so nothing may start.
 
@@ -481,7 +481,7 @@ def test_billing_must_be_provable_before_the_clone_not_after():
 # --- E. the 168-hour lifetime ------------------------------------------------
 
 
-@test
+@_register_test
 def test_a_cloned_voice_expires_and_the_window_is_measurable_without_waiting():
     """Cloned voices are temporary and are deleted if unused within 168 hours.
 
@@ -516,7 +516,7 @@ def test_a_cloned_voice_expires_and_the_window_is_measurable_without_waiting():
 # --- F. claims must not outrun their evidence --------------------------------
 
 
-@test
+@_register_test
 def test_cross_key_verified_cannot_be_inferred_from_anything_but_a_real_answer():
     """``None`` blocks; only an explicit ``True`` clears it.
 
@@ -544,7 +544,7 @@ def test_cross_key_verified_cannot_be_inferred_from_anything_but_a_real_answer()
     print("[ok] 14. cross-key support needs an explicit answer, not a listing or a call")
 
 
-@test
+@_register_test
 def test_an_unverified_account_blocks_before_the_upload_would_be_spent():
     """2038 is returned for an unverified account; uploading first wastes the disclosure."""
     decision = _decide(_pair(clone_key="sk-api-clone"), account_verified=False)
@@ -554,7 +554,7 @@ def test_an_unverified_account_blocks_before_the_upload_would_be_spent():
     print("[ok] 15. an unverified account is refused before the sample is uploaded")
 
 
-@test
+@_register_test
 def test_the_route_receipt_carries_no_secret_and_no_disallowed_permission():
     """Serialisation is where a receipt usually leaks, so it is checked, not trusted."""
     decision = _decide(_pair(clone_key="sk-api-clone-secret"), cash_balance=0.0)
@@ -576,7 +576,7 @@ def test_the_route_receipt_carries_no_secret_and_no_disallowed_permission():
     print("[ok] 16. the route receipt is public-safe and forbids every disallowed payment")
 
 
-@test
+@_register_test
 def test_the_route_receipt_refuses_the_excluded_moss_voice_family():
     """The pre-existing ``moss_audio_*`` voice must not be reachable as a fallback.
 
@@ -596,7 +596,7 @@ def test_the_route_receipt_refuses_the_excluded_moss_voice_family():
     print("[ok] 17. the excluded moss_audio_* family is recorded as forbidden")
 
 
-@test
+@_register_test
 def test_the_local_env_loader_returns_names_and_never_values():
     """The loader is the one place a secret passes through, so it is the one to pin.
 
@@ -650,7 +650,7 @@ def test_the_local_env_loader_returns_names_and_never_values():
           "refuses a tracked file")
 
 
-@test
+@_register_test
 def test_every_official_citation_is_attributable():
     """A stop code that cannot be traced to a page is an assertion, not evidence."""
     seen = set()
@@ -683,7 +683,7 @@ def test_every_official_citation_is_attributable():
 # --- H. a live measurement outranks the assurance it contradicts ----------------
 
 
-@test
+@_register_test
 def test_an_unknown_phase_is_refused_rather_than_silently_treated_as_all():
     """A typo in ``phase`` must not quietly evaluate fewer gates.
 
@@ -705,7 +705,7 @@ def test_an_unknown_phase_is_refused_rather_than_silently_treated_as_all():
     print("[ok] 21. an unknown phase raises instead of defaulting to a weaker check")
 
 
-@test
+@_register_test
 def test_the_cross_key_gate_is_deferred_in_the_clone_phase_and_still_blocks_narration():
     """The deadlock this fixes, and the deadlock it must not become.
 
@@ -754,7 +754,7 @@ def test_the_cross_key_gate_is_deferred_in_the_clone_phase_and_still_blocks_narr
     print("[ok] 22. cross-key defers for the clone and still blocks narration")
 
 
-@test
+@_register_test
 def test_a_refuted_voucher_outranks_every_assurance_and_clears_nothing():
     """The measurement from Issue #34, encoded so it cannot be argued away.
 
@@ -794,7 +794,7 @@ def test_a_refuted_voucher_outranks_every_assurance_and_clears_nothing():
     print("[ok] 23. a live refutation outranks every assurance and authorises nothing")
 
 
-@test
+@_register_test
 def test_voucher_backed_activation_still_needs_covering_balance_and_declared_evidence():
     """The escape hatch stays narrow, so it cannot become a habit.
 

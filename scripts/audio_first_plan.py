@@ -10,9 +10,8 @@ does exactly that and writes two receipts:
 - ``script/cut-plan.json`` — placements whose windows come from those
   measurements, each split into views no longer than the hold limit.
 
-It does not compose anything; run ``build_evidence_package.py`` afterwards.
-The narration cache is shared with ``build_evidence_cut`` so the later build
-makes no second provider request.
+Next step: route and render via ``scripts/produce_video.py --project <dir>``
+(or ``scripts/make_content.py``); legacy ``build_evidence_package.py`` was archived.
 
 The evidence mode and the recording policy come from the account DNA, resolved
 through ``account_slug``; ``lines.json`` may repeat them only to agree. Whether

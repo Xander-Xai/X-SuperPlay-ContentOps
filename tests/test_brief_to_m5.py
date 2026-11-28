@@ -46,7 +46,7 @@ QUOTE = "Checkpointers save graph state between steps."
 BEAT_TEXT = QUOTE
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -177,7 +177,7 @@ def _blocked(project: Path, root: Path, code: str) -> BridgeBlocked:
     raise AssertionError(f"expected BridgeBlocked({code})")
 
 
-@test
+@_register_test
 def test_an_approved_reviewed_draft_converts_to_the_m5_contract():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -201,7 +201,7 @@ def test_an_approved_reviewed_draft_converts_to_the_m5_contract():
         print("[ok] an approved, reviewed draft becomes M5 input")
 
 
-@test
+@_register_test
 def test_an_unapproved_brief_is_refused_before_anything_is_written():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False)
@@ -210,7 +210,7 @@ def test_an_unapproved_brief_is_refused_before_anything_is_written():
         print("[ok] an unapproved brief is refused")
 
 
-@test
+@_register_test
 def test_unapproved_preview_conversion_is_explicit_and_does_not_claim_approval():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False, reviewed=False)
@@ -229,7 +229,7 @@ def test_unapproved_preview_conversion_is_explicit_and_does_not_claim_approval()
         print("[ok] an unapproved brief converts only for local preview")
 
 
-@test
+@_register_test
 def test_auto_producer_prepares_missing_m5_input_from_source_bound_brief():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False, reviewed=False)
@@ -243,7 +243,7 @@ def test_auto_producer_prepares_missing_m5_input_from_source_bound_brief():
         print("[ok] AUTO prepares source-bound M5 input without approving copy")
 
 
-@test
+@_register_test
 def test_auto_producer_records_a_brief_preparation_blocker():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False, reviewed=False)
@@ -264,7 +264,7 @@ def test_auto_producer_records_a_brief_preparation_blocker():
         print("[ok] AUTO records evidence and asset-map blockers before rendering")
 
 
-@test
+@_register_test
 def test_an_unreviewed_copy_is_refused_at_the_m5_gate():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, reviewed=False)
@@ -289,7 +289,7 @@ def test_an_unreviewed_copy_is_refused_at_the_m5_gate():
         print("[ok] the copy review gate covers the converted copy")
 
 
-@test
+@_register_test
 def test_a_legacy_project_without_a_brief_is_not_gated():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, reviewed=False)
@@ -298,7 +298,7 @@ def test_a_legacy_project_without_a_brief_is_not_gated():
         print("[ok] a legacy sample is not retroactively blocked")
 
 
-@test
+@_register_test
 def test_a_factual_line_with_no_evidence_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -310,7 +310,7 @@ def test_a_factual_line_with_no_evidence_is_refused():
         print("[ok] a spoken fact without evidence is refused")
 
 
-@test
+@_register_test
 def test_a_quote_that_is_not_in_the_document_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -322,7 +322,7 @@ def test_a_quote_that_is_not_in_the_document_is_refused():
         print("[ok] an unverifiable quote is refused")
 
 
-@test
+@_register_test
 def test_a_missing_source_permission_is_named_not_defaulted():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -336,7 +336,7 @@ def test_a_missing_source_permission_is_named_not_defaulted():
         print("[ok] a missing permission is named, never guessed")
 
 
-@test
+@_register_test
 def test_a_placement_with_no_asset_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -347,7 +347,7 @@ def test_a_placement_with_no_asset_is_refused():
         print("[ok] a picture nobody registered is a blocker")
 
 
-@test
+@_register_test
 def test_an_asset_whose_digest_changed_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)
@@ -357,7 +357,7 @@ def test_an_asset_whose_digest_changed_is_refused():
         print("[ok] an asset that changed after registration is refused")
 
 
-@test
+@_register_test
 def test_the_conversion_grants_no_approval_and_publishes_nothing():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp)

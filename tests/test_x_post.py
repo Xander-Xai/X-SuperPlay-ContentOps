@@ -57,7 +57,7 @@ PACKAGE_DIR = ROOT / "src" / "contentops" / "publish"
 HOST_LOCAL = ("prompt", "skill_route")
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -199,7 +199,7 @@ def _vendored_valid_x_url():
 # ------------------------------------------------------------------ the numbers
 
 
-@test
+@_register_test
 def test_the_weighted_count_weighs_urls_and_wide_code_points():
     assert x_weighted_length("hello") == 5
     assert x_weighted_length("https://example.com/a/very/long/path?with=query") == 23
@@ -211,7 +211,7 @@ def test_the_weighted_count_weighs_urls_and_wide_code_points():
     print("[ok] 1. the weighted count weighs URLs at 23 and wide code points at 2")
 
 
-@test
+@_register_test
 def test_bilingual_copy_is_checked_against_declared_post_language():
     assert foreign_scripts("plain english") == []
     assert foreign_scripts("中文") == ["U+4E2D", "U+6587"]
@@ -231,7 +231,7 @@ def test_bilingual_copy_is_checked_against_declared_post_language():
 # ------------------------------------------------------------------- the picture
 
 
-@test
+@_register_test
 def test_the_image_probe_reads_real_png_and_jpeg_headers():
     with tempfile.TemporaryDirectory() as temp:
         png = Path(temp) / "a.png"
@@ -255,7 +255,7 @@ def test_the_image_probe_reads_real_png_and_jpeg_headers():
     print("[ok] 3. the probe reads PNG IHDR and JPEG SOF, and refuses a mislabelled file")
 
 
-@test
+@_register_test
 def test_an_svg_or_a_wrong_canvas_never_counts_as_the_card():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -276,7 +276,7 @@ def test_an_svg_or_a_wrong_canvas_never_counts_as_the_card():
     print("[ok] 4. an SVG, a wrong canvas and a missing file are three different refusals")
 
 
-@test
+@_register_test
 def test_alt_text_is_required_short_and_free_of_links():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -293,7 +293,7 @@ def test_alt_text_is_required_short_and_free_of_links():
 # ---------------------------------------------------------------------- editorial
 
 
-@test
+@_register_test
 def test_three_theses_must_be_three_judgments_not_one_written_twice():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -316,7 +316,7 @@ def test_three_theses_must_be_three_judgments_not_one_written_twice():
     print("[ok] 6. two theses, an incomplete thesis and a duplicate are all refused")
 
 
-@test
+@_register_test
 def test_the_four_recovery_fields_and_one_experiment_variable():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -335,7 +335,7 @@ def test_the_four_recovery_fields_and_one_experiment_variable():
     print("[ok] 7. the four recovery fields are required and the variable stays single")
 
 
-@test
+@_register_test
 def test_the_review_is_a_persons_and_is_scored_against_the_account_floor():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -365,7 +365,7 @@ def test_the_review_is_a_persons_and_is_scored_against_the_account_floor():
     print("[ok] 8. a missing, low, or arithmetically impossible review is refused")
 
 
-@test
+@_register_test
 def test_a_source_only_post_may_not_claim_a_run():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -384,7 +384,7 @@ def test_a_source_only_post_may_not_claim_a_run():
     print("[ok] 9. P0 must say SOURCE_ANALYSIS and may not describe a run")
 
 
-@test
+@_register_test
 def test_the_red_team_answers_are_the_third_of_the_gate():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -399,7 +399,7 @@ def test_the_red_team_answers_are_the_third_of_the_gate():
 # ------------------------------------------------------------------------- copy
 
 
-@test
+@_register_test
 def test_copy_is_bounded_by_the_accounts_own_budget():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -424,7 +424,7 @@ def test_copy_is_bounded_by_the_accounts_own_budget():
 # ----------------------------------------------------------------------- status
 
 
-@test
+@_register_test
 def test_a_post_is_published_only_when_a_real_status_url_exists():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -442,7 +442,7 @@ def test_a_post_is_published_only_when_a_real_status_url_exists():
     print("[ok] 12. published without a real link is a refusal, not a correction")
 
 
-@test
+@_register_test
 def test_a_status_url_agrees_with_the_vendored_validator():
     vendored = _vendored_valid_x_url()
     if vendored is None:
@@ -469,7 +469,7 @@ def test_a_status_url_agrees_with_the_vendored_validator():
     print("[ok] 13. the gate's URL rule and the vendored one agree on every fixture")
 
 
-@test
+@_register_test
 def test_a_handle_mismatch_is_refused_once_the_account_knows_its_handle():
     account = json.loads(ACCOUNT_PATH.read_text(encoding="utf-8"))
     confirmed = json.loads(json.dumps(account))
@@ -488,7 +488,7 @@ def test_a_handle_mismatch_is_refused_once_the_account_knows_its_handle():
     print("[ok] 14. a link posted by somebody else is not this account's evidence")
 
 
-@test
+@_register_test
 def test_an_unobserved_metric_is_null_and_never_a_blank():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -507,7 +507,7 @@ def test_an_unobserved_metric_is_null_and_never_a_blank():
 # ---------------------------------------------------------------------- verdicts
 
 
-@test
+@_register_test
 def test_the_four_verdicts_are_derived_from_the_same_issues():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -528,7 +528,7 @@ def test_the_four_verdicts_are_derived_from_the_same_issues():
     print("[ok] 16. DRAFT, IMAGE_MISSING, READY and PUBLISHED each mean one thing")
 
 
-@test
+@_register_test
 def test_a_text_only_draft_stops_at_the_image_and_not_before():
     """The dry run the plan promises: good copy, no card, one named refusal."""
     account = _account()
@@ -544,7 +544,7 @@ def test_a_text_only_draft_stops_at_the_image_and_not_before():
 # --------------------------------------------------------------------- packaging
 
 
-@test
+@_register_test
 def test_text_only_general_interest_can_be_reviewed_and_packaged_without_media():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -599,7 +599,7 @@ def test_text_only_general_interest_can_be_reviewed_and_packaged_without_media()
     print("[ok] text posts package without media; general interest keeps honesty & review gates")
 
 
-@test
+@_register_test
 def test_the_package_stops_at_awaiting_and_carries_the_real_digest():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -622,7 +622,7 @@ def test_the_package_stops_at_awaiting_and_carries_the_real_digest():
     print("[ok] 18. the package is AWAITING_MANUAL_PUBLISH, with the image digest")
 
 
-@test
+@_register_test
 def test_packaging_an_unready_post_is_refused_rather_than_packaged():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -636,7 +636,7 @@ def test_packaging_an_unready_post_is_refused_rather_than_packaged():
     print("[ok] 19. a package cannot be built from a post the gate refused")
 
 
-@test
+@_register_test
 def test_the_api_mode_raises_and_the_package_imports_no_network_module():
     account = _account()
     with tempfile.TemporaryDirectory() as temp:
@@ -674,7 +674,7 @@ def _run(args: List[str]):
                       cwd=str(ROOT), timeout=180)
 
 
-@test
+@_register_test
 def test_cli_creates_bilingual_drafts_for_same_account_slug():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -689,7 +689,7 @@ def test_cli_creates_bilingual_drafts_for_same_account_slug():
     print("[ok] both language drafts retain the same actual X account")
 
 
-@test
+@_register_test
 def test_cli_packages_and_records_explicit_text_posts_without_fabricated_image():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp, image=False)
@@ -725,7 +725,7 @@ def test_cli_packages_and_records_explicit_text_posts_without_fabricated_image()
     print("[ok] CLI text path scaffolds, packages and records URL without invented media")
 
 
-@test
+@_register_test
 def test_the_cli_walks_a_record_from_draft_to_a_recorded_url():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -789,7 +789,7 @@ def test_the_cli_walks_a_record_from_draft_to_a_recorded_url():
     print("[ok] 21. the CLI carries a record from draft through IMAGE_MISSING to a URL")
 
 
-@test
+@_register_test
 def test_the_cli_refuses_to_record_a_publication_the_log_would_disagree_with():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -808,7 +808,7 @@ def test_the_cli_refuses_to_record_a_publication_the_log_would_disagree_with():
     print("[ok] 22. a drifted CSV row is reported, not silently reconciled")
 
 
-@test
+@_register_test
 def test_the_cli_refuses_an_unknown_account_and_a_missing_one():
     with tempfile.TemporaryDirectory() as temp:
         unknown = Path(temp) / "unknown"
@@ -828,7 +828,7 @@ def test_the_cli_refuses_an_unknown_account_and_a_missing_one():
     print("[ok] 23. the X gate refuses an unknown account and a project with no account")
 
 
-@test
+@_register_test
 def test_a_video_account_is_refused_as_not_x():
     # The video DNA is not copied into this slice; the dispatch rule still has to
     # refuse one if the file is ever present.
@@ -852,7 +852,7 @@ def test_a_video_account_is_refused_as_not_x():
     print("[ok] 25. a film account is refused by schema, not half-validated")
 
 
-@test
+@_register_test
 def test_the_shipped_account_is_the_only_one_this_gate_accepts():
     account = _account()
     assert account["schema"] == "contentops.x-account/v1"

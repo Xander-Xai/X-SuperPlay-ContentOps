@@ -1,0 +1,108 @@
+{
+  "schema": "contentops.engine-registry/v1",
+  "note": "Single source of truth for video rendering and composition engines mapped by capability slots. Agents MUST route through EngineRouter (src/contentops/media/engine_router.py) using account DNA render.engine_policy; never swap engines ad hoc or invoke deprecated engines.",
+  "engines": {
+    "hyperframes": {
+      "id": "hyperframes",
+      "name": "HyperFrames",
+      "status": "active",
+      "role": "compositor",
+      "capability_tags": [
+        "episode_composition",
+        "tech_demo_pip",
+        "ui_callout",
+        "kinetic_caption",
+        "hook_card",
+        "insight_cards",
+        "word_highlight_caption"
+      ],
+      "adapter_script": "scripts/render_hyperframes.py",
+      "templates_dir": "templates/video",
+      "probe": {
+        "kind": "npx_cli",
+        "package": "hyperframes",
+        "args": ["--version"]
+      },
+      "description": "HTML/GSAP-to-MP4 episode compositor and locked template renderer for editorial cards, PiP evidence, UI callouts, and word-highlighted kinetic captions."
+    },
+    "manim": {
+      "id": "manim",
+      "name": "Manim Community",
+      "status": "active",
+      "role": "scene_renderer",
+      "capability_tags": [
+        "formula_derivation",
+        "algorithm_diagram",
+        "math_graph",
+        "math_formula_reveal",
+        "attention_matrix_flow"
+      ],
+      "adapter_script": "scripts/manim_render.py",
+      "runtime_lock": "runtime/manim.lock.json",
+      "probe": {
+        "kind": "python_module",
+        "module": "manim",
+        "env_var": "CONTENTOPS_MANIM_PYTHON",
+        "lock_file": "runtime/manim.lock.json"
+      },
+      "description": "Isolated headless vector animation renderer for mathematical derivations, algorithm diagrams, attention matrices, and graph flows (uses Pango Text, no LaTeX)."
+    },
+    "easel": {
+      "id": "easel",
+      "name": "Easel v0.3.0 (Legacy)",
+      "status": "deprecated",
+      "role": "compositor",
+      "capability_tags": [
+        "legacy_storyboard_assembly"
+      ],
+      "adapter_script": "scripts/assemble_easel.py",
+      "runtime_lock": "runtime/easel-pins.json",
+      "superseded_by": "hyperframes",
+      "retention_advice": "冻结 v0.3.0 (bb3c8ff) 仅作历史兼容测试与遗留检查；禁止在新账号 DNA 或 Prompt 中要求输出 easel.yaml，P1 完成 stage_compose 接入后全面下线。"
+    },
+    "huashu-art-motion": {
+      "id": "huashu-art-motion",
+      "name": "Huashu Art Motion (Legacy)",
+      "status": "deprecated",
+      "role": "scene_renderer",
+      "capability_tags": [],
+      "adapter_script": "scripts/huashu_motion_adapter.py",
+      "runtime_lock": "runtime/huashu-motion.lock.json",
+      "superseded_by": "hyperframes",
+      "retention_advice": "与 HyperFrames 的 ui_callout / kinetic_caption / insight_cards 高度重叠且强依赖本地 .runtime/huashu-motion；待 P1 解除 stage_visual_qc 对 film_gate.py 的耦合后归档。"
+    },
+    "huashu-motion": {
+      "id": "huashu-motion",
+      "name": "Huashu Motion Backend (Legacy)",
+      "status": "deprecated",
+      "role": "scene_renderer",
+      "capability_tags": [],
+      "adapter_script": "scripts/huashu_motion_backend.py",
+      "runtime_lock": "runtime/huashu-motion.lock.json",
+      "superseded_by": "hyperframes",
+      "retention_advice": "旧版 Huashu 后端封装，能力已被 HyperFrames 锁定模板完全替代；P1 归档。"
+    },
+    "remotion": {
+      "id": "remotion",
+      "name": "Remotion 4.0.543 (Legacy)",
+      "status": "deprecated",
+      "role": "scene_renderer",
+      "capability_tags": [],
+      "adapter_script": "scripts/animation_render.py",
+      "runtime_lock": "runtime/remotion.lock.json",
+      "superseded_by": "hyperframes",
+      "retention_advice": "与 HyperFrames HTML-to-MP4 高度重叠且需维护庞大 node_modules 及商用许可限制；待 B-roll 镜头模板迁移完成后归档。"
+    },
+    "motion-canvas": {
+      "id": "motion-canvas",
+      "name": "Motion Canvas (Legacy)",
+      "status": "deprecated",
+      "role": "scene_renderer",
+      "capability_tags": [],
+      "adapter_script": "scripts/motion_canvas_adapter.py",
+      "runtime_lock": "runtime/motion-canvas.lock.json",
+      "superseded_by": "manim",
+      "retention_advice": "无官方无头渲染 CLI，依赖编辑器手工导出，无法接入自动化流水线；原理与流程动画统一由 Manim 与 HyperFrames 承担，建议 P1 归档。"
+    }
+  }
+}

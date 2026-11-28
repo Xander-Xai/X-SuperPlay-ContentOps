@@ -39,7 +39,7 @@ CONTENT_ID = "20261101-900"
 TESTS: list = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -147,7 +147,7 @@ def _run(project: Path, **overrides) -> Dict[str, Any]:
                _account(), **overrides)
 
 
-@test
+@_register_test
 def test_a_complete_synthetic_chain_reaches_a_manual_package():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -172,7 +172,7 @@ def test_a_complete_synthetic_chain_reaches_a_manual_package():
     print("[ok] 1. growth -> enrichment -> gate -> package ends at AWAITING_MANUAL_PUBLISH")
 
 
-@test
+@_register_test
 def test_the_growth_request_cannot_name_a_different_account():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -184,7 +184,7 @@ def test_the_growth_request_cannot_name_a_different_account():
     print("[ok] 2. a growth request for another account is refused")
 
 
-@test
+@_register_test
 def test_an_automated_growth_operation_never_enters_the_chain():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -195,7 +195,7 @@ def test_an_automated_growth_operation_never_enters_the_chain():
     print("[ok] 3. auto_publish is refused before enrichment")
 
 
-@test
+@_register_test
 def test_missing_evidence_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -207,7 +207,7 @@ def test_missing_evidence_is_refused():
     print("[ok] 4. a thesis with no evidence cannot be enriched")
 
 
-@test
+@_register_test
 def test_a_thesis_cannot_cite_evidence_that_was_not_supplied():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -219,7 +219,7 @@ def test_a_thesis_cannot_cite_evidence_that_was_not_supplied():
     print("[ok] 5. a thesis citing an unknown evidence id is refused")
 
 
-@test
+@_register_test
 def test_the_review_must_be_a_separate_file():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -229,7 +229,7 @@ def test_the_review_must_be_a_separate_file():
     print("[ok] 6. an inline review cannot stand in for the review file")
 
 
-@test
+@_register_test
 def test_a_rejected_review_cannot_reach_the_gate():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -243,7 +243,7 @@ def test_a_rejected_review_cannot_reach_the_gate():
     print("[ok] 7. a rejected review stops the chain")
 
 
-@test
+@_register_test
 def test_a_review_scoped_to_another_account_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -257,7 +257,7 @@ def test_a_review_scoped_to_another_account_is_refused():
     print("[ok] 8. another account's review cannot approve this record")
 
 
-@test
+@_register_test
 def test_a_missing_image_or_alt_is_refused_before_packaging():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -274,7 +274,7 @@ def test_a_missing_image_or_alt_is_refused_before_packaging():
     print("[ok] 9. a missing image and missing ALT stop before packaging")
 
 
-@test
+@_register_test
 def test_a_path_that_escapes_the_project_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -284,7 +284,7 @@ def test_a_path_that_escapes_the_project_is_refused():
     print("[ok] 10. an escaping image path is refused")
 
 
-@test
+@_register_test
 def test_the_gate_is_not_weakened_by_this_pipeline():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -296,7 +296,7 @@ def test_the_gate_is_not_weakened_by_this_pipeline():
     print("[ok] 11. an incomplete record never reaches the gate or the posts directory")
 
 
-@test
+@_register_test
 def test_weekly_metrics_are_attached_or_reported_unavailable():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)

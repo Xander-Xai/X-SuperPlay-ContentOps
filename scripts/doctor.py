@@ -115,24 +115,120 @@ def _check_ffprobe() -> dict:
     return _check_tool("ffprobe", ["-version"])
 
 
-def _check_hyperframes() -> dict:
-    """Verify the single active video render engine (HyperFrames CLI)."""
-    npx_path = shutil.which("npx")
-    if not npx_path:
-        return {"name": "hyperframes", "ok": False, "reason": "npx not found in PATH"}
+def _check_engine_registry() -> tuple[list[dict], dict]:
+    """Probe every active engine declared in config/engine_registry.json."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    from contentops.media.engine_router import EngineRouteError, probe_active_engines
+
     try:
-        out = hidden_run([npx_path, "--yes", "hyperframes", "--version"], timeout=30)
-        lines = [l.strip() for l in (out.stdout or "").splitlines() if l.strip()]
-        version_str = lines[-1] if lines else ""
-        ok = out.returncode == 0 and bool(version_str)
-    except Exception as exc:
-        return {"name": "hyperframes", "ok": False, "reason": str(exc)}
-    return {
-        "name": "hyperframes",
-        "ok": ok,
-        "path": npx_path,
-        "version": version_str or "unknown",
+        report = probe_active_engines(root=ROOT, runner=hidden_run)
+    except EngineRouteError as exc:
+        return ([{"name": "engine_registry", "ok": False, "reason": exc.detail}],
+                {"name": "deprecated_engines", "ok": True, "engines": []})
+
+    engine_checks: list[dict] = []
+    for row in report["active"]:
+        entry = {
+            "name": f"engine:{row['id']}",
+            "ok": bool(row.get("ok")),
+            "status": "active",
+            "role": row.get("role"),
+            "capability_tags": row.get("capability_tags"),
+            "adapter": row.get("adapter_script"),
+        }
+        if row.get("path"):
+            entry["path"] = row["path"]
+        if row.get("version"):
+            entry["version"] = row["version"]
+        if row.get("source"):
+            entry["source"] = row["source"]
+        if not entry["ok"] and row.get("reason"):
+            entry["reason"] = row["reason"]
+        engine_checks.append(entry)
+
+    dep_entry = {
+        "name": "deprecated_engines",
+        "ok": True,
+        "count": len(report["deprecated"]),
+        "engines": report["deprecated"],
     }
+    return engine_checks, dep_entry
+
+
+def _check_minimax() -> dict:
+    """Verify MiniMax API connectivity and configured cloned voice_id availability (fail-fast)."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    from contentops.media.credentials import load_local_env_file, resolve_credential
+    from contentops.media.minimax_voice_clone import MiniMaxVoiceCloneProvider
+
+    load_local_env_file(ROOT / ".env")
+    try:
+        resolved = resolve_credential()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "name": "minimax_tts",
+            "ok": False,
+            "reason": f"credential unavailable: {type(exc).__name__}: {exc}",
+            "sapi_fallback": False,
+        }
+
+    base_url = (
+        os.environ.get("CONTENTOPS_MINIMAX_BASE_URL")
+        or os.environ.get("MINIMAX_API_HOST")
+        or os.environ.get("MINIMAX_BASE_URL")
+        or "https://api.minimax.cn"
+    ).strip().rstrip("/")
+
+    expected_voices: dict[str, str] = {}
+    accounts_dir = ROOT / "config" / "accounts"
+    if accounts_dir.is_dir():
+        for path in sorted(accounts_dir.glob("*.json")):
+            try:
+                dna = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            vid = str((((dna.get("audio") or {}).get("voice") or {}).get("voice_id")) or "").strip()
+            if vid:
+                expected_voices[dna.get("slug") or path.stem] = vid
+
+    try:
+        provider = MiniMaxVoiceCloneProvider(credential=resolved, base_url=base_url)
+        entries = provider.list_cloned_voices()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "name": "minimax_tts",
+            "ok": False,
+            "base_url": base_url,
+            "credential_source": resolved.source,
+            "credential_class": resolved.credential_class,
+            "reason": f"{type(exc).__name__}: {str(exc)[:260]}",
+            "sapi_fallback": False,
+        }
+
+    available_ids = [
+        str(item.get("voice_id") or item.get("id") or "")
+        for item in entries
+        if str(item.get("voice_id") or item.get("id") or "")
+    ]
+    missing = {slug: vid for slug, vid in expected_voices.items() if vid not in available_ids}
+    ok = not missing and bool(available_ids)
+    out = {
+        "name": "minimax_tts",
+        "ok": ok,
+        "base_url": base_url,
+        "credential_source": resolved.source,
+        "credential_class": resolved.credential_class,
+        "available_voice_ids": available_ids,
+        "account_voice_bindings": expected_voices,
+        "sapi_fallback": False,
+    }
+    if missing:
+        out["reason"] = f"declared account voice_id(s) absent from MiniMax inventory: {missing}"
+    elif not available_ids:
+        out["reason"] = "MiniMax inventory returned 0 cloned voices"
+    return out
 
 
 def _check_easel_checkout() -> dict:
@@ -215,12 +311,15 @@ def _check_repo_layout() -> dict:
 
 
 def run(json_output: bool = False) -> int:
+    engine_checks, deprecated_summary = _check_engine_registry()
     checks = [
         _check_python(),
         _check_node(),
         _check_ffmpeg(),
         _check_ffprobe(),
-        _check_hyperframes(),
+        *engine_checks,
+        _check_minimax(),
+        deprecated_summary,
         _check_tool("git", ["--version"]),
         _check_easel_checkout(),
         _check_repo_layout(),

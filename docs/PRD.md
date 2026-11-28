@@ -2,7 +2,7 @@
 
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
-> Last verified: 2026-11-28 — checked against Phase 1/2 single-engine HyperFrames rendering, MiniMax T2A v2 narration, copy lint gate, reference deconstruction Blueprint flow, and deterministic `cards.json` deck rendering.
+> Last verified: 2026-11-29 — checked against P0 `EngineRouter` (`config/engine_registry.json`), `minimax_native` fail-fast narration (no SAPI/`edge-tts` fallback), copy lint gate, reference deconstruction Blueprint flow, and deterministic `cards.json` deck rendering.
 > Last verified: 2026-11-18 against the repository's current platform routes and video constraints. Requirement states are checked
 > Last verified: 2026-11-14 (X original-post scope update). Accepted X behaviors: text-only originals without image or ALT, image originals with verified raster/ALT, and mode-appropriate human quality scoring; all preserve claim provenance, rights and manual-only posting. Local-only feedback never performs platform actions.
 > X priority: platform rules/human gates -> registered account DNA -> Strategy X SOP -> scoped experiment.

@@ -49,7 +49,7 @@ X_PATH = ACCOUNTS / "x-superplay-english.json"
 TESTS: list = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -78,7 +78,7 @@ def _assert_fails(dna: dict, needle: str) -> None:
     assert any(needle in failure for failure in failures), (needle, failures)
 
 
-@test
+@_register_test
 def test_every_account_declares_exactly_one_known_schema():
     kinds = {}
     for path, dna in iter_accounts(root=ROOT):
@@ -96,7 +96,7 @@ def test_every_account_declares_exactly_one_known_schema():
     print("[ok] 1. every account declares exactly one known schema")
 
 
-@test
+@_register_test
 def test_an_unowned_schema_is_unknown_not_guessed():
     assert account_kind({"schema": VIDEO_SCHEMA}) == "video"
     assert account_kind({"schema": X_SCHEMA}) == "x"
@@ -105,7 +105,7 @@ def test_an_unowned_schema_is_unknown_not_guessed():
     print("[ok] 2. an unowned schema is reported as unknown, never guessed")
 
 
-@test
+@_register_test
 def test_the_video_readers_never_see_the_x_account():
     seen = {path.name for path, _ in video_accounts(root=ROOT)}
     assert "x-superplay-english.json" not in seen, seen
@@ -113,7 +113,7 @@ def test_the_video_readers_never_see_the_x_account():
     print("[ok] 3. no video reader sees the X account")
 
 
-@test
+@_register_test
 def test_the_x_account_carries_no_video_keys():
     dna = _x()
     for key in ("narrative", "render", "qc_rules", "audio", "retention"):
@@ -121,7 +121,7 @@ def test_the_x_account_carries_no_video_keys():
     print("[ok] 4. the X account declares no video-only key")
 
 
-@test
+@_register_test
 def test_the_shipped_x_account_passes_its_own_checker():
     warnings: list = []
     failures = check_x_account(_x(), ROOT, warnings)
@@ -130,7 +130,7 @@ def test_the_shipped_x_account_passes_its_own_checker():
     print("[ok] 5. the shipped X account passes the X checker")
 
 
-@test
+@_register_test
 def test_single_bilingual_account_daily_24_originals_and_weekly_168_are_valid():
     dna = _x()
     assert dna["language"] == "multi"
@@ -143,7 +143,7 @@ def test_single_bilingual_account_daily_24_originals_and_weekly_168_are_valid():
     print("[ok] single bilingual X account zh20/en4, 160 replies and 24 originals daily")
 
 
-@test
+@_register_test
 def test_weekly_target_must_not_exceed_daily_capacity():
     _assert_fails(_mutated(cadence__original_posts_per_week=[169, 169]),
                   "based on daily max")
@@ -156,7 +156,7 @@ def test_weekly_target_must_not_exceed_daily_capacity():
     print("[ok] cadence refuses out-of-range or internally inconsistent targets")
 
 
-@test
+@_register_test
 def test_bilingual_targets_are_not_silently_split_across_accounts():
     _assert_fails(_mutated(language="en"), "expected 'multi'")
     _assert_fails(_mutated(allowed_languages=["en"]), "allowed_languages")
@@ -165,7 +165,7 @@ def test_bilingual_targets_are_not_silently_split_across_accounts():
     print("[ok] invalid single-account language and target changes fail closed")
 
 
-@test
+@_register_test
 def test_v14_skills_docs_and_prompt_share_single_account_targets():
     from pathlib import Path
     paths = (
@@ -189,7 +189,7 @@ def test_v14_skills_docs_and_prompt_share_single_account_targets():
 
 
 
-@test
+@_register_test
 def test_v14_manual_relationship_and_format_adapters_do_not_restore_old_limits():
     """Check docs/skills as well as account JSON; execution CI previously missed stale prose."""
     account = _x()
@@ -228,7 +228,7 @@ def test_v14_manual_relationship_and_format_adapters_do_not_restore_old_limits()
     print("[ok] X V1.4 entrypoints, history, follow-up and manual-only boundaries align")
 
 
-@test
+@_register_test
 def test_a_manual_only_account_may_not_declare_an_api_publisher():
     dna = _mutated(publication__mode="API", publication__api="implemented")
     _assert_fails(dna, "only MANUAL_ONLY is implemented")
@@ -236,7 +236,7 @@ def test_a_manual_only_account_may_not_declare_an_api_publisher():
     print("[ok] 6. a claimed API publisher fails until a capability spike exists")
 
 
-@test
+@_register_test
 def test_an_svg_alone_or_an_off_ratio_canvas_is_refused():
     _assert_fails(_mutated(visual__svg_alone=True), "not uploadable to X")
     _assert_fails(_mutated(visual__width=1080), "is not 16:9")
@@ -244,14 +244,14 @@ def test_an_svg_alone_or_an_off_ratio_canvas_is_refused():
     print("[ok] 7. an SVG-only or non-16:9 image is refused")
 
 
-@test
+@_register_test
 def test_the_score_floor_must_fit_the_rubric():
     _assert_fails(_mutated(editorial__score_floor=31), "against a 30-point rubric")
     _assert_fails(_mutated(editorial__score_floor=0), "against a 30-point rubric")
     print("[ok] 8. the score floor must sit inside the rubric it scores")
 
 
-@test
+@_register_test
 def test_general_interest_profile_and_text_media_cannot_be_deleted_or_weakened():
     dna = _x()
     assert dna["visual"]["post_formats"] == ["text", "image"]
@@ -271,7 +271,7 @@ def test_general_interest_profile_and_text_media_cannot_be_deleted_or_weakened()
     print("[ok] image/text modes and mode-appropriate scoring cannot drift")
 
 
-@test
+@_register_test
 def test_the_published_enum_and_the_recovery_fields_are_the_contracts():
     _assert_fails(_mutated(publication__post_status_enum=["draft", "live"]),
                   "post_status_enum")
@@ -282,7 +282,7 @@ def test_the_published_enum_and_the_recovery_fields_are_the_contracts():
     print("[ok] 9. the status enum and the recovery fields are the contract, not a paraphrase")
 
 
-@test
+@_register_test
 def test_an_unknown_handle_is_unknown_and_not_a_guess():
     _assert_fails(_mutated(publication__handle="superplay"), "recorded from a real status URL")
     assert check_x_account(_mutated(publication__handle="superplay",
@@ -291,7 +291,7 @@ def test_an_unknown_handle_is_unknown_and_not_a_guess():
     print("[ok] 10. an unset handle must be UNKNOWN; a recorded one is allowed")
 
 
-@test
+@_register_test
 def test_the_prompt_must_name_every_x_field_and_the_brand_colours():
     dna = _x()
     palette = dna["brand"]["palette"]
@@ -304,7 +304,7 @@ def test_the_prompt_must_name_every_x_field_and_the_brand_colours():
     print("[ok] 11. the X prompt names every X field, the account and the brand colours")
 
 
-@test
+@_register_test
 def test_a_prompt_that_is_not_in_this_tree_is_refused():
     _assert_fails(_mutated(prompt="config/accounts/prompts/absent.md"),
                   "does not exist")
@@ -313,7 +313,7 @@ def test_a_prompt_that_is_not_in_this_tree_is_refused():
     print("[ok] 12. a missing prompt file is refused by both checks")
 
 
-@test
+@_register_test
 def test_the_vendor_prompts_are_declared_unavailable_not_copied():
     dna = _x()
     assert set(dna["editorial"]["prompts"]) == {"post_brief"}

@@ -60,6 +60,7 @@ def main():
         ("untracked_projects", [py, "scripts/check_untracked_projects.py"]),
         ("subprocess_policy", [py, "scripts/check_subprocess_policy.py"]),
         ("skill_references", [py, "scripts/check_skill_references.py"]),
+        ("account_dna", [py, "scripts/check_account_dna.py"]),
         ("docs_check",  [py, "scripts/check_docs.py"]),
         ("i18n_check",  [py, "scripts/check_i18n.py"]),
         # Doc drift is invisible to every other check: a status table can describe

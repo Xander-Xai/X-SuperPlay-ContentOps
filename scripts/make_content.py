@@ -35,10 +35,9 @@ import production_gates as gates  # noqa: E402
 
 BLOCKED_EXIT = 4
 RUN_RECEIPT = Path("receipts") / "make-content.json"
-# Default narration for both interactive and scripted runs: the founder clone.
-# Changing this to sapi would silently degrade a production voice; sapi stays an
-# explicit --narration choice for offline diagnostics only.
-DEFAULT_NARRATION = "minimax-clone"
+# Default narration for both interactive and scripted runs: MiniMax native cloned voice.
+# SAPI and edge-tts are removed from production choices.
+DEFAULT_NARRATION = "minimax_native"
 
 
 def _project(value: str) -> Path:
@@ -115,7 +114,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     # provider that fails NARRATION_INVALID. SAPI remains an explicit opt-in for
     # offline diagnostics, never a silent substitute after a clone failure.
     narration = args.narration or (
-        _ask("旁白音色", gates.NARRATION_CHOICES, "minimax-clone")
+        _ask("旁白音色", gates.NARRATION_CHOICES, DEFAULT_NARRATION)
         if interactive else DEFAULT_NARRATION)
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "hyperframes") if interactive else "")
@@ -263,9 +262,9 @@ def cmd_run(args) -> int:
             import produce_video
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
-            if intent["narration"] == "minimax-clone":
+            if intent["narration"] == "minimax_native":
                 import os
-                kwargs["narration_provider"] = "minimax"
+                kwargs["narration_provider"] = "minimax_native"
                 resolved_voice = os.environ.get("MINIMAX_VOICE_ID", "").strip()
                 if not resolved_voice and intent.get("account_slug"):
                     dna = gates._read_json(ROOT / "config" / "accounts" / f"{intent['account_slug']}.json") or {}
@@ -276,7 +275,7 @@ def cmd_run(args) -> int:
             else:
                 raise gates.GateError(
                     "NARRATION_DISABLED",
-                    "Windows SAPI narration is disabled in video production; use minimax-clone",
+                    "Windows SAPI and edge-tts narration are disabled in video production; use minimax_native",
                 )
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"

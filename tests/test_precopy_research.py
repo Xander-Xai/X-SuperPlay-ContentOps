@@ -375,7 +375,7 @@ class ResearchGateCase(unittest.TestCase):
         cli.ROOT = Path(self.tmp.name)
         _write_text(self.project / "draft.md", "# Graphic draft\\n")
         (self.project / "graphic-input.json").write_text(
-            json.dumps({"title": "Graphic", "images": []}), encoding="utf-8")
+            json.dumps({"title": "Graphic", "draft": "draft.md", "images": []}), encoding="utf-8")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main([str(self.project), "--approve", "--reviewer", "Founder",

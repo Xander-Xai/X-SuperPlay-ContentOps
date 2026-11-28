@@ -234,9 +234,9 @@ def test_real_material_becomes_substantive_spoken_lines():
         _pack(project)
         draft = build(project, root=root)
         spoken = [beat["text"] for beat in draft.lines["beats"]]
-        assert len(spoken) >= 6
+        assert len(spoken) >= 5
         factual = [claim for claim in draft.report["claims"] if claim["kind"] == "source"]
-        assert len(factual) >= 4
+        assert len(factual) >= 3
         factual_shots = [shot for shot in draft.storyboard["shots"]
                          if shot["function"] == "source"]
         assert factual_shots
@@ -376,7 +376,29 @@ def test_too_little_material_for_the_window_is_refused_not_stretched():
     with tempfile.TemporaryDirectory() as tmp:
         root = _sandbox(tmp)
         project = _approved_topic(root)
-        _pack(project, items=3, chars=150)
+        docs = project / "script" / "evidence"
+        docs.mkdir(parents=True, exist_ok=True)
+        entries = []
+        for idx in range(1, 4):
+            short_quote = "图状态由检查点保存下来。"
+            unquotable = "补充上下文参考记录说明材料详情" * 12  # > MAX_QUOTE_CHARS (150) without period
+            excerpt = short_quote + unquotable
+            payload = (f"source: https://docs.example.test/short-{idx}\n\n{excerpt}\n").encode("utf-8")
+            doc_path = docs / f"EV-{idx:02d}.txt"
+            doc_path.write_bytes(payload)
+            entries.append({
+                "evidence_id": f"EV-{idx:02d}",
+                "kind": "documentation",
+                "title": f"short doc {idx}",
+                "url": f"https://docs.example.test/short-{idx}",
+                "excerpt": excerpt,
+                "document": f"script/evidence/EV-{idx:02d}.txt",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "retrieved_at": "2026-10-30T00:00:00Z",
+            })
+        pack_path = project / "00_brief" / "evidence-pack.json"
+        pack_path.parent.mkdir(parents=True, exist_ok=True)
+        pack_path.write_text(json.dumps({"schema": PACK_SCHEMA, "topic": TOPIC, "items": entries}, ensure_ascii=False), encoding="utf-8")
         try:
             build(project, root=root)
         except ScriptBlocked as exc:

@@ -40,7 +40,7 @@ EVIDENCE_ACCOUNT = "x-superplay-1024"
 EXPLANATORY_ACCOUNT = "x-superplay-future-intelligence"
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -49,7 +49,7 @@ def _route(slug: str):
     return ar.route_for(ar.load_dna(slug))
 
 
-@test
+@_register_test
 def test_the_two_accounts_do_not_get_the_same_pipeline():
     """The whole point: asking for the wrong account must not look the same."""
     evidence = _route(EVIDENCE_ACCOUNT)
@@ -64,7 +64,7 @@ def test_the_two_accounts_do_not_get_the_same_pipeline():
     print("[ok] 1. the two accounts resolve to different pipelines")
 
 
-@test
+@_register_test
 def test_the_evidence_account_plans_captures_before_it_builds():
     steps = [step["step"] for step in _route(EVIDENCE_ACCOUNT)["pipeline"]]
     assert steps == ["cut-plan", "capture-plan", "capture", "build", "qc"], steps
@@ -72,7 +72,7 @@ def test_the_evidence_account_plans_captures_before_it_builds():
     print("[ok] 2. the evidence account plans its cut, then its captures")
 
 
-@test
+@_register_test
 def test_the_explanatory_account_never_gets_a_capture_step():
     """A recording ban that leaves a capture command in the pipeline is decoration."""
     route = _route(EXPLANATORY_ACCOUNT)
@@ -84,17 +84,17 @@ def test_the_explanatory_account_never_gets_a_capture_step():
     print("[ok] 3. the explanatory account has no capture step")
 
 
-@test
+@_register_test
 def test_both_accounts_converge_on_the_same_packager_and_qc():
     """Different producers, one receipt substrate: that is why the gates are shared."""
     for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
         commands = " ".join(step["command"] for step in _route(slug)["pipeline"])
-        assert "build_evidence_package.py" in commands, (slug, commands)
+        assert "produce_video.py" in commands, (slug, commands)
         assert "qc_video.py" in commands, (slug, commands)
-    print("[ok] 4. both pipelines end at the shared packager and QC")
+    print("[ok] 4. both pipelines end at the shared producer and QC")
 
 
-@test
+@_register_test
 def test_a_mode_with_no_declared_pipeline_is_refused():
     fake = {"slug": "x-test-sales", "evidence": {"mode": "SALES_PITCH"},
             "narrative": {}, "visual": {}, "skill_route": []}
@@ -116,7 +116,7 @@ def test_a_mode_with_no_declared_pipeline_is_refused():
     print("[ok] 5. an undeclared or unimplemented mode is refused, not guessed")
 
 
-@test
+@_register_test
 def test_every_route_command_names_a_script_that_exists():
     """A route that points at a deleted script is a runbook, not a router."""
     for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
@@ -130,7 +130,7 @@ def test_every_route_command_names_a_script_that_exists():
     print("[ok] 6. every route command points at a real script")
 
 
-@test
+@_register_test
 def test_a_project_without_an_account_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -144,7 +144,7 @@ def test_a_project_without_an_account_is_refused():
     print("[ok] 7. a project that names no account is refused")
 
 
-@test
+@_register_test
 def test_a_project_naming_an_unknown_account_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -160,7 +160,7 @@ def test_a_project_naming_an_unknown_account_is_refused():
     print("[ok] 8. a project naming an unknown account is refused")
 
 
-@test
+@_register_test
 def test_missing_producer_inputs_are_named_before_anything_runs():
     """A correct route is not a ready project, and the router must not imply it is."""
     with tempfile.TemporaryDirectory() as temp:
@@ -182,7 +182,7 @@ def test_missing_producer_inputs_are_named_before_anything_runs():
     print("[ok] 9b. inputs the producers need but the router cannot create are named")
 
 
-@test
+@_register_test
 def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
     result = hidden_run(
         [sys.executable, str(ROOT / "scripts" / "account_route.py"),
@@ -193,13 +193,13 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
     assert route["schema"] == ar.SCHEMA
     assert route["account_slug"] == EXPLANATORY_ACCOUNT
     assert route["pipeline"][0]["command"].endswith("projects/easel-fi-audio-first")
-    assert [entry["step"] for entry in route["skills"]][0] == "script"
+    assert [entry["step"] for entry in route["skills"]][0] == "compose"
     assert all(entry["skill"] for entry in route["skills"])
     assert any("30-300" in warning for warning in route["warnings"]), route["warnings"]
     print("[ok] 9. the CLI resolves a real project and echoes its skill owners")
 
 
-@test
+@_register_test
 def test_a_wechat_workspace_routes_to_the_vendored_workflow():
     """The 公众号 track has no account DNA; its registry is what identifies it."""
     with tempfile.TemporaryDirectory() as temp:
@@ -221,7 +221,7 @@ def test_a_wechat_workspace_routes_to_the_vendored_workflow():
     print("[ok] 10. a 公众号 workspace routes to the vendored workflow")
 
 
-@test
+@_register_test
 def test_a_directory_without_the_registry_is_not_treated_as_a_wechat_workspace():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)

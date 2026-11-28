@@ -60,7 +60,7 @@ from process_utils import hidden_run  # noqa: E402
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -201,7 +201,7 @@ def make_request(sample: Optional[Path], **overrides) -> vc.VoiceCloneRequest:
 # --- A. privacy --------------------------------------------------------------
 
 
-@test
+@_register_test
 def test_one_voice_id_is_accepted_and_sanitized():
     """The alias is public; the provider id is not."""
     vc.validate_voice_id("XSuperPlayFounderV1")
@@ -212,7 +212,7 @@ def test_one_voice_id_is_accepted_and_sanitized():
     print("[ok] 1. voice_id validates and sanitizes to a stable digest")
 
 
-@test
+@_register_test
 def test_invalid_voice_ids_are_refused_before_any_call():
     """Documented rules: [8,256], starts with a letter, letters/digits/-/_ , no - or _ end."""
     bad = [
@@ -242,7 +242,7 @@ def test_invalid_voice_ids_are_refused_before_any_call():
     print(f"[ok] 2. all {len(bad)} invalid voice_ids refused with no provider call")
 
 
-@test
+@_register_test
 def test_the_clone_payload_carries_only_file_id_and_voice_id():
     """No preview text. Preview TTS is a second generation event and a first-use charge."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -263,7 +263,7 @@ def test_the_clone_payload_carries_only_file_id_and_voice_id():
         print("[ok] 3. the clone payload is exactly {file_id, voice_id}, no preview text")
 
 
-@test
+@_register_test
 def test_the_receipt_contains_no_raw_voice_id_sample_or_credential():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -287,7 +287,7 @@ def test_the_receipt_contains_no_raw_voice_id_sample_or_credential():
         print("[ok] 4. the receipt carries the hash, never the raw voice_id or sample")
 
 
-@test
+@_register_test
 def test_the_receipt_refuses_to_serialise_a_credential_or_bare_alias():
     """The invariant is enforced at serialisation, not trusted to callers."""
     receipt = vc.VoiceCloneReceipt(voice_alias="founder_primary_v1", voice_id_hash="")
@@ -307,7 +307,7 @@ def test_the_receipt_refuses_to_serialise_a_credential_or_bare_alias():
     print("[ok] 5. receipt serialisation refuses a bare alias and a credential-shaped string")
 
 
-@test
+@_register_test
 def test_a_tracked_sample_is_refused_as_a_privacy_violation():
     """Uploading a committed raw voice would mean the breach already happened.
 
@@ -342,7 +342,7 @@ def test_a_tracked_sample_is_refused_as_a_privacy_violation():
             tracked.unlink()
 
 
-@test
+@_register_test
 def test_the_private_voice_registry_is_gitignored():
     """The raw id may live in .private/, and .private/ must not be committable."""
     checks = [
@@ -358,7 +358,7 @@ def test_the_private_voice_registry_is_gitignored():
     print(f"[ok] 7. all {len(checks)} private registry paths are gitignored")
 
 
-@test
+@_register_test
 def test_the_founder_sample_is_not_tracked_and_any_tracking_is_a_violation():
     """The real sample may be absent (CI); if present it must not be tracked."""
     sample = ROOT / "assert" / "voice-reference-clean.wav"
@@ -382,7 +382,7 @@ def test_the_founder_sample_is_not_tracked_and_any_tracking_is_a_violation():
 # --- B. spend ----------------------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_billable_clone_refuses_without_explicit_confirmation():
     """The default argument is the gate. Forgetting it must not cost CNY 9.9."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -403,7 +403,7 @@ def test_the_billable_clone_refuses_without_explicit_confirmation():
         print("[ok] 9. no confirmation -> refused with 0 uploads and 0 clone calls")
 
 
-@test
+@_register_test
 def test_the_fee_gate_text_carries_the_required_fields():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -418,7 +418,7 @@ def test_the_fee_gate_text_carries_the_required_fields():
         print("[ok] 10. the fee gate prints the required fields, including the fingerprint")
 
 
-@test
+@_register_test
 def test_a_declared_fee_above_the_authorised_maximum_is_refused():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -434,7 +434,7 @@ def test_a_declared_fee_above_the_authorised_maximum_is_refused():
         print("[ok] 11. a declared fee above CNY 9.9 is refused before any call")
 
 
-@test
+@_register_test
 def test_exactly_the_authorised_fee_is_allowed_through():
     """The boundary is inclusive: 9.9 is authorised, and the test proves it is not >9.9 only."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -450,7 +450,7 @@ def test_exactly_the_authorised_fee_is_allowed_through():
         print("[ok] 12. the authorised ceiling itself (CNY 9.9) is accepted")
 
 
-@test
+@_register_test
 def test_a_payg_credential_is_refused_for_cloning():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -465,7 +465,7 @@ def test_a_payg_credential_is_refused_for_cloning():
         print("[ok] 13. a PAYG credential is refused; only SUBSCRIPTION may clone")
 
 
-@test
+@_register_test
 def test_a_payg_credential_cannot_even_upload():
     """The class check is a precondition of the upload too, not just the clone."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -480,7 +480,7 @@ def test_a_payg_credential_cannot_even_upload():
         print("[ok] 14. a PAYG credential cannot upload the sample either")
 
 
-@test
+@_register_test
 def test_an_absent_credential_is_refused_rather_than_discovered():
     provider = make_provider(FakeTransport(), binding=CredentialBinding(None))
     try:
@@ -491,7 +491,7 @@ def test_an_absent_credential_is_refused_rather_than_discovered():
     print("[ok] 15. an unbound credential is refused, never resolved ambiently")
 
 
-@test
+@_register_test
 def test_insufficient_balance_is_classified_as_a_spend_refusal():
     """1008 means the request would have been paid outside the subscription."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -509,7 +509,7 @@ def test_insufficient_balance_is_classified_as_a_spend_refusal():
 # --- C. one attempt ----------------------------------------------------------
 
 
-@test
+@_register_test
 def test_a_second_clone_attempt_is_refused_and_never_retried():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -526,7 +526,7 @@ def test_a_second_clone_attempt_is_refused_and_never_retried():
         print("[ok] 17. a second clone attempt is refused after exactly one call")
 
 
-@test
+@_register_test
 def test_the_outcome_records_one_upload_and_one_clone():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -536,7 +536,7 @@ def test_the_outcome_records_one_upload_and_one_clone():
         print("[ok] 18. the receipt records exactly one upload and one clone")
 
 
-@test
+@_register_test
 def test_a_duplicate_voice_id_reply_is_classified_and_not_retried():
     """The provider errors when the voice_id already exists. That is not a retry cue."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -557,7 +557,7 @@ def test_a_duplicate_voice_id_reply_is_classified_and_not_retried():
 # --- D. schema honesty -------------------------------------------------------
 
 
-@test
+@_register_test
 def test_a_missing_base_resp_is_a_schema_change_not_a_success():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -572,7 +572,7 @@ def test_a_missing_base_resp_is_a_schema_change_not_a_success():
         print("[ok] 20. a response without base_resp is refused as a schema change")
 
 
-@test
+@_register_test
 def test_account_verification_2038_is_classified_explicitly():
     """The entitlement error the repository already recorded. Not a generic failure."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -590,7 +590,7 @@ def test_account_verification_2038_is_classified_explicitly():
         print("[ok] 21. status 2038 is classified NEEDS_ACCOUNT_VERIFICATION, no retry")
 
 
-@test
+@_register_test
 def test_an_unrecognised_status_code_is_not_treated_as_success():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -606,7 +606,7 @@ def test_an_unrecognised_status_code_is_not_treated_as_success():
         print("[ok] 22. an unrecognised status code refuses rather than passing")
 
 
-@test
+@_register_test
 def test_a_get_voice_response_without_the_array_is_a_schema_change():
     transport = FakeTransport(list_entries=[])
     provider = make_provider(transport)
@@ -622,7 +622,7 @@ def test_a_get_voice_response_without_the_array_is_a_schema_change():
 # --- E. sample validation ----------------------------------------------------
 
 
-@test
+@_register_test
 def test_an_invalid_duration_is_refused_before_upload():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "short.wav", seconds=9.5)
@@ -636,7 +636,7 @@ def test_an_invalid_duration_is_refused_before_upload():
     print("[ok] 24. a sub-minimum duration is refused before any upload")
 
 
-@test
+@_register_test
 def test_an_oversized_sample_is_refused_before_upload():
     limit = vc.SAMPLE_MAX_BYTES
     provider = make_provider(FakeTransport())
@@ -652,7 +652,7 @@ def test_an_oversized_sample_is_refused_before_upload():
     print(f"[ok] 25. a sample above {limit} bytes is refused before any upload")
 
 
-@test
+@_register_test
 def test_an_unsupported_format_is_refused():
     provider = make_provider(FakeTransport())
     with tempfile.TemporaryDirectory() as tmp:
@@ -666,7 +666,7 @@ def test_an_unsupported_format_is_refused():
     print("[ok] 26. an unsupported container is refused")
 
 
-@test
+@_register_test
 def test_a_declared_sample_digest_that_disagrees_with_disk_is_refused():
     """Cloning one sample while recording another would make provenance a fiction."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -680,7 +680,7 @@ def test_a_declared_sample_digest_that_disagrees_with_disk_is_refused():
         print("[ok] 27. a digest mismatch between request and disk is refused")
 
 
-@test
+@_register_test
 def test_a_missing_sample_is_refused():
     provider = make_provider(FakeTransport())
     request = make_request(None, sample_sha256="0" * 64)
@@ -693,7 +693,7 @@ def test_a_missing_sample_is_refused():
 # --- F. happy path and TTS integration --------------------------------------
 
 
-@test
+@_register_test
 def test_a_mocked_clone_succeeds_and_records_the_agreed_facts():
     with tempfile.TemporaryDirectory() as tmp:
         sample = synthetic_wav(Path(tmp) / "sample.wav")
@@ -720,7 +720,7 @@ def test_a_mocked_clone_succeeds_and_records_the_agreed_facts():
         print("[ok] 29. a mocked clone succeeds and records every agreed fact")
 
 
-@test
+@_register_test
 def test_the_receipt_records_the_host_that_was_actually_used():
     """A credential authorised against one regional host is not evidence about the other."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -732,7 +732,7 @@ def test_the_receipt_records_the_host_that_was_actually_used():
         print("[ok] 30. the receipt records the exact host addressed")
 
 
-@test
+@_register_test
 def test_the_preflight_fingerprint_changes_when_the_terms_change():
     """The fingerprint has to mean something: same terms, same value; new fee, new value."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -752,7 +752,7 @@ def test_the_preflight_fingerprint_changes_when_the_terms_change():
         print("[ok] 31. the request fingerprint tracks every term that decides the request")
 
 
-@test
+@_register_test
 def test_get_voice_verification_reports_an_empty_list_without_failing():
     """Documented: voice_cloning entries appear only after a successful synthesis.
 
@@ -773,7 +773,7 @@ def test_get_voice_verification_reports_an_empty_list_without_failing():
     print("[ok] 32. get_voice verification handles both empty and populated listings")
 
 
-@test
+@_register_test
 def test_a_cloned_voice_flows_into_the_existing_speech_request():
     """The clone exists so narration can use it. That path must not be re-implemented.
 
@@ -801,7 +801,7 @@ def test_a_cloned_voice_flows_into_the_existing_speech_request():
     print("[ok] 33. the cloned voice flows through SpeechRequest unchanged")
 
 
-@test
+@_register_test
 def test_the_clone_provider_declares_that_it_does_not_synthesize():
     provider = make_provider(FakeTransport())
     caps = provider.capabilities()
@@ -819,7 +819,7 @@ def test_the_clone_provider_declares_that_it_does_not_synthesize():
     print("[ok] 34. the clone provider declares no synthesis capability")
 
 
-@test
+@_register_test
 def test_health_never_leaks_the_credential():
     provider = make_provider(FakeTransport())
     blob = json.dumps(provider.health(), ensure_ascii=False)
@@ -828,7 +828,7 @@ def test_health_never_leaks_the_credential():
     print("[ok] 35. health() reports the credential class and never the value")
 
 
-@test
+@_register_test
 def test_no_test_here_made_a_real_network_call():
     """Guard the guard: the default provider must have no transport at all.
 
@@ -843,7 +843,7 @@ def test_no_test_here_made_a_real_network_call():
     print("[ok] 36. the network seam is explicit and no counter moved without it")
 
 
-@test
+@_register_test
 def test_no_configured_host_is_refused_rather_than_guessed():
     """Fail closed on a missing endpoint.
 
@@ -867,7 +867,7 @@ def test_no_configured_host_is_refused_rather_than_guessed():
     print("[ok] 37. an unconfigured host refuses instead of guessing a default")
 
 
-@test
+@_register_test
 def test_the_host_can_come_from_the_environment():
     """The documented resolution order, and the same variable BillingGuard reads."""
     for name in vc.BASE_URL_ENV_VARS:
@@ -896,7 +896,7 @@ def test_the_host_can_come_from_the_environment():
     print(f"[ok] 38. all {len(vc.BASE_URL_ENV_VARS)} host variables resolve, clone-specific first")
 
 
-@test
+@_register_test
 def test_model_not_on_plan_2061_is_classified_distinctly_from_verification():
     """2061 is about plan coverage; 2038 is about the account.
 
@@ -932,7 +932,7 @@ def test_model_not_on_plan_2061_is_classified_distinctly_from_verification():
         print("[ok] 39. status 2061 is MODEL_NOT_ON_PLAN, kept distinct from 2038, no retry")
 
 
-@test
+@_register_test
 def test_a_status_message_is_carried_but_bounded():
     """The message is diagnosis; it must not become an unbounded passthrough."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -951,7 +951,7 @@ def test_a_status_message_is_carried_but_bounded():
         print("[ok] 40. a provider status message is carried through, truncated at 200")
 
 
-@test
+@_register_test
 def test_the_receipt_prose_can_never_contradict_its_own_counters():
     """The measured run was recorded twice, and the two records disagreed.
 

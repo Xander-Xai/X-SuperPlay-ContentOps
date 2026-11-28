@@ -51,7 +51,7 @@ OTHER_CAPTION = ROOT / "projects" / "easel-review" / "assets" / "captions" / "de
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -93,7 +93,7 @@ def _refuses_any(codes: set, label: str) -> None:
 # --- the healthy case ------------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_healthy_locked_baseline_verifies():
     """Everything tracked and matching. The refusals below prove nothing without it."""
     if not LOCK.is_file():
@@ -110,7 +110,7 @@ def test_the_healthy_locked_baseline_verifies():
 # --- the gap that was missed ----------------------------------------------
 
 
-@test
+@_register_test
 def test_an_untracked_caption_refuses_the_verification():
     """Present on disk, correct bytes, correct digest — but absent from Git.
 
@@ -129,7 +129,7 @@ def test_an_untracked_caption_refuses_the_verification():
         _git("add", "projects/easel-enhanced-golden/evidence/captions/easel.srt")
 
 
-@test
+@_register_test
 def test_each_locked_input_refuses_when_untracked():
     """Not just the caption. A lock is only as reproducible as its weakest input."""
     if not LOCK.is_file():
@@ -150,7 +150,7 @@ def test_each_locked_input_refuses_when_untracked():
 # --- the substitution that would have looked fine --------------------------
 
 
-@test
+@_register_test
 def test_substituting_default_srt_refuses():
     """``default.srt`` is a different, shorter asset.
 
@@ -169,7 +169,7 @@ def test_substituting_default_srt_refuses():
         CANONICAL_CAPTION.write_bytes(backup)
 
 
-@test
+@_register_test
 def test_a_changed_caption_refuses():
     if not LOCK.is_file() or not CANONICAL_CAPTION.is_file():
         print("[skip] changed caption refuses (no lock or caption)")
@@ -184,7 +184,7 @@ def test_a_changed_caption_refuses():
         CANONICAL_CAPTION.write_bytes(backup)
 
 
-@test
+@_register_test
 def test_a_removed_caption_refuses():
     if not LOCK.is_file() or not CANONICAL_CAPTION.is_file():
         print("[skip] removed caption refuses (no lock or caption)")
@@ -209,7 +209,7 @@ def test_a_removed_caption_refuses():
         CANONICAL_CAPTION.write_bytes(backup)
 
 
-@test
+@_register_test
 def test_a_lock_pinning_the_ignored_historical_caption_refuses():
     """The original defect, reproduced against the lock's provenance claim.
 
@@ -237,7 +237,7 @@ def test_a_lock_pinning_the_ignored_historical_caption_refuses():
 # --- changed non-caption inputs -------------------------------------------
 
 
-@test
+@_register_test
 def test_a_changed_script_or_storyboard_refuses():
     if not LOCK.is_file():
         print("[skip] changed script/storyboard refuses (no lock written)")
@@ -274,7 +274,7 @@ def test_a_changed_script_or_storyboard_refuses():
         STORYBOARD.write_bytes(backup)
 
 
-@test
+@_register_test
 def test_the_repository_is_left_exactly_as_found():
     """The other tests mutate the index and the working tree.
 
@@ -318,7 +318,7 @@ _SUITE_START = {
 }
 
 
-@test
+@_register_test
 def test_locked_digests_come_from_git_blobs_not_the_working_tree():
     """A working-tree digest is a host-specific digest.
 

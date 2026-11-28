@@ -47,7 +47,7 @@ from contentops.media.jianying_handoff import (  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -128,7 +128,7 @@ def _project(base: Path, *, cues: int = 2, extra_inventory: bool = True,
     return project
 
 
-@test
+@_register_test
 def test_a_draft_is_written_from_the_accepted_timeline():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp))
@@ -165,7 +165,7 @@ def test_a_draft_is_written_from_the_accepted_timeline():
         print("[ok] 1. a two-shot draft is written inside the project, with hashes")
 
 
-@test
+@_register_test
 def test_the_inventory_is_not_walked():
     with tempfile.TemporaryDirectory() as temp:
         # The manifest lists a-01-replaced, whose file does not exist, claiming the
@@ -179,7 +179,7 @@ def test_the_inventory_is_not_walked():
         print("[ok] 2. a superseded inventory-only asset never reaches the draft")
 
 
-@test
+@_register_test
 def test_one_picture_per_cue_is_required():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp), cues=3)
@@ -194,7 +194,7 @@ def test_one_picture_per_cue_is_required():
     print("[ok] 3. a placement/cue mismatch is refused instead of distributed")
 
 
-@test
+@_register_test
 def test_a_missing_shot_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp), missing_shot=True)
@@ -207,7 +207,7 @@ def test_a_missing_shot_is_refused():
     print("[ok] 4. a placement whose file is missing is refused")
 
 
-@test
+@_register_test
 def test_a_path_outside_the_project_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp))
@@ -226,7 +226,7 @@ def test_a_path_outside_the_project_is_refused():
     print("[ok] 5. a path escaping the project is refused")
 
 
-@test
+@_register_test
 def test_the_drafts_folder_stays_with_the_project():
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -240,7 +240,7 @@ def test_the_drafts_folder_stays_with_the_project():
     print("[ok] 6. a drafts folder outside the project is refused")
 
 
-@test
+@_register_test
 def test_existing_draft_needs_an_explicit_replace():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(Path(temp))
@@ -256,7 +256,7 @@ def test_existing_draft_needs_an_explicit_replace():
     print("[ok] 7. an existing draft is only replaced when asked")
 
 
-@test
+@_register_test
 def test_the_handoff_never_exports_or_opens_jianying():
     # Semantic, not textual: the module docstring is allowed to *explain* that
     # export is out of scope. What must not exist is a code path that reaches it.
@@ -286,7 +286,7 @@ def test_the_handoff_never_exports_or_opens_jianying():
     print("[ok] 8. no export path exists, and the receipt cannot claim authority")
 
 
-@test
+@_register_test
 def test_a_different_library_version_is_refused():
     import importlib.metadata
 
@@ -308,7 +308,7 @@ def test_a_different_library_version_is_refused():
     print("[ok] 9. an unpinned library version is refused")
 
 
-@test
+@_register_test
 def test_the_srt_parser_refuses_a_cue_without_timing():
     try:
         parse_srt("1\nnot a time range\n文本\n")

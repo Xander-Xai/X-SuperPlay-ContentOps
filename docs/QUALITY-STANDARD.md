@@ -2,7 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> Last reviewed: 2026-11-28 — Phase 2 added anti-AI-cliché `copy_lint`, HyperFrames `<=3000ms` hook / `<=6000ms` static-gap visual pacing validation, `hyperframes lint/check`, and Playwright card DOM-overflow verification (`scrollHeight <= clientHeight`).
+> Last reviewed: 2026-11-29 — P0 enforced DNA/Prompt/`engine_registry.json` consistency via `check_account_dna.py`, eliminated SAPI/`edge-tts` fallbacks (test-only `--mock-tts` records `is_mock: true`), and retained `copy_lint`, pacing gates, `hyperframes lint/check`, and Playwright card DOM-overflow checks.
 > Last reviewed: 2026-11-17 against `scripts/qc_video.py`, `scripts/qc_visual.py`
 > and the media QC canonicalization in `src/contentops/media/`.
 

@@ -71,7 +71,7 @@ from contentops.media.media_paths import serialize_media_path  # noqa: E402
 TESTS: List[Any] = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -251,7 +251,7 @@ def _support(anchor: str, path: Path, *, modality: str, digest: str,
 # --- 1. the nested variant model --------------------------------------------
 
 
-@test
+@_register_test
 def test_the_four_arms_are_nested_single_variable_steps():
     """Each arm changes exactly one thing relative to the arm below it.
 
@@ -287,7 +287,7 @@ def test_the_four_arms_are_nested_single_variable_steps():
 # --- 2. the evidence lock ----------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_lock_freezes_script_narration_storyboard_and_captions():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -321,7 +321,7 @@ def test_the_lock_freezes_script_narration_storyboard_and_captions():
     print("[ok] 2. the lock freezes script, narration text, storyboard and captions")
 
 
-@test
+@_register_test
 def test_a_lock_with_no_resolver_or_no_assets_is_refused():
     """A lock that cannot produce portable refs, or that locks nothing, is refused."""
     with tempfile.TemporaryDirectory() as td:
@@ -361,7 +361,7 @@ def test_a_lock_with_no_resolver_or_no_assets_is_refused():
     print("[ok] 3. a lock needs a resolver, needs assets, and keeps missing ones")
 
 
-@test
+@_register_test
 def test_a_fixture_lock_cannot_be_promoted_to_production():
     """The one check standing between a test result and a reported experiment."""
     with tempfile.TemporaryDirectory() as td:
@@ -388,7 +388,7 @@ def test_a_fixture_lock_cannot_be_promoted_to_production():
     print("[ok] 4. a fixture lock is refused where production is required")
 
 
-@test
+@_register_test
 def test_claim_refs_are_recorded_empty_rather_than_invented():
     """No Claim Ledger exists yet, so the field is empty and says so."""
     with tempfile.TemporaryDirectory() as td:
@@ -403,7 +403,7 @@ def test_claim_refs_are_recorded_empty_rather_than_invented():
 # --- 3. generated media may never occupy a factual slot ----------------------
 
 
-@test
+@_register_test
 def test_generated_media_cannot_occupy_a_factual_placement():
     """The rule that keeps C and D honest.
 
@@ -482,7 +482,7 @@ def test_generated_media_cannot_occupy_a_factual_placement():
 # --- 4. reuse rules ----------------------------------------------------------
 
 
-@test
+@_register_test
 def test_b_c_and_d_share_one_narration_asset():
     """Sharing is a property of the build, not a claim in a document."""
     with tempfile.TemporaryDirectory() as td:
@@ -528,7 +528,7 @@ def test_b_c_and_d_share_one_narration_asset():
     print("[ok] 7. B, C and D share one narration asset and a mismatch is refused")
 
 
-@test
+@_register_test
 def test_d_reuses_c_s_exact_image():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -566,7 +566,7 @@ def test_d_reuses_c_s_exact_image():
     print("[ok] 8. D must reuse C's exact generated image")
 
 
-@test
+@_register_test
 def test_the_h3_cap_is_enforced():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -600,7 +600,7 @@ def test_the_h3_cap_is_enforced():
 # --- 5. the difference engine ------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_difference_engine_recomputes_rather_than_trusting_declarations():
     """Declared differences are recorded next to computed ones, not instead of them."""
     with tempfile.TemporaryDirectory() as td:
@@ -633,7 +633,7 @@ def test_the_difference_engine_recomputes_rather_than_trusting_declarations():
     print("[ok] 10. the difference engine recomputes actual changes")
 
 
-@test
+@_register_test
 def test_an_undeclared_asset_difference_refuses_the_build():
     """Sneaking a second image into C must fail the build, not the review."""
     with tempfile.TemporaryDirectory() as td:
@@ -658,7 +658,7 @@ def test_an_undeclared_asset_difference_refuses_the_build():
     print("[ok] 11. an undeclared asset difference refuses the build")
 
 
-@test
+@_register_test
 def test_a_changed_evidence_sha_refuses_the_build():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -709,7 +709,7 @@ def test_a_changed_evidence_sha_refuses_the_build():
 # --- 6. cross-arm identity ---------------------------------------------------
 
 
-@test
+@_register_test
 def test_evidence_identity_accepts_identical_arms_and_rejects_drift():
     lock_fields = {
         "placement_id": "shot_00",
@@ -764,7 +764,7 @@ def test_evidence_identity_accepts_identical_arms_and_rejects_drift():
 # --- 7. receipts and the human gate ------------------------------------------
 
 
-@test
+@_register_test
 def test_every_variant_receipt_stays_unapproved_and_fixture_flagged():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -802,7 +802,7 @@ def test_every_variant_receipt_stays_unapproved_and_fixture_flagged():
     print("[ok] 14. every variant receipt is unapproved, fixture-flagged, zero calls")
 
 
-@test
+@_register_test
 def test_variant_receipts_carry_no_machine_paths():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -827,7 +827,7 @@ def test_variant_receipts_carry_no_machine_paths():
 # --- 8. the Founder review package -------------------------------------------
 
 
-@test
+@_register_test
 def test_the_review_package_is_neutral_and_keeps_a_and_none_available():
     receipts = {
         arm: {
@@ -876,7 +876,7 @@ def test_the_review_package_is_neutral_and_keeps_a_and_none_available():
     print("[ok] 16. the review package is neutral and A/NONE stay available")
 
 
-@test
+@_register_test
 def test_a_review_cannot_be_recorded_partially_or_with_an_invented_selection():
     receipts = {arm: {"variant_id": arm, "factual_assets": []} for arm in VARIANT_IDS}
     review = FounderReview(
@@ -922,7 +922,7 @@ def test_a_review_cannot_be_recorded_partially_or_with_an_invented_selection():
     print("[ok] 17. partial and invented reviews are refused; NONE and A are valid")
 
 
-@test
+@_register_test
 def test_the_review_template_will_not_render_a_score_that_was_never_given():
     receipts = {arm: {"variant_id": arm, "factual_assets": []} for arm in VARIANT_IDS}
     review = FounderReview(

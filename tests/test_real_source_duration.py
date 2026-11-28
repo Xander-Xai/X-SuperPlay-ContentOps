@@ -113,7 +113,7 @@ TESTS.extend([
 ])
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -139,7 +139,7 @@ def _measure(shots, duration, assets=None, require_permission=True) -> dict:
                    require_permission=require_permission)
 
 
-@test
+@_register_test
 def test_a_ninety_five_second_cut_needs_sixty_six_and_a_half_seconds_of_material():
     real = [ _shot(f"r{i}", 1.0, "real_screenshot") for i in range(66) ]
     real.append(_shot("r66", 0.5, "real_screenshot"))
@@ -156,7 +156,7 @@ def test_a_ninety_five_second_cut_needs_sixty_six_and_a_half_seconds_of_material
     print("[ok] 1. 95 s needs 66.5 s, and 66.4 s fails")
 
 
-@test
+@_register_test
 def test_explanatory_motion_can_be_primary_without_claiming_to_be_evidence():
     shots = [_shot("m1", 10.0, "generated_video", "projects/x/motion.mp4")]
     result = measure({"shots": shots}, output_duration_s=10.0,
@@ -171,7 +171,7 @@ def test_explanatory_motion_can_be_primary_without_claiming_to_be_evidence():
     print("[ok] explanatory visuals may dominate; source traceability is still required")
 
 
-@test
+@_register_test
 def test_a_hundred_and_ten_second_cut_needs_seventy_seven_seconds():
     shots = [_shot(f"r{i}", 1.0, "real_recording") for i in range(77)]
     shots.append(_shot("d1", 33.0, "diagram", "projects/x/d.png"))
@@ -186,7 +186,7 @@ def test_a_hundred_and_ten_second_cut_needs_seventy_seven_seconds():
     print("[ok] 2. 110 s needs 77 s")
 
 
-@test
+@_register_test
 def test_a_long_diagram_cannot_hide_behind_many_short_real_shots():
     shots = [_shot(f"r{i}", 1.0, "real_screenshot") for i in range(19)]
     shots.append(_shot("d1", 76.0, "diagram", "projects/x/d.png"))
@@ -198,7 +198,7 @@ def test_a_long_diagram_cannot_hide_behind_many_short_real_shots():
     print("[ok] 3. shot count would pass; visible seconds do not")
 
 
-@test
+@_register_test
 def test_an_overlay_counts_its_second_once():
     shots = [
         _shot("r1", 2.0, "real_screenshot", start=0.0),
@@ -211,7 +211,7 @@ def test_an_overlay_counts_its_second_once():
     print("[ok] 4. overlapping intervals are unioned")
 
 
-@test
+@_register_test
 def test_the_rendered_file_is_the_denominator_not_the_storyboard_sum():
     shots = [_shot(f"r{i}", 1.0, "real_screenshot") for i in range(70)]
     result = _measure(shots, 100.0, _assets("projects/x/real.png"))
@@ -222,7 +222,7 @@ def test_the_rendered_file_is_the_denominator_not_the_storyboard_sum():
     print("[ok] 5. undeclared time counts against the ratio")
 
 
-@test
+@_register_test
 def test_generated_and_motion_do_not_count():
     shots = [
         _shot("g1", 8.0, "generated_video", "projects/x/gen.mp4"),
@@ -238,7 +238,7 @@ def test_generated_and_motion_do_not_count():
     print("[ok] 6. generated, motion and cards do not count")
 
 
-@test
+@_register_test
 def test_an_unknown_kind_is_not_evidence():
     shots = [_shot("u1", 8.0, "something_new"), _shot("r1", 2.0, "real_screenshot")]
     result = _measure(shots, 10.0, _assets("projects/x/real.png"))
@@ -247,7 +247,7 @@ def test_an_unknown_kind_is_not_evidence():
     print("[ok] 7. an unclassified source is counted as non-real")
 
 
-@test
+@_register_test
 def test_a_real_shot_without_a_rights_record_blocks():
     shots = [_shot("r1", 5.0, "real_screenshot")]
     result = _measure(shots, 5.0, {"assets": [{"id": "a", "repo_path": "projects/x/real.png"}]})
@@ -256,7 +256,7 @@ def test_a_real_shot_without_a_rights_record_blocks():
     print("[ok] 8. a real shot with no permission blocks instead of counting")
 
 
-@test
+@_register_test
 def test_a_shot_with_no_source_blocks():
     result = _measure([_shot("r1", 5.0, "real_screenshot", source="")], 5.0, {"assets": []})
     assert result["state"] == BLOCKED, result
@@ -264,7 +264,7 @@ def test_a_shot_with_no_source_blocks():
     print("[ok] 9. a shot with no source blocks")
 
 
-@test
+@_register_test
 def test_missing_output_duration_is_blocked_not_assumed():
     result = measure({"shots": [_shot("r1", 5.0, "real_screenshot")]},
                      output_duration_s=0.0, assets=_assets("projects/x/real.png"))
@@ -273,7 +273,7 @@ def test_missing_output_duration_is_blocked_not_assumed():
     print("[ok] 10. no measured denominator means BLOCKED")
 
 
-@test
+@_register_test
 def test_a_shot_with_no_duration_blocks():
     result = _measure([{"shot_id": "r1", "source": "projects/x/real.png",
                         "source_type": "real_screenshot"}], 5.0)
@@ -282,7 +282,7 @@ def test_a_shot_with_no_duration_blocks():
     print("[ok] 11. a shot with no duration blocks")
 
 
-@test
+@_register_test
 def test_check_reads_the_project_and_blocks_a_missing_storyboard():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -306,7 +306,7 @@ def test_check_reads_the_project_and_blocks_a_missing_storyboard():
         print("[ok] 12. check reads storyboard and assets from the project")
 
 
-@test
+@_register_test
 def test_the_threshold_is_the_documented_seventy_percent():
     assert MIN_REAL_DURATION_RATIO == 0.70
     print("[ok] 13. the floor is 0.70")

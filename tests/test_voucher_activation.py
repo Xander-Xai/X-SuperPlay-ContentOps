@@ -39,7 +39,7 @@ TESTS: List = []
 VOICE_HASH = "98fcbad890c52c7cc274e8cc59e47d358ccc309eaf1b9cb7dfe5bfcb093dc197"
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -68,7 +68,7 @@ def _decide(**overrides: Any) -> va.VoucherActivationVerdict:
 # --- A. eligibility is a precondition, not a preference ----------------------
 
 
-@test
+@_register_test
 def test_an_unknown_voucher_scope_refuses_even_with_a_full_balance():
     """A balance proves a voucher exists. It does not prove it covers this charge.
 
@@ -93,7 +93,7 @@ def test_an_unknown_voucher_scope_refuses_even_with_a_full_balance():
     print("[ok] 1. an unproven voucher scope refuses regardless of the balance")
 
 
-@test
+@_register_test
 def test_only_official_or_account_level_evidence_clears_eligibility():
     """Two grades clear, one does not, and the boundary is explicit."""
     for grade, clears in (
@@ -110,7 +110,7 @@ def test_only_official_or_account_level_evidence_clears_eligibility():
 # --- B. the ceiling is on the total ------------------------------------------
 
 
-@test
+@_register_test
 def test_the_ceiling_applies_to_the_combined_charge():
     """Two components under ¥10 can still add up past ¥10.
 
@@ -130,7 +130,7 @@ def test_the_ceiling_applies_to_the_combined_charge():
     print("[ok] 3. the CNY 10 ceiling is applied to the combined charge, inclusively")
 
 
-@test
+@_register_test
 def test_an_unreadable_or_absent_voucher_balance_refuses():
     """"I could not check" and "it is empty" are different facts, and only one is safe."""
     for balance in (None, 0.0):
@@ -145,7 +145,7 @@ def test_an_unreadable_or_absent_voucher_balance_refuses():
 # --- C. no unauthorised deduction source -------------------------------------
 
 
-@test
+@_register_test
 def test_nonzero_cash_or_credit_pack_refuses_as_a_fallback_risk():
     """The authorisation is zero cash and zero Credit Pack, so anything above zero fails.
 
@@ -175,7 +175,7 @@ def test_nonzero_cash_or_credit_pack_refuses_as_a_fallback_risk():
 # --- D. one-off, not standing ------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_authorisation_is_single_use_and_scoped_to_one_voice():
     """One voice, one clone, one activation. A permission that survives its use is a licence."""
     assert va.ACTIVATION_ALREADY_USED in _decide(clone_count=1).refusals
@@ -188,7 +188,7 @@ def test_the_authorisation_is_single_use_and_scoped_to_one_voice():
     print("[ok] 6. the authorisation is spent once and cannot move to another voice")
 
 
-@test
+@_register_test
 def test_a_retry_is_refused_and_unbounded_payg_is_refused():
     """Both are refused regardless of how small this particular run's charge is.
 
@@ -219,7 +219,7 @@ def test_a_retry_is_refused_and_unbounded_payg_is_refused():
 # --- E. the receipt -----------------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_receipt_carries_the_limits_and_no_credential():
     """Serialisation is where a receipt leaks, so it is checked rather than trusted."""
     payload = _decide(voucher_eligibility=va.EVIDENCE_UNKNOWN).as_dict()
@@ -240,7 +240,7 @@ def test_the_receipt_carries_the_limits_and_no_credential():
     print("[ok] 8. the activation receipt states every limit and carries no credential")
 
 
-@test
+@_register_test
 def test_every_refusal_is_reported_not_just_the_first():
     """An operator fixing the visible blocker must still see what remains."""
     verdict = _decide(

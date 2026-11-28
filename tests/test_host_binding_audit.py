@@ -37,7 +37,7 @@ from contentops.media.minimax_native_tts import MINIMAX_CN_HOST  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -73,7 +73,7 @@ def _facts(
 # --- A. host derivation --------------------------------------------------------
 
 
-@test
+@_register_test
 def test_region_cn_derives_the_documented_cn_host():
     derived = derive_cli_host({"region": "cn"})
     assert derived["region"] == "cn"
@@ -82,7 +82,7 @@ def test_region_cn_derives_the_documented_cn_host():
     print("[ok] 1. region cn resolves to the documented CN host")
 
 
-@test
+@_register_test
 def test_a_stored_base_url_overrides_the_region_table():
     derived = derive_cli_host({"region": "cn", "file_base_url": "https://stored.example"})
     assert derived["host"] == "https://stored.example"
@@ -90,7 +90,7 @@ def test_a_stored_base_url_overrides_the_region_table():
     print("[ok] 2. a stored base_url wins over the region table, as the CLI does")
 
 
-@test
+@_register_test
 def test_an_unknown_region_falls_back_to_global_like_the_cli():
     derived = derive_cli_host({"region": "mars"})
     assert derived["host"] == REGION_HOSTS["global"]
@@ -100,7 +100,7 @@ def test_an_unknown_region_falls_back_to_global_like_the_cli():
 # --- B. the verdict ------------------------------------------------------------
 
 
-@test
+@_register_test
 def test_matched_hosts_pass_and_the_binding_is_still_reported_unverified():
     """Hosts matching is necessary but not sufficient.
 
@@ -120,7 +120,7 @@ def test_matched_hosts_pass_and_the_binding_is_still_reported_unverified():
     print("[ok] 4. matched hosts pass; the credential binding stays a separate fact")
 
 
-@test
+@_register_test
 def test_a_balance_host_that_differs_from_the_request_host_is_flagged():
     audit = evaluate(_facts(contentops_base_url="https://legacy.example"))
     assert audit["HOSTS_MATCH"] is False
@@ -131,7 +131,7 @@ def test_a_balance_host_that_differs_from_the_request_host_is_flagged():
     print("[ok] 5. a split between balance host and request host is detected")
 
 
-@test
+@_register_test
 def test_an_unset_balance_host_is_not_a_match():
     audit = evaluate(_facts(contentops_base_url=""))
     assert audit["HOSTS_MATCH"] is False
@@ -139,7 +139,7 @@ def test_an_unset_balance_host_is_not_a_match():
     print("[ok] 6. an unset balance host cannot be a match")
 
 
-@test
+@_register_test
 def test_a_cli_version_moved_off_the_analysed_release_is_flagged_for_reanalysis():
     audit = evaluate(_facts(cli_version="mmx 1.0.28"))
     binding = audit["CREDENTIAL_BINDING"]
@@ -153,7 +153,7 @@ def test_a_cli_version_moved_off_the_analysed_release_is_flagged_for_reanalysis(
 # --- C. collection never leaks values -----------------------------------------
 
 
-@test
+@_register_test
 def test_config_collection_keeps_presence_but_never_the_key_value():
     secret = "sk-cp-TEST-VALUE-MUST-NOT-APPEAR-1234567890"
     with tempfile.TemporaryDirectory() as tmp:
@@ -184,7 +184,7 @@ def test_config_collection_keeps_presence_but_never_the_key_value():
         print("[ok] 8. config collection reports presence, never the value")
 
 
-@test
+@_register_test
 def test_a_corrupt_config_is_reported_as_unreadable_not_invented():
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)

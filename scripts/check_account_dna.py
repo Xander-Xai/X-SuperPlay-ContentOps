@@ -86,6 +86,10 @@ from contentops.media.claim_coverage import (  # noqa: E402
     EVIDENCE_MODES,
     composition_policy_errors,
 )
+from contentops.media.engine_router import (  # noqa: E402
+    EngineRouteError,
+    EngineRouter,
+)
 # The discovery block is what makes a hot-list search account-aware, so the
 # DNA check is where an unsourced keyword has to be caught: a keyword that
 # no field of this DNA supports would otherwise send a search somewhere the
@@ -384,8 +388,11 @@ def check_account(
     margin = bgm.get("max_db_below_voice")
     if not isinstance(margin, (int, float)) or margin < 18:
         failures.append(f"audio.bgm.max_db_below_voice is {margin!r}, expected at least 18")
-    if not (audio.get("voice") or {}).get("persona"):
+    voice_cfg = audio.get("voice") or {}
+    if not voice_cfg.get("persona"):
         failures.append("audio.voice.persona is missing")
+    if not str(voice_cfg.get("voice_id") or "").strip():
+        failures.append("audio.voice.voice_id is missing")
 
     forbidden = dna.get("forbidden") or []
     for item in BASELINE_FORBIDDEN:
@@ -393,17 +400,13 @@ def check_account(
             failures.append(f"forbidden is missing the baseline rule {item!r}")
 
     render = dna.get("render") or {}
-    if render.get("engine") != "easel":
-        failures.append(f"render.engine is {render.get('engine')!r}, expected 'easel'")
-    easel_yaml = ROOT / "projects" / slug / "easel.yaml"
-    if not easel_yaml.is_file():
-        failures.append(f"missing generated config {easel_yaml.relative_to(ROOT).as_posix()}")
+    router = None
+    try:
+        router = EngineRouter(root=root)
+    except EngineRouteError as exc:
+        failures.append(f"engine registry error: {exc.detail}")
     else:
-        text = easel_yaml.read_text(encoding="utf-8")
-        if f"generated_from: config/accounts/{slug}.json" not in text:
-            failures.append(
-                f"{easel_yaml.relative_to(ROOT).as_posix()} is not generated from this DNA"
-            )
+        failures.extend(router.validate_engine_policy(dna))
     benchmarks = dna.get("benchmarks") or {}
     priority = benchmarks.get("priority") or []
     if len(priority) != 3:
@@ -432,8 +435,13 @@ def check_account(
             )
     if not render.get("qc_checks"):
         failures.append("render.qc_checks is empty")
-    if not (render.get("audio") or {}).get("voice_provider"):
+    voice_provider = str((render.get("audio") or {}).get("voice_provider") or "").strip()
+    if not voice_provider:
         failures.append("render.audio.voice_provider is missing")
+    elif any(bad in voice_provider.casefold() for bad in ("sapi", "edge")):
+        failures.append(
+            f"render.audio.voice_provider {voice_provider!r} uses forbidden fallback (use minimax_native)"
+        )
     if not (render.get("fonts") or {}).get("primary"):
         failures.append("render.fonts.primary is missing")
 
@@ -454,7 +462,7 @@ def check_account(
     failures.extend(_check_discovery(dna, local_warnings))
 
     warnings.extend(f"[{slug}] {warning}" for warning in local_warnings)
-    failures.extend(_check_prompt(dna, palette, root))
+    failures.extend(_check_prompt(dna, palette, root, segments=segments))
     return [f"[{slug}] {failure}" for failure in failures]
 
 
@@ -767,8 +775,14 @@ def _check_skill_route(
     return failures
 
 
-def _check_prompt(dna: Dict[str, Any], palette: Dict[str, Any], root: Path) -> List[str]:
-    """The prompt and the DNA must describe the same video, in the same look."""
+def _check_prompt(
+    dna: Dict[str, Any],
+    palette: Dict[str, Any],
+    root: Path,
+    *,
+    segments: Optional[List[Dict[str, Any]]] = None,
+) -> List[str]:
+    """The prompt, DNA, and engine_registry must agree on look, ratios, and engine routing."""
     failures: List[str] = []
     relative = dna.get("prompt")
     if not relative:
@@ -777,15 +791,46 @@ def _check_prompt(dna: Dict[str, Any], palette: Dict[str, Any], root: Path) -> L
     if not path.is_file():
         return [f"prompt file {relative} does not exist"]
     text = path.read_text(encoding="utf-8")
+    lowered = text.casefold()
     for field in REQUIRED_PROMPT_FIELDS:
         if field not in text:
             failures.append(f"prompt {relative} does not name the output field {field!r}")
     for key in ("base", "accent"):
         value = palette.get(key)
-        if _hex(value) and value.lower() not in text.lower():
+        if _hex(value) and value.lower() not in lowered:
             failures.append(f"prompt {relative} does not carry the {key} colour {value}")
     if dna.get("account") and str(dna["account"]) not in text:
         failures.append(f"prompt {relative} does not name the account {dna['account']}")
+
+    if "easel.yaml" in lowered:
+        failures.append(f"prompt {relative} still requires deprecated 'easel.yaml'")
+
+    policy = ((dna.get("render") or {}).get("engine_policy") or {})
+    if policy:
+        if "enginerouter" not in lowered and "engine_policy" not in lowered:
+            failures.append(f"prompt {relative} must reference EngineRouter / render.engine_policy")
+        expected_engines = {
+            str(policy.get("default_compositor") or "").strip().casefold(),
+            str(policy.get("primary_engine") or "").strip().casefold(),
+            *(str(v).strip().casefold() for v in (policy.get("beat_routing") or {}).values()),
+        } - {""}
+        for eng in sorted(expected_engines):
+            if eng not in lowered:
+                failures.append(
+                    f"prompt {relative} does not mention routed active engine {eng!r}"
+                )
+
+    ratio_line = re.search(r"画面配比[:：]([^\n]+)", text)
+    if not ratio_line:
+        failures.append(f"prompt {relative} is missing '画面配比' composition specification")
+    elif segments:
+        prompt_pcts = [int(n) for n in re.findall(r"(\d+)\s*%", ratio_line.group(1))]
+        dna_pcts = [int(s["pct"]) for s in segments if isinstance(s.get("pct"), int)]
+        if prompt_pcts != dna_pcts:
+            failures.append(
+                f"prompt {relative} composition ratios {prompt_pcts} do not match "
+                f"account DNA visual.composition.segments {dna_pcts}"
+            )
     return failures
 
 

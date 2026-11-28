@@ -2,7 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
-> Last verified: 2026-11-28 — Easel v0.3.0 (`bb3c8ff`, `.runtime/easel-v030/`) remains frozen read-only for compatibility checks; Phase 1/2 video rendering now runs directly via HyperFrames without requiring the Easel Host FastAPI service.
+> Last verified: 2026-11-29 — Easel v0.3.0 (`bb3c8ff`, `.runtime/easel-v030/`) is marked `deprecated` in `config/engine_registry.json` and kept read-only for compatibility checks; new video rendering routes active engines (`hyperframes`, `manim`) via `EngineRouter` without requiring Easel Host FastAPI or `easel.yaml`.
 > Last verified: 2026-11-16 on `main`. Status: **Proposed** — awaiting Founder approval.
 > This is a **requirements document**, not a completion report. "Target / planned / not
 > executed / pending authorisation" always describe something that has not happened.

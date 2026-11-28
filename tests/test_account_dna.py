@@ -203,14 +203,21 @@ def test_text_platforms_are_not_video_platforms():
 
 
 def test_the_render_block_declares_a_vertical_9_by_16_canvas():
+    from contentops.media.engine_router import EngineRouter
+
+    router = EngineRouter(root=ROOT)
     for path in (EXPLORE, BUILD):
-        render = _dna(path)["render"]
+        dna = _dna(path)
+        render = dna["render"]
         canvas = render["canvas"]
-        assert render["engine"] == "easel", path
+        assert "engine_policy" in render, path
+        assert router.validate_engine_policy(dna) == [], path
+        assert dna["audio"]["voice"]["voice_id"], path
         assert canvas["orientation"] == "vertical", path
         assert canvas["width"] * 16 == canvas["height"] * 9, path
         assert render["qc_checks"], path
         assert render["audio"]["voice_provider"], path
+        assert "sapi" not in render["audio"]["voice_provider"].lower(), path
         assert render["fonts"]["primary"], path
 
 
@@ -484,6 +491,29 @@ def _run_account_checker_for(dna: dict) -> tuple[int, dict]:
         return code, json.loads(stdout.getvalue())
 
 
+def test_prompt_ratio_or_deprecated_engine_drift_fails():
+    with tempfile.TemporaryDirectory() as td:
+        temp_root = Path(td)
+        bad_prompt = temp_root / "prompt.md"
+        bad_prompt.write_text(
+            "X超玩·1024\n#F4F2ED\n#087FA6\n"
+            "video_title cover_prompt hook_3s voice_script storyboard qc_rules platform_note\n"
+            "画面配比：65% 录屏 + 30% 矢量 + 5% 卡片\n"
+            "额外输出：easel.yaml\n",
+            encoding="utf-8",
+        )
+        dna = _clone(EXPLORE)
+        dna["prompt"] = "prompt.md"
+        failures = check_account_dna._check_prompt(
+            dna, dna["brand"]["palette"], temp_root,
+            segments=dna["visual"]["composition"]["segments"],
+        )
+        joined = "\n".join(failures)
+        assert "easel.yaml" in joined, joined
+        assert "do not match" in joined, joined
+        assert "EngineRouter" in joined, joined
+
+
 def test_full_checker_dispatches_x_accounts_to_the_x_validator():
     dna = _dna(ACCOUNTS / "x-superplay-english.json")
     code, report = _run_account_checker_for(dna)
@@ -553,6 +583,7 @@ def main() -> int:
         test_a_shared_route_naming_an_unknown_skill_fails,
         test_an_absent_shared_store_is_a_warning_not_a_failure,
         test_the_variant_pipeline_reads_the_caption_style_from_the_dna,
+        test_prompt_ratio_or_deprecated_engine_drift_fails,
         test_full_checker_dispatches_x_accounts_to_the_x_validator,
         test_full_checker_reports_x_schema_validation_failures,
         test_full_checker_rejects_unowned_account_schemas,

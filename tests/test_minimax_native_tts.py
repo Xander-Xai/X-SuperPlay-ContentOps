@@ -46,7 +46,7 @@ from contentops.media.minimax_native_tts import (  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -111,7 +111,7 @@ def _error_envelope(code: int, msg: str) -> bytes:
 # --- A. payload schema ---------------------------------------------------------
 
 
-@test
+@_register_test
 def test_payload_carries_exactly_the_documented_fields_and_values():
     """The request schema is the documentation, verbatim. Extra keys are a bug.
 
@@ -146,7 +146,7 @@ def test_payload_carries_exactly_the_documented_fields_and_values():
     print("[ok] 1. the payload is exactly the documented T2aV2 request shape")
 
 
-@test
+@_register_test
 def test_payload_pronunciation_entries_map_to_the_documented_dict_shape():
     payload = _payload(pronunciation_entries=["Easel/伊泽尔"])
     assert payload["pronunciation_dict"] == {"tone": ["Easel/伊泽尔"]}
@@ -155,7 +155,7 @@ def test_payload_pronunciation_entries_map_to_the_documented_dict_shape():
     print("[ok] 2. pronunciation rules map to pronunciation_dict.tone only when present")
 
 
-@test
+@_register_test
 def test_out_of_domain_values_are_refused_before_any_request():
     """A typo must be a local refusal, not a provider 2013 or a silent default."""
     for overrides in (
@@ -182,7 +182,7 @@ def test_out_of_domain_values_are_refused_before_any_request():
 # --- B. host pinning -----------------------------------------------------------
 
 
-@test
+@_register_test
 def test_the_documented_host_is_the_only_accepted_origin():
     assert host_is_documented_cn(MINIMAX_CN_HOST) is True
     # Trailing slash or case must not defeat the check.
@@ -196,7 +196,7 @@ def test_the_documented_host_is_the_only_accepted_origin():
     print("[ok] 4. only the documented CN origin passes the host check")
 
 
-@test
+@_register_test
 def test_a_foreign_base_url_is_refused_before_the_transport_is_touched():
     """The exact root-cause guard: the request must positively name the CN service."""
     transport = FakeTransport([(200, _ok_envelope())])
@@ -218,7 +218,7 @@ def test_a_foreign_base_url_is_refused_before_the_transport_is_touched():
 # --- C. the success path -------------------------------------------------------
 
 
-@test
+@_register_test
 def test_one_request_produces_fully_parsed_audio_and_usage_fields():
     audio_hex = (b"RIFF" + b"\x00" * 60).hex()
     transport = FakeTransport([(200, _ok_envelope(audio_hex))])
@@ -245,7 +245,7 @@ def test_one_request_produces_fully_parsed_audio_and_usage_fields():
     print("[ok] 6. one request yields audio, trace id, usage chars and voice count")
 
 
-@test
+@_register_test
 def test_the_public_summary_never_contains_audio_or_credential_shaped_text():
     transport = FakeTransport([(200, _ok_envelope())])
     result = send_t2a_once(payload=_payload(), credential=SECRET, transport=transport)
@@ -266,7 +266,7 @@ def test_the_public_summary_never_contains_audio_or_credential_shaped_text():
 # --- D. error taxonomy ---------------------------------------------------------
 
 
-@test
+@_register_test
 def test_a_provider_business_refusal_preserves_http_code_msg_and_trace_separately():
     """The CLI destroyed these fields. This test keeps them destructured.
 
@@ -296,7 +296,7 @@ def test_a_provider_business_refusal_preserves_http_code_msg_and_trace_separatel
     print("[ok] 8. HTTP status, provider status code, message and trace id stay separate")
 
 
-@test
+@_register_test
 def test_an_http_error_with_json_envelope_keeps_both_layers():
     transport = FakeTransport([(500, _error_envelope(1013, "service internal error"))])
     try:
@@ -310,7 +310,7 @@ def test_an_http_error_with_json_envelope_keeps_both_layers():
     print("[ok] 9. a 5xx that still carries base_resp keeps both status layers")
 
 
-@test
+@_register_test
 def test_a_non_json_body_is_a_bounded_refusal_not_a_crash():
     transport = FakeTransport([(502, b"<html>gateway error</html>")])
     try:
@@ -325,7 +325,7 @@ def test_a_non_json_body_is_a_bounded_refusal_not_a_crash():
     print("[ok] 10. a non-JSON body becomes a bounded, credential-free refusal")
 
 
-@test
+@_register_test
 def test_invalid_audio_hex_is_a_schema_refusal():
     body = json.dumps(
         {
@@ -352,7 +352,7 @@ def test_invalid_audio_hex_is_a_schema_refusal():
     print("[ok] 11. non-hex or empty audio is a schema refusal")
 
 
-@test
+@_register_test
 def test_a_transport_failure_is_one_attempt_and_no_retry():
     transport = FakeTransport([ConnectionResetError("boom"), (200, _ok_envelope())])
     try:
@@ -370,7 +370,7 @@ def test_a_transport_failure_is_one_attempt_and_no_retry():
     print("[ok] 12. a transport failure is exactly one attempt, with no retry")
 
 
-@test
+@_register_test
 def test_missing_credential_or_malformed_payload_never_reaches_the_transport():
     transport = FakeTransport([(200, _ok_envelope())])
     for payload, credential, expected in (
@@ -387,7 +387,7 @@ def test_missing_credential_or_malformed_payload_never_reaches_the_transport():
     print("[ok] 13. invalid inputs are refused before the transport")
 
 
-@test
+@_register_test
 def test_normalize_word_timestamps_extracts_nested_timestamped_words():
     payload = [
         {

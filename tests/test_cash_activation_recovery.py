@@ -34,7 +34,7 @@ from contentops.media.cash_activation_recovery import (  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -72,7 +72,7 @@ def _decide(**overrides):
 # --- A. the exposed-key gate --------------------------------------------------
 
 
-@test
+@_register_test
 def test_an_exposed_key_is_refused_even_when_everything_else_is_perfect():
     """A compromised credential must not be spendable, whatever the balance says.
 
@@ -91,7 +91,7 @@ def test_an_exposed_key_is_refused_even_when_everything_else_is_perfect():
     print("[ok] 1. an exposed pay-as-you-go key is refused however much cash is available")
 
 
-@test
+@_register_test
 def test_the_gate_compares_the_fingerprint_it_is_given_and_never_re_hashes_it():
     """The bug this file exists to keep fixed.
 
@@ -116,7 +116,7 @@ def test_the_gate_compares_the_fingerprint_it_is_given_and_never_re_hashes_it():
     print("[ok] 2. the gate matches the fingerprint directly and is not double-hashed")
 
 
-@test
+@_register_test
 def test_the_fingerprint_helper_identifies_the_key_without_revealing_it():
     """A digest can be committed and compared; the key cannot."""
     key = "sk-api-" + "a" * 120
@@ -128,7 +128,7 @@ def test_the_fingerprint_helper_identifies_the_key_without_revealing_it():
     print("[ok] 3. the fingerprint is stable, short, and does not carry the key")
 
 
-@test
+@_register_test
 def test_a_payg_class_credential_is_required_because_only_payg_is_charged():
     """The Subscription Key was already measured returning 'insufficient balance'."""
     verdict = _decide(payg_key_is_payg_class=False)
@@ -140,7 +140,7 @@ def test_a_payg_class_credential_is_required_because_only_payg_is_charged():
 # --- B. the charge is bounded, and bounded honestly ----------------------------
 
 
-@test
+@_register_test
 def test_the_projected_charge_is_nine_point_nine_one_five_four_against_ten():
     """The arithmetic is pinned, because being wrong in the Founder's favour is worse."""
     assert character_cost(44) == Decimal("3.50") * 44 / 10000
@@ -152,7 +152,7 @@ def test_the_projected_charge_is_nine_point_nine_one_five_four_against_ten():
     print("[ok] 5. the activation projects CNY 9.9154 against a CNY 10.00 ceiling")
 
 
-@test
+@_register_test
 def test_boundedness_is_a_property_of_the_request_and_not_a_claimed_vendor_cap():
     """No source says the provider enforces a ceiling, and none may be implied."""
     payload = _decide().as_dict()
@@ -165,7 +165,7 @@ def test_boundedness_is_a_property_of_the_request_and_not_a_claimed_vendor_cap()
     print("[ok] 6. boundedness is attributed to the request, never to the provider")
 
 
-@test
+@_register_test
 def test_a_longer_text_that_would_cross_the_ceiling_is_refused():
     """The ceiling is on the total, so a longer utterance cannot quietly exceed it.
 
@@ -183,7 +183,7 @@ def test_a_longer_text_that_would_cross_the_ceiling_is_refused():
     print("[ok] 7. a text whose charge crosses CNY 10.00 is refused by arithmetic")
 
 
-@test
+@_register_test
 def test_insufficient_cash_refuses_rather_than_partially_paying():
     verdict = _decide(cash_balance=9.50)
     assert not verdict.authorised
@@ -197,7 +197,7 @@ def test_insufficient_cash_refuses_rather_than_partially_paying():
 # --- C. only cash may move ----------------------------------------------------
 
 
-@test
+@_register_test
 def test_credit_pack_and_outstanding_debt_refuse_the_activation():
     """Both are structurally-zero properties; non-zero means an unmodelled deduction."""
     for field, value in (("credit_balance", 10.00), ("owed_amount", 0.01)):
@@ -211,7 +211,7 @@ def test_credit_pack_and_outstanding_debt_refuse_the_activation():
     print("[ok] 9. a Credit Pack balance or an existing 欠费 refuses the activation")
 
 
-@test
+@_register_test
 def test_a_non_zero_voucher_is_not_a_refusal_but_is_recorded_as_a_watch_item():
     """The account has carried CNY 15.00 throughout, and it is not the blocker.
 
@@ -230,7 +230,7 @@ def test_a_non_zero_voucher_is_not_a_refusal_but_is_recorded_as_a_watch_item():
 # --- D. the voice is reused, never re-created ---------------------------------
 
 
-@test
+@_register_test
 def test_a_missing_or_expired_voice_refuses_and_does_not_suggest_recloning():
     """Re-cloning is forbidden by the authorisation, so the refusal must not offer it."""
     missing = _decide(voice_exists=False)
@@ -243,7 +243,7 @@ def test_a_missing_or_expired_voice_refuses_and_does_not_suggest_recloning():
     print("[ok] 11. a missing or expired voice refuses without offering to re-clone")
 
 
-@test
+@_register_test
 def test_the_voice_hash_is_scoped_so_an_authorisation_cannot_move_to_another_voice():
     verdict = _decide(voice_id_hash="0" * 64)
     assert not verdict.authorised
@@ -254,7 +254,7 @@ def test_the_voice_hash_is_scoped_so_an_authorisation_cannot_move_to_another_voi
 # --- E. single use, and the history that stays ---------------------------------
 
 
-@test
+@_register_test
 def test_the_recovery_is_single_use_and_the_forbidden_shapes_all_refuse():
     assert RECOVERY_ALREADY_USED in _decide(cash_recovery_used=True).refusals
     for forbidden in (
@@ -285,7 +285,7 @@ def test_the_recovery_is_single_use_and_the_forbidden_shapes_all_refuse():
     print("[ok] 13. single use, and every forbidden shape is refused by name")
 
 
-@test
+@_register_test
 def test_the_two_prior_refusals_are_recorded_as_context_and_never_cleared():
     """They are the reason the payment source changed; they are not undoable.
 
@@ -304,7 +304,7 @@ def test_the_two_prior_refusals_are_recorded_as_context_and_never_cleared():
     print("[ok] 14. prior refusals are carried as evidence and never presented as undone")
 
 
-@test
+@_register_test
 def test_the_receipt_carries_no_secret_and_no_host_literal():
     verdict = _decide().as_dict()
     blob = str(verdict)
@@ -336,7 +336,7 @@ def _exception(**overrides) -> ExposedKeyException:
     return ExposedKeyException(**base)
 
 
-@test
+@_register_test
 def test_the_default_is_still_refusal_so_the_exception_can_only_be_granted():
     """Adding an escape hatch must not quietly turn it into the default."""
     verdict = _decide(payg_key_fingerprint=EXPOSED_PAYG_KEY_FINGERPRINTS[0])
@@ -348,7 +348,7 @@ def test_the_default_is_still_refusal_so_the_exception_can_only_be_granted():
     print("[ok] 16. without a granted exception an exposed key is still refused")
 
 
-@test
+@_register_test
 def test_a_matching_exception_permits_the_spend_but_never_hides_the_exposure():
     """The exception permits one spend. It cannot rewrite the security record."""
     verdict = _decide(
@@ -367,7 +367,7 @@ def test_a_matching_exception_permits_the_spend_but_never_hides_the_exposure():
     print("[ok] 17. a matching exception permits the spend and keeps exposed_key=true")
 
 
-@test
+@_register_test
 def test_the_exception_is_scoped_to_one_key_one_voice_one_model_one_length():
     """Every way a stale exception becomes a wrong one is a mismatch to check."""
     fp = EXPOSED_PAYG_KEY_FINGERPRINTS[0]
@@ -388,7 +388,7 @@ def test_the_exception_is_scoped_to_one_key_one_voice_one_model_one_length():
     print("[ok] 18. the exception covers one key, one voice, one model and one length")
 
 
-@test
+@_register_test
 def test_the_exception_is_single_use_across_processes():
     """``consumed`` is the flag; without it a one-time grant becomes a standing hole."""
     verdict = _decide(
@@ -400,7 +400,7 @@ def test_the_exception_is_single_use_across_processes():
     print("[ok] 19. a consumed exception is refused; single use survives a restart")
 
 
-@test
+@_register_test
 def test_an_exception_never_overrides_the_other_gates():
     """It narrows one gate only. Cash, ceiling, voice window and single-use still bind."""
     fp = EXPOSED_PAYG_KEY_FINGERPRINTS[0]

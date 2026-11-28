@@ -24,8 +24,9 @@ import production_gates as gates  # noqa: E402
 
 
 def test_default_constant_is_clone():
-    assert make_content.DEFAULT_NARRATION == "minimax-clone"
-    assert "minimax-clone" in gates.NARRATION_CHOICES
+    assert make_content.DEFAULT_NARRATION == "minimax_native"
+    assert gates.NARRATION_CHOICES == ("minimax_native",)
+    assert "sapi" not in gates.NARRATION_CHOICES
 
 
 def test_scripted_video_answer_defaults_to_clone():
@@ -36,18 +37,29 @@ def test_scripted_video_answer_defaults_to_clone():
     )
     project = ROOT / "projects" / "agentguide-learning-roadmap"
     answers = make_content._answers_from_args(args, project)
-    assert answers["narration"] == "minimax-clone"
+    assert answers["narration"] == "minimax_native"
 
 
-def test_explicit_sapi_is_preserved():
-    args = SimpleNamespace(
-        interactive=False, account=None, asset_policy=None, avatar_intro=None,
-        avatar_outro=None, narration="sapi", motion=None, bgm=None,
-        reviewer="Founder", opinion="reason", avatar_quota_budget=None,
-    )
+def test_sapi_and_edge_tts_are_refused():
     project = ROOT / "projects" / "agentguide-learning-roadmap"
-    answers = make_content._answers_from_args(args, project)
-    assert answers["narration"] == "sapi"
+    for forbidden in ("sapi", "edge-tts"):
+        try:
+            gates.write_intent(
+                project,
+                account="explorer",
+                asset_policy="supplement",
+                avatar_intro="no",
+                avatar_outro="no",
+                avatar_quota_budget=None,
+                narration=forbidden,
+                motion_backend="hyperframes",
+                reviewer="Founder",
+                opinion="reject fallback",
+            )
+        except gates.GateError as exc:
+            assert exc.code == "NARRATION_INVALID", exc.code
+        else:
+            raise AssertionError(f"{forbidden} must be refused")
 
 
 if __name__ == "__main__":

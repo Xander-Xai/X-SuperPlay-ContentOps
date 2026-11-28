@@ -98,11 +98,11 @@ project.yaml source_refs
   → FFmpeg loudness normalize (-14 LUFS) → qc_video → human review
 ```
 
-**Single-Engine & Allowlist Convergence (Phase 1):**
-- Video rendering uses **HyperFrames only** (`templates/video/`, `scripts/render_hyperframes.py`). `huashu-art-motion`, `extensions/animation-remotion`, `manim`, `motion-canvas`, and `scripts/run_v1.py` (unless `--legacy-debug`) are **archived/disabled**.
-- Video narration uses **MiniMax `POST /v1/t2a_v2`** with `subtitle_enable: true` and `subtitle_type: "word"` (Fail-Fast; Windows SAPI and `edge-tts` fallbacks are removed from video production).
+**DNA-Driven Multi-Engine Routing & Fail-Fast Narration (P0):**
+- Video engine routing uses **`EngineRouter`** (`src/contentops/media/engine_router.py`) backed by `config/engine_registry.json` (`active`: `hyperframes`, `manim`; `deprecated`: `easel`, `huashu-art-motion`, `huashu-motion`, `remotion`, `motion-canvas`) and each account DNA's `render.engine_policy`. Coding agents MUST route by account DNA and `beat_type` and NEVER swap engines ad hoc.
+- Video narration uses **MiniMax `POST /v1/t2a_v2`** (`minimax_native`, `subtitle_enable: true`, `subtitle_type: "word"`). Fail-Fast only; Windows SAPI and `edge-tts` fallbacks are removed from production (`--mock-tts` is test-only and always writes `is_mock: true`).
 - **Skill-First Routing (Allowlist-Only):** `scripts/skill_route.py` enforces an explicit allowlist of HyperFrames, `media-use`, X-SuperPlay first-party, and `ian-xiaohei-*` skills; all other host skills in `~/.claude/skills/` and `~/.agents/skills/` are ignored.
-- **Deterministic Template Slot Rule (Phase 2):** Agents producing video or graphic/carousel decks MUST NOT hand-write freeform HTML/CSS. Emit spoken script `[CUE: ...]` / `cards.json` (`templates/carousel/schema.json`) only and render via `scripts/render_hyperframes.py` or `scripts/render_cards.py --cards-json`.
+- **Deterministic Template Slot Rule:** Agents producing video or graphic/carousel decks MUST NOT hand-write freeform HTML/CSS. Emit structured beat/timeline `[CUE: ...]` or `cards.json` (`templates/carousel/schema.json`) only and render via `EngineRouter`-routed adapters (`scripts/render_hyperframes.py`, `scripts/manim_render.py`) or `scripts/render_cards.py --cards-json`.
 
 `scripts/m5_production.py` is the evidence-first entry (`sources → media_use → assets → claims → script → narration → subtitles → storyboard → compose → QC → review`). It always ends `PENDING_FOUNDER_REVIEW` with `production_ready: false`.
 

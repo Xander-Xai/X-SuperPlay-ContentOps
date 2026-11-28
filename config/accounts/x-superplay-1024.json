@@ -262,7 +262,7 @@
     },
     "voice": {
       "persona": "28-35 岁中低音，略带沙哑磁性，冷静理性，不带情绪煽动",
-      "provider_hint": "minimax_m_plan/speech-2.8-hd",
+      "provider_hint": "minimax_native/speech-2.8-hd",
       "voice_id": "moss_audio_3f811ad6-c5e8-11f1-b75a-46ff53cb9e58",
       "voice_alias": "founder_primary_v1"
     },
@@ -274,8 +274,21 @@
     }
   },
   "render": {
-    "engine": "easel",
-    "runtime_pin": "Easel v0.3.0 / bb3c8ff",
+    "engine_policy": {
+      "default_compositor": "hyperframes",
+      "primary_engine": "hyperframes",
+      "fallback_policy": "fail_fast",
+      "beat_routing": {
+        "hook_card": "hyperframes",
+        "tech_demo_pip": "hyperframes",
+        "ui_callout": "hyperframes",
+        "kinetic_caption": "hyperframes",
+        "insight_cards": "hyperframes",
+        "formula_derivation": "manim",
+        "algorithm_diagram": "manim",
+        "math_graph": "manim"
+      }
+    },
     "canvas": {
       "width": 1080,
       "height": 1920,
@@ -288,7 +301,7 @@
       "mono": "Cascadia Mono"
     },
     "audio": {
-      "voice_provider": "minimax_m_plan/speech-2.8-hd",
+      "voice_provider": "minimax_native/speech-2.8-hd",
       "sample_rate": 32000,
       "channels": 1,
       "bgm": "OMITTED_BY_POLICY"
@@ -303,8 +316,7 @@
       "real_source_ratio_min_70",
       "no_generated_asset_in_claim_interval",
       "no_uncropped_desktop_in_frame"
-    ],
-    "easel_yaml": "project://easel.yaml"
+    ]
   },
   "qc_rules": [
     "每个事实镜头都能追溯到一次真实录制或一份真实回执",

@@ -61,7 +61,7 @@ NEGATIONS: List[str] = [
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -74,7 +74,7 @@ def ignored(rel: str) -> bool:
     return out.returncode == 0
 
 
-@test
+@_register_test
 def test_the_local_execution_state_is_ignored_for_every_project():
     wrong = [rel for rel in LOCAL_STATE if not ignored(rel)]
     assert not wrong, (
@@ -84,7 +84,7 @@ def test_the_local_execution_state_is_ignored_for_every_project():
     print(f"[ok] 1. all {len(LOCAL_STATE)} local execution paths are ignored")
 
 
-@test
+@_register_test
 def test_the_three_rules_are_present_verbatim():
     text = GITIGNORE.read_text(encoding="utf-8")
     missing = [
@@ -95,7 +95,7 @@ def test_the_three_rules_are_present_verbatim():
     print("[ok] 2. the three local-state ignore rules are present")
 
 
-@test
+@_register_test
 def test_no_negation_reincludes_the_local_state():
     """gitignore is last-match-wins, so one `!` line above the rules undoes them."""
     text = GITIGNORE.read_text(encoding="utf-8")
@@ -110,7 +110,7 @@ def test_no_negation_reincludes_the_local_state():
     print("[ok] 3. no negation re-includes the local execution state")
 
 
-@test
+@_register_test
 def test_tracked_project_receipts_stay_visible():
     """The ignore must not swallow the auditable receipts already in Git."""
     out = hidden_run(
@@ -129,7 +129,7 @@ def test_tracked_project_receipts_stay_visible():
     print(f"[ok] 4. all {len(tracked)} tracked project receipts stay visible")
 
 
-@test
+@_register_test
 def test_the_m5_review_record_is_still_tracked_and_trackable():
     """A content review is not an execution approval and must remain auditable."""
     rel = "projects/m5-media-use/receipts/human-review.json"

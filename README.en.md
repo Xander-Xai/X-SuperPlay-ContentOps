@@ -4,7 +4,7 @@
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-11-28 (Phase 1 + Phase 2 single-engine convergence): video rendering converges on **HyperFrames only** with **MiniMax T2A v2 cloned voice word-level timestamps (fail-fast; no SAPI/edge-tts fallback)** and **Allowlist-Only skill routing**. Added `scripts/lint_copy.py` (anti-AI-cliché lint + `[CUE:]` compilation), `scripts/deconstruct_reference.py` (reference Blueprint extraction), and `scripts/render_cards.py --cards-json` (account-DNA warm-editorial `1080x1440` / `1200x675` card engine with fail-fast DOM overflow verification). `huashu-art-motion`, `extensions/animation-remotion`, `manim`, `motion-canvas`, and default `run_v1.py` production are archived/disabled; platform publication and human approval remain separate gates.
+> Last verified: 2026-11-29 (P0 stabilization & DNA-driven multi-engine routing): video engine routing is governed by **`EngineRouter` (`src/contentops/media/engine_router.py`) + `config/engine_registry.json` + account DNA `render.engine_policy`** (`active`: `hyperframes` compositor/UI/card beats, `manim` formula/algorithm/math beats; `deprecated`: `easel`, `huashu-*`, `remotion`, `motion-canvas`). Windows SAPI / `edge-tts` silent fallbacks are removed; production allows `minimax_native` only (test-only `--mock-tts` writes `is_mock: true`). Added `pytest.ini`, three-way DNA/Prompt/Registry checks in `check_account_dna.py`, and archived broken `scripts/build_evidence_package.py`; platform publication and human approval remain separate gates.
 
 ## Daily Production 3-Step SOP
 

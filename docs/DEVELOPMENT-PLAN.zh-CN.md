@@ -10,7 +10,7 @@ translation_status: synced
 
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
-> 最后验证：2026-11-28——已落地 Phase 1 + Phase 2：宿主机 Skill 白名单硬隔离、HyperFrames 单一引擎渲染与节奏门禁、MiniMax T2A v2 词级时间戳、去 AI 味门禁（`scripts/lint_copy.py`）、对标视频拉片 Blueprint（`scripts/deconstruct_reference.py`）及暖白卡片引擎（`scripts/render_cards.py --cards-json`）。
+> 最后验证：2026-11-29——P0 止血已落地 `config/engine_registry.json` 与 `EngineRouter`（`src/contentops/media/engine_router.py`）、账号 DNA `render.engine_policy` 路由（`active`：`hyperframes`、`manim`；`deprecated`：`easel`、`huashu-*`、`remotion`、`motion-canvas`）、切断 SAPI/`edge-tts` 降级（`minimax_native` + 测试 `--mock-tts`）及全量 `pytest` 收集修复。
 > 最后验证：2026-11-17，```feat/173-easel-m0-pin```。
 > 已实施 X / 跨平台本地分析和人工选题回流，不代表真实平台效果或发布。
 > X 原创合同已扩展为 `post_format=text|image`；纯文字无需图片，图文保持图片/ALT门禁。生活娱乐内容采用独立人工评分，技术/事实内容维持严格证据要求，均手动发布。

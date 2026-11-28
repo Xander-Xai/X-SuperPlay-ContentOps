@@ -135,10 +135,10 @@ def test_unbound_definition_is_blocked():
 # --- DNA colour ownership ---------------------------------------------------
 
 def test_palette_is_dna_brand_palette_not_legacy_style_variants():
-    assert PALETTE["bg"] == "#0F1117"
-    assert PALETTE["accent"] == "#38BDF8"
+    assert PALETTE["bg"] == "#E9EDEF"
+    assert PALETTE["accent"] == "#157F8B"
     # A legacy style_variants palette never leaks into the resolved palette.
-    assert PALETTE["accent"] != "#157F8B"
+    assert PALETTE["bg"] != "#DBE1E2"
 
 
 def test_visual_overrides_are_rejected_not_applied():
@@ -158,7 +158,7 @@ def test_render_entry_overwrites_a_smuggled_palette_from_dna():
     # it must use palette_from_dna regardless of what the spec carried.
     smuggled = _math_props(palette={"bg": "#FFFFFF", "accent": "#FF0000", "ink": "#000000"})
     assert smuggled["palette"]["accent"] == "#FF0000"  # the spec's claim
-    assert PALETTE["accent"] == "#38BDF8"               # what render uses
+    assert PALETTE["accent"] == "#157F8B"               # what render uses
 
 
 # --- exact re-render on parameter change ------------------------------------

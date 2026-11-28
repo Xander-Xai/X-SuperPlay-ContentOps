@@ -57,7 +57,7 @@ B_HISTORICAL = ROOT / ".verify-tmp/m2/ab/B-minimax-mplan.wav"
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -79,7 +79,7 @@ def _load(path: Path) -> Dict[str, Any]:
 # --- 1. voice provenance ----------------------------------------------------
 
 
-@test
+@_register_test
 def test_a_is_not_trusted_because_of_its_filename():
     """A is classified from byte-identity with the file the pinned render consumed.
 
@@ -114,7 +114,7 @@ def test_a_is_not_trusted_because_of_its_filename():
     print("[ok] 1. A is classified by byte-identity, not by filename")
 
 
-@test
+@_register_test
 def test_a_is_never_called_a_verified_original():
     """A has no machine receipt binding it to the locked narration text.
 
@@ -136,7 +136,7 @@ def test_a_is_never_called_a_verified_original():
     print("[ok] 2. A and B carry honestly different provenance classes")
 
 
-@test
+@_register_test
 def test_the_tracked_per_shot_wavs_are_not_the_baseline():
     """``shot_00..05.wav`` are in Git, and that is not evidence they are the narration.
 
@@ -174,7 +174,7 @@ def test_the_tracked_per_shot_wavs_are_not_the_baseline():
     print(f"[ok] 3. per-shot WAVs total {total:.1f}s and are not the 61.9s narration")
 
 
-@test
+@_register_test
 def test_b_reuse_proves_every_required_gate():
     """Reuse is proven, not assumed. Each PHASE 5 gate is checked explicitly."""
     if not B_VOICE.is_file() or not B_RECEIPT.is_file():
@@ -197,7 +197,7 @@ def test_b_reuse_proves_every_required_gate():
     print(f"[ok] 4. B reuse proves {len(checks)} gates with 0 provider calls")
 
 
-@test
+@_register_test
 def test_b_receipt_text_binding_is_the_locked_narration_and_says_so():
     """The receipt's text digest is the *normalised* form, not the raw file digest.
 
@@ -224,7 +224,7 @@ def test_b_receipt_text_binding_is_the_locked_narration_and_says_so():
     print("[ok] 5. B's receipt text binding is the locked narration, normalised")
 
 
-@test
+@_register_test
 def test_default_srt_is_not_used_as_a_substitute():
     """It is a different and shorter asset; substituting it would look plausible."""
     other = BASELINE / "assets" / "captions" / "default.srt"
@@ -244,7 +244,7 @@ def _variant(variant_id: str) -> Path:
     return EXPERIMENT / "variants" / variant_id
 
 
-@test
+@_register_test
 def test_both_arms_share_one_visual_timeline():
     """The confound this stage exists to prevent.
 
@@ -273,7 +273,7 @@ def test_both_arms_share_one_visual_timeline():
     print(f"[ok] 7. both arms share explicit per-shot durations {durations_a[0]}s")
 
 
-@test
+@_register_test
 def test_only_the_declared_variables_differ():
     """Recomputed, not declared. A gate that only echoes the plan proves nothing."""
     from build_golden_variant_ab import (
@@ -307,7 +307,7 @@ def test_only_the_declared_variables_differ():
     print("[ok] 8. only narration, subtitle and voice_provider differ")
 
 
-@test
+@_register_test
 def test_both_arms_render_the_same_length_from_the_same_caption():
     if not (A_VOICE.is_file() or B_VOICE.is_file()):
         _skip(9, "identical rendered length", "a local A/B build")
@@ -335,7 +335,7 @@ def test_both_arms_render_the_same_length_from_the_same_caption():
 # --- 3. the human gate ------------------------------------------------------
 
 
-@test
+@_register_test
 def test_neither_arm_claims_readiness_or_a_winner():
     for variant_id in ("A", "B"):
         path = _variant(variant_id) / "receipts" / "variant-receipt.json"
@@ -354,7 +354,7 @@ def test_neither_arm_claims_readiness_or_a_winner():
     print("[ok] 10. neither arm is approved, and neither carries support media")
 
 
-@test
+@_register_test
 def test_the_preflight_package_is_neutral():
     """A preflight, not a winner request. No ranking language, no implied preference."""
     path = EXPERIMENT / "review" / "ab-preflight.md"
@@ -377,7 +377,7 @@ def test_the_preflight_package_is_neutral():
     print("[ok] 11. the A/B preflight package is neutral")
 
 
-@test
+@_register_test
 def test_receipts_carry_no_machine_paths():
     for variant_id in ("A", "B"):
         receipt = _variant(variant_id) / "receipts" / "variant-receipt.json"
@@ -391,7 +391,7 @@ def test_receipts_carry_no_machine_paths():
     print("[ok] 12. variant receipts carry no machine absolute path")
 
 
-@test
+@_register_test
 def test_the_evidence_lock_is_untouched_by_the_ab_build():
     """The arms consume the lock; they must not rewrite it.
 

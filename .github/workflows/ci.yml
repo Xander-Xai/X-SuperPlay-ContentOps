@@ -743,6 +743,9 @@ jobs:
       - name: Run reference video deconstruction blueprint tests
         run: python tests/test_deconstruct_reference.py
 
+      - name: Run P0 EngineRouter and TTS Fail-Fast gate tests
+        run: python tests/test_p0_engine_router_and_tts_gate.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 

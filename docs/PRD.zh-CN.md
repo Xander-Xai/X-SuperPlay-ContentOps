@@ -6,7 +6,7 @@ translation_status: synced
 
 # PRD — X-SuperPlay ContentOps 运行时
 
-> 最后验证：2026-11-28——已按 Phase 1/2 HyperFrames 单引擎、MiniMax T2A v2 配音、文案去 AI 味门禁、拉片 Blueprint 与 `cards.json` 卡片渲染核对实现边界。
+> 最后验证：2026-11-29——已按 P0 `EngineRouter`（`config/engine_registry.json`）、`minimax_native` 失败即阻断配音（禁用 SAPI/`edge-tts` 回退）、文案去 AI 味门禁、拉片 Blueprint 与 `cards.json` 卡片渲染核对实现边界。
 > 最后验证：2026-11-18，已核对当前仓库的平台路由与视频规格。需求状态按该日期的代码核对；
 > 最后验证：2026-11-14；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
 > X 原创功能按题材与格式审核：文字帖无需媒体，图文必须通过尺寸/格式/ALT检查；泛兴趣评分重原创与诚实语境，技术与新闻保留严格证据。所有帖子依旧由真人审核、发布并登记真实X URL。

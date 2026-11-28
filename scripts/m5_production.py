@@ -6,10 +6,10 @@ The chain is deliberately narrow and refuses rather than improvises:
     sources → claims → script → narration → subtitles → storyboard → compose → QC → visual QC → review
 
 Facts come from `project.yaml` source refs and are verified against quotes in
-`script/claims.json`. Narration can use the existing MiniMax M Plan Speech
-Provider, receipt-bound audio, or explicitly selected offline SAPI diagnostics.
-MiniMax is never replaced by SAPI after a failure. Everything else reuses the
-existing MediaManifest-era storyboard contract, pinned Easel composer and QC.
+`script/claims.json`. Narration uses the MiniMax M Plan Speech
+Provider (`minimax_native`), receipt-bound `existing` audio, or explicit test-only `--mock-tts`.
+MiniMax is never replaced by SAPI/edge-tts after a failure. Everything else reuses the
+existing MediaManifest-era storyboard contract, HyperFrames/Manim engine router and QC.
 
 Nothing here approves a video. The run always ends at
 `PENDING_FOUNDER_REVIEW` with `production_ready: false`.
@@ -25,6 +25,7 @@ import re
 import shutil
 import sys
 import time
+import wave
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -307,12 +308,12 @@ def _resolve_narration_defaults(project_config: Dict[str, Any]) -> Dict[str, Opt
         return {"provider": None, "voice": env_voice or None, "model": None}
     provider, _, model = hint.partition("/")
     provider = provider.strip().casefold()
-    if provider in {"minimax_m_plan", "minimax", "minimax-speech"}:
+    if provider in {"minimax_m_plan", "minimax", "minimax-speech", "minimax_native"}:
         configured_voice = str(
             env_voice or voice.get("voice_id") or voice.get("voice_alias") or ""
         ).strip() or None
         return {
-            "provider": "minimax",
+            "provider": "minimax_native",
             "voice": configured_voice,
             "model": model.strip() or "speech-2.8-hd",
         }
@@ -1258,20 +1259,84 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     narration_voice: Optional[str] = None,
                     narration_model: Optional[str] = None,
                     temporary_voice: bool = False,
+                    mock_tts: bool = False,
                     cost_budget_cny: float = 0.0) -> Dict[str, Any]:
     """Produce the voice track from MiniMax cloned voice or receipt-bound audio.
 
     ``existing`` an audio file plus the receipt that binds it to this script;
-    ``minimax``  uses MiniMax T2A v2 (with ``subtitle_enable=true`` &
-                 ``subtitle_type="word"``) to produce audio + ``word_timestamps.json``.
+    ``minimax_native`` / ``minimax`` uses MiniMax T2A v2 (with ``subtitle_enable=true``
+    & ``subtitle_type="word"``) to produce audio + ``word_timestamps.json``.
 
     Legacy ``sapi`` and ``edge-tts`` fallbacks are removed/disabled: any error
     in MiniMax configuration or voice ID fails fast with diagnostic guidance.
+    ``mock_tts=True`` is test-only and records ``is_mock: true``.
     """
-    if provider not in ("existing", "minimax"):
+    if mock_tts:
+        if not isinstance(script.get("lines"), list) or not script["lines"]:
+            raise M5Blocked("mock TTS needs at least one script line")
+        work = project / "work" / "mock-narration"
+        work.mkdir(parents=True, exist_ok=True)
+        target = project / "assets" / "voice" / "narration.wav"
+        word_timestamps_target = project / "assets" / "voice" / "word_timestamps.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sr = 32000
+        wavs: List[Path] = []
+        merged_words: List[Dict[str, Any]] = []
+        for idx, line in enumerate(script["lines"], start=1):
+            wav_path = work / f"line-{idx:03d}.wav"
+            dur_s = 1.0
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(b"\x00\x00" * int(sr * dur_s))
+            wavs.append(wav_path)
+        timings = _concat_with_pauses(wavs, target, work)
+        for timing, line in zip(timings, script["lines"]):
+            start_ms = int(round(float(timing["start"]) * 1000))
+            end_ms = start_ms + int(round(float(timing["duration"]) * 1000))
+            merged_words.append({
+                "word": str(line.get("narration") or line.get("id") or "mock"),
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "line_id": line.get("id"),
+            })
+        _write_json(word_timestamps_target, {
+            "schema": "contentops.word-timestamps/v1",
+            "provider": "mock_tts",
+            "is_mock": True,
+            "audio": target.relative_to(project).as_posix(),
+            "duration_ms": int(round(_duration(target) * 1000)),
+            "words": merged_words,
+        })
+        text = "\n".join(line["narration"] for line in script["lines"])
+        payload = {
+            "schema": "contentops.m5-narration/v1",
+            "engine": "mock_tts",
+            "voice_provider": "mock_tts",
+            "voice": "mock",
+            "is_mock": True,
+            "network": False,
+            "cost": 0,
+            "audio": target.relative_to(project).as_posix(),
+            "word_timestamps": word_timestamps_target.relative_to(project).as_posix(),
+            "sha256": _sha256(target),
+            "text_sha256": _text_sha(text),
+            "duration_s": round(_duration(target), 3),
+            "lines": [
+                {**timing, **{"line_id": script["lines"][i].get("id")}}
+                for i, timing in enumerate(timings)
+            ],
+            "production_ready": False,
+            "quality_note": "test-only mock TTS output (is_mock=true); never publish",
+        }
+        _write_json(project / "receipts" / "narration.json", payload)
+        return payload
+
+    if provider not in ("existing", "minimax", "minimax_native"):
         raise M5Blocked(
             f"narration provider {provider!r} is disabled/unsupported in video production; "
-            "Windows SAPI and edge-tts fallbacks are prohibited — use 'minimax' or 'existing'"
+            "Windows SAPI and edge-tts fallbacks are prohibited — use 'minimax_native' or 'existing'"
         )
 
     text = "\n".join(line["narration"] for line in script["lines"])
@@ -1280,7 +1345,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
     word_timestamps_target = project / "assets" / "voice" / "word_timestamps.json"
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    if provider == "minimax":
+    if provider in ("minimax", "minimax_native"):
         from decimal import Decimal, InvalidOperation
         from datetime import datetime, timezone
         from contentops.media.contract import SpeechRequest
@@ -2722,6 +2787,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
           narration_voice: Optional[str] = None,
           narration_model: Optional[str] = None,
           temporary_voice: bool = False,
+          mock_tts: bool = False,
           cost_budget_cny: float = 0.0,
           assets_dir: Optional[Path] = None,
           avatar_provider: Optional[str] = None,
@@ -2845,6 +2911,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                           narration_voice=narration_voice,
                           narration_model=narration_model,
                           temporary_voice=temporary_voice,
+                          mock_tts=mock_tts,
                           cost_budget_cny=cost_budget_cny)
     stages["narration"] = {"duration_s": narration["duration_s"],
                            "engine": narration["engine"],
@@ -3001,11 +3068,12 @@ def main() -> int:
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
     parser.add_argument("--skip-compose", action="store_true")
     parser.add_argument("--narration-provider", default=None,
-                        choices=("existing", "minimax"),
-                        help="default = MiniMax M Plan cloned voice; "
-                             "existing = reuse audio bound to this script by a receipt; "
-                             "minimax = official M Plan Speech Provider (word timestamps + cloned voice). "
+                        choices=("existing", "minimax_native"),
+                        help="default = MiniMax native cloned voice (POST /v1/t2a_v2); "
+                             "existing = reuse audio bound to this script by a receipt. "
                              "Windows SAPI and edge-tts fallbacks are disabled.")
+    parser.add_argument("--mock-tts", action="store_true",
+                        help="Test-only offline mock narration; writes is_mock=true and production_ready=false")
     parser.add_argument("--narration-audio", default=None,
                         help="with --narration-provider existing: the audio file to reuse")
     parser.add_argument("--narration-receipt", default=None,
@@ -3058,6 +3126,7 @@ def main() -> int:
                     narration_voice=args.narration_voice,
                     narration_model=args.narration_model,
                     temporary_voice=args.temporary_narration_voice,
+                    mock_tts=args.mock_tts,
                     cost_budget_cny=args.cost_budget_cny,
                     assets_dir=(Path(args.assets).expanduser().resolve()
                                 if args.assets else None),

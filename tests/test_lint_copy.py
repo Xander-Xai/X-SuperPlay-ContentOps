@@ -72,12 +72,21 @@ class CopyLintTests(unittest.TestCase):
         self.assertNotIn("[CUE:", res["clean_tts_text"])
 
         parsed = lc.parse_narration_script(sample)
-        plan_spec = lc.cues_to_plan_spec(parsed, account_slug="x-superplay-1024", template="tech-demo-pip")
+        with self.assertRaises(ValueError):
+            lc.cues_to_plan_spec(parsed, account_slug="x-superplay-1024", template="tech-demo-pip")
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             wav = root / "voice.wav"
             _write_wav(wav, duration_s=11.0)
+            shot = root / "shot.png"
+            shot.write_bytes(b"\x89PNG\r\n\x1a\n")
+            plan_spec = lc.cues_to_plan_spec(
+                parsed,
+                account_slug="x-superplay-1024",
+                template="tech-demo-pip",
+                default_media=str(shot),
+            )
             wt_doc = {
                 "schema": "contentops.word-timestamps/v1",
                 "duration_ms": 11000,
@@ -95,7 +104,7 @@ class CopyLintTests(unittest.TestCase):
                 plan_spec=plan_spec,
                 audio_path=wav,
             )
-            rh.validate_timeline(tl, base_dir=ROOT, enforce_pacing=True)
+            rh.validate_timeline(tl, base_dir=root, enforce_pacing=True)
             self.assertEqual(tl["pips"][0]["trigger_keyword"], "词级时间戳")
             self.assertEqual(tl["pips"][0]["start_ms"], 5600)
 

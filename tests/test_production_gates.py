@@ -37,8 +37,8 @@ INTENT_KW = {
     "avatar_intro": "no",
     "avatar_outro": "no",
     "avatar_quota_budget": None,
-    "narration": "minimax-clone",
-    "motion_backend": "huashu-art-motion",
+    "narration": "minimax_native",
+    "motion_backend": "hyperframes",
     "reviewer": "Test Reviewer",
     "opinion": "gates answered for the regression fixture",
 }
@@ -189,7 +189,7 @@ class IntentTests(FixtureCase):
         self.assertEqual(intent["account_slug"], "x-superplay-1024")
         text = (self.project / "project.yaml").read_text(encoding="utf-8")
         self.assertIn("account_slug: x-superplay-1024", text)
-        self.assertIn("backend: huashu-art-motion", text)
+        self.assertIn("backend: hyperframes", text)
         self.assertTrue((self.project / gates.BACKUP_FILE).is_file())
 
     def test_answer_is_idempotent(self):

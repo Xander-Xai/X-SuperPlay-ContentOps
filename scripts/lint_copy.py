@@ -286,12 +286,14 @@ def cues_to_plan_spec(
     *,
     account_slug: str = "x-superplay-1024",
     template: str = "tech-demo-pip",
-    default_media: str = "projects/easel-review/sources/screenshots/14-easel-skills-dir.png",
+    default_media: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Convert parsed [CUE: pip|card|highlight ...] directives into render_hyperframes plan_spec."""
     beats: List[Dict[str, Any]] = []
     pips: List[Dict[str, Any]] = []
     highlights: List[str] = []
+
+    explicit_default = str(default_media or "").strip()
 
     for cue in parsed_script.get("cues") or []:
         kind = cue.get("kind")
@@ -305,7 +307,12 @@ def cues_to_plan_spec(
             if kw not in highlights:
                 highlights.append(kw)
         elif kind == "pip":
-            media_path = extra or default_media
+            media_path = extra or explicit_default
+            if not media_path:
+                raise ValueError(
+                    f"[CUE: pip | {kw}] requires an explicit media path in the CUE directive "
+                    "or explicit --default-media"
+                )
             pips.append({
                 "id": f"pip-{len(pips)+1}",
                 "trigger_keyword": kw,
@@ -337,6 +344,12 @@ def cues_to_plan_spec(
                     },
                 })
             else:
+                card_media = extra if extra.endswith((".png", ".jpg", ".mp4")) else explicit_default
+                if not card_media:
+                    raise ValueError(
+                        f"[CUE: card | {kw}] on tech-demo-pip requires an explicit media path "
+                        "or explicit --default-media"
+                    )
                 beats.append({
                     "id": f"beat-{len(beats)+1}",
                     "trigger_keyword": kw if beats else None,
@@ -346,7 +359,7 @@ def cues_to_plan_spec(
                         "tag": f"节点 · {kw}",
                         "headline": extra or label,
                         "summary": f"口播触发词：{kw}",
-                        "media_path": extra if extra.endswith((".png", ".jpg", ".mp4")) else default_media,
+                        "media_path": card_media,
                     },
                 })
             if kw not in highlights:
@@ -354,6 +367,10 @@ def cues_to_plan_spec(
 
     if not beats:
         first_plain = (parsed_script.get("lines") or [{}])[0].get("plain_line") or "开篇实测"
+        if template != "insight-cards" and not explicit_default:
+            raise ValueError(
+                "tech-demo-pip requires at least one explicit beat media path or --default-media"
+            )
         beats.append({
             "id": "beat-1",
             "transition": "fade_slide_up",
@@ -361,7 +378,7 @@ def cues_to_plan_spec(
             "slots": (
                 {"tag": "实测结论", "title": first_plain[:24], "conflict": "直接看实测证据"}
                 if template == "insight-cards"
-                else {"tag": "实测主画布", "headline": first_plain[:24], "media_path": default_media}
+                else {"tag": "实测主画布", "headline": first_plain[:24], "media_path": explicit_default}
             ),
         })
 
@@ -406,7 +423,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--audio", default="", help="Audio WAV path for timeline compilation")
     parser.add_argument("--account", default="x-superplay-1024", help="Account slug for palette")
     parser.add_argument("--template", default="tech-demo-pip", choices=("tech-demo-pip", "insight-cards"))
-    parser.add_argument("--default-media", default="projects/easel-review/sources/screenshots/14-easel-skills-dir.png")
+    parser.add_argument("--default-media", default="", help="Explicit fallback media path when a CUE directive omits one")
     parser.add_argument("--plan-out", default="", help="Optional output path for compiled plan.json")
     parser.add_argument("--timeline-out", default="", help="Optional output path for compiled timeline.json")
     parser.add_argument("--receipt", default="", help="Optional path to write lint receipt JSON")

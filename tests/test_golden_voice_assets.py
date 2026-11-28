@@ -116,7 +116,7 @@ GLOBAL_RULES = ("*.wav", "*.mp3", "projects/*/assets/voice/")
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -150,7 +150,7 @@ def ignore_rules() -> List[str]:
     return [ln for ln in lines if ln and not ln.startswith("#")]
 
 
-@test
+@_register_test
 def test_the_two_canonical_voice_files_are_tracked():
     for rel, _sha in CANONICAL:
         assert not ignored(rel), f"{rel} is still ignored by the rules"
@@ -158,7 +158,7 @@ def test_the_two_canonical_voice_files_are_tracked():
     print(f"[ok] 1. both canonical voice fixtures ({len(CANONICAL)}) are tracked")
 
 
-@test
+@_register_test
 def test_the_canonical_voice_files_hold_their_exact_bytes():
     """The SHA is the whole point.
 
@@ -178,7 +178,7 @@ def test_the_canonical_voice_files_hold_their_exact_bytes():
     print("[ok] 2. both canonical voice files are byte-exact against their recorded SHA256")
 
 
-@test
+@_register_test
 def test_every_other_audio_file_stays_ignored():
     """The narrowness of the exception. A widened rule fails here first."""
     wrong = [rel for rel in MUST_STAY_IGNORED if not ignored(rel)]
@@ -189,7 +189,7 @@ def test_every_other_audio_file_stays_ignored():
     print(f"[ok] 3. all {len(MUST_STAY_IGNORED)} non-approved audio/video files stay ignored")
 
 
-@test
+@_register_test
 def test_rendered_finals_stay_ignored():
     """Tracked inputs, reproducible output.
 
@@ -204,7 +204,7 @@ def test_rendered_finals_stay_ignored():
     print("[ok] 4. both variant final.mp4 renders stay ignored and rebuildable")
 
 
-@test
+@_register_test
 def test_no_broad_negation_rule_is_present():
     """The failure mode with no visible symptom until someone commits megabytes."""
     rules = set(ignore_rules())
@@ -216,7 +216,7 @@ def test_no_broad_negation_rule_is_present():
     print(f"[ok] 5. none of the {len(BROAD_NEGATIONS)} broad negations is present")
 
 
-@test
+@_register_test
 def test_global_audio_ignores_survive():
     for rule in GLOBAL_RULES:
         assert rule in set(ignore_rules()), (
@@ -227,7 +227,7 @@ def test_global_audio_ignores_survive():
     print(f"[ok] 6. all {len(GLOBAL_RULES)} global audio ignores survive")
 
 
-@test
+@_register_test
 def test_the_audio_allowlist_is_exactly_two():
     """Count, not just presence.
 
@@ -248,7 +248,7 @@ def test_the_audio_allowlist_is_exactly_two():
           f"(+{len(OTHER_AUDIO_EXCEPTIONS)} from other work)")
 
 
-@test
+@_register_test
 def test_the_b_provider_receipt_is_tracked_and_binds_to_the_asset():
     """Arm B's provenance is only as good as the receipt that pins its bytes.
 
@@ -275,7 +275,7 @@ def test_the_b_provider_receipt_is_tracked_and_binds_to_the_asset():
     print("[ok] 8. the B provider receipt is tracked and binds to the canonical asset")
 
 
-@test
+@_register_test
 def test_tracking_arm_a_did_not_upgrade_its_provenance_class():
     """Tracking a file is not verifying it.
 
@@ -305,7 +305,7 @@ def test_tracking_arm_a_did_not_upgrade_its_provenance_class():
     print("[ok] 9. tracking A did not upgrade its provenance class")
 
 
-@test
+@_register_test
 def test_the_tracked_receipts_carry_no_credential_or_host_path():
     """These files become permanent the moment they are committed.
 

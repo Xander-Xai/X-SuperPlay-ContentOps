@@ -7,7 +7,7 @@
 > not emit a success receipt, a publication record or a metric.
 
 > Status: reference — 2026-11-12.
-> Last verified: 2026-11-28 — Phase 1/2 added `copy_lint` (`scripts/lint_copy.py`), MiniMax T2A v2 word-level timestamps, HyperFrames locked templates (`scripts/render_hyperframes.py`), reference deconstruction (`scripts/deconstruct_reference.py`), and deterministic carousel rendering (`scripts/render_cards.py --cards-json`).
+> Last verified: 2026-11-29 — P0 wired `EngineRouter` (`config/engine_registry.json` + account `render.engine_policy`), `minimax_native` fail-fast narration (`--mock-tts` writes `is_mock: true`), `copy_lint`, HyperFrames locked templates, reference deconstruction, and deterministic carousel cards.
 > Last verified: 2026-11-18 against current platform routes and constraints.
 > Last verified: 2026-11-14. The X ORIGINAL_POST path now validates explicit text or image format, content-mode review profiles and human-only package handoff; image records require raster+ALT and text records carry neither. No live account growth or platform publication is verified.
 > Last verified: 2026-11-23 on `feat/208-shared-graphic-workflow`; standalone GRAPHIC_TEXT no longer requires signed pre-copy or copy-review steps before preparation. Focused production-gate tests 39/39 and pre-copy tests 26/26 passed.

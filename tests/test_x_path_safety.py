@@ -43,7 +43,7 @@ from test_x_growth_integration import (  # noqa: E402
 TESTS: list = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -56,7 +56,7 @@ def _try_symlink(link: Path, target: Path) -> bool:
         return False
 
 
-@test
+@_register_test
 def test_the_shared_helpers_reject_every_traversal_spelling():
     for value in ("../x", "..\\x", "/etc/passwd", "C:\\x", "\\\\server\\share",
                   "a/../../x", "a\\..\\..\\x", ".", "..", "", "a\x00b"):
@@ -70,7 +70,7 @@ def test_the_shared_helpers_reject_every_traversal_spelling():
     print("[ok] 1. one path contract rejects absolute, drive, UNC, backslash and dot-dot")
 
 
-@test
+@_register_test
 def test_content_id_cannot_become_a_path():
     malicious = ("../escaped", "..\\escaped", "a/b", "/abs", "C:\\evil",
                  "..", "a\x00b")
@@ -90,7 +90,7 @@ def test_content_id_cannot_become_a_path():
     print("[ok] 2. a malicious content_id is refused before posts/ is touched")
 
 
-@test
+@_register_test
 def test_write_record_refuses_a_path_id_directly():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -106,7 +106,7 @@ def test_write_record_refuses_a_path_id_directly():
     print("[ok] 3. the writer refuses a path id even without the bridge")
 
 
-@test
+@_register_test
 def test_a_linked_posts_directory_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -123,7 +123,7 @@ def test_a_linked_posts_directory_is_refused():
     print("[ok] 4. a posts/ symlink pointing outside the project writes nothing")
 
 
-@test
+@_register_test
 def test_review_paths_fail_closed_before_reading():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -141,7 +141,7 @@ def test_review_paths_fail_closed_before_reading():
     print("[ok] 5. an escaping review path is refused, never parsed")
 
 
-@test
+@_register_test
 def test_a_review_symlink_to_outside_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -158,7 +158,7 @@ def test_a_review_symlink_to_outside_is_refused():
     print("[ok] 6. a review symlink is refused even when the target is valid JSON")
 
 
-@test
+@_register_test
 def test_a_review_over_the_size_limit_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -170,7 +170,7 @@ def test_a_review_over_the_size_limit_is_refused():
     print("[ok] 7. an oversized review file is refused")
 
 
-@test
+@_register_test
 def test_image_symlink_and_backslash_paths_are_refused():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -186,7 +186,7 @@ def test_image_symlink_and_backslash_paths_are_refused():
     print("[ok] 8. image links and backslash paths are refused")
 
 
-@test
+@_register_test
 def test_the_gate_refuses_image_and_provenance_escapes_with_the_shared_helper():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -216,7 +216,7 @@ def test_the_gate_refuses_image_and_provenance_escapes_with_the_shared_helper():
     print("[ok] 9. the gate reuses the same containment rule")
 
 
-@test
+@_register_test
 def test_relative_containment_helpers_agree():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -228,7 +228,7 @@ def test_relative_containment_helpers_agree():
     print("[ok] 10. resolve_inside and ensure_inside reach the same verdict")
 
 
-@test
+@_register_test
 def test_a_normal_record_still_reaches_the_manual_package():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
@@ -244,7 +244,7 @@ def test_a_normal_record_still_reaches_the_manual_package():
     print("[ok] 11. the hardened pipeline still produces a manual package")
 
 
-@test
+@_register_test
 def test_a_synthetic_review_is_never_reported_as_trusted():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)

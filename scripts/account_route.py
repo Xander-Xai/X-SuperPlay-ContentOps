@@ -77,10 +77,10 @@ PIPELINES: Dict[str, Tuple[Dict[str, str], ...]] = {
         },
         {
             "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "build -> cover -> cut_qc -> review bundle in one pass; exits "
-                   "non-zero when QC fails",
+            "command": "python scripts/produce_video.py --project {project}",
+            "produces": "final/<slug>.mp4 + receipts/qc-report.json + receipts/produce-video.json",
+            "why": "runs the active M5/EngineRouter production chain and QC gates in one pass; "
+                   "exits non-zero when blocked or QC fails",
         },
         {
             "step": "qc",
@@ -99,9 +99,9 @@ PIPELINES: Dict[str, Tuple[Dict[str, str], ...]] = {
         },
         {
             "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "same packager as the evidence path: cover, cut_qc, review bundle",
+            "command": "python scripts/produce_video.py --project {project}",
+            "produces": "final/<slug>.mp4 + receipts/qc-report.json + receipts/produce-video.json",
+            "why": "same production entry as the evidence path: engine routing, narration, compose, QC",
         },
         {
             "step": "qc",

@@ -104,7 +104,7 @@ BROAD_NEGATIONS = (
 TESTS: List = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -124,7 +124,7 @@ def tracked(rel: str) -> bool:
     return out.returncode == 0
 
 
-@test
+@_register_test
 def test_the_six_evidence_screenshots_are_trackable():
     for rel in ALLOWLIST:
         assert not ignored(rel), f"{rel} is still ignored by the rules"
@@ -132,7 +132,7 @@ def test_the_six_evidence_screenshots_are_trackable():
     print(f"[ok] 1. all {len(ALLOWLIST)} allowlisted evidence files are tracked")
 
 
-@test
+@_register_test
 def test_the_allowlisted_files_are_present_with_real_bytes():
     """An exemption for a file that does not exist is a policy with nothing behind it."""
     for rel in ALLOWLIST:
@@ -151,7 +151,7 @@ def test_the_allowlisted_files_are_present_with_real_bytes():
     print("[ok] 2. every allowlisted file exists with real 1080x1920 PNG bytes")
 
 
-@test
+@_register_test
 def test_every_other_image_stays_ignored():
     """The narrowness of the exception. A widened rule would fail here first."""
     wrong = [rel for rel in MUST_STAY_IGNORED if not ignored(rel)]
@@ -162,7 +162,7 @@ def test_every_other_image_stays_ignored():
     print(f"[ok] 3. all {len(MUST_STAY_IGNORED)} non-approved images stay ignored")
 
 
-@test
+@_register_test
 def test_no_broad_negation_rule_is_present():
     """The failure mode that has no visible symptom until someone commits 40 MB.
 
@@ -180,7 +180,7 @@ def test_no_broad_negation_rule_is_present():
     print("[ok] 4. no broad negation rule exists in .gitignore")
 
 
-@test
+@_register_test
 def test_the_global_media_ignore_is_still_intact():
     """The exception must not have been bought by weakening the blanket rule."""
     text = GITIGNORE.read_text(encoding="utf-8")
@@ -192,7 +192,7 @@ def test_the_global_media_ignore_is_still_intact():
     print("[ok] 5. the global media ignore rules are still present")
 
 
-@test
+@_register_test
 def test_the_negations_come_after_the_rule_they_negate():
     """Ordering is the whole mechanism, and it is invisible in a file listing."""
     text = GITIGNORE.read_text(encoding="utf-8")
@@ -213,7 +213,7 @@ def test_the_negations_come_after_the_rule_they_negate():
     print("[ok] 6. every negation is positioned after the rule it negates")
 
 
-@test
+@_register_test
 def test_the_allowlist_has_no_duplicates_or_stray_entries():
     lines = [
         line.strip() for line in GITIGNORE.read_text(encoding="utf-8").splitlines()
@@ -228,7 +228,7 @@ def test_the_allowlist_has_no_duplicates_or_stray_entries():
     print("[ok] 7. the png allowlist is exactly the approved entries, no duplicates")
 
 
-@test
+@_register_test
 def test_the_canonical_caption_is_trackable():
     """The experiment owns a tracked copy of the caption the lock pins.
 
@@ -244,7 +244,7 @@ def test_the_canonical_caption_is_trackable():
     print(f"[ok] 8. the canonical experiment caption is tracked")
 
 
-@test
+@_register_test
 def test_every_other_srt_stays_ignored():
     """Including the historical captions.
 
@@ -260,7 +260,7 @@ def test_every_other_srt_stays_ignored():
     print(f"[ok] 9. all {len(MUST_STAY_IGNORED_SRT)} non-approved .srt files stay ignored")
 
 
-@test
+@_register_test
 def test_the_global_srt_ignore_is_still_present():
     text = GITIGNORE.read_text(encoding="utf-8")
     assert re.search(r"^\s*\*\.srt\s*$", text, re.MULTILINE), (
@@ -270,7 +270,7 @@ def test_the_global_srt_ignore_is_still_present():
     print("[ok] 10. the global *.srt ignore rule is still present")
 
 
-@test
+@_register_test
 def test_the_srt_allowlist_is_exactly_one_intended_path():
     lines = [
         line.strip() for line in GITIGNORE.read_text(encoding="utf-8").splitlines()
@@ -285,7 +285,7 @@ def test_the_srt_allowlist_is_exactly_one_intended_path():
     print("[ok] 11. the srt allowlist is exactly one intended path")
 
 
-@test
+@_register_test
 def test_the_srt_negation_comes_after_the_rule_it_negates():
     text = GITIGNORE.read_text(encoding="utf-8")
     srt_rule = text.index("*.srt")
@@ -298,7 +298,7 @@ def test_the_srt_negation_comes_after_the_rule_it_negates():
     print("[ok] 12. the srt negation is positioned after the rule it negates")
 
 
-@test
+@_register_test
 def test_the_locked_caption_is_byte_identical_to_the_historical_one():
     """The copy must be the same bytes, not merely a similar caption.
 
@@ -323,7 +323,7 @@ def test_the_locked_caption_is_byte_identical_to_the_historical_one():
     print("[ok] 13. the canonical caption is byte-identical to the historical caption")
 
 
-@test
+@_register_test
 def test_the_m5_sample_fixtures_are_trackable_and_stay_narrow():
     """D-4: the M5 sample needs its image and BGM in a clone, and nothing else."""
     for rel in M5_FIXTURES:
@@ -369,7 +369,7 @@ NOT_STATE = (
 )
 
 
-@test
+@_register_test
 def test_local_agent_and_render_state_are_ignored():
     leaked = [rel for rel in LOCAL_STATE if not ignored(rel)]
     assert not leaked, (
@@ -380,7 +380,7 @@ def test_local_agent_and_render_state_are_ignored():
     print(f"[ok] 15. all {len(LOCAL_STATE)} local agent/render state files are ignored")
 
 
-@test
+@_register_test
 def test_creative_source_beside_the_state_stays_visible():
     assert not ignored(NOT_STATE), (
         f"{NOT_STATE} is hand-made source, not run state; the agent-state rules must "
@@ -389,7 +389,7 @@ def test_creative_source_beside_the_state_stays_visible():
     print("[ok] 16. cover-overlay.svg is untouched by the agent-state rules")
 
 
-@test
+@_register_test
 def test_the_policy_predicate_refuses_agent_state_and_allows_source():
     from check_repo_policy import is_local_agent_state
 
@@ -408,7 +408,7 @@ def test_the_policy_predicate_refuses_agent_state_and_allows_source():
     print("[ok] 17. the policy predicate refuses agent state and allows source")
 
 
-@test
+@_register_test
 def test_no_agent_state_is_tracked_right_now():
     from check_repo_policy import check_no_tracked_agent_state
 

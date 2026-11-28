@@ -51,7 +51,7 @@ import produce_video  # noqa: E402
 TESTS = []
 
 
-def test(fn):
+def _register_test(fn):
     TESTS.append(fn)
     return fn
 
@@ -95,7 +95,7 @@ def _snapshot(repo: Path) -> list[tuple[str, int, int]]:
     return rows
 
 
-@test
+@_register_test
 def test_a_clean_checkout_still_runs():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -106,7 +106,7 @@ def test_a_clean_checkout_still_runs():
         assert state["checkout"] == "MAIN", state
 
 
-@test
+@_register_test
 def test_a_dirty_checkout_is_refused_and_nothing_is_touched():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -130,7 +130,7 @@ def test_a_dirty_checkout_is_refused_and_nothing_is_touched():
         print("[ok] 1. a dirty main checkout is refused without touching a file")
 
 
-@test
+@_register_test
 def test_local_sandbox_is_exempt_even_when_dirty():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -144,7 +144,7 @@ def test_local_sandbox_is_exempt_even_when_dirty():
         assert state["local_sandbox"] is True, state
 
 
-@test
+@_register_test
 def test_project_outside_the_repository_is_not_judged():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -157,7 +157,7 @@ def test_project_outside_the_repository_is_not_judged():
         assert state["reason"] == "PROJECT_OUTSIDE_REPO", state
 
 
-@test
+@_register_test
 def test_a_directory_that_is_not_a_checkout_is_not_judged():
     """Fixtures run entry points against temp projects; there is no index there."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -171,7 +171,7 @@ def test_a_directory_that_is_not_a_checkout_is_not_judged():
         del repo
 
 
-@test
+@_register_test
 def test_a_linked_worktree_is_not_the_main_checkout():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -189,7 +189,7 @@ def test_a_linked_worktree_is_not_the_main_checkout():
         assert state["checkout"] == "WORKTREE", state
 
 
-@test
+@_register_test
 def test_both_entry_points_call_the_guard():
     """Structural: the call is inside produce() and build(), not beside them."""
     checks = ((produce_video.__file__, "produce"),
@@ -208,7 +208,7 @@ def test_both_entry_points_call_the_guard():
     print("[ok] 2. produce() and build() both refuse through the guard")
 
 
-@test
+@_register_test
 def test_entry_wrappers_refuse_and_allow_the_same_way():
     """The wrapper each entry calls resolves against that entry's own ROOT."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -235,7 +235,7 @@ def test_entry_wrappers_refuse_and_allow_the_same_way():
     print("[ok] 3. both wrappers refuse the dirty project and allow projects/_local/")
 
 
-@test
+@_register_test
 def test_produce_refuses_before_writing_its_first_receipt():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()
@@ -261,7 +261,7 @@ def test_produce_refuses_before_writing_its_first_receipt():
     print("[ok] 4. produce() refuses before the first receipt exists")
 
 
-@test
+@_register_test
 def test_the_decision_is_taken_once_per_process():
     """A run writes receipts, then delegates to M5. Both must see one verdict."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -284,7 +284,7 @@ def test_the_decision_is_taken_once_per_process():
     print("[ok] 5. one verdict per run, re-read only on the next process")
 
 
-@test
+@_register_test
 def test_the_untracked_project_check_fails_on_a_new_directory():
     with tempfile.TemporaryDirectory() as tmp:
         repo = _make_repo(Path(tmp))
@@ -315,7 +315,7 @@ def test_the_untracked_project_check_fails_on_a_new_directory():
     print("[ok] 6. the read-only check fails only on a new untracked project")
 
 
-@test
+@_register_test
 def test_a_staged_rename_reports_both_paths_undamaged():
     """Git splits a staged rename into "R  new\\0old" -- the second chunk has
     no status prefix, so a naive [3:] slice corrupts the reported old path."""

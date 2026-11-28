@@ -96,13 +96,12 @@ ALLOWLIST_SHARED_SKILLS: frozenset[str] = frozenset({
     "ian-xiaohei-scenes",
 })
 
-#: Engines retired during Phase 1 single-engine convergence (HyperFrames only).
+#: Engines retired from active skill routing (superseded by HyperFrames / Manim EngineRouter).
 DISABLED_ENGINES: frozenset[str] = frozenset({
     "huashu-art-motion",
     "x-superplay-huashu-motion",
     "contentops-remotion-clips",
     "remotion",
-    "manim",
     "motion-canvas",
 })
 

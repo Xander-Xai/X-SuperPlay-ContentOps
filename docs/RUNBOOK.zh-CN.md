@@ -9,7 +9,7 @@ translation_status: synced
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
-> 最后验证：2026-11-28——完成 Phase 1 + Phase 2 单引擎收敛：HyperFrames 唯一视频模板（`tech-demo-pip` / `insight-cards`，含 <=6s 静止节奏门禁与前 3s 钩子门禁）、MiniMax T2A v2 克隆音色词级时间戳、`scripts/lint_copy.py` 去 AI 味校验与 `[CUE:]` 编译、`scripts/deconstruct_reference.py` 拉片工作流，以及确定性 `scripts/render_cards.py --cards-json` 卡片引擎（`1080×1440` / `1200×675` 含 DOM 溢出强校验）。
+> 最后验证：2026-11-29——P0 建立 `config/engine_registry.json` + `EngineRouter`（`active`：`hyperframes`、`manim`；`deprecated`：`easel`、`huashu-*`、`remotion`、`motion-canvas`），升级 `doctor.py` 探测各 active 引擎与 MiniMax 音色，彻底移除 SAPI/`edge-tts` 回退（测试用 `--mock-tts` 写入 `is_mock: true`），并将损坏的 `build_evidence_package.py` 移至 `archive/scripts/`。
 > 最后验证：2026-11-25——新增 `scripts/topic_to_m5.py`（TOPIC 文案派生稿 → M5 脚本投影）与 `tests/test_topic_m5.py`（10/10）。该工具在 `agentguide-learning-roadmap` 上端到端实测：QC PASS、视觉运动门 green（fast_ratio 0.0981）。未授予人审、发布或 provider 花费。
 > 最后验证：2026-11-23——离线检查：图文工作流 55/55、生产门禁 39/39、预研相关回归 26/26、MiniMax 图像回归 86/86、media-use 权利门 7/7。按授权运行两次 Codex：第一次被旧解析器阻断；第二次通过修复后的适配器，并在临时项目写入图片和生成回执。额度变化未报告。临时项目不是经批准的文章，尚未打包、审核权利/质量或发布。
 > X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
