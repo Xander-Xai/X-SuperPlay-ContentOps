@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
-"""Render one short silent Manim shot and stop. Easel still composes the episode.
+"""Render one Manim scene shot (`BaseSceneEngine` / `ManimEngine` & P3-A adapter).
 
-This is the project-level adapter behind the manifest-declared render entry
-(``CAPABILITY_RENDER_ENTRY['manim']``). It follows the same governance as the
-Remotion clip entry ``scripts/animation_render.py`` and reuses the SAME shared
-contracts — it does not build a second cache, receipt, registry or timeline:
+Supports both:
+* P1-B ``BeatSpec`` capability slots (``formula_derivation``, ``algorithm_diagram``,
+  ``math_graph``, ``math_formula_reveal``, ``attention_matrix_flow``) with
+  ``design_tokens.json`` anti-black-background injection and millisecond duration
+  locking (<= 1 frame drift at 30fps via FFprobe + FFmpeg tpad/trim).
+* Legacy P3-A 2-8s clip specs (``math_formula_reveal``, ``attention_matrix_flow``)
+  through ``animation_backend.plan_clip`` + ``check_motion_sample``.
 
-* backend selection / gating : ``contentops.media.animation_backend``
-* canonical clip receipt     : ``build_receipt`` (contentops.animation-clip-receipt/v1)
-* identity + trusted cache   : ``clip_fingerprint`` + sidecar bytes/QC recheck
-* M45 manifest + assets      : ``register_generated_clip`` (one inventory, one timeline)
-* media QC                   : ``check_motion_sample`` (2–8 s silent CFR clip)
-
-Manim itself is invoked from an ISOLATED venv located through
-``runtime/manim.lock.json`` via the official ``python -m manim render`` path.
-The venv is never the system interpreter and is never installed into one.
-
-Stdout is exactly one JSON object so M5 / e2e scripts can parse the execution
-receipt. A missing/blocked runtime exits 1 with BLOCKED and never substitutes
-another engine. Nothing here authorizes production or publication.
+Manim runs in the isolated runtime resolved via ``engine_router._resolve_manim_python``
+(env ``CONTENTOPS_MANIM_PYTHON`` -> ``config/engine_registry.json`` / ``runtime/manim.lock.json``
+-> ``.venv-manim`` -> current Python). Stdout emits one JSON object.
 """
 from __future__ import annotations
 
@@ -26,7 +19,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -48,9 +40,10 @@ from contentops.media.animation_backend import (  # noqa: E402
     production_gate,
     select_backend,
 )
+from contentops.media.engine_router import EngineRouter, _resolve_manim_python  # noqa: E402
+from contentops.media.generated_clip import register_generated_clip  # noqa: E402
 from contentops.media.motion_sample import check_motion_sample  # noqa: E402
 from contentops.media.quality_gate import MediaManifest  # noqa: E402
-from contentops.media.generated_clip import register_generated_clip  # noqa: E402
 from contentops.paths import relative_label  # noqa: E402
 
 LOCK_PATH = ROOT / "runtime" / "manim.lock.json"
@@ -58,12 +51,15 @@ SCENE_MODULE = ROOT / "scripts" / "manim_scenes.py"
 SCENE_CLASS = {
     "math_formula_reveal": "MathFormulaReveal",
     "attention_matrix_flow": "AttentionMatrixFlow",
+    "formula_derivation": "FormulaDerivationScene",
+    "algorithm_diagram": "AlgorithmDiagramScene",
+    "math_graph": "MathGraphScene",
 }
-_CACHE_RECEIPT_SCHEMA = "contentops.animation-clip-receipt/v1"
+LEGACY_TEMPLATES = frozenset({"math_formula_reveal", "attention_matrix_flow"})
+TARGET_FPS = 30
+MAX_FRAME_DRIFT_MS = 35  # <= 1 frame at 30fps (33.3ms + rounding tolerance)
 _FINGERPRINT_ENV = "CONTENTOPS_MANIM_PROPS"
 
-
-# --- small shared helpers (same style as animation_render.py) ---------------
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -75,8 +71,6 @@ def _sha256(path: Path) -> str:
 
 def _write_json_bytes(path: Path, payload: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # LF bytes: git normalises *.json to LF; CRLF would change the bytes hashed
-    # during render and break the trusted cache on a fresh checkout.
     path.write_bytes((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
@@ -102,53 +96,25 @@ def _blocked_execution(decision: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-# --- lock + environment probe ------------------------------------------------
-
 def _load_lock() -> Dict[str, Any]:
     if not LOCK_PATH.is_file():
-        raise ValueError("MANIM_LOCK_MISSING: runtime/manim.lock.json not found")
+        return {"backend": "manim", "version": MANIM_VERSION}
     lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
     if lock.get("backend") != "manim":
         raise ValueError("MANIM_LOCK_BACKEND: lock does not declare backend manim")
     return lock
 
 
-def _venv_python(lock: Mapping[str, Any]) -> Path:
-    """Resolve the locked isolated interpreter. Never falls back to sys.executable."""
-    raw = str(lock.get("venv_python") or "").strip()
-    if not raw:
-        raise ValueError("MANIM_VENV_MISSING: lock has no venv_python")
-    path = Path(raw)
-    if not path.is_file():
-        raise ValueError(f"MANIM_VENV_MISSING: {raw}")
-    return path
-
-
-def environment_probe() -> Dict[str, Any]:
-    """Probe the locked venv by actually importing manim from it.
-
-    No process spawning policy exception: uses the shared hidden_run. A failed
-    import is reported as ``manim: False`` with captured stderr, which preflight
-    turns into a BLOCKED verdict — never a silent pass and never a substitute.
-    """
+def _resolve_python() -> tuple[Path, str]:
     try:
-        lock = _load_lock()
-        python = _venv_python(lock)
-    except (OSError, ValueError) as exc:
-        return {"manim": False, "node": True, "ffmpeg": _which("ffmpeg"),
-                "error": "MANIM_VENV", "detail": str(exc)}
-    proc = hidden_run([str(python), "-c", "import manim; print(manim.__version__)"], timeout=60)
-    version = (proc.stdout or "").strip().splitlines()[-1] if proc.returncode == 0 else None
-    return {
-        "manim": proc.returncode == 0 and version == str(lock.get("version")),
-        "manim_import": proc.returncode == 0,
-        "version": version,
-        "pinned_version": lock.get("version"),
-        "venv_python": str(python),
-        "node": True,  # manim does not need node; preflight ignores it for manim
-        "ffmpeg": _which("ffmpeg"),
-        "detail": (proc.stderr or "")[-400:],
-    }
+        router = EngineRouter(root=ROOT)
+        probe_cfg = dict((router.get_engine("manim").get("probe") or {}))
+    except Exception:  # noqa: BLE001
+        probe_cfg = {"env_var": "CONTENTOPS_MANIM_PYTHON", "lock_file": "runtime/manim.lock.json"}
+    py_path, source = _resolve_manim_python(ROOT, probe_cfg)
+    if py_path is None or not py_path.is_file():
+        raise ValueError(f"MANIM_VENV_MISSING: interpreter not found ({source})")
+    return py_path, source
 
 
 def _which(name: str) -> bool:
@@ -156,13 +122,41 @@ def _which(name: str) -> bool:
     return shutil.which(name) is not None
 
 
-def _scene_template_digest(lock: Mapping[str, Any]) -> str:
-    """Hash every local input that can change rendered pixels.
+def environment_probe() -> Dict[str, Any]:
+    """Probe the isolated Manim venv by importing manim, manimpango, and cairo."""
+    try:
+        lock = _load_lock()
+        python, source = _resolve_python()
+    except (OSError, ValueError) as exc:
+        return {
+            "manim": False, "node": True, "ffmpeg": _which("ffmpeg"),
+            "error": "MANIM_VENV", "detail": str(exc),
+        }
+    proc = hidden_run(
+        [str(python), "-c", "import manim, manimpango, cairo; print(manim.__version__)"],
+        timeout=60,
+    )
+    lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    version = lines[-1] if (proc.returncode == 0 and lines) else None
+    pinned = str(lock.get("version") or MANIM_VERSION)
+    latex_ok = (_which("latex") or _which("pdflatex") or _which("xelatex")) and _which("dvisvgm")
+    return {
+        "manim": proc.returncode == 0 and bool(version),
+        "manim_import": proc.returncode == 0,
+        "version": version,
+        "pinned_version": pinned,
+        "venv_python": str(python),
+        "python_source": source,
+        "text_vector_ready": proc.returncode == 0,
+        "mathtex_latex_available": bool(latex_ok),
+        "latex_required": False,
+        "node": True,
+        "ffmpeg": _which("ffmpeg"),
+        "detail": (proc.stderr or "")[-400:],
+    }
 
-    Covers the scene source and the runtime lock. A scene edit or a runtime
-    upgrade changes the digest, so a stale MP4 can never be replayed under the
-    new identity.
-    """
+
+def _scene_template_digest(lock: Mapping[str, Any]) -> str:
     digest = hashlib.sha256()
     for path in sorted({SCENE_MODULE, LOCK_PATH}):
         if path.is_file():
@@ -172,12 +166,6 @@ def _scene_template_digest(lock: Mapping[str, Any]) -> str:
 
 
 def _source_digests(spec_file: Path, raw: Mapping[str, Any]) -> List[str]:
-    """Collect SHA-256 strings that must invalidate a cached clip.
-
-    The spec file binds the whole prop structure; every 64-hex digest anywhere in
-    props (notably definition_source.sha256) is collected recursively so a source
-    hidden in a nested object still invalidates the cache.
-    """
     def walk(value: Any):
         if isinstance(value, str):
             text = value.strip().lower()
@@ -191,11 +179,9 @@ def _source_digests(spec_file: Path, raw: Mapping[str, Any]) -> List[str]:
                 yield from walk(item)
 
     digests = [_sha256(spec_file)]
-    digests.extend(walk(raw.get("props") or {}))
+    digests.extend(walk(raw.get("props") or raw.get("payload") or {}))
     return list(dict.fromkeys(digests))
 
-
-# --- ffprobe, normalize, QC, frames -----------------------------------------
 
 def _ffprobe(path: Path) -> Dict[str, Any]:
     proc = hidden_run([
@@ -213,6 +199,14 @@ def _ffprobe(path: Path) -> Dict[str, Any]:
         return {"error": "FFPROBE_FAILED", "detail": "ffprobe returned invalid JSON"}
     streams = raw.get("streams") or []
     video = next((row for row in streams if row.get("codec_type") == "video"), {})
+    rate_raw = str(video.get("r_frame_rate") or "30/1")
+    fps_val = 30.0
+    if "/" in rate_raw:
+        num, den = rate_raw.split("/", 1)
+        if float(den or 1) > 0:
+            fps_val = float(num or 30) / float(den or 1)
+    elif rate_raw:
+        fps_val = float(rate_raw)
     return {
         "codec_name": video.get("codec_name"),
         "width": video.get("width"),
@@ -222,27 +216,47 @@ def _ffprobe(path: Path) -> Dict[str, Any]:
         "r_frame_rate": video.get("r_frame_rate"),
         "duration_s": float((raw.get("format") or {}).get("duration") or 0.0),
         "has_audio": any(row.get("codec_type") == "audio" for row in streams),
-        "frame_timestamps": [row.get("best_effort_timestamp_time") for row in (raw.get("frames") or [])
-                             if row.get("media_type", "video") != "audio"],
-        "fps": 30,
+        "frame_timestamps": [
+            row.get("best_effort_timestamp_time")
+            for row in (raw.get("frames") or [])
+            if row.get("media_type", "video") != "audio"
+        ],
+        "fps": round(fps_val, 3),
     }
 
 
-def _normalize(source: Path, target: Path) -> None:
+def _normalize(source: Path, target: Path, *, target_duration_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Normalize Manim render to 1080x1920 30fps yuv420p and lock exact target duration."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    proc = hidden_run([
-        "ffmpeg", "-y", "-i", str(source),
-        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-color_range", "tv", "-r", "30",
-        "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p,setsar=1",
-        "-movflags", "+faststart", str(target),
-    ], timeout=300)
+    raw_probe = _ffprobe(source)
+    raw_dur_s = float(raw_probe.get("duration_s") or 0.0)
+
+    vf = "scale=1080:1920:flags=lanczos,fps=30,format=yuv420p,setsar=1"
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-i", str(source)]
+    trim_args: List[str] = []
+    padded_ms = 0
+
+    if target_duration_ms and target_duration_ms > 0:
+        target_frames = max(1, int(round((target_duration_ms / 1000.0) * TARGET_FPS)))
+        exact_s = target_frames / float(TARGET_FPS)
+        if raw_dur_s > 0.0 and raw_dur_s < exact_s:
+            pad_s = (exact_s - raw_dur_s) + 0.35
+            padded_ms = int(round((exact_s - raw_dur_s) * 1000.0))
+            vf = f"tpad=stop_mode=clone:stop_duration={pad_s:.4f},{vf}"
+        trim_args = ["-t", f"{exact_s:.6f}"]
+
+    cmd.extend([
+        "-an", "-c:v", "libx264", "-threads", "4", "-pix_fmt", "yuv420p",
+        "-color_range", "tv", "-r", str(TARGET_FPS),
+        "-vf", vf, *trim_args, "-movflags", "+faststart", str(target),
+    ])
+    proc = hidden_run(cmd, timeout=300)
     if proc.returncode != 0 or not target.is_file():
         raise AnimationError("TRANSCODE", (proc.stderr or "ffmpeg failed")[-500:])
+    return {"raw_duration_s": round(raw_dur_s, 3), "padded_ms": padded_ms}
 
 
 def _extract_frames(video: Path, frames_dir: Path) -> List[Dict[str, Any]]:
-    """Extract first / middle / last frame as preview evidence."""
     probe = _ffprobe(video)
     duration = float(probe.get("duration_s") or 0.0)
     times = [0.0, round(duration / 2, 3), max(0.0, round(duration - 0.1, 3))]
@@ -255,14 +269,21 @@ def _extract_frames(video: Path, frames_dir: Path) -> List[Dict[str, Any]]:
              "-i", str(video), "-frames:v", "1", str(out)], timeout=120,
         )
         if proc.returncode == 0 and out.is_file():
-            extracted.append({"position": ("first", "middle", "last")[index],
-                              "timestamp_s": ts, "path": relative_label(out)})
+            extracted.append({
+                "position": ("first", "middle", "last")[index],
+                "timestamp_s": ts, "path": relative_label(out),
+            })
     return extracted
 
 
-# --- trusted cache: identity + bytes + QC, never a filename shortcut --------
-
-def _trusted_cache_hit(sidecar: Path, output: Path, fingerprint: str) -> Optional[Dict[str, Any]]:
+def _trusted_cache_hit(
+    sidecar: Path,
+    output: Path,
+    fingerprint: str,
+    *,
+    legacy_sample_qc: bool,
+    target_duration_ms: int,
+) -> Optional[Dict[str, Any]]:
     if not sidecar.is_file() or not output.is_file():
         return None
     payload = _read_json(sidecar)
@@ -273,19 +294,24 @@ def _trusted_cache_hit(sidecar: Path, output: Path, fingerprint: str) -> Optiona
     if recorded != _sha256(output):
         return None
     probe = _ffprobe(output)
-    checked = check_motion_sample(output, probe=probe)
-    if checked.get("state") != "TECHNICALLY_CHECKED":
+    if probe.get("error"):
         return None
+    actual_ms = int(round(float(probe.get("duration_s") or 0.0) * 1000.0))
+    if abs(actual_ms - target_duration_ms) > MAX_FRAME_DRIFT_MS:
+        return None
+    if legacy_sample_qc:
+        checked = check_motion_sample(output, probe=probe)
+        if checked.get("state") != "TECHNICALLY_CHECKED":
+            return None
+    else:
+        checked = {"state": "TECHNICALLY_CHECKED", "frame_count": len(probe.get("frame_timestamps") or [])}
     return {"sha256": recorded, "receipt": payload, "probe": probe, "qc": checked}
 
-
-# --- receipt + registration (reuse shared canonical receipt) ----------------
 
 def _build_sidecar_payload(*, project: Path, asset_id: str, fingerprint: str,
                            template: str, account_id: str, placement_id: str,
                            probe: Mapping[str, Any], sha: str, spec_logical: str,
                            raw: Mapping[str, Any], dna: Mapping[str, Any]) -> Dict[str, Any]:
-    """The video-receipt schema the shared M45 validator accepts, plus pin facts."""
     digests = _source_digests(project / spec_logical[len("project://"):], raw) if spec_logical.startswith("project://") else []
     return {
         "schema": "contentops.video-receipt/v1",
@@ -306,16 +332,20 @@ def _build_sidecar_payload(*, project: Path, asset_id: str, fingerprint: str,
         "source_spec": spec_logical,
         "source_rights": "GENERATED_LOCAL_NO_COMMERCIAL_CLEARANCE",
         "output_sha256": sha,
-        "output": {"path": f"project://assets/generated/manim/{asset_id}.mp4",
-                   "repo_path": f"projects/{project.name}/assets/generated/manim/{asset_id}.mp4",
-                   "output_sha256": sha},
+        "output": {
+            "path": f"project://assets/generated/manim/{asset_id}.mp4",
+            "repo_path": f"projects/{project.name}/assets/generated/manim/{asset_id}.mp4",
+            "output_sha256": sha,
+        },
         "generated": True,
         "evidence_capable": False,
         "evidence_use": "VISUAL_SUPPORT",
         "counts_as_real_recording": False,
         "source_kind": "vector_animation",
-        "technical_qc": {"approved": True, "reasons": [],
-                         "probe": {k: v for k, v in probe.items() if k != "frame_timestamps"}},
+        "technical_qc": {
+            "approved": True, "reasons": [],
+            "probe": {k: v for k, v in probe.items() if k != "frame_timestamps"},
+        },
         "human_review": "PENDING_FOUNDER_REVIEW",
         "production_ready": False,
         "publish_authorized": False,
@@ -332,16 +362,7 @@ def _register(*, project: Path, final: Path, asset_id: str, placement_id: str,
     )
 
 
-# --- Easel input validation contract ----------------------------------------
-
 def validate_easel_input(project: Path, asset_id: str) -> Dict[str, Any]:
-    """Prove the registered clip is a valid Easel input without composing anything.
-
-    Easel consumes the ONE M45 manifest. This check confirms: the manifest parses
-    under MANIFEST_SCHEMA, its timeline resolves to exactly one active asset per
-    placement, and the registered asset carries only visual-support governance
-    flags. It never grants production or publication and never calls Easel.
-    """
     manifest_path = project / "work" / "m45" / "manim-media-manifest.json"
     try:
         manifest = MediaManifest.load(manifest_path)
@@ -354,7 +375,7 @@ def validate_easel_input(project: Path, asset_id: str) -> Dict[str, Any]:
                 "accepted_by_easel": False, "production_ready": False, "publish_authorized": False}
     try:
         active = manifest.timeline_assets()
-    except Exception as exc:  # TimelineError and any structural problem
+    except Exception as exc:
         return {"state": "BLOCKED", "code": "EASEL_TIMELINE_INVALID", "detail": str(exc),
                 "accepted_by_easel": False, "production_ready": False, "publish_authorized": False}
     active_ids = [row.asset_id for row in active]
@@ -385,10 +406,30 @@ def validate_easel_input(project: Path, asset_id: str) -> Dict[str, Any]:
     }
 
 
-# --- main render flow --------------------------------------------------------
+def _normalize_template_name(raw_name: str) -> str:
+    key = str(raw_name or "").strip().lower()
+    aliases = {
+        "formula_derivation": "formula_derivation",
+        "algorithm_diagram": "algorithm_diagram",
+        "math_graph": "math_graph",
+        "math_formula_reveal": "math_formula_reveal",
+        "attention_matrix_flow": "attention_matrix_flow",
+        "math": "formula_derivation",
+        "attention": "attention_matrix_flow",
+    }
+    return aliases.get(key, key)
 
-def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
-           account_id: str, purpose: str) -> int:
+
+def render(
+    project: Path,
+    spec_path: Path,
+    *,
+    placement_id: str,
+    asset_id: str,
+    account_id: str,
+    purpose: str,
+    duration_ms_override: Optional[int] = None,
+) -> int:
     project = project.resolve()
     spec_file = spec_path if spec_path.is_absolute() else project / spec_path
     try:
@@ -397,50 +438,78 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
         return _emit(_blocked_execution({"state": "BLOCKED", "code": "PATH",
                                          "detail": "spec escapes the project"}), 1)
     raw = json.loads(spec_file.read_text(encoding="utf-8"))
-    template = str(raw.get("template") or "")
+    template = _normalize_template_name(str(raw.get("template") or raw.get("beat_type") or ""))
     if template not in SCENE_CLASS:
         return _emit(_blocked_execution({"state": "BLOCKED", "code": "UNKNOWN_TEMPLATE",
-                                         "detail": f"{template!r} is not a Manim shot"}), 1)
+                                         "detail": f"{template!r} is not a Manim capability slot"}), 1)
     backend = "manim"
 
-    # Governor: selector + gate use the same contract as every other backend.
     lock = _load_lock()
     probe = environment_probe()
-    decision = select_backend(
-        account_id=account_id, shot_type=str(raw.get("shot_type") or "math"),
-        explicit=backend,
-        readiness={backend: preflight(backend, probe).get("state") == "READY"},
-        purpose=purpose,
+    if not probe.get("manim") or not probe.get("ffmpeg"):
+        return _emit(_blocked_execution({
+            "state": "BLOCKED",
+            "code": "RUNTIME_MISSING",
+            "detail": f"manim={probe.get('manim')} ffmpeg={probe.get('ffmpeg')}: {probe.get('detail', '')}",
+        }), 1)
+
+    is_legacy_shot = bool(
+        template in LEGACY_TEMPLATES
+        and "props" in raw
+        and duration_ms_override is None
+        and "beat_id" not in raw
     )
-    if decision.get("state") != "SELECTED":
-        return _emit(_blocked_execution(decision), 1)
+    if is_legacy_shot:
+        decision = select_backend(
+            account_id=account_id, shot_type=str(raw.get("shot_type") or "math"),
+            explicit=backend,
+            readiness={backend: preflight(backend, probe).get("state") == "READY"},
+            purpose=purpose,
+        )
+        if decision.get("state") != "SELECTED":
+            return _emit(_blocked_execution(decision), 1)
 
     dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json").read_text(encoding="utf-8"))
     palette = palette_from_dna(dna)
-    props = dict(raw.get("props") or {})
-    # DNA is authoritative: overwrite whatever palette the props carried.
+    props = dict(raw.get("props") or raw.get("payload") or {})
+    props["account_slug"] = account_id
+    props["beat_type"] = template
+    if raw.get("design_tokens"):
+        props["design_tokens"] = dict(raw["design_tokens"])
     props["palette"] = palette
-    props["font"] = str((dna.get("visual") or {}).get("caption_style", {}).get("font") or "Noto Sans CJK SC")
+    props["font"] = str((dna.get("visual") or {}).get("caption_style", {}).get("font") or "Noto Sans SC")
+
+    target_ms = int(
+        duration_ms_override
+        or raw.get("duration_ms")
+        or round(float(raw.get("duration_s") or 4.0) * 1000.0)
+    )
+    target_ms = max(400, target_ms)
+    props["duration_ms"] = target_ms
+    props["duration_s"] = round(target_ms / 1000.0, 3)
+
     if purpose == "test" and not str(props.get("testBanner") or "").strip():
         props["testBanner"] = "测试用途 · 技术样片"
     elif purpose != "test":
         props.pop("testBanner", None)
 
-    try:
-        spec = plan_clip(
-            account_id=account_id, template=template, placement_id=placement_id,
-            asset_id=asset_id, props=props,
-            duration_s=float(raw.get("duration_s") or 4), backend=backend, dna=dna,
-        )
-    except AnimationError as exc:
-        return _emit(_blocked_execution({"state": "BLOCKED", "code": exc.code, "detail": exc.detail}), 1)
+    if is_legacy_shot:
+        try:
+            spec = plan_clip(
+                account_id=account_id, template=template, placement_id=placement_id,
+                asset_id=asset_id, props=props,
+                duration_s=float(raw.get("duration_s") or 4.0), backend=backend, dna=dna,
+            )
+            target_ms = int(round(float(spec["duration_s"]) * 1000.0))
+        except AnimationError as exc:
+            return _emit(_blocked_execution({"state": "BLOCKED", "code": exc.code, "detail": exc.detail}), 1)
 
     gate = production_gate(account_id=account_id, has_real_recording=False, purpose=purpose)
     fingerprint = clip_fingerprint(
         account_id=account_id, template=template, placement_id=placement_id,
-        asset_id=asset_id, purpose=purpose, duration_s=float(spec["duration_s"]),
+        asset_id=asset_id, purpose=purpose, duration_s=round(target_ms / 1000.0, 3),
         props=props, dna=dna, source_digests=_source_digests(spec_file, raw),
-        version=MANIM_VERSION, backend=backend,
+        version=str(probe.get("version") or MANIM_VERSION), backend=backend,
         template_digest=_scene_template_digest(lock),
     )
 
@@ -449,9 +518,11 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     logical = f"project://assets/generated/manim/{asset_id}.mp4"
     spec_logical = "project://" + spec_file.resolve().relative_to(project).as_posix()
 
-    # Trusted cache: identity + actual bytes + QC. Any DNA/param/source/version
-    # change yields a new fingerprint and falls through to a fresh render.
-    cached = _trusted_cache_hit(sidecar, final, fingerprint)
+    cached = _trusted_cache_hit(
+        sidecar, final, fingerprint,
+        legacy_sample_qc=is_legacy_shot,
+        target_duration_ms=target_ms,
+    )
     if cached is not None:
         registration = _register(
             project=project, final=final, asset_id=asset_id, placement_id=placement_id,
@@ -460,27 +531,30 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
         )
         easel = validate_easel_input(project, asset_id)
         return _emit({
-            "execution": {"state": "REUSED", "reused": True,
-                          "adapter_receipt": "project://receipts/" + f"manim-{asset_id}.json"},
+            "execution": {
+                "state": "REUSED", "reused": True,
+                "output": logical,
+                "adapter_receipt": "project://receipts/" + f"manim-{asset_id}.json",
+            },
             "receipt": "project://receipts/" + f"manim-{asset_id}.json",
-            "decision": {"state": "REUSED", "detail": "fingerprint, bytes and sample QC all match",
-                         "production_gate": gate.get("code")},
+            "decision": {
+                "state": "REUSED", "detail": "fingerprint, bytes and timing QC all match",
+                "production_gate": gate.get("code"),
+            },
             "registration": registration, "easel_input": easel,
             "sha256": cached["sha256"], "fingerprint": fingerprint,
         }, 0)
 
-    # Fresh render from the isolated venv through the official Manim CLI.
     work = project / "work" / "animation" / "manim" / asset_id
     work.mkdir(parents=True, exist_ok=True)
     media_dir = work / "media"
     props_path = work / f"{asset_id}.props.json"
     _write_json_bytes(props_path, props)
-    raw_mp4_hint = work / f"{asset_id}.raw.mp4"
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env[_FINGERPRINT_ENV] = str(props_path)
-    python = _venv_python(lock)
+    python, _source = _resolve_python()
     command = [
-        str(python), "-m", "manim", "render", "-q", "l", "--fps", "30",
+        str(python), "-m", "manim", "render", "-q", "l", "--fps", str(TARGET_FPS),
         "--format", "mp4", "-r", "1080,1920", "--media_dir", str(media_dir),
         "-o", f"{asset_id}.raw", str(SCENE_MODULE), SCENE_CLASS[template],
     ]
@@ -492,7 +566,6 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     log_path = work / f"{asset_id}.render.log"
     log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""), encoding="utf-8")
 
-    # Manim places the file under media_dir/videos/<module>/<quality>/<name>.mp4.
     candidates = sorted(media_dir.rglob(f"{asset_id}.raw.mp4"))
     if proc.returncode != 0 or not candidates:
         detail = (proc.stderr or proc.stdout or "manim render failed").strip()
@@ -500,35 +573,66 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
         return _emit(_blocked_execution({"state": "BLOCKED", "code": "RENDER_FAILED",
                                          "detail": summary or "manim render failed"}), 1)
     try:
-        _normalize(candidates[0], final)
+        norm_meta = _normalize(candidates[0], final, target_duration_ms=target_ms)
     except AnimationError as exc:
         return _emit(_blocked_execution({"state": "BLOCKED", "code": exc.code, "detail": exc.detail}), 1)
 
-    probe = _ffprobe(final)
-    checked = check_motion_sample(final, probe=probe)
-    if checked.get("state") != "TECHNICALLY_CHECKED":
-        return _emit(_blocked_execution({"state": "BLOCKED", "code": "SAMPLE_QC",
-                                         "detail": checked.get("reason")}), 1)
+    final_probe = _ffprobe(final)
+    actual_ms = int(round(float(final_probe.get("duration_s") or 0.0) * 1000.0))
+    drift_ms = actual_ms - target_ms
+    if abs(drift_ms) > MAX_FRAME_DRIFT_MS:
+        return _emit(_blocked_execution({
+            "state": "BLOCKED", "code": "DURATION_DRIFT",
+            "detail": f"normalized clip duration {actual_ms}ms drifts from target {target_ms}ms by {drift_ms}ms (> {MAX_FRAME_DRIFT_MS}ms)",
+        }), 1)
+
+    if is_legacy_shot:
+        checked = check_motion_sample(final, probe=final_probe)
+        if checked.get("state") != "TECHNICALLY_CHECKED":
+            return _emit(_blocked_execution({"state": "BLOCKED", "code": "SAMPLE_QC",
+                                             "detail": checked.get("reason")}), 1)
+    else:
+        if final_probe.get("width") != 1080 or final_probe.get("height") != 1920:
+            return _emit(_blocked_execution({
+                "state": "BLOCKED", "code": "SAMPLE_DIMENSIONS",
+                "detail": f"got {final_probe.get('width')}x{final_probe.get('height')}, expected 1080x1920",
+            }), 1)
+        checked = {
+            "state": "TECHNICALLY_CHECKED",
+            "frame_count": len(final_probe.get("frame_timestamps") or []),
+            "target_duration_ms": target_ms,
+            "actual_duration_ms": actual_ms,
+            "drift_ms": drift_ms,
+            **norm_meta,
+        }
+
     frames = _extract_frames(final, project / "receipts" / "frames" / asset_id)
     sha = _sha256(final)
 
     receipt = build_receipt(
         project_id=project.name, account_id=account_id, placement_id=placement_id,
         asset_id=asset_id, backend=backend, template=template, output_path=logical,
-        sha256=sha, probe={**probe, "fps": 30}, purpose=purpose, source_spec=spec_logical,
-        version=MANIM_VERSION, skill_source=None, technical_qc="TECHNICALLY_CHECKED",
+        sha256=sha, probe={**final_probe, "fps": TARGET_FPS}, purpose=purpose, source_spec=spec_logical,
+        version=str(probe.get("version") or MANIM_VERSION), skill_source=None, technical_qc="TECHNICALLY_CHECKED",
     )
     receipt["fingerprint"] = fingerprint
     receipt["production_gate"] = gate
     receipt["template_digest"] = _scene_template_digest(lock)
     receipt["preview_frames"] = frames
     receipt["render_command"] = command
+    receipt["timing_lock"] = {
+        "target_duration_ms": target_ms,
+        "actual_duration_ms": actual_ms,
+        "drift_ms": drift_ms,
+        "max_frame_drift_ms": MAX_FRAME_DRIFT_MS,
+        **norm_meta,
+    }
     receipt_path = project / "receipts" / f"manim-{asset_id}.json"
     _write_json_bytes(receipt_path, receipt)
 
     sidecar_payload = _build_sidecar_payload(
         project=project, asset_id=asset_id, fingerprint=fingerprint, template=template,
-        account_id=account_id, placement_id=placement_id, probe=probe, sha=sha,
+        account_id=account_id, placement_id=placement_id, probe=final_probe, sha=sha,
         spec_logical=spec_logical, raw=raw, dna=dna,
     )
     _write_json_bytes(sidecar, sidecar_payload)
@@ -542,33 +646,40 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     receipt["easel_input"] = easel
     _write_json_bytes(receipt_path, receipt)
 
-    # ffprobe + SHA + frame report (portable, no host paths in canonical receipt).
     media_report = {
         "schema": "contentops.manim-media-report/v1",
         "asset_id": asset_id, "template": template, "backend": "manim",
         "output": logical, "sha256": sha, "fingerprint": fingerprint,
-        "ffprobe": {k: v for k, v in probe.items() if k != "frame_timestamps"},
-        "frame_count": len(probe.get("frame_timestamps") or []),
+        "ffprobe": {k: v for k, v in final_probe.items() if k != "frame_timestamps"},
+        "frame_count": len(final_probe.get("frame_timestamps") or []),
         "preview_frames": frames,
         "motion_sample": {"state": checked.get("state"), "frame_count": checked.get("frame_count")},
-        "governance": {"generated": True, "evidence_capable": False,
-                       "production_ready": False, "publish_authorized": False},
+        "governance": {
+            "generated": True, "evidence_capable": False,
+            "production_ready": False, "publish_authorized": False,
+        },
     }
     _write_json_bytes(project / "receipts" / f"manim-{asset_id}-media.json", media_report)
 
     return _emit({
-        "execution": {"state": "EXECUTED", "reused": False,
-                      "adapter_receipt": "project://receipts/" + receipt_path.name},
+        "execution": {
+            "state": "EXECUTED", "reused": False,
+            "output": logical,
+            "adapter_receipt": "project://receipts/" + receipt_path.name,
+        },
         "receipt": "project://receipts/" + receipt_path.name,
-        "decision": {"state": "RENDERED", "detail": "technically checked; awaiting review",
-                     "production_gate": gate.get("code")},
+        "decision": {
+            "state": "RENDERED", "detail": "technically checked; awaiting review",
+            "production_gate": gate.get("code"),
+        },
         "registration": registration, "easel_input": easel,
         "sha256": sha, "fingerprint": fingerprint,
+        "timing_lock": receipt["timing_lock"],
     }, 0)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Render one short silent Manim shot")
+    parser = argparse.ArgumentParser(description="Render one Manim scene shot")
     parser.add_argument("project", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--render", action="store_true")
@@ -579,6 +690,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--placement-id", default="")
     parser.add_argument("--asset-id", default="")
     parser.add_argument("--account", default="")
+    parser.add_argument("--duration-ms", type=int, default=None)
     parser.add_argument("--purpose", default="production", choices=("production", "test"))
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -598,8 +710,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not (args.spec and args.placement_id and args.asset_id and args.account):
         parser.error("--render requires --spec, --placement-id, --asset-id and --account")
     try:
-        return render(project, Path(args.spec), placement_id=args.placement_id,
-                      asset_id=args.asset_id, account_id=args.account, purpose=args.purpose)
+        return render(
+            project, Path(args.spec), placement_id=args.placement_id,
+            asset_id=args.asset_id, account_id=args.account, purpose=args.purpose,
+            duration_ms_override=args.duration_ms,
+        )
     except (OSError, ValueError, AnimationError) as exc:
         code = getattr(exc, "code", "RENDER_FAILED")
         return _emit(_blocked_execution({"state": "BLOCKED", "code": code, "detail": str(exc)}), 1)

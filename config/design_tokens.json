@@ -99,11 +99,11 @@
     "x-superplay-future-intelligence": {
       "palette": {
         "background": "#E9EDEF",
-        "surface": "#FFFFFF",
+        "surface": "#F9FBFA",
         "ink": "#18181B",
-        "muted": "#5C6970",
+        "muted": "#65747A",
         "accent": "#157F8B",
-        "problem": "#C84D42",
+        "problem": "#BD5149",
         "hairline": "rgba(24, 24, 27, 0.12)"
       }
     }

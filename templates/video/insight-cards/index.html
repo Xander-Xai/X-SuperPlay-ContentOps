@@ -844,7 +844,8 @@
 
         // Word-by-word kinetic captions
         var capHost = document.getElementById("captions-host");
-        (data.captions || []).forEach(function (cue, idx) {
+        var hideCaptions = Boolean(data.meta && data.meta.hide_captions);
+        (hideCaptions ? [] : (data.captions || [])).forEach(function (cue, idx) {
           var startS = (cue.start_ms || 0) / 1000;
           var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
           var durS = Math.max(0.15, endS - startS);

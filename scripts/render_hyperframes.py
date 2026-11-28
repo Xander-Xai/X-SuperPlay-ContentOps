@@ -1096,7 +1096,7 @@ def _postprocess_audio_mux(
         "-i", str(raw_video),
         "-i", str(mixed_audio),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+        "-c:v", "libx264", "-preset", "fast", "-threads", "2", "-pix_fmt", "yuv420p", "-r", "30",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-shortest", str(out_mp4),
     ]
@@ -1194,10 +1194,19 @@ def render_from_timeline(
             f"hyperframes lint failed (exit {lint_res.returncode}): {(lint_res.stdout or '') + (lint_res.stderr or '')}"
         )
 
-    check_res = hidden_run(
-        [*hf_prefix, "check", str(work_dir), "--samples", "3", "--json"],
-        cwd=str(ROOT), env=env, timeout=240,
+    browser_env = dict(env)
+    use_swiftshader_flag = (
+        os.name == "nt"
+        and str(browser_env.get("PRODUCER_BROWSER_GPU_MODE", "")).strip().lower() != "hardware"
     )
+    if use_swiftshader_flag:
+        # Windows headless ANGLE D3D11 can intermittently fail Page.captureScreenshot; default to SwiftShader unless hardware is explicitly requested.
+        browser_env.setdefault("PRODUCER_BROWSER_GPU_MODE", "swiftshader")
+
+    check_cmd = [*hf_prefix, "check", str(work_dir), "--samples", "3", "--json"]
+    if use_swiftshader_flag:
+        check_cmd.append("--no-browser-gpu")
+    check_res = hidden_run(check_cmd, cwd=str(ROOT), env=browser_env, timeout=240)
     if check_res.returncode != 0:
         raise HyperFramesRenderError(
             f"hyperframes check failed (exit {check_res.returncode}): {(check_res.stdout or '') + (check_res.stderr or '')}"
@@ -1206,7 +1215,7 @@ def render_from_timeline(
     raw_mp4 = work_dir / "raw-render.mp4"
     audio_stats: Dict[str, Any] = {}
     if not skip_render:
-        render_env = dict(env)
+        render_env = dict(browser_env)
         if os.name == "nt":
             render_env.setdefault("HF_SEGMENTED_CAPTURE", "true")
         render_cmd = [
@@ -1214,6 +1223,8 @@ def render_from_timeline(
             "--quality", quality,
             "--output", str(raw_mp4),
         ]
+        if use_swiftshader_flag:
+            render_cmd.append("--no-browser-gpu")
         if workers is not None:
             render_cmd.extend(["--workers", str(max(1, int(workers)))])
         elif os.name == "nt":

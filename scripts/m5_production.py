@@ -848,18 +848,29 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
         for idx, nr in enumerate(nar_lines):
             lid = str(nr.get("line_id") or (semantic_lines[idx].get("id") if idx < len(semantic_lines) else ""))
             if lid:
-                dur_by_seg[lid] = max(0.5, float(nr.get("duration") or 2.0))
-                start_by_seg[lid] = float(nr.get("start") or 0.0)
+                start_s = float(nr.get("start") or 0.0)
+                if idx + 1 < len(nar_lines) and nar_lines[idx + 1].get("start") is not None:
+                    span_s = float(nar_lines[idx + 1].get("start") or 0.0) - start_s
+                else:
+                    span_s = float(nr.get("duration") or 2.0)
+                dur_by_seg[lid] = max(0.5, round(span_s, 3))
+                start_by_seg[lid] = start_s
         for pid, line in line_by_id.items():
             seg_id = str(line.get("segment_id") or pid)
             btype = str(line.get("capability_slot") or line.get("beat_type") or default_slot)
-            # Map HyperFrames visual templates onto EngineRouter capability slot names cleanly
+            # Map HyperFrames visual templates & Manim slots onto EngineRouter capability slot names cleanly
+            kinetic_slot = "kinetic_caption" if "kinetic_caption" in routing_map else "ui_callout"
             slot_map = {
                 "HOOK_FULL": "hook_card",
                 "EVIDENCE_STAGE": "ui_callout",
                 "PIP_OVERLAY": "tech_demo_pip",
                 "CONCEPT_CARD": "insight_cards",
-                "KINETIC_CALLOUT": "ui_callout",
+                "KINETIC_CALLOUT": kinetic_slot,
+                "FORMULA_DERIVATION": "formula_derivation",
+                "ALGORITHM_DIAGRAM": "algorithm_diagram",
+                "MATH_GRAPH": "math_graph",
+                "MATH_FORMULA_REVEAL": "math_formula_reveal",
+                "ATTENTION_MATRIX_FLOW": "attention_matrix_flow",
             }
             routed_slot = slot_map.get(btype.upper(), btype)
             if routed_slot not in routing_map:
@@ -927,6 +938,35 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
     mode = "REVIEW" if require_copy_review else "AUTO"
     dry_run_motion = bool(config.get("dry_run_motion") or motion.get("dry_run"))
 
+    resolved_routes: Dict[str, tuple[str, str]] = {}
+    for s_row in shots:
+        if not isinstance(s_row, dict):
+            continue
+        pid = str(s_row.get("placement_id") or s_row.get("id") or "")
+        bt = str(s_row.get("beat_type") or "tech_demo_pip")
+        shot_exp = s_row.get("engine_id") or s_row.get("motion_backend") or s_row.get("backend")
+        try:
+            if account_dna is not None:
+                routing_keys = ((account_dna.get("render") or {}).get("engine_policy") or {}).get("beat_routing", {})
+                ri = router.resolve_engine(
+                    account_dna,
+                    beat_type=bt if shot_exp is None or bt in routing_keys else None,
+                    explicit_engine=str(shot_exp).strip() if shot_exp else None,
+                )
+                resolved_routes[pid] = (str(ri["engine_id"]), str(ri.get("adapter_script") or ""))
+            else:
+                exp = shot_exp or explicit_backend
+                eid = str(_select_motion_backend(s_row, exp))
+                resolved_routes[pid] = (eid, str(router.get_engine(eid).get("adapter_script") or ""))
+        except (EngineRouteError, Exception) as exc:
+            if isinstance(exc, M5Blocked):
+                raise
+            raise M5Blocked(str(exc)) from None
+
+    multi_engine_cut = len({eng for eng, _ in resolved_routes.values()}) > 1 or any(
+        eng == "manim" for eng, _ in resolved_routes.values()
+    )
+
     for shot in shots:
         if not isinstance(shot, dict):
             raise M5Blocked("motion shot entries must be objects")
@@ -940,23 +980,7 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
 
         line = line_by_id[placement_id]
         beat_type = str(shot.get("beat_type") or "tech_demo_pip")
-        explicit = shot.get("engine_id") or shot.get("motion_backend") or shot.get("backend") or explicit_backend
-        try:
-            if account_dna is not None:
-                route_info = router.resolve_engine(
-                    account_dna,
-                    beat_type=beat_type if explicit is None or beat_type in ((account_dna.get("render") or {}).get("engine_policy") or {}).get("beat_routing", {}) else None,
-                    explicit_engine=str(explicit).strip() if explicit else None,
-                )
-                engine_id = str(route_info["engine_id"])
-                adapter_script = str(route_info.get("adapter_script") or "")
-            else:
-                engine_id = str(_select_motion_backend(shot, explicit_backend))
-                adapter_script = str(router.get_engine(engine_id).get("adapter_script") or "")
-        except (EngineRouteError, Exception) as exc:
-            if isinstance(exc, M5Blocked):
-                raise
-            raise M5Blocked(str(exc)) from None
+        engine_id, adapter_script = resolved_routes[placement_id]
 
         start_ms = int(shot.get("start_ms") if shot.get("start_ms") is not None else cursor_ms)
         dur_ms = max(400, int(round(float(shot.get("duration_s") or 3.0) * 1000)))
@@ -965,6 +989,10 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
 
         src_asset_id = str(shot.get("source_asset_id") or line.get("asset_id") or "")
         media_rel = str(shot.get("media_path") or line.get("media_path") or source_media_by_id.get(src_asset_id) or "")
+        extra_manim_keys = (
+            "steps", "nodes", "edges", "terms", "variables", "tokens",
+            "matrix", "labels", "series", "curves", "definition_source", "title", "kicker",
+        )
         beat_payload = {
             "tag": str(shot.get("tag") or line.get("tag") or "实测"),
             "headline": str(shot.get("headline") or line.get("headline") or line.get("caption") or line.get("narration") or placement_id),
@@ -979,13 +1007,18 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             **({"highlight_sweep": shot.get("highlight_sweep") or line.get("highlight_sweep")} if (shot.get("highlight_sweep") or line.get("highlight_sweep")) else {}),
             **({"highlight_box": shot.get("highlight_box") or line.get("highlight_box")} if (shot.get("highlight_box") or line.get("highlight_box")) else {}),
             **({"pips": shot.get("pips") or line.get("pips")} if (shot.get("pips") or line.get("pips")) else {}),
+            **{
+                k: (shot.get(k) if shot.get(k) is not None else line.get(k))
+                for k in extra_manim_keys
+                if (shot.get(k) is not None or line.get(k) is not None)
+            },
         }
         beat_spec = BeatSpec(
             beat_id=placement_id,
             start_ms=start_ms,
             end_ms=end_ms,
             duration_ms=dur_ms,
-            beat_type=str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type),
+            beat_type=(beat_type if engine_id == "manim" else str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type)),
             payload=beat_payload,
             trigger_keyword=shot.get("trigger_keyword") or line.get("trigger_keyword"),
             transition="fade" if shot.get("chapter_boundary") else "hard_cut",
@@ -1040,6 +1073,10 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                         "quality": str(motion.get("quality") or "draft"),
                         "skip_render": dry_run_motion,
                         "spec_path": shot.get("spec"),
+                        "capability_slot": beat_type,
+                        "asset_id": asset_id,
+                        "embed_captions": not multi_engine_cut,
+                        "purpose": "production",
                     },
                 )
             except EngineUnavailableError as exc:
@@ -2107,6 +2144,33 @@ def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
     master_cand = project / "work" / "hyperframes" / "episode-master.mp4"
     master_video = master_cand if master_cand.is_file() else None
 
+    proj_cfg = _read_yaml(project / "project.yaml") if (project / "project.yaml").is_file() else {}
+    acct_slug = str(
+        routing_doc.get("account_slug")
+        or proj_cfg.get("account_slug")
+        or proj_cfg.get("account_id")
+        or "x-superplay-1024"
+    ).strip()
+    dt_doc = _load_design_tokens_doc()
+    acct_pal = dict((((dt_doc.get("account_overrides") or {}).get(acct_slug)) or {}).get("palette") or {})
+    dna_doc = _read_json_or_none(ROOT / "config" / "accounts" / f"{acct_slug}.json") or {}
+    dna_pal = dict(((dna_doc.get("brand") or {}).get("palette")) or {})
+    bg_hex = str(dna_pal.get("base") or acct_pal.get("background") or (dt_doc.get("palette") or {}).get("background") or "#F4F2ED")
+    script_doc = _read_json_or_none(project / "script" / "script.json") or {}
+    cap_style = dict(((dna_doc.get("visual") or {}).get("caption_style")) or {})
+    safe_douyin = dict(((dt_doc.get("safe_zones") or {}).get("douyin")) or {})
+    subtitle_style = {
+        "primary": cap_style.get("primary") or dna_pal.get("ink") or "#18181B",
+        "highlight": cap_style.get("highlight") or dna_pal.get("accent") or "#157F8B",
+        "font": "Microsoft YaHei",
+        "size_px": int(cap_style.get("size_px") or 46),
+        "margin_v": int(safe_douyin.get("subtitle_bottom_px") or 360) + 12,
+        "margin_l": int(safe_douyin.get("left_px") or 64),
+        "margin_r": int(safe_douyin.get("right_px") or 160),
+        "highlights": list(script_doc.get("caption_highlights") or []),
+    }
+    wt_path = project / "assets" / "voice" / "word_timestamps.json"
+
     out_mp4 = project / "final" / f"{slug}.mp4"
     try:
         result = compose_episode(
@@ -2115,6 +2179,9 @@ def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
             out_mp4=out_mp4,
             routed_clips=routed_clips,
             master_video=master_video,
+            bg_hex=bg_hex,
+            word_timestamps_path=wt_path if wt_path.is_file() else None,
+            subtitle_style=subtitle_style,
         )
     except CompositorError as exc:
         receipt = {"status": "BLOCKED", "compositor": "unified_ffmpeg_master", "reason": str(exc)}
@@ -2131,6 +2198,7 @@ def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
         "compositor": result.get("compositor"),
         "video": _logical_path(result.get("video"), project),
         "subtitles_burned": bool(result.get("subtitles_burned")),
+        "subtitle_mode": result.get("subtitle_mode"),
         "cut_stats": result.get("cut_stats"),
         "audio_stats": result.get("audio_stats"),
         "clips": result.get("clips"),

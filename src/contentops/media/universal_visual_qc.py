@@ -32,6 +32,8 @@ MAX_BLACK_SEC = 0.50
 MAX_DEAD_SILENCE_SEC = 2.50
 MIN_MEAN_VOLUME_DB = -55.0
 MAX_STATIC_SEC = 4.00
+MAX_FPS_DRIFT = 0.5
+MAX_BG_RGB_DISTANCE = 48.0
 
 _BLACK_DUR_RE = re.compile(r"black_duration:([0-9.]+)")
 _SILENCE_DUR_RE = re.compile(r"silence_duration:([0-9.]+)")
@@ -96,14 +98,221 @@ def _check_black_freeze_and_audio(video_path: Path, *, max_static_sec: float = M
 def _engine_for_timestamp(ms: int, routing_doc: Optional[Mapping[str, Any]]) -> str:
     if not isinstance(routing_doc, Mapping):
         return "unknown"
-    for row in routing_doc.get("beats") or routing_doc.get("shots") or []:
-        if not isinstance(row, Mapping):
-            continue
+    rows = [r for r in (routing_doc.get("beats") or routing_doc.get("shots") or []) if isinstance(r, Mapping)]
+    for row in rows:
+        s = row.get("start_ms")
+        e = row.get("end_ms")
+        if s is not None and e is not None and int(s) <= ms < int(e):
+            return str(row.get("engine_id") or row.get("backend") or "hyperframes")
+    for row in rows:
         s = row.get("start_ms")
         e = row.get("end_ms")
         if s is not None and e is not None and int(s) <= ms <= int(e):
             return str(row.get("engine_id") or row.get("backend") or "hyperframes")
     return str(routing_doc.get("default_compositor") or routing_doc.get("primary_engine") or "hyperframes")
+
+
+def _hex_to_rgb(hex_color: str) -> Optional[Tuple[int, int, int]]:
+    clean = str(hex_color or "").strip().lstrip("#")
+    if len(clean) == 6 and all(c in "0123456789abcdefABCDEF" for c in clean):
+        return int(clean[0:2], 16), int(clean[2:4], 16), int(clean[4:6], 16)
+    return None
+
+
+def _rgb_to_hex(rgb: Tuple[int, int, int]) -> str:
+    return f"#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+
+
+def _rgb_distance(a: Tuple[int, int, int], b: Tuple[int, int, int]) -> float:
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+
+def _expected_bg_rgb(account_slug: Optional[str]) -> Optional[Tuple[int, int, int]]:
+    if account_slug:
+        dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
+        if dna_path.is_file():
+            try:
+                dna = json.loads(dna_path.read_text(encoding="utf-8"))
+                base_hex = ((dna.get("brand") or {}).get("palette") or {}).get("base")
+                rgb = _hex_to_rgb(str(base_hex or ""))
+                if rgb is not None:
+                    return rgb
+            except (OSError, ValueError):
+                pass
+    dt_path = ROOT / "config" / "design_tokens.json"
+    if dt_path.is_file():
+        try:
+            dt = json.loads(dt_path.read_text(encoding="utf-8"))
+            if account_slug:
+                ov = (((dt.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {}
+                rgb = _hex_to_rgb(str(ov.get("background") or ""))
+                if rgb is not None:
+                    return rgb
+            rgb = _hex_to_rgb(str((dt.get("palette") or {}).get("background") or ""))
+            if rgb is not None:
+                return rgb
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def _resolve_clip_path(raw: Any, project: Path) -> Path:
+    text = str(raw or "").strip()
+    if text.startswith("project://"):
+        return (project / text.removeprefix("project://")).resolve()
+    p = Path(text)
+    return p if p.is_absolute() else (project / p).resolve()
+
+
+def _probe_clip_stream_and_bg(clip_path: Path, frame_out: Path) -> Dict[str, Any]:
+    cmd = [
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+        "-of", "json", str(clip_path),
+    ]
+    proc = hidden_run(cmd, cwd=str(ROOT), timeout=60)
+    if proc.returncode != 0:
+        return {"ok": False, "reason": f"ffprobe failed: {(proc.stderr or '')[:200]}"}
+    data = json.loads(proc.stdout or "{}")
+    stream0 = (data.get("streams") or [{}])[0]
+    w = int(stream0.get("width") or 0)
+    h = int(stream0.get("height") or 0)
+    rate_raw = str(stream0.get("r_frame_rate") or "30/1")
+    fps = 30.0
+    if "/" in rate_raw:
+        num, den = rate_raw.split("/", 1)
+        if float(den or 1) > 0:
+            fps = float(num or 30) / float(den or 1)
+    elif rate_raw:
+        fps = float(rate_raw)
+    dur_s = float((data.get("format") or {}).get("duration") or 0.0)
+
+    sample_s = max(0.05, dur_s * 0.50)
+    frame_out.parent.mkdir(parents=True, exist_ok=True)
+    ext_proc = hidden_run(
+        ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-ss", f"{sample_s:.3f}",
+         "-i", str(clip_path), "-frames:v", "1", str(frame_out)],
+        cwd=str(ROOT), timeout=60,
+    )
+    bg_rgb: Optional[Tuple[int, int, int]] = None
+    if ext_proc.returncode == 0 and frame_out.is_file():
+        with Image.open(frame_out) as im:
+            rgb_im = im.convert("RGB")
+            iw, ih = rgb_im.size
+            # Sample outer left/right margin strips away from center cards, header, and bottom captions
+            samples: List[Tuple[int, int, int]] = []
+            x_coords = [max(4, min(iw - 5, x)) for x in (14, 24, 36, iw - 36, iw - 24, iw - 14)]
+            y_coords = [max(4, min(ih - 5, int(ih * frac))) for frac in (0.18, 0.28, 0.38, 0.48, 0.58, 0.68)]
+            px = rgb_im.load()
+            for x in x_coords:
+                for y in y_coords:
+                    samples.append(px[x, y][:3])
+            if samples:
+                rs = sorted(c[0] for c in samples)
+                gs = sorted(c[1] for c in samples)
+                bs = sorted(c[2] for c in samples)
+                mid = len(samples) // 2
+                bg_rgb = (rs[mid], gs[mid], bs[mid])
+    return {
+        "ok": True,
+        "width": w,
+        "height": h,
+        "fps": round(fps, 3),
+        "duration_s": round(dur_s, 3),
+        "bg_rgb": bg_rgb,
+        "bg_hex": _rgb_to_hex(bg_rgb) if bg_rgb else None,
+    }
+
+
+def _check_multi_engine_consistency(
+    *,
+    project: Path,
+    routing_doc: Optional[Mapping[str, Any]],
+    streams: Mapping[str, Any],
+    work_dir: Path,
+) -> Dict[str, Any]:
+    """Verify resolution, FPS, and dominant background color across routed/adjacent clips."""
+    if not isinstance(routing_doc, Mapping) or not (routing_doc.get("beats") or []):
+        return {
+            "pass": True,
+            "checked_clips": 0,
+            "note": "no engine_routing beats present; final stream geometry verified",
+        }
+    beats = [b for b in (routing_doc.get("beats") or []) if isinstance(b, Mapping)]
+    clip_beats = [b for b in beats if b.get("clip_path") and _resolve_clip_path(b["clip_path"], project).is_file()]
+    if not clip_beats:
+        return {
+            "pass": True,
+            "checked_clips": 0,
+            "note": "routed beats carry no clip_path files on disk; final stream geometry verified",
+        }
+
+    expected_w = int(streams.get("width") or 1080)
+    expected_h = int(streams.get("height") or 1920)
+    expected_bg = _expected_bg_rgb(str(routing_doc.get("account_slug") or "").strip() or None)
+
+    clip_reports: List[Dict[str, Any]] = []
+    issues: List[str] = []
+    for idx, beat in enumerate(clip_beats):
+        bid = str(beat.get("beat_id") or f"b{idx + 1}")
+        eng = str(beat.get("engine_id") or "unknown")
+        cpath = _resolve_clip_path(beat["clip_path"], project)
+        info = _probe_clip_stream_and_bg(cpath, work_dir / f"seg-{idx:02d}-{bid}-{eng}.png")
+        if not info.get("ok"):
+            issues.append(f"{bid}({eng}): {info.get('reason')}")
+            continue
+        if info["width"] != expected_w or info["height"] != expected_h:
+            issues.append(f"{bid}({eng}) resolution {info['width']}x{info['height']} != {expected_w}x{expected_h}")
+        if abs(float(info["fps"]) - 30.0) > MAX_FPS_DRIFT:
+            issues.append(f"{bid}({eng}) fps {info['fps']} != 30")
+        token_dist = None
+        if expected_bg is not None and info.get("bg_rgb") is not None:
+            token_dist = round(_rgb_distance(info["bg_rgb"], expected_bg), 2)
+            if token_dist > MAX_BG_RGB_DISTANCE:
+                issues.append(
+                    f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token {_rgb_to_hex(expected_bg)}"
+                )
+        clip_reports.append({
+            "beat_id": bid,
+            "engine_id": eng,
+            "width": info["width"],
+            "height": info["height"],
+            "fps": info["fps"],
+            "bg_hex": info.get("bg_hex"),
+            "bg_rgb": list(info["bg_rgb"]) if info.get("bg_rgb") else None,
+            "token_bg_distance": token_dist,
+        })
+
+    adjacent_transitions: List[Dict[str, Any]] = []
+    for left, right in zip(clip_reports, clip_reports[1:]):
+        if left["engine_id"] == right["engine_id"]:
+            continue
+        delta = None
+        if left.get("bg_rgb") and right.get("bg_rgb"):
+            delta = round(_rgb_distance(tuple(left["bg_rgb"]), tuple(right["bg_rgb"])), 2)
+            if delta > MAX_BG_RGB_DISTANCE:
+                issues.append(
+                    f"adjacent transition {left['beat_id']}({left['engine_id']} {left['bg_hex']}) -> "
+                    f"{right['beat_id']}({right['engine_id']} {right['bg_hex']}) RGB delta {delta} > {MAX_BG_RGB_DISTANCE}"
+                )
+        adjacent_transitions.append({
+            "from": f"{left['beat_id']}:{left['engine_id']}",
+            "to": f"{right['beat_id']}:{right['engine_id']}",
+            "same_resolution": (left["width"], left["height"]) == (right["width"], right["height"]),
+            "fps_delta": round(abs(left["fps"] - right["fps"]), 3),
+            "bg_rgb_delta": delta,
+        })
+
+    return {
+        "pass": not issues,
+        "checked_clips": len(clip_reports),
+        "expected_resolution": f"{expected_w}x{expected_h}",
+        "expected_bg_hex": _rgb_to_hex(expected_bg) if expected_bg else None,
+        "max_bg_rgb_distance": MAX_BG_RGB_DISTANCE,
+        "clips": clip_reports,
+        "adjacent_transitions": adjacent_transitions,
+        "issues": issues,
+    }
 
 
 def _build_contact_sheet(
@@ -229,6 +438,12 @@ def run_universal_visual_qc(
         work_dir=project / "work" / "qc-frames",
         routing_doc=routing_doc,
     )
+    consistency_check = _check_multi_engine_consistency(
+        project=project,
+        routing_doc=routing_doc,
+        streams=streams,
+        work_dir=project / "work" / "qc-segments",
+    )
     # Mirror legacy path for existing callers expecting visual-contact-sheet.png
     legacy_sheet = receipts_dir / "visual-contact-sheet.png"
     legacy_sheet.write_bytes(contact_sheet.read_bytes())
@@ -266,6 +481,7 @@ def run_universal_visual_qc(
             "max_freeze_s": round(av_stats["max_freeze_s"], 3),
             "threshold_s": max_static_sec,
         },
+        "multi_engine_consistency": consistency_check,
         "contact_sheet_generated": {
             "pass": contact_sheet.is_file() and all(f.get("extracted") for f in frames_meta),
             "path": "project://receipts/qa_contact_sheet.png",

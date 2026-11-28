@@ -30,6 +30,118 @@ VIDEO_EXTS = frozenset({".mp4", ".mov", ".webm", ".mkv", ".avi"})
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
 
 
+def _hex_to_ass_bgr(hex_color: str, fallback: str = "&H001B1818") -> str:
+    clean = str(hex_color or "").strip().lstrip("#")
+    if len(clean) == 6 and all(c in "0123456789abcdefABCDEF" for c in clean):
+        r, g, b = clean[0:2], clean[2:4], clean[4:6]
+        return f"&H00{b.upper()}{g.upper()}{r.upper()}"
+    return fallback
+
+
+def _ass_time(ms: int) -> str:
+    cs_total = max(0, int(round(ms / 10.0)))
+    h, rem = divmod(cs_total, 360000)
+    m, rem = divmod(rem, 6000)
+    s, cs = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _escape_ffmpeg_filter_path(path: Path) -> str:
+    text = path.resolve().as_posix()
+    # FFmpeg libass filter expects ':' escaped as '\:' on Windows drive letters
+    if len(text) >= 2 and text[1] == ":":
+        text = text[0] + r"\:" + text[2:]
+    return text.replace("'", r"\'")
+
+
+def build_word_ass_subtitles(
+    word_timestamps_doc: Mapping[str, Any],
+    out_ass: Path,
+    *,
+    primary_hex: str = "#18181B",
+    highlight_hex: str = "#157F8B",
+    bg_hex: str = "#E9EDEF",
+    font_name: str = "Microsoft YaHei",
+    font_size: int = 46,
+    margin_v: int = 370,
+    margin_l: int = 64,
+    margin_r: int = 160,
+    highlights: Sequence[str] = (),
+) -> Path:
+    """Build a unified word-level ASS subtitle file from MiniMax word_timestamps."""
+    import render_hyperframes as rh
+
+    words = list(word_timestamps_doc.get("words") or [])
+    duration_ms = int(word_timestamps_doc.get("duration_ms") or 0)
+    cues = rh.build_captions_from_words(
+        words,
+        max_chars=14,
+        highlights=highlights,
+        duration_ms=duration_ms,
+    )
+
+    primary_ass = _hex_to_ass_bgr(primary_hex, "&H001B1818")
+    accent_ass = _hex_to_ass_bgr(highlight_hex, "&H008B7F15")
+    outline_ass = _hex_to_ass_bgr(bg_hex, "&H00EFECE9")
+
+    header = "\n".join([
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        "PlayResX: 1080",
+        "PlayResY: 1920",
+        "WrapStyle: 1",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,{font_name},{font_size},{primary_ass},{accent_ass},{outline_ass},&H00000000,"
+        f"-1,0,0,0,100,100,1,0,1,3,0,2,{margin_l},{margin_r},{margin_v},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ])
+
+    events: List[str] = []
+    for cue in cues:
+        c_start = int(cue.get("start_ms") or 0)
+        c_end = max(c_start + 120, int(cue.get("end_ms") or (c_start + 400)))
+        cue_words = list(cue.get("words") or [])
+        hl_phrase = str(cue.get("highlight") or "")
+        if cue_words:
+            # Render karaoke-style progressive color sweep across words using \k + explicit accent for keywords
+            parts: List[str] = []
+            cursor_ms = c_start
+            for w_idx, w in enumerate(cue_words):
+                w_txt = str(w.get("word") or "")
+                if not w_txt:
+                    continue
+                w_s = max(cursor_ms, int(w.get("start_ms") or cursor_ms))
+                w_e = max(w_s + 20, int(w.get("end_ms") or (w_s + 80)))
+                gap_cs = max(0, int(round((w_s - cursor_ms) / 10.0)))
+                dur_cs = max(1, int(round((w_e - w_s) / 10.0)))
+                cursor_ms = w_e
+                is_ascii = w_txt.isascii() and w_txt.isalnum()
+                pad_txt = f" {w_txt} " if (is_ascii and w_idx > 0) else (f"{w_txt} " if is_ascii else w_txt)
+                is_kw = bool(hl_phrase and w_txt in hl_phrase)
+                if gap_cs > 0:
+                    parts.append(f"{{\\k{gap_cs}}}")
+                if is_kw:
+                    parts.append(f"{{\\1c{accent_ass}\\kf{dur_cs}}}{pad_txt}{{\\1c{primary_ass}}}")
+                else:
+                    parts.append(f"{{\\kf{dur_cs}}}{pad_txt}")
+            line_text = "".join(parts).strip()
+        else:
+            line_text = str(cue.get("text") or "").strip()
+        if line_text:
+            events.append(f"Dialogue: 0,{_ass_time(c_start)},{_ass_time(c_end)},Default,,0,0,0,,{line_text}")
+
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text(header + "\n" + "\n".join(events) + "\n", encoding="utf-8")
+    return out_ass
+
+
 class CompositorError(RuntimeError):
     """Raised when the master compositor fails to assemble video/audio."""
 
@@ -78,7 +190,7 @@ def _normalize_segment(
             "ffmpeg", "-y", "-hide_banner", "-nostdin",
             "-loop", "1", "-t", f"{dur:.4f}", "-i", str(src_path),
             "-vf", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
             "-an", str(out_seg),
         ]
     else:
@@ -91,7 +203,7 @@ def _normalize_segment(
                 "-i", str(src_path),
                 "-t", f"{dur:.4f}",
                 "-vf", f"tpad=stop_mode=clone:stop_duration={pad_s:.3f},{vf}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
                 "-an", str(out_seg),
             ]
         else:
@@ -100,7 +212,7 @@ def _normalize_segment(
                 "-stream_loop", "-1", "-i", str(src_path),
                 "-t", f"{dur:.4f}",
                 "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
                 "-an", str(out_seg),
             ]
     proc = hidden_run(cmd, cwd=str(ROOT), timeout=300)
@@ -153,7 +265,7 @@ def _concat_with_cuts(
         cmd = [
             "ffmpeg", "-y", "-hide_banner", "-nostdin",
             "-f", "concat", "-safe", "0", "-i", str(concat_list),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+            "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-r", "30", "-an", str(out_video),
         ]
         proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
@@ -195,7 +307,7 @@ def _concat_with_cuts(
         *inputs,
         "-filter_complex", ";".join(filter_parts),
         "-map", "[vout]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-r", "30", "-an", str(out_video),
     ]
     proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
@@ -221,6 +333,7 @@ def _master_audio_and_mux(
     bgm_duck_db: float = TARGET_BGM_DUCK_DB,
     sfx_events: Sequence[Mapping[str, Any]] = (),
     project: Path = ROOT,
+    subtitle_ass_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Loudnorm voice to -14 LUFS, duck BGM (-20dB), overlay Beat SFX, and mux final MP4."""
     if not narration_wav.is_file():
@@ -315,12 +428,17 @@ def _master_audio_and_mux(
         raise CompositorError(f"audio master mix failed: {(res_mix.stderr or '')[-400:]}")
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    vf_args: List[str] = []
+    if subtitle_ass_path and subtitle_ass_path.is_file():
+        ass_escaped = _escape_ffmpeg_filter_path(subtitle_ass_path)
+        vf_args = ["-vf", f"ass='{ass_escaped}'"]
     cmd_mux = [
         "ffmpeg", "-y", "-hide_banner", "-nostdin",
         "-i", str(raw_video),
         "-i", str(mixed_wav),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+        *vf_args,
+        "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p", "-r", "30",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-shortest", str(out_mp4),
     ]
@@ -349,6 +467,9 @@ def compose_episode(
     master_video: Optional[Path] = None,
     sfx_events: Optional[Sequence[Mapping[str, Any]]] = None,
     bg_hex: str = "#F4F2ED",
+    word_timestamps_path: Optional[Path] = None,
+    subtitle_style: Optional[Mapping[str, Any]] = None,
+    burn_unified_subtitles: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Assemble final episode MP4 from routed clips/storyboard shots + mastered audio."""
     work = work_dir or (project / "work" / "compositor")
@@ -368,7 +489,7 @@ def compose_episode(
             "ffmpeg", "-y", "-hide_banner", "-nostdin",
             "-i", str(master_video),
             "-vf", f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color={bg_hex},fps=30,format=yuv420p,setsar=1",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-an",
+            "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18", "-an",
             str(raw_video),
         ]
         proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
@@ -417,6 +538,35 @@ def compose_episode(
 
         cut_stats = _concat_with_cuts(segments, raw_video, work)
 
+    subtitle_ass: Optional[Path] = None
+    engines_in_cut = {str(c.get("engine_id") or "") for c in clip_sources}
+    should_burn_ass = (
+        burn_unified_subtitles
+        if burn_unified_subtitles is not None
+        else (not (master_video and master_video.is_file()) and len(engines_in_cut - {"hyperframes"}) > 0)
+    )
+    wt_cand = word_timestamps_path or (project / "assets" / "voice" / "word_timestamps.json")
+    if should_burn_ass and wt_cand.is_file():
+        try:
+            wt_doc = json.loads(wt_cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            wt_doc = {}
+        if isinstance(wt_doc, dict) and wt_doc.get("words"):
+            st = dict(subtitle_style or {})
+            subtitle_ass = build_word_ass_subtitles(
+                wt_doc,
+                work / "unified-word-captions.ass",
+                primary_hex=str(st.get("primary") or "#18181B"),
+                highlight_hex=str(st.get("highlight") or "#157F8B"),
+                bg_hex=bg_hex,
+                font_name=str(st.get("font") or "Microsoft YaHei"),
+                font_size=int(st.get("size_px") or 46),
+                margin_v=int(st.get("margin_v") or 370),
+                margin_l=int(st.get("margin_l") or 64),
+                margin_r=int(st.get("margin_r") or 160),
+                highlights=list(st.get("highlights") or ()),
+            )
+
     audio_stats = _master_audio_and_mux(
         raw_video=raw_video,
         narration_wav=narration_wav,
@@ -426,6 +576,7 @@ def compose_episode(
         bgm_duck_db=TARGET_BGM_DUCK_DB,
         sfx_events=all_sfx,
         project=project,
+        subtitle_ass_path=subtitle_ass,
     )
 
     return {
@@ -433,7 +584,11 @@ def compose_episode(
         "status": "OK",
         "compositor": "unified_ffmpeg_master",
         "video": str(out_mp4),
-        "subtitles_burned": bool(master_video and master_video.is_file()),
+        "subtitles_burned": bool((master_video and master_video.is_file()) or (subtitle_ass and subtitle_ass.is_file())),
+        "subtitle_mode": (
+            "unified_word_ass" if (subtitle_ass and subtitle_ass.is_file())
+            else ("hyperframes_master" if (master_video and master_video.is_file()) else "hyperframes_per_clip")
+        ),
         "cut_stats": cut_stats,
         "audio_stats": audio_stats,
         "clips": clip_sources,
