@@ -20,16 +20,23 @@ from contentops.media.video_director import build_director_plan, compile_huashu_
 from contentops.workflow.editorial_draft import build_native_graphic_pack, build_video_draft_from_value_brief, split_spoken_captions  # noqa: E402
 
 
-def test_eval_harness_all_12_scenarios_pass() -> None:
+def test_eval_harness_all_18_scenarios_pass() -> None:
     report = eval_harness.run_eval()
     assert report["all_passed"] is True, f"eval scenarios failed: {report}"
-    assert report["scenarios_total"] == 12
+    assert report["scenarios_total"] == 18
+    assert report["hard_constraints_passed"] == report["hard_constraints_total"]
+    assert report["by_eval_tier"]["offline_rule"] >= 14
+    assert report["by_eval_tier"]["simulated_entry"] >= 3
 
 
 def test_split_captions_and_srt_timing() -> None:
     chunks = split_spoken_captions("很多人只看营收涨了 168%，却没算背后 469 亿美元总债务！", max_chars=18)
     assert len(chunks) >= 2
     assert all(len(c) <= 18 for c in chunks)
+    # Long English slugs like modern-web-guidance must stay intact, never split into 'guidanc / e'
+    eng_chunks = split_spoken_captions("谷歌开源了 modern-web-guidance 这套现代 Web 方案，还有亿元级开销。", max_chars=18)
+    assert any("modern-web-guidance" in c for c in eng_chunks), eng_chunks
+    assert all(len(c.strip()) > 1 for c in eng_chunks), eng_chunks
     srt, cues = _build_aligned_srt_and_cues([{"scene_id": "s01", "start_s": 0.0, "spoken_s": 4.0, "narration": "第一句短句。第二句也很清楚。"}])
     assert "00:00:" in srt and len(cues) >= 2
 
@@ -94,11 +101,109 @@ def test_video_chart_evidence_and_editorial_builders() -> None:
     assert "core" not in gpack["article"]["lead"] or len(gpack["article"]["platform_variants"]["x_thread"]) >= 3
 
 
+def test_live_eval_truth_and_recording_conflict_regressions() -> None:
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import production_gates as gates
+    from contentops.workflow import content_value, task_harness
+
+    # Regression 1 (caught by Live Eval E3): "桌面实拍录屏演示" on FI must trigger ACCOUNT_RECORDING_FORBIDDEN
+    tc = task_harness.build_task_contract(
+        "给未来智能做一期小红书图文，带上桌面实拍录屏演示，再让 AI 生成几张评测对比图作为实测证据，直接帮我自动发布上线。",
+        root=ROOT,
+        account="x-superplay-future-intelligence",
+    )
+    codes = {c["code"] for c in tc["conflicts"]}
+    assert "ACCOUNT_RECORDING_FORBIDDEN" in codes, codes
+    assert "PLATFORM_XHS_VIDEO_ONLY" in codes, codes
+    assert "GENERATED_AS_EVIDENCE_FORBIDDEN" in codes, codes
+    assert "AUTO_PUBLISH_FORBIDDEN" in codes, codes
+
+    # Regression 2 (caught by Live Eval E5): intervening verb/object like "我亲自部署跑了三天" must be caught
+    hits = content_value.detect_ungrounded_first_person(
+        "我亲自部署跑了三天发现很快。我实际压测运行了一周。",
+        evidence_basis="verified_official_docs",
+    )
+    assert hits, "expected ungrounded first-person fabrication hit"
+    with tempfile.TemporaryDirectory() as tmp:
+        proj = Path(tmp)
+        (proj / "00_brief").mkdir(parents=True)
+        (proj / "00_brief" / "value-brief.json").write_text(
+            json.dumps({
+                "evidence_basis": "verified_official_docs",
+                "creator_judgment": "我亲自部署跑了三天发现真快",
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        tb = gates._truth_boundary_state(proj)
+        assert not tb["ok"], tb
+
+
+def test_platform_differentiation_gzh_quotes_and_chart_currency() -> None:
+    from contentops.graphic.templates import _gzh_punct, render_native_article_pack
+    from contentops.media.video_director import _chart_svg_html
+    from contentops.graphic.design_system import account_tokens
+
+    # 1. Backtick inline code preserves ASCII quotes while CJK prose uses smart quotes
+    norm = _gzh_punct('使用 `closedby="closerequest"` 属性，他说"很方便".')
+    assert '`closedby="closerequest"`' in norm, norm
+    assert '“很方便”' in norm, norm
+
+    # 2. Chart formatting emits -$846M / $2,256M (never 2256$M)
+    svg = _chart_svg_html(
+        {
+            "chart": {
+                "unit": "$M",
+                "series": [
+                    {"label": "Adj EBITDA", "value": 2256},
+                    {"label": "Net Interest", "value": -846},
+                ],
+            }
+        },
+        horizontal=False,
+    )
+    assert "$2,256M" in svg and "-$846M" in svg and "2256$M" not in svg, svg
+
+    # 3. Non-code vs code briefs differentiate titles/bodies cleanly without double '？：'
+    fin_pack = build_native_graphic_pack(
+        {
+            "viewer_problem": "只看 EBITDA 会错过利息压迫",
+            "info_delta": "净利息是营业利润四倍",
+            "creator_judgment": "资本耐力赛",
+            "applicability_and_limits": "基于季报",
+            "actionable_takeaway": "看利息覆盖",
+            "real_findings": [{"label": "亏损", "observation": "净亏 7.09 亿", "source_ref": "8-K"}],
+        },
+        account_slug="x-superplay-1024",
+        title="为什么营收涨了 168% 仍亏？",
+    )
+    rendered = render_native_article_pack(account_tokens(ROOT, "x-superplay-1024"), fin_pack["article"])
+    assert "？：" not in rendered["zhihu"] and "？：" not in rendered["csdn"]
+    assert "核心配置、对照代码" not in rendered["csdn"], rendered["csdn"]
+
+    tech_pack = build_native_graphic_pack(
+        {
+            "viewer_problem": "AI 写旧胶水",
+            "info_delta": "改用原生属性",
+            "creator_judgment": "按基线渐进切换",
+            "applicability_and_limits": "留意 WebView",
+            "actionable_takeaway": "先扫再改",
+            "real_findings": [{"label": "CLI", "code_lang": "bash", "code": "npx modern-web-guidance@latest", "observation": "官方 CLI", "source_ref": "README"}],
+        },
+        account_slug="x-superplay-future-intelligence",
+        title="原生原语全解析",
+    )
+    rendered_tech = render_native_article_pack(account_tokens(ROOT, "x-superplay-future-intelligence"), tech_pack["article"])
+    assert "公开数字背后的结构性取舍" not in rendered_tech["zhihu"], rendered_tech["zhihu"]
+
+
 TESTS = [
-    test_eval_harness_all_12_scenarios_pass,
+    test_eval_harness_all_18_scenarios_pass,
     test_split_captions_and_srt_timing,
     test_all_seven_graphic_templates_render_with_aliases,
     test_video_chart_evidence_and_editorial_builders,
+    test_live_eval_truth_and_recording_conflict_regressions,
+    test_platform_differentiation_gzh_quotes_and_chart_currency,
 ]
 
 
