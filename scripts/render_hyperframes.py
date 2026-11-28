@@ -58,15 +58,36 @@ SFX_DEFAULT_GAIN_DB = {
     "thud_low": -15.5,
 }
 
+DESIGN_TOKENS_PATH = ROOT / "config" / "design_tokens.json"
+BEAT_TEMPLATES = (
+    "HOOK_FULL",
+    "EVIDENCE_STAGE",
+    "PIP_OVERLAY",
+    "CONCEPT_CARD",
+    "KINETIC_CALLOUT",
+)
+
 FORBIDDEN_CSS_TOKENS = (
     "backdrop-filter",
     "linear-gradient",
     "radial-gradient",
     "text-shadow",
     "-webkit-text-stroke",
+    "box-shadow",
+    "filter: blur(",
+    "filter:blur(",
     "rotate(",
     "keyframes shake",
     "keyframes bounce",
+)
+
+FORBIDDEN_CSS_PATTERNS = (
+    ("filter_blur", re.compile(r"filter\s*:\s*[^;{}]*blur\s*\(", re.IGNORECASE)),
+    ("filter_drop_shadow", re.compile(r"filter\s*:\s*[^;{}]*drop-shadow\s*\(", re.IGNORECASE)),
+    ("box_shadow", re.compile(r"box-shadow\s*:\s*[^;{}]+", re.IGNORECASE)),
+    ("backdrop_filter", re.compile(r"backdrop-filter\s*:\s*[^;{}]+", re.IGNORECASE)),
+    ("css_gradient", re.compile(r"(linear|radial)-gradient\s*\(", re.IGNORECASE)),
+    ("css_var_blur_decl", re.compile(r"--[a-z0-9_-]*blur[a-z0-9_-]*\s*:", re.IGNORECASE)),
 )
 
 FORBIDDEN_MOTION_TOKENS = frozenset({
@@ -83,6 +104,124 @@ GSAP_CANDIDATES = (
 
 class HyperFramesRenderError(RuntimeError):
     """Fail-closed error during timeline validation, lint/check, or render."""
+
+
+def _load_design_tokens(account_slug: str) -> Dict[str, Any]:
+    """Load config/design_tokens.json merged with account-specific overrides."""
+    default_safe = {
+        "width_px": 1080,
+        "height_px": 1920,
+        "top_px": 120,
+        "left_px": 64,
+        "right_px": 160,
+        "bottom_px": 360,
+        "subtitle_bottom_px": 360,
+        "subtitle_max_width_px": 856,
+    }
+    if not DESIGN_TOKENS_PATH.is_file():
+        return {
+            "palette": _load_account_palette(account_slug),
+            "safe_zone": default_safe,
+            "typography": {},
+            "restrained_budget": {"max_background_colors": 1, "max_primary_fonts": 1, "max_accent_colors": 1},
+        }
+    doc = json.loads(DESIGN_TOKENS_PATH.read_text(encoding="utf-8"))
+    base_pal = dict(doc.get("palette") or {})
+    override = dict((((doc.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
+    merged_pal = {**base_pal, **override}
+    dna_pal = _load_account_palette(account_slug)
+    safe_douyin = dict(((doc.get("safe_zones") or {}).get("douyin")) or default_safe)
+    return {
+        "palette": {**dna_pal, **{k: v for k, v in merged_pal.items() if k in ("surface", "ink", "muted", "accent", "problem")}},
+        "safe_zone": safe_douyin,
+        "typography": dict(doc.get("typography") or {}),
+        "restrained_budget": dict(doc.get("restrained_budget") or {}),
+    }
+
+
+def align_phrase_window_ms(
+    words: Sequence[Dict[str, Any]],
+    start_keyword: str,
+    end_keyword: Optional[str] = None,
+    *,
+    min_start_ms: int = 0,
+    max_end_ms: Optional[int] = None,
+) -> Optional[Tuple[int, int]]:
+    """Resolve a word-timestamp-locked [start_ms, end_ms] span for a phrase or clause.
+
+    If `end_keyword` is omitted, expands across consecutive word entries until a natural
+    sentence boundary (`。！？!?`) or large pause gap (`>= 450ms`), clamped by `max_end_ms`.
+    """
+    start_span = align_keyword_ms(words, start_keyword, min_start_ms=min_start_ms)
+    if start_span is None:
+        return None
+    s_ms, initial_end_ms = start_span
+    if end_keyword:
+        end_span = align_keyword_ms(words, end_keyword, min_start_ms=s_ms)
+        if end_span is not None:
+            e_ms = max(end_span[1], initial_end_ms)
+            if max_end_ms is not None and max_end_ms > s_ms:
+                e_ms = min(e_ms, max_end_ms)
+            return s_ms, max(e_ms, s_ms + 250)
+
+    tokens = [
+        (
+            str(w.get("word") or ""),
+            int(w.get("start_ms", 0)),
+            int(w.get("end_ms", 0)),
+        )
+        for w in words
+        if str(w.get("word") or "").strip()
+    ]
+    e_ms = initial_end_ms
+    started = False
+    prev_end = initial_end_ms
+    for raw_w, w_s, w_e in tokens:
+        if w_e <= s_ms:
+            continue
+        if w_s >= s_ms and not started:
+            started = True
+        if started:
+            if w_s - prev_end >= 450 and prev_end > s_ms + 600:
+                break
+            e_ms = max(e_ms, w_e)
+            prev_end = w_e
+            if max_end_ms is not None and e_ms >= max_end_ms:
+                e_ms = max_end_ms
+                break
+            if re.search(r"[。！？!?\.]$", raw_w.strip()) and e_ms >= s_ms + 600:
+                break
+    return s_ms, max(e_ms, s_ms + 400)
+
+
+def _infer_beat_type(beat: Dict[str, Any]) -> str:
+    raw = str(beat.get("beat_type") or "").strip().upper()
+    if raw in BEAT_TEMPLATES:
+        return raw
+    alias = {
+        "HOOK": "HOOK_FULL",
+        "HOOK_COVER": "HOOK_FULL",
+        "TECH_DEMO_PIP": "PIP_OVERLAY",
+        "PIP": "PIP_OVERLAY",
+        "UI_CALLOUT": "EVIDENCE_STAGE",
+        "PROOF": "EVIDENCE_STAGE",
+        "POINTS": "CONCEPT_CARD",
+        "LIST": "CONCEPT_CARD",
+        "INSIGHT": "CONCEPT_CARD",
+        "CALLOUT": "KINETIC_CALLOUT",
+        "METRIC": "KINETIC_CALLOUT",
+        "METRIC_ZOOM": "KINETIC_CALLOUT",
+    }.get(raw)
+    if alias:
+        return alias
+    slots = beat.get("slots") or {}
+    if slots.get("points") or slots.get("bullets"):
+        return "CONCEPT_CARD"
+    if slots.get("strike_value") or slots.get("counter_to") is not None or slots.get("hero_value") is not None:
+        return "KINETIC_CALLOUT"
+    if slots.get("media_path"):
+        return "EVIDENCE_STAGE"
+    return "HOOK_FULL"
 
 
 def _load_account_palette(account_slug: str) -> Dict[str, str]:
@@ -276,7 +415,10 @@ def build_timeline(
     if not audio_path.is_file():
         raise HyperFramesRenderError(f"audio file not found: {audio_path}")
 
-    palette = _load_account_palette(account_slug)
+    design_bundle = _load_design_tokens(account_slug)
+    palette = design_bundle["palette"]
+    safe_zone = design_bundle["safe_zone"]
+    typography = design_bundle["typography"]
     words = list(word_timestamps_doc.get("words") or [])
     if not words:
         raise HyperFramesRenderError("word_timestamps.json contains no word entries; Audio-First alignment requires MiniMax word timestamps")
@@ -310,13 +452,15 @@ def build_timeline(
         slots_in = dict(beat.get("slots") or {})
         if "media_fit" in beat and "media_fit" not in slots_in:
             slots_in["media_fit"] = beat["media_fit"]
+        beat_type = _infer_beat_type(beat)
         row = {
             "id": str(beat.get("id") or f"beat-{idx+1}"),
+            "beat_type": beat_type,
             "start_ms": start_ms,
             "end_ms": duration_ms,
             "trigger_keyword": trigger or None,
-            "transition": str(beat.get("transition") or "fade_slide_up"),
-            "transition_duration_s": float(beat.get("transition_duration_s", 0.25)),
+            "transition": str(beat.get("transition") or ("hard_cut" if idx > 0 else "fade_slide_up")),
+            "transition_duration_s": float(beat.get("transition_duration_s", 0.0 if idx > 0 else 0.25)),
             "slots": slots_in,
         }
         if template == "insight-cards":
@@ -324,21 +468,78 @@ def build_timeline(
         beats_out.append(row)
         cursor_ms = start_ms
 
+    # Second pass on beats: resolve word-timed bullet reveals & focus zoom/highlight boxes
+    for beat in beats_out:
+        b_start = int(beat["start_ms"])
+        b_end = int(beat["end_ms"])
+        slots = beat["slots"]
+        pts = slots.get("points") or slots.get("bullets")
+        if isinstance(pts, list) and pts:
+            resolved_pts = []
+            p_cursor = b_start
+            n_pts = len(pts)
+            for p_idx, item in enumerate(pts):
+                if isinstance(item, dict):
+                    txt = str(item.get("text") or item.get("label") or "").strip()
+                    p_kw = str(item.get("trigger_keyword") or "").strip()
+                    detail = str(item.get("detail") or "").strip()
+                else:
+                    txt = str(item).strip()
+                    p_kw = ""
+                    detail = ""
+                reveal_ms: Optional[int] = None
+                if p_kw:
+                    m_pt = align_keyword_ms(words, p_kw, min_start_ms=p_cursor)
+                    if m_pt is not None and m_pt[0] < b_end:
+                        reveal_ms = m_pt[0]
+                if reveal_ms is None:
+                    step_ms = max(250, (b_end - b_start) // max(1, n_pts + 1))
+                    reveal_ms = min(b_end - 200, b_start + p_idx * step_ms + 180)
+                p_cursor = max(p_cursor, reveal_ms)
+                resolved_pts.append({
+                    "text": txt,
+                    **({"detail": detail} if detail else {}),
+                    "reveal_at_ms": int(reveal_ms),
+                })
+            slots["points"] = resolved_pts
+        for sub_key in ("focus_zoom", "highlight_sweep", "highlight_box"):
+            sub_cfg = slots.get(sub_key)
+            if isinstance(sub_cfg, dict) and sub_cfg.get("trigger_keyword") and sub_cfg.get("delay_s") is None:
+                m_sub = align_keyword_ms(words, str(sub_cfg["trigger_keyword"]), min_start_ms=b_start)
+                if m_sub is not None and b_start <= m_sub[0] < b_end:
+                    sub_cfg["delay_s"] = round(max(0.0, (m_sub[0] - b_start) / 1000.0), 3)
+
     pips_out: List[Dict[str, Any]] = []
     for idx, pip in enumerate(plan_spec.get("pips") or []):
         trigger = str(pip.get("trigger_keyword") or "").strip()
         if not trigger:
             raise HyperFramesRenderError(f"pip {pip.get('id') or idx}: trigger_keyword is required for Audio-First sync")
-        matched = align_keyword_ms(words, trigger)
-        if matched is None:
+        end_trigger = str(pip.get("end_trigger_keyword") or "").strip() or None
+        phrase = str(pip.get("phrase") or "").strip()
+        span = align_phrase_window_ms(
+            words,
+            phrase or trigger,
+            end_keyword=end_trigger,
+            max_end_ms=duration_ms,
+        )
+        if span is None:
             raise HyperFramesRenderError(f"pip {pip.get('id') or idx}: trigger_keyword {trigger!r} not found in word_timestamps")
-        pip_start = matched[0]
-        pip_dur = int(pip.get("duration_ms") or 3200)
-        pip_end = min(duration_ms, pip_start + max(800, pip_dur))
+        pip_start, word_end_ms = span
+        # Word-driven duration: never use hardcoded 3200/3400ms defaults.
+        if end_trigger or pip.get("end_ms") is not None or pip.get("phrase"):
+            pip_end = int(pip["end_ms"]) if pip.get("end_ms") is not None else word_end_ms
+        elif pip.get("duration_ms") is not None and int(pip["duration_ms"]) > 0:
+            # Preserve explicit caller override only when no end_trigger_keyword/phrase is supplied.
+            pip_end = max(word_end_ms, pip_start + int(pip["duration_ms"]))
+        else:
+            pip_end = word_end_ms
+        pip_end = min(duration_ms, max(pip_start + 500, pip_end))
         pip_row: Dict[str, Any] = {
             "id": str(pip.get("id") or f"pip-{idx+1}"),
             "trigger_keyword": trigger,
-            "matched_word_ms": matched[0],
+            **({"end_trigger_keyword": end_trigger} if end_trigger else {}),
+            "matched_word_ms": pip_start,
+            "word_span_end_ms": word_end_ms,
             "start_ms": pip_start,
             "end_ms": pip_end,
             "label": str(pip.get("label") or trigger),
@@ -346,14 +547,25 @@ def build_timeline(
             "media_path": str(pip.get("media_path") or ""),
             "media_fit": str(pip.get("media_fit") or "contain"),
             "position": str(pip.get("position") or "bottom-right"),
+            "shape": str(pip.get("shape") or "rounded"),
             "transition_duration_s": float(pip.get("transition_duration_s", 0.25)),
         }
         if pip.get("layout"):
             pip_row["layout"] = str(pip["layout"])
         if pip.get("focus_zoom"):
-            pip_row["focus_zoom"] = dict(pip["focus_zoom"])
+            fz = dict(pip["focus_zoom"])
+            if fz.get("trigger_keyword") and fz.get("delay_s") is None:
+                m_fz = align_keyword_ms(words, str(fz["trigger_keyword"]), min_start_ms=pip_start)
+                if m_fz is not None and pip_start <= m_fz[0] < pip_end:
+                    fz["delay_s"] = round(max(0.0, (m_fz[0] - pip_start) / 1000.0), 3)
+            pip_row["focus_zoom"] = fz
         if pip.get("highlight_sweep"):
-            pip_row["highlight_sweep"] = dict(pip["highlight_sweep"])
+            hs = dict(pip["highlight_sweep"])
+            if hs.get("trigger_keyword") and hs.get("delay_s") is None:
+                m_hs = align_keyword_ms(words, str(hs["trigger_keyword"]), min_start_ms=pip_start)
+                if m_hs is not None and pip_start <= m_hs[0] < pip_end:
+                    hs["delay_s"] = round(max(0.0, (m_hs[0] - pip_start) / 1000.0), 3)
+            pip_row["highlight_sweep"] = hs
         pips_out.append(pip_row)
 
     highlights = list(plan_spec.get("caption_highlights") or [])
@@ -375,6 +587,8 @@ def build_timeline(
             "fps": 30,
             "duration_ms": duration_ms,
             "palette": palette,
+            "safe_zone": safe_zone,
+            "typography": typography,
             "audio_path": audio_path.as_posix(),
             **({"bgm_path": bgm_path.as_posix(), "bgm_duck_db": float(bgm_duck_db)} if bgm_path else {}),
         },
@@ -395,6 +609,16 @@ def _collect_visual_events_ms(timeline: Dict[str, Any]) -> List[int]:
     for beat in timeline.get("beats") or []:
         if beat.get("start_ms") is not None:
             events.add(int(beat["start_ms"]))
+        b_slots = beat.get("slots") or {}
+        for pt in b_slots.get("points") or []:
+            if isinstance(pt, dict) and pt.get("reveal_at_ms") is not None:
+                events.add(int(pt["reveal_at_ms"]))
+        for sub_key in ("focus_zoom", "highlight_sweep", "highlight_box"):
+            sub = b_slots.get(sub_key)
+            if isinstance(sub, dict) and sub.get("delay_s") is not None and beat.get("start_ms") is not None:
+                events.add(int(beat["start_ms"]) + int(round(float(sub["delay_s"]) * 1000)))
+        if (b_slots.get("strike_value") or b_slots.get("counter_to") is not None) and beat.get("start_ms") is not None:
+            events.add(int(beat["start_ms"]) + 480)
     for pip in timeline.get("pips") or []:
         if pip.get("start_ms") is not None:
             events.add(int(pip["start_ms"]))
@@ -402,8 +626,8 @@ def _collect_visual_events_ms(timeline: Dict[str, Any]) -> List[int]:
             end_ms = int(pip["end_ms"])
             if 0 < end_ms < duration_ms:
                 events.add(end_ms)
-    for cue in timeline.get("captions") or []:
-        if str(cue.get("highlight") or "").strip() and cue.get("start_ms") is not None:
+    for idx_c, cue in enumerate(timeline.get("captions") or []):
+        if cue.get("start_ms") is not None and (idx_c > 0 or str(cue.get("highlight") or "").strip()):
             events.add(int(cue["start_ms"]))
     for extra in timeline.get("visual_events_ms") or []:
         events.add(int(extra))
@@ -511,11 +735,17 @@ def validate_timeline(
 
 
 def validate_composition_html(html_text: str) -> None:
-    """Reject forbidden CSS effects (gradients, glassmorphism, shadow, rotation)."""
+    """Reject forbidden CSS effects (gradients, blur, glassmorphism, shadow, rotation), including CSS var wrappers."""
     lowered = html_text.casefold()
     for token in FORBIDDEN_CSS_TOKENS:
         if token in lowered:
             raise HyperFramesRenderError(f"forbidden visual CSS/motion token detected in template: {token!r}")
+    for rule_name, pattern in FORBIDDEN_CSS_PATTERNS:
+        m = pattern.search(html_text)
+        if m:
+            raise HyperFramesRenderError(
+                f"forbidden CSS rule ({rule_name}) detected in template: {m.group(0)!r}"
+            )
 
 
 def _resolve_gsap() -> Path:
@@ -534,8 +764,8 @@ def _resolve_gsap() -> Path:
 
 
 def _stage_asset(src: Path, assets_dir: Path, used_names: set[str]) -> str:
-    name = src.name
-    stem, suffix = src.stem, src.suffix
+    name = src.name.lstrip(".") or "asset.bin"
+    stem, suffix = Path(name).stem, Path(name).suffix
     counter = 1
     while name in used_names:
         name = f"{stem}-{counter}{suffix}"
@@ -891,6 +1121,44 @@ def _postprocess_audio_mux(
     }
 
 
+def _resolve_hyperframes_prefix(env: Mapping[str, str]) -> List[str]:
+    """Prefer cached Node CLI entry to avoid double-Node npx commit overhead on Windows."""
+    node_bin = shutil.which("node")
+    if node_bin:
+        candidates: List[Path] = []
+        cli_override = str(env.get("HYPERFRAMES_CLI_JS") or "").strip()
+        if cli_override:
+            candidates.append(Path(cli_override))
+        cache_roots: List[Path] = []
+        for raw_root in (
+            env.get("npm_config_cache"),
+            env.get("LOCALAPPDATA") and str(Path(env["LOCALAPPDATA"]) / "npm-cache"),
+            env.get("APPDATA") and str(Path(env["APPDATA"]) / "npm-cache"),
+            r"D:\Caches\npm-cache",
+        ):
+            if raw_root:
+                p = Path(str(raw_root))
+                if p.is_dir() and p not in cache_roots:
+                    cache_roots.append(p)
+        for cache_root in cache_roots:
+            npx_dir = cache_root / "_npx"
+            if npx_dir.is_dir():
+                for found in sorted(npx_dir.glob("*/node_modules/hyperframes/dist/cli.js"), reverse=True):
+                    candidates.append(found)
+        for cand in candidates:
+            if cand.is_file():
+                cmd = [node_bin]
+                if os.name == "nt":
+                    cmd.append("--max-semi-space-size=8")
+                cmd.append(str(cand))
+                return cmd
+
+    npx_bin = shutil.which("npx")
+    if not npx_bin:
+        raise HyperFramesRenderError("npx not found on PATH; HyperFrames CLI is required")
+    return [npx_bin, "--yes", "hyperframes"]
+
+
 def render_from_timeline(
     timeline: Dict[str, Any],
     *,
@@ -906,20 +1174,30 @@ def render_from_timeline(
     validate_timeline(timeline, base_dir=asset_base_dir)
     index_path = hydrate_composition(timeline, work_dir=work_dir, asset_base_dir=asset_base_dir)
 
-    npx_bin = shutil.which("npx")
-    if not npx_bin:
-        raise HyperFramesRenderError("npx not found on PATH; HyperFrames CLI is required")
-
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
+    if not env.get("HYPERFRAMES_BROWSER_PATH"):
+        local_app = env.get("LOCALAPPDATA", "")
+        if local_app:
+            pw_root = Path(local_app) / "ms-playwright"
+            if pw_root.is_dir():
+                for shell_dir in sorted(pw_root.glob("chromium_headless_shell-*"), reverse=True):
+                    cand = shell_dir / "chrome-headless-shell-win64" / "chrome-headless-shell.exe"
+                    if cand.is_file():
+                        env["HYPERFRAMES_BROWSER_PATH"] = str(cand)
+                        break
 
-    lint_res = hidden_run([npx_bin, "--yes", "hyperframes", "lint", str(work_dir)], cwd=str(ROOT), env=env, timeout=180)
+    hf_prefix = _resolve_hyperframes_prefix(env)
+    lint_res = hidden_run([*hf_prefix, "lint", str(work_dir)], cwd=str(ROOT), env=env, timeout=180)
     if lint_res.returncode != 0:
         raise HyperFramesRenderError(
             f"hyperframes lint failed (exit {lint_res.returncode}): {(lint_res.stdout or '') + (lint_res.stderr or '')}"
         )
 
-    check_res = hidden_run([npx_bin, "--yes", "hyperframes", "check", str(work_dir), "--json"], cwd=str(ROOT), env=env, timeout=240)
+    check_res = hidden_run(
+        [*hf_prefix, "check", str(work_dir), "--samples", "3", "--json"],
+        cwd=str(ROOT), env=env, timeout=240,
+    )
     if check_res.returncode != 0:
         raise HyperFramesRenderError(
             f"hyperframes check failed (exit {check_res.returncode}): {(check_res.stdout or '') + (check_res.stderr or '')}"
@@ -932,7 +1210,7 @@ def render_from_timeline(
         if os.name == "nt":
             render_env.setdefault("HF_SEGMENTED_CAPTURE", "true")
         render_cmd = [
-            npx_bin, "--yes", "hyperframes", "render", str(work_dir),
+            *hf_prefix, "render", str(work_dir),
             "--quality", quality,
             "--output", str(raw_mp4),
         ]

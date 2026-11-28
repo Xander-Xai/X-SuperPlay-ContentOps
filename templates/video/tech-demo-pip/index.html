@@ -16,6 +16,10 @@
         --hf-problem: #C84D42;
         --hf-border: #DDD8CE;
         --hf-obsidian: #141417;
+        --hf-safe-top: 120px;
+        --hf-safe-left: 64px;
+        --hf-safe-right: 160px;
+        --hf-safe-bottom: 360px;
       }
       * { box-sizing: border-box; }
       html, body {
@@ -80,10 +84,8 @@
         inset: 0;
         width: 1080px;
         height: 1920px;
-        --dof: 0px;
-        filter: blur(var(--dof));
         transform-origin: 50% 48%;
-        will-change: filter, transform, opacity;
+        will-change: transform, opacity;
       }
       .clip {
         position: absolute;
@@ -94,9 +96,9 @@
       /* Top editorial telemetry strip — zero card boxes */
       .top-bar {
         position: absolute;
-        top: 72px;
-        left: 88px;
-        right: 88px;
+        top: 76px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
         display: flex;
         flex-direction: column;
         gap: 16px;
@@ -152,14 +154,14 @@
       /* Full-frame editorial stage — no outer box */
       .main-stage {
         position: absolute;
-        top: 196px;
-        left: 88px;
-        right: 88px;
-        bottom: 300px;
+        top: 192px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        bottom: calc(var(--hf-safe-bottom) + 132px);
         display: flex;
         flex-direction: column;
         justify-content: flex-start;
-        gap: 28px;
+        gap: 24px;
       }
       .beat-kicker-row {
         display: flex;
@@ -388,12 +390,61 @@
         position: absolute;
         left: 3%;
         width: 94%;
-        background: rgba(8, 127, 166, 0.26);
-        border-left: 5px solid #38BDF8;
+        background: rgba(8, 127, 166, 0.24);
+        border: 3px solid var(--hf-accent);
+        border-radius: 6px;
         transform-origin: left center;
         transform: scaleX(0);
         pointer-events: none;
-        will-change: transform;
+        will-change: transform, opacity;
+      }
+      .concept-list {
+        list-style: none;
+        margin: 8px 0 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .concept-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 18px;
+        padding: 18px 22px;
+        background: var(--hf-surface);
+        border: 1.5px solid var(--hf-border);
+        border-left: 6px solid var(--hf-muted);
+        border-radius: 10px;
+        opacity: 0.34;
+        will-change: transform, opacity, border-color;
+      }
+      .concept-item.is-active {
+        border-left-color: var(--hf-accent);
+      }
+      .concept-num {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--hf-accent);
+        flex-shrink: 0;
+        padding-top: 2px;
+      }
+      .concept-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .concept-title {
+        font-size: 32px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--hf-ink);
+      }
+      .concept-detail {
+        font-size: 24px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--hf-muted);
       }
 
       /* Foreground DoF Evidence Spotlight (replaces tiny corner card) */
@@ -405,26 +456,37 @@
       }
       .pip-spotlight {
         position: absolute;
-        left: 84px;
-        right: 84px;
-        top: 410px;
-        height: 820px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        top: 390px;
+        height: 780px;
         background: var(--hf-obsidian);
-        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        border: 2px solid var(--hf-accent);
         border-radius: 18px;
         overflow: hidden;
         display: flex;
         flex-direction: column;
-        box-shadow: 0 36px 90px rgba(24, 24, 27, 0.34);
         will-change: transform, opacity;
       }
       .pip-spotlight.corner {
         left: auto;
-        right: 84px;
+        right: var(--hf-safe-right);
         top: auto;
-        bottom: 330px;
-        width: 680px;
-        height: 520px;
+        bottom: calc(var(--hf-safe-bottom) + 128px);
+        width: 520px;
+        height: 440px;
+      }
+      .pip-spotlight.circle {
+        left: auto;
+        right: var(--hf-safe-right);
+        top: auto;
+        bottom: calc(var(--hf-safe-bottom) + 132px);
+        width: 340px;
+        height: 340px;
+        border-radius: 50%;
+      }
+      .pip-spotlight.circle .pip-bar {
+        display: none;
       }
       .pip-bar {
         padding: 18px 24px;
@@ -470,12 +532,12 @@
         background: var(--hf-obsidian);
       }
 
-      /* Word-by-word kinetic captions */
+      /* Word-by-word kinetic captions locked strictly inside bottom & right safe zone */
       .caption-box {
         position: absolute;
-        left: 88px;
-        right: 88px;
-        bottom: 126px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        bottom: var(--hf-safe-bottom);
         min-height: 110px;
         display: flex;
         align-items: center;
@@ -556,8 +618,8 @@
             </radialGradient>
           </defs>
           <rect width="1320" height="2160" fill="url(#hf-grid-pat)" />
-          <circle id="bg-orb-1" cx="980" cy="420" r="460" fill="url(#hf-orb-accent)" />
-          <circle id="bg-orb-2" cx="280" cy="1480" r="520" fill="url(#hf-orb-warm)" />
+          <circle id="bg-orb-1" cx="980" cy="420" r="460" fill="url(#hf-orb-accent)" data-layout-allow-overflow />
+          <circle id="bg-orb-2" cx="280" cy="1480" r="520" fill="url(#hf-orb-warm)" data-layout-allow-overflow />
         </svg>
       </div>
 
@@ -623,6 +685,13 @@
         if (pal.accent) docStyle.setProperty("--hf-accent", pal.accent);
         if (pal.accent2) docStyle.setProperty("--hf-accent2", pal.accent2);
         if (pal.problem) docStyle.setProperty("--hf-problem", pal.problem);
+        var sz = (data.meta && data.meta.safe_zone) || {};
+        if (sz.top_px) docStyle.setProperty("--hf-safe-top", sz.top_px + "px");
+        if (sz.left_px) docStyle.setProperty("--hf-safe-left", sz.left_px + "px");
+        if (sz.right_px) docStyle.setProperty("--hf-safe-right", sz.right_px + "px");
+        if (sz.subtitle_bottom_px || sz.bottom_px) {
+          docStyle.setProperty("--hf-safe-bottom", (sz.subtitle_bottom_px || sz.bottom_px) + "px");
+        }
 
         var totalS = Math.max(1, (data.meta && data.meta.duration_ms ? data.meta.duration_ms : 5000) / 1000);
         root.setAttribute("data-duration", totalS.toFixed(3));
@@ -746,7 +815,11 @@
           if (sweepCfg && sweepCfg.enabled !== false) {
             sweepEl = document.createElement("div");
             sweepEl.className = "hl-sweep";
-            sweepEl.style.top = (sweepCfg.top_pct !== undefined ? sweepCfg.top_pct : 38) + "%";
+            if (sweepCfg.x_pct !== undefined) {
+              sweepEl.style.left = sweepCfg.x_pct + "%";
+              sweepEl.style.width = (sweepCfg.width_pct !== undefined ? sweepCfg.width_pct : 44) + "%";
+            }
+            sweepEl.style.top = (sweepCfg.y_pct !== undefined ? sweepCfg.y_pct : (sweepCfg.top_pct !== undefined ? sweepCfg.top_pct : 38)) + "%";
             sweepEl.style.height = (sweepCfg.height_pct !== undefined ? sweepCfg.height_pct : 18) + "%";
             zoomInner.appendChild(sweepEl);
           }
@@ -858,7 +931,11 @@
           kickerRow.appendChild(bLabel);
           stage.appendChild(kickerRow);
 
-          tl.fromTo(kickerRow, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
+          if (idx === 0) {
+            tl.set(kickerRow, { y: 0, opacity: 1 }, startS);
+          } else {
+            tl.fromTo(kickerRow, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
+          }
 
           var hasHeroStat = Boolean(slots.strike_value || slots.counter_to !== undefined || slots.hero_value !== undefined);
           if (slots.strike_value && slots.new_value !== undefined) {
@@ -911,7 +988,11 @@
             strikePath.style.strokeDasharray = String(pathLen);
             strikePath.style.strokeDashoffset = String(pathLen);
 
-            tl.fromTo(oldWrap, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.04);
+            if (idx === 0) {
+              tl.fromTo(oldWrap, { y: 12, opacity: 0.94 }, { y: 0, opacity: 1, duration: 0.28, ease: "expo.out" }, startS);
+            } else {
+              tl.fromTo(oldWrap, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.04);
+            }
             tl.to(strikePath, { strokeDashoffset: 0, duration: 0.28, ease: "power4.out" }, startS + 0.36);
             tl.fromTo(arrow, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.24, ease: "expo.out" }, startS + 0.44);
             tl.fromTo(newNum, { y: 48, scale: 1.24, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.44, ease: "expo.out" }, startS + 0.48);
@@ -971,6 +1052,42 @@
             tl.fromTo(p, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, startS + 0.22);
           }
 
+          if (slots.points && slots.points.length) {
+            var ul = document.createElement("ul");
+            ul.className = "concept-list";
+            slots.points.forEach(function (pt, pIdx) {
+              var li = document.createElement("li");
+              li.className = "concept-item";
+              var num = document.createElement("span");
+              num.className = "concept-num";
+              num.textContent = "0" + (pIdx + 1);
+              var copy = document.createElement("div");
+              copy.className = "concept-copy";
+              var tEl = document.createElement("div");
+              tEl.className = "concept-title";
+              tEl.textContent = typeof pt === "string" ? pt : (pt.text || "");
+              copy.appendChild(tEl);
+              if (pt && pt.detail) {
+                var dEl = document.createElement("div");
+                dEl.className = "concept-detail";
+                dEl.textContent = pt.detail;
+                copy.appendChild(dEl);
+              }
+              li.appendChild(num);
+              li.appendChild(copy);
+              ul.appendChild(li);
+
+              var revealAt = (pt && pt.reveal_at_ms !== undefined) ? (Number(pt.reveal_at_ms) / 1000) : (startS + 0.25 + pIdx * 0.45);
+              tl.fromTo(
+                li,
+                { y: 18, opacity: 0.34 },
+                { y: 0, opacity: 1.0, borderLeftColor: pal.accent || "#087FA6", duration: 0.32, ease: "expo.out" },
+                Math.max(startS, Math.min(startS + durS - 0.25, revealAt))
+              );
+            });
+            stage.appendChild(ul);
+          }
+
           if (slots.media_path) {
             var plate = document.createElement("div");
             plate.className = "evidence-plate";
@@ -982,11 +1099,12 @@
             pTitle.textContent = slots.media_label || String(slots.media_path).split("/").pop();
             var pTag = document.createElement("span");
             pTag.className = "plate-tag";
-            pTag.textContent = "VERIFIED SOURCE";
+            pTag.textContent = (beat.beat_type === "EVIDENCE_STAGE") ? "EVIDENCE STAGE" : "VERIFIED SOURCE";
             chrome.appendChild(pTitle);
             chrome.appendChild(pTag);
             plate.appendChild(chrome);
 
+            var sweepCfg = slots.highlight_sweep || slots.highlight_box;
             var refs = buildMediaViewport(
               slots.media_path,
               slots.media_fit || "contain",
@@ -994,14 +1112,18 @@
               startS,
               durS,
               slots.focus_zoom,
-              slots.highlight_sweep
+              sweepCfg
             );
             plate.appendChild(refs.viewport);
             stage.appendChild(plate);
 
-            tl.fromTo(plate, { y: 34, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, startS + 0.18);
-            if (slots.focus_zoom || slots.highlight_sweep) {
-              scheduleFocusZoomAndSweep(tl, refs, startS, durS, slots.focus_zoom, slots.highlight_sweep);
+            if (idx === 0) {
+              tl.fromTo(plate, { y: 14, scale: 0.99, opacity: 0.92 }, { y: 0, scale: 1, opacity: 1, duration: 0.36, ease: "expo.out" }, startS);
+            } else {
+              tl.fromTo(plate, { y: 34, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, startS + 0.18);
+            }
+            if (slots.focus_zoom || sweepCfg) {
+              scheduleFocusZoomAndSweep(tl, refs, startS, durS, slots.focus_zoom, sweepCfg);
             }
           }
 
@@ -1025,23 +1147,21 @@
           }
         });
 
-        // Synced Depth-of-Field background retreat + return
+        // Synced crisp scale/opacity background retreat + return (no CSS blur filter)
         mergedDof.forEach(function (iv) {
           var pullInAt = iv[0];
           var pullBackAt = Math.max(pullInAt + 0.36, iv[1] - 0.30);
           tl.to("#stage-dof", {
-            scale: 0.93,
-            "--dof": "8px",
-            opacity: 0.35,
-            duration: 0.35,
+            scale: 0.94,
+            opacity: 0.36,
+            duration: 0.32,
             ease: "power3.out"
           }, pullInAt);
           if (pullBackAt < totalS - 0.05) {
             tl.to("#stage-dof", {
               scale: 1.0,
-              "--dof": "0px",
               opacity: 1.0,
-              duration: 0.35,
+              duration: 0.32,
               ease: "power3.out"
             }, pullBackAt);
           }
@@ -1051,7 +1171,7 @@
         var pipHost = document.getElementById("pip-host");
         (data.pips || []).forEach(function (pip, idx) {
           var startS = (pip.start_ms || 0) / 1000;
-          var endS = (pip.end_ms || (pip.start_ms + 2500)) / 1000;
+          var endS = (pip.end_ms || (pip.start_ms + 1200)) / 1000;
           var durS = Math.max(0.4, endS - startS);
 
           var sec = document.createElement("section");
@@ -1065,7 +1185,8 @@
           layer.className = "pip-layer";
           var card = document.createElement("div");
           card.id = "pip-card-" + idx;
-          card.className = "pip-spotlight" + (pip.layout === "corner" ? " corner" : "");
+          var shapeClass = (pip.shape === "circle") ? " circle" : (pip.layout === "corner" ? " corner" : "");
+          card.className = "pip-spotlight" + shapeClass;
           card.setAttribute("data-layout-allow-overlap", "");
           card.setAttribute("data-layout-allow-occlusion", "");
 
@@ -1150,6 +1271,7 @@
 
           var box = document.createElement("div");
           box.className = "caption-box";
+          box.setAttribute("data-layout-allow-safe-zone", "");
           var p = document.createElement("p");
           p.className = "caption-text";
 

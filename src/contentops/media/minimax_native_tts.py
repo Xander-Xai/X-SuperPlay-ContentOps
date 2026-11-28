@@ -650,18 +650,32 @@ def normalize_word_timestamps(raw_items: Any) -> List[Dict[str, Any]]:
 def fetch_subtitle_words(
     subtitle_file_url: str,
     *,
-    timeout_s: float = 30.0,
+    timeout_s: float = 60.0,
+    max_attempts: int = 3,
 ) -> List[Dict[str, Any]]:
     """Download and normalise MiniMax ``subtitle_file`` JSON into word timestamps."""
     url = str(subtitle_file_url or "").strip()
     if not url:
         return []
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "contentops-native-tts/1"},
-        method="GET",
-    )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-        raw_bytes = resp.read()
+    last_exc: Optional[Exception] = None
+    attempts = max(1, int(max_attempts))
+    raw_bytes = b""
+    for attempt in range(attempts):
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "contentops-native-tts/1"},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                raw_bytes = resp.read()
+            last_exc = None
+            break
+        except (TimeoutError, OSError, urllib.error.URLError) as exc:
+            last_exc = exc
+            if attempt + 1 < attempts:
+                time.sleep(1.5 * (attempt + 1))
+    if last_exc is not None:
+        raise last_exc
     parsed = json.loads(raw_bytes.decode("utf-8"))
     return normalize_word_timestamps(parsed)

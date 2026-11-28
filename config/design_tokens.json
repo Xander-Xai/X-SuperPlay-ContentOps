@@ -1,0 +1,111 @@
+{
+  "schema": "contentops.design-tokens/v1",
+  "version": "1.0.0",
+  "restrained_budget": {
+    "max_background_colors": 1,
+    "max_primary_fonts": 1,
+    "max_accent_colors": 1,
+    "problem_color_role": "explicit_failure_or_contrast_only"
+  },
+  "palette": {
+    "background": "#F4F2ED",
+    "surface": "#FFFFFF",
+    "ink": "#18181B",
+    "muted": "#5C6970",
+    "accent": "#087FA6",
+    "problem": "#C84D42",
+    "hairline": "rgba(24, 24, 27, 0.12)"
+  },
+  "typography": {
+    "primary_font_family": "\"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", sans-serif",
+    "mono_font_family": "\"JetBrains Mono\", \"Consolas\", \"Courier New\", monospace",
+    "display_weight": 700,
+    "body_weight": 400
+  },
+  "safe_zones": {
+    "douyin": {
+      "width_px": 1080,
+      "height_px": 1920,
+      "top_px": 120,
+      "left_px": 64,
+      "right_px": 160,
+      "bottom_px": 360,
+      "subtitle_bottom_px": 360,
+      "subtitle_max_width_px": 856
+    },
+    "carousel_3_4": {
+      "width_px": 1080,
+      "height_px": 1440,
+      "padding_top_px": 84,
+      "padding_right_px": 72,
+      "padding_bottom_px": 92,
+      "padding_left_px": 72
+    },
+    "landscape_16_9": {
+      "width_px": 1200,
+      "height_px": 675,
+      "padding_top_px": 56,
+      "padding_right_px": 64,
+      "padding_bottom_px": 56,
+      "padding_left_px": 64
+    }
+  },
+  "video": {
+    "fps": 30,
+    "beat_templates": [
+      "HOOK_FULL",
+      "EVIDENCE_STAGE",
+      "PIP_OVERLAY",
+      "CONCEPT_CARD",
+      "KINETIC_CALLOUT"
+    ],
+    "audio_mix": {
+      "voice_target_lufs": -14,
+      "bgm_duck_db": -20,
+      "max_chapter_transition_ms": 250,
+      "min_hard_cut_ratio": 0.8,
+      "max_av_drift_ms": 100,
+      "max_static_segment_sec": 4.0
+    }
+  },
+  "carousel": {
+    "default_aspect": "3:4",
+    "templates": [
+      "cover",
+      "compare",
+      "flow",
+      "checklist",
+      "ending"
+    ],
+    "overflow": {
+      "font_scale_steps": [1.0, 0.94, 0.88, 0.82],
+      "line_height_steps": [1.0, 0.95, 0.90],
+      "min_body_font_px": 22,
+      "severe_exit_code": 4
+    }
+  },
+  "account_overrides": {
+    "x-superplay-1024": {
+      "palette": {
+        "background": "#F4F2ED",
+        "surface": "#FFFFFF",
+        "ink": "#18181B",
+        "muted": "#5C6970",
+        "accent": "#087FA6",
+        "problem": "#C84D42",
+        "hairline": "rgba(24, 24, 27, 0.12)"
+      }
+    },
+    "x-superplay-future-intelligence": {
+      "palette": {
+        "background": "#E9EDEF",
+        "surface": "#FFFFFF",
+        "ink": "#18181B",
+        "muted": "#5C6970",
+        "accent": "#157F8B",
+        "problem": "#C84D42",
+        "hairline": "rgba(24, 24, 27, 0.12)"
+      }
+    }
+  }
+}
