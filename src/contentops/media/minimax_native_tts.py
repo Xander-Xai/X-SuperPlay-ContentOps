@@ -79,6 +79,7 @@ __all__ = [
     "DOCUMENTED_MODELS",
     "DOCUMENTED_AUDIO_FORMATS",
     "DOCUMENTED_SAMPLE_RATES",
+    "DOCUMENTED_SUBTITLE_TYPES",
     "NativeTtsRefusal",
     "NativeTtsResult",
     "REFUSAL_HOST_NOT_DOCUMENTED_CN",
@@ -91,8 +92,10 @@ __all__ = [
     "T2A_PATH",
     "build_t2a_payload",
     "decode_hex_audio",
+    "fetch_subtitle_words",
     "host_is_documented_cn",
     "normalize_host",
+    "normalize_word_timestamps",
     "send_t2a_once",
 ]
 
@@ -134,6 +137,7 @@ DOCUMENTED_AUDIO_FORMATS: Tuple[str, ...] = (
 )
 
 DOCUMENTED_SAMPLE_RATES: Tuple[int, ...] = (8000, 16000, 22050, 24000, 32000, 44100)
+DOCUMENTED_SUBTITLE_TYPES: Tuple[str, ...] = ("word", "sentence")
 
 REFUSAL_HOST_NOT_DOCUMENTED_CN = "HOST_NOT_DOCUMENTED_CN"
 REFUSAL_INVALID_PAYLOAD = "INVALID_PAYLOAD"
@@ -242,6 +246,8 @@ class NativeTtsResult:
     audio_hex_chars: int
     extra_info: Dict[str, Any] = field(default_factory=dict)
     raw: Dict[str, Any] = field(default_factory=dict)
+    subtitle_file: Optional[str] = None
+    subtitles: Optional[List[Dict[str, Any]]] = None
 
     @property
     def usage_characters(self) -> Optional[int]:
@@ -261,7 +267,7 @@ class NativeTtsResult:
 
     def public_summary(self) -> Dict[str, Any]:
         """The scrubable summary a receipt may carry. No audio, no raw blob."""
-        return {
+        summary = {
             "http_status": self.http_status,
             "base_resp": {"status_code": self.status_code, "status_msg": self.status_msg},
             "trace_id": self.trace_id,
@@ -275,6 +281,11 @@ class NativeTtsResult:
             "usage_voice_count": self.usage_voice_count,
             "raw_response_stored_privately": True,
         }
+        if self.subtitle_file:
+            summary["subtitle_file"] = self.subtitle_file
+        if self.subtitles is not None:
+            summary["subtitle_word_count"] = len(self.subtitles)
+        return summary
 
 
 def _require(condition: bool, detail: str) -> None:
@@ -296,6 +307,8 @@ def build_t2a_payload(
     pronunciation_entries: Optional[List[str]] = None,
     output_format: str = "hex",
     stream: bool = False,
+    subtitle_enable: bool = False,
+    subtitle_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build the documented ``T2aV2Req`` payload. Never invents a field.
 
@@ -318,6 +331,12 @@ def build_t2a_payload(
     _require(int(channel) in (1, 2), f"channel {channel!r} outside documented [1, 2]")
     _require(output_format in ("hex", "url"), "output_format must be 'hex' or 'url'")
     _require(stream is False, "stream must be False; this adapter is non-streaming only")
+    if subtitle_enable:
+        chosen_type = subtitle_type or "word"
+        _require(
+            chosen_type in DOCUMENTED_SUBTITLE_TYPES,
+            f"subtitle_type {chosen_type!r} outside documented {DOCUMENTED_SUBTITLE_TYPES}",
+        )
 
     payload: Dict[str, Any] = {
         "model": model,
@@ -336,6 +355,9 @@ def build_t2a_payload(
         },
         "output_format": output_format,
     }
+    if subtitle_enable:
+        payload["subtitle_enable"] = True
+        payload["subtitle_type"] = subtitle_type or "word"
     if pronunciation_entries:
         payload["pronunciation_dict"] = {"tone": list(pronunciation_entries)}
     return payload
@@ -524,6 +546,21 @@ def send_t2a_once(
     extra_info = dict(extra_info)
     extra_info["_elapsed_ms"] = elapsed_ms
 
+    subtitle_file = (
+        (data.get("subtitle_file") if isinstance(data, dict) else None)
+        or envelope.get("subtitle_file")
+    )
+    if subtitle_file is not None:
+        subtitle_file = str(subtitle_file).strip() or None
+
+    raw_subtitles = (
+        (data.get("subtitles") if isinstance(data, dict) else None)
+        or envelope.get("subtitles")
+    )
+    parsed_subtitles: Optional[List[Dict[str, Any]]] = None
+    if isinstance(raw_subtitles, list):
+        parsed_subtitles = normalize_word_timestamps(raw_subtitles)
+
     return NativeTtsResult(
         http_status=http_status,
         trace_id=trace_id,
@@ -533,4 +570,98 @@ def send_t2a_once(
         audio_hex_chars=len(audio_hex) if isinstance(audio_hex, str) else 0,
         extra_info=extra_info,
         raw=envelope,
+        subtitle_file=subtitle_file,
+        subtitles=parsed_subtitles,
     )
+
+
+def normalize_word_timestamps(raw_items: Any) -> List[Dict[str, Any]]:
+    """Normalise MiniMax word/sentence subtitle items into standard ms entries.
+
+    Handles both MiniMax ``subtitle_file`` JSON arrays (typically carrying
+    ``text``/``word`` and ``time_begin``/``time_end`` in milliseconds or
+    seconds) and sentence-nested ``words`` lists.
+    """
+    if isinstance(raw_items, dict):
+        for key in ("timestamped_words", "words", "subtitles", "data", "items"):
+            if isinstance(raw_items.get(key), list):
+                raw_items = raw_items[key]
+                break
+        else:
+            raw_items = []
+    if not isinstance(raw_items, list):
+        return []
+
+    def _to_ms(value: Any, *, key_name: str) -> Optional[int]:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return None
+        if key_name.endswith("_s") or key_name in ("start", "end"):
+            return int(round(num * 1000))
+        return int(round(num))
+
+    normalized: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        nested = item.get("timestamped_words") or item.get("words")
+        if isinstance(nested, list) and nested:
+            normalized.extend(normalize_word_timestamps(nested))
+            continue
+        word = str(
+            item.get("word")
+            or item.get("text")
+            or item.get("token")
+            or ""
+        ).strip()
+        if not word:
+            continue
+        start_ms = None
+        for k in ("start_ms", "time_begin", "begin_time", "start_time", "start"):
+            if k in item:
+                start_ms = _to_ms(item.get(k), key_name=k)
+                if start_ms is not None:
+                    break
+        end_ms = None
+        for k in ("end_ms", "time_end", "end_time", "end"):
+            if k in item:
+                end_ms = _to_ms(item.get(k), key_name=k)
+                if end_ms is not None:
+                    break
+        if start_ms is None:
+            start_ms = 0
+        if end_ms is None or end_ms < start_ms:
+            end_ms = start_ms
+        entry: Dict[str, Any] = {
+            "word": word,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+        }
+        pronounce = item.get("pronounce_text") or item.get("pronounce_word")
+        if pronounce:
+            entry["pronounce_text"] = str(pronounce)
+        normalized.append(entry)
+    return normalized
+
+
+def fetch_subtitle_words(
+    subtitle_file_url: str,
+    *,
+    timeout_s: float = 30.0,
+) -> List[Dict[str, Any]]:
+    """Download and normalise MiniMax ``subtitle_file`` JSON into word timestamps."""
+    url = str(subtitle_file_url or "").strip()
+    if not url:
+        return []
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "contentops-native-tts/1"},
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        raw_bytes = resp.read()
+    parsed = json.loads(raw_bytes.decode("utf-8"))
+    return normalize_word_timestamps(parsed)

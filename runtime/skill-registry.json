@@ -19,7 +19,7 @@
       "source": {
         "publisher": "HyperFrames",
         "upstream": "hyperframes",
-        "version": "0.8.222",
+        "version": "0.9.104",
         "source_commit": "f2358315e59731833334c5d881a7fb5543c22a97",
         "baseline": "runtime/media-use-runtime-baseline.json"
       },
@@ -32,7 +32,7 @@
       "rights": {
         "status": "verified",
         "verified": true,
-        "scope": "local execution of the approved adapter and its runtime baseline only; per-asset rights stay enforced by the adapter's rights_reviewed gate; no commercial publication clearance is granted",
+        "scope": "local execution of the approved adapter and its installed media-use skill; per-asset rights stay enforced by the adapter's rights_reviewed gate; no commercial publication clearance is granted",
         "evidence": "reports/audits/contentops-pr71-media-use-final-audit-2026-10-31.md"
       },
       "accounts": [
@@ -57,11 +57,12 @@
         "note": "path_permitted means this capability's provider path (offline, local-only) is permitted by declared policy. It is not an execution authorization and records no approver."
       },
       "runtime": {
-        "dependency": "hyperframes@0.8.222",
+        "dependency": "hyperframes@0.9.104",
         "baseline": "runtime/media-use-runtime-baseline.json",
         "lock_env": "CONTENTOPS_MEDIA_USE_RUNTIME_LOCK",
+        "lock_optional": true,
         "verifier": "src/contentops/media/media_use_adapter.py:verify_runtime_lock",
-        "note": "the router asserts presence only; the adapter re-verifies integrity against the approved baseline at execution"
+        "note": "uses installed media-use skill when no explicit host lock env is configured; when lock_env is set, full baseline verification runs"
       },
       "verification": {
         "status": "VERIFIED",
@@ -78,7 +79,10 @@
     {
       "id": "x-superplay-huashu-motion",
       "name": "x-superplay-huashu-motion",
-      "summary": "Account-scoped local adapter for explanatory animation rendered by the installed Huashu Art Motion Skill.",
+      "status": "archived",
+      "disabled": true,
+      "archived_reason": "Phase 1 convergence: single video render engine is HyperFrames",
+      "summary": "ARCHIVED/DISABLED — superseded by HyperFrames locked templates.",
       "discovery": {
         "root": "catalog",
         "dir": "x-superplay-huashu-motion"
@@ -262,7 +266,10 @@
     {
       "id": "contentops-remotion-clips",
       "name": "contentops-remotion-clips",
-      "summary": "Pinned Remotion 4.0.543 clip templates. Discovery only. Easel remains the episode compositor.",
+      "status": "archived",
+      "disabled": true,
+      "archived_reason": "Phase 1 convergence: single video render engine is HyperFrames",
+      "summary": "ARCHIVED/DISABLED — superseded by HyperFrames locked templates.",
       "discovery": {
         "root": "repo",
         "dir": "extensions/animation-remotion"
@@ -327,6 +334,64 @@
         "authorizes_execution": false,
         "project_grant_required": false,
         "local_effect_policy": "LOCAL_ONLY_NO_NETWORK_NO_PAID_NO_PUBLICATION"
+      }
+    },
+    {
+      "id": "hyperframes",
+      "name": "hyperframes",
+      "summary": "Single active HTML-to-MP4 video render engine using locked editorial templates (templates/video/).",
+      "discovery": {
+        "root": "shared",
+        "dir": "hyperframes"
+      },
+      "source": {
+        "publisher": "HeyGen",
+        "upstream": "hyperframes",
+        "version": "0.9.104"
+      },
+      "canonical_path": "scripts/render_hyperframes.py",
+      "license": {
+        "status": "declared",
+        "spdx": "Apache-2.0",
+        "note": "HyperFrames CLI and skills are Apache-2.0."
+      },
+      "rights": {
+        "status": "verified",
+        "verified": true,
+        "scope": "local HTML composition lint/check/render using locked templates/video/ and authorized project assets",
+        "evidence": "templates/video/"
+      },
+      "accounts": [
+        "*"
+      ],
+      "pipelines": [
+        "M5"
+      ],
+      "stages": [
+        "compose",
+        "motion"
+      ],
+      "contract": {
+        "input": "timeline.json (contentops.audio-first-timeline/v1) + word_timestamps.json + locked template slots",
+        "output": "final/<slug>.mp4 + receipts/hyperframes-render.json",
+        "schema": "contentops.hyperframes-render/v1"
+      },
+      "provider": {
+        "path_permitted": true,
+        "network": false,
+        "paid": false,
+        "cross_project_reuse": false,
+        "note": "Local Chromium + FFmpeg render only; no cloud render or paid path without separate authorization."
+      },
+      "verification": {
+        "status": "VERIFIED",
+        "scope": "local locked-template HyperFrames CLI lint/check/render",
+        "evidence": "scripts/render_hyperframes.py"
+      },
+      "execution": {
+        "adapter": "scripts/render_hyperframes.py",
+        "m5_stage": "compose",
+        "authorizes_execution": false
       }
     }
   ]

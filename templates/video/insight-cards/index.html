@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>X-SuperPlay Insight Cards · Editorial Kinetic</title>
+    <script src="vendor/gsap.min.js"></script>
+    <style>
+      :root {
+        --hf-bg: #F4F2ED;
+        --hf-surface: #FFFFFF;
+        --hf-ink: #18181B;
+        --hf-muted: #5C6970;
+        --hf-accent: #087FA6;
+        --hf-accent2: #C4DCE3;
+        --hf-problem: #C84D42;
+        --hf-border: #DDD8CE;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--hf-bg);
+        color: var(--hf-ink);
+        font-family: "ContentOpsSans", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      @font-face {
+        font-family: "ContentOpsSans";
+        src: url("fonts/msyh.ttc");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "ContentOpsMono";
+        src: url("fonts/consola.ttf");
+        font-display: swap;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .canvas-bg {
+        position: absolute;
+        inset: 0;
+        background: var(--hf-bg);
+        z-index: 0;
+      }
+      .optical-backdrop {
+        position: absolute;
+        inset: -120px;
+        width: 1320px;
+        height: 2160px;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .optical-grid-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+      }
+      .stage-kenburns {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 50% 45%;
+        will-change: transform;
+        z-index: 3;
+      }
+      .stage-dof {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        --dof: 0px;
+        filter: blur(var(--dof));
+        transform-origin: 50% 48%;
+        will-change: filter, transform, opacity;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      .top-bar {
+        position: absolute;
+        top: 72px;
+        left: 88px;
+        right: 88px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        z-index: 7;
+      }
+      .top-bar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kicker-wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .kicker-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+        display: inline-block;
+      }
+      .kicker {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: var(--hf-ink);
+        text-transform: uppercase;
+      }
+      .ep-tag {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #3F474D;
+      }
+      .progress-track {
+        position: relative;
+        width: 100%;
+        height: 2px;
+        background: rgba(24, 24, 27, 0.10);
+        overflow: hidden;
+      }
+      .progress-fill {
+        width: 100%;
+        height: 100%;
+        background: var(--hf-accent);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+
+      /* Full-frame Editorial Stage — zero outer box border */
+      .card-stage {
+        position: absolute;
+        top: 196px;
+        left: 88px;
+        right: 88px;
+        bottom: 300px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 36px;
+      }
+      .stage-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 14px;
+        border-bottom: 1.5px solid rgba(24, 24, 27, 0.12);
+      }
+      .stage-index {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.10em;
+        color: #3F474D;
+      }
+      .stage-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        color: var(--hf-ink);
+      }
+      .stage-tag-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+        display: inline-block;
+      }
+      .stage-tag.problem {
+        color: var(--hf-problem);
+      }
+      .stage-tag.problem .stage-tag-dot {
+        background: var(--hf-problem);
+      }
+
+      .mask-clip {
+        display: block;
+        overflow: hidden;
+      }
+      .mask-inner {
+        display: block;
+        will-change: transform;
+      }
+      .hook-title {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .hook-line {
+        font-size: 92px;
+        line-height: 1.08;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.03em;
+      }
+      .stage-rule {
+        width: 100%;
+        height: 2px;
+        background: var(--hf-ink);
+        transform-origin: left center;
+      }
+      .hook-conflict {
+        margin: 0;
+        font-size: 38px;
+        line-height: 1.44;
+        font-weight: 500;
+        color: var(--hf-muted);
+      }
+
+      /* Giant Metric Stage */
+      .metric-row {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 24px;
+      }
+      .old-num-wrap {
+        position: relative;
+        display: inline-block;
+      }
+      .old-num {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 168px;
+        line-height: 0.94;
+        font-weight: 800;
+        color: var(--hf-muted);
+        display: inline-block;
+      }
+      .strike-svg {
+        position: absolute;
+        left: -10px;
+        right: -10px;
+        top: 12%;
+        width: calc(100% + 20px);
+        height: 76%;
+        pointer-events: none;
+        overflow: visible;
+      }
+      .strike-path {
+        fill: none;
+        stroke: var(--hf-problem);
+        stroke-width: 14;
+        stroke-linecap: round;
+      }
+      .metric-value {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 216px;
+        line-height: 0.92;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        color: var(--hf-accent);
+        display: inline-block;
+      }
+      .metric-unit {
+        font-size: 40px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        display: inline-block;
+      }
+      .metric-label {
+        margin: 0;
+        font-size: 52px;
+        line-height: 1.24;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.02em;
+      }
+      .metric-source {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.45;
+        color: var(--hf-muted);
+      }
+
+      /* Open Editorial Split Compare (hairline columns, no white card boxes) */
+      .compare-title {
+        margin: 0;
+        font-size: 62px;
+        line-height: 1.18;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.025em;
+      }
+      .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr 2px 1fr;
+        gap: 36px;
+        align-items: start;
+      }
+      .compare-divider {
+        width: 2px;
+        height: 100%;
+        min-height: 460px;
+        background: rgba(24, 24, 27, 0.16);
+        transform-origin: top center;
+      }
+      .compare-col {
+        border-top: 6px solid var(--hf-muted);
+        padding-top: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .compare-col.right {
+        border-top-color: var(--hf-accent);
+      }
+      .compare-col.problem {
+        border-top-color: var(--hf-problem);
+      }
+      .col-heading {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 800;
+        color: var(--hf-muted);
+      }
+      .compare-col.right .col-heading {
+        color: var(--hf-accent);
+      }
+      .compare-col.problem .col-heading {
+        color: var(--hf-problem);
+      }
+      .col-list {
+        margin: 0;
+        padding-left: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        font-size: 32px;
+        line-height: 1.4;
+        font-weight: 500;
+        color: var(--hf-ink);
+      }
+
+      /* Conclusion Quote Stage */
+      .quote-mark-svg {
+        width: 74px;
+        height: 54px;
+        overflow: visible;
+      }
+      .quote-mark-path {
+        fill: none;
+        stroke: var(--hf-accent);
+        stroke-width: 6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .quote-body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .quote-line {
+        font-size: 68px;
+        line-height: 1.22;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.025em;
+      }
+      .quote-cta {
+        margin: 0;
+        padding: 18px 0 18px 24px;
+        border-left: 6px solid var(--hf-accent);
+        font-size: 30px;
+        font-weight: 700;
+        color: var(--hf-ink);
+      }
+
+      /* Word-by-word kinetic captions */
+      .caption-box {
+        position: absolute;
+        left: 64px;
+        right: 64px;
+        bottom: 112px;
+        min-height: 110px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 12;
+      }
+      .caption-text {
+        margin: 0;
+        font-size: 48px;
+        line-height: 1.32;
+        font-weight: 500;
+        color: var(--hf-ink);
+        text-align: center;
+        letter-spacing: 0.01em;
+      }
+      .cap-word {
+        display: inline-block;
+        transform-origin: 50% 62%;
+        will-change: transform, color;
+        white-space: pre;
+      }
+      .cap-word.ascii {
+        margin: 0 3px;
+      }
+      .cap-word.is-kw {
+        border-bottom: 3px solid rgba(8, 127, 166, 0.45);
+        padding-bottom: 1px;
+      }
+
+      /* Topmost optical texture layer */
+      .optical-top {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        pointer-events: none;
+        z-index: 20;
+        overflow: hidden;
+      }
+      .vignette-svg {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      #grain-canvas {
+        position: absolute;
+        left: -100px;
+        top: -100px;
+        width: 1280px;
+        height: 2120px;
+        opacity: 0.042;
+        will-change: transform;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
+      <div class="canvas-bg"></div>
+
+      <div class="optical-backdrop">
+        <svg id="optical-grid-svg" class="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="hf-grid-pat" width="72" height="72" patternUnits="userSpaceOnUse">
+              <path d="M 72 0 L 0 0 0 72" fill="none" stroke="#18181B" stroke-opacity="0.045" stroke-width="1" />
+              <circle cx="0" cy="0" r="1.4" fill="#18181B" fill-opacity="0.09" />
+            </pattern>
+            <radialGradient id="hf-orb-accent" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.11" />
+              <stop offset="65%" stop-color="#087FA6" stop-opacity="0.03" />
+              <stop offset="100%" stop-color="#087FA6" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="hf-orb-warm" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.22" />
+              <stop offset="70%" stop-color="#C8B698" stop-opacity="0.05" />
+              <stop offset="100%" stop-color="#C8B698" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1320" height="2160" fill="url(#hf-grid-pat)" />
+          <circle id="bg-orb-1" cx="980" cy="420" r="460" fill="url(#hf-orb-accent)" />
+          <circle id="bg-orb-2" cx="280" cy="1480" r="520" fill="url(#hf-orb-warm)" />
+        </svg>
+      </div>
+
+      <header class="top-bar" data-layout-allow-safe-zone data-layout-ignore>
+        <div class="top-bar-row">
+          <span class="kicker-wrap"><span class="kicker-dot"></span><span id="hdr-kicker" class="kicker">X超玩 · 1024</span></span>
+          <span id="hdr-tag" class="ep-tag">INSIGHT CARDS</span>
+        </div>
+        <div class="progress-track"><div id="top-progress-fill" class="progress-fill"></div></div>
+      </header>
+
+      <div id="stage-kenburns" class="stage-kenburns">
+        <div id="stage-dof" class="stage-dof">
+          <div id="beats-host"></div>
+        </div>
+      </div>
+
+      <div id="captions-host"></div>
+      <div id="audio-host"></div>
+
+      <div class="optical-top">
+        <svg class="vignette-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="hf-vignette" cx="50%" cy="46%" r="72%">
+              <stop offset="56%" stop-color="#18181B" stop-opacity="0" />
+              <stop offset="100%" stop-color="#18181B" stop-opacity="0.11" />
+            </radialGradient>
+          </defs>
+          <rect width="1080" height="1920" fill="url(#hf-vignette)" />
+        </svg>
+        <canvas id="grain-canvas" width="512" height="850"></canvas>
+      </div>
+    </div>
+
+    <script id="timeline-data" type="application/json">
+      __TIMELINE_JSON__
+    </script>
+
+    <script>
+      (function () {
+        var raw = document.getElementById("timeline-data").textContent.trim();
+        var data = (raw && raw.charAt(0) === "{") ? JSON.parse(raw) : {
+          meta: { duration_ms: 4000, palette: {} },
+          header: { kicker: "X超玩 · 1024", episode_tag: "DEMO" },
+          beats: [{
+            id: "card-1", card_type: "hook_cover", start_ms: 0, end_ms: 4000,
+            slots: { tag: "实测结论", title: "单引擎收敛完成", conflict: "告别多套工具互相打架。" }
+          }],
+          captions: []
+        };
+
+        var root = document.getElementById("root");
+        var pal = (data.meta && data.meta.palette) || {};
+        var docStyle = document.documentElement.style;
+        if (pal.base) docStyle.setProperty("--hf-bg", pal.base);
+        if (pal.surface) docStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.ink) docStyle.setProperty("--hf-ink", pal.ink);
+        if (pal.muted) docStyle.setProperty("--hf-muted", pal.muted);
+        if (pal.accent) docStyle.setProperty("--hf-accent", pal.accent);
+        if (pal.accent2) docStyle.setProperty("--hf-accent2", pal.accent2);
+        if (pal.problem) docStyle.setProperty("--hf-problem", pal.problem);
+
+        var totalS = Math.max(1, (data.meta && data.meta.duration_ms ? data.meta.duration_ms : 4000) / 1000);
+        root.setAttribute("data-duration", totalS.toFixed(3));
+
+        var hdr = data.header || {};
+        if (hdr.kicker) document.getElementById("hdr-kicker").textContent = hdr.kicker;
+        if (hdr.episode_tag) document.getElementById("hdr-tag").textContent = hdr.episode_tag;
+
+        function hexToRgb(hex) {
+          var clean = String(hex || "#18181B").replace("#", "");
+          if (clean.length === 3) clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+          var num = parseInt(clean, 16) || 0;
+          return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+        }
+        function lerpColor(c1, c2, t) {
+          var k = Math.max(0, Math.min(1, t));
+          return "rgb(" + Math.round(c1.r + (c2.r - c1.r) * k) + "," +
+            Math.round(c1.g + (c2.g - c1.g) * k) + "," +
+            Math.round(c1.b + (c2.b - c1.b) * k) + ")";
+        }
+
+        var inkRgb = hexToRgb(pal.ink || "#18181B");
+        var mutedRgb = hexToRgb(pal.muted || "#5C6970");
+        var accentRgb = hexToRgb(pal.accent || "#087FA6");
+
+        (function initGrain() {
+          var canvas = document.getElementById("grain-canvas");
+          if (!canvas || !canvas.getContext) return;
+          var ctx = canvas.getContext("2d");
+          var tileSize = 256;
+          var tile = document.createElement("canvas");
+          tile.width = tileSize;
+          tile.height = tileSize;
+          var tctx = tile.getContext("2d");
+          var img = tctx.createImageData(tileSize, tileSize);
+          var seed = 10242027;
+          function nextRand() {
+            seed = (seed + 0x6D2B79F5) | 0;
+            var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          }
+          for (var i = 0; i < img.data.length; i += 4) {
+            var v = Math.floor(nextRand() * 255);
+            img.data[i] = v;
+            img.data[i + 1] = v;
+            img.data[i + 2] = v;
+            img.data[i + 3] = 255;
+          }
+          tctx.putImageData(img, 0, 0);
+          var pat = ctx.createPattern(tile, "repeat");
+          if (pat) {
+            ctx.fillStyle = pat;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+        })();
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+
+        tl.to("#stage-kenburns", { scale: 1.04, duration: totalS, ease: "none" }, 0);
+        tl.to("#optical-grid-svg", { y: -56, duration: totalS, ease: "none" }, 0);
+        tl.to("#bg-orb-1", { attr: { cx: 880, cy: 560 }, duration: totalS, ease: "none" }, 0);
+        tl.to("#bg-orb-2", { attr: { cx: 390, cy: 1320 }, duration: totalS, ease: "none" }, 0);
+        tl.to("#top-progress-fill", { scaleX: 1, duration: totalS, ease: "none" }, 0);
+
+        var grainCanvas = document.getElementById("grain-canvas");
+        var grainDriver = { t: 0 };
+        tl.to(grainDriver, {
+          t: totalS,
+          duration: totalS,
+          ease: "none",
+          onUpdate: function () {
+            if (!grainCanvas) return;
+            var frame = Math.round(grainDriver.t * 30);
+            var gx = ((frame * 37) % 140) - 70;
+            var gy = ((frame * 53) % 140) - 70;
+            grainCanvas.style.transform = "translate3d(" + gx + "px," + gy + "px,0)";
+          }
+        }, 0);
+
+        function el(tag, cls, text) {
+          var node = document.createElement(tag);
+          if (cls) node.className = cls;
+          if (text !== undefined && text !== null) node.textContent = String(text);
+          return node;
+        }
+
+        function splitLines(text, maxUnits) {
+          var rawText = String(text || "").trim();
+          if (!rawText) return [];
+          var parts = rawText.split(/\n|[，,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+          var out = [];
+          parts.forEach(function (part) {
+            if (part.length <= maxUnits) {
+              out.push(part);
+            } else {
+              var mid = Math.ceil(part.length / 2);
+              out.push(part.slice(0, mid));
+              out.push(part.slice(mid));
+            }
+          });
+          return out;
+        }
+
+        function buildMaskedBlock(tagName, containerClass, lineClass, text, maxUnits) {
+          var container = el(tagName, containerClass);
+          var inners = [];
+          splitLines(text, maxUnits).forEach(function (lineText) {
+            var clip = el("span", "mask-clip");
+            var inner = el("span", "mask-inner " + lineClass, lineText);
+            clip.appendChild(inner);
+            container.appendChild(clip);
+            inners.push(inner);
+          });
+          return { el: container, inners: inners };
+        }
+
+        var beatsHost = document.getElementById("beats-host");
+        var totalBeats = (data.beats || []).length;
+        (data.beats || []).forEach(function (beat, idx) {
+          var startS = (beat.start_ms || 0) / 1000;
+          var endS = (beat.end_ms || data.meta.duration_ms) / 1000;
+          var durS = Math.max(0.25, endS - startS);
+
+          var sec = el("section", "clip");
+          sec.id = "card-clip-" + idx;
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "1");
+
+          var stage = el("div", "card-stage");
+          stage.id = "card-inner-" + idx;
+          var s = beat.slots || {};
+          var kind = beat.card_type || "hook_cover";
+          var isProblem = s.status_tone === "problem";
+
+          var meta = el("div", "stage-meta");
+          var idxSpan = el("span", "stage-index", "0" + (idx + 1) + " / 0" + totalBeats);
+          idxSpan.setAttribute("data-layout-ignore", "");
+          meta.appendChild(idxSpan);
+          var tagSpan = el("span", "stage-tag" + (isProblem ? " problem" : ""));
+          tagSpan.appendChild(el("span", "stage-tag-dot"));
+          tagSpan.appendChild(document.createTextNode(s.tag || "实测"));
+          meta.appendChild(tagSpan);
+          stage.appendChild(meta);
+          tl.fromTo(meta, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
+
+          if (kind === "hook_cover") {
+            var maskedHook = buildMaskedBlock("h1", "hook-title", "hook-line", s.title || "", 9);
+            stage.appendChild(maskedHook.el);
+            tl.fromTo(
+              maskedHook.inners,
+              { y: "115%", scaleX: 1.025 },
+              { y: "0%", scaleX: 1.0, duration: 0.50, stagger: 0.04, ease: "expo.out" },
+              startS + 0.04
+            );
+            var rule = el("div", "stage-rule");
+            stage.appendChild(rule);
+            tl.fromTo(rule, { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: "power4.out" }, startS + 0.16);
+            if (s.conflict) {
+              var conf = el("p", "hook-conflict", s.conflict);
+              stage.appendChild(conf);
+              tl.fromTo(conf, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "expo.out" }, startS + 0.22);
+            }
+          } else if (kind === "metric_zoom") {
+            var row = el("div", "metric-row");
+            if (s.strike_value) {
+              var oldWrap = el("span", "old-num-wrap");
+              oldWrap.appendChild(el("span", "old-num", s.strike_value));
+              var svgNS = "http://www.w3.org/2000/svg";
+              var sSvg = document.createElementNS(svgNS, "svg");
+              sSvg.setAttribute("class", "strike-svg");
+              sSvg.setAttribute("viewBox", "0 0 220 90");
+              sSvg.setAttribute("preserveAspectRatio", "none");
+              var sPath = document.createElementNS(svgNS, "path");
+              sPath.setAttribute("class", "strike-path");
+              sPath.setAttribute("d", "M 6 72 Q 112 40 214 16");
+              sPath.style.strokeDasharray = "240";
+              sPath.style.strokeDashoffset = "240";
+              sSvg.appendChild(sPath);
+              oldWrap.appendChild(sSvg);
+              row.appendChild(oldWrap);
+              tl.fromTo(oldWrap, { y: 32, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.04);
+              tl.to(sPath, { strokeDashoffset: 0, duration: 0.28, ease: "power4.out" }, startS + 0.34);
+            }
+            var valStr = String(s.value !== undefined ? s.value : "0");
+            var valEl = el("span", "metric-value", valStr);
+            row.appendChild(valEl);
+            if (s.unit) {
+              var unitEl = el("span", "metric-unit", s.unit);
+              row.appendChild(unitEl);
+              tl.fromTo(unitEl, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: "expo.out" }, startS + 0.56);
+            }
+            stage.appendChild(row);
+
+            var numTarget = Number(valStr);
+            if (!isNaN(numTarget) && /^\d+$/.test(valStr.trim())) {
+              var proxy = { v: Number(s.counter_from || 0) };
+              valEl.textContent = String(proxy.v);
+              tl.to(proxy, {
+                v: numTarget,
+                duration: 0.72,
+                ease: "expo.out",
+                onUpdate: function () { valEl.textContent = Math.round(proxy.v).toLocaleString(); }
+              }, startS + (s.strike_value ? 0.42 : 0.06));
+              tl.fromTo(valEl, { scale: 0.76, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.72, ease: "expo.out" }, startS + (s.strike_value ? 0.42 : 0.06));
+            } else {
+              tl.fromTo(valEl, { y: 40, scale: 0.9, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, startS + 0.14);
+            }
+
+            var lbl = el("h2", "metric-label", s.label || "");
+            stage.appendChild(lbl);
+            tl.fromTo(lbl, { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "expo.out" }, startS + 0.20);
+            if (s.source) {
+              var srcEl = el("p", "metric-source", s.source);
+              stage.appendChild(srcEl);
+              tl.fromTo(srcEl, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "power3.out" }, startS + 0.28);
+            }
+          } else if (kind === "split_compare") {
+            var cTitle = buildMaskedBlock("h2", "hook-title", "compare-title", s.title || "", 12);
+            stage.appendChild(cTitle.el);
+            tl.fromTo(cTitle.inners, { y: "115%" }, { y: "0%", duration: 0.46, stagger: 0.04, ease: "expo.out" }, startS + 0.04);
+
+            var grid = el("div", "compare-grid");
+            var leftCol = el("div", "compare-col" + (s.left_tone === "problem" ? " problem" : ""));
+            leftCol.appendChild(el("h3", "col-heading", s.left_title || "旧方案"));
+            var ulL = el("ul", "col-list");
+            var leftItems = [];
+            (s.left_points || []).forEach(function (pt) {
+              var li = el("li", "", pt);
+              ulL.appendChild(li);
+              leftItems.push(li);
+            });
+            leftCol.appendChild(ulL);
+
+            var divLine = el("div", "compare-divider");
+            var rightCol = el("div", "compare-col right");
+            rightCol.appendChild(el("h3", "col-heading", s.right_title || "新流水线"));
+            var ulR = el("ul", "col-list");
+            var rightItems = [];
+            (s.right_points || []).forEach(function (pt) {
+              var li = el("li", "", pt);
+              ulR.appendChild(li);
+              rightItems.push(li);
+            });
+            rightCol.appendChild(ulR);
+
+            grid.appendChild(leftCol);
+            grid.appendChild(divLine);
+            grid.appendChild(rightCol);
+            stage.appendChild(grid);
+
+            tl.fromTo(divLine, { scaleY: 0 }, { scaleY: 1, duration: 0.45, ease: "power4.out" }, startS + 0.14);
+            tl.fromTo(leftCol, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "expo.out" }, startS + 0.16);
+            tl.fromTo(rightCol, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "expo.out" }, startS + 0.24);
+            if (leftItems.length) tl.fromTo(leftItems, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, stagger: 0.05, ease: "expo.out" }, startS + 0.22);
+            if (rightItems.length) tl.fromTo(rightItems, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, stagger: 0.05, ease: "expo.out" }, startS + 0.30);
+          } else {
+            var qSvgNS = "http://www.w3.org/2000/svg";
+            var qSvg = document.createElementNS(qSvgNS, "svg");
+            qSvg.setAttribute("class", "quote-mark-svg");
+            qSvg.setAttribute("viewBox", "0 0 80 56");
+            var qP1 = document.createElementNS(qSvgNS, "path");
+            qP1.setAttribute("class", "quote-mark-path");
+            qP1.setAttribute("d", "M 8 44 C 8 24 18 12 32 8 L 28 24 L 30 44 Z");
+            var qP2 = document.createElementNS(qSvgNS, "path");
+            qP2.setAttribute("class", "quote-mark-path");
+            qP2.setAttribute("d", "M 46 44 C 46 24 56 12 70 8 L 66 24 L 68 44 Z");
+            qP1.style.strokeDasharray = "140";
+            qP1.style.strokeDashoffset = "140";
+            qP2.style.strokeDasharray = "140";
+            qP2.style.strokeDashoffset = "140";
+            qSvg.appendChild(qP1);
+            qSvg.appendChild(qP2);
+            stage.appendChild(qSvg);
+            tl.to([qP1, qP2], { strokeDashoffset: 0, duration: 0.42, stagger: 0.08, ease: "power3.out" }, startS + 0.04);
+
+            var qMasked = buildMaskedBlock("p", "quote-body", "quote-line", s.quote || "", 12);
+            stage.appendChild(qMasked.el);
+            tl.fromTo(
+              qMasked.inners,
+              { y: "115%", scaleX: 1.025 },
+              { y: "0%", scaleX: 1.0, duration: 0.48, stagger: 0.045, ease: "expo.out" },
+              startS + 0.10
+            );
+            if (s.cta) {
+              var ctaEl = el("p", "quote-cta", s.cta);
+              stage.appendChild(ctaEl);
+              tl.fromTo(ctaEl, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "expo.out" }, startS + 0.28);
+            }
+          }
+
+          sec.appendChild(stage);
+          beatsHost.appendChild(sec);
+        });
+
+        // Word-by-word kinetic captions
+        var capHost = document.getElementById("captions-host");
+        (data.captions || []).forEach(function (cue, idx) {
+          var startS = (cue.start_ms || 0) / 1000;
+          var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
+          var durS = Math.max(0.15, endS - startS);
+          var sec = el("section", "clip");
+          sec.id = "cap-clip-" + idx;
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "5");
+
+          var box = el("div", "caption-box");
+          var p = el("p", "caption-text");
+          var text = String(cue.text || "");
+          var hl = String(cue.highlight || "");
+          var hlStart = (hl && text.indexOf(hl) !== -1) ? text.indexOf(hl) : -1;
+          var hlEnd = hlStart !== -1 ? hlStart + hl.length : -1;
+          var wordTokens = (cue.words && cue.words.length) ? cue.words : null;
+          var spans = [];
+          var timings = [];
+
+          if (wordTokens) {
+            var charCursor = 0;
+            wordTokens.forEach(function (wt) {
+              var wText = String(wt.word || "");
+              if (!wText) return;
+              var isAscii = /^[A-Za-z0-9_.\-]+$/.test(wText);
+              var inHl = (hlStart !== -1 && charCursor < hlEnd && (charCursor + wText.length) > hlStart);
+              var span = el("span", "cap-word" + (isAscii ? " ascii" : "") + (inHl ? " is-kw" : ""), wText);
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({
+                s: Math.max(startS, Number(wt.start_ms || 0) / 1000),
+                e: Math.max(startS + 0.05, Number(wt.end_ms || 0) / 1000),
+                isKw: inHl
+              });
+              charCursor += wText.length;
+            });
+          } else {
+            var chars = text.split("");
+            var step = durS / Math.max(1, chars.length);
+            chars.forEach(function (ch, cIdx) {
+              var inHl = (hlStart !== -1 && cIdx >= hlStart && cIdx < hlEnd);
+              var span = el("span", "cap-word" + (inHl ? " is-kw" : ""), ch);
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({
+                s: startS + cIdx * step,
+                e: startS + (cIdx + 1) * step,
+                isKw: inHl
+              });
+            });
+          }
+
+          box.appendChild(p);
+          sec.appendChild(box);
+          capHost.appendChild(sec);
+
+          if (spans.length) {
+            var capDriver = { t: startS };
+            tl.to(capDriver, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                var now = capDriver.t;
+                for (var k = 0; k < spans.length; k++) {
+                  var tm = timings[k];
+                  var env = 0;
+                  if (now >= tm.s && now <= tm.e) env = 1.0;
+                  else if (now > tm.e && now < tm.e + 0.16) env = 1.0 - (now - tm.e) / 0.16;
+                  else if (now < tm.s && now > tm.s - 0.04) env = (now - (tm.s - 0.04)) / 0.04;
+                  var sp = spans[k];
+                  sp.style.transform = "scale(" + (1.0 + 0.08 * env).toFixed(3) + ")";
+                  if (env > 0.05) {
+                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                  } else if (now > tm.e) {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
+                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                  } else {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
+                    sp.style.fontWeight = "500";
+                  }
+                }
+              }
+            }, startS);
+          }
+        });
+
+        var audioHost = document.getElementById("audio-host");
+        if (data.meta && data.meta.audio_src) {
+          var a = document.createElement("audio");
+          a.id = "narration-audio";
+          a.src = data.meta.audio_src;
+          a.setAttribute("data-start", "0");
+          a.setAttribute("data-duration", totalS.toFixed(3));
+          a.setAttribute("data-track-index", "10");
+          a.setAttribute("data-volume", "1");
+          audioHost.appendChild(a);
+        }
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>

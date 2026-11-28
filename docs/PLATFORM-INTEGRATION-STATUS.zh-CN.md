@@ -13,8 +13,8 @@ translation_status: synced
 > [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md)。
 > 一行说的是**本分支**的事实，永远不是组合策略。
 >
-> 最后按注册表重生成：2026-11-18，本分支；未提升任何平台状态。
-> 最后验证：2026-11-18——依据当前规格核对小红书 VIDEO-only 路由及图文排除；未上传或发布。
+> 最后按注册表重生成：2026-11-28，本分支；未提升任何平台状态（Phase 1/2 改动保持人工发布边界与小红书仅视频排除规则不变）。
+> 最后验证：2026-11-28——已对照 `config/registry/platforms.json`、`config/platforms/` 与 `scripts/render_cards.py` / `scripts/graphic_workflow.py` 路由核对；未执行真实上传或发布。
 
 ## 如何读状态
 

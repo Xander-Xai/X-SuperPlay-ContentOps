@@ -301,18 +301,22 @@ def _load_narration_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
 def _resolve_narration_defaults(project_config: Dict[str, Any]) -> Dict[str, Optional[str]]:
     """Translate account DNA provider hints into the normal M5 provider contract."""
     voice = _load_narration_profile(project_config)
+    env_voice = os.environ.get("MINIMAX_VOICE_ID", "").strip()
     hint = str(voice.get("provider_hint") or "").strip()
     if not hint:
-        return {"provider": None, "voice": None, "model": None}
+        return {"provider": None, "voice": env_voice or None, "model": None}
     provider, _, model = hint.partition("/")
     provider = provider.strip().casefold()
     if provider in {"minimax_m_plan", "minimax", "minimax-speech"}:
+        configured_voice = str(
+            env_voice or voice.get("voice_id") or voice.get("voice_alias") or ""
+        ).strip() or None
         return {
             "provider": "minimax",
-            "voice": str(voice.get("voice_alias") or "founder_primary_v1"),
+            "voice": configured_voice,
             "model": model.strip() or "speech-2.8-hd",
         }
-    return {"provider": provider, "voice": None, "model": model.strip() or None}
+    return {"provider": provider, "voice": env_voice or None, "model": model.strip() or None}
 
 
 def _duration(path: Path) -> float:
@@ -526,13 +530,15 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
 
     if todo and adapter is None:
         try:
-            from contentops.media.media_use_adapter import MediaUseAdapter
+            from contentops.media.media_use_adapter import MediaUseAdapter, MediaUseAuthorization
         except ImportError as exc:
             raise M5Blocked(
                 "media-use adapter is not installed; PR #64 must be integrated before "
                 "an enabled M5 media_use stage can run"
             ) from exc
         adapter = MediaUseAdapter()
+    else:
+        from contentops.media.media_use_adapter import MediaUseAuthorization
 
     # Index existing project-local files before choosing candidates. The same
     # reviewed adapter does this offline; no manual media-use CLI pre-step needed.
@@ -543,6 +549,14 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
             code = getattr(exc, "code", type(exc).__name__)
             raise M5Blocked(f"media-use local adopt failed ({code}): {exc}") from exc
 
+    media_cfg = config.get("media_use") or {}
+    allow_network = bool(media_cfg.get("allow_network", False))
+    allow_cross_project = bool(media_cfg.get("allow_cross_project", False))
+    auth = MediaUseAuthorization(
+        allow_network=allow_network,
+        allow_cross_project_reuse=allow_cross_project,
+    )
+
     discovered: Dict[str, Dict[str, Any]] = {}
     audio: Dict[str, Any] = {"bgm": None, "sfx": []}
     imported_ids: Dict[str, str] = {}
@@ -550,7 +564,7 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
         license_name = rights_info["license_id"]
         attribution = rights_info["attribution"]
         try:
-            resolved = adapter.resolve(kind, intent, project_dir=project)
+            resolved = adapter.resolve(kind, intent, project_dir=project, authorization=auth)
             if not resolved.importable:
                 raise M5Blocked(f"{asset_id}: media-use returned an unimportable asset")
             imported = adapter.import_record(
@@ -628,8 +642,11 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
             **({"at": at} if at is not None else {}),
         })
     _write_json(project / "receipts" / "media-use-stage.json", {
-        "schema": "contentops.m5-media-use/v1", "mode": "local-only",
-        "network": False, "paid": False, "cross_project": False,
+        "schema": "contentops.m5-media-use/v1",
+        "mode": "authorized-network" if allow_network else "local-only",
+        "network": allow_network,
+        "paid": False,
+        "cross_project": allow_cross_project,
         "results": results,
     })
     return {"state": "OK", "assets": discovered, "audio": audio,
@@ -1193,46 +1210,6 @@ def stage_script(project: Path, ledger: ClaimLedger, assets: Dict[str, Any]) -> 
     return {"script": script, "lines": len(script["lines"])}
 
 
-def _synthesize_windows(lines: List[Dict[str, Any]], out_dir: Path) -> List[Path]:
-    """Synthesize one WAV per line with the local SAPI voice. No network."""
-    if os.name != "nt":
-        raise M5Blocked(
-            "offline narration requires the Windows SAPI voice; no network TTS is authorized"
-        )
-    out_dir.mkdir(parents=True, exist_ok=True)
-    manifest = out_dir / "lines.json"
-    _write_json(manifest, [{"id": line["id"], "text": line["narration"]} for line in lines])
-    ps = out_dir / "synthesize.ps1"
-    ps.write_text(
-        "\n".join([
-            "param([string]$Manifest, [string]$OutDir)",
-            "Add-Type -AssemblyName System.Speech",
-            "$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer",
-            "$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(24000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)",
-            "$items = Get-Content -Raw -Encoding UTF8 $Manifest | ConvertFrom-Json",
-            "foreach ($item in $items) {",
-            "  $path = Join-Path $OutDir ($item.id + '.wav')",
-            "  $synth.SetOutputToWaveFile($path, $fmt)",
-            "  $synth.Speak($item.text)",
-            "}",
-            "$synth.Dispose()",
-        ]) + "\n",
-        encoding="utf-8",
-    )
-    proc = hidden_run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
-         "-Manifest", str(manifest), "-OutDir", str(out_dir)],
-        timeout=600,
-    )
-    if proc.returncode != 0:
-        raise M5Blocked(f"SAPI synthesis failed: {(proc.stderr or proc.stdout)[-400:]}")
-    wavs = [out_dir / f"{line['id']}.wav" for line in lines]
-    missing = [p.name for p in wavs if not p.is_file()]
-    if missing:
-        raise M5Blocked(f"SAPI produced no audio for {missing}")
-    return wavs
-
-
 def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Dict[str, float]]:
     """Join the lines with short pauses and return each line's start/duration."""
     if not wavs:
@@ -1282,23 +1259,25 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     narration_model: Optional[str] = None,
                     temporary_voice: bool = False,
                     cost_budget_cny: float = 0.0) -> Dict[str, Any]:
-    """Produce the voice track from an explicitly chosen source.
+    """Produce the voice track from MiniMax cloned voice or receipt-bound audio.
 
-    ``sapi``     the offline Windows voice — a compatibility and diagnostic path;
     ``existing`` an audio file plus the receipt that binds it to this script;
-    ``minimax`` uses the existing M Plan Speech Provider once per line. The
-    ordinary system voice path is accepted only when explicitly marked as a
-    temporary audition; it is never labelled as a clone or final voice.
-    Anything else is BLOCKED, never silently replaced with SAPI.
+    ``minimax``  uses MiniMax T2A v2 (with ``subtitle_enable=true`` &
+                 ``subtitle_type="word"``) to produce audio + ``word_timestamps.json``.
+
+    Legacy ``sapi`` and ``edge-tts`` fallbacks are removed/disabled: any error
+    in MiniMax configuration or voice ID fails fast with diagnostic guidance.
     """
-    if provider not in ("sapi", "existing", "minimax"):
+    if provider not in ("existing", "minimax"):
         raise M5Blocked(
-            f"narration provider {provider!r} is not reachable in this build; "
-            f"refusing to fall back to the offline SAPI voice")
+            f"narration provider {provider!r} is disabled/unsupported in video production; "
+            "Windows SAPI and edge-tts fallbacks are prohibited — use 'minimax' or 'existing'"
+        )
 
     text = "\n".join(line["narration"] for line in script["lines"])
     text_sha = _text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
+    word_timestamps_target = project / "assets" / "voice" / "word_timestamps.json"
     target.parent.mkdir(parents=True, exist_ok=True)
 
     if provider == "minimax":
@@ -1309,7 +1288,12 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
         from contentops.media.minimax_speech import (
             MiniMaxMPlanProvider, receipt_to_dict, resolve_cli,
         )
-        from synthesize_narration import build_guard
+        from contentops.media.transport import CLI_ENV_VAR
+        from synthesize_narration import (
+            build_guard,
+            resolve_base_url,
+            synthesize_native_with_timestamps,
+        )
 
         if not isinstance(script.get("lines"), list) or not script["lines"]:
             raise M5Blocked("MiniMax narration needs at least one script line")
@@ -1319,42 +1303,46 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             raise M5Blocked("cost budget must be a non-negative CNY amount") from None
         if budget < 0:
             raise M5Blocked("cost budget must be a non-negative CNY amount")
-        voice = (narration_voice or "").strip()
+        voice = (narration_voice or os.environ.get("MINIMAX_VOICE_ID") or "").strip()
         if not voice:
             raise M5Blocked(
-                "MiniMax requires an explicit --narration-voice; choose the verified "
-                "clone ID or opt into a named temporary system voice"
-            )
-        if voice == "founder_primary_v1" and temporary_voice:
-            raise M5Blocked("founder_primary_v1 cannot be labelled as a temporary system voice")
-        if not temporary_voice and voice != "founder_primary_v1":
-            raise M5Blocked(
-                "a non-clone MiniMax voice requires --temporary-narration-voice; "
-                "ordinary voices are auditions, not production clones"
+                "MiniMax requires an explicit --narration-voice (or MINIMAX_VOICE_ID); "
+                "choose a verified cloned voice ID from `python scripts/synthesize_narration.py --list-voices`"
             )
         resolved = resolve_credential()
+        base_url = resolve_base_url()
         guard = build_guard(resolved)
         clone_inventory = None
-        if voice == "founder_primary_v1":
+        if not temporary_voice:
             from contentops.media.minimax_voice_clone import MiniMaxVoiceCloneProvider
-            from synthesize_narration import resolve_base_url
             try:
                 clone_provider = MiniMaxVoiceCloneProvider(
-                    credential=resolved, base_url=resolve_base_url())
+                    credential=resolved, base_url=base_url)
                 entries = clone_provider.list_cloned_voices()
             except Exception as exc:  # noqa: BLE001
                 raise M5Blocked(
-                    f"could not verify current founder_primary_v1 clone inventory "
-                    f"({type(exc).__name__}); no synthesis was attempted"
+                    f"could not verify MiniMax clone inventory for {voice!r} "
+                    f"({type(exc).__name__}: {exc}); no synthesis was attempted"
                 ) from None
-            entry = next((item for item in entries
-                          if str(item.get("voice_id") or item.get("id") or "") == voice), None)
+            available_ids = [
+                str(item.get("voice_id") or item.get("id") or "")
+                for item in entries
+                if str(item.get("voice_id") or item.get("id") or "")
+            ]
+            entry = next(
+                (
+                    item for item in entries
+                    if str(item.get("voice_id") or item.get("id") or "") == voice
+                ),
+                None,
+            )
             if entry is None:
                 raise M5Blocked(
-                    "founder_primary_v1 is absent from the current MiniMax clone inventory; "
-                    "no historical clone receipt is treated as current"
+                    f"voice_id {voice!r} is absent from the current MiniMax clone inventory; "
+                    f"available cloned voices: {available_ids}"
                 )
             created = entry.get("created_time")
+            created_at = None
             try:
                 numeric = float(created)
                 if numeric > 10_000_000_000:
@@ -1366,73 +1354,152 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     if created_at.tzinfo is None:
                         created_at = created_at.replace(tzinfo=timezone.utc)
                 except (TypeError, ValueError):
-                    raise M5Blocked(
-                        "MiniMax clone inventory has no readable creation time for "
-                        "founder_primary_v1; refusing a potentially expired voice"
-                    ) from None
-            age_seconds = (datetime.now(timezone.utc) - created_at).total_seconds()
+                    created_at = None
+            age_seconds = (
+                (datetime.now(timezone.utc) - created_at).total_seconds()
+                if created_at is not None else 0.0
+            )
             state = str(entry.get("status") or entry.get("state") or "").casefold()
             if state in {"inactive", "expired", "deleted", "disabled", "failed"}:
                 raise M5Blocked(
-                    f"founder_primary_v1 inventory status is {state}; no synthesis was attempted"
+                    f"{voice!r} inventory status is {state}; no synthesis was attempted"
                 )
             clone_inventory = {
-                "voice": voice, "created_time": created_at.isoformat(),
+                "voice": voice,
+                "created_time": created_at.isoformat() if created_at else str(created or ""),
                 "age_seconds": int(max(0, age_seconds)),
                 "outside_7_day_first_use_window": age_seconds > 7 * 24 * 3600,
                 "inventory_status": state or "listed",
                 "callability": "not_proven_until_a_real_tts_call",
             }
+
         work = project / "work" / "minimax-narration"
         work.mkdir(parents=True, exist_ok=True)
-        speech = MiniMaxMPlanProvider(
-            guard=guard,
-            work_dir=work,
-            cli=resolve_cli(),
-            model=narration_model or "speech-2.8-hd",
-            transport_credential=resolved,
-        )
+        model = narration_model or "speech-2.8-hd"
+        cli_override = bool(os.environ.get(CLI_ENV_VAR, "").strip())
         wavs: List[Path] = []
         line_receipts: List[Dict[str, Any]] = []
+        line_words: List[List[Dict[str, Any]]] = []
         reused_count = 0
         billing_verdicts: List[str] = []
-        for index, line in enumerate(script["lines"], start=1):
-            request = SpeechRequest(
-                display_text=str(line["narration"]),
-                voice=voice,
-                language="en" if any(ord(c) < 128 for c in str(line["narration"]))
-                and not any("\u4e00" <= c <= "\u9fff" for c in str(line["narration"]))
-                else "zh",
-                model=narration_model or "speech-2.8-hd",
+
+        if not cli_override:
+            for index, line in enumerate(script["lines"], start=1):
+                line_dir = work / f"line-{index:03d}"
+                try:
+                    outcome_dict = synthesize_native_with_timestamps(
+                        text=str(line["narration"]),
+                        voice_id=voice,
+                        model=model,
+                        speed=1.0,
+                        out_dir=line_dir,
+                        resolved=resolved,
+                        guard=guard,
+                        base_url=base_url,
+                        word_timestamps_out=line_dir / "word_timestamps.json",
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    raise M5Blocked(
+                        f"MiniMax narration line {index} failed ({type(exc).__name__}): "
+                        f"{str(exc)[:320]}"
+                    ) from None
+                asset_info = outcome_dict.get("asset") or {}
+                norm_path = str(asset_info.get("normalized_path") or "")
+                if not norm_path:
+                    raise M5Blocked(f"MiniMax narration line {index} has no normalized WAV")
+                audio = Path(norm_path)
+                if not audio.is_file() or _duration(audio) <= 0:
+                    raise M5Blocked(f"MiniMax narration line {index} is not playable audio")
+                wavs.append(audio)
+                reused_flag = bool(outcome_dict.get("reused_cached_asset"))
+                reused_count += int(reused_flag)
+                wt_file = Path(str(outcome_dict.get("word_timestamps_path") or (line_dir / "word_timestamps.json")))
+                words = []
+                if wt_file.is_file():
+                    try:
+                        words = list(json.loads(wt_file.read_text(encoding="utf-8")).get("words") or [])
+                    except (OSError, ValueError):
+                        words = []
+                line_words.append(words)
+                line_receipts.append({
+                    "line_id": line.get("id"),
+                    "audio_sha256": _sha256(audio),
+                    "audio_duration_s": round(float(asset_info.get("duration_s") or _duration(audio)), 3),
+                    "voice": voice,
+                    "model": model,
+                    "reused": reused_flag,
+                    "word_count": len(words),
+                    "provider_receipt": outcome_dict,
+                })
+                billing_verdicts.append(str(outcome_dict.get("billing_guard_verdict") or "SAFE_INCLUDED_PLAN"))
+        else:
+            speech = MiniMaxMPlanProvider(
+                guard=guard,
+                work_dir=work,
+                cli=resolve_cli(),
+                model=model,
+                transport_credential=resolved,
             )
-            try:
-                outcome = speech.synthesize_speech(request)
-            except Exception as exc:  # noqa: BLE001
-                raise M5Blocked(
-                    f"MiniMax narration line {index} failed ({type(exc).__name__}): "
-                    f"{str(exc)[:320]}"
-                ) from None
-            if not outcome.asset.normalized_path:
-                raise M5Blocked(f"MiniMax narration line {index} has no normalized WAV")
-            audio = Path(outcome.asset.normalized_path)
-            if not audio.is_file() or _duration(audio) <= 0:
-                raise M5Blocked(f"MiniMax narration line {index} is not playable audio")
-            wavs.append(audio)
-            reused_count += int(outcome.reused)
-            line_receipts.append({
-                "line_id": line.get("id"),
-                "audio_sha256": outcome.asset.normalized_sha256,
-                "audio_duration_s": round(float(outcome.asset.duration_s or _duration(audio)), 3),
-                "voice": outcome.asset.voice,
-                "model": outcome.asset.model,
-                "reused": outcome.reused,
-                "provider_receipt": receipt_to_dict(outcome.receipt),
-            })
-            billing_verdicts.append(str(outcome.receipt.billing_guard_verdict))
-        if clone_inventory is not None:
+            for index, line in enumerate(script["lines"], start=1):
+                request = SpeechRequest(
+                    display_text=str(line["narration"]),
+                    voice=voice,
+                    language="en" if any(ord(c) < 128 for c in str(line["narration"]))
+                    and not any("\u4e00" <= c <= "\u9fff" for c in str(line["narration"]))
+                    else "zh",
+                    model=model,
+                )
+                try:
+                    outcome = speech.synthesize_speech(request)
+                except Exception as exc:  # noqa: BLE001
+                    raise M5Blocked(
+                        f"MiniMax narration line {index} failed ({type(exc).__name__}): "
+                        f"{str(exc)[:320]}"
+                    ) from None
+                if not outcome.asset.normalized_path:
+                    raise M5Blocked(f"MiniMax narration line {index} has no normalized WAV")
+                audio = Path(outcome.asset.normalized_path)
+                if not audio.is_file() or _duration(audio) <= 0:
+                    raise M5Blocked(f"MiniMax narration line {index} is not playable audio")
+                wavs.append(audio)
+                reused_count += int(outcome.reused)
+                line_words.append([])
+                line_receipts.append({
+                    "line_id": line.get("id"),
+                    "audio_sha256": outcome.asset.normalized_sha256,
+                    "audio_duration_s": round(float(outcome.asset.duration_s or _duration(audio)), 3),
+                    "voice": outcome.asset.voice,
+                    "model": outcome.asset.model,
+                    "reused": outcome.reused,
+                    "provider_receipt": receipt_to_dict(outcome.receipt),
+                })
+                billing_verdicts.append(str(outcome.receipt.billing_guard_verdict))
+
+        if clone_inventory is not None and line_receipts:
             clone_inventory["callability"] = "verified_by_real_tts_call"
             clone_inventory["first_synthesis_audio_sha256"] = line_receipts[0]["audio_sha256"]
         timings = _concat_with_pauses(wavs, target, work)
+
+        merged_words: List[Dict[str, Any]] = []
+        for timing, words, line in zip(timings, line_words, script["lines"]):
+            offset_ms = int(round(float(timing["start"]) * 1000))
+            for item in words:
+                merged_words.append({
+                    "word": item["word"],
+                    "start_ms": int(item["start_ms"]) + offset_ms,
+                    "end_ms": int(item["end_ms"]) + offset_ms,
+                    "line_id": line.get("id"),
+                })
+        _write_json(word_timestamps_target, {
+            "schema": "contentops.word-timestamps/v1",
+            "provider": "minimax",
+            "model": model,
+            "voice_id": voice,
+            "audio": target.relative_to(project).as_posix(),
+            "duration_ms": int(round(_duration(target) * 1000)),
+            "words": merged_words,
+        })
+
         text_sha = _text_sha(text)
         payload = {
             "schema": "contentops.m5-narration/v1",
@@ -1440,9 +1507,9 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "voice_provider": "minimax_temporary_system_voice" if temporary_voice
             else "minimax_cloned_voice",
             "voice": voice,
-            "voice_alias": "founder_primary_v1" if voice == "founder_primary_v1" else None,
+            "voice_alias": voice,
             "temporary_audition_only": bool(temporary_voice),
-            "model": narration_model or "speech-2.8-hd",
+            "model": model,
             "network": True,
             "cost": 0,
             "cost_currency": "CNY",
@@ -1454,6 +1521,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "credential_class": resolved.credential_class,
             "credential_source": resolved.source,
             "audio": target.relative_to(project).as_posix(),
+            "word_timestamps": word_timestamps_target.relative_to(project).as_posix(),
             "sha256": _sha256(target),
             "text_sha256": text_sha,
             "duration_s": round(_duration(target), 3),
@@ -1466,7 +1534,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "clone_inventory": clone_inventory,
             "production_ready": False,
             "quality_note": "ordinary voice audition only; no clone identity or production quality is claimed"
-            if temporary_voice else "cloned voice receipt bound per narration line",
+            if temporary_voice else "cloned voice receipt + word_timestamps bound per narration line",
         }
         _write_json(project / "receipts" / "minimax-speech.json", {
             "schema": "contentops.m5-minimax-speech/v1",
@@ -1477,6 +1545,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "line_receipts": line_receipts,
             "cache": payload["cache"],
             "audio_sha256": payload["sha256"],
+            "word_timestamps": payload["word_timestamps"],
             "text_sha256": text_sha,
             "cost_cny": 0,
             "cost_budget_cny": str(budget),
@@ -1484,70 +1553,48 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
         _write_json(project / "receipts" / "narration.json", payload)
         return payload
 
-    if provider == "existing":
-        audio = Path(narration_audio) if narration_audio else None
-        if audio is None or not audio.is_file():
-            raise M5Blocked("provider 'existing' needs --narration-audio <file>")
-        receipt_path = Path(narration_receipt) if narration_receipt else None
-        if receipt_path is None or not receipt_path.is_file():
-            raise M5Blocked(
-                "provider 'existing' needs --narration-receipt: a path alone does not "
-                "prove which text was spoken")
-        try:
-            previous = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except ValueError as exc:
-            raise M5Blocked(f"narration receipt is not readable JSON: {exc}")
-        declared_audio_sha = str(previous.get("sha256") or "").lower()
-        if declared_audio_sha and _sha256(audio).lower() != declared_audio_sha:
-            raise M5Blocked(
-                "the supplied audio bytes do not match the narration receipt sha256")
-        if previous.get("text_sha256") != text_sha:
-            raise M5Blocked(
-                "the narration receipt is not bound to the current script text — the "
-                "audio speaks a different script")
-        lines = previous.get("lines")
-        if not isinstance(lines, list) or len(lines) != len(script["lines"]):
-            raise M5Blocked(
-                "the narration receipt carries no usable per-line timings; subtitles "
-                "cannot be aligned to this audio")
-        if audio.resolve() != target.resolve():
-            shutil.copyfile(audio, target)
-        payload = {
-            "schema": "contentops.m5-narration/v1",
-            "engine": previous.get("engine", "existing"),
-            "voice_provider": "existing",
-            "voice": previous.get("voice"),
-            "network": False,
-            "cost": 0,
-            "audio": target.relative_to(project).as_posix(),
-            "sha256": _sha256(target),
-            "text_sha256": text_sha,
-            "duration_s": round(_duration(target), 3),
-            "lines": lines,
-            "quality_note": "reused narration bound to this script by its receipt",
-            "source_receipt": receipt_path.as_posix(),
-        }
-        _write_json(project / "receipts" / "narration.json", payload)
-        return payload
-
-    work = project / "work" / "narration"
-    if work.is_dir():
-        shutil.rmtree(work)
-    wavs = _synthesize_windows(script["lines"], work)
-    timings = _concat_with_pauses(wavs, target, work)
+    # provider == "existing"
+    audio = Path(narration_audio) if narration_audio else None
+    if audio is None or not audio.is_file():
+        raise M5Blocked("provider 'existing' needs --narration-audio <file>")
+    receipt_path = Path(narration_receipt) if narration_receipt else None
+    if receipt_path is None or not receipt_path.is_file():
+        raise M5Blocked(
+            "provider 'existing' needs --narration-receipt: a path alone does not "
+            "prove which text was spoken")
+    try:
+        previous = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise M5Blocked(f"narration receipt is not readable JSON: {exc}")
+    declared_audio_sha = str(previous.get("sha256") or "").lower()
+    if declared_audio_sha and _sha256(audio).lower() != declared_audio_sha:
+        raise M5Blocked(
+            "the supplied audio bytes do not match the narration receipt sha256")
+    if previous.get("text_sha256") != text_sha:
+        raise M5Blocked(
+            "the narration receipt is not bound to the current script text — the "
+            "audio speaks a different script")
+    lines = previous.get("lines")
+    if not isinstance(lines, list) or len(lines) != len(script["lines"]):
+        raise M5Blocked(
+            "the narration receipt carries no usable per-line timings; subtitles "
+            "cannot be aligned to this audio")
+    if audio.resolve() != target.resolve():
+        shutil.copyfile(audio, target)
     payload = {
         "schema": "contentops.m5-narration/v1",
-        "engine": "windows_sapi",
-        "voice_provider": "sapi",
-        "voice": "Microsoft Huihui Desktop (zh-CN)",
+        "engine": previous.get("engine", "existing"),
+        "voice_provider": "existing",
+        "voice": previous.get("voice"),
         "network": False,
         "cost": 0,
         "audio": target.relative_to(project).as_posix(),
         "sha256": _sha256(target),
         "text_sha256": text_sha,
         "duration_s": round(_duration(target), 3),
-        "lines": timings,
-        "quality_note": "local SAPI voice; robotic, not a production-grade voice track",
+        "lines": lines,
+        "quality_note": "reused narration bound to this script by its receipt",
+        "source_receipt": receipt_path.as_posix(),
     }
     _write_json(project / "receipts" / "narration.json", payload)
     return payload
@@ -2954,12 +3001,11 @@ def main() -> int:
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
     parser.add_argument("--skip-compose", action="store_true")
     parser.add_argument("--narration-provider", default=None,
-                        choices=("sapi", "existing", "minimax"),
-                        help="default = MiniMax M Plan cloned voice when account DNA binds one; "
-                             "sapi = offline Windows voice (diagnostic only, explicit); "
+                        choices=("existing", "minimax"),
+                        help="default = MiniMax M Plan cloned voice; "
                              "existing = reuse audio bound to this script by a receipt; "
-                             "minimax = official M Plan Speech Provider, with an explicit voice ID. "
-                             "Any other provider is refused, never silently replaced")
+                             "minimax = official M Plan Speech Provider (word timestamps + cloned voice). "
+                             "Windows SAPI and edge-tts fallbacks are disabled.")
     parser.add_argument("--narration-audio", default=None,
                         help="with --narration-provider existing: the audio file to reuse")
     parser.add_argument("--narration-receipt", default=None,

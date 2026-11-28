@@ -180,7 +180,7 @@ def _verify_overlay_content(root: Path, easel_dir: Path) -> dict:
     except ImportError as exc:  # pragma: no cover
         return {"status": "UNVERIFIED", "reason": f"verifier unavailable: {exc}"}
     try:
-        return verifier.verify_overlay(record, profile_mode="generated",
+        return verifier.verify_overlay(record, profile_mode="observed",
                                        workbench_override=easel_dir)
     except Exception as exc:  # noqa: BLE001 - unverifiable is not a pass
         return {"status": "UNVERIFIED", "reason": type(exc).__name__}

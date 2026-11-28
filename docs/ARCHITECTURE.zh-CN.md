@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
+> 最后验证：2026-11-28——Phase 1 + Phase 2 已将视频渲染收敛至 HyperFrames 单一引擎（`scripts/render_hyperframes.py`）、MiniMax T2A v2 词级时间戳（`scripts/synthesize_narration.py`）、`scripts/lint_copy.py`、`scripts/deconstruct_reference.py` 与 `scripts/render_cards.py --cards-json`；旧默认 `run_v1.py`、Huashu/Remotion/Manim/Motion Canvas 已归档停用。
 > 最后验证：2026-11-18，已核对当前仓库的平台路由与视频规格。
 > 最后验证：2026-11-14；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
 > X 原创稿记录通过显式 `post_format=text|image` 区分纯文字与图文，图文继续校验图片/ALT；人工评分按技术/新闻与泛兴趣模式分流。发布包与原有数据回流仍只面向人工，不执行X平台动作。

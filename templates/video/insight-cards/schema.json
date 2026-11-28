@@ -1,0 +1,46 @@
+{
+  "schema": "contentops.video-template/v1",
+  "id": "insight-cards",
+  "name": "Insight Cards (Warm Editorial)",
+  "dimensions": { "width": 1080, "height": 1920, "fps": 30 },
+  "palette_source": "config/accounts/<account_slug>.json#brand.palette",
+  "default_palette": {
+    "base": "#F4F2ED",
+    "surface": "#FFFFFF",
+    "ink": "#18181B",
+    "muted": "#5C6970",
+    "accent": "#087FA6",
+    "accent2": "#C4DCE3",
+    "problem": "#C84D42"
+  },
+  "card_types": ["hook_cover", "metric_zoom", "split_compare", "conclusion_quote"],
+  "motion_contract": {
+    "allowed_transitions": ["hard_cut", "fade_slide_up"],
+    "duration_range_s": [0.0, 0.3],
+    "switch_interval_target_s": [3, 5],
+    "forbidden": ["rotate", "shake", "bounce", "backdrop_filter", "blue_purple_gradient", "caption_outline", "caption_shadow"]
+  },
+  "caption_contract": {
+    "max_zh_chars_per_line": 14
+  },
+  "slots": {
+    "header": { "kicker": "string", "episode_tag": "string" },
+    "beats": [
+      {
+        "id": "string",
+        "card_type": "hook_cover | metric_zoom | split_compare | conclusion_quote",
+        "start_ms": "integer",
+        "end_ms": "integer",
+        "slots": "object keyed by card_type"
+      }
+    ],
+    "captions": [
+      {
+        "start_ms": "integer",
+        "end_ms": "integer",
+        "text": "string (<= 14 Chinese chars)",
+        "highlight": "string (optional)"
+      }
+    ]
+  }
+}

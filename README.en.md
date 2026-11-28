@@ -4,11 +4,25 @@
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-11-18 — focused check on this branch of Xiaohongshu's video route, graphic exclusion and local aspect constraints. Other code/configuration/receipt claims still refer to the recorded `main` baseline `5d031ae3` and were not re-audited; no live platform outcome or media acceptance is claimed.
-> X original-post workflow now supports explicit `post_format=text` without an image/ALT, or `post_format=image` with real 1600x900 raster+ALT. General-interest writing has a separate evidence-honest human rubric; all publication is still manual and requires a real own X URL.
-> Operating authority: canonical Strategy X SOP and account DNA; local-only real analytics and human review/manual publishing.
+> Last verified: 2026-11-28 (Phase 1 + Phase 2 single-engine convergence): video rendering converges on **HyperFrames only** with **MiniMax T2A v2 cloned voice word-level timestamps (fail-fast; no SAPI/edge-tts fallback)** and **Allowlist-Only skill routing**. Added `scripts/lint_copy.py` (anti-AI-cliché lint + `[CUE:]` compilation), `scripts/deconstruct_reference.py` (reference Blueprint extraction), and `scripts/render_cards.py --cards-json` (account-DNA warm-editorial `1080x1440` / `1200x675` card engine with fail-fast DOM overflow verification). `huashu-art-motion`, `extensions/animation-remotion`, `manim`, `motion-canvas`, and default `run_v1.py` production are archived/disabled; platform publication and human approval remain separate gates.
 
-> Local analytics: X uses [X learning loop](docs/X-LOCAL-LEARNING-LOOP.md); other platforms use the [cross-platform local loop](docs/PLATFORM-LOCAL-LEARNING-LOOP.md). Raw account data stays offline; learning briefs require human Strategy review.
+## Daily Production 3-Step SOP
+
+1. **Video Track (Anti-AI Copy Lint → MiniMax Word Timestamps → Locked HyperFrames Template)**
+   ```powershell
+   python scripts/lint_copy.py --file script.md --type video --json; python scripts/synthesize_narration.py --account x-superplay-1024 --text-file script.clean.txt --out-dir out/voice --word-timestamps out/voice/word_timestamps.json; python scripts/render_hyperframes.py --plan out/plan.json --word-timestamps out/voice/word_timestamps.json --audio out/voice/narration.wav --account x-superplay-1024 --template tech-demo-pip --work-dir out/comp --out out/final.mp4
+   ```
+   *(For full project gates and evidence tracking, use `python scripts/make_content.py run --project projects/<slug> --mode STRICT`.)*
+2. **Graphic / Carousel Track (Schema `cards.json` → Warm-Editorial Skins → Zero-Overflow PNGs)**
+   ```powershell
+   python scripts/render_cards.py --cards-json cards.json --out-dir out/cards --skin editorial-warm --aspect 3:4 --json
+   ```
+   *(Supports `3:4` `1080x1440` Xiaohongshu/WeChat decks and `--aspect 16:9` `1200x675` X images; skins: `editorial-warm`, `tech-card-clean`.)*
+3. **Reference Deconstruction Track (Reference Video → FFmpeg Stats/Keyframes → Blueprint JSON)**
+   ```powershell
+   python scripts/deconstruct_reference.py --video references/videos/<demo>.mp4 --name <name> --json
+   ```
+   *(Writes `templates/blueprints/<name>.blueprint.json` with pixel/copy non-reuse guards; promote reviewed blueprints into `templates/video/` — see [templates/blueprints/README.md](templates/blueprints/README.md).)*
 
 ## What
 

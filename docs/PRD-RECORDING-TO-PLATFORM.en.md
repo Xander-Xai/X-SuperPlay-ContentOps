@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-11-28 — Phase 2 added muted real-MP4 and screenshot PiP (`object-fit: cover/contain`) in `templates/video/tech-demo-pip` and real screenshot embedding in `templates/carousel/`.
 > Last verified: 2026-11-16 on `feat/173-easel-m0-pin`.
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.
 > This document turns the real production line "I record the screen by hand → the project

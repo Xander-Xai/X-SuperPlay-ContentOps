@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-11-28 — Phase 1 archived/disabled `huashu-art-motion`, `extensions/animation-remotion`, `manim`, and `motion-canvas` from default video routing and converged video rendering on HyperFrames (`scripts/render_hyperframes.py`, `templates/video/`).
 > Last verified: 2026-11-17
 > Status: **Backend and template acceptance must be assessed against current source; production and publication remain unauthorized.** Local runtime checks and historical renders do not establish universal installation status; CI contract tests do not equal real-media acceptance or production readiness. Remotion, Manim, Huashu and Motion Canvas evidence/limits are described below. The Motion Canvas `mc-arch01` export only proves historical media acceptance for its then-current template; the source has changed, and `capability-matrix-after-export.json` now explicitly reports `STALE_SOURCE_TEMPLATE`. Re-acceptance of the current template requires a new editor export and verification. `mc-state01` also requires editor export. No status grants production, publication or human-review approval.
 > A generated clip is not a screen recording and does not replace Founder review.

@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>X-SuperPlay Tech Card Clean</title>
+    <style>
+      :root {
+        --c-base: #F4F2ED;
+        --c-surface: #FFFFFF;
+        --c-ink: #18181B;
+        --c-muted: #5C6970;
+        --c-accent: #087FA6;
+        --c-accent2: #C4DCE3;
+        --c-problem: #C84D42;
+        --c-border: #D8D4C9;
+        --card-w: 1080px;
+        --card-h: 1440px;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #E5E2DA;
+        font-family: "CardSans", "Microsoft YaHei", system-ui, sans-serif;
+        color: var(--c-ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      @font-face {
+        font-family: "CardSans";
+        src: url("fonts/msyh.ttc");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "CardMono";
+        src: url("fonts/consola.ttf");
+        font-display: swap;
+      }
+      #deck {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+        align-items: flex-start;
+      }
+      .card {
+        width: var(--card-w);
+        height: var(--card-h);
+        background: var(--c-base);
+        position: relative;
+        overflow: hidden;
+        padding: 58px 64px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .card.aspect-16x9 {
+        padding: 36px 48px;
+      }
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 12px;
+        flex-shrink: 0;
+      }
+      .card.aspect-16x9 .card-top {
+        padding: 10px 16px;
+      }
+      .brand-kicker {
+        font-family: "CardMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .skin-tag {
+        font-family: "CardMono", monospace;
+        font-size: 20px;
+        color: var(--c-accent);
+        font-weight: 700;
+      }
+      .card-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 24px;
+        padding: 24px 0;
+      }
+      .card.aspect-16x9 .card-body {
+        gap: 14px;
+        padding: 14px 0;
+      }
+      .badge {
+        align-self: flex-start;
+        font-family: "CardMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        padding: 6px 16px;
+        border-radius: 6px;
+        background: var(--c-accent);
+        color: var(--c-surface);
+      }
+      .badge.problem {
+        background: var(--c-problem);
+      }
+      .tech-panel {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 16px;
+        padding: 46px 44px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .card.aspect-16x9 .tech-panel {
+        padding: 26px 32px;
+        gap: 14px;
+      }
+      .title-xl {
+        margin: 0;
+        font-size: 60px;
+        line-height: 1.32;
+        font-weight: 800;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .title-xl { font-size: 42px; }
+      .title-lg {
+        margin: 0;
+        font-size: 46px;
+        line-height: 1.26;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .title-lg { font-size: 32px; }
+      .lead {
+        margin: 0;
+        font-size: 30px;
+        line-height: 1.48;
+        color: var(--c-muted);
+      }
+      .card.aspect-16x9 .lead { font-size: 22px; }
+      .callout-strip {
+        background: var(--c-base);
+        border: 1.5px solid var(--c-accent);
+        border-radius: 10px;
+        padding: 20px 24px;
+        font-size: 28px;
+        line-height: 1.42;
+        font-weight: 600;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .callout-strip {
+        padding: 14px 18px;
+        font-size: 20px;
+      }
+      .points-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .card.aspect-16x9 .points-grid { gap: 10px; }
+      .point-item {
+        background: var(--c-surface);
+        border: 1.5px solid var(--c-border);
+        border-left: 6px solid var(--c-accent);
+        border-radius: 12px;
+        padding: 22px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .card.aspect-16x9 .point-item { padding: 14px 18px; }
+      .point-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .point-idx {
+        font-family: "CardMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--c-accent);
+      }
+      .point-t {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .point-t { font-size: 22px; }
+      .point-b {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.45;
+        color: var(--c-muted);
+      }
+      .card.aspect-16x9 .point-b { font-size: 18px; }
+      .compare-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .compare-card {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 14px;
+        padding: 28px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .card.aspect-16x9 .compare-card { padding: 18px 20px; gap: 10px; }
+      .compare-card.problem { border-top: 6px solid var(--c-problem); }
+      .compare-card.right { border-top: 6px solid var(--c-accent); }
+      .col-h {
+        margin: 0;
+        font-family: "CardMono", monospace;
+        font-size: 26px;
+        font-weight: 700;
+      }
+      .compare-card.problem .col-h { color: var(--c-problem); }
+      .compare-card.right .col-h { color: var(--c-accent); }
+      .col-list {
+        margin: 0;
+        padding-left: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-size: 24px;
+        line-height: 1.44;
+      }
+      .card.aspect-16x9 .col-list { font-size: 19px; gap: 8px; }
+      .shot-panel {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+      .card.aspect-16x9 .shot-panel { flex-direction: row; padding: 14px; }
+      .shot-box {
+        flex: 1;
+        min-height: 0;
+        background: var(--c-base);
+        border: 1.5px solid var(--c-border);
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .shot-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .anno-col {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card.aspect-16x9 .anno-col { width: 380px; justify-content: center; }
+      .anno-item {
+        font-family: "CardMono", "CardSans", monospace;
+        padding: 10px 14px;
+        background: var(--c-base);
+        border: 1.5px solid var(--c-border);
+        border-left: 4px solid var(--c-accent);
+        border-radius: 8px;
+        font-size: 22px;
+        line-height: 1.4;
+      }
+      .card.aspect-16x9 .anno-item { font-size: 18px; }
+      .quote-text {
+        margin: 0;
+        font-size: 46px;
+        line-height: 1.38;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .quote-text { font-size: 32px; }
+      .card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: "CardMono", monospace;
+        font-size: 20px;
+        color: var(--c-muted);
+        border-top: 1.5px solid var(--c-border);
+        padding-top: 14px;
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="deck"></main>
+    <script id="cards-data" type="application/json">
+      __CARDS_JSON__
+    </script>
+    <script>
+      (function () {
+        var raw = document.getElementById("cards-data").textContent.trim();
+        var doc = (raw && raw.charAt(0) === "{") ? JSON.parse(raw) : { pages: [] };
+        var pal = doc.palette || {};
+        var rootStyle = document.documentElement.style;
+        if (pal.base) rootStyle.setProperty("--c-base", pal.base);
+        if (pal.surface) rootStyle.setProperty("--c-surface", pal.surface);
+        if (pal.ink) rootStyle.setProperty("--c-ink", pal.ink);
+        if (pal.muted) rootStyle.setProperty("--c-muted", pal.muted);
+        if (pal.accent) rootStyle.setProperty("--c-accent", pal.accent);
+        if (pal.accent2) rootStyle.setProperty("--c-accent2", pal.accent2);
+        if (pal.problem) rootStyle.setProperty("--c-problem", pal.problem);
+
+        var dims = doc.dimensions || { width: 1080, height: 1440 };
+        rootStyle.setProperty("--card-w", dims.width + "px");
+        rootStyle.setProperty("--card-h", dims.height + "px");
+        var isWide = dims.width > dims.height;
+
+        function h(tag, cls, text) {
+          var node = document.createElement(tag);
+          if (cls) node.className = cls;
+          if (text !== undefined && text !== null) node.textContent = String(text);
+          return node;
+        }
+
+        var deck = document.getElementById("deck");
+        var pages = doc.pages || [];
+        var total = pages.length;
+        var kickerText = doc.kicker || "X-SUPERPLAY // 1024";
+        var footerDefault = doc.footer_note || "DETERMINISTIC DECK ENGINE";
+
+        pages.forEach(function (page, idx) {
+          var sec = h("section", "card" + (isWide ? " aspect-16x9" : ""));
+          sec.setAttribute("data-page-index", String(idx));
+          sec.setAttribute("data-page-type", String(page.type || ""));
+
+          var top = h("header", "card-top");
+          top.appendChild(h("span", "brand-kicker", kickerText));
+          top.appendChild(h("span", "skin-tag", "[" + String(idx + 1).padStart(2, "0") + "/" + String(total).padStart(2, "0") + "]"));
+          sec.appendChild(top);
+
+          var body = h("div", "card-body");
+          var kind = page.type;
+
+          if (kind === "cover") {
+            var panel = h("div", "tech-panel");
+            panel.appendChild(h("span", "badge" + (page.tone === "problem" ? " problem" : ""), page.tag || "SPEC"));
+            panel.appendChild(h("h1", "title-xl", page.title || ""));
+            if (page.subtitle) panel.appendChild(h("p", "lead", page.subtitle));
+            body.appendChild(panel);
+          } else if (kind === "hook") {
+            var hook = h("div", "tech-panel");
+            hook.appendChild(h("span", "badge" + (page.tone === "problem" ? " problem" : ""), page.tag || "ROOT CAUSE"));
+            hook.appendChild(h("h2", "title-lg", page.conflict || ""));
+            hook.appendChild(h("p", "lead", page.statement || ""));
+            if (page.callout) hook.appendChild(h("div", "callout-strip", page.callout));
+            body.appendChild(hook);
+          } else if (kind === "points") {
+            body.appendChild(h("span", "badge", page.tag || "POINTS"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            if (page.summary) body.appendChild(h("p", "lead", page.summary));
+            var list = h("div", "points-grid");
+            (page.points || []).forEach(function (pt, pIdx) {
+              var item = h("div", "point-item");
+              if (typeof pt === "string") {
+                item.appendChild(h("p", "point-b", pt));
+              } else {
+                var head = h("div", "point-head");
+                head.appendChild(h("span", "point-idx", "#" + String(pIdx + 1).padStart(2, "0")));
+                head.appendChild(h("h3", "point-t", pt.title || ""));
+                item.appendChild(head);
+                if (pt.body) item.appendChild(h("p", "point-b", pt.body));
+              }
+              list.appendChild(item);
+            });
+            body.appendChild(list);
+          } else if (kind === "compare") {
+            body.appendChild(h("span", "badge", page.tag || "DIFF"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            var row = h("div", "compare-row");
+            var colL = h("div", "compare-card" + (page.left_tone === "problem" ? " problem" : ""));
+            colL.appendChild(h("h3", "col-h", page.left_title || "BEFORE"));
+            var ulL = h("ul", "col-list");
+            (page.left_points || []).forEach(function (v) { ulL.appendChild(h("li", "", v)); });
+            colL.appendChild(ulL);
+            var colR = h("div", "compare-card right");
+            colR.appendChild(h("h3", "col-h", page.right_title || "AFTER"));
+            var ulR = h("ul", "col-list");
+            (page.right_points || []).forEach(function (v) { ulR.appendChild(h("li", "", v)); });
+            colR.appendChild(ulR);
+            row.appendChild(colL);
+            row.appendChild(colR);
+            body.appendChild(row);
+          } else if (kind === "screenshot") {
+            body.appendChild(h("span", "badge", page.tag || "EVIDENCE"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            var shot = h("div", "shot-panel");
+            var box = h("div", "shot-box");
+            var img = document.createElement("img");
+            img.src = page.image_path || "";
+            img.style.objectFit = page.image_fit === "cover" ? "cover" : "contain";
+            box.appendChild(img);
+            shot.appendChild(box);
+            var col = h("div", "anno-col");
+            if (page.caption) col.appendChild(h("p", "lead", page.caption));
+            (page.annotations || []).forEach(function (a) { col.appendChild(h("div", "anno-item", a)); });
+            if (col.childNodes.length) shot.appendChild(col);
+            body.appendChild(shot);
+          } else {
+            var end = h("div", "tech-panel");
+            end.appendChild(h("span", "badge", page.tag || "SUMMARY"));
+            end.appendChild(h("p", "quote-text", page.quote || ""));
+            if (page.summary) end.appendChild(h("p", "lead", page.summary));
+            if (page.cta) end.appendChild(h("div", "callout-strip", page.cta));
+            body.appendChild(end);
+          }
+          sec.appendChild(body);
+
+          var footer = h("footer", "card-footer");
+          footer.appendChild(h("span", "", page.footer_note || footerDefault));
+          footer.appendChild(h("span", "", "tech-card-clean"));
+          sec.appendChild(footer);
+
+          deck.appendChild(sec);
+        });
+      })();
+    </script>
+  </body>
+</html>

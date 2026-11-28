@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>X-SuperPlay Tech Demo PiP · Editorial Kinetic</title>
+    <script src="vendor/gsap.min.js"></script>
+    <style>
+      :root {
+        --hf-bg: #F4F2ED;
+        --hf-surface: #FFFFFF;
+        --hf-ink: #18181B;
+        --hf-muted: #5C6970;
+        --hf-accent: #087FA6;
+        --hf-accent2: #C4DCE3;
+        --hf-problem: #C84D42;
+        --hf-border: #DDD8CE;
+        --hf-obsidian: #141417;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--hf-bg);
+        color: var(--hf-ink);
+        font-family: "ContentOpsSans", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      @font-face {
+        font-family: "ContentOpsSans";
+        src: url("fonts/msyh.ttc");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "ContentOpsMono";
+        src: url("fonts/consola.ttf");
+        font-display: swap;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .canvas-bg {
+        position: absolute;
+        inset: 0;
+        background: var(--hf-bg);
+        z-index: 0;
+      }
+      .optical-backdrop {
+        position: absolute;
+        inset: -120px;
+        width: 1320px;
+        height: 2160px;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .optical-grid-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+      }
+      .stage-kenburns {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 50% 45%;
+        will-change: transform;
+        z-index: 3;
+      }
+      .stage-dof {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        --dof: 0px;
+        filter: blur(var(--dof));
+        transform-origin: 50% 48%;
+        will-change: filter, transform, opacity;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      /* Top editorial telemetry strip — zero card boxes */
+      .top-bar {
+        position: absolute;
+        top: 72px;
+        left: 88px;
+        right: 88px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        z-index: 7;
+      }
+      .top-bar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kicker-wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .kicker-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+        display: inline-block;
+      }
+      .kicker {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: var(--hf-ink);
+        text-transform: uppercase;
+      }
+      .ep-tag {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #3F474D;
+      }
+      .progress-track {
+        position: relative;
+        width: 100%;
+        height: 2px;
+        background: rgba(24, 24, 27, 0.10);
+        overflow: hidden;
+      }
+      .progress-fill {
+        width: 100%;
+        height: 100%;
+        background: var(--hf-accent);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+
+      /* Full-frame editorial stage — no outer box */
+      .main-stage {
+        position: absolute;
+        top: 196px;
+        left: 88px;
+        right: 88px;
+        bottom: 300px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 28px;
+      }
+      .beat-kicker-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 14px;
+        border-bottom: 1.5px solid rgba(24, 24, 27, 0.12);
+      }
+      .beat-index {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.10em;
+        color: #3F474D;
+      }
+      .beat-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        color: var(--hf-ink);
+      }
+      .beat-label-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+        display: inline-block;
+      }
+      .beat-label.problem .beat-label-dot {
+        background: var(--hf-problem);
+      }
+      .beat-label.problem {
+        color: var(--hf-problem);
+      }
+
+      /* Massive 60%-80% screen width visual anchor */
+      .hero-anchor-block {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px 0 6px 0;
+      }
+      .strike-compare-row {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 28px;
+      }
+      .old-num-wrap {
+        position: relative;
+        display: inline-block;
+      }
+      .old-num {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 164px;
+        line-height: 0.96;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        color: var(--hf-muted);
+        display: inline-block;
+      }
+      .strike-svg {
+        position: absolute;
+        left: -12px;
+        right: -12px;
+        top: 12%;
+        width: calc(100% + 24px);
+        height: 76%;
+        pointer-events: none;
+        overflow: visible;
+      }
+      .strike-path {
+        fill: none;
+        stroke: var(--hf-problem);
+        stroke-width: 14;
+        stroke-linecap: round;
+      }
+      .arrow-sep {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 72px;
+        font-weight: 700;
+        color: var(--hf-muted);
+        display: inline-block;
+      }
+      .new-num {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 196px;
+        line-height: 0.92;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        color: var(--hf-accent);
+        display: inline-block;
+      }
+      .new-num.problem {
+        color: var(--hf-problem);
+      }
+      .hero-unit {
+        font-size: 36px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: var(--hf-ink);
+        display: inline-block;
+      }
+      .hero-counter-row {
+        display: flex;
+        align-items: baseline;
+        gap: 20px;
+      }
+      .hero-counter-val {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 204px;
+        line-height: 0.94;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        color: var(--hf-accent);
+        display: inline-block;
+      }
+      .hero-counter-val.problem {
+        color: var(--hf-problem);
+      }
+
+      /* Masked kinetic typography */
+      .beat-headline {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mask-clip {
+        display: block;
+        overflow: hidden;
+      }
+      .mask-inner {
+        display: block;
+        will-change: transform;
+      }
+      .headline-line {
+        font-size: 76px;
+        line-height: 1.12;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.025em;
+      }
+      .headline-line.sub-scale {
+        font-size: 56px;
+        line-height: 1.18;
+      }
+      .beat-summary {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.48;
+        font-weight: 500;
+        color: var(--hf-muted);
+        max-width: 880px;
+      }
+
+      /* Open-stage frameless evidence plate (no white card wrapper) */
+      .evidence-plate {
+        position: relative;
+        flex: 1;
+        min-height: 440px;
+        width: 100%;
+        background: var(--hf-obsidian);
+        border: 1px solid rgba(24, 24, 27, 0.16);
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .plate-chrome {
+        height: 42px;
+        padding: 0 20px;
+        background: #1D1D22;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-shrink: 0;
+      }
+      .plate-title {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 18px;
+        font-weight: 600;
+        color: #A1A1AA;
+        letter-spacing: 0.04em;
+      }
+      .plate-tag {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 17px;
+        font-weight: 700;
+        color: #67C5E2;
+      }
+      .plate-viewport {
+        position: relative;
+        flex: 1;
+        width: 100%;
+        overflow: hidden;
+        background: var(--hf-obsidian);
+      }
+      .zoom-outer {
+        width: 100%;
+        height: 100%;
+        transform-origin: 50% 50%;
+        will-change: transform;
+      }
+      .zoom-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+      }
+      .zoom-inner img,
+      .zoom-inner video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .hl-sweep {
+        position: absolute;
+        left: 3%;
+        width: 94%;
+        background: rgba(8, 127, 166, 0.26);
+        border-left: 5px solid #38BDF8;
+        transform-origin: left center;
+        transform: scaleX(0);
+        pointer-events: none;
+        will-change: transform;
+      }
+
+      /* Foreground DoF Evidence Spotlight (replaces tiny corner card) */
+      .pip-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .pip-spotlight {
+        position: absolute;
+        left: 84px;
+        right: 84px;
+        top: 410px;
+        height: 820px;
+        background: var(--hf-obsidian);
+        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 36px 90px rgba(24, 24, 27, 0.34);
+        will-change: transform, opacity;
+      }
+      .pip-spotlight.corner {
+        left: auto;
+        right: 84px;
+        top: auto;
+        bottom: 330px;
+        width: 680px;
+        height: 520px;
+      }
+      .pip-bar {
+        padding: 18px 24px;
+        background: #1C1C22;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+      .pip-bar-left {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .pip-badge {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #67C5E2;
+        text-transform: uppercase;
+      }
+      .pip-caption {
+        font-size: 28px;
+        line-height: 1.25;
+        font-weight: 700;
+        color: #F4F2ED;
+      }
+      .pip-live-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #38BDF8;
+        flex-shrink: 0;
+      }
+      .pip-viewport {
+        position: relative;
+        flex: 1;
+        width: 100%;
+        overflow: hidden;
+        background: var(--hf-obsidian);
+      }
+
+      /* Word-by-word kinetic captions */
+      .caption-box {
+        position: absolute;
+        left: 88px;
+        right: 88px;
+        bottom: 126px;
+        min-height: 110px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 12;
+      }
+      .caption-text {
+        margin: 0;
+        font-size: 48px;
+        line-height: 1.32;
+        font-weight: 500;
+        color: var(--hf-ink);
+        text-align: center;
+        letter-spacing: 0.01em;
+      }
+      .cap-word {
+        display: inline-block;
+        transform-origin: 50% 62%;
+        will-change: transform, color;
+        white-space: pre;
+      }
+      .cap-word.ascii {
+        margin: 0 3px;
+      }
+      .cap-word.is-kw {
+        border-bottom: 3px solid rgba(8, 127, 166, 0.45);
+        padding-bottom: 1px;
+      }
+
+      /* Topmost optical texture layer (vignette + dynamic film grain) */
+      .optical-top {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        pointer-events: none;
+        z-index: 20;
+        overflow: hidden;
+      }
+      .vignette-svg {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      #grain-canvas {
+        position: absolute;
+        left: -100px;
+        top: -100px;
+        width: 1280px;
+        height: 2120px;
+        opacity: 0.042;
+        will-change: transform;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
+      <div class="canvas-bg"></div>
+
+      <!-- Bottom Optical Backdrop: drifting architectural grid + radial light orbs -->
+      <div class="optical-backdrop">
+        <svg id="optical-grid-svg" class="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="hf-grid-pat" width="72" height="72" patternUnits="userSpaceOnUse">
+              <path d="M 72 0 L 0 0 0 72" fill="none" stroke="#18181B" stroke-opacity="0.045" stroke-width="1" />
+              <circle cx="0" cy="0" r="1.4" fill="#18181B" fill-opacity="0.09" />
+            </pattern>
+            <radialGradient id="hf-orb-accent" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.11" />
+              <stop offset="65%" stop-color="#087FA6" stop-opacity="0.03" />
+              <stop offset="100%" stop-color="#087FA6" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="hf-orb-warm" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.22" />
+              <stop offset="70%" stop-color="#C8B698" stop-opacity="0.05" />
+              <stop offset="100%" stop-color="#C8B698" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1320" height="2160" fill="url(#hf-grid-pat)" />
+          <circle id="bg-orb-1" cx="980" cy="420" r="460" fill="url(#hf-orb-accent)" />
+          <circle id="bg-orb-2" cx="280" cy="1480" r="520" fill="url(#hf-orb-warm)" />
+        </svg>
+      </div>
+
+      <header class="top-bar" data-layout-allow-safe-zone data-layout-ignore>
+        <div class="top-bar-row">
+          <span class="kicker-wrap"><span class="kicker-dot"></span><span id="hdr-kicker" class="kicker">X超玩 · 1024</span></span>
+          <span id="hdr-tag" class="ep-tag">AUDIO-FIRST</span>
+        </div>
+        <div class="progress-track"><div id="top-progress-fill" class="progress-fill"></div></div>
+      </header>
+
+      <!-- Virtual Camera (Ken Burns) + Depth of Field Wrapper -->
+      <div id="stage-kenburns" class="stage-kenburns">
+        <div id="stage-dof" class="stage-dof" data-layout-allow-overlap data-layout-allow-occlusion>
+          <div id="beats-host"></div>
+        </div>
+      </div>
+
+      <div id="pip-host"></div>
+      <div id="captions-host"></div>
+      <div id="audio-host"></div>
+
+      <!-- Topmost Optical Texture: Radial Vignette + Per-Frame Film Grain -->
+      <div class="optical-top">
+        <svg class="vignette-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="hf-vignette" cx="50%" cy="46%" r="72%">
+              <stop offset="56%" stop-color="#18181B" stop-opacity="0" />
+              <stop offset="100%" stop-color="#18181B" stop-opacity="0.11" />
+            </radialGradient>
+          </defs>
+          <rect width="1080" height="1920" fill="url(#hf-vignette)" />
+        </svg>
+        <canvas id="grain-canvas" width="512" height="850"></canvas>
+      </div>
+    </div>
+
+    <script id="timeline-data" type="application/json">
+      __TIMELINE_JSON__
+    </script>
+
+    <script>
+      (function () {
+        var raw = document.getElementById("timeline-data").textContent.trim();
+        var data = (raw && raw.charAt(0) === "{") ? JSON.parse(raw) : {
+          meta: { duration_ms: 5000, palette: {} },
+          header: { kicker: "X超玩 · 1024", episode_tag: "DEMO" },
+          beats: [{
+            id: "beat-1", start_ms: 0, end_ms: 5000,
+            slots: { tag: "实测", strike_value: "268", new_value: "19", unit: "个 Skill", headline: "删掉冗余，流水线才跑通", summary: "等待 timeline.json 注入。" }
+          }],
+          pips: [],
+          captions: []
+        };
+
+        var root = document.getElementById("root");
+        var pal = (data.meta && data.meta.palette) || {};
+        var docStyle = document.documentElement.style;
+        if (pal.base) docStyle.setProperty("--hf-bg", pal.base);
+        if (pal.surface) docStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.ink) docStyle.setProperty("--hf-ink", pal.ink);
+        if (pal.muted) docStyle.setProperty("--hf-muted", pal.muted);
+        if (pal.accent) docStyle.setProperty("--hf-accent", pal.accent);
+        if (pal.accent2) docStyle.setProperty("--hf-accent2", pal.accent2);
+        if (pal.problem) docStyle.setProperty("--hf-problem", pal.problem);
+
+        var totalS = Math.max(1, (data.meta && data.meta.duration_ms ? data.meta.duration_ms : 5000) / 1000);
+        root.setAttribute("data-duration", totalS.toFixed(3));
+
+        var hdr = data.header || {};
+        if (hdr.kicker) document.getElementById("hdr-kicker").textContent = hdr.kicker;
+        if (hdr.episode_tag) document.getElementById("hdr-tag").textContent = hdr.episode_tag;
+
+        function hexToRgb(hex) {
+          var clean = String(hex || "#18181B").replace("#", "");
+          if (clean.length === 3) {
+            clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+          }
+          var num = parseInt(clean, 16) || 0;
+          return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+        }
+        function lerpColor(c1, c2, t) {
+          var k = Math.max(0, Math.min(1, t));
+          var r = Math.round(c1.r + (c2.r - c1.r) * k);
+          var g = Math.round(c1.g + (c2.g - c1.g) * k);
+          var b = Math.round(c1.b + (c2.b - c1.b) * k);
+          return "rgb(" + r + "," + g + "," + b + ")";
+        }
+
+        var inkRgb = hexToRgb(pal.ink || "#18181B");
+        var mutedRgb = hexToRgb(pal.muted || "#5C6970");
+        var accentRgb = hexToRgb(pal.accent || "#087FA6");
+
+        // Deterministic seeded film grain tile (zero Math.random)
+        (function initGrain() {
+          var canvas = document.getElementById("grain-canvas");
+          if (!canvas || !canvas.getContext) return;
+          var ctx = canvas.getContext("2d");
+          var tileSize = 256;
+          var tile = document.createElement("canvas");
+          tile.width = tileSize;
+          tile.height = tileSize;
+          var tctx = tile.getContext("2d");
+          var img = tctx.createImageData(tileSize, tileSize);
+          var seed = 10242026;
+          function nextRand() {
+            seed = (seed + 0x6D2B79F5) | 0;
+            var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          }
+          for (var i = 0; i < img.data.length; i += 4) {
+            var v = Math.floor(nextRand() * 255);
+            img.data[i] = v;
+            img.data[i + 1] = v;
+            img.data[i + 2] = v;
+            img.data[i + 3] = 255;
+          }
+          tctx.putImageData(img, 0, 0);
+          var pat = ctx.createPattern(tile, "repeat");
+          if (pat) {
+            ctx.fillStyle = pat;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+        })();
+
+        function splitHeadlineLines(text, maxUnits) {
+          var rawText = String(text || "").trim();
+          if (!rawText) return [];
+          var parts = rawText.split(/\n|[，,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+          var out = [];
+          parts.forEach(function (part) {
+            if (part.length <= maxUnits) {
+              out.push(part);
+            } else {
+              var mid = Math.ceil(part.length / 2);
+              out.push(part.slice(0, mid));
+              out.push(part.slice(mid));
+            }
+          });
+          return out;
+        }
+
+        function buildMaskedHeadline(text, subScale) {
+          var h1 = document.createElement("h1");
+          h1.className = "beat-headline";
+          var lines = splitHeadlineLines(text, subScale ? 15 : 11);
+          var inners = [];
+          lines.forEach(function (lineText) {
+            var clip = document.createElement("span");
+            clip.className = "mask-clip";
+            var inner = document.createElement("span");
+            inner.className = "mask-inner headline-line" + (subScale ? " sub-scale" : "");
+            inner.textContent = lineText;
+            clip.appendChild(inner);
+            h1.appendChild(clip);
+            inners.push(inner);
+          });
+          return { el: h1, inners: inners };
+        }
+
+        function buildMediaViewport(mediaPath, mediaFit, mediaId, startS, durS, zoomCfg, sweepCfg) {
+          var viewport = document.createElement("div");
+          viewport.className = "plate-viewport";
+          var zoomOuter = document.createElement("div");
+          zoomOuter.className = "zoom-outer";
+          var zoomInner = document.createElement("div");
+          zoomInner.className = "zoom-inner";
+
+          var isVideo = /\.(mp4|webm|mov)$/i.test(mediaPath);
+          var mediaEl = document.createElement(isVideo ? "video" : "img");
+          mediaEl.id = mediaId;
+          mediaEl.src = mediaPath;
+          mediaEl.style.objectFit = (mediaFit === "cover") ? "cover" : "contain";
+          if (isVideo) {
+            mediaEl.muted = true;
+            mediaEl.setAttribute("muted", "");
+            mediaEl.setAttribute("data-volume", "0");
+            mediaEl.setAttribute("data-start", startS.toFixed(3));
+            mediaEl.setAttribute("data-duration", durS.toFixed(3));
+            mediaEl.playsInline = true;
+          }
+          zoomInner.appendChild(mediaEl);
+
+          var sweepEl = null;
+          if (sweepCfg && sweepCfg.enabled !== false) {
+            sweepEl = document.createElement("div");
+            sweepEl.className = "hl-sweep";
+            sweepEl.style.top = (sweepCfg.top_pct !== undefined ? sweepCfg.top_pct : 38) + "%";
+            sweepEl.style.height = (sweepCfg.height_pct !== undefined ? sweepCfg.height_pct : 18) + "%";
+            zoomInner.appendChild(sweepEl);
+          }
+
+          zoomOuter.appendChild(zoomInner);
+          viewport.appendChild(zoomOuter);
+          return { viewport: viewport, zoomOuter: zoomOuter, zoomInner: zoomInner, sweepEl: sweepEl };
+        }
+
+        function scheduleFocusZoomAndSweep(tl, refs, startS, durS, zoomCfg, sweepCfg) {
+          var z = zoomCfg || {};
+          var targetScale = Math.max(1.0, Math.min(1.85, Number(z.scale || 1.32)));
+          var fx = (z.focus_x !== undefined) ? Number(z.focus_x) : 0.45;
+          var fy = (z.focus_y !== undefined) ? Number(z.focus_y) : 0.36;
+          // Clamp pan within pre-scale bounds so edges never pull away
+          var maxFrac = (targetScale - 1.0) / (2.0 * targetScale);
+          var shiftXFrac = Math.max(-maxFrac, Math.min(maxFrac, 0.5 - fx));
+          var shiftYFrac = Math.max(-maxFrac, Math.min(maxFrac, 0.5 - fy));
+          var zoomDelay = Math.min(0.45, durS * 0.16);
+          var zoomDur = Math.max(0.6, Math.min(1.5, durS * 0.55));
+
+          tl.fromTo(
+            refs.zoomOuter,
+            { scale: 1.0 },
+            { scale: targetScale, duration: zoomDur, ease: "power2.inOut" },
+            startS + zoomDelay
+          );
+          tl.fromTo(
+            refs.zoomInner,
+            { xPercent: 0, yPercent: 0 },
+            { xPercent: shiftXFrac * 100, yPercent: shiftYFrac * 100, duration: zoomDur, ease: "power2.inOut" },
+            startS + zoomDelay
+          );
+
+          if (refs.sweepEl) {
+            var swDelay = (sweepCfg && sweepCfg.delay_s !== undefined) ? Number(sweepCfg.delay_s) : (zoomDelay + zoomDur * 0.45);
+            var swAt = Math.min(startS + durS - 0.35, startS + swDelay);
+            tl.fromTo(
+              refs.sweepEl,
+              { scaleX: 0, opacity: 0.92 },
+              { scaleX: 1, opacity: 0.92, duration: 0.42, ease: "power3.out" },
+              Math.max(startS, swAt)
+            );
+          }
+        }
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+
+        // Continuous deterministic optical drift + Ken Burns breathing + grain step
+        tl.to("#stage-kenburns", { scale: 1.04, duration: totalS, ease: "none" }, 0);
+        tl.to("#optical-grid-svg", { y: -56, duration: totalS, ease: "none" }, 0);
+        tl.to("#bg-orb-1", { attr: { cx: 880, cy: 560 }, duration: totalS, ease: "none" }, 0);
+        tl.to("#bg-orb-2", { attr: { cx: 390, cy: 1320 }, duration: totalS, ease: "none" }, 0);
+        tl.to("#top-progress-fill", { scaleX: 1, duration: totalS, ease: "none" }, 0);
+
+        var grainCanvas = document.getElementById("grain-canvas");
+        var grainDriver = { t: 0 };
+        tl.to(grainDriver, {
+          t: totalS,
+          duration: totalS,
+          ease: "none",
+          onUpdate: function () {
+            if (!grainCanvas) return;
+            var frame = Math.round(grainDriver.t * 30);
+            var gx = ((frame * 37) % 140) - 70;
+            var gy = ((frame * 53) % 140) - 70;
+            grainCanvas.style.transform = "translate3d(" + gx + "px," + gy + "px,0)";
+          }
+        }, 0);
+
+        var beatsHost = document.getElementById("beats-host");
+        var totalBeats = (data.beats || []).length;
+        (data.beats || []).forEach(function (beat, idx) {
+          var startS = (beat.start_ms || 0) / 1000;
+          var endS = (beat.end_ms || data.meta.duration_ms) / 1000;
+          var durS = Math.max(0.25, endS - startS);
+
+          var sec = document.createElement("section");
+          sec.id = "beat-clip-" + idx;
+          sec.className = "clip";
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "1");
+
+          var stage = document.createElement("div");
+          stage.className = "main-stage";
+          stage.id = "beat-stage-" + idx;
+          stage.setAttribute("data-layout-allow-overlap", "");
+          stage.setAttribute("data-layout-allow-occlusion", "");
+
+          var slots = beat.slots || {};
+          var isProblem = slots.status_tone === "problem";
+
+          // Micro telemetry header inside beat
+          var kickerRow = document.createElement("div");
+          kickerRow.className = "beat-kicker-row";
+          var bIdx = document.createElement("span");
+          bIdx.className = "beat-index";
+          bIdx.setAttribute("data-layout-ignore", "");
+          bIdx.textContent = "0" + (idx + 1) + " / 0" + totalBeats;
+          var bLabel = document.createElement("span");
+          bLabel.className = "beat-label" + (isProblem ? " problem" : "");
+          var dot = document.createElement("span");
+          dot.className = "beat-label-dot";
+          bLabel.appendChild(dot);
+          bLabel.appendChild(document.createTextNode(slots.tag || "实测"));
+          kickerRow.appendChild(bIdx);
+          kickerRow.appendChild(bLabel);
+          stage.appendChild(kickerRow);
+
+          tl.fromTo(kickerRow, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
+
+          var hasHeroStat = Boolean(slots.strike_value || slots.counter_to !== undefined || slots.hero_value !== undefined);
+          if (slots.strike_value && slots.new_value !== undefined) {
+            var anchor = document.createElement("div");
+            anchor.className = "hero-anchor-block";
+            var row = document.createElement("div");
+            row.className = "strike-compare-row";
+
+            var oldWrap = document.createElement("span");
+            oldWrap.className = "old-num-wrap";
+            var oldNum = document.createElement("span");
+            oldNum.className = "old-num";
+            oldNum.textContent = String(slots.strike_value);
+            oldWrap.appendChild(oldNum);
+
+            var svgNS = "http://www.w3.org/2000/svg";
+            var strikeSvg = document.createElementNS(svgNS, "svg");
+            strikeSvg.setAttribute("class", "strike-svg");
+            strikeSvg.setAttribute("viewBox", "0 0 220 90");
+            strikeSvg.setAttribute("preserveAspectRatio", "none");
+            var strikePath = document.createElementNS(svgNS, "path");
+            strikePath.setAttribute("class", "strike-path");
+            strikePath.setAttribute("d", "M 6 72 Q 112 40 214 16");
+            strikeSvg.appendChild(strikePath);
+            oldWrap.appendChild(strikeSvg);
+
+            var arrow = document.createElement("span");
+            arrow.className = "arrow-sep";
+            arrow.textContent = "→";
+
+            var newNum = document.createElement("span");
+            newNum.className = "new-num" + (isProblem ? " problem" : "");
+            newNum.textContent = String(slots.new_value);
+
+            row.appendChild(oldWrap);
+            row.appendChild(arrow);
+            row.appendChild(newNum);
+            if (slots.unit) {
+              var unitSpan = document.createElement("span");
+              unitSpan.className = "hero-unit";
+              unitSpan.textContent = String(slots.unit);
+              row.appendChild(unitSpan);
+              tl.fromTo(unitSpan, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: "expo.out" }, startS + 0.56);
+            }
+            anchor.appendChild(row);
+            stage.appendChild(anchor);
+
+            // Measure SVG strikethrough length deterministically
+            var pathLen = 240;
+            strikePath.style.strokeDasharray = String(pathLen);
+            strikePath.style.strokeDashoffset = String(pathLen);
+
+            tl.fromTo(oldWrap, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.04);
+            tl.to(strikePath, { strokeDashoffset: 0, duration: 0.28, ease: "power4.out" }, startS + 0.36);
+            tl.fromTo(arrow, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.24, ease: "expo.out" }, startS + 0.44);
+            tl.fromTo(newNum, { y: 48, scale: 1.24, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.44, ease: "expo.out" }, startS + 0.48);
+          } else if (slots.counter_to !== undefined || slots.hero_value !== undefined) {
+            var anchorC = document.createElement("div");
+            anchorC.className = "hero-anchor-block";
+            var rowC = document.createElement("div");
+            rowC.className = "hero-counter-row";
+            var valEl = document.createElement("span");
+            valEl.className = "hero-counter-val" + (isProblem ? " problem" : "");
+            var targetVal = Number(slots.counter_to !== undefined ? slots.counter_to : slots.hero_value);
+            var startVal = Number(slots.counter_from !== undefined ? slots.counter_from : 0);
+            valEl.textContent = isNaN(targetVal) ? String(slots.hero_value || "0") : String(startVal);
+            rowC.appendChild(valEl);
+            if (slots.unit) {
+              var uEl = document.createElement("span");
+              uEl.className = "hero-unit";
+              uEl.textContent = String(slots.unit);
+              rowC.appendChild(uEl);
+              tl.fromTo(uEl, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.48);
+            }
+            anchorC.appendChild(rowC);
+            stage.appendChild(anchorC);
+
+            if (!isNaN(targetVal)) {
+              var cProxy = { v: startVal };
+              tl.to(cProxy, {
+                v: targetVal,
+                duration: 0.72,
+                ease: "expo.out",
+                onUpdate: function () {
+                  valEl.textContent = Math.round(cProxy.v).toLocaleString();
+                }
+              }, startS + 0.06);
+              tl.fromTo(valEl, { scale: 0.78, y: 36, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.72, ease: "expo.out" }, startS + 0.06);
+            } else {
+              tl.fromTo(valEl, { scale: 0.85, y: 36, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.45, ease: "expo.out" }, startS + 0.06);
+            }
+          }
+
+          if (slots.headline) {
+            var masked = buildMaskedHeadline(slots.headline, hasHeroStat);
+            stage.appendChild(masked.el);
+            tl.fromTo(
+              masked.inners,
+              { y: "115%", scaleX: 1.025 },
+              { y: "0%", scaleX: 1.0, duration: 0.48, stagger: 0.04, ease: "expo.out" },
+              startS + (hasHeroStat ? 0.14 : 0.04)
+            );
+          }
+
+          if (slots.summary) {
+            var p = document.createElement("p");
+            p.className = "beat-summary";
+            p.textContent = slots.summary;
+            stage.appendChild(p);
+            tl.fromTo(p, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, startS + 0.22);
+          }
+
+          if (slots.media_path) {
+            var plate = document.createElement("div");
+            plate.className = "evidence-plate";
+            var chrome = document.createElement("div");
+            chrome.className = "plate-chrome";
+            chrome.setAttribute("data-layout-ignore", "");
+            var pTitle = document.createElement("span");
+            pTitle.className = "plate-title";
+            pTitle.textContent = slots.media_label || String(slots.media_path).split("/").pop();
+            var pTag = document.createElement("span");
+            pTag.className = "plate-tag";
+            pTag.textContent = "VERIFIED SOURCE";
+            chrome.appendChild(pTitle);
+            chrome.appendChild(pTag);
+            plate.appendChild(chrome);
+
+            var refs = buildMediaViewport(
+              slots.media_path,
+              slots.media_fit || "contain",
+              "beat-media-" + idx,
+              startS,
+              durS,
+              slots.focus_zoom,
+              slots.highlight_sweep
+            );
+            plate.appendChild(refs.viewport);
+            stage.appendChild(plate);
+
+            tl.fromTo(plate, { y: 34, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, startS + 0.18);
+            if (slots.focus_zoom || slots.highlight_sweep) {
+              scheduleFocusZoomAndSweep(tl, refs, startS, durS, slots.focus_zoom, slots.highlight_sweep);
+            }
+          }
+
+          sec.appendChild(stage);
+          beatsHost.appendChild(sec);
+        });
+
+        // Build merged DoF windows for active PiP overlays
+        var pipIntervals = (data.pips || []).map(function (pip) {
+          var s = (pip.start_ms || 0) / 1000;
+          var e = Math.max(s + 0.35, (pip.end_ms || (pip.start_ms + 2500)) / 1000);
+          return [s, e];
+        }).sort(function (a, b) { return a[0] - b[0]; });
+
+        var mergedDof = [];
+        pipIntervals.forEach(function (iv) {
+          if (!mergedDof.length || iv[0] > mergedDof[mergedDof.length - 1][1] + 0.08) {
+            mergedDof.push([iv[0], iv[1]]);
+          } else {
+            mergedDof[mergedDof.length - 1][1] = Math.max(mergedDof[mergedDof.length - 1][1], iv[1]);
+          }
+        });
+
+        // Synced Depth-of-Field background retreat + return
+        mergedDof.forEach(function (iv) {
+          var pullInAt = iv[0];
+          var pullBackAt = Math.max(pullInAt + 0.36, iv[1] - 0.30);
+          tl.to("#stage-dof", {
+            scale: 0.93,
+            "--dof": "8px",
+            opacity: 0.35,
+            duration: 0.35,
+            ease: "power3.out"
+          }, pullInAt);
+          if (pullBackAt < totalS - 0.05) {
+            tl.to("#stage-dof", {
+              scale: 1.0,
+              "--dof": "0px",
+              opacity: 1.0,
+              duration: 0.35,
+              ease: "power3.out"
+            }, pullBackAt);
+          }
+        });
+
+        // Foreground PiP Evidence Spotlights with Focus Zoom & Highlighter Sweep
+        var pipHost = document.getElementById("pip-host");
+        (data.pips || []).forEach(function (pip, idx) {
+          var startS = (pip.start_ms || 0) / 1000;
+          var endS = (pip.end_ms || (pip.start_ms + 2500)) / 1000;
+          var durS = Math.max(0.4, endS - startS);
+
+          var sec = document.createElement("section");
+          sec.id = "pip-clip-" + idx;
+          sec.className = "clip";
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "3");
+
+          var layer = document.createElement("div");
+          layer.className = "pip-layer";
+          var card = document.createElement("div");
+          card.id = "pip-card-" + idx;
+          card.className = "pip-spotlight" + (pip.layout === "corner" ? " corner" : "");
+          card.setAttribute("data-layout-allow-overlap", "");
+          card.setAttribute("data-layout-allow-occlusion", "");
+
+          var bar = document.createElement("div");
+          bar.className = "pip-bar";
+          var barLeft = document.createElement("div");
+          barLeft.className = "pip-bar-left";
+          var badge = document.createElement("span");
+          badge.className = "pip-badge";
+          badge.setAttribute("data-layout-ignore", "");
+          badge.textContent = pip.label || ("EVIDENCE · " + (pip.trigger_keyword || ""));
+          var cap = document.createElement("span");
+          cap.className = "pip-caption";
+          cap.textContent = pip.caption || "";
+          barLeft.appendChild(badge);
+          barLeft.appendChild(cap);
+          var liveDot = document.createElement("span");
+          liveDot.className = "pip-live-dot";
+          bar.appendChild(barLeft);
+          bar.appendChild(liveDot);
+          card.appendChild(bar);
+
+          var refs = null;
+          if (pip.media_path) {
+            var vpWrap = document.createElement("div");
+            vpWrap.className = "pip-viewport";
+            refs = buildMediaViewport(
+              pip.media_path,
+              pip.media_fit || "contain",
+              "pip-media-" + idx,
+              startS,
+              durS,
+              pip.focus_zoom || { scale: 1.35, focus_x: 0.46, focus_y: 0.36 },
+              pip.highlight_sweep
+            );
+            vpWrap.appendChild(refs.viewport);
+            card.appendChild(vpWrap);
+          }
+
+          layer.appendChild(card);
+          sec.appendChild(layer);
+          pipHost.appendChild(sec);
+
+          tl.fromTo(
+            card,
+            { y: 44, scale: 0.91, opacity: 0 },
+            { y: 0, scale: 1.0, opacity: 1, duration: 0.34, ease: "expo.out" },
+            startS
+          );
+          if (durS > 0.7) {
+            tl.to(
+              card,
+              { y: 24, scale: 0.95, opacity: 0, duration: 0.24, ease: "power3.in" },
+              startS + durS - 0.24
+            );
+          }
+          if (refs) {
+            scheduleFocusZoomAndSweep(
+              tl,
+              refs,
+              startS,
+              durS,
+              pip.focus_zoom || { scale: 1.34, focus_x: 0.45, focus_y: 0.36 },
+              pip.highlight_sweep || { enabled: true, top_pct: 36, height_pct: 18 }
+            );
+          }
+        });
+
+        // Word-by-word kinetic captions driven by word_timestamps
+        var capHost = document.getElementById("captions-host");
+        (data.captions || []).forEach(function (cue, idx) {
+          var startS = (cue.start_ms || 0) / 1000;
+          var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
+          var durS = Math.max(0.15, endS - startS);
+
+          var sec = document.createElement("section");
+          sec.id = "cap-clip-" + idx;
+          sec.className = "clip";
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "5");
+
+          var box = document.createElement("div");
+          box.className = "caption-box";
+          var p = document.createElement("p");
+          p.className = "caption-text";
+
+          var text = String(cue.text || "");
+          var hl = String(cue.highlight || "");
+          var hlStart = (hl && text.indexOf(hl) !== -1) ? text.indexOf(hl) : -1;
+          var hlEnd = hlStart !== -1 ? hlStart + hl.length : -1;
+
+          var wordTokens = (cue.words && cue.words.length) ? cue.words : null;
+          var spans = [];
+          var timings = [];
+
+          if (wordTokens) {
+            var charCursor = 0;
+            wordTokens.forEach(function (wt) {
+              var wText = String(wt.word || "");
+              if (!wText) return;
+              var span = document.createElement("span");
+              var isAscii = /^[A-Za-z0-9_.\-]+$/.test(wText);
+              var inHl = (hlStart !== -1 && charCursor < hlEnd && (charCursor + wText.length) > hlStart);
+              span.className = "cap-word" + (isAscii ? " ascii" : "") + (inHl ? " is-kw" : "");
+              span.textContent = wText;
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({
+                s: Math.max(startS, Number(wt.start_ms || 0) / 1000),
+                e: Math.max(startS + 0.05, Number(wt.end_ms || 0) / 1000),
+                isKw: inHl
+              });
+              charCursor += wText.length;
+            });
+          } else {
+            var chars = text.split("");
+            var step = durS / Math.max(1, chars.length);
+            chars.forEach(function (ch, cIdx) {
+              var span = document.createElement("span");
+              var inHl = (hlStart !== -1 && cIdx >= hlStart && cIdx < hlEnd);
+              span.className = "cap-word" + (inHl ? " is-kw" : "");
+              span.textContent = ch;
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({
+                s: startS + cIdx * step,
+                e: startS + (cIdx + 1) * step,
+                isKw: inHl
+              });
+            });
+          }
+
+          box.appendChild(p);
+          sec.appendChild(box);
+          capHost.appendChild(sec);
+
+          if (spans.length) {
+            var capDriver = { t: startS };
+            tl.to(capDriver, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                var now = capDriver.t;
+                for (var k = 0; k < spans.length; k++) {
+                  var tm = timings[k];
+                  var env = 0;
+                  if (now >= tm.s && now <= tm.e) {
+                    env = 1.0;
+                  } else if (now > tm.e && now < tm.e + 0.16) {
+                    env = 1.0 - (now - tm.e) / 0.16;
+                  } else if (now < tm.s && now > tm.s - 0.04) {
+                    env = (now - (tm.s - 0.04)) / 0.04;
+                  }
+                  var sp = spans[k];
+                  var sc = 1.0 + 0.08 * env;
+                  sp.style.transform = "scale(" + sc.toFixed(3) + ")";
+                  if (env > 0.05) {
+                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                  } else if (now > tm.e) {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
+                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                  } else {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
+                    sp.style.fontWeight = "500";
+                  }
+                }
+              }
+            }, startS);
+          }
+        });
+
+        var audioHost = document.getElementById("audio-host");
+        if (data.meta && data.meta.audio_src) {
+          var a = document.createElement("audio");
+          a.id = "narration-audio";
+          a.src = data.meta.audio_src;
+          a.setAttribute("data-start", "0");
+          a.setAttribute("data-duration", totalS.toFixed(3));
+          a.setAttribute("data-track-index", "10");
+          a.setAttribute("data-volume", "1");
+          audioHost.appendChild(a);
+        }
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>

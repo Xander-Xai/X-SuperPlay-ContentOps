@@ -17,9 +17,9 @@
     "slogan": "把未知，玩成结果。",
     "production_paradigm": "One Source, Multiple Native Assets",
     "palette": {
-      "base": "#0F1117",
-      "accent": "#38BDF8",
-      "ink": "#202B31",
+      "base": "#E9EDEF",
+      "accent": "#157F8B",
+      "ink": "#18181B",
       "muted": "#65747A",
       "surface": "#F9FBFA",
       "code_theme": "github-light",
@@ -39,12 +39,9 @@
     ],
     "refresh": {
       "target_palette": "brand.palette",
-      "rendered_artifacts": "PREVIOUS_PALETTE",
-      "stale_locations": [
-        "outputs/editorial/",
-        "projects/x-superplay-future-intelligence/motion/"
-      ],
-      "note": "The cards, the motion segments and the covers were rendered before the dark brand base was adopted: the paper surface #f2f4f5, the ink #0a1f3d and the accent #315d93. The DNA declares the target; the next render must regenerate them under brand.palette before any new cut is published."
+      "rendered_artifacts": "ALIGNED_TO_ENGINEERING_PAPER",
+      "stale_locations": [],
+      "note": "Single source of truth for soft-engineering paper palette (#E9EDEF base, #F9FBFA card surface, #18181B ink, #157F8B accent)."
     },
     "palette_note": "accent is the one brand colour; problem is a literal failure marker that may only appear while the failure exists and must not survive into the resolution frame"
   },
@@ -81,7 +78,7 @@
   },
   "visual": {
     "card_set": "outputs/editorial/by-placement",
-    "accent": "#38BDF8",
+    "accent": "#157F8B",
     "density": "dense",
     "cover_time_s": 5.0,
     "motion_intro": "outputs/account-variants/fi-slate.mp4",
@@ -117,18 +114,15 @@
         "comic_effect"
       ],
       "motion_profile": {
-        "backend": "huashu-art-motion",
+        "backend": "hyperframes",
         "grammars": [
-          "t1_3b1b",
-          "y3_whiteboard",
-          "t2_keynote_ui",
-          "t3_finance_chart",
-          "y5_kinetic_type"
+          "insight-cards",
+          "tech-demo-pip"
         ],
         "palette": {
           "bg": "#E9EDEF",
           "surface": "#F9FBFA",
-          "ink": "#202B31",
+          "ink": "#18181B",
           "sub": "#65747A",
           "accent": "#157F8B",
           "accent2": "#AABDC1"
@@ -138,7 +132,7 @@
           "soft-engineering": {
             "bg": "#E9EDEF",
             "surface": "#F9FBFA",
-            "ink": "#202B31",
+            "ink": "#18181B",
             "sub": "#65747A",
             "accent": "#157F8B",
             "accent2": "#AABDC1"
@@ -146,7 +140,7 @@
           "graphite-paper": {
             "bg": "#DBE1E2",
             "surface": "#F3F6F5",
-            "ink": "#243137",
+            "ink": "#18181B",
             "sub": "#69777C",
             "accent": "#0C8194",
             "accent2": "#B2C8CC"
@@ -166,17 +160,17 @@
           "keep one visual language across neighboring shots",
           "do not invent benchmark values or system behavior"
         ],
-        "render_variant": "graphite-paper"
+        "render_variant": "soft-engineering"
       }
     },
     "caption_style": {
       "font": "Noto Sans CJK SC",
       "size_px": 47,
-      "primary": "#202B31",
-      "highlight": "#38BDF8",
+      "primary": "#18181B",
+      "highlight": "#157F8B",
       "outline": "none",
       "shadow": "none",
-      "max_chars_per_line": 18,
+      "max_chars_per_line": 14,
       "highlight_markup": "<hl>术语</hl>",
       "highlight_rendering": "DECLARED_NOT_RENDERED",
       "highlight_note": "The burn path applies one uniform style per cue. Per-cue highlight needs an ASS cue writer, which no shipped step owns yet; until one does, a marked cue renders in the base colour.",
@@ -277,6 +271,7 @@
     "voice": {
       "persona": "28-35 岁中低音，冷静理性，偏严谨工程师口吻",
       "provider_hint": "minimax_m_plan/speech-2.8-hd",
+      "voice_id": "moss_audio_3f811ad6-c5e8-11f1-b75a-46ff53cb9e58",
       "voice_alias": "founder_primary_v1"
     },
     "bgm": {
@@ -338,35 +333,32 @@
   "platform_note": "抖音 9:16 版本走同源架构动画，1080×1920，前 3 秒直接抛工程故障；小红书仅作为视频目标：同源 9:16 视频可配 3:4 封面，不是本项目图文工作流；B 站加长版 1920×1080 走 card-quote 封面，章节按架构链路拆解，仓库链接与复现步骤收尾；知乎/CSDN 用同一叙事骨架改写成图文。",
   "skill_route": [
     {
-      "step": "script",
-      "skill": "video-script",
-      "script": "skills/openclaw/video-script",
-      "why": "owns the hook variants, the second-by-second script and the cover wording"
-    },
-    {
-      "step": "architecture_animation",
-      "skill": "infographic",
-      "script": "skills/openclaw/infographic/scripts/gif_chart.py",
-      "why": "owns the vector chain and metric visuals; hand-rolled ffmpeg chains are not allowed"
-    },
-    {
-      "step": "card_design",
-      "skill": "card-design",
-      "script": "skills/openclaw/card-design/scripts/card_audit.py",
-      "why": "owns the palette, the type hierarchy and the density gate for every card and cover"
+      "step": "compose",
+      "skill": "hyperframes",
+      "script": "hyperframes/SKILL.md",
+      "path_base": "shared",
+      "why": "single active HTML-to-MP4 render engine using locked templates/video/ and Audio-First timeline.json"
     },
     {
       "step": "captions",
-      "skill": "assemble_easel",
-      "script": "scripts/assemble_easel.py",
-      "path_base": "repo",
-      "why": "owns SRT to ASS conversion in the account caption style, the line and line-count overflow gate, and the ffmpeg burn; narration timing comes from the audio stage via Easel TTS, and the upstream auto-subtitle skill is not invoked by this pipeline"
+      "skill": "hyperframes-core",
+      "script": "hyperframes-core/SKILL.md",
+      "path_base": "shared",
+      "why": "owns deterministic track timing and bottom highlight captions (<= 14 Chinese chars per line) driven by MiniMax word_timestamps.json"
     },
     {
-      "step": "compose",
-      "skill": "auto-short-video",
-      "script": "skills/openclaw/auto-short-video/scripts/assemble.py",
-      "why": "the pinned composition path; called through assemble_easel.py, never modified"
+      "step": "motion",
+      "skill": "hyperframes-animation",
+      "script": "hyperframes-animation/SKILL.md",
+      "path_base": "shared",
+      "why": "owns restrained 0.2s-0.3s ease-out / hard-cut motion within locked templates"
+    },
+    {
+      "step": "media",
+      "skill": "media-use",
+      "script": "media-use/SKILL.md",
+      "path_base": "shared",
+      "why": "owns project media discovery and rights-verified audio/visual asset resolution"
     },
     {
       "step": "qc",
@@ -423,20 +415,6 @@
       "script": "ian-xiaohei-scenes/SKILL.md",
       "path_base": "shared",
       "why": "owns the object-plus-action empathy scene and the long-scroll retrospective mode"
-    },
-    {
-      "step": "html_demo",
-      "skill": "jacky-motion",
-      "script": "jacky-motion/SKILL.md",
-      "path_base": "shared",
-      "why": "owns the SRT-synced HTML information-demo layout and beat contract for screen-recorded segments"
-    },
-    {
-      "step": "shot_vocabulary",
-      "skill": "video-shotcraft",
-      "script": "video-shotcraft/SKILL.md",
-      "path_base": "shared",
-      "why": "the compositor-neutral shot recipe vocabulary; re-express in HyperFrames, never run its Remotion assets"
     }
   ],
   "platforms": [

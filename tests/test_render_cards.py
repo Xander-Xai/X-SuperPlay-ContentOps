@@ -415,6 +415,98 @@ def test_live_render_if_the_runtime_is_available():
     print(f"     [live] rendered {receipt['cards'][0]['size']} audit={receipt['audit_status']}")
 
 
+def test_carousel_json_dry_run_validates_skins_aspects_and_refuses_palette_drift():
+    import render_cards as rc
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        shot = root / "shot.png"
+        _png(shot)
+        cards_doc = {
+            "schema": rc.CAROUSEL_SCHEMA,
+            "account_slug": "x-superplay-1024",
+            "pages": [
+                {"type": "cover", "tag": "实测", "title": "单一引擎收敛"},
+                {"type": "hook", "conflict": "冲突", "statement": "全平台发布数为 0"},
+                {"type": "points", "title": "三件事", "points": [{"title": "去 AI 味", "body": "行号阻断"}]},
+                {"type": "compare", "title": "前后对比", "left_points": ["旧链路"], "right_points": ["新模板"]},
+                {"type": "screenshot", "title": "真实截图", "image_path": "shot.png", "annotations": ["零裁剪"]},
+                {"type": "ending", "quote": "先发出第一条实测成片。"},
+            ],
+        }
+        cards_path = root / "cards.json"
+        cards_path.write_text(json.dumps(cards_doc, ensure_ascii=False), encoding="utf-8")
+
+        for skin, aspect, dims in (
+            ("editorial-warm", "3:4", (1080, 1440)),
+            ("tech-card-clean", "16:9", (1200, 675)),
+        ):
+            out = root / f"out-{skin}"
+            receipt = rc.render_cards_json(
+                cards_json_path=cards_path,
+                out_dir=out,
+                skin=skin,
+                aspect=aspect,
+                receipt_out=out / "card-render.json",
+                dry_run=True,
+            )
+            assert receipt["status"] == "DRY_RUN_VALIDATED"
+            assert receipt["dimensions"] == {"width": dims[0], "height": dims[1]}
+            assert (out / "card-render.json").is_file()
+            html_txt = Path(receipt["staging_html"]).read_text(encoding="utf-8")
+            assert "__CARDS_JSON__" not in html_txt
+            assert "assets/shot.png" in html_txt
+
+        # Drift from account palette must fail closed
+        bad = dict(cards_doc)
+        bad["palette"] = {"base": "#000000"}
+        bad_path = root / "bad.json"
+        bad_path.write_text(json.dumps(bad), encoding="utf-8")
+        try:
+            rc.render_cards_json(cards_json_path=bad_path, out_dir=root / "bad-out", dry_run=True)
+        except CardRenderError as exc:
+            assert exc.code == "PALETTE_DRIFT"
+        else:
+            raise AssertionError("palette drift must be refused")
+
+
+def test_carousel_rejects_dom_overflow_with_chromium():
+    import shutil
+    import render_cards as rc
+
+    if shutil.which("node") is None:
+        print("     [skip] node unavailable")
+        return
+    try:
+        from process_utils import hidden_run
+        probe = hidden_run([
+            "node", "-e",
+            "require('fs').existsSync('D:/Toolchains/npm-global/node_modules/playwright-cli/node_modules/playwright') ? process.exit(0) : process.exit(1)",
+        ], timeout=15)
+        if probe.returncode != 0:
+            print("     [skip] playwright node package absent")
+            return
+    except Exception:
+        print("     [skip] probe failed")
+        return
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        huge_points = [{"title": f"第{i}条冗长要点", "body": "这是一段故意超长的文本用于触发卡片高度溢出校验。" * 4} for i in range(12)]
+        cards_path = root / "overflow.json"
+        cards_path.write_text(json.dumps({
+            "schema": rc.CAROUSEL_SCHEMA,
+            "account_slug": "x-superplay-1024",
+            "pages": [{"type": "points", "title": "溢出测试", "points": huge_points}],
+        }, ensure_ascii=False), encoding="utf-8")
+        try:
+            rc.render_cards_json(cards_json_path=cards_path, out_dir=root / "out", skin="editorial-warm", aspect="3:4")
+        except CardRenderError as exc:
+            assert exc.code == "DOM_OVERFLOW_DETECTED", exc.code
+        else:
+            raise AssertionError("overflowing card must fail closed")
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

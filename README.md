@@ -4,10 +4,29 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-11-18，本分支定向核对小红书视频路由、图文排除与本地画幅约束；既有主线基线 `5d031ae3` 的其他代码、配置和回执事实未重新审计，真实平台效果与媒体不作新验收声明。
-> X原创分为纯文字`post_format=text`和图文`post_format=image`，只有后者强制1600×900图片+ALT；泛兴趣采用独立人工审核档，不自动发布。
-> 统一执行标准：Strategy 唯一 X SOP 与注册账号 DNA；用户原始数据仅本地保存，人工审核与发布。
-> 跨平台运营数据闭环：X 使用 [本地 X 学习手册](docs/X-LOCAL-LEARNING-LOOP.md)，其他平台使用 [跨平台本地数据学习手册](docs/PLATFORM-LOCAL-LEARNING-LOOP.md)。真实指标留在本机；Learning Brief 仅辅助 Strategy 人工决策。
+> 最后验证：2026-11-28（Phase 1 + Phase 2 单引擎收敛）：视频主链收敛为 **HyperFrames（唯一渲染引擎）+ MiniMax T2A v2 克隆音色词级时间戳（Fail-Fast，禁用 SAPI/edge-tts 回退）+ Allowlist-Only Skill 路由**；新增 `scripts/lint_copy.py`（去 AI 味门禁与 `[CUE:]` 编译）、`scripts/deconstruct_reference.py`（对标拉片 Blueprint）及 `scripts/render_cards.py --cards-json`（同源暖白 `1080×1440` / `1200×675` 确定性出图与 DOM 零溢出强校验）。既有 `huashu-art-motion`、`extensions/animation-remotion`、`manim`、`motion-canvas` 与默认 `run_v1.py` 入口已归档/停用；真实平台发布权与人工审核仍为独立门禁。
+
+## 日常生产 3 步 SOP
+
+> 不手写散装 CSS，不靠多引擎互殴；日常直接按下面三条主命令执行：
+
+1. **视频线（去 AI 味校验 → MiniMax 词级时间戳配音 → HyperFrames 锁模版成片）**
+   ```powershell
+   python scripts/lint_copy.py --file script.md --type video --json; python scripts/synthesize_narration.py --account x-superplay-1024 --text-file script.clean.txt --out-dir out/voice --word-timestamps out/voice/word_timestamps.json; python scripts/render_hyperframes.py --plan out/plan.json --word-timestamps out/voice/word_timestamps.json --audio out/voice/narration.wav --account x-superplay-1024 --template tech-demo-pip --work-dir out/comp --out out/final.mp4
+   ```
+   *(若走完整 Project 证据与门禁流水线，使用唯一受门禁入口：`python scripts/make_content.py run --project projects/<slug> --mode STRICT`)*
+2. **图文线（确定性 JSON 槽位 → 暖白模板 → Playwright 零溢出 PNG）**
+   ```powershell
+   python scripts/render_cards.py --cards-json cards.json --out-dir out/cards --skin editorial-warm --aspect 3:4 --json
+   ```
+   *(支持 `3:4` `1080×1440` 小红书/公众号组图与 `--aspect 16:9` `1200×675` X 配图；皮肤可选 `editorial-warm` / `tech-card-clean`)*
+3. **标杆拉片线（参考视频 → FFmpeg 节奏与关键帧 → 结构化 Blueprint）**
+   ```powershell
+   python scripts/deconstruct_reference.py --video references/videos/<demo>.mp4 --name <name> --json
+   ```
+   *(产物落盘 `templates/blueprints/<name>.blueprint.json`，审校后沉淀为 `templates/video/` 新模板，详见 [templates/blueprints/README.md](templates/blueprints/README.md))*
+
+> 历史上使用的 `run_v1.py`、Easel 默认视频合成及多动画后端（Huashu / Remotion / Manim / Motion Canvas）已移出日常路径；`run_v1.py` 仅在显式传入 `--legacy-debug` 时用于遗留诊断。
 
 ## 是什么
 
@@ -117,11 +136,12 @@ GitHub 仓库 / 实验 / 研究  →  业务方向 · Bundle 模板
 
 | 目的 | 命令 | 会发布吗 |
 |---|---|---|
-| 检查环境 | `python scripts/doctor.py` | — |
+| 检查环境与 Skill 白名单 | `python scripts/doctor.py` / `python scripts/skill_route.py --doctor` | — |
 | 完整本地门禁 | `python scripts/dev_check.py` | — |
-| 生产（受门禁，推荐） | `python scripts/make_content.py run --project <项目> --mode STRICT` | 否 |
-| 诊断跑 M5 | `python scripts/m5_production.py <项目>` | 否 |
-| 卡片 / 文章渲染 | `render_cards.py` / `render_article.py` | 否 |
+| 视频/图文受门禁生产 | `python scripts/make_content.py run --project <项目> --mode STRICT` | 否 |
+| 视频日常主链路 | `lint_copy.py` → `synthesize_narration.py` → `render_hyperframes.py` | 否 |
+| 图文卡片渲染 | `python scripts/render_cards.py --cards-json <cards.json> --out-dir <dir>` | 否 |
+| 标杆视频拉片 | `python scripts/deconstruct_reference.py --video references/videos/<demo>.mp4` | 否 |
 | 视频交付包 | `video_deliver.py plan` / `pack` / `status` | 否 |
 | 图文交付 | `platform_delivery.py pack`、`graphic_deliver.py --all` | 只建草稿 |
 | 公众号草稿 | `wechat_draft.py`（需运营授权） | 只建草稿 |
@@ -163,12 +183,11 @@ GitHub 仓库 / 实验 / 研究  →  业务方向 · Bundle 模板
 
 ```powershell
 python scripts\doctor.py
+python scripts\skill_route.py --doctor
+python scripts\lint_copy.py --file config\voice_samples\video_narration_sample.md --type video --json
+python scripts\render_cards.py --cards-json <cards.json> --out-dir <out_dir> --json
+python scripts\deconstruct_reference.py --video references\videos\<demo>.mp4 --json
 python scripts\dev_check.py
-python scripts\new_project.py --slug my-video --title "My Video"
-python scripts\make_content.py check --project projects\my-video
-python scripts\run_v1.py   projects\my-video
-python scripts\m5_production.py projects\m5-media-use
-python scripts\qc_video.py projects\my-video
 ```
 
 ### WSL2 Ubuntu / Linux

@@ -17,14 +17,10 @@ If not → don't do it now.
 2. **Real evidence > generated visuals.** Screenshots, recordings, real data. AI visuals are auxiliary.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
-5. **No upstream modification.** Easel is pinned at v0.3.0 / commit `bb3c8ff` and **frozen**
-   (Founder decision, 2026-11-16). See `runtime/easel-pins.json`; `runtime/easel.lock.json` is
-   its projection.
-6. **Frozen engine, no upstream following.** New upstream releases, tags and `main`
-   commits are information only. A change to the engine happens when the Founder asks for
-   that specific change, and then through the process in `docs/UPSTREAM-EASEL.md`.
+5. **Single Render Engine (HyperFrames) & Single Voice Source (MiniMax T2A v2).** Video production converges exclusively on HyperFrames (`templates/video/`, `scripts/render_hyperframes.py`) with MiniMax cloned voice (`POST /v1/t2a_v2`, `subtitle_enable: true`, `subtitle_type: "word"`). Legacy renderers (`huashu-art-motion`, `extensions/animation-remotion`, `manim`, `motion-canvas`) and `scripts/run_v1.py` default production are **archived/disabled**. Video narration fails fast on MiniMax errors—never fall back to Windows SAPI or `edge-tts`.
+6. **Skill-First Routing (Allowlist-Only).** Only allowlisted HyperFrames, `media-use`, X-SuperPlay first-party (`x-superplay-*`, `x-high-engagement-copywriter`, `x-organic-growth-operator`), and `ian-xiaohei-*` skills are permitted (`scripts/skill_route.py`). All unallowlisted host skills under `~/.claude/skills/` and `~/.agents/skills/` (generic frontend design, self-media copywriting, competing motion/video skills) are blocked.
 7. **FAIL is FAIL.** Never silently degrade to pass QC. Fallback marks `production_ready: false`.
-8. **Keep review and execution separate.** Local, non-paid Huashu draft rendering may run in `AUTO` and `REVIEW` without per-project execution grants or copy approval. It must stay project-local, use the pinned installed runtime and authorized assets, and keep `production_ready: false` / `publish_authorized: false` until required human review. Paid/network actions, unclear asset rights, and external publication retain their own gates; never bypass them.
+8. **Easel runtime pin.** Easel (`v0.3.0` / `bb3c8ff`, `runtime/easel-pins.json`) remains frozen and unedited for legacy compatibility checks; new video production uses HyperFrames templates directly without requiring Easel Host FastAPI. Paid/network actions, unclear asset rights, and external publication retain their own gates; never bypass them.
 9. **No direct push to main.** All changes via PR. `main` is **PROTECTED** (enabled 2026-10-31): required checks `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks`; PR required; no force push; no deletion; linear history. Required approval count is 0 while the owner works solo; raise it to 1 when a second reviewer exists.
 10. **Documentation freshness is gate-checked, not aspirational.** Every tracked
     doc in `config/docs/doc-freshness.json` carries the date it was verified
@@ -62,6 +58,11 @@ When a user explicitly selects `ian-xiaohei-illustrations` for a `GRAPHIC_TEXT` 
 For comic-style explanatory images, consult the pinned GitHub `comic-explainer-illustration` skill as a **host-side storyboard/prompt aid** before writing the prompt file: [reviewed SKILL.md at commit `aa5fec05a1d1991d7653ed31c0407d513d0fa6d3`](https://github.com/chujianyun/awesome-gpt-image2-ppt-skills/blob/aa5fec05a1d1991d7653ed31c0407d513d0fa6d3/comic-explainer-illustration/SKILL.md). Use its concise takeaway/action/comic-structure approach and 16:9 framing, but preserve the selected account DNA and any X•超玩/Ian character contract; do not force four panels or import the skill's default characters/style. The resulting prompt file is backend-neutral and must be used by either `codex_imagegen` or `minimax_subscription` when that route is selected; with `ian_xiaohei_codex`, apply it only as an optional prompt-shaping aid after the Ian Skill's shot/prompt output. This is not a fourth provider or CLI method. The reviewed repository revision has no `LICENSE`/`COPYING`; do not vendor its text/scripts or install unreviewed code into the repository.
 
 **Keep the graphic workflow moving:** use the project, brief, Bundle and account already present; do not ask for information that can be read from them. Draft first with sensible defaults and mark unresolved facts or rights as pending. Do not require the VIDEO questionnaire, signed pre-copy research or copy-review receipt before preparing a standalone graphic draft/package. Ask only when the next reversible step truly lacks a required choice. Obtain explicit provider authorization before a paid/live generation call; require specific rights clearance before external delivery; never publish without authorization.
+
+## Carousel & Graphic Template Lock (Phase 2)
+
+- Agents producing graphic/carousel decks (`3:4` 1080x1440 or `16:9` 1200x675) **MUST NEVER write freeform HTML or CSS**. Emit ONLY a `cards.json` matching `templates/carousel/schema.json` (skins: `editorial-warm`, `tech-card-clean`; page types: `cover`, `hook`, `points`, `compare`, `screenshot`, `ending`) and render via `python scripts/render_cards.py --cards-json <cards.json>`.
+- Video agents producing `HyperFrames` videos **MUST NEVER write freeform CSS**; emit timeline/cue JSON for `templates/video/{tech-demo-pip,insight-cards}` via `scripts/lint_copy.py` + `scripts/render_hyperframes.py`.
 
 ## 3. Content Truth Boundary
 

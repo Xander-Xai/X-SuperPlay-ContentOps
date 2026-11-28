@@ -7,8 +7,8 @@
 > decision behind it is [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md).
 > A row is a statement about **this branch**, never about the portfolio.
 >
-> Last regenerated from the registry: 2026-11-18 on the current branch; no platform status was promoted.
-> Last verified: 2026-11-18 — Xiaohongshu's VIDEO-only route and graphic exclusion were checked against the current specs; no upload or publication was tested.
+> Last regenerated from the registry: 2026-11-28 on the current branch; no platform status was promoted (Phase 1/2 updates preserved manual-only delivery gates and Xiaohongshu VIDEO-only exclusion).
+> Last verified: 2026-11-28 — verified against `config/registry/platforms.json`, `config/platforms/`, and current `scripts/render_cards.py` / `scripts/graphic_workflow.py` routes; no upload or live publication was performed.
 
 ## How to read a status
 

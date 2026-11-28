@@ -214,6 +214,13 @@ def main(argv=None) -> int:
                 "publish_authorized": False, "production_ready": False,
             }
     result["transport_route"] = route
+    result["cards_engine"] = {
+        "schema": "contentops.carousel-cards/v1",
+        "command": "python scripts/render_cards.py --cards-json <cards.json> --out-dir <dir> --skin editorial-warm --aspect 3:4",
+        "skins": ["editorial-warm", "tech-card-clean"],
+        "aspects": {"3:4": "1080x1440", "16:9": "1200x675"},
+        "css_authoring_policy": "FORBIDDEN — agents emit Schema-compliant cards.json only",
+    }
     result["publish_authorized"] = False
     result["production_ready"] = False
 

@@ -51,7 +51,7 @@ class MediaUseRegistrationTests(unittest.TestCase):
         self.assertEqual([entry["id"] for entry in entries],
                          ["media-use", "x-superplay-huashu-motion",
                           "contentops-production-gates", "x-superplay-copy-orchestrator",
-                          "contentops-remotion-clips"])
+                          "contentops-remotion-clips", "hyperframes"])
 
     def test_the_declaration_records_every_required_field(self) -> None:
         entry = sr.registry_entries()[0]
@@ -59,7 +59,7 @@ class MediaUseRegistrationTests(unittest.TestCase):
                       "license", "rights", "accounts", "pipelines", "stages",
                       "contract", "provider", "runtime", "verification", "execution"):
             self.assertIn(field, entry, field)
-        self.assertEqual(entry["source"]["version"], "0.8.222")
+        self.assertEqual(entry["source"]["version"], "0.9.104")
         self.assertTrue(entry["source"]["source_commit"])
         self.assertEqual(entry["canonical_path"],
                          "src/contentops/media/media_use_adapter.py")
@@ -292,10 +292,9 @@ class CliTests(unittest.TestCase):
 
     def test_doctor_is_machine_readable(self) -> None:
         report = sr.doctor()
-        # Five declarations: media-use, Huashu, production gates, shared copy
-        # writing, and the Remotion clip pointer. Counting them is the point --
-        # a capability that exists but is not declared is invisible to the router.
-        self.assertEqual(report["capabilities"]["total"], 5)
+        # Six declarations: media-use, archived Huashu, production gates,
+        # shared copy writing, archived Remotion clips, and active HyperFrames.
+        self.assertEqual(report["capabilities"]["total"], 6)
         # Doctor aggregates distinct capabilities; runtime-specific lock behavior
         # is covered by the focused media-use resolver tests above.
         self.assertLessEqual(report["capabilities"]["resolvable"],

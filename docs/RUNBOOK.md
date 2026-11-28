@@ -3,6 +3,7 @@
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
+> Last verified: 2026-11-28 — Phase 1 + Phase 2 single-engine convergence: HyperFrames-only video templates (`tech-demo-pip`, `insight-cards`) with <=6s pacing & <=3s opening hook gates, MiniMax T2A v2 cloned voice word timestamps, `scripts/lint_copy.py` anti-AI-cliché gate & `[CUE:]` compiler, `scripts/deconstruct_reference.py` Blueprint workflow, and deterministic `scripts/render_cards.py --cards-json` carousel engine (`1080x1440` / `1200x675` with DOM overflow check).
 > Last verified: 2026-11-25 — added `scripts/topic_to_m5.py` (TOPIC derivative → M5 script projection) and `tests/test_topic_m5.py` (10/10). The tool was exercised end to end on `agentguide-learning-roadmap`: QC PASS and visual motion gate green (fast_ratio 0.0981). No review, publication or provider spend was granted.
 > Last verified: 2026-11-23 — offline checks: graphic workflow 55/55, production gates 39/39, pre-copy regressions 26/26, MiniMax image regression 86/86 and media-use rights 7/7. Two Codex attempts were authorized: the first was blocked by the old parser; the second generated a PNG and project-local generation receipt through the repaired adapter. Quota delta was not reported. This was a temporary workflow smoke project, not an approved article; package, rights/quality review and publication remain pending.
 > Last verified: 2026-11-14: X CLI now accepts `--post-format text|image` on `--new` (image is legacy default). A text package has no image/ALT upload step; image-format posts still require genuine PNG/JPEG+ALT. `--package` never posts, and only a human-confirmed X status URL can be recorded by `--mark-published`.
@@ -12,9 +13,29 @@
 
 ```powershell
 python scripts/doctor.py
+python scripts/skill_route.py --doctor
 ```
 
-Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (v0.2.1), repo layout.
+Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, HyperFrames CLI, git, Easel read-only snapshot, repo layout, and Allowlist-Only skill routing.
+
+## 0.1 Phase 2 Daily Production & Reference Blueprint Workflow
+
+1. **Copy lint & `[CUE: ...]` compilation:**
+   ```powershell
+   python scripts/lint_copy.py --file script.md --type video --word-timestamps wt.json --audio voice.wav --timeline-out timeline.json --json
+   ```
+2. **HyperFrames render (`tech-demo-pip` / `insight-cards`):**
+   ```powershell
+   python scripts/render_hyperframes.py --plan plan.json --word-timestamps wt.json --audio voice.wav --account x-superplay-1024 --template tech-demo-pip --work-dir work/ --out final.mp4
+   ```
+3. **Deterministic graphic / carousel cards (`editorial-warm` / `tech-card-clean`):**
+   ```powershell
+   python scripts/render_cards.py --cards-json cards.json --out-dir out/cards --skin editorial-warm --aspect 3:4 --json
+   ```
+4. **Reference video deconstruction (`Blueprint -> Review -> templates/video/`):**
+   - Extract pacing/frames/prompt & draft blueprint: `python scripts/deconstruct_reference.py --video references/videos/<demo>.mp4 --name <name> --json`
+   - Review `templates/blueprints/<name>.blueprint.json` (confirm `copyright_guard.pixel_reuse_forbidden=true` & `copy_reuse_forbidden=true`)
+   - Promote reviewed structural slots into a locked `templates/video/<template-id>/` composition (`index.html` + `schema.json`).
 
 Expected: all OK. If Easel checkout fails, run bootstrap (§1).
 

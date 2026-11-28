@@ -37,10 +37,10 @@ class SkillDoctorTests(unittest.TestCase):
         self.assertEqual(sr.CATALOG_RIGHTS["repo-owned"], "repo-owned-unverified")
 
     def test_easel_catalog_includes_v02_and_v03_skill_layers(self) -> None:
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
+        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "openclaw", sr.ARCHIVED_CATALOG_ROOTS)
+        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "builtin", sr.ARCHIVED_CATALOG_ROOTS)
+        self.assertIn(ROOT / "Easel" / "skills" / "openclaw", sr.ARCHIVED_CATALOG_ROOTS)
+        self.assertIn(ROOT / "Easel" / "skills" / "builtin", sr.ARCHIVED_CATALOG_ROOTS)
 
     def test_catalog_discovers_a_v03_builtin_skill(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -87,7 +87,7 @@ class SkillDoctorTests(unittest.TestCase):
         self.assertEqual(report["duplicates"][0]["name"], "alpha")
         self.assertEqual({copy["source"] for copy in report["duplicates"][0]["copies"]},
                          {"r1", "r2"})
-        self.assertTrue(report["ok"], report)
+        self.assertFalse(report["ok"], report)
 
     def test_resolve_returns_every_copy(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

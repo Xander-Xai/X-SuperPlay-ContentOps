@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后复核：2026-11-28——Phase 2 新增文案去 AI 味 `copy_lint`、HyperFrames 前 3 秒钩子与最长 6 秒静止画面间隔门禁、`hyperframes lint/check` 及 Playwright 卡片 DOM 溢出强校验（`scrollHeight <= clientHeight`）。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。
 

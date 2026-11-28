@@ -1338,11 +1338,26 @@ def test_huashu_render_cache_requires_matching_inputs_and_output_hash():
             project, "A1", "P-01", "motion.json", runtime) is None
 
 
+def _legacy_huashu_dna(dna: dict, *, dark_whiteboard: bool = False) -> dict:
+    """Build a legacy Huashu fixture copy for archived motion_planner unit tests."""
+    copy = json.loads(json.dumps(dna))
+    profile = copy["visual"]["motion"]["motion_profile"]
+    profile["backend"] = "huashu-art-motion"
+    profile["grammars"] = [
+        "t1_3b1b", "y3_whiteboard", "t2_keynote_ui", "t3_finance_chart", "y5_kinetic_type"
+    ]
+    profile.pop("render_variant", None)
+    if dark_whiteboard:
+        copy["brand"]["palette"]["base"] = "#0F1117"
+        copy["brand"]["palette"]["ink"] = "#202B31"
+    return copy
+
+
 def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1403,8 +1418,8 @@ def test_future_intelligence_auto_plan_uses_account_palette_and_rag_grammar():
 
 def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
     for account_id in ("x-superplay-future-intelligence", "x-superplay-1024"):
-        dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
-                         .read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
+                         .read_text(encoding="utf-8")), dark_whiteboard=True)
         palette = animation_backend.palette_from_dna(dna)
         original_palette = json.loads(json.dumps(palette))
         with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
@@ -1478,8 +1493,8 @@ def test_dark_whiteboard_uses_dna_surface_only_when_ink_contrast_is_low():
 
 def test_light_code_focus_theme_is_not_rewritten_by_whiteboard_readability_rule():
     account_id = "x-superplay-future-intelligence"
-    dna = json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
-                     .read_text(encoding="utf-8"))
+    dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" / f"{account_id}.json")
+                     .read_text(encoding="utf-8")))
     palette = animation_backend.palette_from_dna(dna)
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
@@ -1541,8 +1556,9 @@ def test_whiteboard_readability_only_changes_dark_low_contrast_ink_and_fails_clo
 
 
 def test_six_parameterized_huashu_templates_emit_the_declared_contract():
-    dna = json.loads((ROOT / "config" / "accounts" /
-                      "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+    dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                      "x-superplay-future-intelligence.json").read_text(encoding="utf-8")),
+                      dark_whiteboard=True)
     templates = (
         ("architecture_flow", {"nodes": ["查询", "召回", "证据门"]},
          "混合检索把查询送入召回与证据门。", "y3_whiteboard", "draw"),
@@ -1700,8 +1716,8 @@ def test_parameterized_templates_reject_untrusted_inputs():
 def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1831,8 +1847,8 @@ def test_huashu_code_motion_keeps_source_in_safe_frame_and_uses_account_art_dire
 def test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1858,8 +1874,8 @@ def test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions():
 def test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1881,8 +1897,8 @@ def test_future_intelligence_auto_plan_derives_agent_flow_from_named_terms():
 def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1905,8 +1921,8 @@ def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
 def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1926,8 +1942,8 @@ def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
 def test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence",
             account_dna=dna,
@@ -1956,8 +1972,8 @@ def test_1024_auto_plan_requires_and_carries_real_source_stills():
         # The planner only localizes an existing source path; it does not claim
         # this minimal fixture passed visual or rights acceptance.
         source.write_bytes(b"test image placeholder")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-1024.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-1024.json").read_text(encoding="utf-8")))
         source_id = "evidence-01"
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-1024", account_dna=dna,
@@ -1999,8 +2015,8 @@ def test_1024_uses_ocr_matched_screenshot_region_for_camera_motion():
         source = project / "assets" / "terminal.png"
         source.parent.mkdir(parents=True)
         source.write_bytes(b"registered screenshot bytes")
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-1024.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-1024.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-1024", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "evidence-01",
@@ -2041,8 +2057,8 @@ def test_code_snapshot_uses_its_ocr_region_instead_of_a_generic_icon():
         source = project / "assets" / "source-anchor.png"
         source.parent.mkdir(parents=True)
         source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2079,8 +2095,8 @@ def test_code_snapshot_without_ocr_keeps_the_source_as_the_main_visual():
         source = project / "assets" / "source-anchor.png"
         source.parent.mkdir(parents=True)
         source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         result = motion_planner.build_auto_plan(
             project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
             script={"lines": [{"id": "P-01", "asset_id": "source-01",
@@ -2114,8 +2130,8 @@ def test_code_snapshot_uses_each_ocr_camera_target_only_once():
         source = project / "assets" / "source-anchor.png"
         source.parent.mkdir(parents=True)
         source.write_bytes(png)
-        dna = json.loads((ROOT / "config" / "accounts" /
-                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        dna = _legacy_huashu_dna(json.loads((ROOT / "config" / "accounts" /
+                          "x-superplay-future-intelligence.json").read_text(encoding="utf-8")))
         lines = [
             {"id": f"P-{index:02d}", "asset_id": "source-01", "visual_role": "proof",
              "narration": "Configuration settings for"}
@@ -2209,7 +2225,18 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
                        "receipt": "receipts/executions/test.json"}
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
 
+        legacy_dna = _legacy_huashu_dna(json.loads(
+            (ROOT / "config" / "accounts" / "x-superplay-future-intelligence.json")
+            .read_text(encoding="utf-8")
+        ))
+        old_loads = m5_production.json.loads
+        def _patched_loads(raw, *a, **kw):
+            parsed = old_loads(raw, *a, **kw)
+            if isinstance(parsed, dict) and parsed.get("slug") == "x-superplay-future-intelligence":
+                return legacy_dna
+            return parsed
         m5_production.hidden_run = fake_run
+        m5_production.json.loads = _patched_loads
         try:
             result = m5_production.stage_motion(
                 project,
@@ -2221,6 +2248,7 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
             )
         finally:
             m5_production.hidden_run = old_run
+            m5_production.json.loads = old_loads
         plan_paths = list((project / "motion" / "auto").glob("shot-plan-*.json"))
         assert len(plan_paths) == 1
         plan = json.loads(plan_paths[0].read_text(encoding="utf-8"))

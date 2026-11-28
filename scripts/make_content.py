@@ -94,7 +94,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         return {
             "account": account, "asset_policy": "supplement",
             "avatar_intro": "no", "avatar_outro": "no",
-            "avatar_quota_budget": None, "narration": "sapi",
+            "avatar_quota_budget": None, "narration": "none",
             "motion_backend": "none", "bgm_policy": "none",
             "reviewer": "", "opinion": "",
         }
@@ -118,7 +118,7 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
         _ask("旁白音色", gates.NARRATION_CHOICES, "minimax-clone")
         if interactive else DEFAULT_NARRATION)
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
-                                  "huashu-art-motion") if interactive else "")
+                                  "hyperframes") if interactive else "")
     bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
                             gates.BGM_POLICIES, "none") if interactive else "none")
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
@@ -264,10 +264,20 @@ def cmd_run(args) -> int:
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
             if intent["narration"] == "minimax-clone":
+                import os
                 kwargs["narration_provider"] = "minimax"
-                kwargs["narration_voice"] = "founder_primary_v1"
+                resolved_voice = os.environ.get("MINIMAX_VOICE_ID", "").strip()
+                if not resolved_voice and intent.get("account_slug"):
+                    dna = gates._read_json(ROOT / "config" / "accounts" / f"{intent['account_slug']}.json") or {}
+                    v_cfg = ((dna.get("audio") or {}).get("voice") or {})
+                    resolved_voice = str(v_cfg.get("voice_id") or v_cfg.get("voice_alias") or "").strip()
+                if resolved_voice:
+                    kwargs["narration_voice"] = resolved_voice
             else:
-                kwargs["narration_provider"] = "sapi"
+                raise gates.GateError(
+                    "NARRATION_DISABLED",
+                    "Windows SAPI narration is disabled in video production; use minimax-clone",
+                )
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")

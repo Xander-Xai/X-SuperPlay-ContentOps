@@ -1,0 +1,1046 @@
+#!/usr/bin/env python3
+"""Audio-First HyperFrames timeline builder, guardrail validator, and MP4 renderer.
+
+Pipeline:
+    script/beats + word_timestamps.json -> keyword-aligned timeline.json
+    -> locked template slot hydration (templates/video/{tech-demo-pip,insight-cards})
+    -> script-level aesthetic/motion guardrails
+    -> npx hyperframes lint && npx hyperframes check
+    -> npx hyperframes render
+    -> local FFmpeg -14 LUFS loudness normalization (+ 4-6 dB BGM ducking)
+    -> final MP4 + receipts/hyperframes-render.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+ROOT = Path(__file__).resolve().parents[1]
+for candidate in (ROOT / "scripts", ROOT / "src"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from process_utils import hidden_run  # noqa: E402
+from contentops.media.audio import measure_audio  # noqa: E402
+
+TIMELINE_SCHEMA = "contentops.audio-first-timeline/v1"
+RENDER_RECEIPT_SCHEMA = "contentops.hyperframes-render/v1"
+SUPPORTED_TEMPLATES = ("tech-demo-pip", "insight-cards")
+MAX_CAPTION_CHARS = 14
+MAX_STATIC_VISUAL_GAP_MS = 6000
+OPENING_HOOK_WINDOW_MS = 3000
+ALLOWED_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"})
+ALLOWED_MEDIA_FITS = frozenset({"contain", "cover"})
+TARGET_VOICE_LUFS = -14.0
+TARGET_TRUE_PEAK_DB = -1.5
+MIN_BGM_DUCK_DB = 4.0
+MAX_BGM_DUCK_DB = 6.0
+
+SFX_DIR = ROOT / "assets" / "sfx"
+SFX_FILES = {
+    "whoosh_soft": "whoosh_soft.wav",
+    "pop_crisp": "pop_crisp.wav",
+    "tick_mech": "tick_mech.wav",
+    "thud_low": "thud_low.wav",
+}
+SFX_DEFAULT_GAIN_DB = {
+    "whoosh_soft": -17.0,
+    "pop_crisp": -15.5,
+    "tick_mech": -18.0,
+    "thud_low": -15.5,
+}
+
+FORBIDDEN_CSS_TOKENS = (
+    "backdrop-filter",
+    "linear-gradient",
+    "radial-gradient",
+    "text-shadow",
+    "-webkit-text-stroke",
+    "rotate(",
+    "keyframes shake",
+    "keyframes bounce",
+)
+
+FORBIDDEN_MOTION_TOKENS = frozenset({
+    "rotate", "shake", "bounce", "flash", "sticker",
+    "flashy_transition", "blue_purple_gradient", "glass_morphism",
+})
+
+GSAP_CANDIDATES = (
+    ROOT / ".runtime" / "huashu-motion" / "templates" / "blank" / "vendor" / "gsap.min.js",
+    ROOT / ".runtime" / "huashu-motion" / "examples" / "showcase" / "vendor" / "gsap.min.js",
+)
+
+
+class HyperFramesRenderError(RuntimeError):
+    """Fail-closed error during timeline validation, lint/check, or render."""
+
+
+def _load_account_palette(account_slug: str) -> Dict[str, str]:
+    dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
+    if not dna_path.is_file():
+        raise HyperFramesRenderError(f"account DNA not found: {dna_path}")
+    dna = json.loads(dna_path.read_text(encoding="utf-8"))
+    palette = ((dna.get("brand") or {}).get("palette") or {})
+    required = ("base", "surface", "ink", "muted", "accent", "problem")
+    missing = [k for k in required if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(palette.get(k) or ""))]
+    if missing:
+        raise HyperFramesRenderError(f"{account_slug}: brand.palette missing valid hex for {missing}")
+    out = {k: str(palette[k]) for k in required}
+    motion_pal = (((dna.get("visual") or {}).get("motion") or {}).get("motion_profile") or {}).get("palette") or {}
+    out["accent2"] = str(motion_pal.get("accent2") or palette["accent"])
+    return out
+
+
+def _visible_char_len(text: str) -> int:
+    """Count display characters for the <= 14 Chinese char caption rule."""
+    cleaned = re.sub(r"\s+", "", str(text or ""))
+    return len(cleaned)
+
+
+def align_keyword_ms(
+    words: Sequence[Dict[str, Any]],
+    keyword: str,
+    *,
+    min_start_ms: int = 0,
+) -> Optional[Tuple[int, int]]:
+    """Find the millisecond [start_ms, end_ms] span for a spoken keyword."""
+    needle = re.sub(r"[\s，。！？、,.!?：:]+", "", str(keyword or "")).casefold()
+    if not needle or not words:
+        return None
+    tokens: List[Tuple[str, int, int]] = []
+    for item in words:
+        w = re.sub(r"[\s，。！？、,.!?：:]+", "", str(item.get("word") or "")).casefold()
+        if not w:
+            continue
+        tokens.append((w, int(item.get("start_ms", 0)), int(item.get("end_ms", 0))))
+    for i in range(len(tokens)):
+        if tokens[i][1] < min_start_ms:
+            continue
+        acc = ""
+        spans: List[Tuple[int, int, int, int]] = []
+        for j in range(i, min(len(tokens), i + 12)):
+            c_start = len(acc)
+            acc += tokens[j][0]
+            c_end = len(acc)
+            spans.append((c_start, c_end, tokens[j][1], tokens[j][2]))
+            pos = acc.find(needle)
+            if pos != -1:
+                match_end_char = pos + len(needle)
+                start_tok = next(s for s in spans if s[1] > pos)
+                end_tok = next(s for s in reversed(spans) if s[0] < match_end_char)
+                return start_tok[2], max(end_tok[3], start_tok[2] + 200)
+            if len(acc) > len(needle) + 8:
+                break
+    return None
+
+
+def build_captions_from_words(
+    words: Sequence[Dict[str, Any]],
+    *,
+    max_chars: int = MAX_CAPTION_CHARS,
+    highlights: Sequence[str] = (),
+    duration_ms: int = 0,
+) -> List[Dict[str, Any]]:
+    """Chunk millisecond word timestamps into short <=14-char caption cues.
+
+    Coalesces per-letter Latin runs (e.g. 'H','y','p','e','r','F','r','a','m','e','s')
+    into single tokens so English product names never split mid-word.
+    """
+    if not words:
+        return []
+
+    # Merge consecutive single ASCII-alphanumeric tokens from MiniMax word timestamps
+    merged_tokens: List[Dict[str, Any]] = []
+    for item in words:
+        raw = str(item.get("word") or "").strip()
+        if not raw:
+            continue
+        clean = re.sub(r"\s+", "", raw)
+        is_ascii_word = bool(re.fullmatch(r"[A-Za-z0-9_.\-]+", clean))
+        if (
+            is_ascii_word
+            and merged_tokens
+            and bool(re.fullmatch(r"[A-Za-z0-9_.\-]+", merged_tokens[-1]["word"]))
+            and not clean.startswith(".")
+        ):
+            merged_tokens[-1] = {
+                "word": merged_tokens[-1]["word"] + clean,
+                "start_ms": int(merged_tokens[-1]["start_ms"]),
+                "end_ms": max(int(merged_tokens[-1]["end_ms"]), int(item.get("end_ms", 0))),
+            }
+        else:
+            merged_tokens.append({
+                "word": clean,
+                "start_ms": int(item.get("start_ms", 0)),
+                "end_ms": int(item.get("end_ms", 0)),
+            })
+
+    cues: List[Dict[str, Any]] = []
+    buf_words: List[Dict[str, Any]] = []
+    buf_text = ""
+
+    def flush() -> None:
+        nonlocal buf_words, buf_text
+        if not buf_words:
+            return
+        text = re.sub(r"[，。！？、；：,\.!?;:]+$", "", buf_text).strip()
+        if not text:
+            buf_words = []
+            buf_text = ""
+            return
+        start_ms = int(buf_words[0]["start_ms"])
+        end_ms = max(int(buf_words[-1]["end_ms"]), start_ms + 250)
+        hl = ""
+        for cand in highlights:
+            if cand and cand in text:
+                hl = cand
+                break
+        cue_words: List[Dict[str, Any]] = []
+        last_idx = len(buf_words) - 1
+        for w_idx, w_item in enumerate(buf_words):
+            w_str = str(w_item["word"])
+            if w_idx == last_idx:
+                w_str = re.sub(r"[，。！？、；：,\.!?;:]+$", "", w_str).strip()
+            if not w_str:
+                continue
+            w_start = int(w_item["start_ms"])
+            w_end = max(int(w_item["end_ms"]), w_start + 40)
+            cue_words.append({
+                "word": w_str,
+                "start_ms": w_start,
+                "end_ms": w_end,
+            })
+        cues.append({
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "text": text,
+            **({"highlight": hl} if hl else {}),
+            "words": cue_words,
+        })
+        buf_words = []
+        buf_text = ""
+
+    for item in merged_tokens:
+        clean = str(item["word"])
+        is_punct_only = bool(re.fullmatch(r"[，。！？、；：,\.!?;:]+", clean))
+        if is_punct_only:
+            flush()
+            continue
+        candidate = buf_text + clean
+        ends_sentence = bool(re.search(r"[，。！？、；：,\.!?;:]$", clean))
+        clean_stripped = re.sub(r"[，。！？、；：,\.!?;:]+$", "", candidate)
+        if buf_words and _visible_char_len(clean_stripped) > max_chars:
+            flush()
+        buf_words.append(item)
+        buf_text += clean
+        if ends_sentence or _visible_char_len(re.sub(r"[，。！？、；：,\.!?;:]+$", "", buf_text)) >= max_chars:
+            flush()
+    flush()
+
+    if duration_ms > 0 and cues:
+        cues[-1]["end_ms"] = min(cues[-1]["end_ms"], duration_ms)
+    for i in range(len(cues) - 1):
+        if cues[i]["end_ms"] > cues[i + 1]["start_ms"]:
+            cues[i]["end_ms"] = cues[i + 1]["start_ms"]
+    for cue in cues:
+        c_end = int(cue["end_ms"])
+        for w in cue.get("words") or []:
+            if int(w["end_ms"]) > c_end:
+                w["end_ms"] = max(int(w["start_ms"]), c_end)
+    return cues
+
+
+def build_timeline(
+    *,
+    account_slug: str,
+    template: str,
+    word_timestamps_doc: Dict[str, Any],
+    plan_spec: Dict[str, Any],
+    audio_path: Path,
+    bgm_path: Optional[Path] = None,
+    bgm_duck_db: float = 5.0,
+) -> Dict[str, Any]:
+    """Build Audio-First timeline.json by aligning beats/PiPs to word_timestamps."""
+    if template not in SUPPORTED_TEMPLATES:
+        raise HyperFramesRenderError(f"unsupported template {template!r}; expected one of {SUPPORTED_TEMPLATES}")
+    if not audio_path.is_file():
+        raise HyperFramesRenderError(f"audio file not found: {audio_path}")
+
+    palette = _load_account_palette(account_slug)
+    words = list(word_timestamps_doc.get("words") or [])
+    if not words:
+        raise HyperFramesRenderError("word_timestamps.json contains no word entries; Audio-First alignment requires MiniMax word timestamps")
+
+    measured = measure_audio(audio_path)
+    duration_ms = int(round((measured.duration_s or 0.0) * 1000)) or int(word_timestamps_doc.get("duration_ms") or 0)
+    if duration_ms <= 0:
+        raise HyperFramesRenderError(f"invalid audio duration for {audio_path}")
+
+    beats_in = list(plan_spec.get("beats") or [])
+    if not beats_in:
+        raise HyperFramesRenderError("plan_spec.beats is required")
+
+    beats_out: List[Dict[str, Any]] = []
+    cursor_ms = 0
+    for idx, beat in enumerate(beats_in):
+        trigger = str(beat.get("trigger_keyword") or "").strip()
+        if idx == 0:
+            start_ms = 0
+        elif trigger:
+            matched = align_keyword_ms(words, trigger, min_start_ms=cursor_ms)
+            if matched is None:
+                raise HyperFramesRenderError(f"beat {beat.get('id') or idx}: trigger_keyword {trigger!r} not found in word_timestamps")
+            start_ms = matched[0]
+        else:
+            start_ms = int(beat.get("start_ms") if beat.get("start_ms") is not None else cursor_ms)
+        if beats_out and start_ms <= beats_out[-1]["start_ms"]:
+            start_ms = beats_out[-1]["start_ms"] + 500
+        if beats_out:
+            beats_out[-1]["end_ms"] = start_ms
+        slots_in = dict(beat.get("slots") or {})
+        if "media_fit" in beat and "media_fit" not in slots_in:
+            slots_in["media_fit"] = beat["media_fit"]
+        row = {
+            "id": str(beat.get("id") or f"beat-{idx+1}"),
+            "start_ms": start_ms,
+            "end_ms": duration_ms,
+            "trigger_keyword": trigger or None,
+            "transition": str(beat.get("transition") or "fade_slide_up"),
+            "transition_duration_s": float(beat.get("transition_duration_s", 0.25)),
+            "slots": slots_in,
+        }
+        if template == "insight-cards":
+            row["card_type"] = str(beat.get("card_type") or "hook_cover")
+        beats_out.append(row)
+        cursor_ms = start_ms
+
+    pips_out: List[Dict[str, Any]] = []
+    for idx, pip in enumerate(plan_spec.get("pips") or []):
+        trigger = str(pip.get("trigger_keyword") or "").strip()
+        if not trigger:
+            raise HyperFramesRenderError(f"pip {pip.get('id') or idx}: trigger_keyword is required for Audio-First sync")
+        matched = align_keyword_ms(words, trigger)
+        if matched is None:
+            raise HyperFramesRenderError(f"pip {pip.get('id') or idx}: trigger_keyword {trigger!r} not found in word_timestamps")
+        pip_start = matched[0]
+        pip_dur = int(pip.get("duration_ms") or 3200)
+        pip_end = min(duration_ms, pip_start + max(800, pip_dur))
+        pip_row: Dict[str, Any] = {
+            "id": str(pip.get("id") or f"pip-{idx+1}"),
+            "trigger_keyword": trigger,
+            "matched_word_ms": matched[0],
+            "start_ms": pip_start,
+            "end_ms": pip_end,
+            "label": str(pip.get("label") or trigger),
+            "caption": str(pip.get("caption") or ""),
+            "media_path": str(pip.get("media_path") or ""),
+            "media_fit": str(pip.get("media_fit") or "contain"),
+            "position": str(pip.get("position") or "bottom-right"),
+            "transition_duration_s": float(pip.get("transition_duration_s", 0.25)),
+        }
+        if pip.get("layout"):
+            pip_row["layout"] = str(pip["layout"])
+        if pip.get("focus_zoom"):
+            pip_row["focus_zoom"] = dict(pip["focus_zoom"])
+        if pip.get("highlight_sweep"):
+            pip_row["highlight_sweep"] = dict(pip["highlight_sweep"])
+        pips_out.append(pip_row)
+
+    highlights = list(plan_spec.get("caption_highlights") or [])
+    if plan_spec.get("captions"):
+        captions_out = list(plan_spec["captions"])
+    else:
+        captions_out = build_captions_from_words(
+            words, max_chars=MAX_CAPTION_CHARS, highlights=highlights, duration_ms=duration_ms,
+        )
+
+    timeline: Dict[str, Any] = {
+        "schema": TIMELINE_SCHEMA,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "meta": {
+            "account_slug": account_slug,
+            "template": template,
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "duration_ms": duration_ms,
+            "palette": palette,
+            "audio_path": audio_path.as_posix(),
+            **({"bgm_path": bgm_path.as_posix(), "bgm_duck_db": float(bgm_duck_db)} if bgm_path else {}),
+        },
+        "header": dict(plan_spec.get("header") or {"kicker": account_slug, "episode_tag": "AUDIO-FIRST"}),
+        "beats": beats_out,
+        "pips": pips_out,
+        "captions": captions_out,
+    }
+    return timeline
+
+
+def _collect_visual_events_ms(timeline: Dict[str, Any]) -> List[int]:
+    """Return sorted distinct timestamps (ms) where a visual change occurs."""
+    duration_ms = int((timeline.get("meta") or {}).get("duration_ms") or 0)
+    events: set[int] = {0}
+    if duration_ms > 0:
+        events.add(duration_ms)
+    for beat in timeline.get("beats") or []:
+        if beat.get("start_ms") is not None:
+            events.add(int(beat["start_ms"]))
+    for pip in timeline.get("pips") or []:
+        if pip.get("start_ms") is not None:
+            events.add(int(pip["start_ms"]))
+        if pip.get("end_ms") is not None:
+            end_ms = int(pip["end_ms"])
+            if 0 < end_ms < duration_ms:
+                events.add(end_ms)
+    for cue in timeline.get("captions") or []:
+        if str(cue.get("highlight") or "").strip() and cue.get("start_ms") is not None:
+            events.add(int(cue["start_ms"]))
+    for extra in timeline.get("visual_events_ms") or []:
+        events.add(int(extra))
+    return sorted(t for t in events if 0 <= t <= max(0, duration_ms))
+
+
+def validate_timeline(
+    timeline: Dict[str, Any],
+    *,
+    base_dir: Optional[Path] = None,
+    enforce_pacing: bool = True,
+) -> None:
+    """Enforce motion, palette, caption length, visual pacing, and asset rules."""
+    if timeline.get("schema") != TIMELINE_SCHEMA:
+        raise HyperFramesRenderError(f"invalid timeline schema: {timeline.get('schema')!r}")
+    meta = timeline.get("meta") or {}
+    template = meta.get("template")
+    if template not in SUPPORTED_TEMPLATES:
+        raise HyperFramesRenderError(f"unsupported template {template!r}")
+    account_slug = str(meta.get("account_slug") or "")
+    expected_palette = _load_account_palette(account_slug)
+    actual_palette = meta.get("palette") or {}
+    for key in ("base", "surface", "ink", "accent", "problem"):
+        if str(actual_palette.get(key) or "").upper() != expected_palette[key].upper():
+            raise HyperFramesRenderError(
+                f"palette mismatch on {key!r}: got {actual_palette.get(key)!r}, expected {expected_palette[key]!r}"
+            )
+    if meta.get("bgm_path"):
+        duck = float(meta.get("bgm_duck_db", 0.0))
+        if not (MIN_BGM_DUCK_DB <= duck <= MAX_BGM_DUCK_DB):
+            raise HyperFramesRenderError(
+                f"bgm_duck_db={duck} outside allowed [{MIN_BGM_DUCK_DB}, {MAX_BGM_DUCK_DB}] dB"
+            )
+
+    for beat in timeline.get("beats") or []:
+        t_name = str(beat.get("transition") or "fade_slide_up").lower()
+        if t_name in FORBIDDEN_MOTION_TOKENS:
+            raise HyperFramesRenderError(f"forbidden transition {t_name!r} in beat {beat.get('id')}")
+        dur = float(beat.get("transition_duration_s", 0.25))
+        if dur != 0.0 and not (0.2 <= dur <= 0.3):
+            raise HyperFramesRenderError(
+                f"beat {beat.get('id')}: transition_duration_s={dur} must be 0 (hard cut) or within [0.2, 0.3]"
+            )
+        slots = beat.get("slots") or {}
+        fit = str(slots.get("media_fit") or "contain")
+        if fit not in ALLOWED_MEDIA_FITS:
+            raise HyperFramesRenderError(f"beat {beat.get('id')}: invalid media_fit {fit!r}")
+        media = slots.get("media_path")
+        if media:
+            ext = Path(str(media)).suffix.lower()
+            if ext not in ALLOWED_MEDIA_EXTS:
+                raise HyperFramesRenderError(
+                    f"beat {beat.get('id')}: unsupported media extension {ext!r}; allowed {sorted(ALLOWED_MEDIA_EXTS)}"
+                )
+        if media and base_dir is not None:
+            resolved = _resolve_asset_path(str(media), base_dir)
+            if not resolved.is_file():
+                raise HyperFramesRenderError(f"beat {beat.get('id')}: media_path not found: {resolved}")
+
+    for pip in timeline.get("pips") or []:
+        dur = float(pip.get("transition_duration_s", 0.25))
+        if dur != 0.0 and not (0.2 <= dur <= 0.3):
+            raise HyperFramesRenderError(
+                f"pip {pip.get('id')}: transition_duration_s={dur} must be 0 or within [0.2, 0.3]"
+            )
+        fit = str(pip.get("media_fit") or "contain")
+        if fit not in ALLOWED_MEDIA_FITS:
+            raise HyperFramesRenderError(f"pip {pip.get('id')}: invalid media_fit {fit!r}")
+        media = pip.get("media_path")
+        if not media:
+            raise HyperFramesRenderError(f"pip {pip.get('id')}: media_path is required")
+        ext = Path(str(media)).suffix.lower()
+        if ext not in ALLOWED_MEDIA_EXTS:
+            raise HyperFramesRenderError(
+                f"pip {pip.get('id')}: unsupported media extension {ext!r}; allowed {sorted(ALLOWED_MEDIA_EXTS)}"
+            )
+        if base_dir is not None:
+            resolved = _resolve_asset_path(str(media), base_dir)
+            if not resolved.is_file():
+                raise HyperFramesRenderError(f"pip {pip.get('id')}: media_path not found: {resolved}")
+
+    for idx, cue in enumerate(timeline.get("captions") or []):
+        text = str(cue.get("text") or "")
+        if _visible_char_len(text) > MAX_CAPTION_CHARS:
+            raise HyperFramesRenderError(
+                f"caption[{idx}] exceeds {MAX_CAPTION_CHARS} Chinese chars ({_visible_char_len(text)}): {text!r}"
+            )
+
+    duration_ms = int(meta.get("duration_ms") or 0)
+    if enforce_pacing and duration_ms > 0:
+        events = _collect_visual_events_ms(timeline)
+        if duration_ms > OPENING_HOOK_WINDOW_MS:
+            has_opening_hook = any(0 < t <= OPENING_HOOK_WINDOW_MS for t in events if t < duration_ms)
+            if not has_opening_hook:
+                raise HyperFramesRenderError(
+                    f"visual pacing violation: no opening hook visual change within first {OPENING_HOOK_WINDOW_MS}ms"
+                )
+        for prev_ms, next_ms in zip(events, events[1:]):
+            gap = next_ms - prev_ms
+            if gap > MAX_STATIC_VISUAL_GAP_MS:
+                raise HyperFramesRenderError(
+                    f"visual pacing violation: static interval {prev_ms}ms..{next_ms}ms ({gap}ms) "
+                    f"exceeds {MAX_STATIC_VISUAL_GAP_MS}ms limit (recommended 3000-5000ms)"
+                )
+
+
+def validate_composition_html(html_text: str) -> None:
+    """Reject forbidden CSS effects (gradients, glassmorphism, shadow, rotation)."""
+    lowered = html_text.casefold()
+    for token in FORBIDDEN_CSS_TOKENS:
+        if token in lowered:
+            raise HyperFramesRenderError(f"forbidden visual CSS/motion token detected in template: {token!r}")
+
+
+def _resolve_gsap() -> Path:
+    for cand in GSAP_CANDIDATES:
+        if cand.is_file():
+            return cand
+    raise HyperFramesRenderError("local vendor/gsap.min.js not found")
+
+
+def _stage_asset(src: Path, assets_dir: Path, used_names: set[str]) -> str:
+    name = src.name
+    stem, suffix = src.stem, src.suffix
+    counter = 1
+    while name in used_names:
+        name = f"{stem}-{counter}{suffix}"
+        counter += 1
+    used_names.add(name)
+    dest = assets_dir / name
+    shutil.copy2(src, dest)
+    return f"assets/{name}"
+
+
+def _resolve_asset_path(raw: str, asset_base_dir: Path) -> Path:
+    p = Path(raw)
+    if p.is_absolute():
+        return p
+    for base in (asset_base_dir, ROOT):
+        cand = (base / p).resolve()
+        if cand.is_file():
+            return cand
+    return (asset_base_dir / p).resolve()
+
+
+def hydrate_composition(
+    timeline: Dict[str, Any],
+    *,
+    work_dir: Path,
+    asset_base_dir: Path,
+) -> Path:
+    """Copy locked template + assets into work_dir and inject timeline JSON."""
+    template = timeline["meta"]["template"]
+    tpl_html = ROOT / "templates" / "video" / template / "index.html"
+    if not tpl_html.is_file():
+        raise HyperFramesRenderError(f"locked template missing: {tpl_html}")
+
+    if work_dir.exists():
+        shutil.rmtree(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    vendor_dir = work_dir / "vendor"
+    vendor_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_resolve_gsap(), vendor_dir / "gsap.min.js")
+
+    fonts_dir = work_dir / "fonts"
+    fonts_dir.mkdir(parents=True, exist_ok=True)
+    for font_name in ("msyh.ttc", "consola.ttf"):
+        for font_root in (Path("C:/Windows/Fonts"), Path("/usr/share/fonts")):
+            candidate = font_root / font_name
+            if candidate.is_file():
+                shutil.copy2(candidate, fonts_dir / font_name)
+                break
+
+    assets_dir = work_dir / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    used_names: set[str] = set()
+
+    staged = json.loads(json.dumps(timeline))
+    audio_src = _resolve_asset_path(staged["meta"]["audio_path"], asset_base_dir)
+    staged["meta"]["audio_src"] = _stage_asset(audio_src, assets_dir, used_names)
+
+    for beat in staged.get("beats") or []:
+        slots = beat.get("slots") or {}
+        if slots.get("media_path"):
+            src = _resolve_asset_path(slots["media_path"], asset_base_dir)
+            slots["media_path"] = _stage_asset(src, assets_dir, used_names)
+
+    for pip in staged.get("pips") or []:
+        if pip.get("media_path"):
+            src = _resolve_asset_path(pip["media_path"], asset_base_dir)
+            pip["media_path"] = _stage_asset(src, assets_dir, used_names)
+
+    raw_html = tpl_html.read_text(encoding="utf-8")
+    validate_composition_html(raw_html)
+    duration_s = max(1.0, float(staged["meta"]["duration_ms"]) / 1000.0)
+    injected_json = json.dumps(staged, ensure_ascii=False).replace("</", "<\\/")
+    rendered_html = (
+        raw_html
+        .replace("__DURATION_S__", f"{duration_s:.3f}")
+        .replace("__TIMELINE_JSON__", injected_json)
+    )
+    index_path = work_dir / "index.html"
+    index_path.write_text(rendered_html, encoding="utf-8")
+    (work_dir / "timeline.json").write_text(
+        json.dumps(staged, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return index_path
+
+
+def collect_sfx_events(
+    timeline: Dict[str, Any],
+    *,
+    sfx_dir: Optional[Path] = None,
+) -> List[Dict[str, Any]]:
+    """Derive millisecond-aligned procedural SFX events from timeline beats, PiPs, and highlights."""
+    if timeline.get("sfx_disabled"):
+        return []
+    base_dir = sfx_dir or SFX_DIR
+    duration_ms = int((timeline.get("meta") or {}).get("duration_ms") or 0)
+    if duration_ms <= 0:
+        return []
+
+    raw_events: List[Dict[str, Any]] = []
+    explicit = timeline.get("sfx_events")
+    if isinstance(explicit, list) and explicit:
+        for item in explicit:
+            name = str(item.get("sfx") or "").strip()
+            if name not in SFX_FILES:
+                continue
+            raw_events.append({
+                "time_ms": int(item.get("time_ms") or 0),
+                "sfx": name,
+                "gain_db": float(item.get("gain_db", SFX_DEFAULT_GAIN_DB[name])),
+                "reason": str(item.get("reason") or "explicit"),
+            })
+    else:
+        occupied_ms: List[int] = []
+        for idx, beat in enumerate(timeline.get("beats") or []):
+            start_ms = int(beat.get("start_ms") or 0)
+            slots = beat.get("slots") or {}
+            is_problem = str(slots.get("status_tone") or "").lower() == "problem"
+            if is_problem:
+                t_ms = max(20, start_ms)
+                raw_events.append({
+                    "time_ms": t_ms,
+                    "sfx": "thud_low",
+                    "gain_db": SFX_DEFAULT_GAIN_DB["thud_low"],
+                    "reason": f"beat:{beat.get('id') or idx}:problem",
+                })
+                occupied_ms.append(t_ms)
+            elif idx > 0:
+                t_ms = max(0, start_ms - 60)
+                raw_events.append({
+                    "time_ms": t_ms,
+                    "sfx": "whoosh_soft",
+                    "gain_db": SFX_DEFAULT_GAIN_DB["whoosh_soft"],
+                    "reason": f"beat:{beat.get('id') or idx}:transition",
+                })
+                occupied_ms.append(t_ms)
+            if slots.get("strike_value") or slots.get("counter_to") is not None:
+                tick_ms = min(max(0, duration_ms - 120), start_ms + 380)
+                raw_events.append({
+                    "time_ms": tick_ms,
+                    "sfx": "tick_mech",
+                    "gain_db": SFX_DEFAULT_GAIN_DB["tick_mech"],
+                    "reason": f"beat:{beat.get('id') or idx}:metric",
+                })
+                occupied_ms.append(tick_ms)
+
+        for idx, pip in enumerate(timeline.get("pips") or []):
+            p_ms = max(0, int(pip.get("start_ms") or 0))
+            raw_events.append({
+                "time_ms": p_ms,
+                "sfx": "pop_crisp",
+                "gain_db": SFX_DEFAULT_GAIN_DB["pop_crisp"],
+                "reason": f"pip:{pip.get('id') or idx}",
+            })
+            occupied_ms.append(p_ms)
+
+        for idx, cue in enumerate(timeline.get("captions") or []):
+            hl = str(cue.get("highlight") or "").strip()
+            if not hl:
+                continue
+            hl_ms = int(cue.get("start_ms") or 0)
+            for w in cue.get("words") or []:
+                w_txt = str(w.get("word") or "")
+                if w_txt and (w_txt in hl or hl in w_txt):
+                    hl_ms = int(w.get("start_ms") or hl_ms)
+                    break
+            if any(abs(hl_ms - prev) < 420 for prev in occupied_ms):
+                continue
+            raw_events.append({
+                "time_ms": hl_ms,
+                "sfx": "tick_mech",
+                "gain_db": SFX_DEFAULT_GAIN_DB["tick_mech"],
+                "reason": f"caption:{idx}:{hl}",
+            })
+            occupied_ms.append(hl_ms)
+
+    resolved_events: List[Dict[str, Any]] = []
+    for ev in raw_events:
+        t_ms = int(ev["time_ms"])
+        if t_ms < 0 or t_ms >= max(1, duration_ms - 50):
+            continue
+        wav_path = base_dir / SFX_FILES[ev["sfx"]]
+        if not wav_path.is_file():
+            continue
+        gain_db = max(-18.0, min(-15.0, float(ev["gain_db"])))
+        resolved_events.append({
+            "time_ms": t_ms,
+            "sfx": ev["sfx"],
+            "gain_db": gain_db,
+            "path": wav_path,
+            "reason": ev["reason"],
+        })
+    resolved_events.sort(key=lambda r: (r["time_ms"], r["sfx"]))
+    return resolved_events
+
+
+def _build_audio_mix_graph(
+    *,
+    sfx_events: Sequence[Dict[str, Any]],
+    has_bgm: bool,
+    bgm_duck_db: float,
+) -> Tuple[List[Path], str]:
+    """Construct FFmpeg inputs (beyond norm_voice) and filter_complex graph for voice + SFX + optional BGM."""
+    extra_inputs: List[Path] = []
+    filter_parts: List[str] = ["[0:a]aresample=48000,aformat=channel_layouts=stereo[voice]"]
+    mix_labels: List[str] = ["[voice]"]
+
+    if sfx_events:
+        grouped: Dict[Path, List[Dict[str, Any]]] = {}
+        for ev in sfx_events:
+            p = Path(ev["path"])
+            grouped.setdefault(p, []).append(ev)
+
+        sfx_branches: List[str] = []
+        for sfx_path, events in grouped.items():
+            input_idx = 1 + len(extra_inputs)
+            extra_inputs.append(sfx_path)
+            if len(events) == 1:
+                ev = events[0]
+                t_ms = int(ev["time_ms"])
+                delay_seg = f"adelay={t_ms}|{t_ms}," if t_ms > 0 else ""
+                lbl = f"[sfx_{len(sfx_branches)}]"
+                filter_parts.append(
+                    f"[{input_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                    f"{delay_seg}volume={ev['gain_db']:.1f}dB{lbl}"
+                )
+                sfx_branches.append(lbl)
+            else:
+                split_labels = [f"[s_{input_idx}_{j}]" for j in range(len(events))]
+                filter_parts.append(
+                    f"[{input_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                    f"asplit={len(events)}{''.join(split_labels)}"
+                )
+                for j, ev in enumerate(events):
+                    t_ms = int(ev["time_ms"])
+                    delay_seg = f"adelay={t_ms}|{t_ms}," if t_ms > 0 else ""
+                    lbl = f"[sfx_{len(sfx_branches)}]"
+                    filter_parts.append(
+                        f"{split_labels[j]}{delay_seg}volume={ev['gain_db']:.1f}dB{lbl}"
+                    )
+                    sfx_branches.append(lbl)
+
+        if len(sfx_branches) == 1:
+            mix_labels.append(sfx_branches[0])
+        else:
+            filter_parts.append(
+                f"{''.join(sfx_branches)}amix=inputs={len(sfx_branches)}:duration=longest:dropout_transition=0:normalize=0[sfx_bus]"
+            )
+            mix_labels.append("[sfx_bus]")
+
+    if has_bgm:
+        bgm_idx = 1 + len(extra_inputs)
+        duck_factor_db = -abs(float(bgm_duck_db))
+        filter_parts.append(f"[{bgm_idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=-18dB[bgm_base]")
+        filter_parts.append(
+            f"[bgm_base][voice]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=250,"
+            f"volume={duck_factor_db}dB[bgm_ducked]"
+        )
+        mix_labels.append("[bgm_ducked]")
+
+    if len(mix_labels) == 1:
+        filter_parts.append("[voice]alimiter=limit=0.841:level=0[aout]")
+    elif has_bgm:
+        filter_parts.append(
+            f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0,"
+            f"loudnorm=I={TARGET_VOICE_LUFS}:TP={TARGET_TRUE_PEAK_DB}:LRA=11[aout]"
+        )
+    else:
+        filter_parts.append(
+            f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=0:normalize=0,"
+            f"alimiter=limit=0.841:level=0[aout]"
+        )
+    return extra_inputs, ";".join(filter_parts)
+
+
+def _postprocess_audio_mux(
+    *,
+    raw_video: Path,
+    voice_wav: Path,
+    out_mp4: Path,
+    bgm_path: Optional[Path] = None,
+    bgm_duck_db: float = 5.0,
+    sfx_events: Optional[Sequence[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Normalize narration to -14 LUFS, mix procedural SFX (-18..-15 dB) and optional ducked BGM."""
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    norm_voice = out_mp4.parent / f".{out_mp4.stem}-voice-14lufs.wav"
+    cmd_norm = [
+        "ffmpeg", "-y", "-hide_banner", "-nostdin",
+        "-i", str(voice_wav),
+        "-af", f"loudnorm=I={TARGET_VOICE_LUFS}:TP={TARGET_TRUE_PEAK_DB}:LRA=11",
+        "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le",
+        str(norm_voice),
+    ]
+    res_norm = hidden_run(cmd_norm, timeout=180)
+    if res_norm.returncode != 0 or not norm_voice.is_file():
+        raise HyperFramesRenderError(f"ffmpeg -14 LUFS voice normalization failed: {(res_norm.stderr or '')[-400:]}")
+
+    voice_stats = measure_audio(norm_voice)
+    mixed_audio = norm_voice
+    active_sfx = list(sfx_events or [])
+    has_bgm = bgm_path is not None and bgm_path.is_file()
+
+    if active_sfx or has_bgm:
+        mixed_wav = out_mp4.parent / f".{out_mp4.stem}-mixed.wav"
+        sfx_inputs, filter_complex = _build_audio_mix_graph(
+            sfx_events=active_sfx,
+            has_bgm=has_bgm,
+            bgm_duck_db=bgm_duck_db,
+        )
+        cmd_mix: List[str] = ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-i", str(norm_voice)]
+        for sfx_p in sfx_inputs:
+            cmd_mix.extend(["-i", str(sfx_p)])
+        if has_bgm and bgm_path is not None:
+            cmd_mix.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
+        cmd_mix.extend([
+            "-filter_complex", filter_complex,
+            "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+            str(mixed_wav),
+        ])
+        res_mix = hidden_run(cmd_mix, timeout=180)
+        if res_mix.returncode != 0 or not mixed_wav.is_file():
+            raise HyperFramesRenderError(f"ffmpeg SFX/BGM audio mix failed: {(res_mix.stderr or '')[-400:]}")
+        mixed_audio = mixed_wav
+
+    cmd_mux = [
+        "ffmpeg", "-y", "-hide_banner", "-nostdin",
+        "-i", str(raw_video),
+        "-i", str(mixed_audio),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-shortest", str(out_mp4),
+    ]
+    res_mux = hidden_run(cmd_mux, timeout=300)
+    if res_mux.returncode != 0 or not out_mp4.is_file():
+        raise HyperFramesRenderError(f"ffmpeg mux failed: {(res_mux.stderr or '')[-400:]}")
+
+    final_audio_stats = measure_audio(out_mp4)
+    return {
+        "voice_lufs_after_norm": voice_stats.integrated_lufs,
+        "voice_true_peak_db": voice_stats.true_peak_db,
+        "final_lufs": final_audio_stats.integrated_lufs,
+        "final_true_peak_db": final_audio_stats.true_peak_db,
+        "bgm_applied": has_bgm,
+        "bgm_duck_db": float(bgm_duck_db) if has_bgm else None,
+        "sfx_applied": bool(active_sfx),
+        "sfx_count": len(active_sfx),
+        "sfx_events": [
+            {"time_ms": ev["time_ms"], "sfx": ev["sfx"], "gain_db": ev["gain_db"], "reason": ev["reason"]}
+            for ev in active_sfx
+        ],
+    }
+
+
+def render_from_timeline(
+    timeline: Dict[str, Any],
+    *,
+    work_dir: Path,
+    out_mp4: Path,
+    asset_base_dir: Path,
+    receipt_out: Optional[Path] = None,
+    quality: str = "high",
+    skip_render: bool = False,
+    workers: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Validate, lint/check with HyperFrames, render, and normalize loudness."""
+    validate_timeline(timeline, base_dir=asset_base_dir)
+    index_path = hydrate_composition(timeline, work_dir=work_dir, asset_base_dir=asset_base_dir)
+
+    npx_bin = shutil.which("npx")
+    if not npx_bin:
+        raise HyperFramesRenderError("npx not found on PATH; HyperFrames CLI is required")
+
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+
+    lint_res = hidden_run([npx_bin, "--yes", "hyperframes", "lint", str(work_dir)], cwd=str(ROOT), env=env, timeout=180)
+    if lint_res.returncode != 0:
+        raise HyperFramesRenderError(
+            f"hyperframes lint failed (exit {lint_res.returncode}): {(lint_res.stdout or '') + (lint_res.stderr or '')}"
+        )
+
+    check_res = hidden_run([npx_bin, "--yes", "hyperframes", "check", str(work_dir), "--json"], cwd=str(ROOT), env=env, timeout=240)
+    if check_res.returncode != 0:
+        raise HyperFramesRenderError(
+            f"hyperframes check failed (exit {check_res.returncode}): {(check_res.stdout or '') + (check_res.stderr or '')}"
+        )
+
+    raw_mp4 = work_dir / "raw-render.mp4"
+    audio_stats: Dict[str, Any] = {}
+    if not skip_render:
+        render_env = dict(env)
+        if os.name == "nt":
+            render_env.setdefault("HF_SEGMENTED_CAPTURE", "true")
+        render_cmd = [
+            npx_bin, "--yes", "hyperframes", "render", str(work_dir),
+            "--quality", quality,
+            "--output", str(raw_mp4),
+        ]
+        if workers is not None:
+            render_cmd.extend(["--workers", str(max(1, int(workers)))])
+        elif os.name == "nt":
+            render_cmd.append("--low-memory-mode")
+        render_res = hidden_run(render_cmd, cwd=str(ROOT), env=render_env, timeout=900)
+        if render_res.returncode != 0 or not raw_mp4.is_file():
+            raise HyperFramesRenderError(
+                f"hyperframes render failed (exit {render_res.returncode}): {(render_res.stdout or '') + (render_res.stderr or '')}"
+            )
+        expected_s = float(timeline["meta"]["duration_ms"]) / 1000.0
+        raw_stats = measure_audio(raw_mp4)
+        if raw_stats.duration_s is None or abs(raw_stats.duration_s - expected_s) > 0.6:
+            raise HyperFramesRenderError(
+                f"rendered raw video duration {raw_stats.duration_s}s disagrees with timeline duration {expected_s:.3f}s"
+            )
+        voice_wav = Path(timeline["meta"]["audio_path"])
+        if not voice_wav.is_absolute():
+            voice_wav = asset_base_dir / voice_wav
+        bgm_raw = timeline["meta"].get("bgm_path")
+        bgm_path = None
+        if bgm_raw:
+            bgm_path = Path(bgm_raw) if Path(bgm_raw).is_absolute() else (asset_base_dir / bgm_raw)
+        sfx_events = collect_sfx_events(timeline)
+        audio_stats = _postprocess_audio_mux(
+            raw_video=raw_mp4,
+            voice_wav=voice_wav,
+            out_mp4=out_mp4,
+            bgm_path=bgm_path,
+            bgm_duck_db=float(timeline["meta"].get("bgm_duck_db") or 5.0),
+            sfx_events=sfx_events,
+        )
+
+    receipt = {
+        "schema": RENDER_RECEIPT_SCHEMA,
+        "engine": "hyperframes",
+        "template": timeline["meta"]["template"],
+        "account_slug": timeline["meta"]["account_slug"],
+        "composition_html": str(index_path),
+        "lint_ok": True,
+        "check_ok": True,
+        "rendered": not skip_render,
+        "output_mp4": str(out_mp4) if not skip_render else None,
+        "duration_ms": timeline["meta"]["duration_ms"],
+        "beats_count": len(timeline.get("beats") or []),
+        "pips_count": len(timeline.get("pips") or []),
+        "captions_count": len(timeline.get("captions") or []),
+        "audio_postprocess": audio_stats,
+        "human_review": "PENDING_FOUNDER_REVIEW",
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+    if receipt_out is not None:
+        receipt_out.parent.mkdir(parents=True, exist_ok=True)
+        receipt_out.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return receipt
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Build Audio-First timeline and render via HyperFrames.")
+    parser.add_argument("--timeline", default="", help="existing timeline.json to render")
+    parser.add_argument("--plan", default="", help="beat/PiP plan JSON (used with --word-timestamps to build timeline.json)")
+    parser.add_argument("--word-timestamps", default="", help="MiniMax word_timestamps.json")
+    parser.add_argument("--audio", default="", help="narration WAV path")
+    parser.add_argument("--bgm", default="", help="optional BGM audio path")
+    parser.add_argument("--bgm-duck-db", type=float, default=5.0, help="BGM ducking dB (4..6)")
+    parser.add_argument("--account", default="x-superplay-1024", help="account slug for palette DNA")
+    parser.add_argument("--template", default="tech-demo-pip", choices=SUPPORTED_TEMPLATES)
+    parser.add_argument("--timeline-out", default="", help="where to save generated timeline.json")
+    parser.add_argument("--work-dir", required=True, help="HyperFrames composition staging directory")
+    parser.add_argument("--out", required=True, help="final output MP4 path")
+    parser.add_argument("--receipt", default="", help="write render receipt JSON here")
+    parser.add_argument("--asset-base", default="", help="base directory for relative media paths")
+    parser.add_argument("--quality", default="high", choices=("draft", "standard", "high"))
+    parser.add_argument("--skip-render", action="store_true", help="run build/validate/lint/check only")
+    args = parser.parse_args(argv)
+
+    asset_base = Path(args.asset_base).resolve() if args.asset_base else ROOT
+    try:
+        if args.timeline:
+            timeline = json.loads(Path(args.timeline).read_text(encoding="utf-8"))
+        else:
+            if not args.plan or not args.word_timestamps or not args.audio:
+                parser.error("either --timeline or (--plan, --word-timestamps, --audio) is required")
+            plan_spec = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+            wt_doc = json.loads(Path(args.word_timestamps).read_text(encoding="utf-8"))
+            timeline = build_timeline(
+                account_slug=args.account,
+                template=args.template,
+                word_timestamps_doc=wt_doc,
+                plan_spec=plan_spec,
+                audio_path=Path(args.audio),
+                bgm_path=Path(args.bgm) if args.bgm else None,
+                bgm_duck_db=args.bgm_duck_db,
+            )
+            if args.timeline_out:
+                t_out = Path(args.timeline_out)
+                t_out.parent.mkdir(parents=True, exist_ok=True)
+                t_out.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        receipt = render_from_timeline(
+            timeline,
+            work_dir=Path(args.work_dir).resolve(),
+            out_mp4=Path(args.out).resolve(),
+            asset_base_dir=asset_base,
+            receipt_out=Path(args.receipt).resolve() if args.receipt else None,
+            quality=args.quality,
+            skip_render=args.skip_render,
+        )
+    except HyperFramesRenderError as exc:
+        print(json.dumps({"ok": False, "state": "BLOCKED", "reason": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 4
+    print(json.dumps({"ok": True, **receipt}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

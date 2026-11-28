@@ -55,12 +55,56 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CATALOG_ROOTS: Tuple[Path, ...] = (
     ROOT / "skills",
+)
+
+#: Legacy Easel and vendored tracks archived out of active Skill-First Routing.
+ARCHIVED_CATALOG_ROOTS: Tuple[Path, ...] = (
     ROOT / ".runtime" / "easel" / "skills" / "openclaw",
     ROOT / ".runtime" / "easel" / "skills" / "builtin",
     ROOT / "Easel" / "skills" / "openclaw",
     ROOT / "Easel" / "skills" / "builtin",
     ROOT / "vendor" / "gzh-thinktank" / "gzh_未来智能" / "skills",
 )
+
+#: Strict Allowlist-Only mode: host stores outside these exact skill names are
+#: ignored so conflicting frontend, copywriting, and legacy video skills never
+#: leak into routing or doctor output.
+ALLOWLIST_ONLY: bool = True
+
+ALLOWLIST_REPO_SKILLS: frozenset[str] = frozenset({
+    "x-high-engagement-copywriter",
+    "x-organic-growth-operator",
+})
+
+ALLOWLIST_SHARED_SKILLS: frozenset[str] = frozenset({
+    "hyperframes",
+    "hyperframes-animation",
+    "hyperframes-cli",
+    "hyperframes-core",
+    "hyperframes-creative",
+    "hyperframes-keyframes",
+    "hyperframes-registry",
+    "reverse-any-video",
+    "style-sampling",
+    "media-use",
+    "x-superplay-copy-orchestrator",
+    "x-superplay-broll-production",
+    "x-superplay-capture-plan",
+    "x-superplay-source-research",
+    "x-superplay-design-direction",
+    "ian-xiaohei-illustrations",
+    "ian-xiaohei-scenes",
+})
+
+#: Engines retired during Phase 1 single-engine convergence (HyperFrames only).
+DISABLED_ENGINES: frozenset[str] = frozenset({
+    "huashu-art-motion",
+    "x-superplay-huashu-motion",
+    "contentops-remotion-clips",
+    "remotion",
+    "manim",
+    "motion-canvas",
+})
 
 #: Read order is priority order: repo-owned, pinned runtime, working checkout,
 #: then vendored track. Each shadowed copy is reported.
@@ -83,8 +127,9 @@ CATALOG_RIGHTS: Dict[str, str] = {
 #: Skills installed in the agent shared store. They are not Easel skills and do
 #: not live under a catalog root, so they need their own declared base. The
 #: store is the single authoritative copy; host directories only link to it.
+DEFAULT_SHARED_SKILL_ROOT: Path = Path.home() / ".agents" / "skills"
 SHARED_SKILL_ROOT: Path = Path(
-    os.environ.get("AGENT_SHARED_SKILLS", str(Path.home() / ".agents" / "skills"))
+    os.environ.get("AGENT_SHARED_SKILLS", str(DEFAULT_SHARED_SKILL_ROOT))
 )
 
 #: Declared capabilities. Only skills listed here can be resolved to a concrete
@@ -104,11 +149,41 @@ REASON_UNVERIFIED_RIGHTS = "UNVERIFIED_RIGHTS"
 REASON_UNAUTHORIZED_PROVIDER = "UNAUTHORIZED_PROVIDER"
 REASON_SKILL_NOT_INSTALLED = "SKILL_NOT_INSTALLED"
 REASON_OUT_OF_SCOPE = "OUT_OF_SCOPE"
+REASON_ARCHIVED_ENGINE = "ARCHIVED_ENGINE"
 REASON_RESOLVABLE = "RESOLVABLE"
 
 #: The routing rule that this helper implements. The policy test asserts it is
 #: present in both agent instruction files.
 RULE_MARKER = "Skill-First Routing"
+
+
+def _is_repo_skills_root(root: Path) -> bool:
+    try:
+        return root.resolve() == (ROOT / "skills").resolve()
+    except OSError:
+        return root == ROOT / "skills"
+
+
+def _is_default_shared_root(root: Path) -> bool:
+    try:
+        return root.resolve() == DEFAULT_SHARED_SKILL_ROOT.resolve()
+    except OSError:
+        return root == DEFAULT_SHARED_SKILL_ROOT
+
+
+def _is_allowlisted(name: str, dir_name: str, *, source: str, root: Path) -> bool:
+    """Apply Allowlist-Only filtering to real repo/host skill stores."""
+    if name in DISABLED_ENGINES or dir_name in DISABLED_ENGINES:
+        return False
+    if not ALLOWLIST_ONLY:
+        return True
+    if source == "shared":
+        if not _is_default_shared_root(root):
+            return True
+        return name in ALLOWLIST_SHARED_SKILLS or dir_name in ALLOWLIST_SHARED_SKILLS
+    if _is_repo_skills_root(root):
+        return name in ALLOWLIST_REPO_SKILLS or dir_name in ALLOWLIST_REPO_SKILLS
+    return True
 
 
 def _front_matter(text: str) -> Dict[str, str]:
@@ -181,6 +256,8 @@ def catalog() -> Tuple[List[Dict[str, Any]], Optional[Path]]:
             text = skill_md.read_text(encoding="utf-8", errors="replace")
             meta = _front_matter(text)
             name = meta.get("name") or skill_md.parent.name
+            if not _is_allowlisted(name, skill_md.parent.name, source=label, root=root):
+                continue
             if name in by_name:
                 # A later root lost the name. Record it instead of dropping it
                 # silently: a cross-track collision is a fact worth seeing.
@@ -218,8 +295,11 @@ def shared_catalog() -> List[Dict[str, Any]]:
     skills: List[Dict[str, Any]] = []
     for skill_md in sorted(SHARED_SKILL_ROOT.glob("*/SKILL.md")):
         meta = _front_matter(skill_md.read_text(encoding="utf-8", errors="replace"))
+        name = meta.get("name") or skill_md.parent.name
+        if not _is_allowlisted(name, skill_md.parent.name, source="shared", root=SHARED_SKILL_ROOT):
+            continue
         skills.append({
-            "name": meta.get("name") or skill_md.parent.name,
+            "name": name,
             "description": meta.get("description", ""),
             "path": str(skill_md.parent),
         })
@@ -236,8 +316,11 @@ def _all_skill_entries() -> List[Dict[str, Any]]:
         for skill_md in sorted(root.glob("*/SKILL.md")):
             text = skill_md.read_text(encoding="utf-8", errors="replace")
             meta = _front_matter(text)
+            name = meta.get("name") or skill_md.parent.name
+            if not _is_allowlisted(name, skill_md.parent.name, source=label, root=root):
+                continue
             entries.append({
-                "name": meta.get("name") or skill_md.parent.name,
+                "name": name,
                 "dir_name": skill_md.parent.name,
                 "description": meta.get("description", ""),
                 "source": label,
@@ -249,8 +332,11 @@ def _all_skill_entries() -> List[Dict[str, Any]]:
     if SHARED_SKILL_ROOT.is_dir():
         for skill_md in sorted(SHARED_SKILL_ROOT.glob("*/SKILL.md")):
             meta = _front_matter(skill_md.read_text(encoding="utf-8", errors="replace"))
+            name = meta.get("name") or skill_md.parent.name
+            if not _is_allowlisted(name, skill_md.parent.name, source="shared", root=SHARED_SKILL_ROOT):
+                continue
             entries.append({
-                "name": meta.get("name") or skill_md.parent.name,
+                "name": name,
                 "dir_name": skill_md.parent.name,
                 "description": meta.get("description", ""),
                 "source": "shared",
@@ -435,7 +521,8 @@ def _runtime_state(entry: Dict[str, Any]) -> Dict[str, Any]:
     lock_env = runtime.get("lock_env") or ""
     lock_value = os.environ.get(lock_env) if lock_env else ""
     lock_present = bool(lock_value) and Path(lock_value).is_file()
-    if lock_env and not lock_present:
+    lock_optional = bool(runtime.get("lock_optional"))
+    if lock_env and not lock_present and not lock_optional:
         reasons.append(f"{lock_env} is not set to an existing lock file")
     state = "READY" if not reasons else "MISSING"
     return {
@@ -521,6 +608,14 @@ def resolve_capability(name: str, *, account: Optional[str] = None,
                        f"{needle!r} matches more than one declaration: {ids}")
     entry = entries[0]
 
+    if entry.get("disabled") or str(entry.get("status") or "").lower() == "archived":
+        return verdict(
+            VERDICT_BLOCKED,
+            REASON_ARCHIVED_ENGINE,
+            str(entry.get("archived_reason") or "capability is archived/disabled"),
+            entry,
+        )
+
     scope_failure = _scope_allows(entry, account, pipeline, stage)
     if scope_failure:
         return verdict(VERDICT_BLOCKED, REASON_OUT_OF_SCOPE, scope_failure, entry)
@@ -582,17 +677,26 @@ def capabilities_report(registry: Optional[Dict[str, Any]] = None) -> Dict[str, 
     data = registry if registry is not None else load_registry()
     entries = registry_entries(data)
     rows = []
+    active_rows = []
+    archived_rows = []
     for entry in entries:
         name = str(entry.get("id") or entry.get("name") or "")
-        rows.append(resolve_capability(name, registry=data))
-    resolvable = [row for row in rows if row["verdict"] == VERDICT_RESOLVABLE]
+        row = resolve_capability(name, registry=data)
+        rows.append(row)
+        if entry.get("disabled") or str(entry.get("status") or "").lower() == "archived":
+            archived_rows.append(row)
+        else:
+            active_rows.append(row)
+    resolvable = [row for row in active_rows if row["verdict"] == VERDICT_RESOLVABLE]
     return {
         "schema": REGISTRY_SCHEMA,
         "path": data.get("path"),
         "readable": bool(data.get("readable")),
         "total": len(rows),
+        "active_total": len(active_rows),
         "resolvable": len(resolvable),
-        "blocked": [row for row in rows if row["verdict"] != VERDICT_RESOLVABLE],
+        "blocked": [row for row in active_rows if row["verdict"] != VERDICT_RESOLVABLE],
+        "archived": archived_rows,
         "entries": rows,
         "execution_authorized": False,
     }
@@ -668,11 +772,29 @@ def doctor() -> Dict[str, Any]:
             unsafe.append(entry["path"])
     roots = catalog_sources()
     shared_present = SHARED_SKILL_ROOT.is_dir()
+    claude_skills_root = Path.home() / ".claude" / "skills"
+    claude_blocked: List[str] = []
+    if claude_skills_root.is_dir() and ALLOWLIST_ONLY:
+        for item in sorted(claude_skills_root.iterdir()):
+            if not (item.is_dir() or item.is_symlink()):
+                continue
+            if item.name.startswith("."):
+                continue
+            if item.name in DISABLED_ENGINES or item.name not in ALLOWLIST_SHARED_SKILLS:
+                claude_blocked.append(item.name)
     capabilities = capabilities_report()
-    ok = bool(entries) and not unsafe
+    ok = bool(entries) and not unsafe and not duplicates
+    archived_names = [entry["name"] for entry in archived_entries]
+    for row in capabilities.get("archived") or []:
+        name = row.get("name")
+        if name and name not in archived_names:
+            archived_names.append(name)
     return {
         "schema": "contentops.skill-doctor/v1",
         "ok": ok,
+        "allowlist_only": ALLOWLIST_ONLY,
+        "disabled_engines": sorted(DISABLED_ENGINES),
+        "host_claude_skills_blocked": len(claude_blocked),
         "roots": roots,
         "shared": {
             "path": str(SHARED_SKILL_ROOT),
@@ -696,16 +818,19 @@ def doctor() -> Dict[str, Any]:
             "unknown": rights_unknown,
             "restricted": restricted,
         },
-        "archived": [entry["name"] for entry in archived_entries],
+        "archived": archived_names,
         "credential_hints": credential_hints,
         "paid_hints": paid_hints,
         "capabilities": {
             "schema": capabilities["schema"],
             "path": capabilities["path"],
             "total": capabilities["total"],
+            "active_total": capabilities.get("active_total", capabilities["total"]),
             "resolvable": capabilities["resolvable"],
             "blocked": [{"name": row["name"], "reason": row["reason"],
                          "detail": row["detail"]} for row in capabilities["blocked"]],
+            "archived": [{"name": row["name"], "reason": row["reason"],
+                          "detail": row["detail"]} for row in capabilities.get("archived") or []],
         },
         "execution": {
             "authorized": False,

@@ -39,6 +39,7 @@ from contentops.media.minimax_native_tts import (  # noqa: E402
     build_t2a_payload,
     decode_hex_audio,
     host_is_documented_cn,
+    normalize_word_timestamps,
     send_t2a_once,
 )
 
@@ -384,6 +385,26 @@ def test_missing_credential_or_malformed_payload_never_reaches_the_transport():
             raise AssertionError("invalid input must be refused")
     assert transport.calls == []
     print("[ok] 13. invalid inputs are refused before the transport")
+
+
+@test
+def test_normalize_word_timestamps_extracts_nested_timestamped_words():
+    payload = [
+        {
+            "text": "今天实测。",
+            "time_begin": 0,
+            "time_end": 1200,
+            "timestamped_words": [
+                {"word": "今", "pronounce_word": "今", "time_begin": 40.0, "time_end": 210.4},
+                {"word": "天", "pronounce_word": "天", "time_begin": 210.4, "time_end": 390.6},
+            ],
+        }
+    ]
+    words = normalize_word_timestamps(payload)
+    assert len(words) == 2
+    assert words[0] == {"word": "今", "start_ms": 40, "end_ms": 210, "pronounce_text": "今"}
+    assert words[1] == {"word": "天", "start_ms": 210, "end_ms": 391, "pronounce_text": "天"}
+    print("[ok] 14. nested timestamped_words normalize cleanly to millisecond tokens")
 
 
 def main() -> int:

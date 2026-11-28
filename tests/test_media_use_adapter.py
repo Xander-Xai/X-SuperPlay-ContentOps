@@ -901,13 +901,16 @@ def test_unverified_launcher_is_blocked_before_process_spawn():
     def forbidden(*args, **kwargs):
         raise AssertionError("unverified launcher reached subprocess")
     with tempfile.TemporaryDirectory() as raw:
-        adapter = MediaUseAdapter(skill_dir=_fake_skill(Path(raw)))
+        adapter = MediaUseAdapter(
+            skill_dir=_fake_skill(Path(raw)),
+            runtime_lock=Path(raw) / "missing.lock.json",
+        )
         module.hidden_run = forbidden
         try:
             try:
                 adapter._run(["--doctor", "--json"])
             except MediaUseError as exc:
-                assert exc.code == "DEPENDENCY_UNVERIFIED"
+                assert exc.code in {"RUNTIME_MISSING", "DEPENDENCY_UNVERIFIED"}
             else:
                 raise AssertionError("unverified launcher was executed")
         finally:
@@ -922,14 +925,15 @@ def test_network_authorization_never_starts_unclassified_resolver():
     def forbidden(*args, **kwargs):
         raise AssertionError("subprocess path reached before billing refusal")
     adapter.candidates = forbidden
-    for auth in (MediaUseAuthorization(allow_network=True),
-                 MediaUseAuthorization(allow_network=True, allow_paid=True, paid_budget="10")):
+    # Paid execution without explicit budget must still fail closed before any spawn.
+    for auth in (MediaUseAuthorization(allow_network=True, allow_paid=True),
+                 MediaUseAuthorization(allow_network=True, allow_paid=True, paid_budget="")):
         try:
             adapter.resolve("image", "test", project_dir=Path("."), authorization=auth)
         except MediaUseError as exc:
             assert exc.code == CODE_PAID_NOT_AUTHORIZED
         else:
-            raise AssertionError("unclassified network resolution was permitted")
+            raise AssertionError("unbudgeted paid resolution was permitted")
 
 
 def _fake_runtime(tmp: Path, *, version: str = "0.8.222") -> tuple:

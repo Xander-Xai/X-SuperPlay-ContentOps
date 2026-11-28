@@ -734,6 +734,15 @@ jobs:
       - name: Run bundle template fixture tests
         run: python tests/test_bundle_template_fixture.py
 
+      - name: Run HyperFrames render & Audio-First timeline tests
+        run: python tests/test_hyperframes_render.py
+
+      - name: Run anti-AI-cliché copy lint & CUE compiler tests
+        run: python tests/test_lint_copy.py
+
+      - name: Run reference video deconstruction blueprint tests
+        run: python tests/test_deconstruct_reference.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 

@@ -18,7 +18,7 @@ fonts:
 colors:
   base: "#F4F2ED"
   accent: "#087FA6"
-  ink: "#18232B"
+  ink: "#18181B"
   muted: "#5C6970"
   surface: "#FFFFFF"
   problem: "#C84D42"
@@ -26,9 +26,9 @@ colors:
 captions:
   font: Noto Sans CJK SC
   size_px: 47
-  max_chars_per_line: 18
+  max_chars_per_line: 14
   density: sparse
-  highlight: "#38BDF8"
+  highlight: "#087FA6"
   outline: none
   shadow: none
   burn_style: "Fontsize=7,MarginV=18,Outline=0,Shadow=0,BorderStyle=1,PrimaryColour=&H002B2318,Alignment=2"

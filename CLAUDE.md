@@ -93,22 +93,18 @@ Key package boundaries:
 project.yaml source_refs
   → SourceArtifact (permission: NONE cannot back a claim)
   → ClaimLedger (quotes verified against the source)
-  → master script → storyboard
-  → MediaManifest (assets inventory + timeline)
-  → narration / subtitles → pinned Easel compose → qc_video → human review
+  → master script → MiniMax T2A v2 (word_timestamps.json)
+  → Audio-First timeline.json → locked HyperFrames template (templates/video/)
+  → FFmpeg loudness normalize (-14 LUFS) → qc_video → human review
 ```
 
-Huashu Art Motion is a project-local, non-paid draft renderer. `AUTO` runs it
-without a project execution-grant receipt; `REVIEW` can render the local draft
-for inspection as well. The adapter still checks the declared account route,
-pinned installed runtime, project-contained spec paths, registered asset bytes
-and rights. Its output stays visual support with `production_ready=false` and
-`publish_authorized=false`. Paid providers, network access and publication use
-their separate authorization and budget gates.
+**Single-Engine & Allowlist Convergence (Phase 1):**
+- Video rendering uses **HyperFrames only** (`templates/video/`, `scripts/render_hyperframes.py`). `huashu-art-motion`, `extensions/animation-remotion`, `manim`, `motion-canvas`, and `scripts/run_v1.py` (unless `--legacy-debug`) are **archived/disabled**.
+- Video narration uses **MiniMax `POST /v1/t2a_v2`** with `subtitle_enable: true` and `subtitle_type: "word"` (Fail-Fast; Windows SAPI and `edge-tts` fallbacks are removed from video production).
+- **Skill-First Routing (Allowlist-Only):** `scripts/skill_route.py` enforces an explicit allowlist of HyperFrames, `media-use`, X-SuperPlay first-party, and `ian-xiaohei-*` skills; all other host skills in `~/.claude/skills/` and `~/.agents/skills/` are ignored.
+- **Deterministic Template Slot Rule (Phase 2):** Agents producing video or graphic/carousel decks MUST NOT hand-write freeform HTML/CSS. Emit spoken script `[CUE: ...]` / `cards.json` (`templates/carousel/schema.json`) only and render via `scripts/render_hyperframes.py` or `scripts/render_cards.py --cards-json`.
 
 `scripts/m5_production.py` is the evidence-first entry (`sources → media_use → assets → claims → script → narration → subtitles → storyboard → compose → QC → review`). It always ends `PENDING_FOUNDER_REVIEW` with `production_ready: false`.
-
-Composition must reuse the pinned Easel through `scripts/assemble_easel.py` (`assemble_easel.run`). Do not add a second compositor.
 
 ### Pinned upstream
 

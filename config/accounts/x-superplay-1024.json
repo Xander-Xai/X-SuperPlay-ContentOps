@@ -16,9 +16,9 @@
     "slogan": "把未知，玩成结果。",
     "production_paradigm": "One Source, Multiple Native Assets",
     "palette": {
-      "base": "#0F1117",
-      "accent": "#38BDF8",
-      "ink": "#18232B",
+      "base": "#F4F2ED",
+      "accent": "#087FA6",
+      "ink": "#18181B",
       "muted": "#5C6970",
       "surface": "#FFFFFF",
       "code_theme": "github-light",
@@ -38,12 +38,9 @@
     ],
     "refresh": {
       "target_palette": "brand.palette",
-      "rendered_artifacts": "PREVIOUS_PALETTE",
-      "stale_locations": [
-        "outputs/editorial-1024/",
-        "projects/x-superplay-1024/motion/"
-      ],
-      "note": "The cards, the motion segments and the covers were rendered before the dark brand base was adopted: the paper surface #f2f4f5, the ink #0a1f3d and the accent #b03a2e. The DNA declares the target; the next render must regenerate them under brand.palette before any new cut is published."
+      "rendered_artifacts": "ALIGNED_TO_WARM_EDITORIAL",
+      "stale_locations": [],
+      "note": "Single source of truth for warm editorial palette (#F4F2ED base, #FFFFFF card surface, #18181B ink, #087FA6 accent)."
     },
     "palette_note": "accent is the one brand colour; problem is a literal failure marker that may only appear while the failure exists and must not survive into the resolution frame"
   },
@@ -91,7 +88,7 @@
   },
   "visual": {
     "card_set": "outputs/editorial-1024/by-placement",
-    "accent": "#38BDF8",
+    "accent": "#087FA6",
     "density": "bold",
     "cover_time_s": 1.0,
     "motion_intro": "outputs/account-variants/1024-stamp.mp4",
@@ -128,17 +125,15 @@
         "flashy_transition"
       ],
       "motion_profile": {
-        "backend": "huashu-art-motion",
+        "backend": "hyperframes",
         "grammars": [
-          "t2_keynote_ui",
-          "y3_whiteboard",
-          "t3_finance_chart",
-          "y5_kinetic_type"
+          "tech-demo-pip",
+          "insight-cards"
         ],
         "palette": {
           "bg": "#F4F2ED",
           "surface": "#FFFFFF",
-          "ink": "#18232B",
+          "ink": "#18181B",
           "sub": "#5C6970",
           "accent": "#087FA6",
           "accent2": "#C4DCE3"
@@ -148,7 +143,7 @@
           "warm-editorial": {
             "bg": "#F4F2ED",
             "surface": "#FFFFFF",
-            "ink": "#18232B",
+            "ink": "#18181B",
             "sub": "#5C6970",
             "accent": "#087FA6",
             "accent2": "#C4DCE3"
@@ -156,9 +151,9 @@
           "cool-white": {
             "bg": "#F8FAFB",
             "surface": "#FFFFFF",
-            "ink": "#16222B",
+            "ink": "#18181B",
             "sub": "#63737A",
-            "accent": "#067F9F",
+            "accent": "#087FA6",
             "accent2": "#BCD4DC"
           }
         },
@@ -182,11 +177,11 @@
     "caption_style": {
       "font": "Noto Sans CJK SC",
       "size_px": 47,
-      "primary": "#18232B",
-      "highlight": "#38BDF8",
+      "primary": "#18181B",
+      "highlight": "#087FA6",
       "outline": "none",
       "shadow": "none",
-      "max_chars_per_line": 18,
+      "max_chars_per_line": 14,
       "highlight_markup": "<hl>术语</hl>",
       "highlight_rendering": "DECLARED_NOT_RENDERED",
       "highlight_note": "The burn path applies one uniform style per cue. Per-cue highlight needs an ASS cue writer, which no shipped step owns yet; until one does, a marked cue renders in the base colour.",
@@ -268,6 +263,7 @@
     "voice": {
       "persona": "28-35 岁中低音，略带沙哑磁性，冷静理性，不带情绪煽动",
       "provider_hint": "minimax_m_plan/speech-2.8-hd",
+      "voice_id": "moss_audio_3f811ad6-c5e8-11f1-b75a-46ff53cb9e58",
       "voice_alias": "founder_primary_v1"
     },
     "bgm": {
@@ -322,35 +318,32 @@
   "platform_note": "抖音 9:16 为主，1080×1920，前 3 秒必须给出反常识结论或翻车冲突；小红书仅作视频目标：同源 9:16 视频可配 3:4 封面（card-xiaohongshu），标题 ≤20 字，3–5 个垂直话题标签，不带泛标签；不作为图文工作流平台。",
   "skill_route": [
     {
-      "step": "script",
-      "skill": "video-script",
-      "script": "skills/openclaw/video-script",
-      "why": "owns the hook variants, the second-by-second script and the cover wording"
-    },
-    {
-      "step": "card_design",
-      "skill": "card-design",
-      "script": "skills/openclaw/card-design/scripts/card_audit.py",
-      "why": "owns the palette, the type hierarchy and the density gate for every card and cover"
-    },
-    {
-      "step": "motion",
-      "skill": "slideshow-video",
-      "script": "skills/openclaw/slideshow-video",
-      "why": "owns the vector data-flow animation; a bare ffmpeg chain is not allowed"
+      "step": "compose",
+      "skill": "hyperframes",
+      "script": "hyperframes/SKILL.md",
+      "path_base": "shared",
+      "why": "single active HTML-to-MP4 render engine using locked templates/video/ and Audio-First timeline.json"
     },
     {
       "step": "captions",
-      "skill": "assemble_easel",
-      "script": "scripts/assemble_easel.py",
-      "path_base": "repo",
-      "why": "owns SRT to ASS conversion in the account caption style, the line and line-count overflow gate, and the ffmpeg burn; narration timing comes from the audio stage via Easel TTS, and the upstream auto-subtitle skill is not invoked by this pipeline"
+      "skill": "hyperframes-core",
+      "script": "hyperframes-core/SKILL.md",
+      "path_base": "shared",
+      "why": "owns deterministic track timing and bottom highlight captions (<= 14 Chinese chars per line) driven by MiniMax word_timestamps.json"
     },
     {
-      "step": "compose",
-      "skill": "auto-short-video",
-      "script": "skills/openclaw/auto-short-video/scripts/assemble.py",
-      "why": "the pinned composition path; called through assemble_easel.py, never modified"
+      "step": "motion",
+      "skill": "hyperframes-animation",
+      "script": "hyperframes-animation/SKILL.md",
+      "path_base": "shared",
+      "why": "owns restrained 0.2s-0.3s ease-out / hard-cut motion within locked templates"
+    },
+    {
+      "step": "media",
+      "skill": "media-use",
+      "script": "media-use/SKILL.md",
+      "path_base": "shared",
+      "why": "owns project media discovery and rights-verified audio/visual asset resolution"
     },
     {
       "step": "qc",
@@ -393,20 +386,6 @@
       "script": "x-superplay-capture-plan/SKILL.md",
       "path_base": "shared",
       "why": "owns the recording brief per beat (surface, what must be visible, 9:16 crop, cursor, redaction) before anyone records; the storyboard stage refuses a card that stands in for an operation"
-    },
-    {
-      "step": "broll_finder",
-      "skill": "b-roll-finder",
-      "script": "b-roll-finder/SKILL.md",
-      "path_base": "shared",
-      "why": "owns how a beat is classified, which sources are in scope, and where the cutaway lands relative to the spoken word"
-    },
-    {
-      "step": "shot_vocabulary",
-      "skill": "video-shotcraft",
-      "script": "video-shotcraft/SKILL.md",
-      "path_base": "shared",
-      "why": "the compositor-neutral shot recipe vocabulary; re-express in HyperFrames, never run its Remotion assets"
     }
   ],
   "platforms": [

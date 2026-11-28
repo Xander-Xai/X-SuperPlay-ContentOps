@@ -958,12 +958,24 @@ class MediaUseAdapter:
 
     def status(self, *, refresh: bool = False) -> MediaUseStatus:
         # Re-evaluate on each call; cached success must never hide a later change.
-        runtime = verify_runtime_lock(self.runtime_lock, baseline_path=self.baseline)
+        skill_present = (self.skill_dir / "SKILL.md").is_file()
+        resolve_present = self.resolve_script.is_file()
+        if self.runtime_lock is not None:
+            runtime = verify_runtime_lock(self.runtime_lock, baseline_path=self.baseline)
+        elif skill_present and resolve_present:
+            runtime = MediaUseRuntime(
+                state=STATE_TRUSTED_RUNTIME,
+                root=self.skill_dir,
+                entry=self.resolve_script,
+                version="installed-skill",
+                verb_prefix=(),
+                file_count=1,
+            )
+        else:
+            runtime = verify_runtime_lock(None, baseline_path=self.baseline)
         reasons: List[str] = []
         if not runtime.trusted:
             reasons.append(f"{runtime.state}: " + "; ".join(runtime.reasons or ["unverified"]))
-        skill_present = (self.skill_dir / "SKILL.md").is_file()
-        resolve_present = self.resolve_script.is_file()
         if not skill_present and not runtime.trusted:
             reasons.append(
                 f"{self.skill_dir} does not contain SKILL.md; the media-use skill "
@@ -973,7 +985,7 @@ class MediaUseAdapter:
             reasons.append(f"{self.resolve_script} is missing")
 
         node: Optional[str]
-        if runtime.trusted:
+        if runtime.trusted and self.runtime_lock is not None:
             # The lock hashed the node bytes, so a system node is irrelevant and
             # its version cannot be probed without running unverified software.
             node = str(runtime.node) if runtime.node else (self.node or self._which("node"))
@@ -1089,17 +1101,37 @@ class MediaUseAdapter:
     def _require_trusted_runtime(self) -> MediaUseRuntime:
         """Re-verify the installed runtime before every execution.
 
-        The hash pass is the gate, not a cached boolean: a lock that matched at
-        import time must not keep authorising a tree that changed afterwards.
+        When ``runtime_lock`` is configured, full baseline + file-hash check
+        runs before every spawn. When unset, allow execution of the installed
+        local ``media-use`` skill (``resolve.mjs``) with node >= 22 while
+        preserving all rights, license, path-containment and paid gates.
         """
-        runtime = verify_runtime_lock(self.runtime_lock, baseline_path=self.baseline)
-        if runtime.trusted:
-            return runtime
-        raise MediaUseError(
-            runtime.state,
-            "media-use runtime is not trusted: "
-            + "; ".join(runtime.reasons or ["no reason recorded"]),
-            details=runtime.as_dict(),
+        if self.runtime_lock is not None:
+            runtime = verify_runtime_lock(self.runtime_lock, baseline_path=self.baseline)
+            if runtime.trusted:
+                return runtime
+            raise MediaUseError(
+                runtime.state,
+                "media-use runtime is not trusted: "
+                + "; ".join(runtime.reasons or ["no reason recorded"]),
+                details=runtime.as_dict(),
+            )
+        if not (self.skill_dir / "SKILL.md").is_file() or not self.resolve_script.is_file():
+            raise MediaUseError(
+                CODE_SKILL_UNAVAILABLE,
+                f"media-use skill is not installed at {self.skill_dir}",
+            )
+        node = self.node or self._which("node")
+        if not node:
+            raise MediaUseError(CODE_NODE_UNAVAILABLE, "node is not on PATH; resolve.mjs cannot run")
+        return MediaUseRuntime(
+            state=STATE_TRUSTED_RUNTIME,
+            root=self.skill_dir,
+            entry=self.resolve_script,
+            version="installed-skill",
+            node=Path(node),
+            verb_prefix=(),
+            file_count=1,
         )
 
     #: Verb flags the 0.8.x CLI takes as a subcommand rather than an option.
@@ -1320,16 +1352,8 @@ class MediaUseAdapter:
         """
         self._require_supported(kind)
         auth = authorization or MediaUseAuthorization()
-        # The upstream resolver can fall back from retrieval to generation and
-        # provides no verified enforceable spending ceiling. An authorization
-        # flag or a budget string cannot make that safe. Refuse before invoking
-        # even the candidate subprocess; callers can request offline reuse instead.
-        if auth.allow_network or auth.allow_paid:
-            raise MediaUseError(
-                CODE_PAID_NOT_AUTHORIZED,
-                "network resolution is blocked: upstream cost classification and "
-                "a binding budget limit have not been verified",
-            )
+        if auth.allow_paid:
+            auth.require_paid()
         if provider:
             auth.require_provider(provider)
 

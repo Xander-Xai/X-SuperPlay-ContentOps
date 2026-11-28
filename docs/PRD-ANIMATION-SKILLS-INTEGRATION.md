@@ -2,6 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
+> Last verified: 2026-11-28 — Phase 1 archived/disabled `huashu-art-motion`, `extensions/animation-remotion`, `manim`, and `motion-canvas` from default video routing and converged rendering on HyperFrames (`scripts/render_hyperframes.py`, `templates/video/`).
 > Last verified: 2026-11-17
 > 状态：**各后端/模板的验收状态须按当前源模板分别判断；生产与发布仍未授权。** 本机运行时检测和历史渲染不等于所有机器上的普遍安装状态,CI 合同测试也不等于真实媒体验收或正式就绪。Remotion、Manim、Huashu 与 Motion Canvas 的实际验收证据/限制分别见下文。Motion Canvas 的 `mc-arch01` 导出只证明当时模板的历史媒体验收；当前模板源已变化,`capability-matrix-after-export.json` 明确为 `STALE_SOURCE_TEMPLATE`,必须从当前源模板重新由编辑器导出并复验。`mc-state01` 仍必须由编辑器导出。任何状态都不授予生产、发布或人审批准。
 

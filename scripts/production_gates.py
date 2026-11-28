@@ -19,7 +19,7 @@ Usage:
     python scripts/make_content.py answer --project projects/my-video \
         --account explorer --asset-policy supplement \
         --avatar-intro no --avatar-outro no \
-        --narration minimax-clone --motion huashu-art-motion --confirm
+        --narration minimax-clone --motion hyperframes --confirm
     python scripts/make_content.py check --project projects/my-video
     python scripts/make_content.py run --project projects/my-video --mode STRICT
 """
@@ -55,6 +55,7 @@ ACCOUNT_ALIASES = {
 GATES = (
     "account",
     "copy_review",
+    "copy_lint",
     "evidence_links",
     "asset_sufficiency",
     "avatar_bookends",
@@ -66,7 +67,7 @@ GATES = (
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
+MOTION_CHOICES = ("hyperframes", "huashu-art-motion", "huashu-motion", "none")
 YES_NO = ("yes", "no")
 
 
@@ -434,11 +435,15 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         problems.append("an account-bound run forces the ASR backcheck, which requires "
                         "SILICONFLOW_API_KEY (not configured)")
 
-    if str(intent.get("motion_backend") or "none") != "none":
+    motion_choice = str(intent.get("motion_backend") or "none")
+    if motion_choice != "none":
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "
                             "(written by brief_to_m5; absent here)")
-        if not _motion_runtime_present(root):
+        if motion_choice == "hyperframes":
+            if not (root / "scripts" / "render_hyperframes.py").is_file() or not (root / "templates" / "video").is_dir():
+                problems.append("HyperFrames templates or scripts/render_hyperframes.py are missing")
+        elif not _motion_runtime_present(root):
             problems.append("the Huashu motion runtime is not discoverable on this host")
 
     if intent.get("bgm_policy") == "local-asset":
@@ -698,6 +703,19 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     add("runtime_readiness", not problems,
         "graphic runtime prerequisites present" if not problems else "; ".join(problems))
 
+    try:
+        import lint_copy as _lc
+
+        l_mode, l_text = _lc._resolve_project_copy(project, explicit_mode="graphic")
+        l_report = _lc.lint_copy(l_text, mode=l_mode)
+        if not l_report["ok"]:
+            first = l_report["violations"][0]
+            add("copy_lint", False, f"L{first['line']} [{first['rule']}] {first['detail']}", violations=l_report["violations"])
+        else:
+            add("copy_lint", True, "graphic copy passed anti-AI-cliché lint")
+    except FileNotFoundError:
+        add("copy_lint", True, "no copy authored yet; copy_lint applies once script exists")
+
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
             "checked_at": _now(), "format": "GRAPHIC_TEXT", "gates": rows,
@@ -795,11 +813,23 @@ def check(project: Path, *, root: Path = ROOT,
     except GateError as exc:
         add("account", False, str(exc))
 
-    # 2. Copy review: hard human gate, independent of the brief-driven exemption.
+    # 2. Copy review & anti-AI-cliché copy lint before voice/render.
     review = _copy_review_state(project)
     add("copy_review", review["ok"],
         f"{review['state']}: {review['detail']}" if not review["ok"]
         else "copy review APPROVED and fingerprint current")
+    try:
+        import lint_copy as _lc
+
+        l_mode, l_text = _lc._resolve_project_copy(project, explicit_mode="video")
+        l_report = _lc.lint_copy(l_text, mode=l_mode)
+        if not l_report["ok"]:
+            first = l_report["violations"][0]
+            add("copy_lint", False, f"L{first['line']} [{first['rule']}] {first['detail']}", violations=l_report["violations"])
+        else:
+            add("copy_lint", True, f"anti-AI-cliché lint passed ({l_report['stats']['spoken_line_count']} lines)")
+    except FileNotFoundError:
+        add("copy_lint", True, "no copy authored yet; copy_lint applies once script exists")
     lineage = _canonical_copy_state(project, "VIDEO")
     if lineage["applicable"]:
         add("shared_copy_lineage", lineage["ok"],

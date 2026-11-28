@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>X-SuperPlay Editorial Warm Cards</title>
+    <style>
+      :root {
+        --c-base: #F4F2ED;
+        --c-surface: #FFFFFF;
+        --c-ink: #18181B;
+        --c-muted: #5C6970;
+        --c-accent: #087FA6;
+        --c-accent2: #C4DCE3;
+        --c-problem: #C84D42;
+        --c-border: #DDD9CE;
+        --card-w: 1080px;
+        --card-h: 1440px;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #E9E6DF;
+        font-family: "CardSans", "Microsoft YaHei", system-ui, sans-serif;
+        color: var(--c-ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      @font-face {
+        font-family: "CardSans";
+        src: url("fonts/msyh.ttc");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "CardMono";
+        src: url("fonts/consola.ttf");
+        font-display: swap;
+      }
+      #deck {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+        align-items: flex-start;
+      }
+      .card {
+        width: var(--card-w);
+        height: var(--card-h);
+        background: var(--c-base);
+        position: relative;
+        overflow: hidden;
+        padding: 72px 76px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .card.aspect-16x9 {
+        padding: 44px 56px;
+      }
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 2px solid var(--c-border);
+        padding-bottom: 20px;
+        flex-shrink: 0;
+      }
+      .card.aspect-16x9 .card-top {
+        padding-bottom: 14px;
+      }
+      .brand-kicker {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--c-accent);
+      }
+      .page-num {
+        font-family: "CardMono", monospace;
+        font-size: 22px;
+        color: var(--c-muted);
+      }
+      .card-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 28px;
+        padding: 28px 0;
+      }
+      .card.aspect-16x9 .card-body {
+        padding: 18px 0;
+        gap: 18px;
+      }
+      .pill {
+        align-self: flex-start;
+        display: inline-block;
+        padding: 8px 20px;
+        border-radius: 999px;
+        font-size: 24px;
+        font-weight: 600;
+        background: var(--c-surface);
+        color: var(--c-accent);
+        border: 1.5px solid var(--c-accent2);
+      }
+      .pill.problem {
+        color: var(--c-problem);
+        border-color: var(--c-problem);
+        background: #FDF4F3;
+      }
+      .cover-panel, .paper-card {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 24px;
+        padding: 56px 52px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      .card.aspect-16x9 .cover-panel,
+      .card.aspect-16x9 .paper-card {
+        padding: 32px 38px;
+        gap: 16px;
+        border-radius: 18px;
+      }
+      .title-xl {
+        margin: 0;
+        font-size: 66px;
+        line-height: 1.32;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .title-xl {
+        font-size: 46px;
+      }
+      .title-lg {
+        margin: 0;
+        font-size: 52px;
+        line-height: 1.24;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .title-lg {
+        font-size: 36px;
+      }
+      .lead-text {
+        margin: 0;
+        font-size: 34px;
+        line-height: 1.5;
+        color: var(--c-muted);
+      }
+      .card.aspect-16x9 .lead-text {
+        font-size: 24px;
+        line-height: 1.42;
+      }
+      .callout-box {
+        padding: 24px 28px;
+        border-left: 6px solid var(--c-accent);
+        background: var(--c-base);
+        border-radius: 12px;
+        font-size: 30px;
+        line-height: 1.48;
+        color: var(--c-ink);
+        font-weight: 600;
+      }
+      .card.aspect-16x9 .callout-box {
+        padding: 16px 20px;
+        font-size: 22px;
+      }
+      .points-list {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .card.aspect-16x9 .points-list {
+        gap: 12px;
+      }
+      .point-row {
+        background: var(--c-surface);
+        border: 1.5px solid var(--c-border);
+        border-radius: 16px;
+        padding: 24px 28px;
+        display: flex;
+        gap: 20px;
+        align-items: flex-start;
+      }
+      .card.aspect-16x9 .point-row {
+        padding: 14px 18px;
+        gap: 14px;
+      }
+      .point-num {
+        font-family: "CardMono", monospace;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--c-accent);
+        flex-shrink: 0;
+      }
+      .point-title {
+        margin: 0 0 6px 0;
+        font-size: 30px;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .point-title {
+        font-size: 22px;
+        margin-bottom: 2px;
+      }
+      .point-body {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.45;
+        color: var(--c-muted);
+      }
+      .card.aspect-16x9 .point-body {
+        font-size: 19px;
+      }
+      .compare-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      .compare-col {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 18px;
+        padding: 32px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .card.aspect-16x9 .compare-col {
+        padding: 20px 22px;
+        gap: 10px;
+      }
+      .compare-col.problem {
+        border-color: var(--c-problem);
+      }
+      .compare-col.right {
+        border-color: var(--c-accent);
+      }
+      .col-title {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .compare-col.problem .col-title { color: var(--c-problem); }
+      .compare-col.right .col-title { color: var(--c-accent); }
+      .col-ul {
+        margin: 0;
+        padding-left: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        font-size: 26px;
+        line-height: 1.45;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .col-ul {
+        font-size: 20px;
+        gap: 8px;
+      }
+      .shot-wrap {
+        background: var(--c-surface);
+        border: 2px solid var(--c-border);
+        border-radius: 18px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+      .card.aspect-16x9 .shot-wrap {
+        flex-direction: row;
+        padding: 16px;
+      }
+      .shot-frame {
+        flex: 1;
+        min-height: 0;
+        background: var(--c-base);
+        border: 1.5px solid var(--c-border);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .shot-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      .shot-notes {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card.aspect-16x9 .shot-notes {
+        width: 380px;
+        justify-content: center;
+      }
+      .anno-chip {
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: var(--c-base);
+        border-left: 4px solid var(--c-accent);
+        font-size: 24px;
+        line-height: 1.4;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .anno-chip {
+        font-size: 19px;
+      }
+      .ending-card {
+        border-left: 10px solid var(--c-accent);
+      }
+      .quote-xl {
+        margin: 0;
+        font-size: 50px;
+        line-height: 1.38;
+        font-weight: 700;
+        color: var(--c-ink);
+      }
+      .card.aspect-16x9 .quote-xl {
+        font-size: 34px;
+      }
+      .card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 2px solid var(--c-border);
+        padding-top: 18px;
+        font-size: 22px;
+        color: var(--c-muted);
+        flex-shrink: 0;
+      }
+      .card.aspect-16x9 .card-footer {
+        padding-top: 12px;
+        font-size: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="deck"></main>
+    <script id="cards-data" type="application/json">
+      __CARDS_JSON__
+    </script>
+    <script>
+      (function () {
+        var raw = document.getElementById("cards-data").textContent.trim();
+        var doc = (raw && raw.charAt(0) === "{") ? JSON.parse(raw) : { pages: [] };
+        var pal = doc.palette || {};
+        var rootStyle = document.documentElement.style;
+        if (pal.base) rootStyle.setProperty("--c-base", pal.base);
+        if (pal.surface) rootStyle.setProperty("--c-surface", pal.surface);
+        if (pal.ink) rootStyle.setProperty("--c-ink", pal.ink);
+        if (pal.muted) rootStyle.setProperty("--c-muted", pal.muted);
+        if (pal.accent) rootStyle.setProperty("--c-accent", pal.accent);
+        if (pal.accent2) rootStyle.setProperty("--c-accent2", pal.accent2);
+        if (pal.problem) rootStyle.setProperty("--c-problem", pal.problem);
+
+        var dims = doc.dimensions || { width: 1080, height: 1440 };
+        rootStyle.setProperty("--card-w", dims.width + "px");
+        rootStyle.setProperty("--card-h", dims.height + "px");
+        var isWide = dims.width > dims.height;
+
+        function h(tag, cls, text) {
+          var node = document.createElement(tag);
+          if (cls) node.className = cls;
+          if (text !== undefined && text !== null) node.textContent = String(text);
+          return node;
+        }
+
+        var deck = document.getElementById("deck");
+        var pages = doc.pages || [];
+        var total = pages.length;
+        var kickerText = doc.kicker || "X超玩 · 1024";
+        var footerNoteDefault = doc.footer_note || "真实证据 · 冷静表达";
+
+        pages.forEach(function (page, idx) {
+          var sec = h("section", "card" + (isWide ? " aspect-16x9" : ""));
+          sec.setAttribute("data-page-index", String(idx));
+          sec.setAttribute("data-page-type", String(page.type || ""));
+
+          var top = h("header", "card-top");
+          top.appendChild(h("span", "brand-kicker", kickerText));
+          top.appendChild(h("span", "page-num", String(idx + 1).padStart(2, "0") + " / " + String(total).padStart(2, "0")));
+          sec.appendChild(top);
+
+          var body = h("div", "card-body");
+          var kind = page.type;
+
+          if (kind === "cover") {
+            var panel = h("div", "cover-panel");
+            panel.appendChild(h("span", "pill" + (page.tone === "problem" ? " problem" : ""), page.tag || "实测专题"));
+            panel.appendChild(h("h1", "title-xl", page.title || ""));
+            if (page.subtitle) panel.appendChild(h("p", "lead-text", page.subtitle));
+            body.appendChild(panel);
+          } else if (kind === "hook") {
+            var hook = h("div", "paper-card");
+            hook.appendChild(h("span", "pill" + (page.tone === "problem" ? " problem" : ""), page.tag || "核心冲突"));
+            hook.appendChild(h("h2", "title-lg", page.conflict || ""));
+            hook.appendChild(h("p", "lead-text", page.statement || ""));
+            if (page.callout) hook.appendChild(h("div", "callout-box", page.callout));
+            body.appendChild(hook);
+          } else if (kind === "points") {
+            body.appendChild(h("span", "pill", page.tag || "关键拆解"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            if (page.summary) body.appendChild(h("p", "lead-text", page.summary));
+            var list = h("div", "points-list");
+            (page.points || []).forEach(function (pt, pIdx) {
+              var row = h("div", "point-row");
+              row.appendChild(h("span", "point-num", String(pIdx + 1).padStart(2, "0")));
+              var txt = h("div");
+              if (typeof pt === "string") {
+                txt.appendChild(h("p", "point-body", pt));
+              } else {
+                if (pt.title) txt.appendChild(h("h3", "point-title", pt.title));
+                if (pt.body) txt.appendChild(h("p", "point-body", pt.body));
+              }
+              row.appendChild(txt);
+              list.appendChild(row);
+            });
+            body.appendChild(list);
+          } else if (kind === "compare") {
+            body.appendChild(h("span", "pill", page.tag || "方案对比"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            var grid = h("div", "compare-grid");
+            var colL = h("div", "compare-col" + (page.left_tone === "problem" ? " problem" : ""));
+            colL.appendChild(h("h3", "col-title", page.left_title || "旧路径"));
+            var ulL = h("ul", "col-ul");
+            (page.left_points || []).forEach(function (item) { ulL.appendChild(h("li", "", item)); });
+            colL.appendChild(ulL);
+            var colR = h("div", "compare-col right");
+            colR.appendChild(h("h3", "col-title", page.right_title || "新标准"));
+            var ulR = h("ul", "col-ul");
+            (page.right_points || []).forEach(function (item) { ulR.appendChild(h("li", "", item)); });
+            colR.appendChild(ulR);
+            grid.appendChild(colL);
+            grid.appendChild(colR);
+            body.appendChild(grid);
+          } else if (kind === "screenshot") {
+            body.appendChild(h("span", "pill", page.tag || "实测截图"));
+            body.appendChild(h("h2", "title-lg", page.title || ""));
+            var wrap = h("div", "shot-wrap");
+            var frame = h("div", "shot-frame");
+            var img = document.createElement("img");
+            img.src = page.image_path || "";
+            img.style.objectFit = page.image_fit === "cover" ? "cover" : "contain";
+            frame.appendChild(img);
+            wrap.appendChild(frame);
+            var notes = h("div", "shot-notes");
+            if (page.caption) notes.appendChild(h("p", "lead-text", page.caption));
+            (page.annotations || []).forEach(function (a) {
+              notes.appendChild(h("div", "anno-chip", a));
+            });
+            if (notes.childNodes.length) wrap.appendChild(notes);
+            body.appendChild(wrap);
+          } else {
+            var end = h("div", "paper-card ending-card");
+            end.appendChild(h("span", "pill", page.tag || "核心结论"));
+            end.appendChild(h("p", "quote-xl", page.quote || ""));
+            if (page.summary) end.appendChild(h("p", "lead-text", page.summary));
+            if (page.cta) end.appendChild(h("div", "callout-box", page.cta));
+            body.appendChild(end);
+          }
+          sec.appendChild(body);
+
+          var footer = h("footer", "card-footer");
+          footer.appendChild(h("span", "", page.footer_note || footerNoteDefault));
+          footer.appendChild(h("span", "", "editorial-warm"));
+          sec.appendChild(footer);
+
+          deck.appendChild(sec);
+        });
+      })();
+    </script>
+  </body>
+</html>

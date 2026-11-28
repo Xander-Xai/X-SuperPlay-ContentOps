@@ -1,0 +1,35 @@
+{
+  "schema": "contentops.carousel-cards/v1",
+  "skins": ["editorial-warm", "tech-card-clean"],
+  "aspects": {
+    "3:4": { "width": 1080, "height": 1440, "use_case": "小红书 / 公众号组图" },
+    "16:9": { "width": 1200, "height": 675, "use_case": "X 配图" }
+  },
+  "palette_source": "config/accounts/<account_slug>.json#brand.palette",
+  "page_types": {
+    "cover": {
+      "required": ["title"],
+      "optional": ["tag", "subtitle", "footer_note", "tone"]
+    },
+    "hook": {
+      "required": ["conflict", "statement"],
+      "optional": ["tag", "callout", "tone"]
+    },
+    "points": {
+      "required": ["title", "points"],
+      "optional": ["tag", "summary"]
+    },
+    "compare": {
+      "required": ["title", "left_points", "right_points"],
+      "optional": ["tag", "left_title", "right_title", "left_tone"]
+    },
+    "screenshot": {
+      "required": ["title", "image_path"],
+      "optional": ["tag", "caption", "annotations", "image_fit"]
+    },
+    "ending": {
+      "required": ["quote"],
+      "optional": ["tag", "summary", "cta"]
+    }
+  }
+}

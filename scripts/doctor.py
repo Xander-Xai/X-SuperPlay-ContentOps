@@ -115,6 +115,26 @@ def _check_ffprobe() -> dict:
     return _check_tool("ffprobe", ["-version"])
 
 
+def _check_hyperframes() -> dict:
+    """Verify the single active video render engine (HyperFrames CLI)."""
+    npx_path = shutil.which("npx")
+    if not npx_path:
+        return {"name": "hyperframes", "ok": False, "reason": "npx not found in PATH"}
+    try:
+        out = hidden_run([npx_path, "--yes", "hyperframes", "--version"], timeout=30)
+        lines = [l.strip() for l in (out.stdout or "").splitlines() if l.strip()]
+        version_str = lines[-1] if lines else ""
+        ok = out.returncode == 0 and bool(version_str)
+    except Exception as exc:
+        return {"name": "hyperframes", "ok": False, "reason": str(exc)}
+    return {
+        "name": "hyperframes",
+        "ok": ok,
+        "path": npx_path,
+        "version": version_str or "unknown",
+    }
+
+
 def _check_easel_checkout() -> dict:
     """Verify the pinned Easel runtime via the shared resolver.
 
@@ -200,6 +220,7 @@ def run(json_output: bool = False) -> int:
         _check_node(),
         _check_ffmpeg(),
         _check_ffprobe(),
+        _check_hyperframes(),
         _check_tool("git", ["--version"]),
         _check_easel_checkout(),
         _check_repo_layout(),

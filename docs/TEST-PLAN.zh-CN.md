@@ -10,6 +10,7 @@ translation_status: synced
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
+> 最后验证：2026-11-28——Phase 1 + Phase 2 新增 `tests/test_hyperframes_render.py`、`tests/test_lint_copy.py` 与 `tests/test_deconstruct_reference.py`（均已接入 `.github/workflows/ci.yml`），并在 `tests/test_render_cards.py` 增加 `cards.json` 校验与 Playwright DOM 溢出强检查。当前套件总数以 `ls tests/test_*.py | wc -l` 与 `.github/workflows/ci.yml` 为准。
 > 最后验证：2026-11-17，分支 `feat/173-easel-m0-pin`；2026-11-17 的镜头缓存改动只扩展了 `tests/test_animation_backend.py`（未新增顶层测试套件）。树内 `tests/test_*.py` 共 107 个套件，
 > `.github/workflows/ci.yml` 逐一具名（107 个步骤）。此处不写死数量，
 > 以 `ls tests/test_*.py | wc -l` 为准。

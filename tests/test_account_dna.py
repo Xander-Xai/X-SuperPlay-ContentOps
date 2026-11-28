@@ -35,8 +35,10 @@ ACCOUNTS = ROOT / "config" / "accounts"
 EXPLORE = ACCOUNTS / "x-superplay-1024.json"
 BUILD = ACCOUNTS / "x-superplay-future-intelligence.json"
 
-BRAND_BASE = "#0f1117"
-BRAND_ACCENT = "#38bdf8"
+ACCOUNT_PALETTES = {
+    EXPLORE: ("#f4f2ed", "#087fa6"),
+    BUILD: ("#e9edef", "#157f8b"),
+}
 
 
 def _dna(path: Path) -> dict:
@@ -49,10 +51,11 @@ def test_both_accounts_declare_the_v2_schema():
 
 
 def test_one_brand_base_serves_both_accounts():
-    for path in (EXPLORE, BUILD):
+    for path, (expected_base, expected_accent) in ACCOUNT_PALETTES.items():
         palette = _dna(path)["brand"]["palette"]
-        assert palette["base"].lower() == BRAND_BASE, path
-        assert palette["accent"].lower() == BRAND_ACCENT, path
+        assert palette["base"].lower() == expected_base, path
+        assert palette["accent"].lower() == expected_accent, path
+        assert palette["ink"].lower() == "#18181b", path
 
 
 def test_the_accent_has_exactly_one_owner():
@@ -85,13 +88,13 @@ def test_future_intelligence_forbids_manual_recording():
 
 
 def test_captions_are_borderless_and_shadowless():
-    for path in (EXPLORE, BUILD):
+    for path, (_, expected_accent) in ACCOUNT_PALETTES.items():
         caption = _dna(path)["visual"]["caption_style"]
         assert caption["outline"] == "none", path
         assert caption["shadow"] == "none", path
         assert "Outline=0" in caption["burn_style"], path
         assert "Shadow=0" in caption["burn_style"], path
-        assert caption["highlight"].lower() == BRAND_ACCENT, path
+        assert caption["highlight"].lower() == expected_accent, path
 
 
 def test_covers_keep_the_whitespace_floor_and_one_title_line():
@@ -212,7 +215,7 @@ def test_the_render_block_declares_a_vertical_9_by_16_canvas():
 
 
 def test_the_prompt_files_exist_and_name_every_output_field():
-    for path in (EXPLORE, BUILD):
+    for path, (expected_base, expected_accent) in ACCOUNT_PALETTES.items():
         dna = _dna(path)
         prompt = ROOT / dna["prompt"]
         assert prompt.is_file(), prompt
@@ -220,8 +223,8 @@ def test_the_prompt_files_exist_and_name_every_output_field():
         for field in REQUIRED_PROMPT_FIELDS:
             assert field in text, (prompt, field)
         assert dna["account"] in text, prompt
-        assert BRAND_BASE.lower() in text.lower(), prompt
-        assert BRAND_ACCENT.lower() in text.lower(), prompt
+        assert expected_base.lower() in text.lower(), prompt
+        assert expected_accent.lower() in text.lower(), prompt
 
 
 def test_the_prompt_carries_the_account_own_narrative_template():
@@ -385,21 +388,20 @@ def test_an_undeclared_path_base_is_not_silently_assumed():
 
 
 def test_the_route_declares_repo_only_where_it_must():
-    # Steps whose owner is a repository script, not a catalog skill. ``captions``
-    # belongs here because the actual burn lives in scripts/assemble_easel.py;
-    # the upstream auto-subtitle skill is never called by this pipeline.
-    repo_expected = {"captions", "qc"}
+    # Steps whose owner is a repository script, not a catalog or shared skill.
+    repo_expected = {"qc"}
     shared_expected = {
-        EXPLORE: {"copy_orchestration", "visual_direction", "broll_plan", "shot_vocabulary",
-                  "source_research", "broll_finder", "capture_plan"},
-        BUILD: {"copy_orchestration", "visual_direction", "broll_plan", "illustration",
-                "scene_illustration", "html_demo", "shot_vocabulary", "source_research",
-                "capture_plan"},
+        EXPLORE: {"compose", "captions", "motion", "media",
+                  "copy_orchestration", "visual_direction", "broll_plan",
+                  "source_research", "capture_plan"},
+        BUILD: {"compose", "captions", "motion", "media",
+                "copy_orchestration", "visual_direction", "broll_plan", "illustration",
+                "scene_illustration", "source_research", "capture_plan"},
     }
     for path in (EXPLORE, BUILD):
         route = _dna(path)["skill_route"]
         repo = [item["step"] for item in route if item.get("path_base", "catalog") == "repo"]
-        assert repo == ["captions", "qc"], (path, repo)
+        assert repo == ["qc"], (path, repo)
         shared = {item["step"] for item in route if item.get("path_base") == "shared"}
         assert shared == shared_expected[path], (path, shared)
         for item in route:
@@ -458,12 +460,12 @@ def test_the_variant_pipeline_reads_the_caption_style_from_the_dna():
     not carried by this layer; the invariant that matters here is that the DNA
     is the one owner of the caption style, so a builder cannot drift from it.
     """
-    for path in (EXPLORE, BUILD):
+    for path, (_, expected_accent) in ACCOUNT_PALETTES.items():
         dna = _dna(path)
         style = (dna.get("visual") or {}).get("caption_style") or {}
         assert style.get("outline") == "none", path.name
         assert "Outline=0" in str(style.get("burn_style") or ""), path.name
-        assert str(style.get("highlight") or "").lower() == BRAND_ACCENT, path.name
+        assert str(style.get("highlight") or "").lower() == expected_accent, path.name
 
 
 def _run_account_checker_for(dna: dict) -> tuple[int, dict]:

@@ -51,7 +51,7 @@ def test_account_render_variant_overrides_brand_palette():
 
 def test_video_accounts_declare_a_reviewed_render_variant():
     for slug, expected in (
-        ("x-superplay-future-intelligence", "graphite-paper"),
+        ("x-superplay-future-intelligence", "soft-engineering"),
         ("x-superplay-1024", "warm-editorial"),
     ):
         data = json.loads((ROOT / "config/accounts" / f"{slug}.json").read_text(encoding="utf-8"))

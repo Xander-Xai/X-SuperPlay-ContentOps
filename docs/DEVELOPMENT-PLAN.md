@@ -4,6 +4,7 @@
 
 > Milestone-based execution. Every milestone has an exit criterion.
 >
+> Last verified: 2026-11-28 — Phase 1 + Phase 2 landed: Allowlist-Only skill isolation, HyperFrames single-engine rendering + pacing gates, MiniMax T2A v2 word timestamps, anti-AI-cliché lint (`scripts/lint_copy.py`), reference deconstruction Blueprint flow (`scripts/deconstruct_reference.py`), and deterministic carousel engine (`scripts/render_cards.py --cards-json`).
 > Last verified: 2026-11-17 on `feat/173-easel-m0-pin`.
 > Last verified: 2026-11-14: X original-post contract now offers explicit text-only and raster+ALT modes plus strict technical versus general-interest human review. No live platform outcome claimed; CI of this change is tracked in its PR.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.

@@ -601,14 +601,14 @@ def write_build_receipt(project: Path, result: dict) -> Path:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("project", help="path to project dir, e.g. projects/easel-review")
+    p.add_argument("project", nargs="?", default="", help="path to project dir, e.g. projects/easel-review")
+    p.add_argument("--legacy-debug", action="store_true",
+                   help="explicit diagnostic-only opt-in; default production path is deprecated")
     p.add_argument("--engine", choices=("easel", "fallback"), default="easel",
-                   help="easel = production (default); fallback = diagnostic ffmpeg-only render")
+                   help="deprecated; use HyperFrames + MiniMax pipeline instead")
     p.add_argument("--voice-provider", default="edge",
                    choices=("edge", "existing"),
-                   help="edge = upstream edge-tts (compatibility path); "
-                        "existing = a narration file bound to this script by a receipt. "
-                        "Any other provider is refused rather than silently downgraded")
+                   help="legacy diagnostic option only")
     p.add_argument("--narration", default=None,
                    help="with --voice-provider existing: the audio file to reuse")
     p.add_argument("--narration-receipt", default=None,
@@ -616,12 +616,28 @@ def main() -> int:
                         "that audio to the current script text")
     args = p.parse_args()
 
+    if not args.legacy_debug:
+        print(json.dumps({
+            "status": "BLOCKED",
+            "engine": args.engine,
+            "reason": "run_v1.py is deprecated and disabled for default production "
+                      "(use scripts/produce_video.py / scripts/synthesize_narration.py + "
+                      "scripts/render_hyperframes.py). Pass --legacy-debug only for "
+                      "explicit legacy diagnostics.",
+            "production_ready": False,
+            "publish_authorized": False,
+        }, ensure_ascii=False, indent=2))
+        return 4
+
+    if not args.project:
+        p.error("project is required with --legacy-debug")
+
     if args.engine == "easel":
         print(json.dumps({
             "status": "BLOCKED",
             "engine": "easel",
-            "reason": "run_v1 is not the production chain. Use scripts/produce_video.py. "
-                      "--engine fallback remains diagnostic only.",
+            "reason": "run_v1 is not the production chain. Use scripts/produce_video.py / "
+                      "scripts/render_hyperframes.py. --engine fallback remains diagnostic only.",
             "production_ready": False,
             "publish_authorized": False,
         }, ensure_ascii=False, indent=2))

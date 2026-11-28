@@ -23,7 +23,9 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+for candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
 
 from contentops.workflow import copy_review  # noqa: E402
 from contentops.paths import resolve_project, trusted_project_root  # noqa: E402
@@ -125,6 +127,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         raise ValueError(
                             f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
             status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
+            if args.approve:
+                import lint_copy as _lc
+
+                try:
+                    lint_mode, lint_text = _lc._resolve_project_copy(project, explicit_mode="auto")
+                    lint_res = _lc.lint_copy(lint_text, mode=lint_mode)
+                except FileNotFoundError:
+                    lint_res = {"ok": True}
+                if not lint_res["ok"]:
+                    first = lint_res["violations"][0]
+                    raise ValueError(
+                        f"COPY_LINT_FAILED: L{first['line']} [{first['rule']}] {first['detail']}"
+                    )
             reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
                 "+00:00", "Z")
             copy_review.decide(
