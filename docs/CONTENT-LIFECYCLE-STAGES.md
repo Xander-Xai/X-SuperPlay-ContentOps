@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-11-28 (`feat/233-unified-production-rebuild`, Phase 2): `scripts/make_content.py` (`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`) unifies VIDEO (`produce_video` → `video_director` → `render_film` → `qc_video`, 10 VIDEO gates including `task_contract` + `truth_boundary`) and GRAPHIC_TEXT (`graphic-spec.json` → `render_graphic_templates` + native platform articles, 8 GRAPHIC_TEXT gates). All runs stay `production_ready: false` / `publish_authorized: false`.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).

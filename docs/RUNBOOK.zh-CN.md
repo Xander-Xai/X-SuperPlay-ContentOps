@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-11-28（分支 `feat/233-unified-production-rebuild`，第二阶段）。唯一标准生产入口：`python scripts/make_content.py context|answer|check|run|verify-instructions`（支持 `--aspect 9:16|16:9`、10 项 VIDEO / 8 项 GRAPHIC_TEXT 门禁，统一串联 `produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video` 含 EBU R128 与静音检查，以及 `graphic-spec.json` → `render_graphic_templates` + 原生多平台稿）。`direct_video.py`、`render_film.py`、`render_graphic_templates.py`、`m5_production.py`、`run_v1.py` 仅作内部原型/诊断使用；`python scripts/eval_harness.py` 运行 18 场景评测。所有产物保持 `production_ready: false`。
 > 最后验证：2026-11-27（分支 `feat/233-unified-production-rebuild`）。标准 Agent Harness 与内容生产命令：`python scripts/make_content.py context --request "..."`、`python scripts/make_content.py prepare|draft|verify-instructions`、`python scripts/skill_route.py --audit`、`python scripts/render_graphic_templates.py gallery|render`、`python scripts/direct_video.py compile --speak`、`python scripts/render_film.py --mode formal --workers 1`（通过本地 Huashu Motion `om render` 渲染连续视频，人类复核前保持 `production_ready: false`）以及 `python scripts/eval_harness.py`。
 > 最后验证：2026-11-27，新增 ops_brief 一屏运营简报、editorial quick-create（4 项输入）与 score、copy_quality、draft.py 按账号 DNA 生成开场收束、pinned source 截图 contain 修复。
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
@@ -66,7 +67,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 
 被挡时 `check` 返回 4。`approve` 必须带具名审核人、书面理由与 `--confirm`，
 没有 `--force`。签字后改动任一研究产物，回执即变为 `STALE`。这是
-`production_gates.py` 中 VIDEO 的第 8 门、GRAPHIC_TEXT 的第 6 门；
+`production_gates.py` 中的 `precopy_research` 预研门禁；
 `copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接运行
 `m5_production.py` / `produce_video.py` 仍属诊断路径，和之前一样不受门禁约束。
 

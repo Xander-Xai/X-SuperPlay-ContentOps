@@ -9,7 +9,8 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-11-27（`feat/233-unified-production-rebuild`）：新增渐进式约束 Harness（`workflow/task_harness.py`、`skills/governance.py`）、统一内容门禁（`workflow/content_value.py`、`workflow/editorial_draft.py`、`workflow/creative_review.py`）、8 套浅色图文模板渲染器（`graphic/templates.py`、`graphic/design_system.py`），以及双画幅 Huashu 视频导演+SAPI/om-sound 管线（`media/video_director.py`、`media/tts_local.py`、`scripts/direct_video.py`、`scripts/render_film.py`）。`make_content.py run` 与 `qc_video.py` 暂保持与 V1/M5 兼容路径绑定。
+> 最后验证：2026-11-28（`feat/233-unified-production-rebuild`，第二阶段）：`scripts/make_content.py`（`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`）已直接串联 `produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video`（含可替换 `TTSProvider`、`edge-tts` 默认/SAPI 离线回退、EBU R128 与静音检测、Director 真素材占比校验）用于视频线，以及 `graphic-spec.json` → `render_graphic_templates` + 原生多平台文稿用于图文线，并接入 `task_contract` 与 `truth_boundary` 门禁。`run_v1.py`、`m5_production.py` 与裸跑 `direct_video.py` 仅作兼容诊断或内部助手。
+> 最后验证：2026-11-27（`feat/233-unified-production-rebuild`）：新增渐进式约束 Harness（`workflow/task_harness.py`、`skills/governance.py`）、统一内容门禁（`workflow/content_value.py`、`workflow/editorial_draft.py`、`workflow/creative_review.py`）、8 套浅色图文模板渲染器（`graphic/templates.py`、`graphic/design_system.py`），以及双画幅 Huashu 视频导演+SAPI/om-sound 管线（`media/video_director.py`、`media/tts_local.py`、`scripts/direct_video.py`、`scripts/render_film.py`）。
 > 最后验证：2026-11-27，新增 ops_brief 一屏运营简报、editorial quick-create（4 项输入）与 score、copy_quality、draft.py 按账号 DNA 生成开场收束、pinned source 截图 contain 修复。
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
 > 最后验证：2026-11-21，核对 #204/#205：M5 的 ASR 与字幕实现移入 `workflow/m5_asr_stage.py` 和 `workflow/m5_subtitles_stage.py`，旧编排器继续提供兼容入口，证据、真人审核、发布授权均不变。

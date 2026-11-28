@@ -23,11 +23,17 @@ This single progressive-disclosure entry builds `contentops.task-contract/v1` + 
 1. **Six-Tier Rule Priority & Conflict Check** (Tier 1 Immutable Boundaries > Tier 2 Account Hard Policies > Tier 3 Platform Scope > Tier 4 Owner Task Overrides > Tier 5 Account Defaults > Tier 6 Suggestions). If `status == "CONFLICT_BLOCKED"`, **STOP** and report every `HARD_BLOCK` conflict (e.g., FI desktop recording, AI image as evidence, Xiaohongshu graphic) without silently overriding or degrading.
 2. **Exact Active Visual Tokens**: Body scenes and graphic templates **MUST** use the account's light palette (`FI`: `#E9EDEF` / `#F9FBFA` / `#157F8B`; `1024`: `#F4F2ED` / `#FFFFFF` / `#087FA6`). Brand dark `#0F1117` is restricted strictly to intro/outro marks — **never** black text cards on body frames.
 3. **Skill-First Routing (Progressive)**: Loads only the 3–6 skills relevant to this task (avoiding host-level 250+ skill context-budget overflow). Run `python scripts/skill_route.py --audit` to inspect installed vs declared vs executable skills.
-4. **Canonical Production Entry**:
-   - Production gate entry: `python scripts/make_content.py context | answer | check | run | verify-instructions`
-   - Video directing & formal render: `python scripts/direct_video.py` → `python scripts/render_film.py --mode formal` (continuous video via `om render --workers 1`, never passing off an animatic as final video)
-   - Graphic templates & native platform packages: `python scripts/render_graphic_templates.py` → `python scripts/make_content.py check`
-   - Bare `run_v1.py`, `produce_video.py`, or `m5_production.py` are **diagnostic paths only** and bypass production gates.
+4. **Single Canonical Production Entry**:
+   - **ALL** video (`9:16` / native `16:9` Director continuous film via `produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video`) and graphic (`graphic-spec.json` → `render_graphic_templates` + native platform articles) production **MUST** run through the single gated entry:
+     ```powershell
+     python scripts/make_content.py context --request "..." --project projects/<slug> --write
+     python scripts/make_content.py answer  --project projects/<slug> ...
+     python scripts/make_content.py check   --project projects/<slug>
+     python scripts/make_content.py run     --project projects/<slug> --mode STRICT [--aspect 9:16|16:9]
+     python scripts/make_content.py verify-instructions --project projects/<slug>
+     ```
+   - Local narration uses the replaceable `TTSProvider` interface (`src/contentops/media/tts_local.py`: free neural `edge-tts` default when paid MiniMax M2 is unconfigured/unapproved, Windows SAPI offline fallback) normalized with EBU R128 + silence detection. Never bypass paid gates silently.
+   - Internal / diagnostic helpers (`scripts/direct_video.py`, `scripts/render_film.py`, `scripts/render_graphic_templates.py`, `scripts/produce_video.py`, `scripts/run_v1.py`, `scripts/m5_production.py`) are **NOT** end-to-end production entries: bare invocations do not record `receipts/make-content.json`, do not verify `PRODUCTION_ENTRY=VERIFIED`, and bypass unified gate / truth-boundary checks.
 5. **Xiaohongshu Workflow Boundary**: Xiaohongshu is **VIDEO-only** (`xiaohongshu_video`); graphic/image-text is unsupported and must never be silently converted to video.
 6. **Content & Editorial Standard**: Real findings and information gain before drafting; zero AI throat-clearing/filler; preserve verified facts; never fabricate first-person test claims. Every output stays `production_ready: false` / `publish_authorized: false` until named human review.
 

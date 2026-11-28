@@ -2,6 +2,12 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-11-28 against `scripts/qc_video.py`, `scripts/qc_visual.py`,
+> `src/contentops/media/video_director.py`, `src/contentops/media/tts_local.py`,
+> `src/contentops/media/real_source_duration.py`, `src/contentops/graphic/design_system.py`,
+> and `src/contentops/workflow/creative_review.py` (supports `9:16` 1080x1920 & native `16:9` 1920x1080 canvases,
+> EBU R128 integrated loudness / true peak / silence detection in `qc_video.py`, Director visual-evidence
+> duration ratio, and L1–L4 layered review without ever self-approving `production_ready`).
 > Last verified: 2026-11-27 against `scripts/qc_video.py`, `scripts/qc_visual.py`,
 > `src/contentops/media/video_director.py`, `src/contentops/graphic/design_system.py`,
 > and `src/contentops/workflow/creative_review.py` (L1–L4 layered review: L1 technical/design lint,

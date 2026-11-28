@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-11-28（`feat/233-unified-production-rebuild`，第二阶段）：`make_content.py run [--aspect 9:16|16:9]` 与 `qc_video.py` 已统一打通视频导演连续成片（`edge-tts` 默认/SAPI 回退、EBU R128 与静音检测）及多模板多平台图文产出，并扩展门禁（`truth_boundary`、`task_contract`）与 18 场景 `eval_harness.py`。
 > 最后验证：2026-11-27，新增 ops_brief 一屏运营简报、editorial quick-create（4 项输入）与 score、copy_quality、draft.py 按账号 DNA 生成开场收束、pinned source 截图 contain 修复。
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
 > 最后验证：2026-11-21，复核 #204/#205 的 M5 ASR 与字幕模块拆分；仅为接口保持的重构，不改变里程碑的人工审核和交付阻塞。

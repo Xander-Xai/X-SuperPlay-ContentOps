@@ -8,6 +8,11 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-11-28，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`、
+> `src/contentops/media/video_director.py`、`src/contentops/media/tts_local.py`、
+> `src/contentops/media/real_source_duration.py`、`src/contentops/graphic/design_system.py`
+> 与 `src/contentops/workflow/creative_review.py`（支持 `9:16` 1080×1920 与原生 `16:9` 1920×1080 双画幅、
+> `qc_video.py` 实测 EBU R128 综合响度/真峰值/静音段与 Director 真实素材占比校验，以及严禁系统自批的 L1–L4 分层验收）。
 > 最后验证：2026-11-27，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`、
 > `src/contentops/media/video_director.py`、`src/contentops/graphic/design_system.py`
 > 与 `src/contentops/workflow/creative_review.py`（L1–L4 分层验收：L1 技术与设计 Linter、

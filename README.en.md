@@ -5,7 +5,8 @@
 [简体中文](README.md) | English
 
 
-> Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`, PR #233). Added `make_content.py context|prepare|draft|verify-instructions` (Task Contract + 6-tier conflict check + progressive Context Pack + `trafilatura`/HTML evidence extraction), `skill_route.py --audit`, `content_value.py` + editorial style guide, executable light design tokens (`config/design/design-tokens.json`), 8 reusable graphic templates (`scripts/render_graphic_templates.py` with Playwright DOM geometry check + GZH HTML validation), multi-role video director (`scripts/direct_video.py` + `tts_local.py` Windows SAPI narration & SRT sync) + formal continuous rendering (`scripts/render_film.py --mode formal --workers 1` with `om sound` piano/lofi mix), and `scripts/eval_harness.py` (12 scenarios) + L1–L4 creative review (`creative_review.py`). Note: `make_content.py run` and `qc_video.py` remain coupled to the V1/M5 storyboard/slideshow path while `direct_video.py` and `render_graphic_templates.py` serve as the rebuilt continuous-video and template engines; all outputs remain `production_ready: false` / `publish_authorized: false` pending Owner acceptance.
+> Last verified: 2026-11-28 (branch `feat/233-unified-production-rebuild`, Phase 2 closure). `scripts/make_content.py` (`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`) is now wired end-to-end as the single canonical production entry: VIDEO runs `produce_video` → `video_director` (`9:16` / native `16:9`, replaceable `TTSProvider` with free neural `edge-tts` default and offline SAPI fallback, EBU R128 + silence normalization) → `render_film --mode formal --workers 1` → `qc_video` (`real_source_duration_ratio`, EBU R128 loudness, silence detection, `om_qa`); GRAPHIC_TEXT runs `graphic-spec.json` → `render_graphic_templates` (8 light templates, Playwright DOM geometry audit) + native multi-platform articles + `validate_gzh_html`. Gates enforce 10 VIDEO / 8 GRAPHIC_TEXT checks (`task_contract`, `truth_boundary`). Offline+simulated `eval_harness.py` covers 18 scenarios (`tests/test_agent_eval.py` 6 suites; `tests/test_harness_governance.py` 14 suites); legacy `run_v1.py`, `m5_production.py`, `direct_video.py`, and `render_graphic_templates.py` are diagnostic/internal helpers only. No published outputs; `production_ready: false` / `publish_authorized: false`.
+> Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`, PR #233). Added `make_content.py context|prepare|draft|verify-instructions` (Task Contract + 6-tier conflict check + progressive Context Pack + `trafilatura`/HTML evidence extraction), `skill_route.py --audit`, `content_value.py` + editorial style guide, executable light design tokens (`config/design/design-tokens.json`), 8 reusable graphic templates (`scripts/render_graphic_templates.py` with Playwright DOM geometry check + GZH HTML validation), multi-role video director (`scripts/direct_video.py` + `tts_local.py` Windows SAPI narration & SRT sync) + formal continuous rendering (`scripts/render_film.py --mode formal --workers 1` with `om sound` piano/lofi mix), and `scripts/eval_harness.py` (12 scenarios) + L1–L4 creative review (`creative_review.py`). All outputs remain `production_ready: false` / `publish_authorized: false` pending Owner acceptance.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -117,8 +118,8 @@ GitHub repos / experiments  →  direction · Bundle template
                     │
                     ▼
 ┌─ GATES ──────────────────────────────────────────────────┐
-│ make_content.py: 8 VIDEO / 6 GRAPHIC_TEXT gates          │
-│ copy review (fingerprint) · QC · ASR (detect only)       │
+│ make_content.py: 10 VIDEO / 8 GRAPHIC_TEXT gates         │
+│ copy review (fingerprint) · truth_boundary · QC · ASR    │
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
@@ -137,8 +138,8 @@ GitHub repos / experiments  →  direction · Bundle template
 |---|---|---|
 | Environment check | `python scripts/doctor.py` | — |
 | Complete local gate | `python scripts/dev_check.py` | — |
-| Production (gated, recommended) | `python scripts/make_content.py run --project <p> --mode STRICT` | No |
-| Diagnostic M5 run | `python scripts/m5_production.py <p>` | No |
+| Production (canonical gated entry) | `python scripts/make_content.py run --project <p> --mode STRICT [--aspect 9:16\|16:9]` | No |
+| Diagnostic M5 / prototype run | `python scripts/m5_production.py <p>` / `direct_video.py` | No |
 | Card / article render | `render_cards.py` / `render_article.py` | No |
 | Video delivery pack | `video_deliver.py plan` / `pack` / `status` | No |
 | Graphic delivery | `platform_delivery.py pack`, `graphic_deliver.py --all` | Drafts only |
@@ -184,41 +185,33 @@ GitHub repos / experiments  →  direction · Bundle template
 
 ```powershell
 python scripts\doctor.py
+python scripts\make_content.py context --request "<instruction>" --project projects\my-video --write
+python scripts\make_content.py answer  --project projects\my-video --account x-superplay-1024 --interactive
+python scripts\make_content.py check   --project projects\my-video
+python scripts\make_content.py run     --project projects\my-video --mode STRICT --aspect 9:16
+python scripts\make_content.py verify-instructions --project projects\my-video
 python scripts\dev_check.py
-python scripts\new_project.py --slug my-video --title "My Video"
-python scripts\make_content.py check --project projects\my-video
-python scripts\run_v1.py   projects\my-video
-python scripts\m5_production.py projects\m5-media-use
-python scripts\qc_video.py projects\my-video
 ```
 
 ### WSL2 Ubuntu / Linux
 
 ```bash
 python3 scripts/doctor.py
+python3 scripts/make_content.py context --request "<instruction>" --project projects/my-video --write
+python3 scripts/make_content.py answer  --project projects/my-video --account x-superplay-1024 --interactive
+python3 scripts/make_content.py check   --project projects/my-video
+python3 scripts/make_content.py run     --project projects/my-video --mode STRICT --aspect 9:16
+python3 scripts/make_content.py verify-instructions --project projects/my-video
 python3 scripts/dev_check.py
-python3 scripts/new_project.py --slug my-video --title "My Video"
-python3 scripts/make_content.py check --project projects/my-video
-python3 scripts/run_v1.py   projects/my-video
-python3 scripts/m5_production.py projects/m5-media-use
-python3 scripts/qc_video.py projects/my-video
 ```
 
-`make_content.py` is the production entry: it refuses to invoke a producer until
-every gate passes, and `m5_production.py` / `produce_video.py` run directly are
-diagnostic paths. Delivery commands (`video_deliver.py`, `platform_delivery.py`,
-`graphic_deliver.py`) are listed in [docs/RUNBOOK.md](docs/RUNBOOK.md); none of
-them publishes without an operator grant.
+`make_content.py` is the single gated production entry: it refuses to invoke a producer until every gate passes. Legacy `run_v1.py`, `m5_production.py`, `produce_video.py`, `direct_video.py`, and `render_graphic_templates.py` run directly are internal/diagnostic paths only. Delivery commands (`video_deliver.py`, `platform_delivery.py`, `graphic_deliver.py`) are listed in [docs/RUNBOOK.md](docs/RUNBOOK.md); none of them publishes without an operator grant.
 
 ## Runtime detail
 
-### Two video entry points, one gated production entry
+### Single gated production entry & legacy diagnostic paths
 
-`run_v1.py` (storyboard-driven, edge-tts) and `m5_production.py` (evidence-first,
-local narration) share one compose-and-QC engine. In front of both is
-`make_content.py`: it runs the gates first and refuses to invoke a producer when
-one fails. Calling either script directly is a diagnostic path — ungated, and it
-never reports production-ready. None of the three publishes.
+`make_content.py run` unifies continuous dual-aspect Director video production (`produce_video.py` → `video_director` → `render_film.py --mode formal` → `qc_video.py`, supporting 9:16 and native 16:9) and multi-template graphic packaging (`graphic-spec.json` → `render_graphic_templates.py` + native multi-platform articles), writing `receipts/make-content.json` and `receipts/instruction-adherence.json`. Legacy `run_v1.py` and `m5_production.py` remain only for compatibility diagnostics and never serve as recommended production entry points. None of them publishes.
 
 ### Routing and copy review
 

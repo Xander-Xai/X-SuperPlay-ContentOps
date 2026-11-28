@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-11-28（分支 `feat/233-unified-production-rebuild`，PR #233 第二阶段；本地 `main` @ `49fc50c43f053683205629bf8ef09c1e878153f5`，分支基线 `a1dd99d27867ccef70821549837313d22c45bb61`）：`scripts/make_content.py`（`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`）已将视频（`produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video`）与图文（`graphic-spec.json` → `render_graphic_templates` + 知乎/CSDN/公众号/X 原生多平台稿）统一接入单一受门禁入口。门禁升级为 10 项 VIDEO / 8 项 GRAPHIC_TEXT（新增 `task_contract` 与 `truth_boundary` 事实边界拦截）。`src/contentops/media/tts_local.py` 保留可替换 `TTSProvider` 接口，本地非付费链路默认采用神经网络 `edge-tts`（`zh-CN-YunxiNeural` / `zh-CN-YunyangNeural`）并保留 Windows SAPI 离线回退（绝不静默调用付费 MiniMax M2），`qc_video.py` 增加 EBU R128 综合响度与静音分段实测及 Director 帧取证比对。`scripts/eval_harness.py` 扩展至 18 场景（15 条离线规则 + 3 条模拟入口）；`run_v1.py` / `direct_video.py` / `m5_production.py` 仅作兼容诊断或内部助手保留。所有作品保持 `production_ready: false` / `publish_authorized: false`，零对外发布。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 分支增量（2026-11-27，`feat/233-unified-production-rebuild`，PR #233）：新增统一任务契约与渐进式上下文包（`scripts/make_content.py context|prepare|draft|verify-instructions`）、`trafilatura`/HTML 正文证据提取（`scripts/evidence_pack.py`）、9 态 Skill 治理审计（`scripts/skill_route.py --audit`）、内容信息增量门禁（`src/contentops/workflow/content_value.py`）、中文编辑风格与去 AI 味诊断（`copy_quality.py` 兼容 `lines`/`beats`/`scenes`）、浅色视觉令牌（`config/design/design-tokens.json`）与 8 套可复用图文模板（`scripts/render_graphic_templates.py`，含 Playwright DOM 几何检查与公众号 HTML 校验接入）、多角色双画幅视频导演编排（`scripts/direct_video.py` + `tts_local.py` 本地 SAPI 配音与字幕对齐）与正式连续帧渲染路径（`scripts/render_film.py --mode formal --workers 1` 含 `om sound` 钢琴/lofi 自动混音闪避）、12 场景 Harness 评测（`scripts/eval_harness.py`）以及 L1–L4 分层质量审校契约（`src/contentops/workflow/creative_review.py`）。边界说明：`make_content.py run` 与 `qc_video.py` 目前仍绑定 V1/M5 `storyboard.json` 流程，尚未直接串联 `direct_video.py`；所有产物保持 `production_ready: false` / `publish_authorized: false`，等待 Owner 验收。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
@@ -52,6 +53,14 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-11-28 于 feat/233-unified-production-rebuild 验证（PR #233 第二阶段）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `49fc50c43f053683205629bf8ef09c1e878153f5`（分支基线 `a1dd99d27867ccef70821549837313d22c45bb61`）|
+| 改动 | 统一 `make_content.py run` 生产入口（VIDEO / GRAPHIC_TEXT）、10 项 VIDEO / 8 项 GRAPHIC_TEXT 门禁（`task_contract` 与 `truth_boundary`）、双画幅 `video_director` 与 `qc_video` R128/静音检查、可替换 `TTSProvider`（`edge-tts` + SAPI）、8 套图文模板画册与原生多平台稿、18 场景 Harness |
+| 边界 | 仅本地草稿与验收流；`production_ready: false`、`publish_authorized: false`，无付费调用或对外发布 |
 
 ### Git — 2026-11-27 于 feat/production-hardening 验证（PR #230）
 

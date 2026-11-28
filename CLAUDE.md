@@ -34,42 +34,40 @@ Then read the relevant GitHub Issue and PR.
 Windows-first repo; all commands run from the repository root with Python ≥3.10.
 
 ```bash
-# 1. Content Production Harness (REQUIRED entry for content tasks)
+# 1. Single Canonical Production Entry (REQUIRED for VIDEO 9:16|16:9 and GRAPHIC_TEXT)
 python scripts/make_content.py context --request "<instruction>" [--project projects/<slug>] [--write]
 python scripts/make_content.py answer --project projects/my-video --interactive
 python scripts/make_content.py check  --project projects/my-video
-python scripts/make_content.py run    --project projects/my-video --mode STRICT
+python scripts/make_content.py run    --project projects/my-video --mode STRICT [--aspect 9:16|16:9]
 python scripts/make_content.py verify-instructions --project projects/my-video
 
-# 2. Video Directing & Formal Local Render (non-paid, production_ready: false)
+# 2. Internal Engine Helpers (motion prototyping / gallery inspection ONLY; bypass make_content gates)
 python scripts/direct_video.py plan --project projects/my-video --account x-superplay-future-intelligence
 python scripts/render_film.py --film projects/my-video/motion/film --out projects/my-video/final/candidate.mp4 --mode formal
-
-# 3. Graphic Templates & Native Platform Outputs (GZH / Zhihu / CSDN / X; XHS is VIDEO-only)
 python scripts/render_graphic_templates.py gallery --out-dir .verify-tmp/graphic-gallery
-python scripts/render_graphic_templates.py render --account x-superplay-future-intelligence --input projects/my-article/graphic-spec.json --out-dir projects/my-article/assets/cards
 
-# 4. Environment & Unified Developer Gate
+# 3. Environment & Unified Developer Gate
 python scripts/doctor.py [--json]
 python scripts/easel_engine.py show
 python scripts/dev_check.py
 python scripts/dev_check.py --quick           # skip repo policy check
 
-# 5. Diagnostic-Only Legacy Video Paths (bypass production gates; NOT for production)
+# 4. Legacy / Diagnostic-Only Paths (deprecated as production entries; NOT for production)
 python scripts/new_project.py --slug my-video --title "My Video"
-python scripts/run_v1.py projects/my-video --engine fallback     # diagnostic only
-python scripts/m5_production.py projects/m5-media-use            # diagnostic direct M5
+python scripts/run_v1.py projects/my-video --engine fallback     # legacy diagnostic only
+python scripts/m5_production.py projects/m5-media-use            # legacy M5 chain
 python scripts/qc_video.py projects/my-video
 
-# 6. Skill-First Routing & Governance Audit (read-only)
+# 5. Skill-First Routing & Governance Audit (read-only)
 python scripts/skill_route.py --audit
 python scripts/skill_route.py --doctor
 python scripts/skill_route.py --capabilities
 python scripts/check_skill_references.py   # installed skills vs code on this branch
 
-# 7. Tests
+# 6. Tests & Harness Evaluation
 python scripts/test_basic.py
 python tests/test_m5_evidence.py              # one suite
+python scripts/eval_harness.py                # 18-scenario offline + simulated-entry harness
 ```
 
 `python scripts/dev_check.py` runs: repo policy → subprocess policy → skill references → docs check → i18n check → `test_basic.py` → `git diff --check`. CI additionally runs `check_receipt_secrets.py` and every `tests/test_*.py` suite.

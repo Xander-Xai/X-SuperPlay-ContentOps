@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-11-28 (`feat/233-unified-production-rebuild`, Phase 2): unified `make_content.py run [--aspect 9:16|16:9]` and `qc_video.py` end-to-end across Director dual-aspect video + 8 graphic templates + multi-platform articles; added `truth_boundary` gate, EBU R128 + silence audio verification, replaceable neural `edge-tts` / offline SAPI `TTSProvider`, and 18-scenario `eval_harness.py`. All outputs remain `production_ready: false` / `publish_authorized: false`.
 > Last verified: 2026-11-27 (`feat/233-unified-production-rebuild`): rebuilt visual template & continuous-video engines (`render_graphic_templates.py` 8-template suite, `direct_video.py` + `render_film.py --mode formal`), progressive Task Contract / Context Pack (`make_content.py context|prepare|draft`), and offline harness eval (`eval_harness.py`); no published outputs or owner acceptance granted.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.

@@ -1,7 +1,7 @@
 ---
 name: contentops-production-gates
 description: >
-  X-SuperPlay ContentOps 的生产门控技能声明：把 7 个 VIDEO 门控与 5 个
+  X-SuperPlay ContentOps 的生产门控技能声明：把 10 个 VIDEO 门控与 8 个
   GRAPHIC_TEXT 门控以技能形态暴露给底座发现。本声明是「指路牌」，不是执行授权；
   门控的判定权永远在 scripts/production_gates.py 与人工复核。
 version: 1.0.0
@@ -19,10 +19,11 @@ upstream: none
 
 ## 门控清单
 
-VIDEO 线（7 个，全部失败即拒绝）：
+VIDEO 线（10 个，全部失败即拒绝）：
 
 | 门控 | 判定内容 |
 |---|---|
+| `task_contract` | `task-contract.json` 与 `context-pack.json` 存在且未触发 `CONFLICT_BLOCKED` |
 | `account` | 项目绑定的账号与 DNA 一致 |
 | `copy_review` | 文案复核通过 |
 | `evidence_links` | 证据引用可解析且未被篡改 |
@@ -30,9 +31,10 @@ VIDEO 线（7 个，全部失败即拒绝）：
 | `avatar_bookends` | 片头片尾形象一致 |
 | `style_audio` | 风格与音频符合账号 DNA |
 | `runtime_readiness` | 运行时就绪（引擎可解析、依赖在场） |
+| `precopy_research` | 写前预研核查回执有效且指纹未过期 |
+| `truth_boundary` | 未核验第一人称/性能虚构边界检查通过 |
 
-GRAPHIC_TEXT 线（5 个）：`account`、`copy_review`、`evidence_links`、`asset_rights`、
-`runtime_readiness`。
+GRAPHIC_TEXT 线（8 个）：`task_contract`、`account`、`copy_review`、`evidence_links`、`asset_rights`、`runtime_readiness`、`precopy_research`、`truth_boundary`。
 
 ## 契约
 

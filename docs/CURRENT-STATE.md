@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-11-28 (branch `feat/233-unified-production-rebuild`, PR #233 Phase 2; local `main` @ `49fc50c43f053683205629bf8ef09c1e878153f5`, branch base `a1dd99d27867ccef70821549837313d22c45bb61`): `scripts/make_content.py` (`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`) unifies VIDEO (`produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video`) and GRAPHIC_TEXT (`graphic-spec.json` → `render_graphic_templates` + native Zhihu/CSDN/WeChat/X articles). Gates now enforce 10 VIDEO / 8 GRAPHIC_TEXT fail-closed checks including `task_contract` and `truth_boundary` (anti-fabricated first-person / unverified telemetry). `src/contentops/media/tts_local.py` preserves a replaceable `TTSProvider` interface using free neural `edge-tts` (`zh-CN-YunxiNeural` / `zh-CN-YunyangNeural`) by default and Windows SAPI offline fallback (never silently calling paid MiniMax M2), normalized via EBU R128 + silence detection in `qc_video.py`. `scripts/eval_harness.py` executes 18 scenarios (15 offline + 3 simulated entry), and legacy `run_v1.py` / `direct_video.py` / `m5_production.py` are diagnostic/internal only. Zero published works; all deliverables stay `production_ready: false` / `publish_authorized: false`.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Branch update (2026-11-27, `feat/233-unified-production-rebuild`, PR #233): added unified Task Contract & progressive Context Pack (`scripts/make_content.py context|prepare|draft|verify-instructions`), `trafilatura`/HTML evidence extraction (`scripts/evidence_pack.py`), 9-state skill governance audit (`scripts/skill_route.py --audit`), content value gate (`src/contentops/workflow/content_value.py`), editorial style guide + AI-slop diagnostics (`copy_quality.py` supporting `lines`/`beats`/`scenes`), light design tokens (`config/design/design-tokens.json`) + 8 reusable graphic templates (`scripts/render_graphic_templates.py` with Playwright DOM geometry audit & WeChat HTML validator integration), multi-role dual-aspect video director (`scripts/direct_video.py` + `tts_local.py` Windows SAPI narration & SRT sync) + formal `om render --workers 1` continuous video path (`scripts/render_film.py --mode formal` with `om sound` piano/lofi ducked mix), `scripts/eval_harness.py` (12 scenarios), and L1–L4 creative review (`src/contentops/workflow/creative_review.py`). Boundary note: `make_content.py run` and `qc_video.py` still target V1/M5 `storyboard.json` artifacts rather than invoking `direct_video.py` directly; all artifacts keep `production_ready: false` / `publish_authorized: false` pending Owner acceptance.
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
@@ -48,6 +49,14 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-11-28 on feat/233-unified-production-rebuild (PR #233 Phase 2)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `49fc50c43f053683205629bf8ef09c1e878153f5` (branch base `a1dd99d27867ccef70821549837313d22c45bb61`) |
+| Change | Unified `make_content.py run` entrypoint for VIDEO & GRAPHIC_TEXT, 10 VIDEO / 8 GRAPHIC_TEXT gates (`task_contract` + `truth_boundary`), dual-aspect `video_director` + `qc_video` R128/silence checks, replaceable `TTSProvider` (`edge-tts` + SAPI), 8-template gallery & native Zhihu/CSDN/WeChat/X pack, 18-scenario harness |
+| Boundary | Local draft/verification workflow only; `production_ready: false`, `publish_authorized: false`, no paid API calls, no publication |
 
 ### Git — verified 2026-11-27 on feat/production-hardening (PR #230)
 

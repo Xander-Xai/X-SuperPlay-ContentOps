@@ -5,7 +5,8 @@
 简体中文 | [English](README.en.md)
 
 
-> Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`, PR #233). Added `make_content.py context|prepare|draft|verify-instructions` (Task Contract + 6-tier conflict check + progressive Context Pack + `trafilatura`/HTML evidence extraction), `skill_route.py --audit`, `content_value.py` + editorial style guide, executable light design tokens (`config/design/design-tokens.json`), 8 reusable graphic templates (`scripts/render_graphic_templates.py` with Playwright DOM geometry check + GZH HTML validation), multi-role video director (`scripts/direct_video.py` + `tts_local.py` Windows SAPI narration & SRT sync) + formal continuous rendering (`scripts/render_film.py --mode formal --workers 1` with `om sound` piano/lofi mix), and `scripts/eval_harness.py` (12 scenarios) + L1–L4 creative review (`creative_review.py`). Note: `make_content.py run` and `qc_video.py` remain coupled to the V1/M5 storyboard/slideshow path while `direct_video.py` and `render_graphic_templates.py` serve as the rebuilt continuous-video and template engines; all outputs remain `production_ready: false` / `publish_authorized: false` pending Owner acceptance.
+> Last verified: 2026-11-28 (branch `feat/233-unified-production-rebuild`, Phase 2 closure). `scripts/make_content.py` (`context | answer | check | run [--aspect 9:16|16:9] | verify-instructions`) is now wired end-to-end as the single canonical production entry: VIDEO routes `produce_video` → `video_director` (`9:16` / native `16:9`, replaceable `TTSProvider` with free neural `edge-tts` default and offline SAPI fallback, EBU R128 + silence normalization) → `render_film --mode formal --workers 1` → `qc_video` (`real_source_duration_ratio`, EBU R128 loudness, silence detection, `om_qa`); GRAPHIC_TEXT routes `graphic-spec.json` → `render_graphic_templates` (8 light templates, Playwright DOM audit) + native multi-platform articles + `validate_gzh_html`. Gates expand to 10 VIDEO / 8 GRAPHIC_TEXT checks (`task_contract`, `truth_boundary`). Offline+simulated `eval_harness.py` covers 18 scenarios (`tests/test_agent_eval.py` 6 suites; `tests/test_harness_governance.py` 14 suites); legacy `run_v1.py`, `m5_production.py`, `direct_video.py`, and `render_graphic_templates.py` are diagnostic/internal helpers only. No published outputs; `production_ready: false` / `publish_authorized: false`.
+> Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`, PR #233). Added `make_content.py context|prepare|draft|verify-instructions` (Task Contract + 6-tier conflict check + progressive Context Pack + `trafilatura`/HTML evidence extraction), `skill_route.py --audit`, `content_value.py` + editorial style guide, executable light design tokens (`config/design/design-tokens.json`), 8 reusable graphic templates (`scripts/render_graphic_templates.py` with Playwright DOM geometry check + GZH HTML validation), multi-role video director (`scripts/direct_video.py` + `tts_local.py` Windows SAPI narration & SRT sync) + formal continuous rendering (`scripts/render_film.py --mode formal --workers 1` with `om sound` piano/lofi mix), and `scripts/eval_harness.py` (12 scenarios) + L1–L4 creative review (`creative_review.py`). All outputs remain `production_ready: false` / `publish_authorized: false` pending Owner acceptance.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -109,8 +110,8 @@ GitHub 仓库 / 实验 / 研究  →  业务方向 · Bundle 模板
                     │
                     ▼
 ┌─ 门禁层 ─────────────────────────────────────────────────┐
-│ make_content.py：7 个 VIDEO / 5 个 GRAPHIC_TEXT 门禁     │
-│ 文案审核（指纹绑定）· QC · ASR 回检（只检测）            │
+│ make_content.py：10 个 VIDEO / 8 个 GRAPHIC_TEXT 门禁    │
+│ 文案审核（指纹绑定）· QC · 事实边界 · ASR 回检           │
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
@@ -129,8 +130,8 @@ GitHub 仓库 / 实验 / 研究  →  业务方向 · Bundle 模板
 |---|---|---|
 | 检查环境 | `python scripts/doctor.py` | — |
 | 完整本地门禁 | `python scripts/dev_check.py` | — |
-| 生产（受门禁，推荐） | `python scripts/make_content.py run --project <项目> --mode STRICT` | 否 |
-| 诊断跑 M5 | `python scripts/m5_production.py <项目>` | 否 |
+| 生产（受门禁，唯一推荐入口） | `python scripts/make_content.py run --project <项目> --mode STRICT` | 否 |
+| 诊断旧入口（M5 / direct_video） | `python scripts/m5_production.py <项目>` / `direct_video.py` | 否 |
 | 卡片 / 文章渲染 | `render_cards.py` / `render_article.py` | 否 |
 | 视频交付包 | `video_deliver.py plan` / `pack` / `status` | 否 |
 | 图文交付 | `platform_delivery.py pack`、`graphic_deliver.py --all` | 只建草稿 |
@@ -173,38 +174,33 @@ GitHub 仓库 / 实验 / 研究  →  业务方向 · Bundle 模板
 
 ```powershell
 python scripts\doctor.py
+python scripts\make_content.py context --request "<任务要求>" --project projects\my-video --write
+python scripts\make_content.py answer  --project projects\my-video --account x-superplay-1024 --interactive
+python scripts\make_content.py check   --project projects\my-video
+python scripts\make_content.py run     --project projects\my-video --mode STRICT --aspect 9:16
+python scripts\make_content.py verify-instructions --project projects\my-video
 python scripts\dev_check.py
-python scripts\new_project.py --slug my-video --title "My Video"
-python scripts\make_content.py check --project projects\my-video
-python scripts\run_v1.py   projects\my-video
-python scripts\m5_production.py projects\m5-media-use
-python scripts\qc_video.py projects\my-video
 ```
 
 ### WSL2 Ubuntu / Linux
 
 ```bash
 python3 scripts/doctor.py
+python3 scripts/make_content.py context --request "<task>" --project projects/my-video --write
+python3 scripts/make_content.py answer  --project projects/my-video --account x-superplay-1024 --interactive
+python3 scripts/make_content.py check   --project projects/my-video
+python3 scripts/make_content.py run     --project projects/my-video --mode STRICT --aspect 9:16
+python3 scripts/make_content.py verify-instructions --project projects/my-video
 python3 scripts/dev_check.py
-python3 scripts/new_project.py --slug my-video --title "My Video"
-python3 scripts/make_content.py check --project projects/my-video
-python3 scripts/run_v1.py   projects/my-video
-python3 scripts/m5_production.py projects/m5-media-use
-python3 scripts/qc_video.py projects/my-video
 ```
 
-`make_content.py` 是生产入口：任一门禁不过就拒绝调用生产者；直接运行
-`m5_production.py` / `produce_video.py` 属于诊断路径。交付命令
-（`video_deliver.py`、`platform_delivery.py`、`graphic_deliver.py`）见
-[docs/RUNBOOK.md](docs/RUNBOOK.md)；没有运营授权时它们都不会发布。
+`make_content.py` 是唯一受门禁保护的生产入口：任一门禁不过就拒绝调用生产者；`run_v1.py`（已标为旧版诊断）、`m5_production.py`、`produce_video.py`、`direct_video.py` 与 `render_graphic_templates.py` 单独运行属于内部/诊断路径。交付命令（`video_deliver.py`、`platform_delivery.py`、`graphic_deliver.py`）见 [docs/RUNBOOK.md](docs/RUNBOOK.md)；没有运营授权时它们都不会发布。
 
 ## 运行链路细节
 
-### 两个视频入口，一个受门禁的生产入口
+### 统一生产入口与内部诊断路径
 
-`run_v1.py`（分镜驱动、edge-tts）与 `m5_production.py`（证据优先、本地旁白）共享同一套
-合成与 QC 引擎；两者之前是 `make_content.py`——它先跑门禁，任一门禁不过就拒绝调用生产者。
-直接调用这两个脚本属于诊断路径，不受门禁保护，也不报告生产就绪。三者都不发布。
+`make_content.py run` 统一调度新版连续帧视频管线（`produce_video.py` → `video_director` → `render_film.py --mode formal` → `qc_video.py`，支持 9:16 与原生 16:9）与多模板图文包（`graphic-spec.json` → `render_graphic_templates.py` + 原生多平台文稿），并写入 `receipts/make-content.json` 与 `receipts/instruction-adherence.json`。旧版 `run_v1.py` 与 `m5_production.py` 仅作为兼容性诊断路径保留，不作为推荐生产入口。三者都不发布。
 
 ### 路由与文案审核
 

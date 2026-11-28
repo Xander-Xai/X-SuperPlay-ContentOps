@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-11-28（分支 `feat/233-unified-production-rebuild`，第二阶段）。`tests/test_harness_governance.py`（14 项离线测试）、`tests/test_agent_eval.py`（6 项集成与回归测试，覆盖 18 场景 `scripts/eval_harness.py`、SRT 字幕切分、模板渲染、视频数据图表、`truth_boundary` 与桌面实拍冲突拦截、公众号代码块直引号及多平台文案分化）及 `tests/test_production_gates.py`（33 项测试，覆盖 10 项 VIDEO / 8 项 GRAPHIC_TEXT 门禁及 `make_content.py` 统一入口视频/图文路径）均已接入 `.github/workflows/ci.yml`。当前分支 `git ls-files 'tests/test_*.py'` 共 135 个套件。
 > 最后验证：2026-11-27（分支 `feat/233-unified-production-rebuild`）。新增 `tests/test_harness_governance.py`（14 项离线回归测试，覆盖任务契约、6 级冲突拦截、渐进式上下文包、Skill 治理审计、内容价值门禁、AI 套话检测、浅色设计 Linter、8 套图文模板、双画幅视频导演编排及 L1–L4 分层评审）与 `tests/test_agent_eval.py`（4 项集成测试，覆盖 12 场景 `scripts/eval_harness.py`、SRT 字幕切分、模板渲染与数据图表场景），均已接入 `.github/workflows/ci.yml`。
 > 最后验证：2026-11-27，新增 ops_brief 一屏运营简报、editorial quick-create（4 项输入）与 score、copy_quality、draft.py 按账号 DNA 生成开场收束、pinned source 截图 contain 修复。
 > 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。

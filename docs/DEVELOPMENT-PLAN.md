@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-11-28 (`feat/233-unified-production-rebuild`, Phase 2): wired `make_content.py run [--aspect 9:16|16:9]` and `qc_video.py` across continuous Director video (`edge-tts` neural default / SAPI fallback, EBU R128 + silence check) and graphic templates + native multi-platform articles; expanded `production_gates` (`truth_boundary`, `task_contract`) and `eval_harness.py` (18 scenarios).
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).

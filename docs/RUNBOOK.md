@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-11-28 (branch `feat/233-unified-production-rebuild`, Phase 2). Single Canonical Production Entry: `python scripts/make_content.py context|answer|check|run|verify-instructions` (`--aspect 9:16|16:9`, 10 VIDEO / 8 GRAPHIC_TEXT gates, wiring `produce_video` → `video_director` → `render_film --mode formal --workers 1` → `qc_video` with EBU R128 + silence check and `graphic-spec.json` → `render_graphic_templates` + native multi-platform articles). Internal/diagnostic helpers (`direct_video.py`, `render_film.py`, `render_graphic_templates.py`, `m5_production.py`, `run_v1.py`) must not replace `make_content.py run`; `python scripts/eval_harness.py` executes 18 scenarios. All artifacts remain `production_ready: false`.
 > Last verified: 2026-11-27 (branch `feat/233-unified-production-rebuild`). Canonical Agent Harness & production commands: `python scripts/make_content.py context --request "..."`, `python scripts/make_content.py prepare|draft|verify-instructions`, `python scripts/skill_route.py --audit`, `python scripts/render_graphic_templates.py gallery|render`, `python scripts/direct_video.py compile --speak`, `python scripts/render_film.py --mode formal --workers 1` (continuous video via local Huashu Motion `om render`, `production_ready: false` pending human review), and `python scripts/eval_harness.py`.
 > Last verified: 2026-11-27. Added ops_brief (one-screen operations briefing), editorial quick-create (4 inputs) + score, copy_quality, DNA-driven opening/closing in draft.py, and a contain fix for pinned source screenshots.
 > Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
@@ -149,7 +150,7 @@ bookend decision. A run that skips those steps still renders, but silently
 degrades to Windows SAPI, no digital human and
 `receipts/motion-stage.json: NOT_CONFIGURED`.
 
-Use the single stable entry. It asks seven gates, records the answers, and writes
+Use the single stable entry. It records the interactive preflight answers (checked against ten VIDEO / eight GRAPHIC_TEXT gates, including `--aspect 9:16|16:9` and task-contract / truth-boundary verification) and writes
 the load-bearing `account_slug` block that makes account DNA drive the cloned
 voice, the avatar defaults and the Huashu motion backend:
 
@@ -163,15 +164,16 @@ python scripts\make_content.py answer --project projects\my-video --interactive
 python scripts\copy_review.py projects\my-video --approve `
   --reviewer "Your Name" --opinion "Reviewed the narration" --confirm
 
-# 3. Verify all eight VIDEO / six GRAPHIC_TEXT gates (exit 4 when any is open).
+# 3. Verify all ten VIDEO / eight GRAPHIC_TEXT gates (exit 4 when any is open).
 python scripts\make_content.py check --project projects\my-video
 
 # 4. Produce only after check is green; run refuses to call the producer otherwise.
 python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
-Gates: `account`, `copy_review`, `evidence_links`, `asset_sufficiency`,
-`avatar_bookends`, `style_audio`, `runtime_readiness`. Receipts:
+Gates: `task_contract`, `account`, `copy_review`, `evidence_links`,
+`asset_sufficiency`, `avatar_bookends`, `style_audio`, `runtime_readiness`,
+`precopy_research`, `truth_boundary`. Receipts:
 `receipts/production-intent.json`, `receipts/inputs-bootstrap.json` and
 `receipts/make-content.json`.
 
@@ -190,9 +192,9 @@ Gates: `account`, `copy_review`, `evidence_links`, `asset_sufficiency`,
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
   never pass.
-- GRAPHIC_TEXT gets its own five gates (`account`, `copy_review`,
-  `evidence_links`, `asset_rights`, `runtime_readiness`); its copy review binds
-  to `draft.md` and `graphic-input.json`.
+- GRAPHIC_TEXT gets its own eight gates (`task_contract`, `account`, `copy_review`,
+  `evidence_links`, `asset_rights`, `runtime_readiness`, `precopy_research`,
+  `truth_boundary`); its copy review binds to `draft.md` and `graphic-input.json`.
 - `produce_video.py` refuses to run without `receipts/production-intent.json`
   (`PRODUCTION_INTENT_MISSING`, exit 4). `--diagnostic` is the explicit escape
   hatch for an ungated render. `agent_drive.py plan` lists `preflight-gates`.
