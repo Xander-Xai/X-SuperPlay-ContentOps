@@ -86,7 +86,8 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                   avatar_outro_line: str | None = None,
                   avatar_intro_video: Path | None = None,
                   avatar_outro_video: Path | None = None,
-                  rerender_shots: tuple[str, ...] = ()) -> str:
+                  rerender_shots: tuple[str, ...] = (),
+                  style_preset: Path | str | None = None) -> str:
     """Hash declared production inputs, including local files named by assets."""
     local_source_ids: set[str] = set()
     source_files: list[tuple[str, str]] = []
@@ -222,6 +223,11 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
         "avatar_intro_video_sha256": _hash_file(avatar_intro_video) if avatar_intro_video and avatar_intro_video.is_file() else None,
         "avatar_outro_video_sha256": _hash_file(avatar_outro_video) if avatar_outro_video and avatar_outro_video.is_file() else None,
         "rerender_shots": sorted(set(rerender_shots)),
+        "style_preset_sha256": (
+            _hash_file(Path(style_preset))
+            if style_preset and Path(style_preset).is_file()
+            else (str(style_preset) if style_preset else None)
+        ),
     }
     digest.update(b"PRODUCTION_OPTIONS\0")
     digest.update(json.dumps(runtime_options, sort_keys=True, separators=(",", ":"))
@@ -590,7 +596,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             avatar_outro_line: str | None = None,
             avatar_intro_video: Path | None = None,
             avatar_outro_video: Path | None = None,
-            rerender_shots: tuple[str, ...] = ()) -> dict[str, Any]:
+            rerender_shots: tuple[str, ...] = (),
+            style_preset: Path | str | None = None) -> dict[str, Any]:
     mode = mode.upper()
     if mode not in {"AUTO", "REVIEW", "STRICT"}:
         raise ValueError("mode must be AUTO, REVIEW, or STRICT")
@@ -654,6 +661,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         avatar_intro_video=avatar_intro_video,
         avatar_outro_video=avatar_outro_video,
         rerender_shots=rerender_shots,
+        style_preset=style_preset,
     )
     receipt_path = project / "receipts" / RECEIPT
     previous: dict[str, Any] = {}
@@ -739,7 +747,11 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 m5_production.copy_review.require_approved(project)
             except m5_production.copy_review.CopyReviewRequired as exc:
                 raise m5_production.M5Blocked(f"copy review: {exc}") from None
-        build_options = {"require_copy_review": mode == "STRICT"}
+        build_options: dict[str, Any] = {"require_copy_review": mode == "STRICT"}
+        if mode == "STRICT":
+            build_options["mode"] = "STRICT"
+        if style_preset is not None:
+            build_options["style_preset"] = Path(style_preset)
         if avatar_confirmation is not None:
             build_options["avatar_use_decision"] = avatar_generation_confirmed
         if (narration_provider is not None or narration_voice is not None
@@ -887,6 +899,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="reuse an H3 intro MP4 with its provider receipt")
     parser.add_argument("--avatar-outro-video", default=None,
                         help="reuse an H3 outro MP4 with its provider receipt")
+    parser.add_argument("--style-preset", default=None,
+                        help="StylePreset JSON (presets/styles/<name>.json) for pacing/slot/SFX inheritance")
     parser.add_argument("--diagnostic", action="store_true",
                         help="skip the production-intent gate for a diagnostic render")
     parser.add_argument("--json", action="store_true")
@@ -970,7 +984,9 @@ def main(argv: list[str] | None = None) -> int:
                          avatar_intro_video=(Path(args.avatar_intro_video).expanduser().resolve()
                                              if args.avatar_intro_video else None),
                          avatar_outro_video=(Path(args.avatar_outro_video).expanduser().resolve()
-                                             if args.avatar_outro_video else None))
+                                             if args.avatar_outro_video else None),
+                         style_preset=(Path(args.style_preset).expanduser().resolve()
+                                       if args.style_preset else None))
     except (ValueError, m5_production.M5Blocked) as exc:
         print(json.dumps({"state": "BLOCKED", "reason": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 4

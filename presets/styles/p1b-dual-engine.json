@@ -1,0 +1,79 @@
+{
+  "schema": "contentops.style-preset/v1",
+  "name": "p1b-dual-engine",
+  "generated_at": "2026-11-29T03:45:46Z",
+  "source": {
+    "duration_s": 34.133,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30.0,
+    "aspect": "9:16",
+    "vision_mode": "mock"
+  },
+  "objective_stats": {
+    "cuts_first_5s": 0,
+    "shot_count": 2,
+    "avg_shot_sec": 17.067,
+    "max_shot_sec": 25.233,
+    "min_shot_sec": 8.9,
+    "cut_timestamps_s": [
+      25.233
+    ],
+    "cuts_per_10s": 0.29
+  },
+  "pacing": {
+    "first_5s_cuts": 0,
+    "first_5s_density": "low",
+    "max_static_sec": 4.0,
+    "sfx_density_per_min": 6.0,
+    "avg_shot_sec": 17.067,
+    "max_shot_sec": 25.233
+  },
+  "shot_mix": {
+    "hook_card": 0.2,
+    "tech_demo_pip": 0.35,
+    "concept_card": 0.2,
+    "formula_derivation": 0.1,
+    "kinetic_callout": 0.15
+  },
+  "sync_triggers": {
+    "numbers": {
+      "action": "zoom",
+      "sfx": "tick_mech"
+    },
+    "contrast": {
+      "action": "highlight",
+      "sfx": "whoosh_soft"
+    },
+    "proper_nouns": {
+      "action": "pip_in",
+      "sfx": "pop_crisp"
+    },
+    "conclusion": {
+      "action": "highlight",
+      "sfx": "thud_low"
+    }
+  },
+  "visual_tokens": {
+    "background": "#E3E8EB",
+    "text_primary": "#18181B",
+    "accent": "#087FA6",
+    "subtitle_safe_zone": {
+      "position": "bottom_safe_zone",
+      "top_px": 120,
+      "left_px": 64,
+      "right_px": 160,
+      "bottom_px": 360
+    }
+  },
+  "copy_rhythm": {
+    "avg_chars_per_sentence": 16.0,
+    "hook_0_to_3s_structure": "counter_intuitive_claim_plus_metric",
+    "max_spoken_clause_chars": 28
+  },
+  "artifacts": {
+    "contact_sheet": ".verify-tmp/analyze-p1b-dual-engine/contact_sheet.jpg",
+    "keyframe_count": 12,
+    "subtitle_cues_count": 0
+  }
+}

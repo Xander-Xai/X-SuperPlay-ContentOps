@@ -134,6 +134,91 @@ class CopyLintTests(unittest.TestCase):
                 import shutil
                 shutil.rmtree(proj, ignore_errors=True)
 
+    def test_p2_ai_cliche_vs_real_pitfall_streak_hook_brief_and_pre_tts_gate(self) -> None:
+        from unittest import mock
+
+        import m5_production
+        from contentops.routing.brief import validate_brief_materials
+
+        ai_slop = (
+            "随着人工智能的飞速发展，这个话题越来越受到关注。\n"
+            "在当今时代，大家都希望把事情做得更好。\n"
+            "每个团队都在寻找新的突破方向。\n"
+            "不得不说，总而言之这是一个值得注意的问题。\n"
+        )
+        bad_res = lc.lint_copy(ai_slop, mode="video")
+        self.assertFalse(bad_res["ok"])
+        rules_hit = {v["rule"] for v in bad_res["violations"]}
+        self.assertIn("BANNED_AI_CLICHE", rules_hit)
+        self.assertIn("NO_CONCRETE_ENTITIES_STREAK", rules_hit)
+        self.assertIn("MISSING_OPENING_HOOK", rules_hit)
+        self.assertTrue(all(v.get("suggestion") for v in bad_res["violations"]))
+
+        real_pitfall = (
+            "实测跑了 3 次全都报错，真凶居然是色彩空间没锁。\n"
+            "HyperFrames 输出是 bt709，Manim 默认却走了 bt601。\n"
+            "结果双引擎拼接一到第 5 秒，底色直接偏移 23 个色差。\n"
+            "我们在 compositor 统一锁死 tv 范围后，色差压到了 1.7。\n"
+        )
+        good_res = lc.lint_copy(real_pitfall, mode="video")
+        self.assertTrue(good_res["ok"], good_res["violations"])
+
+        # Raw-material brief.json validation
+        bad_brief = {"topic": "只有标题", "core_thesis": "太短"}
+        b_fail = validate_brief_materials(bad_brief)
+        self.assertFalse(b_fail["ok"])
+        self.assertIn("real_evidence", b_fail["missing"])
+        self.assertIn("local_assets", b_fail["missing"])
+        self.assertIn("target_pain", b_fail["missing"])
+
+        good_brief = {
+            "core_thesis": "双引擎底色跳变的真凶不是调色盘，而是 bt601 与暗角叠加。",
+            "real_evidence": [
+                "ffprobe 实测 scene-b1 为 bt709 而 scene-b2 无色彩空间标签",
+                "visual-gate.json 实测跨引擎色差从 23.15 降到 1.73",
+            ],
+            "local_assets": ["assets/anchors/qc-compare.png"],
+            "target_pain": "多引擎混排时出现肉眼可见背景闪色",
+        }
+        self.assertTrue(validate_brief_materials(good_brief)["ok"])
+
+        # STRICT mode blocks BEFORE MiniMax TTS stage_narration is ever called
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            for d in ("00_brief", "script", "sources", "receipts"):
+                (proj / d).mkdir(parents=True)
+            (proj / "project.yaml").write_text("id: demo\naccount_slug: x-superplay-1024\n", encoding="utf-8")
+            (proj / "00_brief" / "brief.json").write_text(json.dumps(good_brief, ensure_ascii=False), encoding="utf-8")
+            import hashlib
+            runbook_sha = hashlib.sha256((ROOT / "docs" / "RUNBOOK.md").read_bytes()).hexdigest()
+            (proj / "sources" / "assets.json").write_text(
+                json.dumps({"assets": [{"id": "shot_a", "sha256": runbook_sha, "type": "REAL_DOCUMENT", "permission": "CREATED_BY_OWNER", "qc_status": "LEGIBLE", "repo_path": "docs/RUNBOOK.md"}]}),
+                encoding="utf-8",
+            )
+            (proj / "sources" / "source-refs.json").write_text(
+                json.dumps({"schema": "contentops.m5-source-refs/v1", "refs": []}),
+                encoding="utf-8",
+            )
+            (proj / "script" / "claims.json").write_text(
+                json.dumps({"schema": "contentops.claim-ledger/v1", "claims": []}),
+                encoding="utf-8",
+            )
+            (proj / "script" / "script.json").write_text(
+                json.dumps({
+                    "schema": "contentops.m5-script/v1",
+                    "language": "zh-CN",
+                    "title": "套话拦截测试",
+                    "lines": [{"id": "l1", "narration": ai_slop, "caption": "套话测试", "asset_id": "shot_a"}],
+                }, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with mock.patch.object(m5_production, "_guard_checkout"), \
+                 mock.patch.object(m5_production, "stage_narration") as tts_mock:
+                with self.assertRaises(m5_production.M5Blocked) as ctx:
+                    m5_production.build(proj, require_copy_review=False, mode="STRICT", narration_provider="minimax_native")
+                tts_mock.assert_not_called()
+                self.assertIn("STRICT copy_lint blocked MiniMax TTS", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

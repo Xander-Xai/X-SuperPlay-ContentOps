@@ -381,3 +381,101 @@ def validate_brief_package(package: Any) -> List[str]:
     failures.extend(f"candidate: {message}" for message in validate_candidate(package.get("candidate")))
     failures.extend(f"forecast: {message}" for message in validate_forecast(package.get("forecast")))
     return failures
+
+
+def validate_brief_materials(
+    brief_doc: Any,
+    *,
+    project: Optional[Path] = None,
+    verify_asset_paths: bool = False,
+) -> Dict[str, Any]:
+    """Validate mandatory raw-material contract fields on `brief.json`.
+
+    Required fields:
+    - `core_thesis`: 1 concise, counter-intuitive / concrete conclusion (>= 6 chars)
+    - `real_evidence`: >= 2 real data points, pitfall logs, metrics, or code snippets
+    - `local_assets`: >= 1 real local screenshot / screen recording / chart paths
+    - `target_pain`: concrete target audience pain point (>= 4 chars)
+    """
+    if not isinstance(brief_doc, dict):
+        return {
+            "ok": False,
+            "missing": ["core_thesis", "real_evidence", "local_assets", "target_pain"],
+            "problems": ["brief.json must be a JSON object"],
+        }
+
+    problems: List[str] = []
+    missing: List[str] = []
+
+    thesis = str(brief_doc.get("core_thesis") or "").strip()
+    if len(thesis) < 6:
+        missing.append("core_thesis")
+        problems.append("missing or too short `core_thesis` (need 1 concrete/counter-intuitive conclusion >= 6 chars)")
+
+    pain = str(brief_doc.get("target_pain") or "").strip()
+    if len(pain) < 4:
+        missing.append("target_pain")
+        problems.append("missing or too short `target_pain` (need concrete audience pain point)")
+
+    raw_evidence = brief_doc.get("real_evidence")
+    valid_evidence: List[Any] = []
+    if isinstance(raw_evidence, list):
+        for item in raw_evidence:
+            if isinstance(item, str) and len(item.strip()) >= 4:
+                valid_evidence.append(item.strip())
+            elif isinstance(item, dict):
+                body = str(
+                    item.get("summary")
+                    or item.get("metric")
+                    or item.get("quote")
+                    or item.get("code")
+                    or item.get("detail")
+                    or item.get("value")
+                    or ""
+                ).strip()
+                if len(body) >= 4:
+                    valid_evidence.append(item)
+    if len(valid_evidence) < 2:
+        missing.append("real_evidence")
+        problems.append(
+            f"`real_evidence` requires >= 2 real metrics/pitfall logs/code snippets (got {len(valid_evidence)})"
+        )
+
+    raw_assets = brief_doc.get("local_assets")
+    valid_assets: List[str] = []
+    if isinstance(raw_assets, list):
+        for item in raw_assets:
+            path_str = ""
+            if isinstance(item, str):
+                path_str = item.strip()
+            elif isinstance(item, dict):
+                path_str = str(item.get("path") or item.get("file") or item.get("repo_path") or "").strip()
+            if not path_str:
+                continue
+            if verify_asset_paths and project is not None:
+                cand = Path(path_str)
+                if not cand.is_absolute():
+                    cand_proj = (project / path_str).resolve()
+                    cand_root = (Path(__file__).resolve().parents[3] / path_str).resolve()
+                    if not cand_proj.is_file() and not cand_root.is_file():
+                        problems.append(f"local_assets path not found on disk: {path_str}")
+                        continue
+                elif not cand.is_file():
+                    problems.append(f"local_assets path not found on disk: {path_str}")
+                    continue
+            valid_assets.append(path_str)
+    if not valid_assets:
+        missing.append("local_assets")
+        problems.append("`local_assets` requires >= 1 real screenshot/recording/chart path")
+
+    return {
+        "ok": len(problems) == 0,
+        "missing": missing,
+        "problems": problems,
+        "summary": {
+            "core_thesis_chars": len(thesis),
+            "real_evidence_count": len(valid_evidence),
+            "local_assets_count": len(valid_assets),
+            "target_pain_chars": len(pain),
+        },
+    }

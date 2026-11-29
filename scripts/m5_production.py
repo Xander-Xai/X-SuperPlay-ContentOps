@@ -752,16 +752,21 @@ def _ocr_local_asset_for_placement(project: Path, placement_id: str,
 def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], *,
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
-                 rerender_shots: Optional[tuple[str, ...]] = None) -> Dict[str, Any]:
+                 rerender_shots: Optional[tuple[str, ...]] = None,
+                 style_preset_doc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Route and render scene beats via `EngineRouter` + `BaseSceneEngine`."""
     from contentops.media.engine_router import EngineRouteError, EngineRouter
     from contentops.media.scene_engine import (
         BeatSpec,
         EngineRenderError,
         EngineUnavailableError,
+        MAX_MANIM_STATIC_SUB_BEAT_MS,
         RenderedClip,
+        build_manim_sub_beats,
         get_scene_engine,
+        validate_manim_sub_beats,
     )
+    from contentops.media.style_preset import build_style_plan
 
     motion = config.get("motion") or {}
     if not isinstance(motion, dict):
@@ -795,6 +800,13 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             "production_ready": False,
         })
         return {"state": "NOT_CONFIGURED", "shots": 0}
+
+    style_plan: Optional[Dict[str, Any]] = None
+    style_by_id: Dict[str, Dict[str, Any]] = {}
+    if style_preset_doc:
+        style_plan = build_style_plan(script, style_preset_doc, account_dna=account_dna)
+        _write_json(project / "receipts" / "style-plan.json", style_plan)
+        style_by_id = {str(b.get("id") or ""): b for b in (style_plan.get("beats") or []) if b.get("id")}
 
     semantic_lines = list(script.get("lines") or [])
     lines_by_segment = {str(row.get("id") or ""): dict(row) for row in semantic_lines}
@@ -857,7 +869,13 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 start_by_seg[lid] = start_s
         for pid, line in line_by_id.items():
             seg_id = str(line.get("segment_id") or pid)
-            btype = str(line.get("capability_slot") or line.get("beat_type") or default_slot)
+            styled = style_by_id.get(seg_id) or style_by_id.get(pid) or {}
+            btype = str(
+                line.get("capability_slot")
+                or line.get("beat_type")
+                or styled.get("beat_type")
+                or default_slot
+            )
             # Map HyperFrames visual templates & Manim slots onto EngineRouter capability slot names cleanly
             kinetic_slot = "kinetic_caption" if "kinetic_caption" in routing_map else "ui_callout"
             slot_map = {
@@ -1009,10 +1027,21 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             **({"pips": shot.get("pips") or line.get("pips")} if (shot.get("pips") or line.get("pips")) else {}),
             **{
                 k: (shot.get(k) if shot.get(k) is not None else line.get(k))
-                for k in extra_manim_keys
+                for k in (*extra_manim_keys, "sub_beats")
                 if (shot.get(k) is not None or line.get(k) is not None)
             },
         }
+        if engine_id == "manim" and dur_ms > MAX_MANIM_STATIC_SUB_BEAT_MS:
+            max_interval_ms = 3000
+            if style_preset_doc:
+                p_max_s = float((style_preset_doc.get("pacing") or {}).get("max_static_sec") or 3.0)
+                max_interval_ms = max(2500, min(3500, int(round(p_max_s * 1000))))
+            if not beat_payload.get("sub_beats"):
+                beat_payload["sub_beats"] = build_manim_sub_beats(dur_ms, beat_payload, max_interval_ms=max_interval_ms)
+            try:
+                beat_payload["sub_beats"] = validate_manim_sub_beats(dur_ms, beat_payload.get("sub_beats"))
+            except EngineRenderError as exc:
+                raise M5Blocked(f"manim sub_beats planning failed for {placement_id}: {exc}") from None
         beat_spec = BeatSpec(
             beat_id=placement_id,
             start_ms=start_ms,
@@ -1150,6 +1179,7 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
         "primary_engine": policy_doc.get("primary_engine") or (engines_used[0] if engines_used else "hyperframes"),
         "engines_used": engines_used,
         "script_sha256": _payload_sha256(script),
+        **({"style_preset": style_preset_doc.get("name"), "max_static_sec": (style_preset_doc.get("pacing") or {}).get("max_static_sec")} if style_preset_doc else {}),
         "beats": routing_records,
         "production_ready": False,
     }
@@ -1940,7 +1970,8 @@ def _align_shots_to_narration(shots: List[Dict[str, Any]],
 def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, Any],
                      narration: Dict[str, Any], subtitles: Dict[str, Any],
                      assets: Dict[str, Any],
-                     media_audio: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                     media_audio: Optional[Dict[str, Any]] = None,
+                     style_preset_doc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from contentops.media.storyboard_adapter import (
         StoryboardContractError, build_shots,
     )
@@ -2106,6 +2137,35 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
             placements.append(entry)
         if placements:
             storyboard["sfx"] = placements
+    elif style_preset_doc:
+        from contentops.media.style_preset import build_style_plan
+
+        s_plan = build_style_plan(script, style_preset_doc)
+        total = float(narration.get("duration_s") or 0.0)
+        density_per_min = float((style_preset_doc.get("pacing") or {}).get("sfx_density_per_min") or 8.0)
+        max_sfx = max(1, int(round((total / 60.0) * density_per_min))) if total > 0 else 4
+        nar_by_id = {str(nr.get("line_id") or ""): float(nr.get("start") or 0.0) for nr in (narration.get("lines") or [])}
+        placements = []
+        for idx, b in enumerate(s_plan.get("beats") or []):
+            if len(placements) >= max_sfx:
+                break
+            triggers = list(b.get("sync_triggers") or [])
+            if not triggers:
+                continue
+            sfx_name = str(triggers[0].get("sfx") or "tick_mech").strip()
+            rel_sfx = f"assets/sfx/{sfx_name}.wav"
+            if not ((project / rel_sfx).is_file() or (ROOT / rel_sfx).is_file()):
+                continue
+            at = round(nar_by_id.get(str(b.get("id") or ""), idx * 2.5), 3)
+            if total > 0 and at >= total - 0.1:
+                continue
+            placements.append({"file": rel_sfx, "at": at, "volume": 0.25, "trigger": triggers[0].get("category")})
+        if placements:
+            storyboard["sfx"] = placements
+
+    if style_preset_doc:
+        storyboard["style_preset"] = style_preset_doc.get("name")
+        storyboard["max_static_sec"] = (style_preset_doc.get("pacing") or {}).get("max_static_sec")
 
     path = project / "script" / "storyboard.json"
     _write_json(path, storyboard)
@@ -2727,13 +2787,13 @@ def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
     return {"report": canonical, "video": str(video)}
 
 
-def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
+def stage_visual_qc(project: Path, slug: str, *, max_static_sec: Optional[float] = None) -> Dict[str, Any]:
     """Run engine-agnostic universal visual + A/V + freeze + MiniMax QC gate.
 
     Generates ``receipts/qa_contact_sheet.png`` at 0%/20%/40%/60%/80%/95% with
     timestamp and engine-name corner labels. Never depends on Huashu film_gate.py.
     """
-    from contentops.media.universal_visual_qc import run_universal_visual_qc
+    from contentops.media.universal_visual_qc import MAX_STATIC_SEC, run_universal_visual_qc
 
     video = project / "final" / f"{slug}.mp4"
     if not video.is_file():
@@ -2741,9 +2801,10 @@ def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     video_sha = _file_sha256(video)
     receipts = project / "receipts"
     visual_receipt_path = receipts / "visual-gate.json"
+    eff_static = min(MAX_STATIC_SEC, float(max_static_sec)) if max_static_sec else MAX_STATIC_SEC
 
     try:
-        result = run_universal_visual_qc(project=project, slug=slug, video_path=video)
+        result = run_universal_visual_qc(project=project, slug=slug, video_path=video, max_static_sec=eff_static)
     except Exception as exc:  # noqa: BLE001
         blocked = {
             "schema": "contentops.visual-gate/v2",
@@ -2886,7 +2947,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
           avatar_confirmation: Optional[Dict[str, Any]] = None,
           avatar_use_decision: Optional[bool] = None,
           rerender_shots: Optional[tuple[str, ...]] = None,
-           require_copy_review: bool = True) -> Dict[str, Any]:
+          require_copy_review: bool = True,
+          style_preset: Optional[Path | str] = None,
+          mode: str = "REVIEW") -> Dict[str, Any]:
     if not project.is_dir():
         raise M5Blocked(f"project not found: {project}")
     # Same rule as produce_video: no stage of this run may write into a main
@@ -2979,6 +3042,48 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     stages["assets"] = {"count": len(assets)}
     script = run_stage("script", stage_script, project, claims["ledger"], assets)
     stages["script"] = {"lines": script["lines"]}
+
+    is_strict_mode = str(mode or "REVIEW").upper() == "STRICT"
+    if is_strict_mode:
+        brief_file = project / "00_brief" / "brief.json"
+        if brief_file.is_file():
+            from contentops.routing.brief import validate_brief_materials
+
+            b_doc = _read_json_or_none(brief_file) or {}
+            b_check = validate_brief_materials(b_doc, project=project)
+            if not b_check["ok"]:
+                raise M5Blocked("STRICT brief.json raw-material contract failed: " + "; ".join(b_check["problems"]))
+        if not mock_tts and narration_provider != "existing":
+            import lint_copy as _lc
+
+            spoken_text = "\n".join(
+                str(row.get("narration") or "").strip()
+                for row in (script["script"].get("lines") or [])
+                if isinstance(row, dict) and str(row.get("narration") or "").strip()
+            )
+            if spoken_text:
+                lint_res = _lc.lint_copy(spoken_text, mode="video")
+                _write_json(project / "receipts" / "copy-lint.json", lint_res)
+                if not lint_res["ok"]:
+                    first_v = lint_res["violations"][0]
+                    raise M5Blocked(
+                        f"STRICT copy_lint blocked MiniMax TTS: L{first_v['line']} [{first_v['rule']}] "
+                        f"{first_v['detail']} | 建议: {first_v.get('suggestion', '')}"
+                    )
+
+    style_preset_doc: Optional[Dict[str, Any]] = None
+    raw_preset = style_preset or config.get("style_preset")
+    if not raw_preset:
+        intent_doc = _read_json_or_none(project / "receipts" / "production-intent.json") or {}
+        raw_preset = intent_doc.get("style_preset")
+    if raw_preset:
+        from contentops.media.style_preset import load_style_preset
+
+        p_cand = Path(str(raw_preset))
+        if not p_cand.is_absolute():
+            p_cand = (project / p_cand) if (project / p_cand).is_file() else (ROOT / p_cand)
+        style_preset_doc = load_style_preset(p_cand)
+
     narration_defaults = _resolve_narration_defaults(config)
     provider = (narration_provider
                 or (config.get("narration") or {}).get("provider")
@@ -3018,7 +3123,8 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         }
     motion = run_stage("motion", stage_motion, project, config, script["script"],
                        require_copy_review=require_copy_review, narration=narration,
-                       rerender_shots=rerender_shots)
+                       rerender_shots=rerender_shots,
+                       style_preset_doc=style_preset_doc)
     if motion["state"] != "NOT_CONFIGURED":
         stages["motion"] = motion
         assets = run_stage("motion_assets", stage_assets, project,
@@ -3028,7 +3134,8 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     stages["subtitles"] = {"cues": subtitles["cues"]}
     storyboard = run_stage("storyboard", stage_storyboard, project, config,
                             script["script"], narration, subtitles, assets,
-                            media_audio=media["audio"])
+                            media_audio=media["audio"],
+                            style_preset_doc=style_preset_doc)
     stages["storyboard"] = {
         "shots": storyboard["shots"],
         "bgm": "bgm" in storyboard["storyboard"],
@@ -3121,7 +3228,12 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         qc = run_stage("qc", stage_qc, project, slug)
         stages["qc"] = {"overall": qc["report"].get("overall"),
                         "audio": qc["report"]["m5_checks"]["audio_stream"]}
-        visual = run_stage("visual_qc", stage_visual_qc, project, slug)
+        preset_max_static = (
+            float((style_preset_doc.get("pacing") or {}).get("max_static_sec") or 4.0)
+            if style_preset_doc
+            else None
+        )
+        visual = run_stage("visual_qc", stage_visual_qc, project, slug, max_static_sec=preset_max_static)
         stages["visual_qc"] = {
             "state": visual["state"], "gate_light": visual.get("gate_light"),
             "receipt": "receipts/visual-gate.json",

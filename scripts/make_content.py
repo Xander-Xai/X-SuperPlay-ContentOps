@@ -151,6 +151,7 @@ def cmd_answer(args) -> int:
         reviewer=answers["reviewer"],
         opinion=answers["opinion"],
         bgm_policy=answers["bgm_policy"],
+        style_preset=getattr(args, "style_preset", None),
         root=ROOT,
     )
     config = gates.apply_project_config(project, intent)
@@ -171,7 +172,14 @@ def cmd_answer(args) -> int:
 
 def cmd_check(args) -> int:
     project = _project(args.project)
-    report = gates.check(project, root=ROOT)
+    brief_arg = getattr(args, "brief", None)
+    brief_p = Path(brief_arg).resolve() if brief_arg else None
+    report = gates.check(
+        project,
+        root=ROOT,
+        mode=getattr(args, "mode", "STRICT"),
+        brief_path=brief_p,
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else BLOCKED_EXIT
 
@@ -386,15 +394,42 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def _materialize_style_plan(project: Path, preset_path: Path, account_slug: str) -> Dict[str, Any]:
+    from contentops.media.style_preset import build_style_plan, load_style_preset
+
+    preset_doc = load_style_preset(preset_path)
+    script_doc = gates._read_json(project / "script" / "script.json") or {"lines": []}
+    dna_doc = gates._read_json(ROOT / "config" / "accounts" / f"{account_slug}.json") or {}
+    plan = build_style_plan(script_doc, preset_doc, account_dna=dna_doc)
+    plan["preset_path"] = preset_path.as_posix()
+    gates._write_json(project / "receipts" / "style-plan.json", plan)
+    return plan
+
+
 def cmd_run(args) -> int:
     project = _project(args.project)
     try:
         gates.ensure_inputs(project, ROOT)
-        report = gates.require(project, root=ROOT)
+        brief_arg = getattr(args, "brief", None)
+        brief_p = Path(brief_arg).resolve() if brief_arg else None
+        report = gates.require(project, root=ROOT, mode=args.mode.upper(), brief_path=brief_p)
         intent = gates.load_intent(project)
+        preset_path = gates.resolve_style_preset_path(
+            project,
+            intent,
+            explicit_preset=getattr(args, "style_preset", None),
+            root=ROOT,
+        )
+        style_plan: Optional[Dict[str, Any]] = None
+        if preset_path is not None:
+            acc_slug = str((intent or {}).get("account_slug") or "x-superplay-1024")
+            style_plan = _materialize_style_plan(project, preset_path, acc_slug)
         if args.dry_run:
-            print(json.dumps({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report},
-                             ensure_ascii=False, indent=2))
+            payload: Dict[str, Any] = {"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}
+            if style_plan is not None:
+                payload["style_preset"] = str(preset_path)
+                payload["style_plan"] = style_plan
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
         graphic_line = gates._is_graphic_line(project)
         if graphic_line:
@@ -403,6 +438,8 @@ def cmd_run(args) -> int:
             import produce_video
 
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
+            if preset_path is not None:
+                kwargs["style_preset"] = preset_path
             if intent["narration"] == "minimax_native":
                 import os
                 kwargs["narration_provider"] = "minimax_native"
@@ -481,12 +518,15 @@ def build_parser():
     answer.add_argument("--narration", choices=gates.NARRATION_CHOICES)
     answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
+    answer.add_argument("--style-preset", default="", help="Optional StylePreset JSON (presets/styles/<name>.json)")
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)
 
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
+    check.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
+    check.add_argument("--brief", default="", help="Optional brief.json path to validate")
     check.set_defaults(func=cmd_check)
 
     status = sub.add_parser("status", help="show intent and gate state")
@@ -496,6 +536,8 @@ def build_parser():
     run = sub.add_parser("run", help="check gates, then produce")
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
+    run.add_argument("--style-preset", default="", help="Inherit pacing, shot_mix, and sync_triggers from presets/styles/<name>.json")
+    run.add_argument("--brief", default="", help="Optional brief.json path to validate")
     run.add_argument("--with-cards", action="store_true", help="also render 5-card 3:4 companion deck via render_cards.py")
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
     run.set_defaults(func=cmd_run)

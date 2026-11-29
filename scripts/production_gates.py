@@ -181,6 +181,7 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  avatar_quota_budget: Optional[str], narration: str,
                  motion_backend: str, reviewer: str, opinion: str,
                  bgm_policy: str = "none",
+                 style_preset: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -217,6 +218,22 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         raise GateError("REVIEWER_REQUIRED",
                         "name the person who answers these gates and record an opinion")
 
+    resolved_preset: Optional[str] = None
+    if style_preset:
+        from contentops.media.style_preset import StylePresetError, load_style_preset
+
+        p_cand = Path(style_preset)
+        if not p_cand.is_absolute():
+            p_cand = (root / p_cand).resolve()
+        try:
+            load_style_preset(p_cand)
+        except StylePresetError as exc:
+            raise GateError("STYLE_PRESET_INVALID", str(exc)) from None
+        try:
+            resolved_preset = p_cand.relative_to(root.resolve()).as_posix()
+        except ValueError:
+            resolved_preset = p_cand.as_posix()
+
     intent = {
         "schema": SCHEMA,
         "project": project.name,
@@ -232,6 +249,7 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "avatar_quota_budget": avatar_quota_budget,
         "narration": narration,
         "motion_backend": motion_backend,
+        **({"style_preset": resolved_preset} if resolved_preset else {}),
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
         "requested_provider": "minimax-image/video" if asset_policy == "minimax-authorized" else None,
         "fallback_reason": None,
@@ -788,8 +806,39 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 
+def resolve_style_preset_path(
+    project: Path,
+    intent: Optional[Dict[str, Any]] = None,
+    *,
+    explicit_preset: Optional[str] = None,
+    root: Path = ROOT,
+) -> Optional[Path]:
+    """Resolve and validate an optional StylePreset path from CLI, intent, or project.yaml."""
+    raw = (
+        str(explicit_preset or "").strip()
+        or str((intent or {}).get("style_preset") or "").strip()
+        or (str(_project_yaml_value(project, "style_preset") or "").strip()
+            if (project / "project.yaml").is_file() else "")
+    )
+    if not raw:
+        return None
+    cand = Path(raw)
+    if not cand.is_absolute():
+        proj_cand = (project / cand).resolve()
+        cand = proj_cand if proj_cand.is_file() else (root / cand).resolve()
+    from contentops.media.style_preset import StylePresetError, load_style_preset
+
+    try:
+        load_style_preset(cand)
+    except StylePresetError as exc:
+        raise GateError("STYLE_PRESET_INVALID", str(exc)) from None
+    return cand
+
+
 def check(project: Path, *, root: Path = ROOT,
-          intent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+          intent: Optional[Dict[str, Any]] = None,
+          mode: str = "STRICT",
+          brief_path: Optional[Path] = None) -> Dict[str, Any]:
     """Return a fail-closed gate report. Never raises for an ordinary missing answer."""
     project = Path(project).resolve()
     intent = intent if intent is not None else load_intent(project)
@@ -897,6 +946,29 @@ def check(project: Path, *, root: Path = ROOT,
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
 
+    # 9. Brief raw-material contract (`core_thesis`, `real_evidence`, `local_assets`, `target_pain`)
+    resolved_brief = brief_path or (project / "00_brief" / "brief.json")
+    if resolved_brief.is_file() or brief_path is not None:
+        from contentops.routing.brief import validate_brief_materials
+
+        b_doc = _read_json(resolved_brief)
+        if b_doc is None:
+            b_res = {"ok": False, "missing": ["brief.json"], "problems": [f"brief.json unreadable or missing: {resolved_brief}"]}
+        else:
+            b_res = validate_brief_materials(b_doc, project=project)
+        is_strict = str(mode or "STRICT").upper() == "STRICT"
+        gate_ok = b_res["ok"] if is_strict else True
+        add(
+            "brief_materials",
+            gate_ok,
+            "brief raw materials verified" if b_res["ok"] else (
+                "; ".join(b_res["problems"])
+                if is_strict
+                else "advisory (non-STRICT): " + "; ".join(b_res["problems"])
+            ),
+            missing=b_res.get("missing", []),
+        )
+
     ok = all(row["ok"] for row in results)
     report = {
         "schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
@@ -910,9 +982,9 @@ def check(project: Path, *, root: Path = ROOT,
     return report
 
 
-def require(project: Path, *, root: Path = ROOT) -> Dict[str, Any]:
+def require(project: Path, *, root: Path = ROOT, mode: str = "STRICT", brief_path: Optional[Path] = None) -> Dict[str, Any]:
     """Fail-closed wrapper used by the stable entry point."""
-    report = check(project, root=root)
+    report = check(project, root=root, mode=mode, brief_path=brief_path)
     if not report["ok"]:
         failed = [row["gate"] for row in report["gates"] if not row["ok"]]
         raise GateError("PRODUCTION_GATES_BLOCKED", ", ".join(failed), report)
