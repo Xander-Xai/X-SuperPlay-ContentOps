@@ -1,0 +1,36 @@
+{
+  "schema": "contentops.video-template/v1",
+  "id": "motion-pack",
+  "name": "MotionPack Sanitized Micro-Module Player (HyperFrames 0.9.104)",
+  "dimensions": { "width": 1080, "height": 1920, "fps": 30 },
+  "palette_source": "config/accounts/<account_slug>.json#brand.palette",
+  "motion_contract": {
+    "allowed_transitions": ["hard_cut", "fade_slide_up"],
+    "duration_range_s": [0.0, 0.3],
+    "forbidden": ["rotate", "shake", "bounce", "backdrop_filter", "blue_purple_gradient", "caption_outline", "caption_shadow", "box_shadow", "filter_blur"]
+  },
+  "caption_contract": {
+    "max_zh_chars_per_line": 14
+  },
+  "slots": {
+    "header": { "kicker": "string", "episode_tag": "string" },
+    "main_beats": [
+      {
+        "id": "string",
+        "start_ms": "integer",
+        "end_ms": "integer",
+        "template_pack": "string",
+        "slot_values": "object (optional text_01..text_NN overrides)",
+        "anchor_keywords": "object (optional kw_01..kw_NN -> spoken keyword)"
+      }
+    ],
+    "captions": [
+      {
+        "start_ms": "integer",
+        "end_ms": "integer",
+        "text": "string (<= 14 Chinese chars)",
+        "highlight": "string (optional)"
+      }
+    ]
+  }
+}

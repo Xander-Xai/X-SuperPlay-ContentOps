@@ -33,7 +33,7 @@ from contentops.media.audio import measure_audio  # noqa: E402
 
 TIMELINE_SCHEMA = "contentops.audio-first-timeline/v1"
 RENDER_RECEIPT_SCHEMA = "contentops.hyperframes-render/v1"
-SUPPORTED_TEMPLATES = ("tech-demo-pip", "insight-cards")
+SUPPORTED_TEMPLATES = ("tech-demo-pip", "insight-cards", "motion-pack")
 MAX_CAPTION_CHARS = 14
 MAX_STATIC_VISUAL_GAP_MS = 6000
 OPENING_HOOK_WINDOW_MS = 3000
@@ -408,6 +408,8 @@ def build_timeline(
     audio_path: Path,
     bgm_path: Optional[Path] = None,
     bgm_duck_db: float = 5.0,
+    template_pack: Optional[str] = None,
+    packs_root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Build Audio-First timeline.json by aligning beats/PiPs to word_timestamps."""
     if template not in SUPPORTED_TEMPLATES:
@@ -465,8 +467,38 @@ def build_timeline(
         }
         if template == "insight-cards":
             row["card_type"] = str(beat.get("card_type") or "hook_cover")
+        beat_pack_id = str(beat.get("template_pack") or slots_in.get("template_pack") or template_pack or "").strip()
+        if beat_pack_id:
+            row["template_pack"] = beat_pack_id
         beats_out.append(row)
         cursor_ms = start_ms
+
+    # Expand sanitized MotionPack layers dynamically against word_timestamps
+    if template == "motion-pack" or any(b.get("template_pack") for b in beats_out):
+        from contentops.media.motion_pack import (
+            MotionPackError,
+            expand_pack_for_beat,
+            load_motion_pack,
+        )
+
+        for beat in beats_out:
+            b_pack_id = str(beat.get("template_pack") or template_pack or "").strip()
+            if not b_pack_id:
+                continue
+            try:
+                p_doc, p_manifest = load_motion_pack(b_pack_id, packs_root=packs_root)
+            except MotionPackError as exc:
+                raise HyperFramesRenderError(str(exc)) from None
+            beat["slots"]["pack_data"] = expand_pack_for_beat(
+                pack_doc=p_doc,
+                manifest=p_manifest,
+                beat_start_ms=int(beat["start_ms"]),
+                beat_end_ms=int(beat["end_ms"]),
+                palette=palette,
+                beat_slots=beat["slots"],
+                words=words,
+                align_keyword_fn=align_keyword_ms,
+            )
 
     # Second pass on beats: resolve word-timed bullet reveals & focus zoom/highlight boxes
     for beat in beats_out:
@@ -619,6 +651,11 @@ def _collect_visual_events_ms(timeline: Dict[str, Any]) -> List[int]:
                 events.add(int(beat["start_ms"]) + int(round(float(sub["delay_s"]) * 1000)))
         if (b_slots.get("strike_value") or b_slots.get("counter_to") is not None) and beat.get("start_ms") is not None:
             events.add(int(beat["start_ms"]) + 480)
+        pack_data = b_slots.get("pack_data")
+        if isinstance(pack_data, dict):
+            for anchor in pack_data.get("anchors_s") or []:
+                if isinstance(anchor, dict) and anchor.get("abs_s") is not None:
+                    events.add(int(round(float(anchor["abs_s"]) * 1000.0)))
     for pip in timeline.get("pips") or []:
         if pip.get("start_ms") is not None:
             events.add(int(pip["start_ms"]))
@@ -686,6 +723,14 @@ def validate_timeline(
             resolved = _resolve_asset_path(str(media), base_dir)
             if not resolved.is_file():
                 raise HyperFramesRenderError(f"beat {beat.get('id')}: media_path not found: {resolved}")
+        pack_data = slots.get("pack_data")
+        if isinstance(pack_data, dict):
+            from contentops.media.motion_pack import MotionPackError, assert_pack_css_safe
+
+            try:
+                assert_pack_css_safe(pack_data)
+            except MotionPackError as exc:
+                raise HyperFramesRenderError(f"beat {beat.get('id')}: {exc}") from None
 
     for pip in timeline.get("pips") or []:
         dur = float(pip.get("transition_duration_s", 0.25))
@@ -1295,6 +1340,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--bgm-duck-db", type=float, default=5.0, help="BGM ducking dB (4..6)")
     parser.add_argument("--account", default="x-superplay-1024", help="account slug for palette DNA")
     parser.add_argument("--template", default="tech-demo-pip", choices=SUPPORTED_TEMPLATES)
+    parser.add_argument("--template-pack", default="", help="Optional sanitized MotionPack ID for motion-pack template")
     parser.add_argument("--timeline-out", default="", help="where to save generated timeline.json")
     parser.add_argument("--work-dir", required=True, help="HyperFrames composition staging directory")
     parser.add_argument("--out", required=True, help="final output MP4 path")
@@ -1321,6 +1367,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 audio_path=Path(args.audio),
                 bgm_path=Path(args.bgm) if args.bgm else None,
                 bgm_duck_db=args.bgm_duck_db,
+                template_pack=(args.template_pack.strip() or None),
             )
             if args.timeline_out:
                 t_out = Path(args.timeline_out)

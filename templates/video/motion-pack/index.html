@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>X-SuperPlay MotionPack · Editorial Player</title>
+    <script src="vendor/gsap.min.js"></script>
+    <style>
+      :root {
+        --hf-bg: #F4F2ED;
+        --hf-surface: #FFFFFF;
+        --hf-ink: #18181B;
+        --hf-muted: #5C6970;
+        --hf-accent: #087FA6;
+        --hf-accent2: #C4DCE3;
+        --hf-problem: #C84D42;
+        --hf-safe-top: 120px;
+        --hf-safe-left: 64px;
+        --hf-safe-right: 160px;
+        --hf-safe-bottom: 360px;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--hf-bg);
+        color: var(--hf-ink);
+        font-family: "ContentOpsSans", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      @font-face {
+        font-family: "ContentOpsSans";
+        src: url("fonts/msyh.ttc");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "ContentOpsMono";
+        src: url("fonts/consola.ttf");
+        font-display: swap;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .canvas-bg {
+        position: absolute;
+        inset: 0;
+        background: var(--hf-bg);
+        z-index: 0;
+      }
+      .optical-backdrop {
+        position: absolute;
+        inset: -120px;
+        width: 1320px;
+        height: 2160px;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .optical-grid-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+      }
+      .stage-kenburns {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 50% 45%;
+        will-change: transform;
+        z-index: 3;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+      }
+      .top-bar {
+        position: absolute;
+        top: 68px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        z-index: 7;
+      }
+      .top-bar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kicker-wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .kicker-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+        display: inline-block;
+      }
+      .kicker {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: var(--hf-ink);
+        text-transform: uppercase;
+      }
+      .ep-tag {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--hf-muted);
+      }
+      .progress-track {
+        position: relative;
+        width: 100%;
+        height: 2px;
+        background: rgba(24, 24, 27, 0.10);
+        overflow: hidden;
+      }
+      .progress-fill {
+        width: 100%;
+        height: 100%;
+        background: var(--hf-accent);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .pack-stage {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .pack-layer {
+        position: absolute;
+        box-sizing: border-box;
+        white-space: pre-wrap;
+        transform-origin: 0 0;
+      }
+      .fallback-card {
+        position: absolute;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        top: 260px;
+        padding: 40px;
+        background: var(--hf-surface);
+        border: 1.5px solid rgba(24, 24, 27, 0.12);
+        border-left: 6px solid var(--hf-accent);
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .fallback-tag {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--hf-accent);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .fallback-headline {
+        margin: 0;
+        font-size: 52px;
+        line-height: 1.25;
+        font-weight: 700;
+        color: var(--hf-ink);
+      }
+      .fallback-summary {
+        margin: 0;
+        font-size: 32px;
+        line-height: 1.45;
+        color: var(--hf-muted);
+      }
+      .caption-box {
+        position: absolute;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        bottom: var(--hf-safe-bottom);
+        min-height: 110px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 12;
+      }
+      .caption-text {
+        margin: 0;
+        font-size: 48px;
+        line-height: 1.32;
+        font-weight: 500;
+        color: var(--hf-ink);
+        text-align: center;
+        letter-spacing: 0.01em;
+      }
+      .cap-word {
+        display: inline-block;
+        transform-origin: 50% 62%;
+        will-change: transform, color;
+        white-space: pre;
+      }
+      .cap-word.ascii {
+        margin: 0 3px;
+      }
+      .cap-word.is-kw {
+        border-bottom: 3px solid rgba(8, 127, 166, 0.45);
+        padding-bottom: 1px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
+      <div class="canvas-bg"></div>
+      <div class="optical-backdrop">
+        <svg class="optical-grid-svg" id="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="editorial-grid" width="84" height="84" patternUnits="userSpaceOnUse">
+              <path d="M 84 0 L 0 0 0 84" fill="none" stroke="rgba(24,24,27,0.032)" stroke-width="1" />
+              <circle cx="0" cy="0" r="1.4" fill="rgba(24,24,27,0.075)" />
+            </pattern>
+          </defs>
+          <rect width="1320" height="2160" fill="url(#editorial-grid)" />
+        </svg>
+      </div>
+
+      <div class="stage-kenburns" id="stage-kenburns">
+        <div id="beats-host"></div>
+      </div>
+
+      <header class="top-bar" data-layout-ignore="">
+        <div class="top-bar-row">
+          <div class="kicker-wrap">
+            <span class="kicker-dot"></span>
+            <span class="kicker" id="hdr-kicker">X-SUPERPLAY</span>
+          </div>
+          <span class="ep-tag" id="hdr-ep">MOTION-PACK</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="top-progress-fill"></div>
+        </div>
+      </header>
+
+      <div id="captions-host"></div>
+      <div id="audio-host"></div>
+    </div>
+
+    <script id="timeline-data" type="application/json">
+      __TIMELINE_JSON__
+    </script>
+    <script>
+      (function () {
+        var raw = document.getElementById("timeline-data").textContent;
+        var data = JSON.parse(raw);
+        var pal = (data.meta && data.meta.palette) || {};
+        var rootStyle = document.documentElement.style;
+        if (pal.base) rootStyle.setProperty("--hf-bg", pal.base);
+        if (pal.surface) rootStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.ink) rootStyle.setProperty("--hf-ink", pal.ink);
+        if (pal.muted) rootStyle.setProperty("--hf-muted", pal.muted);
+        if (pal.accent) rootStyle.setProperty("--hf-accent", pal.accent);
+        if (pal.accent2) rootStyle.setProperty("--hf-accent2", pal.accent2);
+        if (pal.problem) rootStyle.setProperty("--hf-problem", pal.problem);
+
+        var hdr = data.header || {};
+        document.getElementById("hdr-kicker").textContent = hdr.kicker || (data.meta && data.meta.account_slug) || "X-SUPERPLAY";
+        document.getElementById("hdr-ep").textContent = hdr.episode_tag || "MOTION-PACK";
+
+        var totalS = Math.max(1.0, ((data.meta && data.meta.duration_ms) || 5000) / 1000);
+
+        function hexToRgb(hex) {
+          var clean = String(hex || "").replace("#", "");
+          if (clean.length !== 6) return [24, 24, 27];
+          return [
+            parseInt(clean.slice(0, 2), 16),
+            parseInt(clean.slice(2, 4), 16),
+            parseInt(clean.slice(4, 6), 16)
+          ];
+        }
+        function lerpColor(rgbA, rgbB, t) {
+          var q = Math.max(0, Math.min(1, t));
+          var r = Math.round(rgbA[0] + (rgbB[0] - rgbA[0]) * q);
+          var g = Math.round(rgbA[1] + (rgbB[1] - rgbA[1]) * q);
+          var b = Math.round(rgbA[2] + (rgbB[2] - rgbA[2]) * q);
+          return "rgb(" + r + "," + g + "," + b + ")";
+        }
+
+        var inkRgb = hexToRgb(pal.ink || "#18181B");
+        var mutedRgb = hexToRgb(pal.muted || "#5C6970");
+        var accentRgb = hexToRgb(pal.accent || "#087FA6");
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+
+        // Continuous restrained breathing + grid drift prevents center-stage freeze
+        tl.to("#stage-kenburns", { scale: 1.024, duration: totalS, ease: "none" }, 0);
+        tl.to("#optical-grid-svg", { y: -42, duration: totalS, ease: "none" }, 0);
+        tl.to("#top-progress-fill", { scaleX: 1, duration: totalS, ease: "none" }, 0);
+
+        function interpolateFrames(frames, t) {
+          if (!frames || !frames.length) {
+            return { x: 0, y: 0, w: 100, h: 100, opacity: 1, reveal: 1 };
+          }
+          var a = frames[0];
+          var b = a;
+          for (var i = 0; i < frames.length; i++) {
+            var fr = frames[i];
+            if (fr.t <= t) {
+              a = fr;
+              b = fr;
+            } else {
+              b = fr;
+              break;
+            }
+          }
+          var span = b.t - a.t;
+          var q = span > 1e-5 ? Math.max(0, Math.min(1, (t - a.t) / span)) : 0;
+          return {
+            x: a.x + (b.x - a.x) * q,
+            y: a.y + (b.y - a.y) * q,
+            w: a.w + (b.w - a.w) * q,
+            h: a.h + (b.h - a.h) * q,
+            opacity: a.opacity + (b.opacity - a.opacity) * q,
+            reveal: a.reveal + (b.reveal - a.reveal) * q
+          };
+        }
+
+        var beatsHost = document.getElementById("beats-host");
+        (data.beats || []).forEach(function (beat, idx) {
+          var startS = (beat.start_ms || 0) / 1000;
+          var endS = (beat.end_ms || (data.meta && data.meta.duration_ms) || 5000) / 1000;
+          var durS = Math.max(0.25, endS - startS);
+
+          var sec = document.createElement("section");
+          sec.id = "beat-clip-" + idx;
+          sec.className = "clip";
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "1");
+
+          var slots = beat.slots || {};
+          var packData = slots.pack_data;
+          if (packData && Array.isArray(packData.layers) && packData.layers.length) {
+            var stage = document.createElement("div");
+            stage.className = "pack-stage";
+            stage.setAttribute("data-layout-allow-overlap", "");
+            stage.setAttribute("data-layout-allow-occlusion", "");
+
+            var nodes = {};
+            var items = [];
+            packData.layers.forEach(function (layer) {
+              var el = document.createElement("div");
+              el.className = "pack-layer";
+              el.id = "b" + idx + "_" + layer.id;
+              var st = layer.style || {};
+              if (layer.kind === "path") {
+                var svgNS = "http://www.w3.org/2000/svg";
+                var svg = document.createElementNS(svgNS, "svg");
+                svg.setAttribute("viewBox", "0 0 100 100");
+                svg.setAttribute("preserveAspectRatio", "none");
+                svg.style.width = "100%";
+                svg.style.height = "100%";
+                svg.style.overflow = "visible";
+                svg.style.display = "block";
+                var path = document.createElementNS(svgNS, "path");
+                path.setAttribute("d", layer.path || "");
+                ["fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeDasharray", "strokeDashoffset"].forEach(function (sk) {
+                  if (st[sk] !== undefined && st[sk] !== null) {
+                    path.style[sk] = st[sk];
+                  }
+                });
+                svg.appendChild(path);
+                el.appendChild(svg);
+              } else if (layer.kind === "text") {
+                el.textContent = String(layer.text || "");
+              }
+
+              Object.keys(st).forEach(function (k) {
+                if (k === "boxShadow" || k === "textShadow" || k === "filter" || k === "backdropFilter") return;
+                el.style[k] = st[k];
+              });
+              if (layer.kind === "ellipse") {
+                el.style.borderRadius = "50%";
+              }
+              (nodes[layer.parent] || stage).appendChild(el);
+              if (layer.kind === "text" && layer.frames && layer.frames.length && String(layer.text || "").indexOf("\n") === -1) {
+                var boxW = Number(layer.frames[0].w || 0);
+                var boxH = Number(layer.frames[0].h || 0);
+                var baseFs = parseFloat(st.fontSize || "28");
+                if (boxW > 0 && baseFs > 12) {
+                  el.style.width = boxW.toFixed(2) + "px";
+                  el.style.whiteSpace = "nowrap";
+                  if (el.scrollWidth > boxW + 2) {
+                    var fitted = Math.max(12, Math.floor(baseFs * (boxW / el.scrollWidth) * 10) / 10);
+                    el.style.fontSize = fitted + "px";
+                    if (boxH > 0) el.style.lineHeight = Math.min(boxH, fitted * 1.25).toFixed(1) + "px";
+                  }
+                  if (st.whiteSpace && st.whiteSpace !== "nowrap") {
+                    el.style.whiteSpace = st.whiteSpace;
+                  }
+                }
+              }
+              nodes[layer.id] = el;
+              items.push([el, layer]);
+            });
+
+            var enterS = Math.max(0.2, Math.min(0.3, (packData.enter_ms || 260) / 1000));
+            function drawPack(absT) {
+              var enterAlpha = absT <= startS + enterS ? Math.max(0.15, Math.min(1, (absT - startS) / enterS)) : 1.0;
+              stage.style.opacity = enterAlpha.toFixed(4);
+              for (var i = 0; i < items.length; i++) {
+                var el = items[i][0];
+                var l = items[i][1];
+                if (absT < l.start - 1e-4 || absT > l.end + 1e-4) {
+                  el.style.display = "none";
+                  continue;
+                }
+                el.style.display = "";
+                var p = interpolateFrames(l.frames, absT);
+                var base = (l.frames && l.frames[0]) || p;
+                var isGroup = l.kind === "group";
+                el.style.left = p.x.toFixed(2) + "px";
+                el.style.top = p.y.toFixed(2) + "px";
+                el.style.width = (isGroup ? base.w : p.w).toFixed(2) + "px";
+                el.style.height = (isGroup ? base.h : p.h).toFixed(2) + "px";
+                var baseOp = l.style && l.style.opacity !== undefined ? Number(l.style.opacity) : 1;
+                el.style.opacity = (p.opacity * (isNaN(baseOp) ? 1 : baseOp)).toFixed(4);
+                if (isGroup && base.w > 0 && base.h > 0) {
+                  var sx = p.w / base.w;
+                  var sy = p.h / base.h;
+                  el.style.transform = "scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+                } else {
+                  el.style.transform = "none";
+                }
+                if (l.kind === "text") {
+                  var fullTxt = String(l.text || "");
+                  el.textContent = p.reveal >= 0.995 ? fullTxt : fullTxt.slice(0, Math.ceil(fullTxt.length * p.reveal));
+                }
+              }
+            }
+
+            drawPack(startS);
+            var clock = { t: startS };
+            tl.to(clock, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                drawPack(clock.t);
+              }
+            }, startS);
+            sec.appendChild(stage);
+          } else {
+            var card = document.createElement("div");
+            card.className = "fallback-card";
+            var tagEl = document.createElement("div");
+            tagEl.className = "fallback-tag";
+            tagEl.textContent = slots.tag || beat.beat_type || "VISUAL";
+            var hEl = document.createElement("h1");
+            hEl.className = "fallback-headline";
+            hEl.textContent = slots.headline || beat.id || "";
+            card.appendChild(tagEl);
+            card.appendChild(hEl);
+            if (slots.summary) {
+              var sEl = document.createElement("p");
+              sEl.className = "fallback-summary";
+              sEl.textContent = slots.summary;
+              card.appendChild(sEl);
+            }
+            sec.appendChild(card);
+            tl.fromTo(card, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.26, ease: "power2.out" }, startS);
+          }
+          beatsHost.appendChild(sec);
+        });
+
+        var capHost = document.getElementById("captions-host");
+        var hideCaptions = Boolean(data.meta && data.meta.hide_captions);
+        (hideCaptions ? [] : (data.captions || [])).forEach(function (cue, idx) {
+          var startS = (cue.start_ms || 0) / 1000;
+          var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
+          var durS = Math.max(0.15, endS - startS);
+
+          var sec = document.createElement("section");
+          sec.id = "cap-clip-" + idx;
+          sec.className = "clip";
+          sec.setAttribute("data-start", startS.toFixed(3));
+          sec.setAttribute("data-duration", durS.toFixed(3));
+          sec.setAttribute("data-track-index", "5");
+
+          var box = document.createElement("div");
+          box.className = "caption-box";
+          box.setAttribute("data-layout-allow-safe-zone", "");
+          var p = document.createElement("p");
+          p.className = "caption-text";
+
+          var text = String(cue.text || "");
+          var hl = String(cue.highlight || "");
+          var hlStart = (hl && text.indexOf(hl) !== -1) ? text.indexOf(hl) : -1;
+          var hlEnd = hlStart !== -1 ? hlStart + hl.length : -1;
+          var wordTokens = (cue.words && cue.words.length) ? cue.words : null;
+          var spans = [];
+          var timings = [];
+
+          if (wordTokens) {
+            var charCursor = 0;
+            wordTokens.forEach(function (wt) {
+              var wText = String(wt.word || "");
+              if (!wText) return;
+              var span = document.createElement("span");
+              var isAscii = /^[A-Za-z0-9_.\-]+$/.test(wText);
+              var inHl = (hlStart !== -1 && charCursor < hlEnd && (charCursor + wText.length) > hlStart);
+              span.className = "cap-word" + (isAscii ? " ascii" : "") + (inHl ? " is-kw" : "");
+              span.textContent = wText;
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({
+                s: Math.max(startS, Number(wt.start_ms || 0) / 1000),
+                e: Math.max(startS + 0.05, Number(wt.end_ms || 0) / 1000),
+                isKw: inHl
+              });
+              charCursor += wText.length;
+            });
+          } else {
+            var chars = text.split("");
+            var step = durS / Math.max(1, chars.length);
+            chars.forEach(function (ch, cIdx) {
+              var span = document.createElement("span");
+              var inHl = (hlStart !== -1 && cIdx >= hlStart && cIdx < hlEnd);
+              span.className = "cap-word" + (inHl ? " is-kw" : "");
+              span.textContent = ch;
+              p.appendChild(span);
+              spans.push(span);
+              timings.push({ s: startS + cIdx * step, e: startS + (cIdx + 1) * step, isKw: inHl });
+            });
+          }
+          box.appendChild(p);
+          sec.appendChild(box);
+          capHost.appendChild(sec);
+
+          if (spans.length) {
+            var capDriver = { t: startS };
+            tl.to(capDriver, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                var now = capDriver.t;
+                for (var k = 0; k < spans.length; k++) {
+                  var tm = timings[k];
+                  var env = 0;
+                  if (now >= tm.s && now <= tm.e) env = 1.0;
+                  else if (now > tm.e && now < tm.e + 0.16) env = 1.0 - (now - tm.e) / 0.16;
+                  else if (now < tm.s && now > tm.s - 0.04) env = (now - (tm.s - 0.04)) / 0.04;
+                  var sp = spans[k];
+                  sp.style.transform = "scale(" + (1.0 + 0.08 * env).toFixed(3) + ")";
+                  if (env > 0.05) {
+                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                  } else if (now > tm.e) {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
+                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                  } else {
+                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
+                    sp.style.fontWeight = "500";
+                  }
+                }
+              }
+            }, startS);
+          }
+        });
+
+        var audioHost = document.getElementById("audio-host");
+        if (data.meta && data.meta.audio_src) {
+          var a = document.createElement("audio");
+          a.id = "narration-audio";
+          a.src = data.meta.audio_src;
+          a.setAttribute("data-start", "0");
+          a.setAttribute("data-duration", totalS.toFixed(3));
+          a.setAttribute("data-track-index", "10");
+          a.setAttribute("data-volume", "1");
+          audioHost.appendChild(a);
+        }
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>

@@ -755,6 +755,9 @@ jobs:
       - name: Run P2 multimodal reference analyzer and style-preset tests
         run: python tests/test_p2_reference_analyzer.py
 
+      - name: Run P3 MotionClone sanitized pack and 3-tier routing tests
+        run: python tests/test_p3_motionclone_pack.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 

@@ -359,6 +359,25 @@ class HyperFramesEngine(BaseSceneEngine):
         }
 
         payload_copy = dict(beat.payload)
+        pack_id = str(ctx.get("template_pack") or payload_copy.get("template_pack") or "").strip()
+        active_pack_id: Optional[str] = None
+        if pack_id:
+            from contentops.media.motion_pack import (
+                MotionPackError,
+                load_motion_pack,
+                pack_supports_beat_type,
+            )
+
+            packs_root = Path(ctx["packs_root"]) if ctx.get("packs_root") else None
+            try:
+                _, pack_manifest = load_motion_pack(pack_id, packs_root=packs_root)
+            except MotionPackError as exc:
+                raise EngineRenderError(str(exc)) from None
+            cap_slot = str(ctx.get("capability_slot") or beat.beat_type)
+            if pack_supports_beat_type(pack_manifest, beat.beat_type) or pack_supports_beat_type(pack_manifest, cap_slot):
+                template = "motion-pack"
+                active_pack_id = pack_id
+                payload_copy["template_pack"] = pack_id
         beat_pips = list(payload_copy.pop("pips", None) or ctx.get("pips") or [])
         plan_spec = {
             "header": dict(ctx.get("header") or {"kicker": account_slug, "episode_tag": beat.beat_type}),
@@ -371,6 +390,7 @@ class HyperFramesEngine(BaseSceneEngine):
                     "trigger_keyword": None,
                     "transition": beat.transition,
                     "transition_duration_s": beat.transition_duration_s,
+                    **({"template_pack": active_pack_id} if active_pack_id else {}),
                     "slots": payload_copy,
                 }
             ],
@@ -385,6 +405,8 @@ class HyperFramesEngine(BaseSceneEngine):
             word_timestamps_doc=dict(wt_doc),
             plan_spec=plan_spec,
             audio_path=audio_path,
+            template_pack=active_pack_id,
+            packs_root=(Path(ctx["packs_root"]) if ctx.get("packs_root") else None),
         )
         if ctx.get("embed_captions") is False:
             timeline["meta"]["hide_captions"] = True
@@ -414,7 +436,12 @@ class HyperFramesEngine(BaseSceneEngine):
                 target_duration_ms=beat.duration_ms,
                 actual_duration_ms=beat.duration_ms,
                 drift_ms=0,
-                metadata={"dry_run": True, "template": template, "beat_type": beat.beat_type},
+                metadata={
+                    "dry_run": True,
+                    "template": template,
+                    "beat_type": beat.beat_type,
+                    **({"template_pack": active_pack_id} if active_pack_id else {}),
+                },
             )
 
         receipt = rh.render_from_timeline(
@@ -436,7 +463,12 @@ class HyperFramesEngine(BaseSceneEngine):
             width=width or 1080,
             height=height or 1920,
             fps=int(round(fps or 30)),
-            metadata={"receipt": receipt, "template": template, "beat_type": beat.beat_type},
+            metadata={
+                "receipt": receipt,
+                "template": template,
+                "beat_type": beat.beat_type,
+                **({"template_pack": active_pack_id} if active_pack_id else {}),
+            },
         )
 
 

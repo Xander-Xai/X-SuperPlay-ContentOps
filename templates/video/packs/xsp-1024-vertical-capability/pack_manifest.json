@@ -1,0 +1,279 @@
+{
+  "schema": "contentops.motion-pack-manifest/v1",
+  "pack_id": "xsp-1024-vertical-capability",
+  "imported_at": "2026-11-29T08:53:15Z",
+  "account_slug": "x-superplay-1024",
+  "beat_type": "HOOK_FULL",
+  "supported_beat_types": [
+    "HOOK_FULL"
+  ],
+  "source_type": "motionclone_sanitized_pack",
+  "generated": true,
+  "evidence_capable": false,
+  "use": "VISUAL_SUPPORT",
+  "production_ready": false,
+  "publish_authorized": false,
+  "source_metadata": {
+    "source_width": 720,
+    "source_height": 1280,
+    "source_duration_s": 7.0,
+    "source_layers_count": 49,
+    "exported_layers_count": 47,
+    "source_project_sha256": "b9d3911873ccadc36e2d6a8b3d607da032fbfac36b27233009697afe6e816fd0"
+  },
+  "safe_zone_transform": {
+    "target_width": 1080,
+    "target_height": 1920,
+    "safe_box": {
+      "left": 64,
+      "top": 120,
+      "width": 856,
+      "height": 1440
+    },
+    "scale": 1.125,
+    "offset_x": 87.0,
+    "offset_y": 120.0
+  },
+  "sanitization_report": {
+    "background_layers_stripped": 2,
+    "gradients_downgraded": 0,
+    "box_shadows_downgraded": 0,
+    "text_shadows_stripped": 0,
+    "filters_stripped": 0,
+    "rotations_zeroed": 0,
+    "fonts_mapped": 20,
+    "colors_mapped_to_palette": 45,
+    "slots_extracted": 20,
+    "forbidden_css_hits_remaining": 0
+  },
+  "slots": [
+    {
+      "slot_id": "text_01",
+      "layer_id": "s0_questionWhite",
+      "original_text": "AI 能独立完成",
+      "original_char_count": 7,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_02",
+      "layer_id": "s0_questionTeal",
+      "original_text": "这项任务吗?",
+      "original_char_count": 6,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_03",
+      "layer_id": "s0_taskHeading",
+      "original_text": "任务",
+      "original_char_count": 2,
+      "suggested_max_zh_chars": 4,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_04",
+      "layer_id": "s0_taskCopy",
+      "original_text": "把这份素材变成\n一条完整英文帖",
+      "original_char_count": 14,
+      "suggested_max_zh_chars": 16,
+      "role_guess": "subhead"
+    },
+    {
+      "slot_id": "text_05",
+      "layer_id": "s0_executionTitle",
+      "original_text": "执行中",
+      "original_char_count": 3,
+      "suggested_max_zh_chars": 7,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_06",
+      "layer_id": "s0_stepOne",
+      "original_text": "起草内容",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_07",
+      "layer_id": "s0_stepTwo",
+      "original_text": "检查规则",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_08",
+      "layer_id": "s0_stepThree",
+      "original_text": "生成结果",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_09",
+      "layer_id": "s0_activeTextOne",
+      "original_text": "起草内容",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_10",
+      "layer_id": "s0_activeTextTwo",
+      "original_text": "检查规则",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_11",
+      "layer_id": "s0_activeTextThree",
+      "original_text": "生成结果",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_12",
+      "layer_id": "s0_resultsTitle",
+      "original_text": "逐项验收",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_13",
+      "layer_id": "s0_resultOneWhite",
+      "original_text": "图片已生成",
+      "original_char_count": 5,
+      "suggested_max_zh_chars": 11,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_14",
+      "layer_id": "s0_resultTwoWhite",
+      "original_text": "文案可读",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 11,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_15",
+      "layer_id": "s0_resultOneDark",
+      "original_text": "图片已生成",
+      "original_char_count": 5,
+      "suggested_max_zh_chars": 11,
+      "role_guess": "decorative"
+    },
+    {
+      "slot_id": "text_16",
+      "layer_id": "s0_resultTwoDark",
+      "original_text": "文案可读",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 11,
+      "role_guess": "decorative"
+    },
+    {
+      "slot_id": "text_17",
+      "layer_id": "s0_resultUnverified",
+      "original_text": "自动排程未验证",
+      "original_char_count": 7,
+      "suggested_max_zh_chars": 12,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_18",
+      "layer_id": "s1_heading",
+      "original_text": "逐项验收",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 8,
+      "role_guess": "headline"
+    },
+    {
+      "slot_id": "text_19",
+      "layer_id": "s1_completedImageLabel",
+      "original_text": "图片已生成",
+      "original_char_count": 5,
+      "suggested_max_zh_chars": 15,
+      "role_guess": "label"
+    },
+    {
+      "slot_id": "text_20",
+      "layer_id": "s1_readableCopyLabel",
+      "original_text": "文案可读",
+      "original_char_count": 4,
+      "suggested_max_zh_chars": 15,
+      "role_guess": "label"
+    }
+  ],
+  "timing_contract": {
+    "source_duration_s": 7.0,
+    "enter_ms": 260,
+    "exit_ms": 240,
+    "min_duration_ms": 1500,
+    "recommended_duration_ms": [
+      3000,
+      9000
+    ],
+    "max_static_gap_ms": 4000,
+    "opening_change_within_ms": 3000,
+    "stage_anchors": [
+      {
+        "id": "anchor_01",
+        "norm_t": 0.0,
+        "label": "enter_start",
+        "trigger_slot": "kw_01"
+      },
+      {
+        "id": "anchor_02",
+        "norm_t": 0.093,
+        "label": "stage_01",
+        "trigger_slot": "kw_02"
+      },
+      {
+        "id": "anchor_03",
+        "norm_t": 0.195,
+        "label": "stage_02",
+        "trigger_slot": "kw_03"
+      },
+      {
+        "id": "anchor_04",
+        "norm_t": 0.343,
+        "label": "stage_03",
+        "trigger_slot": "kw_04"
+      },
+      {
+        "id": "anchor_05",
+        "norm_t": 0.457,
+        "label": "stage_04",
+        "trigger_slot": "kw_05"
+      },
+      {
+        "id": "anchor_06",
+        "norm_t": 0.571,
+        "label": "stage_05",
+        "trigger_slot": "kw_06"
+      },
+      {
+        "id": "anchor_07",
+        "norm_t": 0.7,
+        "label": "stage_06",
+        "trigger_slot": "kw_07"
+      },
+      {
+        "id": "anchor_08",
+        "norm_t": 0.795,
+        "label": "stage_07",
+        "trigger_slot": "kw_08"
+      },
+      {
+        "id": "anchor_09",
+        "norm_t": 1.0,
+        "label": "exit_end",
+        "trigger_slot": "kw_09"
+      }
+    ]
+  }
+}
