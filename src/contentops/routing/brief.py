@@ -40,8 +40,9 @@ rendered.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from ..routing.models import ContentIntent, digest
 from .account_profile import AccountProfile
@@ -468,6 +469,16 @@ def validate_brief_materials(
         missing.append("local_assets")
         problems.append("`local_assets` requires >= 1 real screenshot/recording/chart path")
 
+    for opt_key in ("reference_video", "style_preset", "template_pack"):
+        opt_val = brief_doc.get(opt_key)
+        if opt_val is not None and not isinstance(opt_val, str):
+            problems.append(f"`{opt_key}` in brief.json must be a string")
+        elif isinstance(opt_val, str) and opt_val.strip():
+            if opt_key == "template_pack" and not re.fullmatch(r"^[a-z0-9][a-z0-9_-]{0,63}$", opt_val.strip()):
+                problems.append(f"`template_pack` {opt_val!r} is not a valid pack identifier")
+            elif opt_key == "style_preset" and ".." in Path(opt_val.strip()).parts:
+                problems.append(f"`style_preset` {opt_val!r} may not traverse parent directories")
+
     return {
         "ok": len(problems) == 0,
         "missing": missing,
@@ -477,5 +488,184 @@ def validate_brief_materials(
             "real_evidence_count": len(valid_evidence),
             "local_assets_count": len(valid_assets),
             "target_pain_chars": len(pain),
+        },
+    }
+
+
+def _read_brief_override_doc(project: Path, explicit_brief: Optional[Path] = None) -> tuple[Optional[Path], Dict[str, Any]]:
+    candidates: List[Path] = []
+    if explicit_brief is not None:
+        candidates.append(Path(explicit_brief))
+    candidates.extend([
+        project / BRIEF_DIR / BRIEF_FILE,
+        project / BRIEF_FILE,
+    ])
+    for cand in candidates:
+        if cand.is_file():
+            try:
+                loaded = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    return cand, loaded
+            except (OSError, ValueError):
+                pass
+    return (explicit_brief if explicit_brief is not None else None), {}
+
+
+def _resolve_repo_or_project_path(raw: str, *, project: Path, root: Path) -> Path:
+    cand = Path(raw)
+    if cand.is_absolute():
+        return cand
+    proj_cand = (project / cand).resolve()
+    if proj_cand.is_file():
+        return proj_cand
+    return (root / cand).resolve()
+
+
+def _to_logical_or_posix(path: Path, *, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
+def resolve_reference_routing(
+    project: Path,
+    *,
+    account_slug: Optional[str] = None,
+    account_dna: Optional[Mapping[str, Any]] = None,
+    intent: Optional[Mapping[str, Any]] = None,
+    project_config: Optional[Mapping[str, Any]] = None,
+    brief_path: Optional[Path] = None,
+    cli_reference_video: Optional[str] = None,
+    cli_style_preset: Optional[str] = None,
+    cli_template_pack: Optional[str] = None,
+    root: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Resolve reference_video, style_preset, and template_pack with strict precedence:
+    CLI explicit flag > project brief.json override > (intent/project_yaml) > account DNA reference_profile.
+    """
+    repo_root = Path(root or Path(__file__).resolve().parents[3]).resolve()
+    project = Path(project).resolve()
+
+    slug = str(
+        account_slug
+        or (intent or {}).get("account_slug")
+        or (project_config or {}).get("account_slug")
+        or ""
+    ).strip()
+
+    dna: Dict[str, Any] = dict(account_dna or {})
+    if not dna and slug:
+        dna_path = repo_root / "config" / "accounts" / f"{slug}.json"
+        if dna_path.is_file():
+            try:
+                dna = json.loads(dna_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                dna = {}
+
+    ref_profile = dict(dna.get("reference_profile") or {})
+    resolved_brief_path, brief_doc = _read_brief_override_doc(project, explicit_brief=brief_path)
+    brief_overrides = dict(brief_doc.get("overrides") or {}) if isinstance(brief_doc.get("overrides"), dict) else {}
+
+    def _pick(
+        *,
+        cli_val: Optional[str],
+        brief_key: str,
+        intent_key: str,
+        dna_val: Optional[str],
+    ) -> Dict[str, Any]:
+        c = str(cli_val or "").strip()
+        b = str(brief_doc.get(brief_key) or brief_overrides.get(brief_key) or "").strip()
+        i = str((intent or {}).get(intent_key) or (project_config or {}).get(intent_key) or "").strip()
+        d = str(dna_val or "").strip()
+        if c:
+            effective, tier = c, "cli"
+        elif b:
+            effective, tier = b, "brief"
+        elif i:
+            effective, tier = i, "intent"
+        elif d:
+            effective, tier = d, "account_dna"
+        else:
+            effective, tier = "", "none"
+        return {
+            "cli": c or None,
+            "brief": b or None,
+            "intent": i or None,
+            "account_dna": d or None,
+            "effective": effective or None,
+            "tier": tier,
+        }
+
+    default_packs = [
+        str(p).strip()
+        for p in (ref_profile.get("default_template_packs") or [])
+        if str(p).strip()
+    ]
+    ref_trace = _pick(
+        cli_val=cli_reference_video,
+        brief_key="reference_video",
+        intent_key="reference_video",
+        dna_val=ref_profile.get("reference_dir"),
+    )
+    preset_trace = _pick(
+        cli_val=cli_style_preset,
+        brief_key="style_preset",
+        intent_key="style_preset",
+        dna_val=ref_profile.get("default_style_preset"),
+    )
+    pack_trace = _pick(
+        cli_val=cli_template_pack,
+        brief_key="template_pack",
+        intent_key="template_pack",
+        dna_val=(default_packs[0] if default_packs else None),
+    )
+
+    style_preset_path: Optional[Path] = None
+    style_preset_logical: Optional[str] = None
+    if preset_trace["effective"]:
+        from ..media.style_preset import StylePresetError, load_style_preset
+
+        cand = _resolve_repo_or_project_path(preset_trace["effective"], project=project, root=repo_root)
+        try:
+            load_style_preset(cand)
+        except StylePresetError as exc:
+            raise ValueError(f"STYLE_PRESET_INVALID: {exc}") from None
+        style_preset_path = cand
+        style_preset_logical = _to_logical_or_posix(cand, root=repo_root)
+
+    effective_pack: Optional[str] = pack_trace["effective"]
+    pack_dir: Optional[Path] = None
+    if effective_pack:
+        if not re.fullmatch(r"^[a-z0-9][a-z0-9_-]{0,63}$", effective_pack):
+            raise ValueError(f"TEMPLATE_PACK_INVALID: invalid pack_id {effective_pack!r}")
+        pack_dir = repo_root / "templates" / "video" / "packs" / effective_pack
+        if not (pack_dir / "pack.json").is_file() or not (pack_dir / "pack_manifest.json").is_file():
+            raise ValueError(
+                f"TEMPLATE_PACK_MISSING: pack {effective_pack!r} missing pack.json/pack_manifest.json under {pack_dir}"
+            )
+
+    return {
+        "account_slug": slug or None,
+        "brief_path": _to_logical_or_posix(resolved_brief_path, root=repo_root) if resolved_brief_path else None,
+        "reference_source": ref_trace["effective"],
+        "reference_source_tier": ref_trace["tier"],
+        "style_preset": style_preset_logical,
+        "style_preset_path": style_preset_path,
+        "style_preset_tier": preset_trace["tier"],
+        "template_pack": effective_pack,
+        "template_pack_dir": _to_logical_or_posix(pack_dir, root=repo_root) if pack_dir else None,
+        "template_pack_tier": pack_trace["tier"],
+        "default_template_packs": default_packs,
+        "override_hierarchy": "cli > brief.json > account_dna.reference_profile",
+        "override_tiers": {
+            "reference_video": ref_trace["tier"],
+            "style_preset": preset_trace["tier"],
+            "template_pack": pack_trace["tier"],
+        },
+        "resolution_trace": {
+            "reference_video": ref_trace,
+            "style_preset": preset_trace,
+            "template_pack": pack_trace,
         },
     }

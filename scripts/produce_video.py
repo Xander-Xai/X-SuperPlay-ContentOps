@@ -87,7 +87,9 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                   avatar_intro_video: Path | None = None,
                   avatar_outro_video: Path | None = None,
                   rerender_shots: tuple[str, ...] = (),
-                  style_preset: Path | str | None = None) -> str:
+                  style_preset: Path | str | None = None,
+                  reference_video: str | None = None,
+                  template_pack: str | None = None) -> str:
     """Hash declared production inputs, including local files named by assets."""
     local_source_ids: set[str] = set()
     source_files: list[tuple[str, str]] = []
@@ -228,6 +230,8 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
             if style_preset and Path(style_preset).is_file()
             else (str(style_preset) if style_preset else None)
         ),
+        "reference_video": str(reference_video) if reference_video else None,
+        "template_pack": str(template_pack) if template_pack else None,
     }
     digest.update(b"PRODUCTION_OPTIONS\0")
     digest.update(json.dumps(runtime_options, sort_keys=True, separators=(",", ":"))
@@ -597,7 +601,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             avatar_intro_video: Path | None = None,
             avatar_outro_video: Path | None = None,
             rerender_shots: tuple[str, ...] = (),
-            style_preset: Path | str | None = None) -> dict[str, Any]:
+            style_preset: Path | str | None = None,
+            reference_video: str | None = None,
+            template_pack: str | None = None,
+            brief_path: Path | str | None = None) -> dict[str, Any]:
     mode = mode.upper()
     if mode not in {"AUTO", "REVIEW", "STRICT"}:
         raise ValueError("mode must be AUTO, REVIEW, or STRICT")
@@ -662,6 +669,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         avatar_outro_video=avatar_outro_video,
         rerender_shots=rerender_shots,
         style_preset=style_preset,
+        reference_video=reference_video,
+        template_pack=template_pack,
     )
     receipt_path = project / "receipts" / RECEIPT
     previous: dict[str, Any] = {}
@@ -752,6 +761,12 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             build_options["mode"] = "STRICT"
         if style_preset is not None:
             build_options["style_preset"] = Path(style_preset)
+        if reference_video is not None:
+            build_options["reference_video"] = str(reference_video)
+        if template_pack is not None:
+            build_options["template_pack"] = str(template_pack)
+        if brief_path is not None:
+            build_options["brief_path"] = Path(brief_path)
         if avatar_confirmation is not None:
             build_options["avatar_use_decision"] = avatar_generation_confirmed
         if (narration_provider is not None or narration_voice is not None

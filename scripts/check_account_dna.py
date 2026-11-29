@@ -78,6 +78,7 @@ from contentops.accounts import (  # noqa: E402
     X,
     X_SCHEMA,
     account_kind,
+    validate_reference_profile,
 )
 from contentops.publish.x_account import check_x_account  # noqa: E402
 # The mode table and the composition rule live beside the QC that enforces
@@ -118,7 +119,7 @@ REQUIRED_TOP_LEVEL = (
     "schema", "slug", "account", "role", "promise", "audience", "prompt",
     "brand", "narrative", "visual", "evidence", "audio", "render", "qc_rules",
     "platform_note", "skill_route", "platforms", "title", "description",
-    "hashtags", "forbidden", "retention",
+    "hashtags", "forbidden", "retention", "reference_profile",
 )
 
 REQUIRED_PROMPT_FIELDS = (
@@ -460,6 +461,8 @@ def check_account(
     failures.extend(_check_skill_route(route, root, local_warnings))
 
     failures.extend(_check_discovery(dna, local_warnings))
+    if "reference_profile" in dna:
+        failures.extend(validate_reference_profile(dna, root))
 
     warnings.extend(f"[{slug}] {warning}" for warning in local_warnings)
     failures.extend(_check_prompt(dna, palette, root, segments=segments))

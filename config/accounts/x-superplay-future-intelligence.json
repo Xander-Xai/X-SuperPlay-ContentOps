@@ -1306,5 +1306,13 @@
         "how": "topic and process adjusted from real results"
       }
     ]
+  },
+  "reference_profile": {
+    "reference_dir": "references/x-superplay-future-intelligence/",
+    "default_style_preset": "presets/styles/x-superplay-future-intelligence.json",
+    "default_template_packs": [
+      "xsp-fi-two-column",
+      "xsp-fi-doc-chunks"
+    ]
   }
 }

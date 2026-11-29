@@ -152,6 +152,8 @@ def cmd_answer(args) -> int:
         opinion=answers["opinion"],
         bgm_policy=answers["bgm_policy"],
         style_preset=getattr(args, "style_preset", None),
+        reference_video=getattr(args, "reference_video", None),
+        template_pack=getattr(args, "template_pack", None),
         root=ROOT,
     )
     config = gates.apply_project_config(project, intent)
@@ -394,14 +396,38 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _materialize_style_plan(project: Path, preset_path: Path, account_slug: str) -> Dict[str, Any]:
-    from contentops.media.style_preset import build_style_plan, load_style_preset
+def _materialize_style_plan(
+    project: Path,
+    preset_path: Optional[Path],
+    account_slug: str,
+    routing_info: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    routing = dict(routing_info or {})
+    if preset_path is not None:
+        from contentops.media.style_preset import build_style_plan, load_style_preset
 
-    preset_doc = load_style_preset(preset_path)
-    script_doc = gates._read_json(project / "script" / "script.json") or {"lines": []}
-    dna_doc = gates._read_json(ROOT / "config" / "accounts" / f"{account_slug}.json") or {}
-    plan = build_style_plan(script_doc, preset_doc, account_dna=dna_doc)
-    plan["preset_path"] = preset_path.as_posix()
+        preset_doc = load_style_preset(preset_path)
+        script_doc = gates._read_json(project / "script" / "script.json") or {"lines": []}
+        dna_doc = gates._read_json(ROOT / "config" / "accounts" / f"{account_slug}.json") or {}
+        plan = build_style_plan(script_doc, preset_doc, account_dna=dna_doc)
+        plan["preset_path"] = routing.get("style_preset") or preset_path.as_posix()
+    else:
+        plan = {
+            "schema": "contentops.style-plan/v1",
+            "preset_name": None,
+            "preset_path": None,
+            "beats": [],
+        }
+    plan["account_slug"] = account_slug
+    plan["reference_source"] = routing.get("reference_source")
+    plan["reference_source_tier"] = routing.get("reference_source_tier")
+    plan["style_preset_tier"] = routing.get("style_preset_tier")
+    plan["template_pack"] = routing.get("template_pack")
+    plan["template_pack_tier"] = routing.get("template_pack_tier")
+    plan["override_hierarchy"] = routing.get("override_hierarchy") or "cli > brief.json > account_dna.reference_profile"
+    plan["override_tiers"] = routing.get("override_tiers") or {}
+    if routing.get("resolution_trace"):
+        plan["resolution_trace"] = routing["resolution_trace"]
     gates._write_json(project / "receipts" / "style-plan.json", plan)
     return plan
 
@@ -414,21 +440,33 @@ def cmd_run(args) -> int:
         brief_p = Path(brief_arg).resolve() if brief_arg else None
         report = gates.require(project, root=ROOT, mode=args.mode.upper(), brief_path=brief_p)
         intent = gates.load_intent(project)
-        preset_path = gates.resolve_style_preset_path(
+        routing_info = gates.resolve_project_reference_routing(
             project,
             intent,
-            explicit_preset=getattr(args, "style_preset", None),
+            explicit_reference_video=getattr(args, "reference_video", None),
+            explicit_style_preset=getattr(args, "style_preset", None),
+            explicit_template_pack=getattr(args, "template_pack", None),
+            brief_path=brief_p,
             root=ROOT,
         )
+        preset_path = routing_info.get("style_preset_path")
+        acc_slug = str((intent or {}).get("account_slug") or "x-superplay-1024")
         style_plan: Optional[Dict[str, Any]] = None
-        if preset_path is not None:
-            acc_slug = str((intent or {}).get("account_slug") or "x-superplay-1024")
-            style_plan = _materialize_style_plan(project, preset_path, acc_slug)
+        if (
+            preset_path is not None
+            or routing_info.get("reference_source")
+            or routing_info.get("template_pack")
+        ):
+            style_plan = _materialize_style_plan(project, preset_path, acc_slug, routing_info)
         if args.dry_run:
             payload: Dict[str, Any] = {"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}
             if style_plan is not None:
-                payload["style_preset"] = str(preset_path)
+                if preset_path is not None:
+                    payload["style_preset"] = str(preset_path)
                 payload["style_plan"] = style_plan
+                payload["reference_routing"] = {
+                    k: v for k, v in routing_info.items() if k != "style_preset_path"
+                }
             print(json.dumps(payload, ensure_ascii=False, indent=2))
             return 0
         graphic_line = gates._is_graphic_line(project)
@@ -440,6 +478,12 @@ def cmd_run(args) -> int:
             kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
             if preset_path is not None:
                 kwargs["style_preset"] = preset_path
+            if routing_info.get("reference_source"):
+                kwargs["reference_video"] = routing_info["reference_source"]
+            if routing_info.get("template_pack"):
+                kwargs["template_pack"] = routing_info["template_pack"]
+            if brief_p is not None:
+                kwargs["brief_path"] = brief_p
             if intent["narration"] == "minimax_native":
                 import os
                 kwargs["narration_provider"] = "minimax_native"
@@ -519,6 +563,8 @@ def build_parser():
     answer.add_argument("--motion", choices=gates.MOTION_CHOICES)
     answer.add_argument("--bgm", choices=gates.BGM_POLICIES)
     answer.add_argument("--style-preset", default="", help="Optional StylePreset JSON (presets/styles/<name>.json)")
+    answer.add_argument("--reference-video", default="", help="Optional reference video/dir override")
+    answer.add_argument("--template-pack", default="", help="Optional template pack ID (templates/video/packs/<pack_id>)")
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)
@@ -537,6 +583,8 @@ def build_parser():
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
     run.add_argument("--style-preset", default="", help="Inherit pacing, shot_mix, and sync_triggers from presets/styles/<name>.json")
+    run.add_argument("--reference-video", default="", help="Optional reference video/dir override (CLI > brief.json > account DNA)")
+    run.add_argument("--template-pack", default="", help="Optional template pack ID (CLI > brief.json > account DNA)")
     run.add_argument("--brief", default="", help="Optional brief.json path to validate")
     run.add_argument("--with-cards", action="store_true", help="also render 5-card 3:4 companion deck via render_cards.py")
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")

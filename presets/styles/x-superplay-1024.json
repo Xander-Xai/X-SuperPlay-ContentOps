@@ -1,0 +1,55 @@
+{
+  "schema": "contentops.style-preset/v1",
+  "name": "x-superplay-1024",
+  "generated_at": "2026-11-29T08:38:00Z",
+  "pacing": {
+    "first_5s_cuts": 2,
+    "first_5s_density": "high",
+    "max_static_sec": 3.5,
+    "sfx_density_per_min": 10.0,
+    "avg_shot_sec": 4.5,
+    "max_shot_sec": 8.0
+  },
+  "shot_mix": {
+    "hook_card": 0.2,
+    "tech_demo_pip": 0.45,
+    "concept_card": 0.15,
+    "formula_derivation": 0.0,
+    "kinetic_callout": 0.2
+  },
+  "sync_triggers": {
+    "numbers": {
+      "action": "zoom",
+      "sfx": "tick_mech"
+    },
+    "contrast": {
+      "action": "highlight",
+      "sfx": "whoosh_soft"
+    },
+    "proper_nouns": {
+      "action": "pip_in",
+      "sfx": "pop_crisp"
+    },
+    "conclusion": {
+      "action": "highlight",
+      "sfx": "thud_low"
+    }
+  },
+  "visual_tokens": {
+    "background": "#F4F2ED",
+    "text_primary": "#18181B",
+    "accent": "#087FA6",
+    "subtitle_safe_zone": {
+      "position": "bottom_safe_zone",
+      "top_px": 120,
+      "left_px": 64,
+      "right_px": 160,
+      "bottom_px": 360
+    }
+  },
+  "copy_rhythm": {
+    "avg_chars_per_sentence": 14.0,
+    "hook_0_to_3s_structure": "counter_intuitive_claim_plus_metric",
+    "max_spoken_clause_chars": 24
+  }
+}

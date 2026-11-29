@@ -25,7 +25,7 @@ X_REQUIRED_TOP_LEVEL = (
     "core_audience", "content_pillars", "non_negotiable", "evidence",
     "evidence_ladder", "editorial", "visual", "publication", "cadence",
     "business", "acceptance_metrics", "forbidden", "brand", "prompt",
-    "skill_route", "pipeline", "voice_binding",
+    "skill_route", "pipeline", "voice_binding", "reference_profile",
 )
 
 X_REQUIRED_PROMPT_FIELDS = (
@@ -413,4 +413,8 @@ def check_x_account(
                 failures.append(f"skill_route entry {entry.get('step')!r} is missing {key!r}")
 
     failures.extend(check_prompt(dna, palette, Path(root), X_REQUIRED_PROMPT_FIELDS))
+    if "reference_profile" in dna:
+        from contentops.accounts import validate_reference_profile
+
+        failures.extend(validate_reference_profile(dna, Path(root)))
     return [f"[{slug}] {failure}" for failure in failures]

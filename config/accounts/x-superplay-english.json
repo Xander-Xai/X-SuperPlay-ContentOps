@@ -435,5 +435,10 @@
     "inspiration_broad": 40,
     "inspiration_ai": 40,
     "timeline_ai": 80
+  },
+  "reference_profile": {
+    "reference_dir": "references/x-superplay-english/",
+    "default_style_preset": "",
+    "default_template_packs": []
   }
 }

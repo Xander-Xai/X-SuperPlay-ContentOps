@@ -182,6 +182,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  motion_backend: str, reviewer: str, opinion: str,
                  bgm_policy: str = "none",
                  style_preset: Optional[str] = None,
+                 reference_video: Optional[str] = None,
+                 template_pack: Optional[str] = None,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
@@ -250,6 +252,8 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
         "narration": narration,
         "motion_backend": motion_backend,
         **({"style_preset": resolved_preset} if resolved_preset else {}),
+        **({"reference_video": str(reference_video).strip()} if str(reference_video or "").strip() else {}),
+        **({"template_pack": str(template_pack).strip()} if str(template_pack or "").strip() else {}),
         "minimax_extra_assets_authorized": asset_policy == "minimax-authorized",
         "requested_provider": "minimax-image/video" if asset_policy == "minimax-authorized" else None,
         "fallback_reason": None,
@@ -806,33 +810,59 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 
+def resolve_project_reference_routing(
+    project: Path,
+    intent: Optional[Dict[str, Any]] = None,
+    *,
+    explicit_reference_video: Optional[str] = None,
+    explicit_style_preset: Optional[str] = None,
+    explicit_template_pack: Optional[str] = None,
+    brief_path: Optional[Path] = None,
+    root: Path = ROOT,
+) -> Dict[str, Any]:
+    """Resolve CLI > brief.json > intent > account_dna.reference_profile for reference, preset, and template_pack."""
+    from contentops.routing.brief import resolve_reference_routing
+
+    project_cfg: Dict[str, Any] = {}
+    if (project / "project.yaml").is_file():
+        for k in ("account_slug", "style_preset", "template_pack", "reference_video"):
+            v = _project_yaml_value(project, k)
+            if v:
+                project_cfg[k] = v
+    try:
+        return resolve_reference_routing(
+            project,
+            intent=intent,
+            project_config=project_cfg,
+            brief_path=brief_path,
+            cli_reference_video=explicit_reference_video,
+            cli_style_preset=explicit_style_preset,
+            cli_template_pack=explicit_template_pack,
+            root=root,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        code = msg.split(":", 1)[0].strip() if ":" in msg else "REFERENCE_ROUTING_INVALID"
+        raise GateError(code, msg) from None
+
+
 def resolve_style_preset_path(
     project: Path,
     intent: Optional[Dict[str, Any]] = None,
     *,
     explicit_preset: Optional[str] = None,
+    brief_path: Optional[Path] = None,
     root: Path = ROOT,
 ) -> Optional[Path]:
-    """Resolve and validate an optional StylePreset path from CLI, intent, or project.yaml."""
-    raw = (
-        str(explicit_preset or "").strip()
-        or str((intent or {}).get("style_preset") or "").strip()
-        or (str(_project_yaml_value(project, "style_preset") or "").strip()
-            if (project / "project.yaml").is_file() else "")
+    """Resolve and validate an optional StylePreset path from CLI, brief.json, intent, or account DNA."""
+    routing = resolve_project_reference_routing(
+        project,
+        intent=intent,
+        explicit_style_preset=explicit_preset,
+        brief_path=brief_path,
+        root=root,
     )
-    if not raw:
-        return None
-    cand = Path(raw)
-    if not cand.is_absolute():
-        proj_cand = (project / cand).resolve()
-        cand = proj_cand if proj_cand.is_file() else (root / cand).resolve()
-    from contentops.media.style_preset import StylePresetError, load_style_preset
-
-    try:
-        load_style_preset(cand)
-    except StylePresetError as exc:
-        raise GateError("STYLE_PRESET_INVALID", str(exc)) from None
-    return cand
+    return routing.get("style_preset_path")
 
 
 def check(project: Path, *, root: Path = ROOT,

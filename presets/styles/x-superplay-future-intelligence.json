@@ -1,0 +1,55 @@
+{
+  "schema": "contentops.style-preset/v1",
+  "name": "x-superplay-future-intelligence",
+  "generated_at": "2026-11-29T08:38:00Z",
+  "pacing": {
+    "first_5s_cuts": 1,
+    "first_5s_density": "medium",
+    "max_static_sec": 3.8,
+    "sfx_density_per_min": 8.0,
+    "avg_shot_sec": 6.0,
+    "max_shot_sec": 12.0
+  },
+  "shot_mix": {
+    "hook_card": 0.15,
+    "tech_demo_pip": 0.25,
+    "concept_card": 0.25,
+    "formula_derivation": 0.2,
+    "kinetic_callout": 0.15
+  },
+  "sync_triggers": {
+    "numbers": {
+      "action": "zoom",
+      "sfx": "tick_mech"
+    },
+    "contrast": {
+      "action": "highlight",
+      "sfx": "whoosh_soft"
+    },
+    "proper_nouns": {
+      "action": "pip_in",
+      "sfx": "pop_crisp"
+    },
+    "conclusion": {
+      "action": "highlight",
+      "sfx": "thud_low"
+    }
+  },
+  "visual_tokens": {
+    "background": "#E9EDEF",
+    "text_primary": "#18181B",
+    "accent": "#157F8B",
+    "subtitle_safe_zone": {
+      "position": "bottom_safe_zone",
+      "top_px": 120,
+      "left_px": 64,
+      "right_px": 160,
+      "bottom_px": 360
+    }
+  },
+  "copy_rhythm": {
+    "avg_chars_per_sentence": 16.0,
+    "hook_0_to_3s_structure": "evidence_contradiction_plus_mechanism",
+    "max_spoken_clause_chars": 28
+  }
+}

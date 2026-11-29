@@ -1195,5 +1195,12 @@
         "how": "topic and process adjusted from real results"
       }
     ]
+  },
+  "reference_profile": {
+    "reference_dir": "references/x-superplay-1024/",
+    "default_style_preset": "presets/styles/x-superplay-1024.json",
+    "default_template_packs": [
+      "xsp-1024-vertical-capability"
+    ]
   }
 }

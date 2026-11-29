@@ -753,7 +753,8 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
                  rerender_shots: Optional[tuple[str, ...]] = None,
-                 style_preset_doc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 style_preset_doc: Optional[Dict[str, Any]] = None,
+                 reference_routing: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Route and render scene beats via `EngineRouter` + `BaseSceneEngine`."""
     from contentops.media.engine_router import EngineRouteError, EngineRouter
     from contentops.media.scene_engine import (
@@ -803,8 +804,28 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
 
     style_plan: Optional[Dict[str, Any]] = None
     style_by_id: Dict[str, Dict[str, Any]] = {}
+    routing_meta = dict(reference_routing or {})
     if style_preset_doc:
         style_plan = build_style_plan(script, style_preset_doc, account_dna=account_dna)
+    elif routing_meta.get("reference_source") or routing_meta.get("template_pack") or routing_meta.get("style_preset"):
+        style_plan = {
+            "schema": "contentops.style-plan/v1",
+            "preset_name": None,
+            "beats": [],
+        }
+    if style_plan is not None:
+        if routing_meta:
+            style_plan["account_slug"] = account_id or routing_meta.get("account_slug")
+            style_plan["preset_path"] = routing_meta.get("style_preset") or style_plan.get("preset_path")
+            style_plan["reference_source"] = routing_meta.get("reference_source")
+            style_plan["reference_source_tier"] = routing_meta.get("reference_source_tier")
+            style_plan["style_preset_tier"] = routing_meta.get("style_preset_tier")
+            style_plan["template_pack"] = routing_meta.get("template_pack")
+            style_plan["template_pack_tier"] = routing_meta.get("template_pack_tier")
+            style_plan["override_hierarchy"] = routing_meta.get("override_hierarchy") or "cli > brief.json > account_dna.reference_profile"
+            style_plan["override_tiers"] = routing_meta.get("override_tiers") or {}
+            if routing_meta.get("resolution_trace"):
+                style_plan["resolution_trace"] = routing_meta["resolution_trace"]
         _write_json(project / "receipts" / "style-plan.json", style_plan)
         style_by_id = {str(b.get("id") or ""): b for b in (style_plan.get("beats") or []) if b.get("id")}
 
@@ -1042,12 +1063,23 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 beat_payload["sub_beats"] = validate_manim_sub_beats(dur_ms, beat_payload.get("sub_beats"))
             except EngineRenderError as exc:
                 raise M5Blocked(f"manim sub_beats planning failed for {placement_id}: {exc}") from None
+        active_pack_id = str(
+            shot.get("template_pack")
+            or line.get("template_pack")
+            or routing_meta.get("template_pack")
+            or ""
+        ).strip()
+        effective_visual_template = (
+            beat_type
+            if engine_id == "manim"
+            else str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type)
+        )
         beat_spec = BeatSpec(
             beat_id=placement_id,
             start_ms=start_ms,
             end_ms=end_ms,
             duration_ms=dur_ms,
-            beat_type=(beat_type if engine_id == "manim" else str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type)),
+            beat_type=effective_visual_template,
             payload=beat_payload,
             trigger_keyword=shot.get("trigger_keyword") or line.get("trigger_keyword"),
             transition="fade" if shot.get("chapter_boundary") else "hard_cut",
@@ -1106,6 +1138,7 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                         "asset_id": asset_id,
                         "embed_captions": not multi_engine_cut,
                         "purpose": "production",
+                        **({"template_pack": active_pack_id} if (engine_id == "hyperframes" and active_pack_id) else {}),
                     },
                 )
             except EngineUnavailableError as exc:
@@ -1139,10 +1172,13 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             }
             _write_json(script_assets_path, sa_doc)
 
+        used_pack_id = (rendered.metadata or {}).get("template_pack") if isinstance(rendered.metadata, dict) else None
+        used_template = (rendered.metadata or {}).get("template") if isinstance(rendered.metadata, dict) else None
         routing_records.append({
             "beat_id": placement_id,
             "beat_type": beat_type,
-            "visual_template": beat_spec.beat_type,
+            "visual_template": str(used_template or beat_spec.beat_type),
+            **({"template_pack": used_pack_id} if used_pack_id else {}),
             "engine_id": engine_id,
             "adapter_script": adapter_script,
             "start_ms": start_ms,
@@ -1179,7 +1215,10 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
         "primary_engine": policy_doc.get("primary_engine") or (engines_used[0] if engines_used else "hyperframes"),
         "engines_used": engines_used,
         "script_sha256": _payload_sha256(script),
-        **({"style_preset": style_preset_doc.get("name"), "max_static_sec": (style_preset_doc.get("pacing") or {}).get("max_static_sec")} if style_preset_doc else {}),
+        **({"reference_source": routing_meta.get("reference_source")} if routing_meta.get("reference_source") else {}),
+        **({"template_pack": routing_meta.get("template_pack")} if routing_meta.get("template_pack") else {}),
+        **({"override_tiers": routing_meta.get("override_tiers"), "override_hierarchy": routing_meta.get("override_hierarchy")} if routing_meta.get("override_tiers") else {}),
+        **({"style_preset": style_preset_doc.get("name"), "preset_path": routing_meta.get("style_preset"), "max_static_sec": (style_preset_doc.get("pacing") or {}).get("max_static_sec")} if style_preset_doc else {}),
         "beats": routing_records,
         "production_ready": False,
     }
@@ -2949,6 +2988,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
           rerender_shots: Optional[tuple[str, ...]] = None,
           require_copy_review: bool = True,
           style_preset: Optional[Path | str] = None,
+          reference_video: Optional[str] = None,
+          template_pack: Optional[str] = None,
+          brief_path: Optional[Path | str] = None,
           mode: str = "REVIEW") -> Dict[str, Any]:
     if not project.is_dir():
         raise M5Blocked(f"project not found: {project}")
@@ -3071,18 +3113,26 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                         f"{first_v['detail']} | 建议: {first_v.get('suggestion', '')}"
                     )
 
+    from contentops.routing.brief import resolve_reference_routing
+
+    intent_doc = _read_json_or_none(project / "receipts" / "production-intent.json") or {}
+    reference_routing = resolve_reference_routing(
+        project,
+        account_slug=str(config.get("account_slug") or intent_doc.get("account_slug") or ""),
+        intent=intent_doc,
+        project_config=config,
+        brief_path=(Path(brief_path) if brief_path else None),
+        cli_reference_video=reference_video,
+        cli_style_preset=(str(style_preset) if style_preset else None),
+        cli_template_pack=template_pack,
+        root=ROOT,
+    )
     style_preset_doc: Optional[Dict[str, Any]] = None
-    raw_preset = style_preset or config.get("style_preset")
-    if not raw_preset:
-        intent_doc = _read_json_or_none(project / "receipts" / "production-intent.json") or {}
-        raw_preset = intent_doc.get("style_preset")
-    if raw_preset:
+    p_cand = reference_routing.get("style_preset_path")
+    if p_cand is not None:
         from contentops.media.style_preset import load_style_preset
 
-        p_cand = Path(str(raw_preset))
-        if not p_cand.is_absolute():
-            p_cand = (project / p_cand) if (project / p_cand).is_file() else (ROOT / p_cand)
-        style_preset_doc = load_style_preset(p_cand)
+        style_preset_doc = load_style_preset(Path(p_cand))
 
     narration_defaults = _resolve_narration_defaults(config)
     provider = (narration_provider
@@ -3124,7 +3174,8 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     motion = run_stage("motion", stage_motion, project, config, script["script"],
                        require_copy_review=require_copy_review, narration=narration,
                        rerender_shots=rerender_shots,
-                       style_preset_doc=style_preset_doc)
+                       style_preset_doc=style_preset_doc,
+                       reference_routing=reference_routing)
     if motion["state"] != "NOT_CONFIGURED":
         stages["motion"] = motion
         assets = run_stage("motion_assets", stage_assets, project,
