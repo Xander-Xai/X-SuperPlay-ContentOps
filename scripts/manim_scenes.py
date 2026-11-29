@@ -297,22 +297,67 @@ class TokenizedScene(Scene):
         dt = min(dt, remaining)
         if dt <= 0.02:
             return
-        # Break long holds into <= 2.2s animated micro-pulses so freezedetect never trips
-        while dt > 2.2:
-            self.play(
-                self._progress_dot.animate.scale(1.32),
-                run_time=1.0,
-            )
-            self._elapsed_s += 1.0
-            self.play(
-                self._progress_dot.animate.scale(1.0 / 1.32),
-                run_time=1.0,
-            )
-            self._elapsed_s += 1.0
-            dt -= 2.0
-        if dt > 0.02:
-            self.wait(dt)
-            self._elapsed_s += dt
+        self.wait(dt)
+        self._elapsed_s += dt
+
+    def _sub_beat_anchors_s(self) -> List[Dict[str, Any]]:
+        raw = self.props.get("sub_beats") or []
+        out: List[Dict[str, Any]] = []
+        for idx, item in enumerate(raw):
+            if not isinstance(item, dict):
+                continue
+            at_ms = item.get("at_ms")
+            if at_ms is None:
+                continue
+            out.append({
+                "at_s": max(0.0, float(at_ms) / 1000.0),
+                "action": str(item.get("action") or "highlight").lower(),
+                "target_index": int(item.get("target_index", idx)),
+            })
+        out.sort(key=lambda r: r["at_s"])
+        return out
+
+    def play_sub_beat_highlights(self, boxes: Sequence[Any], *, base_stroke_width: float = 1.3) -> None:
+        """Advance mid-canvas focus/highlight animations at each declared sub_beat time anchor."""
+        if not boxes:
+            return
+        anchors = self._sub_beat_anchors_s()
+        if not anchors:
+            for idx, box in enumerate(boxes):
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.35:
+                    break
+                walk_dt = min(1.4, max(0.35, rem / max(1, len(boxes) - idx) * 0.72))
+                self.play_timed(
+                    box.animate.set_stroke(self.tokens["accent"], opacity=1.0, width=2.8),
+                    run_time=walk_dt * 0.55,
+                )
+                if idx < len(boxes) - 1:
+                    self.play_timed(
+                        box.animate.set_stroke(self.tokens["ink"], opacity=0.22, width=base_stroke_width),
+                        run_time=walk_dt * 0.45,
+                    )
+            return
+
+        for sb in anchors:
+            rem = self.target_duration_s - self._elapsed_s
+            if rem <= 0.30:
+                break
+            wait_gap = sb["at_s"] - self._elapsed_s
+            if wait_gap > 0.05:
+                self.wait_timed(min(wait_gap, max(0.0, rem - 0.35)))
+            rem = self.target_duration_s - self._elapsed_s
+            if rem <= 0.25:
+                break
+            t_idx = sb["target_index"] % len(boxes)
+            target_box = boxes[t_idx]
+            pulse_rt = min(0.85, max(0.28, rem * 0.45))
+            anims = [target_box.animate.set_stroke(self.tokens["accent"], opacity=1.0, width=3.0).scale(1.02)]
+            for other_i, other_box in enumerate(boxes):
+                if other_i != t_idx:
+                    anims.append(other_box.animate.set_stroke(self.tokens["ink"], opacity=0.22, width=base_stroke_width))
+            self.play_timed(*anims, run_time=pulse_rt * 0.55)
+            self.play_timed(target_box.animate.scale(1.0 / 1.02), run_time=pulse_rt * 0.45)
 
     def finish_to_duration(self) -> None:
         rem = self.target_duration_s - self._elapsed_s
@@ -610,15 +655,8 @@ class FormulaDerivationScene(TokenizedScene):
             v_lbl.move_to([self.safe_center_x, self.safe_bottom_y + 0.42, 0])
             self.play_timed(FadeIn(v_lbl), run_time=min(0.45, avail * 0.10))
 
-        # Walk highlight across steps so long formula segments stay dynamic
-        for idx, box in enumerate(boxes):
-            rem = self.target_duration_s - self._elapsed_s
-            if rem <= 0.45:
-                break
-            walk_dt = min(1.2, max(0.35, rem / max(1, len(boxes) - idx) * 0.65))
-            self.play_timed(box.animate.set_stroke(pal["accent"], opacity=1.0, width=2.8), run_time=walk_dt * 0.55)
-            if idx < len(boxes) - 1:
-                self.play_timed(box.animate.set_stroke(pal["ink"], opacity=0.22, width=1.2), run_time=walk_dt * 0.45)
+        # Walk highlight / sub_beats across steps so long formula segments stay dynamic in main stage
+        self.play_sub_beat_highlights(boxes, base_stroke_width=1.2)
 
         self.finish_to_duration()
 
@@ -717,24 +755,47 @@ class AlgorithmDiagramScene(TokenizedScene):
                 self.play_timed(GrowArrow(arr), run_time=max(0.14, per_node * 0.32))
             y_pos -= (box_h + 0.34)
 
-        # Sequential node highlight switch + signal pulse along edges
+        # Sequential node highlight switch + signal pulse along edges (respecting sub_beats anchors)
         signal = Dot(radius=0.07, color=pal["accent"]).move_to(node_boxes[0].get_center())
         self.add(signal)
-        for idx, box in enumerate(node_boxes):
-            rem = self.target_duration_s - self._elapsed_s
-            if rem <= 0.35:
-                break
-            step_t = min(1.6, max(0.35, rem / max(1, n_nodes - idx) * 0.85))
-            self.play_timed(
-                box.animate.set_stroke(pal["accent"], opacity=1.0, width=3.0),
-                run_time=step_t * 0.45,
-            )
-            if idx < len(arrows):
+        anchors = self._sub_beat_anchors_s()
+        if anchors:
+            for sb in anchors:
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.35:
+                    break
+                wait_gap = sb["at_s"] - self._elapsed_s
+                if wait_gap > 0.05:
+                    self.wait_timed(min(wait_gap, max(0.0, rem - 0.45)))
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.30:
+                    break
+                t_idx = sb["target_index"] % max(1, n_nodes)
+                step_t = min(1.4, max(0.32, rem * 0.48))
+                anims = [
+                    signal.animate.move_to(node_boxes[t_idx].get_center()),
+                    node_boxes[t_idx].animate.set_stroke(pal["accent"], opacity=1.0, width=3.0),
+                ]
+                for other_i, other_box in enumerate(node_boxes):
+                    if other_i != t_idx:
+                        anims.append(other_box.animate.set_stroke(pal["ink"], opacity=0.22, width=1.4))
+                self.play_timed(*anims, run_time=step_t)
+        else:
+            for idx, box in enumerate(node_boxes):
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.35:
+                    break
+                step_t = min(1.6, max(0.35, rem / max(1, n_nodes - idx) * 0.85))
                 self.play_timed(
-                    signal.animate.move_to(node_boxes[idx + 1].get_center()),
-                    box.animate.set_stroke(pal["ink"], opacity=0.22, width=1.4),
-                    run_time=step_t * 0.55,
+                    box.animate.set_stroke(pal["accent"], opacity=1.0, width=3.0),
+                    run_time=step_t * 0.45,
                 )
+                if idx < len(arrows):
+                    self.play_timed(
+                        signal.animate.move_to(node_boxes[idx + 1].get_center()),
+                        box.animate.set_stroke(pal["ink"], opacity=0.22, width=1.4),
+                        run_time=step_t * 0.55,
+                    )
 
         self.play_timed(FadeOut(signal), run_time=min(0.25, max(0.05, self.target_duration_s - self._elapsed_s)))
         self.finish_to_duration()
@@ -786,10 +847,25 @@ class MathGraphScene(TokenizedScene):
 
         tracer = Dot(axes.c2p(*pts[0]), radius=0.08, color=pal["problem"])
         self.add(tracer)
-        for p in pts[1:]:
-            rem = self.target_duration_s - self._elapsed_s
-            if rem <= 0.30:
-                break
-            self.play_timed(tracer.animate.move_to(axes.c2p(*p)), run_time=min(0.65, rem * 0.5))
+        anchors = self._sub_beat_anchors_s()
+        if anchors:
+            for sb in anchors:
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.30:
+                    break
+                wait_gap = sb["at_s"] - self._elapsed_s
+                if wait_gap > 0.05:
+                    self.wait_timed(min(wait_gap, max(0.0, rem - 0.35)))
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.25:
+                    break
+                t_idx = sb["target_index"] % len(pts)
+                self.play_timed(tracer.animate.move_to(axes.c2p(*pts[t_idx])), run_time=min(0.85, rem * 0.5))
+        else:
+            for p in pts[1:]:
+                rem = self.target_duration_s - self._elapsed_s
+                if rem <= 0.30:
+                    break
+                self.play_timed(tracer.animate.move_to(axes.c2p(*p)), run_time=min(0.65, rem * 0.5))
 
         self.finish_to_duration()

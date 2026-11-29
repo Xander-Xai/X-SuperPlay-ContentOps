@@ -139,6 +139,126 @@ def _merge_design_tokens(account_slug: str, design_tokens: Mapping[str, Any]) ->
     }
 
 
+MAX_MANIM_STATIC_SUB_BEAT_MS = 4000
+TARGET_MANIM_SUB_BEAT_STEP_MS = 3000
+VALID_SUB_BEAT_ACTIONS = frozenset({"reveal", "highlight", "focus", "expand_node", "trace"})
+
+
+def build_manim_sub_beats(
+    duration_ms: int,
+    payload: Mapping[str, Any],
+    *,
+    max_interval_ms: int = TARGET_MANIM_SUB_BEAT_STEP_MS,
+) -> List[Dict[str, Any]]:
+    """Plan time-anchored `sub_beats` spaced every 2.5-3.5s for any Manim beat > 4.0s."""
+    dur = int(duration_ms)
+    if dur <= MAX_MANIM_STATIC_SUB_BEAT_MS:
+        return []
+    step_ms = max(2500, min(3500, int(max_interval_ms)))
+    items: List[str] = []
+    for key in ("steps", "nodes", "points", "variables", "tokens", "series"):
+        raw = payload.get(key)
+        if isinstance(raw, list) and raw:
+            for idx, entry in enumerate(raw):
+                if isinstance(entry, dict):
+                    lbl = str(
+                        entry.get("expr")
+                        or entry.get("label")
+                        or entry.get("title")
+                        or entry.get("symbol")
+                        or entry.get("text")
+                        or f"step-{idx + 1}"
+                    )
+                else:
+                    lbl = str(entry)
+                items.append(lbl[:32])
+            break
+    if not items:
+        headline = str(payload.get("headline") or payload.get("title") or "关键步骤")[:24]
+        items = [f"{headline} · 拆解", f"{headline} · 聚焦", f"{headline} · 收敛"]
+
+    # Place anchors every 2.5-3.5s across [0, dur] so no visual gap exceeds 4.0s.
+    anchors: List[int] = [0]
+    n_segments = max(2, (dur + step_ms - 1) // step_ms)
+    actual_step = dur / float(n_segments)
+    for idx in range(1, n_segments):
+        anchors.append(int(round(idx * actual_step)))
+
+    actions = ("reveal", "expand_node", "highlight", "focus", "trace")
+    sub_beats: List[Dict[str, Any]] = []
+    for idx, at_ms in enumerate(anchors):
+        target_idx = idx % len(items)
+        action = actions[0] if idx == 0 else actions[1 + ((idx - 1) % (len(actions) - 1))]
+        sub_beats.append({
+            "id": f"sb-{idx + 1}",
+            "at_ms": int(at_ms),
+            "action": action,
+            "target_index": target_idx,
+            "label": items[target_idx],
+        })
+    return sub_beats
+
+
+def validate_manim_sub_beats(
+    duration_ms: int,
+    sub_beats: Any,
+    *,
+    max_gap_ms: int = MAX_MANIM_STATIC_SUB_BEAT_MS,
+) -> List[Dict[str, Any]]:
+    """Enforce that any Manim beat > 4.0s declares time-anchored sub_beats with no > 4.0s gap."""
+    dur = int(duration_ms)
+    if not sub_beats:
+        if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
+            raise EngineRenderError(
+                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires "
+                "time-anchored `sub_beats` every 2.5-3.5s"
+            )
+        return []
+    if not isinstance(sub_beats, list):
+        raise EngineRenderError("Manim `sub_beats` must be a list of timed step objects")
+
+    normalized: List[Dict[str, Any]] = []
+    for idx, item in enumerate(sub_beats):
+        if not isinstance(item, Mapping):
+            raise EngineRenderError(f"Manim sub_beats[{idx}] must be an object")
+        raw_at = item.get("at_ms")
+        if raw_at is None:
+            raw_at = item.get("offset_ms", item.get("start_ms"))
+        if raw_at is None:
+            raise EngineRenderError(f"Manim sub_beats[{idx}] missing `at_ms` time anchor")
+        at_ms = int(raw_at)
+        if at_ms < 0 or at_ms > dur:
+            raise EngineRenderError(
+                f"Manim sub_beats[{idx}] at_ms={at_ms} outside beat [0, {dur}]"
+            )
+        action = str(item.get("action") or "highlight").strip().lower()
+        if action not in VALID_SUB_BEAT_ACTIONS:
+            raise EngineRenderError(
+                f"Manim sub_beats[{idx}] unsupported action {action!r}; allowed {sorted(VALID_SUB_BEAT_ACTIONS)}"
+            )
+        normalized.append({
+            "id": str(item.get("id") or f"sb-{idx + 1}"),
+            "at_ms": at_ms,
+            "action": action,
+            "target_index": int(item.get("target_index", idx)),
+            "label": str(item.get("label") or ""),
+        })
+
+    normalized.sort(key=lambda r: r["at_ms"])
+    if dur > MAX_MANIM_STATIC_SUB_BEAT_MS:
+        if len(normalized) < 2:
+            raise EngineRenderError(
+                f"Manim beat duration {dur}ms > {MAX_MANIM_STATIC_SUB_BEAT_MS}ms requires >= 2 `sub_beats`"
+            )
+        points = [0, *(row["at_ms"] for row in normalized), dur]
+        for prev_t, next_t in zip(points, points[1:]):
+            if next_t - prev_t > max_gap_ms:
+                raise EngineRenderError(
+                    f"Manim sub_beats gap {prev_t}ms..{next_t}ms ({next_t - prev_t}ms) exceeds {max_gap_ms}ms limit"
+                )
+    return normalized
+
+
 class BaseSceneEngine(ABC):
     """Abstract contract for every video scene rendering backend."""
 
@@ -404,8 +524,21 @@ class ManimEngine(BaseSceneEngine):
         if not spec_path.is_absolute():
             spec_path = (project / spec_path).resolve()
         spec_path.parent.mkdir(parents=True, exist_ok=True)
-        if not explicit_spec or not spec_path.is_file():
+        if explicit_spec and spec_path.is_file():
+            existing_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            existing_payload = dict(existing_spec.get("payload") or existing_spec.get("props") or {})
+            validated_subs = validate_manim_sub_beats(
+                beat.duration_ms,
+                existing_payload.get("sub_beats") or beat.payload.get("sub_beats"),
+            )
+        else:
+            validated_subs = validate_manim_sub_beats(
+                beat.duration_ms,
+                beat.payload.get("sub_beats"),
+            )
             payload_copy = dict(beat.payload)
+            if validated_subs:
+                payload_copy["sub_beats"] = validated_subs
             payload_copy.setdefault("tag", str(payload_copy.get("tag") or template.upper()))
             payload_copy.setdefault("kicker", account_id)
             spec_payload = {

@@ -1050,19 +1050,20 @@ def _postprocess_audio_mux(
     bgm_duck_db: float = 5.0,
     sfx_events: Optional[Sequence[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Normalize narration to -14 LUFS, mix procedural SFX (-18..-15 dB) and optional ducked BGM."""
+    """Normalize narration to -14 LUFS (two-pass), mix procedural SFX (-18..-15 dB) and optional ducked BGM."""
+    from contentops.media.compositor import BT709_SETPARAMS, BT709_X264_FLAGS, two_pass_loudnorm_audio
+
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     norm_voice = out_mp4.parent / f".{out_mp4.stem}-voice-14lufs.wav"
-    cmd_norm = [
-        "ffmpeg", "-y", "-hide_banner", "-nostdin",
-        "-i", str(voice_wav),
-        "-af", f"loudnorm=I={TARGET_VOICE_LUFS}:TP={TARGET_TRUE_PEAK_DB}:LRA=11",
-        "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le",
-        str(norm_voice),
-    ]
-    res_norm = hidden_run(cmd_norm, timeout=180)
-    if res_norm.returncode != 0 or not norm_voice.is_file():
-        raise HyperFramesRenderError(f"ffmpeg -14 LUFS voice normalization failed: {(res_norm.stderr or '')[-400:]}")
+    two_pass_loudnorm_audio(
+        voice_wav,
+        norm_voice,
+        target_lufs=TARGET_VOICE_LUFS,
+        target_tp=TARGET_TRUE_PEAK_DB,
+        lra=11.0,
+        channels=1,
+        sample_rate=48000,
+    )
 
     voice_stats = measure_audio(norm_voice)
     mixed_audio = norm_voice
@@ -1096,7 +1097,9 @@ def _postprocess_audio_mux(
         "-i", str(raw_video),
         "-i", str(mixed_audio),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "libx264", "-preset", "fast", "-threads", "2", "-pix_fmt", "yuv420p", "-r", "30",
+        "-vf", f"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{BT709_SETPARAMS}",
+        "-c:v", "libx264", "-preset", "fast", "-threads", "2", "-pix_fmt", "yuv420p",
+        *BT709_X264_FLAGS, "-r", "30",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-shortest", str(out_mp4),
     ]

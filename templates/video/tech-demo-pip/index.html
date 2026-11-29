@@ -589,7 +589,7 @@
         top: -100px;
         width: 1280px;
         height: 2120px;
-        opacity: 0.042;
+        opacity: 0.012;
         will-change: transform;
       }
     </style>
@@ -598,7 +598,7 @@
     <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
       <div class="canvas-bg"></div>
 
-      <!-- Bottom Optical Backdrop: drifting architectural grid + radial light orbs -->
+      <!-- Bottom Optical Backdrop: drifting architectural grid + restrained light orbs -->
       <div class="optical-backdrop">
         <svg id="optical-grid-svg" class="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -607,13 +607,13 @@
               <circle cx="0" cy="0" r="1.4" fill="#18181B" fill-opacity="0.09" />
             </pattern>
             <radialGradient id="hf-orb-accent" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.11" />
-              <stop offset="65%" stop-color="#087FA6" stop-opacity="0.03" />
+              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.03" />
+              <stop offset="65%" stop-color="#087FA6" stop-opacity="0.01" />
               <stop offset="100%" stop-color="#087FA6" stop-opacity="0" />
             </radialGradient>
             <radialGradient id="hf-orb-warm" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.22" />
-              <stop offset="70%" stop-color="#C8B698" stop-opacity="0.05" />
+              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.025" />
+              <stop offset="70%" stop-color="#C8B698" stop-opacity="0.005" />
               <stop offset="100%" stop-color="#C8B698" stop-opacity="0" />
             </radialGradient>
           </defs>
@@ -642,13 +642,13 @@
       <div id="captions-host"></div>
       <div id="audio-host"></div>
 
-      <!-- Topmost Optical Texture: Radial Vignette + Per-Frame Film Grain -->
+      <!-- Topmost Optical Texture: Neutralized Vignette (preserves base token RGB) + Subtle Film Grain -->
       <div class="optical-top">
         <svg class="vignette-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <radialGradient id="hf-vignette" cx="50%" cy="46%" r="72%">
               <stop offset="56%" stop-color="#18181B" stop-opacity="0" />
-              <stop offset="100%" stop-color="#18181B" stop-opacity="0.11" />
+              <stop offset="100%" stop-color="#18181B" stop-opacity="0" />
             </radialGradient>
           </defs>
           <rect width="1080" height="1920" fill="url(#hf-vignette)" />

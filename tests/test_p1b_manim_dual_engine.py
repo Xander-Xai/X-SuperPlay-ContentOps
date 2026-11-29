@@ -275,6 +275,109 @@ class DualEngineCompositorAndQCTests(unittest.TestCase):
             self.assertEqual(qc_fail["state"], "FAIL")
             self.assertIn("multi_engine_consistency", qc_fail["failures"])
 
+    def test_p2_two_pass_loudnorm_bt709_lock_cropped_freeze_and_manim_sub_beats(self) -> None:
+        from contentops.media.scene_engine import EngineRenderError, build_manim_sub_beats
+
+        # 1. ManimEngine > 4.0s MUST enforce time-anchored sub_beats
+        eng = ManimEngine()
+        dt = json.loads((ROOT / "config" / "design_tokens.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as td:
+            proj = Path(td)
+            (proj / "receipts").mkdir(parents=True)
+            (proj / "assets" / "voice").mkdir(parents=True)
+            (proj / "final").mkdir(parents=True)
+
+            long_beat_no_sub = BeatSpec(
+                beat_id="b-long-bad",
+                start_ms=0,
+                end_ms=6500,
+                duration_ms=6500,
+                beat_type="formula_derivation",
+                payload={"headline": "无子步骤长镜头"},
+            )
+            with self.assertRaises(EngineRenderError):
+                eng.render_beat(
+                    long_beat_no_sub,
+                    dt,
+                    work_dir=proj / "work" / "bad",
+                    out_path=proj / "bad.mp4",
+                    context={"project": proj, "skip_render": True},
+                )
+
+            sub_beats = build_manim_sub_beats(6500, {"steps": ["第一步", "第二步", "第三步"]})
+            self.assertGreaterEqual(len(sub_beats), 2)
+            long_beat_ok = BeatSpec(
+                beat_id="b-long-ok",
+                start_ms=0,
+                end_ms=6500,
+                duration_ms=6500,
+                beat_type="formula_derivation",
+                payload={"headline": "带子步骤长镜头", "sub_beats": sub_beats},
+            )
+            dry_clip = eng.render_beat(
+                long_beat_ok,
+                dt,
+                work_dir=proj / "work" / "ok",
+                out_path=proj / "ok.mp4",
+                context={"project": proj, "skip_render": True},
+            )
+            self.assertEqual(dry_clip.target_duration_ms, 6500)
+
+            # 2. Two-pass loudnorm hits -14.0 ± 0.5 LUFS and BT.709 tv range is locked
+            wav = proj / "assets" / "voice" / "narration.wav"
+            _write_tone_wav(wav, duration_s=4.0)
+            clip_a = proj / "assets" / "generated" / "hyperframes" / "a.mp4"
+            _make_colored_moving_mp4(clip_a, "#E9EDEF", duration_s=4.0)
+            (proj / "receipts" / "narration.json").write_text(
+                json.dumps({"provider": "minimax_native", "engine": "minimax_speech", "is_mock": False, "duration_s": 4.0}),
+                encoding="utf-8",
+            )
+            final_mp4 = proj / "final" / "p2-polish.mp4"
+            comp = compose_episode(
+                project=proj,
+                storyboard={"narration": "assets/voice/narration.wav", "shots": [{"shot_id": "a", "duration": 4.0, "source": "assets/generated/hyperframes/a.mp4"}]},
+                out_mp4=final_mp4,
+                bg_hex="#E9EDEF",
+            )
+            v_lufs = float(comp["audio_stats"]["voice_lufs"])
+            self.assertGreaterEqual(v_lufs, -14.5, comp["audio_stats"])
+            self.assertLessEqual(v_lufs, -13.5, comp["audio_stats"])
+            self.assertTrue(comp["audio_stats"]["voice_loudnorm_two_pass"])
+
+            probe = hidden_run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=color_space,color_primaries,color_transfer,color_range",
+                 "-of", "json", str(final_mp4)],
+                cwd=str(ROOT),
+                timeout=60,
+            )
+            stream0 = (json.loads(probe.stdout or "{}").get("streams") or [{}])[0]
+            self.assertEqual(stream0.get("color_space"), "bt709")
+            self.assertEqual(stream0.get("color_range"), "tv")
+
+            # 3. Cropped freezedetect MUST catch a video whose ONLY motion is a top progress bar
+            fake_bar_mp4 = proj / "final" / "fake-bar.mp4"
+            bar_proc = hidden_run(
+                [
+                    "ffmpeg", "-y", "-hide_banner", "-nostdin",
+                    "-f", "lavfi", "-i", "color=c=#E9EDEF:s=360x640:r=30:d=5.5",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=5.5",
+                    "-vf", "drawbox=x=0:y=16:w='min(360,max(4,t*65))':h=6:color=#157F8B@1:t=fill",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(fake_bar_mp4),
+                ],
+                cwd=str(ROOT),
+                timeout=120,
+            )
+            self.assertEqual(bar_proc.returncode, 0, bar_proc.stderr)
+            (proj / "receipts" / "narration.json").write_text(
+                json.dumps({"provider": "minimax_native", "engine": "minimax_speech", "is_mock": False, "duration_s": 5.5}),
+                encoding="utf-8",
+            )
+            qc_bar = run_universal_visual_qc(project=proj, slug="fake-bar", video_path=fake_bar_mp4)
+            self.assertEqual(qc_bar["state"], "FAIL", qc_bar)
+            self.assertIn("no_static_shot_over_4s", qc_bar["failures"])
+            self.assertGreater(qc_bar["checks"]["no_static_shot_over_4s"]["max_freeze_s"], 4.0)
+
 
 if __name__ == "__main__":
     unittest.main()

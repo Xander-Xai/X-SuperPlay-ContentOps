@@ -226,12 +226,16 @@ def _ffprobe(path: Path) -> Dict[str, Any]:
 
 
 def _normalize(source: Path, target: Path, *, target_duration_ms: Optional[int] = None) -> Dict[str, Any]:
-    """Normalize Manim render to 1080x1920 30fps yuv420p and lock exact target duration."""
+    """Normalize Manim render to 1080x1920 30fps yuv420p BT.709 tv-range and lock exact target duration."""
     target.parent.mkdir(parents=True, exist_ok=True)
     raw_probe = _ffprobe(source)
     raw_dur_s = float(raw_probe.get("duration_s") or 0.0)
 
-    vf = "scale=1080:1920:flags=lanczos,fps=30,format=yuv420p,setsar=1"
+    vf = (
+        "scale=1080:1920:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv,"
+        "fps=30,format=yuv420p,setsar=1,"
+        "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+    )
     cmd = ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-i", str(source)]
     trim_args: List[str] = []
     padded_ms = 0
@@ -247,6 +251,7 @@ def _normalize(source: Path, target: Path, *, target_duration_ms: Optional[int] 
 
     cmd.extend([
         "-an", "-c:v", "libx264", "-threads", "4", "-pix_fmt", "yuv420p",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-color_range", "tv", "-r", str(TARGET_FPS),
         "-vf", vf, *trim_args, "-movflags", "+faststart", str(target),
     ])

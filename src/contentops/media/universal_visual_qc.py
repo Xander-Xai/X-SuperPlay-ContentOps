@@ -33,12 +33,16 @@ MAX_DEAD_SILENCE_SEC = 2.50
 MIN_MEAN_VOLUME_DB = -55.0
 MAX_STATIC_SEC = 4.00
 MAX_FPS_DRIFT = 0.5
-MAX_BG_RGB_DISTANCE = 48.0
+WARN_BG_RGB_DISTANCE = 8.0
+MAX_BG_RGB_DISTANCE = 12.0
+FREEZE_CONTENT_TOP_FRAC = 0.10
+FREEZE_CONTENT_HEIGHT_FRAC = 0.64
 
-_BLACK_DUR_RE = re.compile(r"black_duration:([0-9.]+)")
-_SILENCE_DUR_RE = re.compile(r"silence_duration:([0-9.]+)")
+_BLACK_DUR_RE = re.compile(r"black_duration:\s*([0-9.]+)")
+_SILENCE_DUR_RE = re.compile(r"silence_duration:\s*([0-9.]+)")
 _MEAN_VOL_RE = re.compile(r"mean_volume:\s*(-?[0-9.]+)\s*dB")
-_FREEZE_DUR_RE = re.compile(r"freeze_duration:([0-9.]+)")
+_FREEZE_START_RE = re.compile(r"freeze_start:\s*([0-9.]+)")
+_FREEZE_DUR_RE = re.compile(r"freeze_duration:\s*([0-9.]+)")
 
 
 def _probe_streams(video_path: Path) -> Dict[str, Any]:
@@ -69,18 +73,43 @@ def _probe_streams(video_path: Path) -> Dict[str, Any]:
     }
 
 
-def _check_black_freeze_and_audio(video_path: Path, *, max_static_sec: float = MAX_STATIC_SEC) -> Dict[str, Any]:
+def _check_black_freeze_and_audio(
+    video_path: Path,
+    *,
+    max_static_sec: float = MAX_STATIC_SEC,
+    has_audio: bool = True,
+    duration_s: float = 0.0,
+) -> Dict[str, Any]:
+    # Crop out top progress track / telemetry strip (~0..10%) and bottom subtitle safe zone (~74%..100%)
+    # before running freezedetect so a ticking progress bar or subtitles cannot mask a static center stage.
+    crop_expr = (
+        f"crop=iw:trunc(ih*{FREEZE_CONTENT_HEIGHT_FRAC:.2f}/2)*2:0:trunc(ih*{FREEZE_CONTENT_TOP_FRAC:.2f}/2)*2"
+    )
+    filter_parts = [
+        "[0:v]split=2[v_black][v_mid]",
+        "[v_black]blackdetect=d=0.40:pix_th=0.10[vb]",
+        f"[v_mid]{crop_expr},freezedetect=n=-60dB:d={max_static_sec:.2f}[vf]",
+    ]
+    maps = ["-map", "[vb]", "-map", "[vf]"]
+    if has_audio:
+        filter_parts.append("[0:a]silencedetect=n=-55dB:d=0.80,volumedetect[ao]")
+        maps.extend(["-map", "[ao]"])
     cmd = [
         "ffmpeg", "-hide_banner", "-nostdin", "-i", str(video_path),
-        "-vf", f"blackdetect=d=0.40:pix_th=0.10,freezedetect=n=-60dB:d={max_static_sec:.2f}",
-        "-af", "silencedetect=n=-55dB:d=0.80,volumedetect",
+        "-filter_complex", ";".join(filter_parts),
+        *maps,
         "-f", "null", "-",
     ]
     proc = hidden_run(cmd, cwd=str(ROOT), timeout=240)
     stderr = proc.stderr or ""
     black_durs = [float(x) for x in _BLACK_DUR_RE.findall(stderr)]
     silence_durs = [float(x) for x in _SILENCE_DUR_RE.findall(stderr)]
+    freeze_starts = [float(x) for x in _FREEZE_START_RE.findall(stderr)]
     freeze_durs = [float(x) for x in _FREEZE_DUR_RE.findall(stderr)]
+    if len(freeze_starts) > len(freeze_durs) and duration_s > 0.0:
+        open_dur = round(max(0.0, duration_s - freeze_starts[-1]), 3)
+        if open_dur >= max_static_sec:
+            freeze_durs.append(open_dur)
     vol_match = _MEAN_VOL_RE.search(stderr)
     mean_vol = float(vol_match.group(1)) if vol_match else -99.0
     return {
@@ -91,6 +120,7 @@ def _check_black_freeze_and_audio(video_path: Path, *, max_static_sec: float = M
         "max_silence_s": max(silence_durs, default=0.0),
         "freeze_intervals": freeze_durs,
         "max_freeze_s": max(freeze_durs, default=0.0),
+        "freeze_crop_region": f"y={FREEZE_CONTENT_TOP_FRAC:.2f}*ih..{FREEZE_CONTENT_TOP_FRAC + FREEZE_CONTENT_HEIGHT_FRAC:.2f}*ih",
         "mean_volume_db": mean_vol,
     }
 
@@ -253,6 +283,7 @@ def _check_multi_engine_consistency(
 
     clip_reports: List[Dict[str, Any]] = []
     issues: List[str] = []
+    warnings: List[str] = []
     for idx, beat in enumerate(clip_beats):
         bid = str(beat.get("beat_id") or f"b{idx + 1}")
         eng = str(beat.get("engine_id") or "unknown")
@@ -270,7 +301,13 @@ def _check_multi_engine_consistency(
             token_dist = round(_rgb_distance(info["bg_rgb"], expected_bg), 2)
             if token_dist > MAX_BG_RGB_DISTANCE:
                 issues.append(
-                    f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token {_rgb_to_hex(expected_bg)}"
+                    f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token "
+                    f"{_rgb_to_hex(expected_bg)} (> {MAX_BG_RGB_DISTANCE}; check bt709/tv lock or canvas overlays)"
+                )
+            elif token_dist > WARN_BG_RGB_DISTANCE:
+                warnings.append(
+                    f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token "
+                    f"{_rgb_to_hex(expected_bg)} (target <= {WARN_BG_RGB_DISTANCE})"
                 )
         clip_reports.append({
             "beat_id": bid,
@@ -293,7 +330,13 @@ def _check_multi_engine_consistency(
             if delta > MAX_BG_RGB_DISTANCE:
                 issues.append(
                     f"adjacent transition {left['beat_id']}({left['engine_id']} {left['bg_hex']}) -> "
-                    f"{right['beat_id']}({right['engine_id']} {right['bg_hex']}) RGB delta {delta} > {MAX_BG_RGB_DISTANCE}"
+                    f"{right['beat_id']}({right['engine_id']} {right['bg_hex']}) RGB delta {delta} > {MAX_BG_RGB_DISTANCE} "
+                    f"(check bt709/tv colorspace lock or HyperFrames vignette/orb overlays)"
+                )
+            elif delta > WARN_BG_RGB_DISTANCE:
+                warnings.append(
+                    f"adjacent transition {left['beat_id']}({left['engine_id']}) -> "
+                    f"{right['beat_id']}({right['engine_id']}) RGB delta {delta} > {WARN_BG_RGB_DISTANCE} target"
                 )
         adjacent_transitions.append({
             "from": f"{left['beat_id']}:{left['engine_id']}",
@@ -308,9 +351,11 @@ def _check_multi_engine_consistency(
         "checked_clips": len(clip_reports),
         "expected_resolution": f"{expected_w}x{expected_h}",
         "expected_bg_hex": _rgb_to_hex(expected_bg) if expected_bg else None,
+        "warn_bg_rgb_distance": WARN_BG_RGB_DISTANCE,
         "max_bg_rgb_distance": MAX_BG_RGB_DISTANCE,
         "clips": clip_reports,
         "adjacent_transitions": adjacent_transitions,
+        "warnings": warnings,
         "issues": issues,
     }
 
@@ -418,7 +463,12 @@ def run_universal_visual_qc(
         raise RuntimeError(f"final video not found for visual QC: {video_path}")
 
     streams = _probe_streams(video_path)
-    av_stats = _check_black_freeze_and_audio(video_path, max_static_sec=max_static_sec)
+    av_stats = _check_black_freeze_and_audio(
+        video_path,
+        max_static_sec=max_static_sec,
+        has_audio=bool(streams.get("has_audio")),
+        duration_s=float(streams.get("format_duration_ms") or 0) / 1000.0,
+    )
     nar_check = _check_narration_receipt(project)
 
     routing_path = project / "receipts" / "engine_routing.json"
@@ -480,6 +530,7 @@ def run_universal_visual_qc(
             "pass": av_stats["max_freeze_s"] <= max_static_sec,
             "max_freeze_s": round(av_stats["max_freeze_s"], 3),
             "threshold_s": max_static_sec,
+            "crop_region": av_stats.get("freeze_crop_region"),
         },
         "multi_engine_consistency": consistency_check,
         "contact_sheet_generated": {

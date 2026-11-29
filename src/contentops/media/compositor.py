@@ -9,6 +9,8 @@ to `-20 dB` under voice, and layers millisecond-aligned Beat SFX.
 from __future__ import annotations
 
 import json
+import math
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -28,6 +30,111 @@ MAX_CHAPTER_TRANSITION_S = 0.25
 MIN_HARD_CUT_RATIO = 0.80
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".webm", ".mkv", ".avi"})
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
+BT709_SETPARAMS = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+BT709_X264_FLAGS = (
+    "-colorspace", "bt709",
+    "-color_primaries", "bt709",
+    "-color_trc", "bt709",
+    "-color_range", "tv",
+)
+_LOUDNORM_JSON_RE = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.DOTALL)
+
+
+def _parse_loudnorm_stats(stderr_text: str) -> Optional[Dict[str, float]]:
+    matches = _LOUDNORM_JSON_RE.findall(stderr_text or "")
+    if not matches:
+        return None
+    try:
+        raw = json.loads(matches[-1])
+    except ValueError:
+        return None
+    keys = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+    parsed: Dict[str, float] = {}
+    for k in keys:
+        try:
+            val = float(raw.get(k))
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(val):
+            return None
+        parsed[k] = val
+    return parsed
+
+
+def two_pass_loudnorm_audio(
+    src_audio: Path,
+    out_wav: Path,
+    *,
+    target_lufs: float = TARGET_VOICE_LUFS,
+    target_tp: float = TARGET_TRUE_PEAK_DB,
+    lra: float = 11.0,
+    channels: int = 2,
+    sample_rate: int = 48000,
+) -> Dict[str, Any]:
+    """Normalize speech WAV via FFmpeg two-pass loudnorm to hit `-14.0 ± 0.5 LUFS`."""
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    def _measure_pass1(in_path: Path) -> Optional[Dict[str, float]]:
+        pass1_af = f"loudnorm=I={target_lufs}:TP={target_tp}:LRA={lra}:print_format=json"
+        res1 = hidden_run(
+            ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-i", str(in_path), "-af", pass1_af, "-f", "null", "-"],
+            cwd=str(ROOT),
+            timeout=180,
+        )
+        if res1.returncode != 0:
+            raise CompositorError(f"voice loudnorm pass-1 failed: {(res1.stderr or '')[-300:]}")
+        return _parse_loudnorm_stats(res1.stderr or "")
+
+    def _run_pass2(in_path: Path, target_path: Path, st: Optional[Dict[str, float]], *, linear_mode: bool) -> None:
+        if st is not None:
+            af = (
+                f"loudnorm=I={target_lufs}:TP={target_tp}:LRA={lra}:"
+                f"measured_I={st['input_i']:.2f}:measured_TP={st['input_tp']:.2f}:"
+                f"measured_LRA={st['input_lra']:.2f}:measured_thresh={st['input_thresh']:.2f}:"
+                f"offset={st['target_offset']:.2f}:linear={'true' if linear_mode else 'false'}:"
+                "print_format=summary"
+            )
+        else:
+            af = f"loudnorm=I={target_lufs}:TP={target_tp}:LRA={lra}"
+        res2 = hidden_run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-nostdin",
+                "-i", str(in_path),
+                "-af", af,
+                "-ar", str(sample_rate), "-ac", str(channels), "-c:a", "pcm_s16le",
+                str(target_path),
+            ],
+            cwd=str(ROOT),
+            timeout=180,
+        )
+        if res2.returncode != 0 or not target_path.is_file():
+            raise CompositorError(f"voice loudnorm pass-2 failed: {(res2.stderr or '')[-300:]}")
+
+    stats = _measure_pass1(src_audio)
+    _run_pass2(src_audio, out_wav, stats, linear_mode=True)
+    measured = measure_audio(out_wav)
+    # When raw speech is already near TP=-1.5 dB, loudnorm's first linear pass falls back to dynamic
+    # (creating ~3 dB true-peak headroom at ~-15 LUFS). A calibrated linear pass on the intermediate
+    # WAV then lands cleanly inside -14.0 ± 0.5 LUFS without clipping.
+    if (
+        stats is not None
+        and measured.integrated_lufs is not None
+        and math.isfinite(measured.integrated_lufs)
+        and abs(measured.integrated_lufs - target_lufs) > 0.35
+    ):
+        stats2 = _measure_pass1(out_wav)
+        if stats2 is not None:
+            tmp_wav = out_wav.with_name(out_wav.stem + ".pass2.wav")
+            _run_pass2(out_wav, tmp_wav, stats2, linear_mode=True)
+            tmp_wav.replace(out_wav)
+            measured = measure_audio(out_wav)
+
+    return {
+        "two_pass": stats is not None,
+        "measured_pass1": stats,
+        "integrated_lufs": measured.integrated_lufs,
+        "true_peak_db": measured.true_peak_db,
+        "duration_s": measured.duration_s,
+    }
 
 
 def _hex_to_ass_bgr(hex_color: str, fallback: str = "&H001B1818") -> str:
@@ -182,8 +289,10 @@ def _normalize_segment(
 
     vf = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"format=rgb24,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={bg_hex},"
-        f"fps={fps},format=yuv420p,setsar=1"
+        f"scale=out_color_matrix=bt709:out_range=tv,"
+        f"fps={fps},format=yuv420p,setsar=1,{BT709_SETPARAMS}"
     )
     if ext in IMAGE_EXTS:
         cmd = [
@@ -191,6 +300,7 @@ def _normalize_segment(
             "-loop", "1", "-t", f"{dur:.4f}", "-i", str(src_path),
             "-vf", vf,
             "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
+            *BT709_X264_FLAGS,
             "-an", str(out_seg),
         ]
     else:
@@ -204,6 +314,7 @@ def _normalize_segment(
                 "-t", f"{dur:.4f}",
                 "-vf", f"tpad=stop_mode=clone:stop_duration={pad_s:.3f},{vf}",
                 "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
+                *BT709_X264_FLAGS,
                 "-an", str(out_seg),
             ]
         else:
@@ -213,6 +324,7 @@ def _normalize_segment(
                 "-t", f"{dur:.4f}",
                 "-vf", vf,
                 "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18",
+                *BT709_X264_FLAGS,
                 "-an", str(out_seg),
             ]
     proc = hidden_run(cmd, cwd=str(ROOT), timeout=300)
@@ -265,8 +377,9 @@ def _concat_with_cuts(
         cmd = [
             "ffmpeg", "-y", "-hide_banner", "-nostdin",
             "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-vf", BT709_SETPARAMS,
             "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-r", "30", "-an", str(out_video),
+            "-pix_fmt", "yuv420p", *BT709_X264_FLAGS, "-r", "30", "-an", str(out_video),
         ]
         proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
         if proc.returncode != 0 or not out_video.is_file():
@@ -305,10 +418,10 @@ def _concat_with_cuts(
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-nostdin",
         *inputs,
-        "-filter_complex", ";".join(filter_parts),
-        "-map", "[vout]",
+        "-filter_complex", ";".join(filter_parts) + f";[vout]{BT709_SETPARAMS}[vfinal]",
+        "-map", "[vfinal]",
         "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18",
-        "-pix_fmt", "yuv420p", "-r", "30", "-an", str(out_video),
+        "-pix_fmt", "yuv420p", *BT709_X264_FLAGS, "-r", "30", "-an", str(out_video),
     ]
     proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
     if proc.returncode != 0 or not out_video.is_file():
@@ -340,19 +453,15 @@ def _master_audio_and_mux(
         raise CompositorError(f"narration audio missing: {narration_wav}")
 
     norm_voice = work_dir / "voice-loudnorm.wav"
-    res_norm = hidden_run(
-        [
-            "ffmpeg", "-y", "-hide_banner", "-nostdin",
-            "-i", str(narration_wav),
-            "-af", f"loudnorm=I={TARGET_VOICE_LUFS}:TP={TARGET_TRUE_PEAK_DB}:LRA=11",
-            "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
-            str(norm_voice),
-        ],
-        cwd=str(ROOT),
-        timeout=180,
+    loudnorm_meta = two_pass_loudnorm_audio(
+        narration_wav,
+        norm_voice,
+        target_lufs=TARGET_VOICE_LUFS,
+        target_tp=TARGET_TRUE_PEAK_DB,
+        lra=11.0,
+        channels=2,
+        sample_rate=48000,
     )
-    if res_norm.returncode != 0 or not norm_voice.is_file():
-        raise CompositorError(f"voice loudnorm failed: {(res_norm.stderr or '')[-300:]}")
     voice_stats = measure_audio(norm_voice)
     voice_dur_s = float(voice_stats.duration_s or 0.0)
 
@@ -428,17 +537,19 @@ def _master_audio_and_mux(
         raise CompositorError(f"audio master mix failed: {(res_mix.stderr or '')[-400:]}")
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    vf_args: List[str] = []
+    vf_chain: List[str] = [BT709_SETPARAMS]
     if subtitle_ass_path and subtitle_ass_path.is_file():
         ass_escaped = _escape_ffmpeg_filter_path(subtitle_ass_path)
-        vf_args = ["-vf", f"ass='{ass_escaped}'"]
+        vf_chain.append(f"ass='{ass_escaped}'")
+    vf_args = ["-filter_threads", "1", "-filter_complex_threads", "1", "-vf", ",".join(vf_chain)]
     cmd_mux = [
         "ffmpeg", "-y", "-hide_banner", "-nostdin",
         "-i", str(raw_video),
         "-i", str(mixed_wav),
         "-map", "0:v:0", "-map", "1:a:0",
         *vf_args,
-        "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-pix_fmt", "yuv420p", "-r", "30",
+        "-c:v", "libx264", "-threads", "1", "-preset", "fast", "-pix_fmt", "yuv420p",
+        *BT709_X264_FLAGS, "-r", "30",
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-shortest", str(out_mp4),
     ]
@@ -450,6 +561,7 @@ def _master_audio_and_mux(
     return {
         "voice_lufs": voice_stats.integrated_lufs,
         "voice_true_peak_db": voice_stats.true_peak_db,
+        "voice_loudnorm_two_pass": bool(loudnorm_meta.get("two_pass")),
         "final_lufs": final_stats.integrated_lufs,
         "bgm_applied": has_bgm,
         "bgm_duck_db": float(bgm_duck_db) if has_bgm else None,
@@ -488,8 +600,13 @@ def compose_episode(
         cmd = [
             "ffmpeg", "-y", "-hide_banner", "-nostdin",
             "-i", str(master_video),
-            "-vf", f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color={bg_hex},fps=30,format=yuv420p,setsar=1",
-            "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18", "-an",
+            "-vf", (
+                f"scale=1080:1920:force_original_aspect_ratio=decrease,format=rgb24,"
+                f"pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color={bg_hex},"
+                f"scale=out_color_matrix=bt709:out_range=tv,fps=30,format=yuv420p,setsar=1,{BT709_SETPARAMS}"
+            ),
+            "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "18",
+            *BT709_X264_FLAGS, "-an",
             str(raw_video),
         ]
         proc = hidden_run(cmd, cwd=str(ROOT), timeout=600)
