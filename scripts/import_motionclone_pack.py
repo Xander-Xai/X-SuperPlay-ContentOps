@@ -82,9 +82,9 @@ def _load_douyin_safe_zone() -> Dict[str, int]:
         "width_px": 1080,
         "height_px": 1920,
         "top_px": 120,
-        "left_px": 64,
-        "right_px": 160,
-        "bottom_px": 360,
+        "left_px": 56,
+        "right_px": 120,
+        "bottom_px": 200,
     }
     dt_path = ROOT / "config" / "design_tokens.json"
     if not dt_path.is_file():

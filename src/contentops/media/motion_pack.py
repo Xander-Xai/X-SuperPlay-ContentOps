@@ -18,26 +18,17 @@ PACK_SCHEMA = "contentops.motion-pack/v1"
 PACK_MANIFEST_SCHEMA = "contentops.motion-pack-manifest/v1"
 
 FORBIDDEN_CSS_TOKENS_CHECK = (
-    "backdrop-filter",
-    "linear-gradient",
-    "radial-gradient",
-    "text-shadow",
-    "-webkit-text-stroke",
-    "box-shadow",
-    "filter: blur(",
-    "filter:blur(",
-    "rotate(",
-    "keyframes shake",
-    "keyframes bounce",
+    "javascript:",
+    "<script",
+    "keyframes blink",
+    "text-decoration: blink",
+    "text-decoration:blink",
 )
 
 FORBIDDEN_CSS_PATTERNS_CHECK = (
-    ("filter_blur", re.compile(r"filter\s*:\s*[^;{}]*blur\s*\(", re.IGNORECASE)),
-    ("filter_drop_shadow", re.compile(r"filter\s*:\s*[^;{}]*drop-shadow\s*\(", re.IGNORECASE)),
-    ("box_shadow", re.compile(r"box-shadow\s*:\s*[^;{}]+", re.IGNORECASE)),
-    ("backdrop_filter", re.compile(r"backdrop-filter\s*:\s*[^;{}]+", re.IGNORECASE)),
-    ("css_gradient", re.compile(r"(linear|radial)-gradient\s*\(", re.IGNORECASE)),
-    ("css_var_blur_decl", re.compile(r"--[a-z0-9_-]*blur[a-z0-9_-]*\s*:", re.IGNORECASE)),
+    ("remote_font_import", re.compile(r"@import\s+url\(\s*['\"]?https?://", re.IGNORECASE)),
+    ("remote_css_url", re.compile(r"url\(\s*['\"]?https?://", re.IGNORECASE)),
+    ("infinite_blink_anim", re.compile(r"animation(?:-name)?\s*:[^;{}]*\bblink\b", re.IGNORECASE)),
 )
 
 BEAT_TYPE_ALIASES: Dict[str, Tuple[str, ...]] = {
@@ -97,7 +88,7 @@ def pack_supports_beat_type(manifest: Mapping[str, Any], beat_type: str) -> bool
 
 
 def assert_pack_css_safe(pack_doc: Mapping[str, Any]) -> None:
-    """Verify no forbidden CSS tokens or unsafe URL/media constructs exist in a pack."""
+    """Verify no unsafe URL/media/blink constructs exist in a pack (allows shadows, blur, gradients, rotation)."""
     for layer in pack_doc.get("layers") or []:
         if not isinstance(layer, Mapping):
             continue
@@ -110,9 +101,6 @@ def assert_pack_css_safe(pack_doc: Mapping[str, Any]) -> None:
         for k, v in style.items():
             k_str = str(k)
             v_str = str(v)
-            k_low = k_str.casefold()
-            if k_low in ("boxshadow", "box-shadow", "textshadow", "text-shadow", "backdropfilter", "backdrop-filter", "filter"):
-                raise MotionPackError(f"forbidden style key {k_str!r} in layer {layer.get('id')!r}")
             css_line = f"{k_str}: {v_str};"
             low_line = css_line.casefold()
             for tok in FORBIDDEN_CSS_TOKENS_CHECK:
@@ -121,11 +109,8 @@ def assert_pack_css_safe(pack_doc: Mapping[str, Any]) -> None:
             for rule_name, rx in FORBIDDEN_CSS_PATTERNS_CHECK:
                 if rx.search(css_line):
                     raise MotionPackError(f"forbidden CSS pattern {rule_name!r} in layer {layer.get('id')!r}")
-            if re.search(r"url\s*\(|javascript:|<script|<video|<canvas", v_str, re.IGNORECASE):
+            if re.search(r"url\s*\(\s*['\"]?https?://|javascript:|<script|<video|<canvas", v_str, re.IGNORECASE):
                 raise MotionPackError(f"unsafe style value in layer {layer.get('id')!r}: {v_str!r}")
-        for frame in layer.get("frames") or []:
-            if isinstance(frame, Mapping) and abs(float(frame.get("rotation") or 0.0)) > 1e-6:
-                raise MotionPackError(f"non-zero rotation detected in layer {layer.get('id')!r}")
 
 
 def load_motion_pack(pack_id: str, *, packs_root: Optional[Path] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -158,29 +143,29 @@ def _resolve_palette_color(role: Optional[str], fallback: str, palette: Mapping[
     return fallback
 
 
-def _fill_slot_text(raw_text: str, slot_values: Mapping[str, Any], slot_defaults: Mapping[str, str]) -> str:
+def _fill_slot_text(raw_text: str, slot_values: Mapping[str, Any]) -> Tuple[str, bool]:
+    """Return `(resolved_text, is_bound)`. Unbound placeholders resolve to `('', False)` — never stale sample text."""
     m = SLOT_PLACEHOLDER_RE.fullmatch(str(raw_text or "").strip())
     if not m:
-        return str(raw_text or "")
+        txt = str(raw_text or "")
+        return txt, bool(txt.strip())
     slot_id = m.group(1)
     if slot_id in slot_values and str(slot_values[slot_id]).strip():
-        return str(slot_values[slot_id])
-    if slot_id in slot_defaults:
-        return str(slot_defaults[slot_id])
-    return ""
+        return str(slot_values[slot_id]).strip(), True
+    return "", False
 
 
 def _build_default_slot_map(
     manifest: Mapping[str, Any],
     beat_slots: Mapping[str, Any],
 ) -> Dict[str, str]:
-    """Build slot substitution mapping from explicit `slot_values` + Beat headline/summary/points."""
+    """Build deterministic slot mapping without duplicating headlines or leaking sample fallback text."""
     out: Dict[str, str] = {}
     explicit = beat_slots.get("slot_values")
     if isinstance(explicit, Mapping):
         for k, v in explicit.items():
-            if v is not None:
-                out[str(k)] = str(v)
+            if v is not None and str(v).strip():
+                out[str(k)] = str(v).strip()
 
     declared_slots = [s for s in (manifest.get("slots") or []) if isinstance(s, Mapping)]
     headline = str(beat_slots.get("headline") or "").strip()
@@ -192,28 +177,44 @@ def _build_default_slot_map(
         if str(p.get("text") if isinstance(p, Mapping) else p).strip()
     ]
 
+    headline_bound = any(
+        s.get("role_guess") == "headline" and str(s.get("slot_id") or "") in out
+        for s in declared_slots
+    )
+    summary_bound = False
+    tag_bound = False
     pt_cursor = 0
+    unbound_non_decorative: List[str] = []
+
     for idx, slot_meta in enumerate(declared_slots):
         sid = str(slot_meta.get("slot_id") or "")
         if not sid or sid in out:
             continue
         role = str(slot_meta.get("role_guess") or "")
-        orig = str(slot_meta.get("original_text") or "")
         if role == "decorative":
-            out[sid] = tag or orig[:16]
-        elif idx == 0 and headline:
+            if tag and not tag_bound:
+                out[sid] = tag
+                tag_bound = True
+            else:
+                out[sid] = ""
+        elif (role == "headline" or idx == 0) and headline and not headline_bound:
             out[sid] = headline
-        elif role == "headline" and headline:
-            out[sid] = headline
-        elif role in ("subhead", "body") and summary:
+            headline_bound = True
+        elif role in ("subhead", "body") and summary and not summary_bound:
             out[sid] = summary
-        elif pt_cursor < len(points):
+            summary_bound = True
+        elif role in ("label", "metric") and pt_cursor < len(points):
             out[sid] = points[pt_cursor]
             pt_cursor += 1
-        elif idx == 1 and summary:
-            out[sid] = summary
         else:
-            out[sid] = orig
+            out[sid] = ""
+            if role != "decorative":
+                unbound_non_decorative.append(sid)
+
+    if bool(beat_slots.get("strict_slots")) and unbound_non_decorative:
+        raise MotionPackError(
+            f"unbound non-decorative motion pack slots (refusing stale fallback): {unbound_non_decorative}"
+        )
     return out
 
 
@@ -279,10 +280,6 @@ def expand_pack_for_beat(
                 return round(s0 + (s1 - s0) * q, 4)
         return round(dur_s, 4)
 
-    slot_defaults: Dict[str, str] = {}
-    for s_meta in manifest.get("slots") or []:
-        if isinstance(s_meta, Mapping) and s_meta.get("slot_id"):
-            slot_defaults[str(s_meta["slot_id"])] = str(s_meta.get("original_text") or "")
     slot_values = _build_default_slot_map(manifest, beat_slots)
 
     expanded_layers: List[Dict[str, Any]] = []
@@ -295,14 +292,18 @@ def expand_pack_for_beat(
             if css_key == "borderColor":
                 style["border"] = f"1px solid {resolved}"
             elif css_key == "borderHairline":
-                # Subtle hairline border derived from ink/muted at low alpha
-                style["border"] = f"1px solid rgba(24, 24, 27, 0.14)"
+                hairline = str(palette.get("hairline") or "rgba(24, 24, 27, 0.14)")
+                style["border"] = f"1px solid {hairline}"
             elif resolved:
                 style[css_key] = resolved
         layer["style"] = style
 
-        if layer.get("kind") == "text":
-            layer["text"] = _fill_slot_text(str(layer.get("text") or ""), slot_values, slot_defaults)
+        if (layer.get("kind") or layer.get("type")) == "text":
+            resolved_txt, is_bound = _fill_slot_text(str(layer.get("text") or ""), slot_values)
+            if not is_bound or not resolved_txt:
+                # Explicitly suppress unbound text layers instead of showing old sample text
+                continue
+            layer["text"] = resolved_txt
 
         ns = float(layer.pop("norm_start", 0.0))
         ne = float(layer.pop("norm_end", 1.0))
@@ -318,7 +319,7 @@ def expand_pack_for_beat(
             f_copy = dict(fr)
             nt = float(f_copy.pop("norm_t", ns))
             f_copy["t"] = round(beat_start_s + warp_local_s(nt), 4)
-            f_copy["rotation"] = 0.0
+            f_copy["rotation"] = float(f_copy.get("rotation") or 0.0)
             new_frames.append(f_copy)
         new_frames.sort(key=lambda r: r["t"])
         layer["frames"] = new_frames

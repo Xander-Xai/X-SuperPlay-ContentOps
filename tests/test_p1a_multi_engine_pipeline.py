@@ -68,14 +68,20 @@ class P1ASceneEngineAndCssGuardTests(unittest.TestCase):
                 with self.assertRaises(EngineUnavailableError):
                     eng.render_beat(beat, {}, work_dir=root / "w", out_path=root / "o.mp4")
 
-    def test_hyperframes_blocks_css_var_blur_and_box_shadow(self) -> None:
-        for snippet in (
+    def test_hyperframes_allows_modern_depth_and_blocks_unsafe_tokens(self) -> None:
+        for allowed_snippet in (
             "<style>.x { --dof: 8px; filter: blur(var(--dof)); }</style>",
-            "<style>.card { box-shadow: 0 20px 40px rgba(0,0,0,0.2); }</style>",
-            "<style>.varcard { box-shadow: var(--my-shadow); }</style>",
+            "<style>.card { box-shadow: 0 20px 40px rgba(0,0,0,0.2); backdrop-filter: blur(12px); }</style>",
+            "<style>.bg { background: radial-gradient(circle, #22d3ee, transparent); }</style>",
+        ):
+            rh.validate_composition_html(allowed_snippet)
+        for blocked_snippet in (
+            "<style>@import url('https://evil.example.com/font.css');</style>",
+            "<style>.flash { animation: blink 1s infinite; }</style>",
+            "<a href=\"javascript:void(0)\">x</a>",
         ):
             with self.assertRaises(rh.HyperFramesRenderError):
-                rh.validate_composition_html(snippet)
+                rh.validate_composition_html(blocked_snippet)
 
     def test_word_driven_pip_duration_without_hardcoded_3200_3400(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -152,8 +158,8 @@ class P1ASceneEngineAndCssGuardTests(unittest.TestCase):
             self.assertEqual(pip0["start_ms"], 1100)
             self.assertEqual(pip0["end_ms"], 3450)  # strictly bound to word span 1100..3450, NOT 3200/3400
             self.assertEqual(pip0["shape"], "circle")
-            self.assertEqual(tl["meta"]["safe_zone"]["right_px"], 160)
-            self.assertEqual(tl["meta"]["safe_zone"]["subtitle_bottom_px"], 360)
+            self.assertEqual(tl["meta"]["safe_zone"]["right_px"], 120)
+            self.assertEqual(tl["meta"]["safe_zone"]["subtitle_bottom_px"], 190)
             self.assertEqual(tl["beats"][0]["beat_type"], "HOOK_FULL")
             self.assertEqual(tl["beats"][1]["beat_type"], "EVIDENCE_STAGE")
             self.assertEqual(tl["beats"][2]["beat_type"], "CONCEPT_CARD")
@@ -244,6 +250,31 @@ class P1ACarouselFiveTemplatesTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "DOM_OVERFLOW_DETECTED")
             self.assertIn("第2张卡", ctx.exception.detail)
             self.assertIn("建议精约" if False else "建议精简", ctx.exception.detail)
+
+    def test_v2_carousel_themes_hydrate_cleanly_without_skin_watermarks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cards_file = root / "cards.json"
+            for skin in ("dark-studio", "clean-product", "chalkboard-lab", "pixel-hud"):
+                doc = {
+                    "schema": "contentops.carousel-cards/v1",
+                    "account_slug": "x-superplay-1024",
+                    "skin": skin,
+                    "aspect": "3:4",
+                    "pages": [
+                        {"type": "cover", "title": "多主题实测封面", "subtitle": "拒绝单调米白与左边框"},
+                        {"type": "compare", "title": "指标对比", "left_points": ["23.15 漂移"], "right_points": ["1.73 收敛"]},
+                        {"type": "flow", "title": "三步流水线", "steps": [{"title": "采样"}, {"title": "对齐"}]},
+                        {"type": "checklist", "title": "红线自检", "items": [{"pitfall": False, "title": "原子数字防劈裂", "body": "-13.9 LUFS"}]},
+                        {"type": "ending", "quote": "高清质感一次交付"},
+                    ],
+                }
+                cards_file.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+                dry = rc.render_cards_json(cards_json_path=cards_file, out_dir=root / f"out-{skin}", dry_run=True)
+                self.assertEqual(dry["status"], "DRY_RUN_VALIDATED")
+                staged_html = (root / f"out-{skin}" / f".staging-{skin}-3x4" / "index.html").read_text(encoding="utf-8")
+                self.assertNotIn("border-left: 6px", staged_html)
+                self.assertIn("atomic-token", staged_html)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 {
   "schema": "contentops.design-tokens/v1",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "restrained_budget": {
     "max_background_colors": 1,
     "max_primary_fonts": 1,
-    "max_accent_colors": 1,
+    "max_accent_colors": 2,
     "problem_color_role": "explicit_failure_or_contrast_only"
   },
   "palette": {
@@ -15,6 +15,112 @@
     "accent": "#087FA6",
     "problem": "#C84D42",
     "hairline": "rgba(24, 24, 27, 0.12)"
+  },
+  "themes": {
+    "dark-studio": {
+      "label": "Dark Studio",
+      "is_dark": true,
+      "palette": {
+        "base": "#0E1117",
+        "background": "#0E1117",
+        "surface": "#181C24",
+        "surface_glass": "rgba(24, 28, 36, 0.82)",
+        "ink": "#F4F6FA",
+        "muted": "#9AA4B8",
+        "accent": "#38BDF8",
+        "accent2": "#FACC15",
+        "problem": "#F87171",
+        "hairline": "rgba(255, 255, 255, 0.14)"
+      },
+      "surface_style": {
+        "card_shadow": "0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35)",
+        "card_border": "1px solid rgba(255, 255, 255, 0.14)",
+        "backdrop_blur": "blur(16px)",
+        "grid_stroke": "rgba(56, 189, 248, 0.08)",
+        "grid_dot": "rgba(56, 189, 248, 0.18)",
+        "glow_primary": "radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.18) 0%, rgba(56, 189, 248, 0) 58%)",
+        "glow_secondary": "radial-gradient(circle at 18% 76%, rgba(250, 204, 21, 0.10) 0%, rgba(250, 204, 21, 0) 55%)",
+        "caption_mode": "stroke_shadow"
+      }
+    },
+    "clean-product": {
+      "label": "Clean Product",
+      "is_dark": false,
+      "palette": {
+        "base": "#F8FAFC",
+        "background": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "surface_glass": "rgba(255, 255, 255, 0.88)",
+        "ink": "#0F172A",
+        "muted": "#475569",
+        "accent": "#2563EB",
+        "accent2": "#DBEAFE",
+        "problem": "#DC2626",
+        "hairline": "rgba(15, 23, 42, 0.10)"
+      },
+      "surface_style": {
+        "card_shadow": "0 26px 60px rgba(15, 23, 42, 0.12), 0 6px 18px rgba(15, 23, 42, 0.06)",
+        "card_border": "1px solid rgba(15, 23, 42, 0.09)",
+        "backdrop_blur": "blur(12px)",
+        "grid_stroke": "rgba(15, 23, 42, 0.045)",
+        "grid_dot": "rgba(37, 99, 235, 0.16)",
+        "glow_primary": "radial-gradient(circle at 84% 16%, rgba(37, 99, 235, 0.10) 0%, rgba(37, 99, 235, 0) 56%)",
+        "glow_secondary": "radial-gradient(circle at 15% 80%, rgba(14, 165, 233, 0.08) 0%, rgba(14, 165, 233, 0) 52%)",
+        "caption_mode": "stroke_shadow"
+      }
+    },
+    "chalkboard-lab": {
+      "label": "Chalkboard Lab",
+      "is_dark": true,
+      "palette": {
+        "base": "#2E2F31",
+        "background": "#2E2F31",
+        "surface": "#393B3F",
+        "surface_glass": "rgba(57, 59, 63, 0.88)",
+        "ink": "#F8FAFC",
+        "muted": "#B8C0CC",
+        "accent": "#FACC15",
+        "accent2": "#34D399",
+        "problem": "#FB7185",
+        "hairline": "rgba(255, 255, 255, 0.16)"
+      },
+      "surface_style": {
+        "card_shadow": "0 20px 50px rgba(0, 0, 0, 0.42)",
+        "card_border": "1.5px solid rgba(255, 255, 255, 0.16)",
+        "backdrop_blur": "blur(10px)",
+        "grid_stroke": "rgba(255, 255, 255, 0.04)",
+        "grid_dot": "rgba(250, 204, 21, 0.14)",
+        "glow_primary": "radial-gradient(circle at 80% 20%, rgba(250, 204, 21, 0.08) 0%, rgba(250, 204, 21, 0) 56%)",
+        "glow_secondary": "radial-gradient(circle at 20% 78%, rgba(52, 211, 153, 0.08) 0%, rgba(52, 211, 153, 0) 52%)",
+        "caption_mode": "stroke_shadow"
+      }
+    },
+    "pixel-hud": {
+      "label": "Pixel HUD",
+      "is_dark": true,
+      "palette": {
+        "base": "#1E1E28",
+        "background": "#1E1E28",
+        "surface": "#2A2A38",
+        "surface_glass": "rgba(42, 42, 56, 0.94)",
+        "ink": "#F6F1E5",
+        "muted": "#B4B4C8",
+        "accent": "#FB923C",
+        "accent2": "#4ADE80",
+        "problem": "#EF4444",
+        "hairline": "rgba(246, 241, 229, 0.24)"
+      },
+      "surface_style": {
+        "card_shadow": "8px 8px 0px rgba(9, 9, 13, 0.90)",
+        "card_border": "3px solid rgba(246, 241, 229, 0.86)",
+        "backdrop_blur": "none",
+        "grid_stroke": "rgba(246, 241, 229, 0.055)",
+        "grid_dot": "rgba(251, 146, 60, 0.22)",
+        "glow_primary": "none",
+        "glow_secondary": "none",
+        "caption_mode": "rpg_hud"
+      }
+    }
   },
   "typography": {
     "primary_font_family": "\"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", sans-serif",
@@ -27,27 +133,27 @@
       "width_px": 1080,
       "height_px": 1920,
       "top_px": 120,
-      "left_px": 64,
-      "right_px": 160,
-      "bottom_px": 360,
-      "subtitle_bottom_px": 360,
-      "subtitle_max_width_px": 856
+      "left_px": 56,
+      "right_px": 120,
+      "bottom_px": 200,
+      "subtitle_bottom_px": 190,
+      "subtitle_max_width_px": 904
     },
     "carousel_3_4": {
       "width_px": 1080,
       "height_px": 1440,
-      "padding_top_px": 84,
-      "padding_right_px": 72,
-      "padding_bottom_px": 92,
-      "padding_left_px": 72
+      "padding_top_px": 64,
+      "padding_right_px": 64,
+      "padding_bottom_px": 64,
+      "padding_left_px": 64
     },
     "landscape_16_9": {
       "width_px": 1200,
       "height_px": 675,
-      "padding_top_px": 56,
-      "padding_right_px": 64,
-      "padding_bottom_px": 56,
-      "padding_left_px": 64
+      "padding_top_px": 48,
+      "padding_right_px": 56,
+      "padding_bottom_px": 48,
+      "padding_left_px": 56
     }
   },
   "video": {
@@ -86,6 +192,10 @@
   },
   "account_overrides": {
     "x-superplay-1024": {
+      "default_theme": "dark-studio",
+      "supported_themes": ["dark-studio", "clean-product", "pixel-hud"],
+      "tts_speed": 1.2,
+      "target_speech_cps": 5.3,
       "palette": {
         "background": "#F4F2ED",
         "surface": "#FFFFFF",
@@ -97,6 +207,10 @@
       }
     },
     "x-superplay-future-intelligence": {
+      "default_theme": "chalkboard-lab",
+      "supported_themes": ["chalkboard-lab", "pixel-hud", "clean-product", "dark-studio"],
+      "tts_speed": 1.15,
+      "target_speech_cps": 5.0,
       "palette": {
         "background": "#E9EDEF",
         "surface": "#F9FBFA",

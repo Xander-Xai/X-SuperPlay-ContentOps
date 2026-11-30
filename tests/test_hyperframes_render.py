@@ -169,11 +169,17 @@ class AudioFirstHyperFramesTests(unittest.TestCase):
             rh.validate_timeline(tl, base_dir=self.root)
         self.assertIn("14 Chinese chars", str(ctx.exception))
 
-        with self.assertRaises(rh.HyperFramesRenderError):
-            rh.validate_composition_html("<style>.box { backdrop-filter: blur(8px); }</style>")
+        # V2 allows modern depth/blur/gradients/shadows while blocking security/blink/remote font hazards
+        rh.validate_composition_html("<style>.box { backdrop-filter: blur(8px); box-shadow: 0 12px 30px rgba(0,0,0,0.2); }</style>")
+        rh.validate_composition_html("<style>.bg { background: linear-gradient(#111, #222); }</style>")
 
-        with self.assertRaises(rh.HyperFramesRenderError):
-            rh.validate_composition_html("<style>.bg { background: linear-gradient(#66f, #93f); }</style>")
+        for unsafe_snippet in (
+            "<style>@import url(https://fonts.example.com/foo.css);</style>",
+            "<style>.warn { text-decoration: blink; }</style>",
+            "<div onclick=\"javascript:alert(1)\">bad</div>",
+        ):
+            with self.assertRaises(rh.HyperFramesRenderError):
+                rh.validate_composition_html(unsafe_snippet)
 
     def test_both_locked_templates_hydrate_cleanly(self) -> None:
         self.word_timestamps["words"].append({"word": "结尾。", "start_ms": 7200, "end_ms": 7800})
@@ -337,6 +343,57 @@ class AudioFirstHyperFramesTests(unittest.TestCase):
         html_txt = index_html.read_text(encoding="utf-8")
         for marker in ("stage-kenburns", "stage-dof", "grain-canvas", "hf-vignette", "cap-word", "hl-sweep", "strike-path"):
             self.assertIn(marker, html_txt)
+
+    def test_build_captions_deduplicates_multisyllable_numeric_tokens(self) -> None:
+        words = [
+            {"word": "从", "start_ms": 100, "end_ms": 200},
+            {"word": "23.15", "start_ms": 200, "end_ms": 300},
+            {"word": "23.15", "start_ms": 300, "end_ms": 400},
+            {"word": "23.15", "start_ms": 400, "end_ms": 500},
+            {"word": "23.15", "start_ms": 500, "end_ms": 600},
+            {"word": "压", "start_ms": 600, "end_ms": 700},
+            {"word": "到", "start_ms": 700, "end_ms": 800},
+            {"word": "1.73", "start_ms": 800, "end_ms": 950},
+            {"word": "1.73", "start_ms": 950, "end_ms": 1100},
+            {"word": "。", "start_ms": 1100, "end_ms": 1200},
+        ]
+        cues = rh.build_captions_from_words(words, duration_ms=1200)
+        self.assertEqual(len(cues), 1)
+        self.assertEqual(cues[0]["text"], "从23.15压到1.73")
+        num_word = next(w for w in cues[0]["words"] if w["word"] == "23.15")
+        self.assertEqual((num_word["start_ms"], num_word["end_ms"]), (200, 600))
+
+    def test_v2_theme_support_no_enum_leak_and_narration_pause_compaction(self) -> None:
+        tl = rh.build_timeline(
+            account_slug="x-superplay-1024",
+            template="tech-demo-pip",
+            word_timestamps_doc=self.word_timestamps,
+            plan_spec={
+                "beats": [
+                    {"id": "b1", "beat_index": 1, "total_beats": 2, "slots": {"tag": "hook_card", "headline": "音画错拍实测"}},
+                    {"id": "b2", "beat_index": 2, "total_beats": 2, "trigger_keyword": "对比", "slots": {"tag": "tech_demo_pip", "headline": "结论", "media_path": "shot1.png"}},
+                ],
+            },
+            audio_path=self.wav,
+            theme="dark-studio",
+            total_episode_beats=2,
+        )
+        self.assertEqual(tl["meta"]["theme"], "dark-studio")
+        self.assertEqual(tl["meta"]["palette"]["base"].upper(), "#0E1117")
+        self.assertEqual(tl["beats"][0]["slots"]["tag"], "实测")
+        self.assertEqual(tl["beats"][1]["slots"]["tag"], "实测")
+        self.assertEqual(tl["meta"]["total_beats"], 2)
+
+        self.assertLessEqual(m5_production.SILENCE_SECONDS, 0.06)
+        speed, target_cps = m5_production._resolve_tts_speed_and_target("x-superplay-1024")
+        self.assertGreaterEqual(speed, 1.15)
+        self.assertGreaterEqual(target_cps, 5.0)
+        self.assertLessEqual(target_cps, 5.8)
+
+        kept = m5_production._build_compacted_segments(4.0, [(1.0, 2.0)])
+        new_dur = sum(e - s for s, e in kept)
+        self.assertAlmostEqual(new_dur, 3.12, places=2)
+        self.assertAlmostEqual(m5_production._remap_timestamp_seconds(2.5, kept), 1.62, places=2)
 
 
 if __name__ == "__main__":

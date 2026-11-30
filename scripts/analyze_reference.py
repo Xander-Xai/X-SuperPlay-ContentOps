@@ -37,6 +37,7 @@ for candidate in (ROOT / "scripts", ROOT / "src"):
 from contentops.media.credentials import load_local_env_file  # noqa: E402
 from contentops.media.style_preset import (  # noqa: E402
     STYLE_PRESET_SCHEMA,
+    load_style_preset,
     validate_style_preset,
 )
 from process_utils import hidden_run, python_executable  # noqa: E402
@@ -160,36 +161,45 @@ def detect_scene_stats(
     *,
     duration_s: float,
     scene_threshold: float = 0.28,
+    max_seconds: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run lightweight FFmpeg scene-change detection and compute objective pacing stats."""
-    cmd = [
-        "ffmpeg", "-hide_banner", "-nostdin",
+    effective_dur = min(duration_s, float(max_seconds)) if (max_seconds is not None and max_seconds > 0) else duration_s
+    effective_dur = max(0.1, float(effective_dur))
+    cmd = ["ffmpeg", "-hide_banner", "-nostdin"]
+    if max_seconds is not None and max_seconds > 0 and duration_s > float(max_seconds):
+        cmd.extend(["-t", f"{effective_dur:.3f}"])
+    cmd.extend([
         "-i", str(video_path),
         "-filter:v", f"select='gt(scene,{scene_threshold:.3f})',showinfo",
         "-f", "null", "-",
-    ]
+    ])
     res = hidden_run(cmd, cwd=str(ROOT), timeout=240)
     output = (res.stderr or "") + "\n" + (res.stdout or "")
     cuts = sorted({
         round(float(m.group(1)), 3)
         for m in SCENE_PTS_RE.finditer(output)
-        if 0.05 < float(m.group(1)) < max(0.1, duration_s - 0.05)
+        if 0.05 < float(m.group(1)) < max(0.1, effective_dur - 0.05)
     })
-    boundaries = [0.0, *cuts, max(0.1, duration_s)]
+    boundaries = [0.0, *cuts, effective_dur]
     shot_durs = [round(b - a, 3) for a, b in zip(boundaries, boundaries[1:]) if b - a > 0.01]
     cuts_first_5s = sum(1 for c in cuts if 0.0 < c <= 5.0)
-    avg_shot = round(sum(shot_durs) / max(1, len(shot_durs)), 3) if shot_durs else round(duration_s, 3)
-    max_shot = round(max(shot_durs), 3) if shot_durs else round(duration_s, 3)
-    min_shot = round(min(shot_durs), 3) if shot_durs else round(duration_s, 3)
-    return {
+    avg_shot = round(sum(shot_durs) / max(1, len(shot_durs)), 3) if shot_durs else round(effective_dur, 3)
+    max_shot = round(max(shot_durs), 3) if shot_durs else round(effective_dur, 3)
+    min_shot = round(min(shot_durs), 3) if shot_durs else round(effective_dur, 3)
+    stats: Dict[str, Any] = {
+        "analyzed_duration_s": round(effective_dur, 3),
         "cuts_first_5s": cuts_first_5s,
         "shot_count": len(shot_durs),
         "avg_shot_sec": avg_shot,
         "max_shot_sec": max_shot,
         "min_shot_sec": min_shot,
         "cut_timestamps_s": cuts,
-        "cuts_per_10s": round((len(cuts) / max(1.0, duration_s)) * 10.0, 2),
+        "cuts_per_10s": round((len(cuts) / max(1.0, effective_dur)) * 10.0, 2),
     }
+    if max_seconds is not None and max_seconds > 0:
+        stats["max_seconds"] = float(max_seconds)
+    return stats
 
 
 def _to_sec(h: str, m: str, s: str, ms: str) -> float:
@@ -571,6 +581,77 @@ def _call_cloud_multimodal(
     return parsed
 
 
+def _resolve_target_name(source: str, out_path: Optional[Path]) -> Tuple[str, Path]:
+    if out_path is not None:
+        resolved_out = Path(out_path)
+        if not resolved_out.is_absolute():
+            resolved_out = (ROOT / resolved_out).resolve()
+        return resolved_out.stem, resolved_out
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(source).stem or "reference").strip("-") or "reference"
+    return slug, (ROOT / "presets" / "styles" / f"{slug}.json").resolve()
+
+
+def extract_reference_telemetry(
+    source: str,
+    *,
+    out_path: Optional[Path] = None,
+    work_dir: Optional[Path] = None,
+    scene_threshold: float = 0.28,
+    max_frames: int = 12,
+    max_seconds: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Run CPU-only FFmpeg telemetry, subtitle extraction, and Contact Sheet generation."""
+    name, resolved_out = _resolve_target_name(source, out_path)
+    resolved_work = Path(work_dir).resolve() if work_dir else (ROOT / ".verify-tmp" / f"analyze-{name}")
+    video_path, sidecar_subs = acquire_reference_media(source, resolved_work)
+    meta = probe_video_metadata(video_path)
+    stats = detect_scene_stats(
+        video_path,
+        duration_s=meta["duration_s"],
+        scene_threshold=scene_threshold,
+        max_seconds=max_seconds,
+    )
+    analyzed_dur = float(stats.get("analyzed_duration_s") or meta["duration_s"])
+    subtitles = extract_subtitle_timeline(
+        video_path,
+        sidecar_subs,
+        work_dir=resolved_work,
+        has_subtitle_stream=bool(meta.get("has_subtitle_stream")),
+    )
+    if max_seconds is not None and max_seconds > 0:
+        subtitles = [c for c in subtitles if float(c.get("start_s") or 0.0) < analyzed_dur]
+    sheet_path, frames_meta = build_keyframe_contact_sheet(
+        video_path,
+        work_dir=resolved_work,
+        duration_s=analyzed_dur,
+        width=meta["width"],
+        height=meta["height"],
+        cut_timestamps_s=stats["cut_timestamps_s"],
+        max_frames=max_frames,
+    )
+    try:
+        sheet_label = sheet_path.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        sheet_label = sheet_path.name
+
+    telemetry = {
+        "name": name,
+        "resolved_out": str(resolved_out),
+        "work_dir": str(resolved_work),
+        "video_path": str(video_path),
+        "meta": meta,
+        "objective_stats": stats,
+        "subtitles": subtitles,
+        "contact_sheet": sheet_label,
+        "contact_sheet_abs": str(sheet_path.resolve()),
+        "frames_meta": frames_meta,
+    }
+    stats_file = resolved_work / "extract_stats.json"
+    stats_file.write_text(json.dumps(telemetry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    telemetry["stats_path"] = str(stats_file)
+    return telemetry
+
+
 def analyze_reference(
     source: str,
     *,
@@ -578,39 +659,25 @@ def analyze_reference(
     work_dir: Optional[Path] = None,
     scene_threshold: float = 0.28,
     max_frames: int = 12,
+    max_seconds: Optional[float] = None,
     mock_vision: bool = False,
     model: str = "",
 ) -> Dict[str, Any]:
     """Run CPU preprocessing + cloud (or mock) multimodal analysis and write StyleSpec JSON."""
-    if out_path is not None:
-        resolved_out = Path(out_path)
-        if not resolved_out.is_absolute():
-            resolved_out = (ROOT / resolved_out).resolve()
-        name = resolved_out.stem
-    else:
-        slug = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(source).stem or "reference").strip("-") or "reference"
-        name = slug
-        resolved_out = (ROOT / "presets" / "styles" / f"{name}.json").resolve()
-
-    resolved_work = Path(work_dir).resolve() if work_dir else (ROOT / ".verify-tmp" / f"analyze-{name}")
-    video_path, sidecar_subs = acquire_reference_media(source, resolved_work)
-    meta = probe_video_metadata(video_path)
-    stats = detect_scene_stats(video_path, duration_s=meta["duration_s"], scene_threshold=scene_threshold)
-    subtitles = extract_subtitle_timeline(
-        video_path,
-        sidecar_subs,
-        work_dir=resolved_work,
-        has_subtitle_stream=bool(meta.get("has_subtitle_stream")),
-    )
-    sheet_path, frames_meta = build_keyframe_contact_sheet(
-        video_path,
-        work_dir=resolved_work,
-        duration_s=meta["duration_s"],
-        width=meta["width"],
-        height=meta["height"],
-        cut_timestamps_s=stats["cut_timestamps_s"],
+    telemetry = extract_reference_telemetry(
+        source,
+        out_path=out_path,
+        work_dir=work_dir,
+        scene_threshold=scene_threshold,
         max_frames=max_frames,
+        max_seconds=max_seconds,
     )
+    name = telemetry["name"]
+    resolved_out = Path(telemetry["resolved_out"])
+    meta = telemetry["meta"]
+    stats = telemetry["objective_stats"]
+    subtitles = telemetry["subtitles"]
+    sheet_path = Path(telemetry["contact_sheet_abs"])
 
     if mock_vision:
         raw_spec = _mock_vision_analysis(
@@ -630,13 +697,9 @@ def analyze_reference(
             model_override=model,
         )
 
-    try:
-        sheet_label = sheet_path.resolve().relative_to(ROOT.resolve()).as_posix()
-    except ValueError:
-        sheet_label = sheet_path.name
     raw_spec["artifacts"] = {
-        "contact_sheet": sheet_label,
-        "keyframe_count": len(frames_meta),
+        "contact_sheet": telemetry["contact_sheet"],
+        "keyframe_count": len(telemetry["frames_meta"]),
         "subtitle_cues_count": len(subtitles),
     }
     validated = validate_style_preset(raw_spec)
@@ -645,20 +708,71 @@ def analyze_reference(
     return {"out_path": str(resolved_out), "preset": validated}
 
 
+def _resolve_existing_path(raw: str) -> Path:
+    cand = Path(raw)
+    if not cand.is_absolute():
+        cwd_cand = (Path.cwd() / cand).resolve()
+        cand = cwd_cand if cwd_cand.is_file() else (ROOT / cand).resolve()
+    return cand
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="Analyze a reference video or URL into a StylePreset JSON.")
-    parser.add_argument("source", help="Local video path or HTTP/HTTPS URL (via yt-dlp)")
+    parser.add_argument("source", nargs="?", default="", help="Local video path or HTTP/HTTPS URL (via yt-dlp)")
     parser.add_argument("--out", default="", help="Output preset path (default: presets/styles/<name>.json)")
     parser.add_argument("--work-dir", default="", help="Working directory for frames, contact sheet, and downloads")
     parser.add_argument("--scene-threshold", type=float, default=0.28, help="FFmpeg scene detection threshold")
     parser.add_argument("--max-frames", type=int, default=12, help="Maximum keyframes in contact sheet")
+    parser.add_argument("--max-seconds", type=float, default=None, help="Limit scene detection and keyframe sampling to the first N seconds")
+    parser.add_argument("--extract-only", action="store_true", help="Only extract FFmpeg stats, subtitles, and contact_sheet.jpg without calling external vision APIs")
+    parser.add_argument("--validate-only", default="", metavar="PRESET_JSON", help="Validate an existing StylePreset JSON against contentops.style-preset/v1")
     parser.add_argument("--mock-vision", action="store_true", help="Offline deterministic StyleSpec for CI unit tests")
     parser.add_argument("--model", default="", help="Override cloud multimodal model name")
     parser.add_argument("--json", action="store_true", help="Print full JSON result")
     args = parser.parse_args(argv)
+
+    if args.validate_only:
+        try:
+            preset_path = _resolve_existing_path(args.validate_only)
+            validated = load_style_preset(preset_path)
+        except Exception as exc:  # noqa: BLE001
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"ok": True, "validated": True, "path": str(preset_path), "preset": validated}, ensure_ascii=False, indent=2))
+        else:
+            print(f"STYLE_PRESET_VALID -> {preset_path}")
+        return 0
+
+    if not args.source:
+        parser.error("source is required unless --validate-only is specified")
+
+    if args.extract_only:
+        try:
+            telemetry = extract_reference_telemetry(
+                args.source,
+                out_path=Path(args.out) if args.out else None,
+                work_dir=Path(args.work_dir) if args.work_dir else None,
+                scene_threshold=args.scene_threshold,
+                max_frames=args.max_frames,
+                max_seconds=args.max_seconds,
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"ok": True, "extract_only": True, **telemetry}, ensure_ascii=False, indent=2))
+        else:
+            st = telemetry["objective_stats"]
+            print(
+                f"EXTRACT_OK -> {telemetry['contact_sheet_abs']} | "
+                f"cuts_first_5s={st['cuts_first_5s']} avg_shot_sec={st['avg_shot_sec']} "
+                f"max_shot_sec={st['max_shot_sec']} stats={telemetry['stats_path']}"
+            )
+        return 0
 
     try:
         res = analyze_reference(
@@ -667,6 +781,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             work_dir=Path(args.work_dir) if args.work_dir else None,
             scene_threshold=args.scene_threshold,
             max_frames=args.max_frames,
+            max_seconds=args.max_seconds,
             mock_vision=bool(args.mock_vision),
             model=args.model,
         )

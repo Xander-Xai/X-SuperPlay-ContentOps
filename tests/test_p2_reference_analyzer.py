@@ -190,6 +190,81 @@ class AnalyzeReferenceTests(unittest.TestCase):
                 self.assertEqual(out_doc["style_plan"]["max_static_sec"], 2.8)
                 self.assertTrue((proj / "receipts" / "style-plan.json").is_file())
 
+    def test_extract_only_and_validate_only(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as td:
+            root = Path(td)
+            vid = root / "ref.mp4"
+            _make_multicut_sample_mp4(vid)
+            work = root / "extract-work"
+            out_json = root / "preset.json"
+
+            with mock.patch.object(ar, "_call_cloud_multimodal", side_effect=AssertionError("must not call HTTP")):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = ar.main([
+                        str(vid),
+                        "--work-dir", str(work),
+                        "--extract-only",
+                        "--json",
+                    ])
+            self.assertEqual(rc, 0, buf.getvalue())
+            ext = json.loads(buf.getvalue())
+            self.assertTrue(ext["ok"])
+            self.assertTrue(ext["extract_only"])
+            self.assertTrue(Path(ext["contact_sheet_abs"]).is_file())
+            self.assertTrue(Path(ext["stats_path"]).is_file())
+            self.assertGreaterEqual(ext["objective_stats"]["cuts_first_5s"], 1)
+
+            valid_preset = {
+                "schema": STYLE_PRESET_SCHEMA,
+                "name": "manual-vision-test",
+                "pacing": {"first_5s_cuts": 2, "first_5s_density": "high", "max_static_sec": 3.0, "sfx_density_per_min": 10.0, "avg_shot_sec": 2.5, "max_shot_sec": 3.0},
+                "shot_mix": {"hook_card": 0.2, "tech_demo_pip": 0.4, "concept_card": 0.2, "formula_derivation": 0.0, "kinetic_callout": 0.2},
+                "sync_triggers": {
+                    "numbers": {"action": "zoom", "sfx": "tick_mech"},
+                    "contrast": {"action": "highlight", "sfx": "whoosh_soft"},
+                    "proper_nouns": {"action": "pip_in", "sfx": "pop_crisp"},
+                    "conclusion": {"action": "highlight", "sfx": "thud_low"},
+                },
+                "visual_tokens": {"background": "#F4F2ED", "text_primary": "#18181B", "accent": "#087FA6", "subtitle_safe_zone": {"bottom_px": 360}},
+                "copy_rhythm": {"avg_chars_per_sentence": 14.0, "hook_0_to_3s_structure": "counter_intuitive_claim_plus_metric", "max_spoken_clause_chars": 24},
+            }
+            out_json.write_text(json.dumps(valid_preset, ensure_ascii=False), encoding="utf-8")
+
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = ar.main(["--validate-only", str(out_json), "--json"])
+            self.assertEqual(rc2, 0, buf2.getvalue())
+            val = json.loads(buf2.getvalue())
+            self.assertTrue(val["ok"])
+            self.assertTrue(val["validated"])
+
+            bad_json = root / "bad.json"
+            bad_json.write_text(json.dumps({"schema": "wrong/v0"}), encoding="utf-8")
+            rc3 = ar.main(["--validate-only", str(bad_json)])
+            self.assertEqual(rc3, 1)
+
+    def test_extract_only_respects_max_seconds(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as td:
+            root = Path(td)
+            vid = root / "ref.mp4"
+            _make_multicut_sample_mp4(vid)
+            work = root / "extract-capped"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = ar.main([
+                    str(vid),
+                    "--work-dir", str(work),
+                    "--extract-only",
+                    "--max-seconds", "4.0",
+                    "--json",
+                ])
+            self.assertEqual(rc, 0, buf.getvalue())
+            ext = json.loads(buf.getvalue())
+            self.assertEqual(ext["objective_stats"]["analyzed_duration_s"], 4.0)
+            self.assertTrue(all(t <= 4.0 for t in ext["objective_stats"]["cut_timestamps_s"]))
+            self.assertTrue(all(f["timestamp_s"] <= 4.0 for f in ext["frames_meta"]))
+
 
 if __name__ == "__main__":
     unittest.main()

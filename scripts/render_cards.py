@@ -44,7 +44,14 @@ RUNTIME_ROOT = ROOT / ".runtime" / "easel"
 CAROUSEL_SCHEMA = "contentops.carousel-cards/v1"
 CAROUSEL_RENDER_SCHEMA = "contentops.carousel-render/v1"
 DESIGN_TOKENS_PATH = ROOT / "config" / "design_tokens.json"
-SUPPORTED_SKINS = ("editorial-warm", "tech-card-clean")
+SUPPORTED_SKINS = (
+    "editorial-warm",
+    "tech-card-clean",
+    "dark-studio",
+    "clean-product",
+    "chalkboard-lab",
+    "pixel-hud",
+)
 CORE_FIVE_TEMPLATES = ("cover", "compare", "flow", "checklist", "ending")
 ASPECT_DIMENSIONS: Dict[str, Tuple[int, int]] = {
     "3:4": (1080, 1440),
@@ -61,22 +68,44 @@ REQUIRED_PAGE_FIELDS: Dict[str, Tuple[str, ...]] = {
     "screenshot": ("title", "image_path"),
 }
 FORBIDDEN_CARD_CSS_TOKENS = (
-    "backdrop-filter",
-    "linear-gradient",
-    "radial-gradient",
-    "box-shadow",
+    "@import url(http",
+    "@import \"http",
+    "@import 'http",
+    "javascript:",
+    "keyframes blink",
+    "text-decoration: blink",
+    "text-decoration:blink",
 )
 
 
-def _load_carousel_design_tokens(account_slug: str) -> Dict[str, Any]:
+def _load_carousel_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Dict[str, Any]:
     if not DESIGN_TOKENS_PATH.is_file():
         return {}
     doc = json.loads(DESIGN_TOKENS_PATH.read_text(encoding="utf-8"))
+    themes_map = doc.get("themes") or {}
+    req_theme = str(theme or "").strip() or None
+    if req_theme and req_theme in themes_map:
+        t_cfg = themes_map[req_theme]
+        t_pal = dict(t_cfg.get("palette") or {})
+        if "background" in t_pal and "base" not in t_pal:
+            t_pal["base"] = t_pal["background"]
+        return {
+            "theme": req_theme,
+            "is_dark": bool(t_cfg.get("is_dark", False)),
+            "palette": t_pal,
+            "surface_style": dict(t_cfg.get("surface_style") or {}),
+            "typography": dict(doc.get("typography") or {}),
+            "overflow": dict(((doc.get("carousel") or {}).get("overflow")) or {}),
+            "safe_zone_3_4": dict(((doc.get("safe_zones") or {}).get("carousel_3_4")) or {}),
+        }
     base_pal = dict(doc.get("palette") or {})
     override = dict((((doc.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
     merged = {**base_pal, **override}
     return {
+        "theme": None,
+        "is_dark": False,
         "palette": merged,
+        "surface_style": {},
         "typography": dict(doc.get("typography") or {}),
         "overflow": dict(((doc.get("carousel") or {}).get("overflow")) or {}),
         "safe_zone_3_4": dict(((doc.get("safe_zones") or {}).get("carousel_3_4")) or {}),
@@ -143,14 +172,29 @@ def validate_cards_doc(
     width, height = ASPECT_DIMENSIONS[resolved_aspect]
 
     resolved_account = str(account_slug or cards_doc.get("account_slug") or "x-superplay-1024")
-    palette = load_account_palette(resolved_account)
+    v2_themes = {"dark-studio", "clean-product", "chalkboard-lab", "pixel-hud"}
+    requested_theme = str(cards_doc.get("theme") or (resolved_skin if resolved_skin in v2_themes else "")).strip() or None
+    design_tokens = _load_carousel_design_tokens(resolved_account, theme=requested_theme)
+    if requested_theme and design_tokens.get("palette"):
+        t_pal = design_tokens["palette"]
+        palette = {
+            "base": str(t_pal.get("base") or t_pal.get("background")),
+            "surface": str(t_pal.get("surface")),
+            "ink": str(t_pal.get("ink")),
+            "muted": str(t_pal.get("muted")),
+            "accent": str(t_pal.get("accent")),
+            "accent2": str(t_pal.get("accent2") or t_pal.get("accent")),
+            "problem": str(t_pal.get("problem")),
+        }
+    else:
+        palette = load_account_palette(resolved_account)
     if isinstance(cards_doc.get("palette"), dict):
         for k in ("base", "surface", "ink", "accent", "problem"):
             v = cards_doc["palette"].get(k)
             if v and str(v).upper() != palette[k].upper():
                 raise CardRenderError(
                     "PALETTE_DRIFT",
-                    f"cards.json palette.{k}={v!r} conflicts with {resolved_account} DNA {palette[k]!r}",
+                    f"cards.json palette.{k}={v!r} conflicts with {resolved_account} palette {palette[k]!r}",
                 )
 
     pages = cards_doc.get("pages")
@@ -187,11 +231,11 @@ def validate_cards_doc(
                 raise CardRenderError("SCREENSHOT_NOT_FOUND", f"pages[{idx}] image not found: {img_path}")
         normalized_pages.append(norm)
 
-    design_tokens = _load_carousel_design_tokens(resolved_account)
     return {
         "schema": CAROUSEL_SCHEMA,
         "account_slug": resolved_account,
         "skin": resolved_skin,
+        **({"theme": requested_theme} if requested_theme else {}),
         "aspect": resolved_aspect,
         "dimensions": {"width": width, "height": height},
         "palette": palette,
@@ -201,6 +245,24 @@ def validate_cards_doc(
         "footer_note": str(cards_doc.get("footer_note") or "真实证据 · 冷静表达"),
         "pages": json.loads(json.dumps(normalized_pages)),
     }
+
+
+def _expand_carousel_includes(raw_html: str) -> str:
+    """Inline-expand local @INLINE carousel assets safely inside templates/carousel."""
+    carousel_root = (ROOT / "templates" / "carousel").resolve()
+
+    def _repl(match: re.Match[str]) -> str:
+        rel = match.group(1).strip()
+        cand = (carousel_root / rel).resolve()
+        try:
+            cand.relative_to(carousel_root)
+        except ValueError:
+            raise CardRenderError("FORBIDDEN_TEMPLATE_EFFECT", f"invalid carousel include path: {rel!r}") from None
+        if not cand.is_file():
+            raise CardRenderError("TEMPLATE_MISSING", f"carousel shared include missing: {rel}")
+        return cand.read_text(encoding="utf-8")
+
+    return re.sub(r"(?:/\*|//)\s*@INLINE:([^\s*]+)\s*(?:\*/)?", _repl, raw_html)
 
 
 def hydrate_carousel_html(
@@ -215,7 +277,7 @@ def hydrate_carousel_html(
     if not tpl_html.is_file():
         raise CardRenderError("TEMPLATE_MISSING", f"carousel template not found: {tpl_html}")
 
-    raw_html = tpl_html.read_text(encoding="utf-8")
+    raw_html = _expand_carousel_includes(tpl_html.read_text(encoding="utf-8"))
     lowered = raw_html.casefold()
     for token in FORBIDDEN_CARD_CSS_TOKENS:
         if token in lowered:

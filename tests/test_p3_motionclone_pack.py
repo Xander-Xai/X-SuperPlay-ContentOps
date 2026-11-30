@@ -206,8 +206,8 @@ class P3MotionClonePackTests(unittest.TestCase):
             grp_f0 = layers_by_id["s0_groupCard"]["frames"][0]
             child_f0 = layers_by_id["s0_cardRect"]["frames"][0]
             scale = manifest["safe_zone_transform"]["scale"]
-            self.assertAlmostEqual(scale, 856.0 / 1280.0, places=4)
-            self.assertGreaterEqual(grp_f0["x"], 64.0)
+            self.assertAlmostEqual(scale, 904.0 / 1280.0, places=4)
+            self.assertGreaterEqual(grp_f0["x"], 56.0)
             self.assertGreaterEqual(grp_f0["y"], 120.0)
             self.assertAlmostEqual(child_f0["x"], 0.0, places=2)
             self.assertAlmostEqual(child_f0["y"], 0.0, places=2)
@@ -428,6 +428,52 @@ class P3MotionClonePackTests(unittest.TestCase):
             man_path.write_text(json.dumps(man), encoding="utf-8")
             with self.assertRaises(MotionPackError):
                 load_motion_pack("forged-test", packs_root=packs_root)
+
+    def test_motion_pack_does_not_duplicate_headline_or_fallback_to_sample_text(self) -> None:
+        from contentops.media.motion_pack import expand_pack_for_beat
+
+        manifest = {
+            "source_fps": 30,
+            "total_frames": 90,
+            "slots": [
+                {"slot_id": "text_01", "role_guess": "headline"},
+                {"slot_id": "text_02", "role_guess": "headline"},
+            ],
+            "phases": {"intro_end_frame": 18, "outro_start_frame": 72},
+        }
+        pack_doc = {
+            "fps": 30,
+            "duration_frames": 90,
+            "layers": [
+                {
+                    "id": "l_head1",
+                    "type": "text",
+                    "text": "{{slot.text_01}}",
+                    "role_guess": "headline",
+                    "original_text": "样本旧标题残留",
+                    "frames": [{"f": 0, "x": 100, "y": 100, "opacity": 0.15}],
+                },
+                {
+                    "id": "l_head2",
+                    "type": "text",
+                    "text": "{{slot.text_02}}",
+                    "role_guess": "headline",
+                    "original_text": "起草内容 -> 检查规则 -> 生成结果",
+                    "frames": [{"f": 0, "x": 100, "y": 240, "opacity": 1.0}],
+                },
+            ],
+        }
+        expanded = expand_pack_for_beat(
+            pack_doc=pack_doc,
+            manifest=manifest,
+            beat_start_ms=0,
+            beat_end_ms=3000,
+            palette={"base": "#0E1117", "ink": "#F4F6FA", "accent": "#22D3EE"},
+            beat_slots={"headline": "新项目真实标题"},
+        )
+        by_id = {layer["id"]: layer for layer in expanded["layers"]}
+        self.assertEqual(by_id["l_head1"]["text"], "新项目真实标题")
+        self.assertNotIn("l_head2", by_id)
 
 
 if __name__ == "__main__":

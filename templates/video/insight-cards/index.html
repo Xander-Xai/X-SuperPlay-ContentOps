@@ -9,12 +9,20 @@
       :root {
         --hf-bg: #F4F2ED;
         --hf-surface: #FFFFFF;
+        --hf-surface-glass: rgba(255, 255, 255, 0.88);
         --hf-ink: #18181B;
         --hf-muted: #5C6970;
         --hf-accent: #087FA6;
         --hf-accent2: #C4DCE3;
         --hf-problem: #C84D42;
-        --hf-border: #DDD8CE;
+        --hf-hairline: rgba(24, 24, 27, 0.12);
+        --hf-card-border: 1px solid rgba(24, 24, 27, 0.12);
+        --hf-card-shadow: 0 24px 60px rgba(15, 23, 42, 0.14);
+        --hf-backdrop-blur: blur(12px);
+        --hf-safe-top: 120px;
+        --hf-safe-left: 56px;
+        --hf-safe-right: 120px;
+        --hf-safe-bottom: 190px;
       }
       * { box-sizing: border-box; }
       html, body {
@@ -90,13 +98,17 @@
       }
       .top-bar {
         position: absolute;
-        top: 72px;
-        left: 88px;
-        right: 88px;
+        top: 66px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: 14px;
         z-index: 7;
+      }
+      .atomic-token {
+        display: inline-block;
+        white-space: nowrap;
       }
       .top-bar-row {
         display: flex;
@@ -145,17 +157,18 @@
         transform: scaleX(0);
       }
 
-      /* Full-frame Editorial Stage — zero outer box border */
+      /* Full-frame Editorial Stage */
       .card-stage {
         position: absolute;
-        top: 196px;
-        left: 88px;
-        right: 88px;
-        bottom: 300px;
+        top: 152px;
+        left: var(--hf-safe-left);
+        right: var(--hf-safe-right);
+        bottom: calc(var(--hf-safe-bottom) + 98px);
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 36px;
+        gap: 32px;
+        word-break: keep-all;
       }
       .stage-meta {
         display: flex;
@@ -390,13 +403,13 @@
         color: var(--hf-ink);
       }
 
-      /* Word-by-word kinetic captions inside bottom & right safe zone */
+      /* Word-by-word kinetic captions flush with Douyin bottom safe zone */
       .caption-box {
         position: absolute;
-        left: var(--hf-safe-left, 64px);
-        right: var(--hf-safe-right, 160px);
-        bottom: var(--hf-safe-bottom, 360px);
-        min-height: 110px;
+        left: var(--hf-safe-left, 56px);
+        right: var(--hf-safe-right, 120px);
+        bottom: var(--hf-safe-bottom, 190px);
+        min-height: 92px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -404,12 +417,25 @@
       }
       .caption-text {
         margin: 0;
-        font-size: 48px;
+        padding: 6px 18px;
+        font-size: 46px;
         line-height: 1.32;
-        font-weight: 500;
-        color: var(--hf-ink);
+        font-weight: 800;
+        color: #FFFFFF;
         text-align: center;
-        letter-spacing: 0.01em;
+        letter-spacing: 0.015em;
+        -webkit-text-stroke: 6px rgba(10, 12, 18, 0.92);
+        paint-order: stroke fill;
+        text-shadow: 0 4px 16px rgba(0, 0, 0, 0.78);
+      }
+      .caption-box.rpg-hud .caption-text {
+        background: rgba(20, 20, 30, 0.94);
+        border: 3px solid rgba(246, 241, 229, 0.9);
+        border-radius: 6px;
+        box-shadow: 6px 6px 0px rgba(0, 0, 0, 0.85);
+        -webkit-text-stroke: 0px transparent;
+        text-shadow: none;
+        padding: 12px 26px;
       }
       .cap-word {
         display: inline-block;
@@ -483,7 +509,7 @@
       <header class="top-bar" data-layout-allow-safe-zone data-layout-ignore>
         <div class="top-bar-row">
           <span class="kicker-wrap"><span class="kicker-dot"></span><span id="hdr-kicker" class="kicker">X超玩 · 1024</span></span>
-          <span id="hdr-tag" class="ep-tag">INSIGHT CARDS</span>
+          <span id="hdr-tag" class="ep-tag"></span>
         </div>
         <div class="progress-track"><div id="top-progress-fill" class="progress-fill"></div></div>
       </header>
@@ -530,14 +556,17 @@
 
         var root = document.getElementById("root");
         var pal = (data.meta && data.meta.palette) || {};
+        var surfSt = (data.meta && data.meta.surface_style) || {};
         var docStyle = document.documentElement.style;
         if (pal.base) docStyle.setProperty("--hf-bg", pal.base);
         if (pal.surface) docStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.surface_glass) docStyle.setProperty("--hf-surface-glass", pal.surface_glass);
         if (pal.ink) docStyle.setProperty("--hf-ink", pal.ink);
         if (pal.muted) docStyle.setProperty("--hf-muted", pal.muted);
         if (pal.accent) docStyle.setProperty("--hf-accent", pal.accent);
         if (pal.accent2) docStyle.setProperty("--hf-accent2", pal.accent2);
         if (pal.problem) docStyle.setProperty("--hf-problem", pal.problem);
+        if (pal.hairline) docStyle.setProperty("--hf-hairline", pal.hairline);
         var sz = (data.meta && data.meta.safe_zone) || {};
         if (sz.top_px) docStyle.setProperty("--hf-safe-top", sz.top_px + "px");
         if (sz.left_px) docStyle.setProperty("--hf-safe-left", sz.left_px + "px");
@@ -549,9 +578,15 @@
         var totalS = Math.max(1, (data.meta && data.meta.duration_ms ? data.meta.duration_ms : 4000) / 1000);
         root.setAttribute("data-duration", totalS.toFixed(3));
 
+        var INTERNAL_BAN = /^(hook_card|tech_demo_pip|ui_callout|insight_cards|kinetic_caption|hook_full|evidence_stage|pip_overlay|concept_card|kinetic_callout|audio-first|motion-pack|insight cards)$/i;
+        function cleanLabel(val, fallback) {
+          var s = String(val || "").trim();
+          if (!s || INTERNAL_BAN.test(s) || /\.(png|jpg|jpeg|webp|mp4|mov|webm|json)$/i.test(s)) return fallback || "";
+          return s;
+        }
         var hdr = data.header || {};
-        if (hdr.kicker) document.getElementById("hdr-kicker").textContent = hdr.kicker;
-        if (hdr.episode_tag) document.getElementById("hdr-tag").textContent = hdr.episode_tag;
+        document.getElementById("hdr-kicker").textContent = cleanLabel(hdr.kicker, "X超玩 · 1024") || "X超玩 · 1024";
+        document.getElementById("hdr-tag").textContent = cleanLabel(hdr.episode_tag, "");
 
         function hexToRgb(hex) {
           var clean = String(hex || "#18181B").replace("#", "");
@@ -633,6 +668,24 @@
           return node;
         }
 
+        var ATOMIC_TOKEN_RE = /([+-]?\d+(?:[.,–\-~]\d+)*(?:\s?(?:ms|s|dB|LUFS|px|%|倍|项|个|帧|fps|MB|GB))?|[A-Za-z]+(?:[.\-_][A-Za-z0-9]+)+|[A-Za-z]{2,}(?:\s+\d+)?|色差|音画|响度)/g;
+        function appendAtomicText(container, text) {
+          var str = String(text || "");
+          if (!str) return;
+          var last = 0;
+          ATOMIC_TOKEN_RE.lastIndex = 0;
+          var m;
+          while ((m = ATOMIC_TOKEN_RE.exec(str)) !== null) {
+            if (m.index > last) container.appendChild(document.createTextNode(str.slice(last, m.index)));
+            var sp = document.createElement("span");
+            sp.className = "atomic-token";
+            sp.textContent = m[0];
+            container.appendChild(sp);
+            last = m.index + m[0].length;
+          }
+          if (last < str.length) container.appendChild(document.createTextNode(str.slice(last)));
+        }
+
         function splitLines(text, maxUnits) {
           var rawText = String(text || "").trim();
           if (!rawText) return [];
@@ -641,13 +694,29 @@
           parts.forEach(function (part) {
             if (part.length <= maxUnits) {
               out.push(part);
+              return;
+            }
+            var tokens = part.match(/([+-]?\d+(?:[.,–\-~]\d+)*|[A-Za-z0-9_.\-]+|\s+|.)/g) || [part];
+            var mid = Math.ceil(part.length / 2);
+            var bestIdx = -1;
+            var bestDist = 9999;
+            var acc = 0;
+            for (var i = 0; i < tokens.length - 1; i++) {
+              acc += tokens[i].length;
+              var dist = Math.abs(acc - mid);
+              if (acc >= 3 && (part.length - acc) >= 3 && dist < bestDist) {
+                bestDist = dist;
+                bestIdx = acc;
+              }
+            }
+            if (bestIdx > 0 && bestIdx < part.length) {
+              out.push(part.slice(0, bestIdx).trim());
+              out.push(part.slice(bestIdx).trim());
             } else {
-              var mid = Math.ceil(part.length / 2);
-              out.push(part.slice(0, mid));
-              out.push(part.slice(mid));
+              out.push(part);
             }
           });
-          return out;
+          return out.filter(Boolean);
         }
 
         function buildMaskedBlock(tagName, containerClass, lineClass, text, maxUnits) {
@@ -655,7 +724,8 @@
           var inners = [];
           splitLines(text, maxUnits).forEach(function (lineText) {
             var clip = el("span", "mask-clip");
-            var inner = el("span", "mask-inner " + lineClass, lineText);
+            var inner = el("span", "mask-inner " + lineClass);
+            appendAtomicText(inner, lineText);
             clip.appendChild(inner);
             container.appendChild(clip);
             inners.push(inner);
@@ -669,6 +739,8 @@
           var startS = (beat.start_ms || 0) / 1000;
           var endS = (beat.end_ms || data.meta.duration_ms) / 1000;
           var durS = Math.max(0.25, endS - startS);
+          var dispIdx = Number(beat.beat_index || (idx + 1));
+          var dispTotal = Number(beat.total_beats || totalBeats);
 
           var sec = el("section", "clip");
           sec.id = "card-clip-" + idx;
@@ -683,7 +755,7 @@
           var isProblem = s.status_tone === "problem";
 
           var meta = el("div", "stage-meta");
-          var idxSpan = el("span", "stage-index", "0" + (idx + 1) + " / 0" + totalBeats);
+          var idxSpan = el("span", "stage-index", String(dispIdx).padStart(2, "0") + " / " + String(dispTotal).padStart(2, "0"));
           idxSpan.setAttribute("data-layout-ignore", "");
           meta.appendChild(idxSpan);
           var tagSpan = el("span", "stage-tag" + (isProblem ? " problem" : ""));
@@ -845,6 +917,11 @@
         // Word-by-word kinetic captions
         var capHost = document.getElementById("captions-host");
         var hideCaptions = Boolean(data.meta && data.meta.hide_captions);
+        var capBaseRgb = { r: 255, g: 255, b: 255 };
+        var capPastRgb = { r: 226, g: 232, b: 240 };
+        var capFutureRgb = { r: 203, g: 213, b: 225 };
+        var capActiveRgb = hexToRgb(pal.accent2 || pal.accent || "#38BDF8");
+        var isRpgHud = (surfSt.caption_mode === "rpg_hud");
         (hideCaptions ? [] : (data.captions || [])).forEach(function (cue, idx) {
           var startS = (cue.start_ms || 0) / 1000;
           var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
@@ -855,7 +932,7 @@
           sec.setAttribute("data-duration", durS.toFixed(3));
           sec.setAttribute("data-track-index", "5");
 
-          var box = el("div", "caption-box");
+          var box = el("div", "caption-box" + (isRpgHud ? " rpg-hud" : ""));
           var p = el("p", "caption-text");
           var text = String(cue.text || "");
           var hl = String(cue.highlight || "");
@@ -919,14 +996,14 @@
                   var sp = spans[k];
                   sp.style.transform = "scale(" + (1.0 + 0.08 * env).toFixed(3) + ")";
                   if (env > 0.05) {
-                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
-                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                    sp.style.color = lerpColor(capBaseRgb, capActiveRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = "800";
                   } else if (now > tm.e) {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
-                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 1) : lerpColor(capBaseRgb, capPastRgb, 0.35);
+                    sp.style.fontWeight = "800";
                   } else {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
-                    sp.style.fontWeight = "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 0.78) : lerpColor(capBaseRgb, capFutureRgb, 0.45);
+                    sp.style.fontWeight = "700";
                   }
                 }
               }

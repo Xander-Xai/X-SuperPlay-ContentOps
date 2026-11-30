@@ -1,25 +1,51 @@
 {
   "schema": "contentops.style-preset/v1",
   "name": "x-superplay-future-intelligence",
-  "generated_at": "2026-11-29T08:38:00Z",
+  "generated_at": "2026-11-29T10:50:00Z",
+  "source": {
+    "vision_mode": "hydrogen_native_multimodal",
+    "max_seconds_cap": 90,
+    "reference_samples": [
+      {
+        "slug": "fi-vllm",
+        "duration_s": 787.735,
+        "analyzed_duration_s": 90.0,
+        "cuts_first_5s": 2,
+        "avg_shot_sec": 6.923,
+        "max_shot_sec": 21.9
+      },
+      {
+        "slug": "fi-eth",
+        "duration_s": 904.696,
+        "analyzed_duration_s": 90.0,
+        "cuts_first_5s": 2,
+        "avg_shot_sec": 7.5,
+        "max_shot_sec": 25.667
+      }
+    ]
+  },
+  "tts_speed": 1.15,
+  "target_speech_cps": 5.0,
   "pacing": {
-    "first_5s_cuts": 1,
-    "first_5s_density": "medium",
-    "max_static_sec": 3.8,
-    "sfx_density_per_min": 8.0,
-    "avg_shot_sec": 6.0,
-    "max_shot_sec": 12.0
+    "first_5s_cuts": 2,
+    "first_5s_density": "high",
+    "max_static_sec": 4.0,
+    "sfx_density_per_min": 7.5,
+    "avg_shot_sec": 7.2,
+    "max_shot_sec": 23.8,
+    "tts_speed": 1.15,
+    "target_speech_cps": 5.0
   },
   "shot_mix": {
     "hook_card": 0.15,
-    "tech_demo_pip": 0.25,
-    "concept_card": 0.25,
-    "formula_derivation": 0.2,
-    "kinetic_callout": 0.15
+    "tech_demo_pip": 0.15,
+    "concept_card": 0.35,
+    "formula_derivation": 0.25,
+    "kinetic_callout": 0.1
   },
   "sync_triggers": {
     "numbers": {
-      "action": "zoom",
+      "action": "highlight",
       "sfx": "tick_mech"
     },
     "contrast": {
@@ -27,7 +53,7 @@
       "sfx": "whoosh_soft"
     },
     "proper_nouns": {
-      "action": "pip_in",
+      "action": "sfx",
       "sfx": "pop_crisp"
     },
     "conclusion": {
@@ -36,20 +62,21 @@
     }
   },
   "visual_tokens": {
-    "background": "#E9EDEF",
-    "text_primary": "#18181B",
-    "accent": "#157F8B",
+    "theme": "chalkboard-lab",
+    "background": "#2E2F31",
+    "text_primary": "#F4F6FA",
+    "accent": "#FACC15",
     "subtitle_safe_zone": {
       "position": "bottom_safe_zone",
       "top_px": 120,
-      "left_px": 64,
-      "right_px": 160,
-      "bottom_px": 360
+      "left_px": 56,
+      "right_px": 120,
+      "bottom_px": 200
     }
   },
   "copy_rhythm": {
-    "avg_chars_per_sentence": 16.0,
-    "hook_0_to_3s_structure": "evidence_contradiction_plus_mechanism",
-    "max_spoken_clause_chars": 28
+    "avg_chars_per_sentence": 14.5,
+    "hook_0_to_3s_structure": "evidence_contradiction_plus_why_mechanism",
+    "max_spoken_clause_chars": 26
   }
 }

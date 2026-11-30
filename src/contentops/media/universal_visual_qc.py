@@ -157,7 +157,18 @@ def _rgb_distance(a: Tuple[int, int, int], b: Tuple[int, int, int]) -> float:
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
 
 
-def _expected_bg_rgb(account_slug: Optional[str]) -> Optional[Tuple[int, int, int]]:
+def _expected_bg_rgb(account_slug: Optional[str], *, theme: Optional[str] = None) -> Optional[Tuple[int, int, int]]:
+    dt_path = ROOT / "config" / "design_tokens.json"
+    if theme and dt_path.is_file():
+        try:
+            dt = json.loads(dt_path.read_text(encoding="utf-8"))
+            t_cfg = (dt.get("themes") or {}).get(str(theme).strip()) or {}
+            t_pal = t_cfg.get("palette") or {}
+            rgb = _hex_to_rgb(str(t_pal.get("base") or t_pal.get("background") or ""))
+            if rgb is not None:
+                return rgb
+        except (OSError, ValueError):
+            pass
     if account_slug:
         dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
         if dna_path.is_file():
@@ -169,7 +180,6 @@ def _expected_bg_rgb(account_slug: Optional[str]) -> Optional[Tuple[int, int, in
                     return rgb
             except (OSError, ValueError):
                 pass
-    dt_path = ROOT / "config" / "design_tokens.json"
     if dt_path.is_file():
         try:
             dt = json.loads(dt_path.read_text(encoding="utf-8"))
@@ -194,7 +204,7 @@ def _resolve_clip_path(raw: Any, project: Path) -> Path:
     return p if p.is_absolute() else (project / p).resolve()
 
 
-def _probe_clip_stream_and_bg(clip_path: Path, frame_out: Path) -> Dict[str, Any]:
+def _probe_clip_stream_and_bg(clip_path: Path, frame_out: Path, *, sample_s_override: Optional[float] = None) -> Dict[str, Any]:
     cmd = [
         "ffprobe", "-v", "error", "-select_streams", "v:0",
         "-show_entries", "stream=width,height,r_frame_rate:format=duration",
@@ -217,7 +227,8 @@ def _probe_clip_stream_and_bg(clip_path: Path, frame_out: Path) -> Dict[str, Any
         fps = float(rate_raw)
     dur_s = float((data.get("format") or {}).get("duration") or 0.0)
 
-    sample_s = max(0.05, dur_s * 0.50)
+    sample_s = sample_s_override if sample_s_override is not None else max(0.05, dur_s * 0.50)
+    sample_s = max(0.05, min(max(0.05, dur_s - 0.05), sample_s))
     frame_out.parent.mkdir(parents=True, exist_ok=True)
     ext_proc = hidden_run(
         ["ffmpeg", "-y", "-hide_banner", "-nostdin", "-ss", f"{sample_s:.3f}",
@@ -279,16 +290,27 @@ def _check_multi_engine_consistency(
 
     expected_w = int(streams.get("width") or 1080)
     expected_h = int(streams.get("height") or 1920)
-    expected_bg = _expected_bg_rgb(str(routing_doc.get("account_slug") or "").strip() or None)
+    theme_name = str(routing_doc.get("theme") or "").strip() or None
+    expected_bg = _expected_bg_rgb(
+        str(routing_doc.get("account_slug") or "").strip() or None,
+        theme=theme_name,
+    )
+    # Atmospheric multi-theme canvases (dark-studio / clean-product / chalkboard-lab)
+    # apply subtle radial edge spotlight glows; allow <= 24 RGB delta from flat base while keeping strict inter-beat continuity.
+    token_bg_ceiling = 24.0 if theme_name else MAX_BG_RGB_DISTANCE
 
     clip_reports: List[Dict[str, Any]] = []
     issues: List[str] = []
     warnings: List[str] = []
+    is_shared_master = len({_resolve_clip_path(b["clip_path"], project) for b in clip_beats}) == 1 and len(clip_beats) > 1
     for idx, beat in enumerate(clip_beats):
         bid = str(beat.get("beat_id") or f"b{idx + 1}")
         eng = str(beat.get("engine_id") or "unknown")
         cpath = _resolve_clip_path(beat["clip_path"], project)
-        info = _probe_clip_stream_and_bg(cpath, work_dir / f"seg-{idx:02d}-{bid}-{eng}.png")
+        sample_override = None
+        if is_shared_master and beat.get("start_ms") is not None and beat.get("end_ms") is not None:
+            sample_override = (float(beat["start_ms"]) + float(beat["end_ms"])) / 2000.0
+        info = _probe_clip_stream_and_bg(cpath, work_dir / f"seg-{idx:02d}-{bid}-{eng}.png", sample_s_override=sample_override)
         if not info.get("ok"):
             issues.append(f"{bid}({eng}): {info.get('reason')}")
             continue
@@ -299,12 +321,12 @@ def _check_multi_engine_consistency(
         token_dist = None
         if expected_bg is not None and info.get("bg_rgb") is not None:
             token_dist = round(_rgb_distance(info["bg_rgb"], expected_bg), 2)
-            if token_dist > MAX_BG_RGB_DISTANCE:
+            if token_dist > token_bg_ceiling:
                 issues.append(
                     f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token "
-                    f"{_rgb_to_hex(expected_bg)} (> {MAX_BG_RGB_DISTANCE}; check bt709/tv lock or canvas overlays)"
+                    f"{_rgb_to_hex(expected_bg)} (> {token_bg_ceiling}; check bt709/tv lock or canvas overlays)"
                 )
-            elif token_dist > WARN_BG_RGB_DISTANCE:
+            elif token_dist > WARN_BG_RGB_DISTANCE and not theme_name:
                 warnings.append(
                     f"{bid}({eng}) background {info['bg_hex']} drifts {token_dist} from token "
                     f"{_rgb_to_hex(expected_bg)} (target <= {WARN_BG_RGB_DISTANCE})"

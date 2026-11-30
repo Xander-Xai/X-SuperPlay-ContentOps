@@ -9,15 +9,18 @@
       :root {
         --hf-bg: #F4F2ED;
         --hf-surface: #FFFFFF;
+        --hf-surface-glass: rgba(255, 255, 255, 0.90);
         --hf-ink: #18181B;
         --hf-muted: #5C6970;
         --hf-accent: #087FA6;
         --hf-accent2: #C4DCE3;
         --hf-problem: #C84D42;
+        --hf-card-border: 1.5px solid rgba(24, 24, 27, 0.12);
+        --hf-card-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
         --hf-safe-top: 120px;
-        --hf-safe-left: 64px;
-        --hf-safe-right: 160px;
-        --hf-safe-bottom: 360px;
+        --hf-safe-left: 56px;
+        --hf-safe-right: 120px;
+        --hf-safe-bottom: 190px;
       }
       * { box-sizing: border-box; }
       html, body {
@@ -155,15 +158,20 @@
         position: absolute;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
-        top: 260px;
-        padding: 40px;
-        background: var(--hf-surface);
-        border: 1.5px solid rgba(24, 24, 27, 0.12);
-        border-left: 6px solid var(--hf-accent);
-        border-radius: 16px;
+        top: 220px;
+        padding: 44px;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        box-shadow: var(--hf-card-shadow);
+        border-radius: 20px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 20px;
+        word-break: keep-all;
+      }
+      .atomic-token {
+        display: inline-block;
+        white-space: nowrap;
       }
       .fallback-tag {
         font-family: "ContentOpsMono", monospace;
@@ -171,27 +179,28 @@
         font-weight: 700;
         color: var(--hf-accent);
         letter-spacing: 0.08em;
-        text-transform: uppercase;
       }
       .fallback-headline {
         margin: 0;
-        font-size: 52px;
-        line-height: 1.25;
-        font-weight: 700;
+        font-size: 56px;
+        line-height: 1.24;
+        font-weight: 800;
         color: var(--hf-ink);
+        word-break: keep-all;
       }
       .fallback-summary {
         margin: 0;
         font-size: 32px;
-        line-height: 1.45;
+        line-height: 1.48;
         color: var(--hf-muted);
+        word-break: keep-all;
       }
       .caption-box {
         position: absolute;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
         bottom: var(--hf-safe-bottom);
-        min-height: 110px;
+        min-height: 92px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -199,12 +208,25 @@
       }
       .caption-text {
         margin: 0;
-        font-size: 48px;
+        padding: 8px 22px;
+        font-size: 46px;
         line-height: 1.32;
-        font-weight: 500;
-        color: var(--hf-ink);
+        font-weight: 800;
+        color: #FFFFFF;
         text-align: center;
-        letter-spacing: 0.01em;
+        letter-spacing: 0.015em;
+        -webkit-text-stroke: 6px rgba(10, 12, 18, 0.92);
+        paint-order: stroke fill;
+        text-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
+      }
+      .caption-box.rpg-hud .caption-text {
+        background: rgba(20, 20, 30, 0.94);
+        border: 3px solid rgba(246, 241, 229, 0.9);
+        border-radius: 6px;
+        box-shadow: 6px 6px 0px rgba(0, 0, 0, 0.85);
+        -webkit-text-stroke: 0px transparent;
+        text-shadow: none;
+        padding: 12px 26px;
       }
       .cap-word {
         display: inline-block;
@@ -244,9 +266,9 @@
         <div class="top-bar-row">
           <div class="kicker-wrap">
             <span class="kicker-dot"></span>
-            <span class="kicker" id="hdr-kicker">X-SUPERPLAY</span>
+            <span class="kicker" id="hdr-kicker">X超玩 · 1024</span>
           </div>
-          <span class="ep-tag" id="hdr-ep">MOTION-PACK</span>
+          <span class="ep-tag" id="hdr-ep"></span>
         </div>
         <div class="progress-track">
           <div class="progress-fill" id="top-progress-fill"></div>
@@ -268,15 +290,26 @@
         var rootStyle = document.documentElement.style;
         if (pal.base) rootStyle.setProperty("--hf-bg", pal.base);
         if (pal.surface) rootStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.surface_glass) rootStyle.setProperty("--hf-surface-glass", pal.surface_glass);
         if (pal.ink) rootStyle.setProperty("--hf-ink", pal.ink);
         if (pal.muted) rootStyle.setProperty("--hf-muted", pal.muted);
         if (pal.accent) rootStyle.setProperty("--hf-accent", pal.accent);
         if (pal.accent2) rootStyle.setProperty("--hf-accent2", pal.accent2);
         if (pal.problem) rootStyle.setProperty("--hf-problem", pal.problem);
+        var surfSt = (data.meta && data.meta.surface_style) || {};
+        if (surfSt.card_border) rootStyle.setProperty("--hf-card-border", surfSt.card_border);
+        if (surfSt.card_shadow) rootStyle.setProperty("--hf-card-shadow", surfSt.card_shadow);
+        var sz = (data.meta && data.meta.safe_zone) || {};
+        if (sz.top_px) rootStyle.setProperty("--hf-safe-top", sz.top_px + "px");
+        if (sz.left_px) rootStyle.setProperty("--hf-safe-left", sz.left_px + "px");
+        if (sz.right_px) rootStyle.setProperty("--hf-safe-right", sz.right_px + "px");
+        if (sz.subtitle_bottom_px || sz.bottom_px) {
+          rootStyle.setProperty("--hf-safe-bottom", (sz.subtitle_bottom_px || sz.bottom_px) + "px");
+        }
 
         var hdr = data.header || {};
-        document.getElementById("hdr-kicker").textContent = hdr.kicker || (data.meta && data.meta.account_slug) || "X-SUPERPLAY";
-        document.getElementById("hdr-ep").textContent = hdr.episode_tag || "MOTION-PACK";
+        document.getElementById("hdr-kicker").textContent = hdr.kicker || (data.meta && data.meta.account_slug) || "X超玩 · 1024";
+        document.getElementById("hdr-ep").textContent = hdr.episode_tag || "";
 
         var totalS = Math.max(1.0, ((data.meta && data.meta.duration_ms) || 5000) / 1000);
 
@@ -333,6 +366,7 @@
             w: a.w + (b.w - a.w) * q,
             h: a.h + (b.h - a.h) * q,
             opacity: a.opacity + (b.opacity - a.opacity) * q,
+            rotation: (a.rotation || 0) + ((b.rotation || 0) - (a.rotation || 0)) * q,
             reveal: a.reveal + (b.reveal - a.reveal) * q
           };
         }
@@ -388,7 +422,6 @@
               }
 
               Object.keys(st).forEach(function (k) {
-                if (k === "boxShadow" || k === "textShadow" || k === "filter" || k === "backdropFilter") return;
                 el.style[k] = st[k];
               });
               if (layer.kind === "ellipse") {
@@ -418,11 +451,15 @@
 
             var enterS = Math.max(0.2, Math.min(0.3, (packData.enter_ms || 260) / 1000));
             function drawPack(absT) {
-              var enterAlpha = absT <= startS + enterS ? Math.max(0.15, Math.min(1, (absT - startS) / enterS)) : 1.0;
+              var enterAlpha = (idx === 0) ? 1.0 : (absT <= startS + enterS ? Math.max(0.2, Math.min(1, (absT - startS) / enterS)) : 1.0);
               stage.style.opacity = enterAlpha.toFixed(4);
               for (var i = 0; i < items.length; i++) {
                 var el = items[i][0];
                 var l = items[i][1];
+                if (l.hidden || (l.kind === "text" && !String(l.text || "").trim())) {
+                  el.style.display = "none";
+                  continue;
+                }
                 if (absT < l.start - 1e-4 || absT > l.end + 1e-4) {
                   el.style.display = "none";
                   continue;
@@ -436,13 +473,18 @@
                 el.style.width = (isGroup ? base.w : p.w).toFixed(2) + "px";
                 el.style.height = (isGroup ? base.h : p.h).toFixed(2) + "px";
                 var baseOp = l.style && l.style.opacity !== undefined ? Number(l.style.opacity) : 1;
-                el.style.opacity = (p.opacity * (isNaN(baseOp) ? 1 : baseOp)).toFixed(4);
+                var finalOp = p.opacity * (isNaN(baseOp) ? 1 : baseOp);
+                if (idx === 0 && absT <= startS + 0.05 && finalOp > 0) {
+                  finalOp = Math.max(finalOp, 0.92);
+                }
+                el.style.opacity = finalOp.toFixed(4);
+                var rotDeg = Number(p.rotation || 0);
                 if (isGroup && base.w > 0 && base.h > 0) {
                   var sx = p.w / base.w;
                   var sy = p.h / base.h;
-                  el.style.transform = "scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+                  el.style.transform = "scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")" + (Math.abs(rotDeg) > 0.01 ? " rotate(" + rotDeg.toFixed(2) + "deg)" : "");
                 } else {
-                  el.style.transform = "none";
+                  el.style.transform = Math.abs(rotDeg) > 0.01 ? ("rotate(" + rotDeg.toFixed(2) + "deg)") : "none";
                 }
                 if (l.kind === "text") {
                   var fullTxt = String(l.text || "");
@@ -467,7 +509,7 @@
             card.className = "fallback-card";
             var tagEl = document.createElement("div");
             tagEl.className = "fallback-tag";
-            tagEl.textContent = slots.tag || beat.beat_type || "VISUAL";
+            tagEl.textContent = slots.tag || "实测";
             var hEl = document.createElement("h1");
             hEl.className = "fallback-headline";
             hEl.textContent = slots.headline || beat.id || "";
@@ -487,6 +529,11 @@
 
         var capHost = document.getElementById("captions-host");
         var hideCaptions = Boolean(data.meta && data.meta.hide_captions);
+        var capBaseRgb = [255, 255, 255];
+        var capPastRgb = [226, 232, 240];
+        var capFutureRgb = [203, 213, 225];
+        var capActiveRgb = hexToRgb(pal.accent2 || pal.accent || "#38BDF8");
+        var isRpgHud = (surfSt.caption_mode === "rpg_hud");
         (hideCaptions ? [] : (data.captions || [])).forEach(function (cue, idx) {
           var startS = (cue.start_ms || 0) / 1000;
           var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
@@ -500,7 +547,7 @@
           sec.setAttribute("data-track-index", "5");
 
           var box = document.createElement("div");
-          box.className = "caption-box";
+          box.className = "caption-box" + (isRpgHud ? " rpg-hud" : "");
           box.setAttribute("data-layout-allow-safe-zone", "");
           var p = document.createElement("p");
           p.className = "caption-text";
@@ -566,14 +613,14 @@
                   var sp = spans[k];
                   sp.style.transform = "scale(" + (1.0 + 0.08 * env).toFixed(3) + ")";
                   if (env > 0.05) {
-                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
-                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                    sp.style.color = lerpColor(capBaseRgb, capActiveRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = "800";
                   } else if (now > tm.e) {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
-                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 1) : lerpColor(capBaseRgb, capPastRgb, 0.4);
+                    sp.style.fontWeight = tm.isKw ? "800" : "700";
                   } else {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
-                    sp.style.fontWeight = "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 0.8) : lerpColor(capBaseRgb, capFutureRgb, 0.5);
+                    sp.style.fontWeight = "700";
                   }
                 }
               }

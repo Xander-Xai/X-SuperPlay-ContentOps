@@ -168,6 +168,7 @@ def build_word_ass_subtitles(
     primary_hex: str = "#18181B",
     highlight_hex: str = "#157F8B",
     bg_hex: str = "#E9EDEF",
+    outline_hex: Optional[str] = None,
     font_name: str = "Microsoft YaHei",
     font_size: int = 46,
     margin_v: int = 370,
@@ -189,7 +190,7 @@ def build_word_ass_subtitles(
 
     primary_ass = _hex_to_ass_bgr(primary_hex, "&H001B1818")
     accent_ass = _hex_to_ass_bgr(highlight_hex, "&H008B7F15")
-    outline_ass = _hex_to_ass_bgr(bg_hex, "&H00EFECE9")
+    outline_ass = _hex_to_ass_bgr(outline_hex or bg_hex, "&H00EFECE9")
 
     header = "\n".join([
         "[Script Info]",
@@ -676,6 +677,7 @@ def compose_episode(
                 primary_hex=str(st.get("primary") or "#18181B"),
                 highlight_hex=str(st.get("highlight") or "#157F8B"),
                 bg_hex=bg_hex,
+                outline_hex=str(st.get("outline") or bg_hex),
                 font_name=str(st.get("font") or "Microsoft YaHei"),
                 font_size=int(st.get("size_px") or 46),
                 margin_v=int(st.get("margin_v") or 370),

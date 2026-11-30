@@ -264,7 +264,8 @@
       "persona": "28-35 岁中低音，略带沙哑磁性，冷静理性，不带情绪煽动",
       "provider_hint": "minimax_native/speech-2.8-hd",
       "voice_id": "moss_audio_3f811ad6-c5e8-11f1-b75a-46ff53cb9e58",
-      "voice_alias": "founder_primary_v1"
+      "voice_alias": "founder_primary_v1",
+      "tts_speed": 1.2
     },
     "bgm": {
       "style": "低音量暗氛围电子乐，无鼓点，无跳跃节奏",

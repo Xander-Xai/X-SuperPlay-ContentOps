@@ -1,6 +1,6 @@
 {
   "schema": "contentops.carousel-cards/v1",
-  "skins": ["editorial-warm", "tech-card-clean"],
+  "skins": ["dark-studio", "clean-product", "chalkboard-lab", "pixel-hud", "editorial-warm", "tech-card-clean"],
   "aspects": {
     "3:4": { "width": 1080, "height": 1440, "use_case": "3:4 竖版核心图文组图" },
     "16:9": { "width": 1200, "height": 675, "use_case": "16:9 横版信息卡" }

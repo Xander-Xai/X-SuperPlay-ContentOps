@@ -60,6 +60,9 @@ cookies/
 .claude/
 .workbuddy/
 
+# Local reference videos & downloaded analysis sources (large media, keep local)
+references/
+
 # Outputs / cache (build artifacts)
 outputs/
 projects/*/final/

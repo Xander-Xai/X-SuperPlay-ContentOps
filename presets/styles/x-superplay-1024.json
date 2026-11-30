@@ -1,19 +1,54 @@
 {
   "schema": "contentops.style-preset/v1",
   "name": "x-superplay-1024",
-  "generated_at": "2026-11-29T08:38:00Z",
+  "generated_at": "2026-11-29T10:50:00Z",
+  "source": {
+    "vision_mode": "hydrogen_native_multimodal",
+    "max_seconds_cap": 90,
+    "reference_samples": [
+      {
+        "slug": "1024-ui",
+        "duration_s": 67.245,
+        "analyzed_duration_s": 67.245,
+        "cuts_first_5s": 1,
+        "avg_shot_sec": 5.173,
+        "max_shot_sec": 12.4
+      },
+      {
+        "slug": "1024-devmaster",
+        "duration_s": 24.45,
+        "analyzed_duration_s": 24.45,
+        "cuts_first_5s": 1,
+        "avg_shot_sec": 4.075,
+        "max_shot_sec": 16.117
+      },
+      {
+        "slug": "1024-zhuzige",
+        "duration_s": 443.267,
+        "analyzed_duration_s": 90.0,
+        "cuts_first_5s": 0,
+        "avg_shot_sec": 90.0,
+        "max_shot_sec": 90.0,
+        "note": "Continuous presenter anchor with HUD/card overlays swapping every 3-6s"
+      }
+    ]
+  },
+  "tts_speed": 1.2,
+  "target_speech_cps": 5.3,
   "pacing": {
-    "first_5s_cuts": 2,
+    "first_5s_cuts": 1,
     "first_5s_density": "high",
-    "max_static_sec": 3.5,
-    "sfx_density_per_min": 10.0,
-    "avg_shot_sec": 4.5,
-    "max_shot_sec": 8.0
+    "max_static_sec": 3.2,
+    "sfx_density_per_min": 14.0,
+    "avg_shot_sec": 4.6,
+    "max_shot_sec": 12.4,
+    "tts_speed": 1.2,
+    "target_speech_cps": 5.3
   },
   "shot_mix": {
     "hook_card": 0.2,
-    "tech_demo_pip": 0.45,
-    "concept_card": 0.15,
+    "tech_demo_pip": 0.5,
+    "concept_card": 0.1,
     "formula_derivation": 0.0,
     "kinetic_callout": 0.2
   },
@@ -23,33 +58,34 @@
       "sfx": "tick_mech"
     },
     "contrast": {
-      "action": "highlight",
+      "action": "pip_in",
       "sfx": "whoosh_soft"
     },
     "proper_nouns": {
-      "action": "pip_in",
+      "action": "highlight",
       "sfx": "pop_crisp"
     },
     "conclusion": {
-      "action": "highlight",
+      "action": "zoom",
       "sfx": "thud_low"
     }
   },
   "visual_tokens": {
-    "background": "#F4F2ED",
-    "text_primary": "#18181B",
-    "accent": "#087FA6",
+    "theme": "dark-studio",
+    "background": "#0B0D12",
+    "text_primary": "#F4F6FA",
+    "accent": "#22D3EE",
     "subtitle_safe_zone": {
       "position": "bottom_safe_zone",
       "top_px": 120,
-      "left_px": 64,
-      "right_px": 160,
-      "bottom_px": 360
+      "left_px": 56,
+      "right_px": 120,
+      "bottom_px": 200
     }
   },
   "copy_rhythm": {
-    "avg_chars_per_sentence": 14.0,
-    "hook_0_to_3s_structure": "counter_intuitive_claim_plus_metric",
-    "max_spoken_clause_chars": 24
+    "avg_chars_per_sentence": 12.5,
+    "hook_0_to_3s_structure": "pain_point_demo_plus_github_solution",
+    "max_spoken_clause_chars": 20
   }
 }

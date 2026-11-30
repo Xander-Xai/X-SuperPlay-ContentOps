@@ -3,23 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, height=1920" />
-    <title>X-SuperPlay Tech Demo PiP · Editorial Kinetic</title>
+    <title>X-SuperPlay Kinetic Composition</title>
     <script src="vendor/gsap.min.js"></script>
     <style>
       :root {
         --hf-bg: #F4F2ED;
         --hf-surface: #FFFFFF;
+        --hf-surface-glass: rgba(255, 255, 255, 0.88);
         --hf-ink: #18181B;
         --hf-muted: #5C6970;
         --hf-accent: #087FA6;
         --hf-accent2: #C4DCE3;
         --hf-problem: #C84D42;
-        --hf-border: #DDD8CE;
-        --hf-obsidian: #141417;
+        --hf-hairline: rgba(24, 24, 27, 0.12);
+        --hf-card-border: 1px solid rgba(24, 24, 27, 0.12);
+        --hf-card-shadow: 0 24px 60px rgba(15, 23, 42, 0.14), 0 6px 18px rgba(15, 23, 42, 0.06);
+        --hf-backdrop-blur: blur(12px);
+        --hf-grid-stroke: rgba(24, 24, 27, 0.045);
+        --hf-grid-dot: rgba(24, 24, 27, 0.10);
+        --hf-glow-1: none;
+        --hf-glow-2: none;
         --hf-safe-top: 120px;
-        --hf-safe-left: 64px;
-        --hf-safe-right: 160px;
-        --hf-safe-bottom: 360px;
+        --hf-safe-left: 56px;
+        --hf-safe-right: 120px;
+        --hf-safe-bottom: 190px;
       }
       * { box-sizing: border-box; }
       html, body {
@@ -55,13 +62,20 @@
         background: var(--hf-bg);
         z-index: 0;
       }
+      .ambient-glow {
+        position: absolute;
+        inset: 0;
+        opacity: 0.22;
+        pointer-events: none;
+        z-index: 1;
+      }
       .optical-backdrop {
         position: absolute;
         inset: -120px;
         width: 1320px;
         height: 2160px;
         pointer-events: none;
-        z-index: 1;
+        z-index: 2;
       }
       .optical-grid-svg {
         position: absolute;
@@ -77,7 +91,7 @@
         height: 1920px;
         transform-origin: 50% 45%;
         will-change: transform;
-        z-index: 3;
+        z-index: 4;
       }
       .stage-dof {
         position: absolute;
@@ -85,7 +99,7 @@
         width: 1080px;
         height: 1920px;
         transform-origin: 50% 48%;
-        will-change: transform, opacity;
+        will-change: transform, opacity, filter;
       }
       .clip {
         position: absolute;
@@ -93,16 +107,21 @@
         width: 1080px;
         height: 1920px;
       }
-      /* Top editorial telemetry strip — zero card boxes */
+      .atomic-token {
+        display: inline-block;
+        white-space: nowrap;
+      }
+
+      /* Top minimal telemetry strip */
       .top-bar {
         position: absolute;
-        top: 76px;
+        top: 66px;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        z-index: 7;
+        gap: 14px;
+        z-index: 8;
       }
       .top-bar-row {
         display: flex;
@@ -119,6 +138,7 @@
         height: 10px;
         border-radius: 50%;
         background: var(--hf-accent);
+        box-shadow: 0 0 12px var(--hf-accent);
         display: inline-block;
       }
       .kicker {
@@ -131,64 +151,72 @@
       }
       .ep-tag {
         font-family: "ContentOpsMono", monospace;
-        font-size: 22px;
+        font-size: 21px;
         font-weight: 600;
         letter-spacing: 0.08em;
-        color: #3F474D;
+        color: var(--hf-muted);
       }
       .progress-track {
         position: relative;
         width: 100%;
-        height: 2px;
-        background: rgba(24, 24, 27, 0.10);
+        height: 3px;
+        border-radius: 99px;
+        background: var(--hf-hairline);
         overflow: hidden;
       }
       .progress-fill {
         width: 100%;
         height: 100%;
-        background: var(--hf-accent);
+        background: linear-gradient(90deg, var(--hf-accent), var(--hf-accent2));
         transform-origin: left center;
         transform: scaleX(0);
       }
 
-      /* Full-frame editorial stage — no outer box */
+      /* Expanded central stage reclaiming wasted bottom margin */
       .main-stage {
         position: absolute;
-        top: 192px;
+        top: 148px;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
-        bottom: calc(var(--hf-safe-bottom) + 132px);
+        bottom: calc(var(--hf-safe-bottom) + 98px);
         display: flex;
         flex-direction: column;
         justify-content: flex-start;
-        gap: 24px;
+        gap: 22px;
+        perspective: 1400px;
       }
       .beat-kicker-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding-bottom: 14px;
-        border-bottom: 1.5px solid rgba(24, 24, 27, 0.12);
+        padding-bottom: 12px;
+        border-bottom: 1.5px solid var(--hf-hairline);
+        flex-shrink: 0;
       }
       .beat-index {
         font-family: "ContentOpsMono", monospace;
         font-size: 22px;
         font-weight: 700;
-        letter-spacing: 0.10em;
-        color: #3F474D;
+        letter-spacing: 0.12em;
+        color: var(--hf-muted);
       }
       .beat-label {
         display: inline-flex;
         align-items: center;
         gap: 10px;
-        font-size: 28px;
+        padding: 6px 16px;
+        border-radius: 999px;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        backdrop-filter: var(--hf-backdrop-blur);
+        font-size: 24px;
         font-weight: 700;
         letter-spacing: 0.03em;
         color: var(--hf-ink);
       }
       .beat-label-dot {
-        width: 10px;
-        height: 10px;
+        width: 9px;
+        height: 9px;
         border-radius: 50%;
         background: var(--hf-accent);
         display: inline-block;
@@ -200,18 +228,19 @@
         color: var(--hf-problem);
       }
 
-      /* Massive 60%-80% screen width visual anchor */
+      /* Massive visual anchor block */
       .hero-anchor-block {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        padding: 12px 0 6px 0;
+        gap: 10px;
+        padding: 4px 0;
+        flex-shrink: 0;
       }
       .strike-compare-row {
         display: flex;
         align-items: baseline;
         flex-wrap: wrap;
-        gap: 28px;
+        gap: 20px;
       }
       .old-num-wrap {
         position: relative;
@@ -220,19 +249,20 @@
       .old-num {
         font-family: "ContentOpsMono", monospace;
         font-variant-numeric: tabular-nums;
-        font-size: 164px;
-        line-height: 0.96;
+        font-size: 58px;
+        line-height: 1.08;
         font-weight: 800;
-        letter-spacing: -0.04em;
+        letter-spacing: -0.03em;
         color: var(--hf-muted);
         display: inline-block;
+        white-space: nowrap;
       }
       .strike-svg {
         position: absolute;
-        left: -12px;
-        right: -12px;
+        left: -8px;
+        right: -8px;
         top: 12%;
-        width: calc(100% + 24px);
+        width: calc(100% + 16px);
         height: 76%;
         pointer-events: none;
         overflow: visible;
@@ -240,12 +270,12 @@
       .strike-path {
         fill: none;
         stroke: var(--hf-problem);
-        stroke-width: 14;
+        stroke-width: 10;
         stroke-linecap: round;
       }
       .arrow-sep {
         font-family: "ContentOpsMono", monospace;
-        font-size: 72px;
+        font-size: 48px;
         font-weight: 700;
         color: var(--hf-muted);
         display: inline-block;
@@ -253,18 +283,20 @@
       .new-num {
         font-family: "ContentOpsMono", monospace;
         font-variant-numeric: tabular-nums;
-        font-size: 196px;
-        line-height: 0.92;
+        font-size: 96px;
+        line-height: 1.0;
         font-weight: 800;
-        letter-spacing: -0.04em;
+        letter-spacing: -0.03em;
         color: var(--hf-accent);
         display: inline-block;
+        white-space: nowrap;
+        text-shadow: 0 6px 28px rgba(56, 189, 248, 0.25);
       }
       .new-num.problem {
         color: var(--hf-problem);
       }
       .hero-unit {
-        font-size: 36px;
+        font-size: 32px;
         font-weight: 700;
         letter-spacing: 0.02em;
         color: var(--hf-ink);
@@ -273,28 +305,30 @@
       .hero-counter-row {
         display: flex;
         align-items: baseline;
-        gap: 20px;
+        gap: 18px;
       }
       .hero-counter-val {
         font-family: "ContentOpsMono", monospace;
         font-variant-numeric: tabular-nums;
-        font-size: 204px;
-        line-height: 0.94;
+        font-size: 152px;
+        line-height: 0.96;
         font-weight: 800;
         letter-spacing: -0.04em;
         color: var(--hf-accent);
         display: inline-block;
+        text-shadow: 0 8px 32px rgba(56, 189, 248, 0.24);
       }
       .hero-counter-val.problem {
         color: var(--hf-problem);
       }
 
-      /* Masked kinetic typography */
+      /* Kinetic Typography */
       .beat-headline {
         margin: 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
+        flex-shrink: 0;
       }
       .mask-clip {
         display: block;
@@ -303,10 +337,12 @@
       .mask-inner {
         display: block;
         will-change: transform;
+        word-break: keep-all;
+        overflow-wrap: normal;
       }
       .headline-line {
-        font-size: 76px;
-        line-height: 1.12;
+        font-size: 72px;
+        line-height: 1.14;
         font-weight: 800;
         color: var(--hf-ink);
         letter-spacing: -0.025em;
@@ -321,51 +357,73 @@
         line-height: 1.48;
         font-weight: 500;
         color: var(--hf-muted);
-        max-width: 880px;
+        max-width: 904px;
+        word-break: keep-all;
+        flex-shrink: 0;
       }
 
-      /* Open-stage frameless evidence plate (no white card wrapper) */
+      /* 2.5D Screen Studio Evidence Stage (Zero black pillarbox, zero fake filename chrome) */
+      .evidence-stage-wrap {
+        flex: 1;
+        min-height: 360px;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        perspective: 1400px;
+      }
       .evidence-plate {
         position: relative;
-        flex: 1;
-        min-height: 440px;
         width: 100%;
-        background: var(--hf-obsidian);
-        border: 1px solid rgba(24, 24, 27, 0.16);
-        border-radius: 14px;
+        max-height: 100%;
+        background: var(--hf-surface);
+        border: var(--hf-card-border);
+        border-radius: 18px;
+        box-shadow: var(--hf-card-shadow);
         overflow: hidden;
         display: flex;
         flex-direction: column;
+        transform-style: preserve-3d;
+        will-change: transform, opacity;
       }
       .plate-chrome {
-        height: 42px;
-        padding: 0 20px;
-        background: #1D1D22;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        height: 38px;
+        padding: 0 18px;
+        background: var(--hf-surface-glass);
+        border-bottom: 1px solid var(--hf-hairline);
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-shrink: 0;
       }
+      .window-dots {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .win-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .win-dot.r { background: #FF5F56; }
+      .win-dot.y { background: #FFBD2E; }
+      .win-dot.g { background: #27C93F; }
       .plate-title {
-        font-family: "ContentOpsMono", monospace;
+        font-family: "ContentOpsSans", sans-serif;
         font-size: 18px;
         font-weight: 600;
-        color: #A1A1AA;
-        letter-spacing: 0.04em;
-      }
-      .plate-tag {
-        font-family: "ContentOpsMono", monospace;
-        font-size: 17px;
-        font-weight: 700;
-        color: #67C5E2;
+        color: var(--hf-muted);
+        letter-spacing: 0.02em;
       }
       .plate-viewport {
         position: relative;
-        flex: 1;
         width: 100%;
+        flex: 1;
+        min-height: 0;
         overflow: hidden;
-        background: var(--hf-obsidian);
+        background: var(--hf-surface);
       }
       .zoom-outer {
         width: 100%;
@@ -383,51 +441,57 @@
       .zoom-inner video {
         width: 100%;
         height: 100%;
-        object-fit: contain;
+        object-fit: cover;
         display: block;
       }
       .hl-sweep {
         position: absolute;
         left: 3%;
         width: 94%;
-        background: rgba(8, 127, 166, 0.24);
-        border: 3px solid var(--hf-accent);
-        border-radius: 6px;
+        background: rgba(56, 189, 248, 0.14);
+        border: 2.5px solid var(--hf-accent);
+        border-radius: 8px;
+        box-shadow: 0 0 0 9999px rgba(8, 10, 16, 0.44);
         transform-origin: left center;
         transform: scaleX(0);
+        opacity: 0;
         pointer-events: none;
         will-change: transform, opacity;
       }
+
+      /* Modern frosted / elevated insight cards (zero border-left-6px cliche) */
       .concept-list {
         list-style: none;
-        margin: 8px 0 0 0;
+        margin: 4px 0 0 0;
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 14px;
+        flex-shrink: 0;
       }
       .concept-item {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         gap: 18px;
         padding: 18px 22px;
-        background: var(--hf-surface);
-        border: 1.5px solid var(--hf-border);
-        border-left: 6px solid var(--hf-muted);
-        border-radius: 10px;
-        opacity: 0.34;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+        backdrop-filter: var(--hf-backdrop-blur);
+        border-radius: 14px;
+        opacity: 0.36;
+        word-break: keep-all;
         will-change: transform, opacity, border-color;
-      }
-      .concept-item.is-active {
-        border-left-color: var(--hf-accent);
       }
       .concept-num {
         font-family: "ContentOpsMono", monospace;
-        font-size: 26px;
+        font-size: 22px;
         font-weight: 800;
         color: var(--hf-accent);
+        background: var(--hf-hairline);
+        padding: 6px 12px;
+        border-radius: 8px;
         flex-shrink: 0;
-        padding-top: 2px;
       }
       .concept-copy {
         display: flex;
@@ -435,34 +499,51 @@
         gap: 4px;
       }
       .concept-title {
-        font-size: 32px;
+        font-size: 30px;
         font-weight: 700;
-        line-height: 1.3;
+        line-height: 1.32;
         color: var(--hf-ink);
+        word-break: keep-all;
       }
       .concept-detail {
-        font-size: 24px;
+        font-size: 23px;
         font-weight: 500;
         line-height: 1.4;
         color: var(--hf-muted);
       }
 
-      /* Foreground DoF Evidence Spotlight (replaces tiny corner card) */
+      /* MotionPack embedded stage */
+      .pack-stage {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .pack-layer {
+        position: absolute;
+        box-sizing: border-box;
+        white-space: pre-wrap;
+        transform-origin: 0 0;
+      }
+
+      /* Foreground DoF Evidence Spotlight PiP */
       .pip-layer {
         position: absolute;
         inset: 0;
         pointer-events: none;
         z-index: 10;
+        perspective: 1400px;
       }
       .pip-spotlight {
         position: absolute;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
-        top: 390px;
-        height: 780px;
-        background: var(--hf-obsidian);
+        top: 320px;
+        max-height: 920px;
+        background: var(--hf-surface);
         border: 2px solid var(--hf-accent);
-        border-radius: 18px;
+        border-radius: 20px;
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.45);
         overflow: hidden;
         display: flex;
         flex-direction: column;
@@ -472,15 +553,15 @@
         left: auto;
         right: var(--hf-safe-right);
         top: auto;
-        bottom: calc(var(--hf-safe-bottom) + 128px);
-        width: 520px;
-        height: 440px;
+        bottom: calc(var(--hf-safe-bottom) + 116px);
+        width: 560px;
+        max-height: 540px;
       }
       .pip-spotlight.circle {
         left: auto;
         right: var(--hf-safe-right);
         top: auto;
-        bottom: calc(var(--hf-safe-bottom) + 132px);
+        bottom: calc(var(--hf-safe-bottom) + 120px);
         width: 340px;
         height: 340px;
         border-radius: 50%;
@@ -489,69 +570,84 @@
         display: none;
       }
       .pip-bar {
-        padding: 18px 24px;
-        background: #1C1C22;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+        padding: 14px 22px;
+        background: var(--hf-surface-glass);
+        border-bottom: 1px solid var(--hf-hairline);
+        backdrop-filter: var(--hf-backdrop-blur);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 14px;
         flex-shrink: 0;
       }
       .pip-bar-left {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 2px;
       }
       .pip-badge {
         font-family: "ContentOpsMono", monospace;
-        font-size: 19px;
+        font-size: 18px;
         font-weight: 700;
         letter-spacing: 0.06em;
-        color: #67C5E2;
-        text-transform: uppercase;
+        color: var(--hf-accent);
       }
       .pip-caption {
-        font-size: 28px;
+        font-size: 26px;
         line-height: 1.25;
         font-weight: 700;
-        color: #F4F2ED;
+        color: var(--hf-ink);
       }
       .pip-live-dot {
-        width: 12px;
-        height: 12px;
+        width: 11px;
+        height: 11px;
         border-radius: 50%;
-        background: #38BDF8;
+        background: var(--hf-accent);
+        box-shadow: 0 0 10px var(--hf-accent);
         flex-shrink: 0;
       }
       .pip-viewport {
         position: relative;
         flex: 1;
         width: 100%;
+        min-height: 0;
         overflow: hidden;
-        background: var(--hf-obsidian);
+        background: var(--hf-surface);
       }
 
-      /* Word-by-word kinetic captions locked strictly inside bottom & right safe zone */
+      /* Integrated Stroke-Outlined Captions flush with Douyin bottom safe zone */
       .caption-box {
         position: absolute;
         left: var(--hf-safe-left);
         right: var(--hf-safe-right);
         bottom: var(--hf-safe-bottom);
-        min-height: 110px;
+        min-height: 92px;
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 12;
+        z-index: 14;
       }
       .caption-text {
         margin: 0;
-        font-size: 48px;
+        padding: 6px 18px;
+        font-size: 46px;
         line-height: 1.32;
-        font-weight: 500;
-        color: var(--hf-ink);
+        font-weight: 800;
+        color: #FFFFFF;
         text-align: center;
-        letter-spacing: 0.01em;
+        letter-spacing: 0.015em;
+        -webkit-text-stroke: 6px rgba(10, 12, 18, 0.92);
+        paint-order: stroke fill;
+        text-shadow: 0 4px 16px rgba(0, 0, 0, 0.78);
+      }
+      .caption-box.rpg-hud .caption-text {
+        background: rgba(20, 20, 30, 0.94);
+        border: 3px solid rgba(246, 241, 229, 0.9);
+        border-radius: 6px;
+        box-shadow: 6px 6px 0px rgba(0, 0, 0, 0.85);
+        -webkit-text-stroke: 0px transparent;
+        text-shadow: none;
+        padding: 12px 26px;
       }
       .cap-word {
         display: inline-block;
@@ -563,11 +659,11 @@
         margin: 0 3px;
       }
       .cap-word.is-kw {
-        border-bottom: 3px solid rgba(8, 127, 166, 0.45);
+        border-bottom: 3px solid var(--hf-accent);
         padding-bottom: 1px;
       }
 
-      /* Topmost optical texture layer (vignette + dynamic film grain) */
+      /* Topmost optical texture layer */
       .optical-top {
         position: absolute;
         inset: 0;
@@ -589,7 +685,7 @@
         top: -100px;
         width: 1280px;
         height: 2120px;
-        opacity: 0.012;
+        opacity: 0.018;
         will-change: transform;
       }
     </style>
@@ -597,23 +693,22 @@
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
       <div class="canvas-bg"></div>
+      <div class="ambient-glow" id="ambient-glow"></div>
 
-      <!-- Bottom Optical Backdrop: drifting architectural grid + restrained light orbs -->
+      <!-- Optical Backdrop: perspective grid -->
       <div class="optical-backdrop">
         <svg id="optical-grid-svg" class="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <pattern id="hf-grid-pat" width="72" height="72" patternUnits="userSpaceOnUse">
-              <path d="M 72 0 L 0 0 0 72" fill="none" stroke="#18181B" stroke-opacity="0.045" stroke-width="1" />
-              <circle cx="0" cy="0" r="1.4" fill="#18181B" fill-opacity="0.09" />
+              <path id="hf-grid-line" d="M 72 0 L 0 0 0 72" fill="none" stroke="rgba(24,24,27,0.045)" stroke-width="1" />
+              <circle id="hf-grid-dot" cx="0" cy="0" r="1.4" fill="rgba(24,24,27,0.09)" />
             </pattern>
             <radialGradient id="hf-orb-accent" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.03" />
-              <stop offset="65%" stop-color="#087FA6" stop-opacity="0.01" />
+              <stop offset="0%" stop-color="#087FA6" stop-opacity="0.04" />
               <stop offset="100%" stop-color="#087FA6" stop-opacity="0" />
             </radialGradient>
             <radialGradient id="hf-orb-warm" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.025" />
-              <stop offset="70%" stop-color="#C8B698" stop-opacity="0.005" />
+              <stop offset="0%" stop-color="#C8B698" stop-opacity="0.03" />
               <stop offset="100%" stop-color="#C8B698" stop-opacity="0" />
             </radialGradient>
           </defs>
@@ -626,12 +721,11 @@
       <header class="top-bar" data-layout-allow-safe-zone data-layout-ignore>
         <div class="top-bar-row">
           <span class="kicker-wrap"><span class="kicker-dot"></span><span id="hdr-kicker" class="kicker">X超玩 · 1024</span></span>
-          <span id="hdr-tag" class="ep-tag">AUDIO-FIRST</span>
+          <span id="hdr-tag" class="ep-tag"></span>
         </div>
         <div class="progress-track"><div id="top-progress-fill" class="progress-fill"></div></div>
       </header>
 
-      <!-- Virtual Camera (Ken Burns) + Depth of Field Wrapper -->
       <div id="stage-kenburns" class="stage-kenburns">
         <div id="stage-dof" class="stage-dof" data-layout-allow-overlap data-layout-allow-occlusion>
           <div id="beats-host"></div>
@@ -642,7 +736,6 @@
       <div id="captions-host"></div>
       <div id="audio-host"></div>
 
-      <!-- Topmost Optical Texture: Neutralized Vignette (preserves base token RGB) + Subtle Film Grain -->
       <div class="optical-top">
         <svg class="vignette-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -666,9 +759,9 @@
         var raw = document.getElementById("timeline-data").textContent.trim();
         var data = (raw && raw.charAt(0) === "{") ? JSON.parse(raw) : {
           meta: { duration_ms: 5000, palette: {} },
-          header: { kicker: "X超玩 · 1024", episode_tag: "DEMO" },
+          header: { kicker: "X超玩 · 1024", episode_tag: "" },
           beats: [{
-            id: "beat-1", start_ms: 0, end_ms: 5000,
+            id: "beat-1", beat_index: 1, total_beats: 1, start_ms: 0, end_ms: 5000,
             slots: { tag: "实测", strike_value: "268", new_value: "19", unit: "个 Skill", headline: "删掉冗余，流水线才跑通", summary: "等待 timeline.json 注入。" }
           }],
           pips: [],
@@ -676,16 +769,34 @@
         };
 
         var root = document.getElementById("root");
-        var pal = (data.meta && data.meta.palette) || {};
+        var meta = data.meta || {};
+        var pal = meta.palette || {};
+        var surfSt = meta.surface_style || {};
         var docStyle = document.documentElement.style;
         if (pal.base) docStyle.setProperty("--hf-bg", pal.base);
         if (pal.surface) docStyle.setProperty("--hf-surface", pal.surface);
+        if (pal.surface_glass) docStyle.setProperty("--hf-surface-glass", pal.surface_glass);
         if (pal.ink) docStyle.setProperty("--hf-ink", pal.ink);
         if (pal.muted) docStyle.setProperty("--hf-muted", pal.muted);
         if (pal.accent) docStyle.setProperty("--hf-accent", pal.accent);
         if (pal.accent2) docStyle.setProperty("--hf-accent2", pal.accent2);
         if (pal.problem) docStyle.setProperty("--hf-problem", pal.problem);
-        var sz = (data.meta && data.meta.safe_zone) || {};
+        if (pal.hairline) docStyle.setProperty("--hf-hairline", pal.hairline);
+        if (surfSt.card_shadow) docStyle.setProperty("--hf-card-shadow", surfSt.card_shadow);
+        if (surfSt.card_border) docStyle.setProperty("--hf-card-border", surfSt.card_border);
+        if (surfSt.backdrop_blur) docStyle.setProperty("--hf-backdrop-blur", surfSt.backdrop_blur);
+
+        var gridLine = document.getElementById("hf-grid-line");
+        var gridDot = document.getElementById("hf-grid-dot");
+        if (gridLine && surfSt.grid_stroke) gridLine.setAttribute("stroke", surfSt.grid_stroke);
+        if (gridDot && surfSt.grid_dot) gridDot.setAttribute("fill", surfSt.grid_dot);
+        var glowEl = document.getElementById("ambient-glow");
+        if (glowEl && (surfSt.glow_primary || surfSt.glow_secondary)) {
+          var glows = [surfSt.glow_primary, surfSt.glow_secondary].filter(function (g) { return g && g !== "none"; });
+          if (glows.length) glowEl.style.background = glows.join(", ");
+        }
+
+        var sz = meta.safe_zone || {};
         if (sz.top_px) docStyle.setProperty("--hf-safe-top", sz.top_px + "px");
         if (sz.left_px) docStyle.setProperty("--hf-safe-left", sz.left_px + "px");
         if (sz.right_px) docStyle.setProperty("--hf-safe-right", sz.right_px + "px");
@@ -693,34 +804,57 @@
           docStyle.setProperty("--hf-safe-bottom", (sz.subtitle_bottom_px || sz.bottom_px) + "px");
         }
 
-        var totalS = Math.max(1, (data.meta && data.meta.duration_ms ? data.meta.duration_ms : 5000) / 1000);
+        var totalS = Math.max(1, (meta.duration_ms ? meta.duration_ms : 5000) / 1000);
         root.setAttribute("data-duration", totalS.toFixed(3));
 
+        var INTERNAL_BAN = /^(hook_card|tech_demo_pip|ui_callout|insight_cards|kinetic_caption|hook_full|evidence_stage|pip_overlay|concept_card|kinetic_callout|audio-first|motion-pack|verified source|evidence stage)$/i;
+        function cleanLabel(val, fallback) {
+          var s = String(val || "").trim();
+          if (!s || INTERNAL_BAN.test(s) || /\.(png|jpg|jpeg|webp|mp4|mov|webm|json)$/i.test(s)) return fallback || "";
+          return s;
+        }
+
         var hdr = data.header || {};
-        if (hdr.kicker) document.getElementById("hdr-kicker").textContent = hdr.kicker;
-        if (hdr.episode_tag) document.getElementById("hdr-tag").textContent = hdr.episode_tag;
+        document.getElementById("hdr-kicker").textContent = cleanLabel(hdr.kicker, "X超玩 · 1024") || "X超玩 · 1024";
+        document.getElementById("hdr-tag").textContent = cleanLabel(hdr.episode_tag, "");
 
         function hexToRgb(hex) {
-          var clean = String(hex || "#18181B").replace("#", "");
-          if (clean.length === 3) {
-            clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
-          }
+          var clean = String(hex || "#FFFFFF").replace("#", "");
+          if (clean.length === 3) clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
           var num = parseInt(clean, 16) || 0;
           return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
         }
         function lerpColor(c1, c2, t) {
           var k = Math.max(0, Math.min(1, t));
-          var r = Math.round(c1.r + (c2.r - c1.r) * k);
-          var g = Math.round(c1.g + (c2.g - c1.g) * k);
-          var b = Math.round(c1.b + (c2.b - c1.b) * k);
-          return "rgb(" + r + "," + g + "," + b + ")";
+          return "rgb(" + Math.round(c1.r + (c2.r - c1.r) * k) + "," +
+            Math.round(c1.g + (c2.g - c1.g) * k) + "," +
+            Math.round(c1.b + (c2.b - c1.b) * k) + ")";
         }
 
-        var inkRgb = hexToRgb(pal.ink || "#18181B");
-        var mutedRgb = hexToRgb(pal.muted || "#5C6970");
-        var accentRgb = hexToRgb(pal.accent || "#087FA6");
+        // Atomic numeric/unit/spec wrapper — prevents mid-number line breaks (e.g. 23.15, -13.9, BT.709, 0-3ms)
+        var ATOMIC_TOKEN_RE = /([+-]?\d+(?:[.,–\-~]\d+)*(?:\s?(?:ms|s|dB|LUFS|px|%|倍|项|个|帧|fps|MB|GB))?|[A-Za-z]+(?:[.\-_][A-Za-z0-9]+)+|[A-Za-z]{2,}(?:\s+\d+)?|色差|音画|响度)/g;
+        function appendAtomicText(container, text) {
+          var str = String(text || "");
+          if (!str) return;
+          var last = 0;
+          ATOMIC_TOKEN_RE.lastIndex = 0;
+          var m;
+          while ((m = ATOMIC_TOKEN_RE.exec(str)) !== null) {
+            if (m.index > last) {
+              container.appendChild(document.createTextNode(str.slice(last, m.index)));
+            }
+            var sp = document.createElement("span");
+            sp.className = "atomic-token";
+            sp.textContent = m[0];
+            container.appendChild(sp);
+            last = m.index + m[0].length;
+          }
+          if (last < str.length) {
+            container.appendChild(document.createTextNode(str.slice(last)));
+          }
+        }
 
-        // Deterministic seeded film grain tile (zero Math.random)
+        // Deterministic seeded film grain
         (function initGrain() {
           var canvas = document.getElementById("grain-canvas");
           if (!canvas || !canvas.getContext) return;
@@ -753,6 +887,7 @@
           }
         })();
 
+        // Smart line splitter that NEVER splits inside numbers or ASCII tokens
         function splitHeadlineLines(text, maxUnits) {
           var rawText = String(text || "").trim();
           if (!rawText) return [];
@@ -761,26 +896,42 @@
           parts.forEach(function (part) {
             if (part.length <= maxUnits) {
               out.push(part);
+              return;
+            }
+            var tokens = part.match(/([+-]?\d+(?:[.,–\-~]\d+)*|[A-Za-z0-9_.\-]+|\s+|.)/g) || [part];
+            var mid = Math.ceil(part.length / 2);
+            var bestIdx = -1;
+            var bestDist = 9999;
+            var acc = 0;
+            for (var i = 0; i < tokens.length - 1; i++) {
+              acc += tokens[i].length;
+              var dist = Math.abs(acc - mid);
+              if (acc >= 3 && (part.length - acc) >= 3 && dist < bestDist) {
+                bestDist = dist;
+                bestIdx = acc;
+              }
+            }
+            if (bestIdx > 0 && bestIdx < part.length) {
+              out.push(part.slice(0, bestIdx).trim());
+              out.push(part.slice(bestIdx).trim());
             } else {
-              var mid = Math.ceil(part.length / 2);
-              out.push(part.slice(0, mid));
-              out.push(part.slice(mid));
+              out.push(part);
             }
           });
-          return out;
+          return out.filter(Boolean);
         }
 
         function buildMaskedHeadline(text, subScale) {
           var h1 = document.createElement("h1");
           h1.className = "beat-headline";
-          var lines = splitHeadlineLines(text, subScale ? 15 : 11);
+          var lines = splitHeadlineLines(text, subScale ? 16 : 13);
           var inners = [];
           lines.forEach(function (lineText) {
             var clip = document.createElement("span");
             clip.className = "mask-clip";
             var inner = document.createElement("span");
             inner.className = "mask-inner headline-line" + (subScale ? " sub-scale" : "");
-            inner.textContent = lineText;
+            appendAtomicText(inner, lineText);
             clip.appendChild(inner);
             h1.appendChild(clip);
             inners.push(inner);
@@ -788,9 +939,12 @@
           return { el: h1, inners: inners };
         }
 
-        function buildMediaViewport(mediaPath, mediaFit, mediaId, startS, durS, zoomCfg, sweepCfg) {
+        function buildMediaViewport(mediaPath, mediaFit, mediaId, startS, durS, zoomCfg, sweepCfg, mediaW, mediaH) {
           var viewport = document.createElement("div");
           viewport.className = "plate-viewport";
+          if (mediaW && mediaH && mediaW > 0 && mediaH > 0) {
+            viewport.style.aspectRatio = mediaW + " / " + mediaH;
+          }
           var zoomOuter = document.createElement("div");
           zoomOuter.className = "zoom-outer";
           var zoomInner = document.createElement("div");
@@ -800,7 +954,14 @@
           var mediaEl = document.createElement(isVideo ? "video" : "img");
           mediaEl.id = mediaId;
           mediaEl.src = mediaPath;
-          mediaEl.style.objectFit = (mediaFit === "cover") ? "cover" : "contain";
+          mediaEl.style.objectFit = (mediaFit === "cover") ? "cover" : "cover";
+          if (!isVideo && !(mediaW && mediaH)) {
+            mediaEl.onload = function () {
+              if (mediaEl.naturalWidth > 0 && mediaEl.naturalHeight > 0) {
+                viewport.style.aspectRatio = mediaEl.naturalWidth + " / " + mediaEl.naturalHeight;
+              }
+            };
+          }
           if (isVideo) {
             mediaEl.muted = true;
             mediaEl.setAttribute("muted", "");
@@ -831,15 +992,16 @@
 
         function scheduleFocusZoomAndSweep(tl, refs, startS, durS, zoomCfg, sweepCfg) {
           var z = zoomCfg || {};
-          var targetScale = Math.max(1.0, Math.min(1.85, Number(z.scale || 1.32)));
+          var targetScale = Math.max(1.0, Math.min(1.55, Number(z.scale || 1.24)));
           var fx = (z.focus_x !== undefined) ? Number(z.focus_x) : 0.45;
-          var fy = (z.focus_y !== undefined) ? Number(z.focus_y) : 0.36;
-          // Clamp pan within pre-scale bounds so edges never pull away
-          var maxFrac = (targetScale - 1.0) / (2.0 * targetScale);
-          var shiftXFrac = Math.max(-maxFrac, Math.min(maxFrac, 0.5 - fx));
-          var shiftYFrac = Math.max(-maxFrac, Math.min(maxFrac, 0.5 - fy));
+          var fy = (z.focus_y !== undefined) ? Number(z.focus_y) : 0.40;
+          // Anchor left-aligned code/terminal views near left edge so code letters NEVER clip off-screen
+          var originX = (fx <= 0.54) ? Math.max(0, Math.min(10, (fx - 0.35) * 35)) : Math.min(92, fx * 100);
+          var originY = Math.max(10, Math.min(90, fy * 100));
+          refs.zoomOuter.style.transformOrigin = originX.toFixed(1) + "% " + originY.toFixed(1) + "%";
+
           var zoomDelay = Math.min(0.45, durS * 0.16);
-          var zoomDur = Math.max(0.6, Math.min(1.5, durS * 0.55));
+          var zoomDur = Math.max(0.55, Math.min(1.4, durS * 0.52));
 
           tl.fromTo(
             refs.zoomOuter,
@@ -847,20 +1009,14 @@
             { scale: targetScale, duration: zoomDur, ease: "power2.inOut" },
             startS + zoomDelay
           );
-          tl.fromTo(
-            refs.zoomInner,
-            { xPercent: 0, yPercent: 0 },
-            { xPercent: shiftXFrac * 100, yPercent: shiftYFrac * 100, duration: zoomDur, ease: "power2.inOut" },
-            startS + zoomDelay
-          );
 
           if (refs.sweepEl) {
-            var swDelay = (sweepCfg && sweepCfg.delay_s !== undefined) ? Number(sweepCfg.delay_s) : (zoomDelay + zoomDur * 0.45);
+            var swDelay = (sweepCfg && sweepCfg.delay_s !== undefined) ? Number(sweepCfg.delay_s) : (zoomDelay + zoomDur * 0.35);
             var swAt = Math.min(startS + durS - 0.35, startS + swDelay);
             tl.fromTo(
               refs.sweepEl,
-              { scaleX: 0, opacity: 0.92 },
-              { scaleX: 1, opacity: 0.92, duration: 0.42, ease: "power3.out" },
+              { scaleX: 0, opacity: 0 },
+              { scaleX: 1, opacity: 1, duration: 0.42, ease: "power3.out" },
               Math.max(startS, swAt)
             );
           }
@@ -869,12 +1025,13 @@
         window.__timelines = window.__timelines || {};
         var tl = gsap.timeline({ paused: true });
 
-        // Continuous deterministic optical drift + Ken Burns breathing + grain step
-        tl.to("#stage-kenburns", { scale: 1.04, duration: totalS, ease: "none" }, 0);
+        tl.to("#stage-kenburns", { scale: 1.032, duration: totalS, ease: "none" }, 0);
         tl.to("#optical-grid-svg", { y: -56, duration: totalS, ease: "none" }, 0);
         tl.to("#bg-orb-1", { attr: { cx: 880, cy: 560 }, duration: totalS, ease: "none" }, 0);
         tl.to("#bg-orb-2", { attr: { cx: 390, cy: 1320 }, duration: totalS, ease: "none" }, 0);
-        tl.to("#top-progress-fill", { scaleX: 1, duration: totalS, ease: "none" }, 0);
+        var progStart = (meta.progress_start !== undefined) ? Number(meta.progress_start) : 0;
+        var progEnd = (meta.progress_end !== undefined) ? Number(meta.progress_end) : 1;
+        tl.fromTo("#top-progress-fill", { scaleX: progStart }, { scaleX: progEnd, duration: totalS, ease: "none" }, 0);
 
         var grainCanvas = document.getElementById("grain-canvas");
         var grainDriver = { t: 0 };
@@ -895,8 +1052,10 @@
         var totalBeats = (data.beats || []).length;
         (data.beats || []).forEach(function (beat, idx) {
           var startS = (beat.start_ms || 0) / 1000;
-          var endS = (beat.end_ms || data.meta.duration_ms) / 1000;
+          var endS = (beat.end_ms || meta.duration_ms) / 1000;
           var durS = Math.max(0.25, endS - startS);
+          var dispIdx = Number(beat.beat_index || (idx + 1));
+          var dispTotal = Number(beat.total_beats || totalBeats);
 
           var sec = document.createElement("section");
           sec.id = "beat-clip-" + idx;
@@ -905,28 +1064,103 @@
           sec.setAttribute("data-duration", durS.toFixed(3));
           sec.setAttribute("data-track-index", "1");
 
+          var slots = beat.slots || {};
+          var packData = slots.pack_data;
+          if (packData && Array.isArray(packData.layers) && packData.layers.length) {
+            var pStage = document.createElement("div");
+            pStage.className = "pack-stage";
+            pStage.setAttribute("data-layout-allow-overlap", "");
+            pStage.setAttribute("data-layout-allow-occlusion", "");
+            var pNodes = {};
+            var pItems = [];
+            packData.layers.forEach(function (layer) {
+              if (layer.hidden || (layer.kind === "text" && !String(layer.text || "").trim())) return;
+              var el = document.createElement("div");
+              el.className = "pack-layer";
+              el.id = "b" + idx + "_" + layer.id;
+              var st = layer.style || {};
+              if (layer.kind === "path") {
+                var svgNS = "http://www.w3.org/2000/svg";
+                var svg = document.createElementNS(svgNS, "svg");
+                svg.setAttribute("viewBox", "0 0 100 100");
+                svg.setAttribute("preserveAspectRatio", "none");
+                svg.style.width = "100%";
+                svg.style.height = "100%";
+                svg.style.overflow = "visible";
+                var path = document.createElementNS(svgNS, "path");
+                path.setAttribute("d", layer.path || "");
+                ["fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin"].forEach(function (sk) {
+                  if (st[sk] !== undefined && st[sk] !== null) path.style[sk] = st[sk];
+                });
+                svg.appendChild(path);
+                el.appendChild(svg);
+              } else if (layer.kind === "text") {
+                el.textContent = String(layer.text || "");
+              }
+              Object.keys(st).forEach(function (k) { el.style[k] = st[k]; });
+              if (layer.kind === "ellipse") el.style.borderRadius = "50%";
+              (pNodes[layer.parent] || pStage).appendChild(el);
+              pNodes[layer.id] = el;
+              pItems.push([el, layer]);
+            });
+            sec.appendChild(pStage);
+            var pClock = { t: startS };
+            tl.to(pClock, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                var absT = pClock.t;
+                for (var i = 0; i < pItems.length; i++) {
+                  var el = pItems[i][0];
+                  var l = pItems[i][1];
+                  if (absT < l.start - 1e-4 || absT > l.end + 1e-4) {
+                    el.style.display = "none";
+                    continue;
+                  }
+                  el.style.display = "";
+                  var frames = l.frames || [];
+                  var a = frames[0] || { x: 0, y: 0, w: 100, h: 100, opacity: 1, rotation: 0, reveal: 1 };
+                  var b = a;
+                  for (var fi = 0; fi < frames.length; fi++) {
+                    if (frames[fi].t <= absT) { a = frames[fi]; b = frames[fi]; }
+                    else { b = frames[fi]; break; }
+                  }
+                  var span = b.t - a.t;
+                  var q = span > 1e-5 ? Math.max(0, Math.min(1, (absT - a.t) / span)) : 0;
+                  el.style.left = (a.x + (b.x - a.x) * q).toFixed(2) + "px";
+                  el.style.top = (a.y + (b.y - a.y) * q).toFixed(2) + "px";
+                  el.style.width = (l.kind === "group" ? a.w : (a.w + (b.w - a.w) * q)).toFixed(2) + "px";
+                  el.style.height = (l.kind === "group" ? a.h : (a.h + (b.h - a.h) * q)).toFixed(2) + "px";
+                  el.style.opacity = (a.opacity + (b.opacity - a.opacity) * q).toFixed(4);
+                }
+              }
+            }, startS);
+            beatsHost.appendChild(sec);
+            return;
+          }
+
           var stage = document.createElement("div");
           stage.className = "main-stage";
           stage.id = "beat-stage-" + idx;
           stage.setAttribute("data-layout-allow-overlap", "");
           stage.setAttribute("data-layout-allow-occlusion", "");
 
-          var slots = beat.slots || {};
           var isProblem = slots.status_tone === "problem";
 
-          // Micro telemetry header inside beat
+          // Micro chapter indicator with real global index
           var kickerRow = document.createElement("div");
           kickerRow.className = "beat-kicker-row";
           var bIdx = document.createElement("span");
           bIdx.className = "beat-index";
           bIdx.setAttribute("data-layout-ignore", "");
-          bIdx.textContent = "0" + (idx + 1) + " / 0" + totalBeats;
+          bIdx.textContent = String(dispIdx).padStart(2, "0") + " / " + String(dispTotal).padStart(2, "0");
           var bLabel = document.createElement("span");
           bLabel.className = "beat-label" + (isProblem ? " problem" : "");
           var dot = document.createElement("span");
           dot.className = "beat-label-dot";
           bLabel.appendChild(dot);
-          bLabel.appendChild(document.createTextNode(slots.tag || "实测"));
+          bLabel.appendChild(document.createTextNode(cleanLabel(slots.tag, "实测") || "实测"));
           kickerRow.appendChild(bIdx);
           kickerRow.appendChild(bLabel);
           stage.appendChild(kickerRow);
@@ -934,7 +1168,7 @@
           if (idx === 0) {
             tl.set(kickerRow, { y: 0, opacity: 1 }, startS);
           } else {
-            tl.fromTo(kickerRow, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
+            tl.fromTo(kickerRow, { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: "expo.out" }, startS);
           }
 
           var hasHeroStat = Boolean(slots.strike_value || slots.counter_to !== undefined || slots.hero_value !== undefined);
@@ -976,26 +1210,27 @@
             if (slots.unit) {
               var unitSpan = document.createElement("span");
               unitSpan.className = "hero-unit";
-              unitSpan.textContent = String(slots.unit);
+              appendAtomicText(unitSpan, String(slots.unit));
               row.appendChild(unitSpan);
-              tl.fromTo(unitSpan, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: "expo.out" }, startS + 0.56);
+              tl.fromTo(unitSpan, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.50);
             }
             anchor.appendChild(row);
             stage.appendChild(anchor);
 
-            // Measure SVG strikethrough length deterministically
-            var pathLen = 240;
-            strikePath.style.strokeDasharray = String(pathLen);
-            strikePath.style.strokeDashoffset = String(pathLen);
+            strikePath.style.strokeDasharray = "240";
+            strikePath.style.strokeDashoffset = "240";
 
             if (idx === 0) {
-              tl.fromTo(oldWrap, { y: 12, opacity: 0.94 }, { y: 0, opacity: 1, duration: 0.28, ease: "expo.out" }, startS);
+              tl.fromTo(oldWrap, { y: 0, opacity: 1 }, { y: 0, opacity: 1, duration: 0.25, ease: "expo.out" }, startS);
+              tl.set(strikePath, { strokeDashoffset: 0 }, startS + 0.12);
+              tl.fromTo(arrow, { scaleX: 1, opacity: 1 }, { scaleX: 1, opacity: 1, duration: 0.20, ease: "expo.out" }, startS);
+              tl.fromTo(newNum, { y: 0, scale: 1, opacity: 1 }, { y: 0, scale: 1, opacity: 1, duration: 0.30, ease: "expo.out" }, startS);
             } else {
-              tl.fromTo(oldWrap, { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.04);
+              tl.fromTo(oldWrap, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.32, ease: "expo.out" }, startS + 0.04);
+              tl.to(strikePath, { strokeDashoffset: 0, duration: 0.28, ease: "power4.out" }, startS + 0.30);
+              tl.fromTo(arrow, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.22, ease: "expo.out" }, startS + 0.38);
+              tl.fromTo(newNum, { y: 38, scale: 1.18, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: "expo.out" }, startS + 0.42);
             }
-            tl.to(strikePath, { strokeDashoffset: 0, duration: 0.28, ease: "power4.out" }, startS + 0.36);
-            tl.fromTo(arrow, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.24, ease: "expo.out" }, startS + 0.44);
-            tl.fromTo(newNum, { y: 48, scale: 1.24, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.44, ease: "expo.out" }, startS + 0.48);
           } else if (slots.counter_to !== undefined || slots.hero_value !== undefined) {
             var anchorC = document.createElement("div");
             anchorC.className = "hero-anchor-block";
@@ -1010,9 +1245,9 @@
             if (slots.unit) {
               var uEl = document.createElement("span");
               uEl.className = "hero-unit";
-              uEl.textContent = String(slots.unit);
+              appendAtomicText(uEl, String(slots.unit));
               rowC.appendChild(uEl);
-              tl.fromTo(uEl, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.48);
+              tl.fromTo(uEl, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.42);
             }
             anchorC.appendChild(rowC);
             stage.appendChild(anchorC);
@@ -1021,15 +1256,13 @@
               var cProxy = { v: startVal };
               tl.to(cProxy, {
                 v: targetVal,
-                duration: 0.72,
+                duration: 0.68,
                 ease: "expo.out",
-                onUpdate: function () {
-                  valEl.textContent = Math.round(cProxy.v).toLocaleString();
-                }
+                onUpdate: function () { valEl.textContent = Math.round(cProxy.v).toLocaleString(); }
               }, startS + 0.06);
-              tl.fromTo(valEl, { scale: 0.78, y: 36, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.72, ease: "expo.out" }, startS + 0.06);
+              tl.fromTo(valEl, { scale: 0.82, y: 28, opacity: idx === 0 ? 1 : 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.68, ease: "expo.out" }, startS + 0.06);
             } else {
-              tl.fromTo(valEl, { scale: 0.85, y: 36, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.45, ease: "expo.out" }, startS + 0.06);
+              tl.fromTo(valEl, { scale: 0.88, y: 28, opacity: idx === 0 ? 1 : 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.42, ease: "expo.out" }, startS + 0.06);
             }
           }
 
@@ -1038,18 +1271,18 @@
             stage.appendChild(masked.el);
             tl.fromTo(
               masked.inners,
-              { y: "115%", scaleX: 1.025 },
-              { y: "0%", scaleX: 1.0, duration: 0.48, stagger: 0.04, ease: "expo.out" },
-              startS + (hasHeroStat ? 0.14 : 0.04)
+              { y: idx === 0 ? "18%" : "115%", scaleX: 1.02 },
+              { y: "0%", scaleX: 1.0, duration: 0.44, stagger: 0.04, ease: "expo.out" },
+              startS + (idx === 0 ? 0.0 : (hasHeroStat ? 0.12 : 0.04))
             );
           }
 
           if (slots.summary) {
             var p = document.createElement("p");
             p.className = "beat-summary";
-            p.textContent = slots.summary;
+            appendAtomicText(p, slots.summary);
             stage.appendChild(p);
-            tl.fromTo(p, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "power4.out" }, startS + 0.22);
+            tl.fromTo(p, { y: idx === 0 ? 8 : 18, opacity: idx === 0 ? 0.95 : 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "power4.out" }, startS + (idx === 0 ? 0.08 : 0.20));
           }
 
           if (slots.points && slots.points.length) {
@@ -1065,23 +1298,23 @@
               copy.className = "concept-copy";
               var tEl = document.createElement("div");
               tEl.className = "concept-title";
-              tEl.textContent = typeof pt === "string" ? pt : (pt.text || "");
+              appendAtomicText(tEl, typeof pt === "string" ? pt : (pt.text || ""));
               copy.appendChild(tEl);
               if (pt && pt.detail) {
                 var dEl = document.createElement("div");
                 dEl.className = "concept-detail";
-                dEl.textContent = pt.detail;
+                appendAtomicText(dEl, pt.detail);
                 copy.appendChild(dEl);
               }
               li.appendChild(num);
               li.appendChild(copy);
               ul.appendChild(li);
 
-              var revealAt = (pt && pt.reveal_at_ms !== undefined) ? (Number(pt.reveal_at_ms) / 1000) : (startS + 0.25 + pIdx * 0.45);
+              var revealAt = (pt && pt.reveal_at_ms !== undefined) ? (Number(pt.reveal_at_ms) / 1000) : (startS + 0.22 + pIdx * 0.42);
               tl.fromTo(
                 li,
-                { y: 18, opacity: 0.34 },
-                { y: 0, opacity: 1.0, borderLeftColor: pal.accent || "#087FA6", duration: 0.32, ease: "expo.out" },
+                { y: 18, opacity: 0.38 },
+                { y: 0, opacity: 1.0, borderColor: pal.accent || "#38BDF8", duration: 0.32, ease: "expo.out" },
                 Math.max(startS, Math.min(startS + durS - 0.25, revealAt))
               );
             });
@@ -1089,38 +1322,60 @@
           }
 
           if (slots.media_path) {
+            var stageWrap = document.createElement("div");
+            stageWrap.className = "evidence-stage-wrap";
             var plate = document.createElement("div");
             plate.className = "evidence-plate";
+
+            var cleanMediaTitle = cleanLabel(slots.media_label, "");
             var chrome = document.createElement("div");
             chrome.className = "plate-chrome";
             chrome.setAttribute("data-layout-ignore", "");
-            var pTitle = document.createElement("span");
-            pTitle.className = "plate-title";
-            pTitle.textContent = slots.media_label || String(slots.media_path).split("/").pop();
-            var pTag = document.createElement("span");
-            pTag.className = "plate-tag";
-            pTag.textContent = (beat.beat_type === "EVIDENCE_STAGE") ? "EVIDENCE STAGE" : "VERIFIED SOURCE";
-            chrome.appendChild(pTitle);
-            chrome.appendChild(pTag);
+            var dotsWrap = document.createElement("span");
+            dotsWrap.className = "window-dots";
+            dotsWrap.innerHTML = '<span class="win-dot r"></span><span class="win-dot y"></span><span class="win-dot g"></span>';
+            chrome.appendChild(dotsWrap);
+            if (cleanMediaTitle) {
+              var pTitle = document.createElement("span");
+              pTitle.className = "plate-title";
+              appendAtomicText(pTitle, cleanMediaTitle);
+              chrome.appendChild(pTitle);
+            }
             plate.appendChild(chrome);
 
             var sweepCfg = slots.highlight_sweep || slots.highlight_box;
             var refs = buildMediaViewport(
               slots.media_path,
-              slots.media_fit || "contain",
+              slots.media_fit || "cover",
               "beat-media-" + idx,
               startS,
               durS,
               slots.focus_zoom,
-              sweepCfg
+              sweepCfg,
+              slots.media_width,
+              slots.media_height
             );
             plate.appendChild(refs.viewport);
-            stage.appendChild(plate);
+            stageWrap.appendChild(plate);
+            stage.appendChild(stageWrap);
 
             if (idx === 0) {
-              tl.fromTo(plate, { y: 14, scale: 0.99, opacity: 0.92 }, { y: 0, scale: 1, opacity: 1, duration: 0.36, ease: "expo.out" }, startS);
+              tl.fromTo(
+                plate,
+                { y: 10, scale: 0.98, rotateY: -2.5, rotateX: 1.5, opacity: 1 },
+                { y: 0, scale: 1, rotateY: 0.8, rotateX: 0, duration: 0.55, ease: "expo.out" },
+                startS
+              );
             } else {
-              tl.fromTo(plate, { y: 34, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.46, ease: "expo.out" }, startS + 0.18);
+              tl.fromTo(
+                plate,
+                { y: 34, scale: 0.94, rotateY: -5.0, rotateX: 2.5, opacity: 0 },
+                { y: 0, scale: 1, rotateY: 0.8, rotateX: 0, opacity: 1, duration: 0.52, ease: "expo.out" },
+                startS + 0.14
+              );
+            }
+            if (durS > 2.0) {
+              tl.to(plate, { rotateY: -1.2, y: -4, duration: durS - 0.8, ease: "sine.inOut" }, startS + 0.7);
             }
             if (slots.focus_zoom || sweepCfg) {
               scheduleFocusZoomAndSweep(tl, refs, startS, durS, slots.focus_zoom, sweepCfg);
@@ -1131,7 +1386,7 @@
           beatsHost.appendChild(sec);
         });
 
-        // Build merged DoF windows for active PiP overlays
+        // Optical Depth-of-Field blur + scale retreat during active PiP overlays
         var pipIntervals = (data.pips || []).map(function (pip) {
           var s = (pip.start_ms || 0) / 1000;
           var e = Math.max(s + 0.35, (pip.end_ms || (pip.start_ms + 2500)) / 1000);
@@ -1147,13 +1402,13 @@
           }
         });
 
-        // Synced crisp scale/opacity background retreat + return (no CSS blur filter)
         mergedDof.forEach(function (iv) {
           var pullInAt = iv[0];
           var pullBackAt = Math.max(pullInAt + 0.36, iv[1] - 0.30);
           tl.to("#stage-dof", {
-            scale: 0.94,
-            opacity: 0.36,
+            scale: 0.95,
+            opacity: 0.52,
+            filter: "blur(5px)",
             duration: 0.32,
             ease: "power3.out"
           }, pullInAt);
@@ -1161,13 +1416,14 @@
             tl.to("#stage-dof", {
               scale: 1.0,
               opacity: 1.0,
+              filter: "blur(0px)",
               duration: 0.32,
               ease: "power3.out"
             }, pullBackAt);
           }
         });
 
-        // Foreground PiP Evidence Spotlights with Focus Zoom & Highlighter Sweep
+        // Foreground PiP Evidence Spotlights
         var pipHost = document.getElementById("pip-host");
         (data.pips || []).forEach(function (pip, idx) {
           var startS = (pip.start_ms || 0) / 1000;
@@ -1194,14 +1450,17 @@
           bar.className = "pip-bar";
           var barLeft = document.createElement("div");
           barLeft.className = "pip-bar-left";
-          var badge = document.createElement("span");
-          badge.className = "pip-badge";
-          badge.setAttribute("data-layout-ignore", "");
-          badge.textContent = pip.label || ("EVIDENCE · " + (pip.trigger_keyword || ""));
+          var pipBadgeTxt = cleanLabel(pip.label, "");
+          if (pipBadgeTxt) {
+            var badge = document.createElement("span");
+            badge.className = "pip-badge";
+            badge.setAttribute("data-layout-ignore", "");
+            badge.textContent = pipBadgeTxt;
+            barLeft.appendChild(badge);
+          }
           var cap = document.createElement("span");
           cap.className = "pip-caption";
-          cap.textContent = pip.caption || "";
-          barLeft.appendChild(badge);
+          appendAtomicText(cap, pip.caption || pip.trigger_keyword || "");
           barLeft.appendChild(cap);
           var liveDot = document.createElement("span");
           liveDot.className = "pip-live-dot";
@@ -1215,12 +1474,14 @@
             vpWrap.className = "pip-viewport";
             refs = buildMediaViewport(
               pip.media_path,
-              pip.media_fit || "contain",
+              pip.media_fit || "cover",
               "pip-media-" + idx,
               startS,
               durS,
-              pip.focus_zoom || { scale: 1.35, focus_x: 0.46, focus_y: 0.36 },
-              pip.highlight_sweep
+              pip.focus_zoom || { scale: 1.24, focus_x: 0.45, focus_y: 0.48 },
+              pip.highlight_sweep,
+              pip.media_width,
+              pip.media_height
             );
             vpWrap.appendChild(refs.viewport);
             card.appendChild(vpWrap);
@@ -1232,14 +1493,14 @@
 
           tl.fromTo(
             card,
-            { y: 44, scale: 0.91, opacity: 0 },
-            { y: 0, scale: 1.0, opacity: 1, duration: 0.34, ease: "expo.out" },
+            { y: 40, scale: 0.90, rotateY: -4, opacity: 0 },
+            { y: 0, scale: 1.0, rotateY: 0, opacity: 1, duration: 0.34, ease: "expo.out" },
             startS
           );
           if (durS > 0.7) {
             tl.to(
               card,
-              { y: 24, scale: 0.95, opacity: 0, duration: 0.24, ease: "power3.in" },
+              { y: 20, scale: 0.95, opacity: 0, duration: 0.24, ease: "power3.in" },
               startS + durS - 0.24
             );
           }
@@ -1249,15 +1510,21 @@
               refs,
               startS,
               durS,
-              pip.focus_zoom || { scale: 1.34, focus_x: 0.45, focus_y: 0.36 },
-              pip.highlight_sweep || { enabled: true, top_pct: 36, height_pct: 18 }
+              pip.focus_zoom || { scale: 1.24, focus_x: 0.45, focus_y: 0.48 },
+              pip.highlight_sweep || { enabled: true, top_pct: 42, height_pct: 18 }
             );
           }
         });
 
-        // Word-by-word kinetic captions driven by word_timestamps
+        // Integrated stroke-shadow / RPG HUD bottom captions
         var capHost = document.getElementById("captions-host");
-        var hideCaptions = Boolean(data.meta && data.meta.hide_captions);
+        var hideCaptions = Boolean(meta && meta.hide_captions);
+        var capBaseRgb = { r: 255, g: 255, b: 255 };
+        var capPastRgb = { r: 226, g: 232, b: 240 };
+        var capFutureRgb = { r: 203, g: 213, b: 225 };
+        var capActiveRgb = hexToRgb(pal.accent2 || pal.accent || "#38BDF8");
+        var isRpgHud = (surfSt.caption_mode === "rpg_hud");
+
         (hideCaptions ? [] : (data.captions || [])).forEach(function (cue, idx) {
           var startS = (cue.start_ms || 0) / 1000;
           var endS = (cue.end_ms || (cue.start_ms + 1500)) / 1000;
@@ -1271,7 +1538,7 @@
           sec.setAttribute("data-track-index", "5");
 
           var box = document.createElement("div");
-          box.className = "caption-box";
+          box.className = "caption-box" + (isRpgHud ? " rpg-hud" : "");
           box.setAttribute("data-layout-allow-safe-zone", "");
           var p = document.createElement("p");
           p.className = "caption-text";
@@ -1337,25 +1604,20 @@
                 for (var k = 0; k < spans.length; k++) {
                   var tm = timings[k];
                   var env = 0;
-                  if (now >= tm.s && now <= tm.e) {
-                    env = 1.0;
-                  } else if (now > tm.e && now < tm.e + 0.16) {
-                    env = 1.0 - (now - tm.e) / 0.16;
-                  } else if (now < tm.s && now > tm.s - 0.04) {
-                    env = (now - (tm.s - 0.04)) / 0.04;
-                  }
+                  if (now >= tm.s && now <= tm.e) env = 1.0;
+                  else if (now > tm.e && now < tm.e + 0.16) env = 1.0 - (now - tm.e) / 0.16;
+                  else if (now < tm.s && now > tm.s - 0.04) env = (now - (tm.s - 0.04)) / 0.04;
                   var sp = spans[k];
-                  var sc = 1.0 + 0.08 * env;
-                  sp.style.transform = "scale(" + sc.toFixed(3) + ")";
+                  sp.style.transform = "scale(" + (1.0 + 0.08 * env).toFixed(3) + ")";
                   if (env > 0.05) {
-                    sp.style.color = lerpColor(tm.isKw ? accentRgb : inkRgb, accentRgb, Math.max(tm.isKw ? 1 : 0, env));
-                    sp.style.fontWeight = env > 0.4 ? "800" : "600";
+                    sp.style.color = lerpColor(capBaseRgb, capActiveRgb, Math.max(tm.isKw ? 1 : 0, env));
+                    sp.style.fontWeight = "800";
                   } else if (now > tm.e) {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 1) : lerpColor(inkRgb, mutedRgb, 0.25);
-                    sp.style.fontWeight = tm.isKw ? "700" : "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 1) : lerpColor(capBaseRgb, capPastRgb, 0.35);
+                    sp.style.fontWeight = "800";
                   } else {
-                    sp.style.color = tm.isKw ? lerpColor(inkRgb, accentRgb, 0.75) : lerpColor(inkRgb, mutedRgb, 0.45);
-                    sp.style.fontWeight = "500";
+                    sp.style.color = tm.isKw ? lerpColor(capBaseRgb, capActiveRgb, 0.78) : lerpColor(capBaseRgb, capFutureRgb, 0.45);
+                    sp.style.fontWeight = "700";
                   }
                 }
               }
@@ -1364,10 +1626,10 @@
         });
 
         var audioHost = document.getElementById("audio-host");
-        if (data.meta && data.meta.audio_src) {
+        if (meta && meta.audio_src) {
           var a = document.createElement("audio");
           a.id = "narration-audio";
-          a.src = data.meta.audio_src;
+          a.src = meta.audio_src;
           a.setAttribute("data-start", "0");
           a.setAttribute("data-duration", totalS.toFixed(3));
           a.setAttribute("data-track-index", "10");

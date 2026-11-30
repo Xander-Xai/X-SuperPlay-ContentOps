@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X-SuperPlay Cards</title>
+  <style>
+/* @INLINE:_shared/carousel_v2.css */
+:root {
+  --c-base: #0B0D12;
+  --c-surface: rgba(18, 22, 32, 0.90);
+  --c-surface-alt: rgba(26, 32, 46, 0.92);
+  --c-ink: #F4F6FA;
+  --c-muted: #94A3B8;
+  --c-accent: #22D3EE;
+  --c-accent-2: #FACC15;
+  --c-accent-soft: rgba(34, 211, 238, 0.14);
+  --c-problem: #F87171;
+  --c-problem-soft: rgba(248, 113, 113, 0.15);
+  --c-ok: #34D399;
+  --c-ok-soft: rgba(52, 211, 153, 0.15);
+  --c-border: rgba(255, 255, 255, 0.12);
+  --c-shadow: 0 24px 60px rgba(0, 0, 0, 0.50);
+  --c-grid-line: rgba(148, 163, 184, 0.06);
+  --c-pill-bg: rgba(34, 211, 238, 0.14);
+  --c-pill-ink: #22D3EE;
+  --c-badge-bg: #22D3EE;
+  --c-badge-ink: #071018;
+  --c-quote-bg: rgba(17, 24, 39, 0.95);
+  --c-glow-bg:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.16), transparent 44%),
+    radial-gradient(circle at 86% 82%, rgba(250, 204, 21, 0.10), transparent 46%);
+}
+.surface-panel, .cover-lead-card, .compare-col, .flow-card, .check-card, .anchor-tile {
+  backdrop-filter: blur(12px);
+}
+  </style>
+</head>
+<body>
+  <div id="deck" class="deck"></div>
+  <script>
+// @INLINE:_shared/carousel_v2.js
+  </script>
+</body>
+</html>

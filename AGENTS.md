@@ -61,8 +61,21 @@ For comic-style explanatory images, consult the pinned GitHub `comic-explainer-i
 
 ## Carousel & Graphic Template Lock (Phase 2)
 
-- Agents producing graphic/carousel decks (`3:4` 1080x1440 or `16:9` 1200x675) **MUST NEVER write freeform HTML or CSS**. Emit ONLY a `cards.json` matching `templates/carousel/schema.json` (skins: `editorial-warm`, `tech-card-clean`; page types: `cover`, `hook`, `points`, `compare`, `screenshot`, `ending`) and render via `python scripts/render_cards.py --cards-json <cards.json>`.
-- Video agents using `HyperFrames` / `Manim` via `EngineRouter` **MUST NEVER write freeform CSS or bypass `config/engine_registry.json`**; emit structured beat/timeline/cue JSON routed by account DNA `render.engine_policy` and locked templates (`templates/video/{tech-demo-pip,insight-cards}` + `scripts/manim_scenes.py`).
+- Agents producing graphic/carousel decks (`3:4` 1080x1440 or `16:9` 1200x675) **MUST NEVER write freeform HTML or CSS**. Emit ONLY a `cards.json` matching `templates/carousel/schema.json` (skins: `dark-studio`, `clean-product`, `chalkboard-lab`, `pixel-hud`, `editorial-warm`, `tech-card-clean`; page types: `cover`, `hook`, `points`, `compare`, `flow`, `checklist`, `screenshot`, `ending`) and render via `python scripts/render_cards.py --cards-json <cards.json>`.
+- Video agents using `HyperFrames` / `Manim` via `EngineRouter` **MUST NEVER write freeform CSS or bypass `config/engine_registry.json`**; emit structured beat/timeline/cue JSON routed by account DNA `render.engine_policy` and locked templates (`templates/video/{tech-demo-pip,insight-cards,motion-pack}` + `scripts/manim_scenes.py`) plus multi-theme `config/design_tokens.json` themes.
+
+## Visual Critic Gate (Mandatory Delivery Gate)
+
+Whenever producing or re-rendering a video (`final.mp4` / `qa_contact_sheet.png`) or carousel deck (`card-01..05.png`), the agent **MUST** inspect the actual rendered image artifacts directly using multimodal `read_file` (`receipts/qa_contact_sheet.png`, `work/qc-frames/*`, and `assets/cards/card-*.png`) before reporting completion to the user, and explicitly audit all 6 redlines:
+
+1. **Zero internal engineering leaks**: No internal enum names (`hook_card`, `tech_demo_pip`, `ui_callout`, `insight_cards`, `kinetic_caption`, `MOTION-PACK`), no skin-name watermarks (`editorial-warm`, `tech-card-clean`), no raw filenames (`.png`, `.mp4`), and no fake `01 / 01` chapter counters.
+2. **Zero atomic number / unit splits**: Decimal numbers, negative numbers, percentages, color specs, and durations (`23.15`, `-13.9`, `BT.709`, `0–3ms`, `-14.0 ± 0.5`) never break across lines.
+3. **Zero black-bar letterboxing / pillarboxed evidence**: Source UI screenshots and clips render inside adaptive 2.5D floating frames (never squeezed into coarse black pillarboxes).
+4. **Zero text clipping or ghost overlaps**: Leftmost code columns stay inside the canvas during `focus_zoom`, and no frame-0 ghost double text appears.
+5. **Zero empty bottom/sideplate voids**: Main stage + captions reclaim bottom safe-zone margin cleanly (`subtitle_bottom_px: 190`, stroke-outlined or RPG HUD captions) and carousel cards utilize >=85% canvas with rich visual anchors without 30% dead voids.
+6. **Natural brisk narration pacing (>= 4.5 chars/s)**: Target 5.0–5.8 chars/s (`tts_speed >= 1.15`, pause compaction applied, silence ratio <= 8%, measured and cited from real output).
+
+**If ANY of the 6 redlines fails, delivery to the user is BLOCKED — fix and re-render first.**
 
 ## 3. Content Truth Boundary
 
