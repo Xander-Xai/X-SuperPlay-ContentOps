@@ -68,31 +68,35 @@ BEAT_TEMPLATES = (
 )
 
 FORBIDDEN_CSS_TOKENS = (
-    "backdrop-filter",
-    "linear-gradient",
-    "radial-gradient",
-    "text-shadow",
-    "-webkit-text-stroke",
-    "box-shadow",
-    "filter: blur(",
-    "filter:blur(",
-    "rotate(",
-    "keyframes shake",
-    "keyframes bounce",
+    "@import url(http",
+    "@import \"http",
+    "@import 'http",
+    "javascript:",
+    "keyframes blink",
+    "text-decoration: blink",
+    "text-decoration:blink",
 )
 
 FORBIDDEN_CSS_PATTERNS = (
-    ("filter_blur", re.compile(r"filter\s*:\s*[^;{}]*blur\s*\(", re.IGNORECASE)),
-    ("filter_drop_shadow", re.compile(r"filter\s*:\s*[^;{}]*drop-shadow\s*\(", re.IGNORECASE)),
-    ("box_shadow", re.compile(r"box-shadow\s*:\s*[^;{}]+", re.IGNORECASE)),
-    ("backdrop_filter", re.compile(r"backdrop-filter\s*:\s*[^;{}]+", re.IGNORECASE)),
-    ("css_gradient", re.compile(r"(linear|radial)-gradient\s*\(", re.IGNORECASE)),
-    ("css_var_blur_decl", re.compile(r"--[a-z0-9_-]*blur[a-z0-9_-]*\s*:", re.IGNORECASE)),
+    ("remote_font_import", re.compile(r"@import\s+url\(\s*['\"]?https?://", re.IGNORECASE)),
+    ("remote_css_url", re.compile(r"url\(\s*['\"]?https?://", re.IGNORECASE)),
+    ("infinite_blink_anim", re.compile(r"animation(?:-name)?\s*:[^;{}]*\bblink\b", re.IGNORECASE)),
+    (
+        "fullscreen_opaque_blocker",
+        re.compile(r"z-index\s*:\s*(?:999|[5-9]\d{2,})[^}]*inset\s*:\s*0[^}]*opacity\s*:\s*1(?:\.0+)?\s*;", re.IGNORECASE | re.DOTALL),
+    ),
 )
 
 FORBIDDEN_MOTION_TOKENS = frozenset({
-    "rotate", "shake", "bounce", "flash", "sticker",
-    "flashy_transition", "blue_purple_gradient", "glass_morphism",
+    "shake", "bounce", "flash", "sticker",
+    "flashy_transition", "blue_purple_gradient",
+})
+
+INTERNAL_ENUM_TOKENS = frozenset({
+    "HOOK_CARD", "TECH_DEMO_PIP", "UI_CALLOUT", "INSIGHT_CARDS", "KINETIC_CAPTION",
+    "HOOK_FULL", "EVIDENCE_STAGE", "PIP_OVERLAY", "CONCEPT_CARD", "KINETIC_CALLOUT",
+    "MOTION-PACK", "MOTION_PACK", "AUDIO-FIRST", "INSIGHT CARDS", "VERIFIED SOURCE",
+    "EVIDENCE STAGE", "WORD-BOUND PIP", "WORD_BOUND_PIP",
 })
 
 GSAP_CANDIDATES = (
@@ -106,33 +110,87 @@ class HyperFramesRenderError(RuntimeError):
     """Fail-closed error during timeline validation, lint/check, or render."""
 
 
-def _load_design_tokens(account_slug: str) -> Dict[str, Any]:
-    """Load config/design_tokens.json merged with account-specific overrides."""
+def _sanitize_visible_label(raw: Any, fallback: str = "") -> str:
+    """Strip internal engineering enums and raw media filenames from user-visible labels."""
+    text = str(raw or "").strip()
+    if not text:
+        return fallback
+    if text.upper() in INTERNAL_ENUM_TOKENS:
+        return fallback
+    if re.fullmatch(r"[\w.\-/\\]+\.(?:png|jpg|jpeg|webp|mp4|mov|webm|json|py)", text, re.IGNORECASE):
+        return fallback
+    return text
+
+
+def _probe_image_dimensions(raw_media: Any, asset_base_dir: Optional[Path]) -> Tuple[Optional[int], Optional[int]]:
+    if not raw_media:
+        return None, None
+    p = _resolve_asset_path(str(raw_media), asset_base_dir or ROOT)
+    if not p.is_file() or p.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+        return None, None
+    try:
+        from PIL import Image
+
+        with Image.open(p) as im:
+            return int(im.width), int(im.height)
+    except Exception:
+        return None, None
+
+
+def _load_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Dict[str, Any]:
+    """Load config/design_tokens.json merged with optional reference-aligned theme & overrides."""
     default_safe = {
         "width_px": 1080,
         "height_px": 1920,
         "top_px": 120,
-        "left_px": 64,
-        "right_px": 160,
-        "bottom_px": 360,
-        "subtitle_bottom_px": 360,
-        "subtitle_max_width_px": 856,
+        "left_px": 56,
+        "right_px": 120,
+        "bottom_px": 200,
+        "subtitle_bottom_px": 190,
+        "subtitle_max_width_px": 904,
     }
     if not DESIGN_TOKENS_PATH.is_file():
         return {
+            "theme": None,
             "palette": _load_account_palette(account_slug),
+            "surface_style": {},
             "safe_zone": default_safe,
             "typography": {},
             "restrained_budget": {"max_background_colors": 1, "max_primary_fonts": 1, "max_accent_colors": 1},
         }
     doc = json.loads(DESIGN_TOKENS_PATH.read_text(encoding="utf-8"))
+    themes_map = doc.get("themes") or {}
+    req_theme = str(theme or "").strip() or None
+    if req_theme in ("editorial-warm", "default", ""):
+        req_theme = None
+
+    safe_douyin = dict(((doc.get("safe_zones") or {}).get("douyin")) or default_safe)
+    if req_theme and req_theme in themes_map:
+        t_cfg = themes_map[req_theme]
+        t_pal = dict(t_cfg.get("palette") or {})
+        if "background" in t_pal and "base" not in t_pal:
+            t_pal["base"] = t_pal["background"]
+        return {
+            "theme": req_theme,
+            "is_dark": bool(t_cfg.get("is_dark", False)),
+            "palette": t_pal,
+            "surface_style": dict(t_cfg.get("surface_style") or {}),
+            "safe_zone": safe_douyin,
+            "typography": dict(doc.get("typography") or {}),
+            "restrained_budget": dict(doc.get("restrained_budget") or {}),
+        }
+    if req_theme and req_theme not in themes_map:
+        raise HyperFramesRenderError(f"unsupported theme {req_theme!r}; available: {sorted(themes_map)}")
+
     base_pal = dict(doc.get("palette") or {})
     override = dict((((doc.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
     merged_pal = {**base_pal, **override}
     dna_pal = _load_account_palette(account_slug)
-    safe_douyin = dict(((doc.get("safe_zones") or {}).get("douyin")) or default_safe)
     return {
+        "theme": None,
+        "is_dark": False,
         "palette": {**dna_pal, **{k: v for k, v in merged_pal.items() if k in ("surface", "ink", "muted", "accent", "problem")}},
+        "surface_style": {},
         "safe_zone": safe_douyin,
         "typography": dict(doc.get("typography") or {}),
         "restrained_budget": dict(doc.get("restrained_budget") or {}),
@@ -312,8 +370,12 @@ def build_captions_from_words(
             and bool(re.fullmatch(r"[A-Za-z0-9_.\-]+", merged_tokens[-1]["word"]))
             and not clean.startswith(".")
         ):
+            # MiniMax emits multi-syllable numbers/versions (e.g. "23.15", "709")
+            # once per spoken syllable; extend duration without duplicating text.
+            prev_word = merged_tokens[-1]["word"]
+            new_word = prev_word if (len(clean) >= 2 and clean == prev_word) else (prev_word + clean)
             merged_tokens[-1] = {
-                "word": merged_tokens[-1]["word"] + clean,
+                "word": new_word,
                 "start_ms": int(merged_tokens[-1]["start_ms"]),
                 "end_ms": max(int(merged_tokens[-1]["end_ms"]), int(item.get("end_ms", 0))),
             }
@@ -410,6 +472,10 @@ def build_timeline(
     bgm_duck_db: float = 5.0,
     template_pack: Optional[str] = None,
     packs_root: Optional[Path] = None,
+    theme: Optional[str] = None,
+    asset_base_dir: Optional[Path] = None,
+    beat_index_offset: int = 0,
+    total_episode_beats: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Build Audio-First timeline.json by aligning beats/PiPs to word_timestamps."""
     if template not in SUPPORTED_TEMPLATES:
@@ -417,8 +483,10 @@ def build_timeline(
     if not audio_path.is_file():
         raise HyperFramesRenderError(f"audio file not found: {audio_path}")
 
-    design_bundle = _load_design_tokens(account_slug)
+    resolved_theme = str(theme or plan_spec.get("theme") or "").strip() or None
+    design_bundle = _load_design_tokens(account_slug, theme=resolved_theme)
     palette = design_bundle["palette"]
+    surface_style = design_bundle.get("surface_style") or {}
     safe_zone = design_bundle["safe_zone"]
     typography = design_bundle["typography"]
     words = list(word_timestamps_doc.get("words") or [])
@@ -434,6 +502,7 @@ def build_timeline(
     if not beats_in:
         raise HyperFramesRenderError("plan_spec.beats is required")
 
+    total_beats = int(total_episode_beats or len(beats_in))
     beats_out: List[Dict[str, Any]] = []
     cursor_ms = 0
     for idx, beat in enumerate(beats_in):
@@ -454,9 +523,18 @@ def build_timeline(
         slots_in = dict(beat.get("slots") or {})
         if "media_fit" in beat and "media_fit" not in slots_in:
             slots_in["media_fit"] = beat["media_fit"]
+        if "media_label" in slots_in:
+            slots_in["media_label"] = _sanitize_visible_label(slots_in.get("media_label"), "")
+        if slots_in.get("media_path") and (not slots_in.get("media_width") or not slots_in.get("media_height")):
+            mw, mh = _probe_image_dimensions(slots_in["media_path"], asset_base_dir)
+            if mw and mh:
+                slots_in["media_width"] = mw
+                slots_in["media_height"] = mh
         beat_type = _infer_beat_type(beat)
         row = {
             "id": str(beat.get("id") or f"beat-{idx+1}"),
+            "beat_index": int(beat.get("beat_index") or (beat_index_offset + idx + 1)),
+            "total_beats": int(beat.get("total_beats") or total_beats),
             "beat_type": beat_type,
             "start_ms": start_ms,
             "end_ms": duration_ms,
@@ -485,6 +563,16 @@ def build_timeline(
             b_pack_id = str(beat.get("template_pack") or template_pack or "").strip()
             if not b_pack_id:
                 continue
+            b_slots = beat.get("slots") or {}
+            # Never let decorative motion packs obscure beats carrying real evidence or hero data visualizations.
+            if template != "motion-pack" and (
+                b_slots.get("media_path")
+                or b_slots.get("strike_value")
+                or b_slots.get("counter_to") is not None
+                or b_slots.get("points")
+            ):
+                beat.pop("template_pack", None)
+                continue
             try:
                 p_doc, p_manifest = load_motion_pack(b_pack_id, packs_root=packs_root)
             except MotionPackError as exc:
@@ -500,11 +588,15 @@ def build_timeline(
                 align_keyword_fn=align_keyword_ms,
             )
 
-    # Second pass on beats: resolve word-timed bullet reveals & focus zoom/highlight boxes
+    # Second pass on beats: resolve word-timed bullet reveals, focus zoom/highlight boxes & clean visible labels
     for beat in beats_out:
         b_start = int(beat["start_ms"])
         b_end = int(beat["end_ms"])
         slots = beat["slots"]
+        if slots.get("tag") is not None:
+            slots["tag"] = _sanitize_visible_label(slots.get("tag"), "实测") or "实测"
+        if slots.get("media_label") is not None:
+            slots["media_label"] = _sanitize_visible_label(slots.get("media_label"), "")
         pts = slots.get("points") or slots.get("bullets")
         if isinstance(pts, list) and pts:
             resolved_pts = []
@@ -566,6 +658,7 @@ def build_timeline(
         else:
             pip_end = word_end_ms
         pip_end = min(duration_ms, max(pip_start + 500, pip_end))
+        pip_mw, pip_mh = _probe_image_dimensions(pip.get("media_path"), asset_base_dir)
         pip_row: Dict[str, Any] = {
             "id": str(pip.get("id") or f"pip-{idx+1}"),
             "trigger_keyword": trigger,
@@ -574,9 +667,10 @@ def build_timeline(
             "word_span_end_ms": word_end_ms,
             "start_ms": pip_start,
             "end_ms": pip_end,
-            "label": str(pip.get("label") or trigger),
+            "label": _sanitize_visible_label(pip.get("label"), "") or _sanitize_visible_label(trigger, ""),
             "caption": str(pip.get("caption") or ""),
             "media_path": str(pip.get("media_path") or ""),
+            **({"media_width": pip_mw, "media_height": pip_mh} if pip_mw and pip_mh else {}),
             "media_fit": str(pip.get("media_fit") or "contain"),
             "position": str(pip.get("position") or "bottom-right"),
             "shape": str(pip.get("shape") or "rounded"),
@@ -608,23 +702,32 @@ def build_timeline(
             words, max_chars=MAX_CAPTION_CHARS, highlights=highlights, duration_ms=duration_ms,
         )
 
+    raw_hdr = dict(plan_spec.get("header") or {})
+    clean_hdr = {
+        "kicker": _sanitize_visible_label(raw_hdr.get("kicker"), account_slug) or account_slug,
+        "episode_tag": _sanitize_visible_label(raw_hdr.get("episode_tag"), ""),
+    }
+
     timeline: Dict[str, Any] = {
         "schema": TIMELINE_SCHEMA,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "meta": {
             "account_slug": account_slug,
             "template": template,
+            **({"theme": design_bundle["theme"], "is_dark": design_bundle.get("is_dark", False)} if design_bundle.get("theme") else {}),
+            **({"surface_style": surface_style} if surface_style else {}),
             "width": 1080,
             "height": 1920,
             "fps": 30,
             "duration_ms": duration_ms,
+            "total_beats": int(total_episode_beats or len(beats_out)),
             "palette": palette,
             "safe_zone": safe_zone,
             "typography": typography,
             "audio_path": audio_path.as_posix(),
             **({"bgm_path": bgm_path.as_posix(), "bgm_duck_db": float(bgm_duck_db)} if bgm_path else {}),
         },
-        "header": dict(plan_spec.get("header") or {"kicker": account_slug, "episode_tag": "AUDIO-FIRST"}),
+        "header": clean_hdr,
         "beats": beats_out,
         "pips": pips_out,
         "captions": captions_out,
@@ -685,12 +788,12 @@ def validate_timeline(
     if template not in SUPPORTED_TEMPLATES:
         raise HyperFramesRenderError(f"unsupported template {template!r}")
     account_slug = str(meta.get("account_slug") or "")
-    expected_palette = _load_account_palette(account_slug)
+    expected_palette = _load_design_tokens(account_slug, theme=meta.get("theme"))["palette"]
     actual_palette = meta.get("palette") or {}
     for key in ("base", "surface", "ink", "accent", "problem"):
-        if str(actual_palette.get(key) or "").upper() != expected_palette[key].upper():
+        if str(actual_palette.get(key) or "").upper() != str(expected_palette.get(key) or "").upper():
             raise HyperFramesRenderError(
-                f"palette mismatch on {key!r}: got {actual_palette.get(key)!r}, expected {expected_palette[key]!r}"
+                f"palette mismatch on {key!r}: got {actual_palette.get(key)!r}, expected {expected_palette.get(key)!r}"
             )
     if meta.get("bgm_path"):
         duck = float(meta.get("bgm_duck_db", 0.0))
@@ -762,7 +865,8 @@ def validate_timeline(
             )
 
     duration_ms = int(meta.get("duration_ms") or 0)
-    if enforce_pacing and duration_ms > 0:
+    is_bespoke = bool(meta.get("custom_scene") or meta.get("custom_scene_dir"))
+    if enforce_pacing and duration_ms > 0 and not is_bespoke:
         events = _collect_visual_events_ms(timeline)
         if duration_ms > OPENING_HOOK_WINDOW_MS:
             has_opening_hook = any(0 < t <= OPENING_HOOK_WINDOW_MS for t in events if t < duration_ms)
@@ -780,7 +884,7 @@ def validate_timeline(
 
 
 def validate_composition_html(html_text: str) -> None:
-    """Reject forbidden CSS effects (gradients, blur, glassmorphism, shadow, rotation), including CSS var wrappers."""
+    """Reject unsafe CSS/HTML constructs (remote font imports, infinite blink, script injection, fullscreen blockers)."""
     lowered = html_text.casefold()
     for token in FORBIDDEN_CSS_TOKENS:
         if token in lowered:
@@ -838,15 +942,32 @@ def hydrate_composition(
     work_dir: Path,
     asset_base_dir: Path,
 ) -> Path:
-    """Copy locked template + assets into work_dir and inject timeline JSON."""
-    template = timeline["meta"]["template"]
-    tpl_html = ROOT / "templates" / "video" / template / "index.html"
-    if not tpl_html.is_file():
-        raise HyperFramesRenderError(f"locked template missing: {tpl_html}")
+    """Copy locked template (or project-level bespoke scene) + assets into work_dir and inject timeline JSON."""
+    meta = timeline["meta"]
+    template = meta["template"]
+    custom_scene_dir_raw = str(meta.get("custom_scene_dir") or "").strip()
+    custom_scene_dir: Optional[Path] = Path(custom_scene_dir_raw).resolve() if custom_scene_dir_raw else None
+    if custom_scene_dir is not None:
+        tpl_html = custom_scene_dir / "index.html"
+        if not tpl_html.is_file():
+            raise HyperFramesRenderError(f"bespoke scene entry missing: {tpl_html}")
+    else:
+        tpl_html = ROOT / "templates" / "video" / template / "index.html"
+        if not tpl_html.is_file():
+            raise HyperFramesRenderError(f"locked template missing: {tpl_html}")
 
     if work_dir.exists():
         shutil.rmtree(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
+    if custom_scene_dir is not None:
+        for item in custom_scene_dir.iterdir():
+            if item.name.startswith(".") or item.name in ("index.html", "timeline.json", "__pycache__"):
+                continue
+            dest_item = work_dir / item.name
+            if item.is_dir():
+                shutil.copytree(item, dest_item, dirs_exist_ok=True)
+            elif item.is_file():
+                shutil.copy2(item, dest_item)
     vendor_dir = work_dir / "vendor"
     vendor_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(_resolve_gsap(), vendor_dir / "gsap.min.js")
@@ -894,6 +1015,19 @@ def hydrate_composition(
         json.dumps(staged, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    if staged.get("meta", {}).get("word_timestamps") is not None:
+        (work_dir / "word_timestamps.json").write_text(
+            json.dumps(
+                {
+                    "schema": "contentops.word-timestamps/v1",
+                    "duration_ms": int(staged["meta"]["duration_ms"]),
+                    "words": list(staged["meta"]["word_timestamps"]),
+                },
+                indent=2,
+                ensure_ascii=False,
+            ) + "\n",
+            encoding="utf-8",
+        )
     return index_path
 
 
@@ -1340,6 +1474,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--bgm-duck-db", type=float, default=5.0, help="BGM ducking dB (4..6)")
     parser.add_argument("--account", default="x-superplay-1024", help="account slug for palette DNA")
     parser.add_argument("--template", default="tech-demo-pip", choices=SUPPORTED_TEMPLATES)
+    parser.add_argument("--theme", default="", help="Optional theme from config/design_tokens.json (dark-studio, clean-product, chalkboard-lab, pixel-hud)")
     parser.add_argument("--template-pack", default="", help="Optional sanitized MotionPack ID for motion-pack template")
     parser.add_argument("--timeline-out", default="", help="where to save generated timeline.json")
     parser.add_argument("--work-dir", required=True, help="HyperFrames composition staging directory")
@@ -1368,6 +1503,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 bgm_path=Path(args.bgm) if args.bgm else None,
                 bgm_duck_db=args.bgm_duck_db,
                 template_pack=(args.template_pack.strip() or None),
+                theme=(args.theme.strip() or None),
+                asset_base_dir=asset_base,
             )
             if args.timeline_out:
                 t_out = Path(args.timeline_out)

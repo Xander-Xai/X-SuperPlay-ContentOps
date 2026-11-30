@@ -19,11 +19,11 @@
     "Pango",
     "FFmpeg 8.1.1 (system, libx264)"
   ],
-  "latex": "NOT USED: scenes use Pango Text only. MathTex/LaTeX hangs under elevated privileges on Windows, so it is deliberately excluded.",
+  "latex": "OPTIONAL: Pango Text works offline without TeX; TinyTeX (.runtime/tinytex/bin/windows) provides latex/xelatex/dvisvgm for MathTex + TransformMatchingTex when installed.",
   "network_at_render": false,
   "license": "MIT",
   "license_read": "https://github.com/ManimCommunity/manim/blob/main/LICENSE",
-  "note": "Manim is a local, non-paid, non-network renderer of short silent visual-support clips. It does not compose the episode (Easel stays the compositor), is not a real recording, cannot carry a claim, and is not authorized for publication. Installing the runtime or writing this lock is NOT render evidence: capability_matrix promotes 'manim' to VERIFIED only from a receipt-backed evidence map.",
+  "note": "Manim is a local, non-paid, non-network renderer of vector math/algorithm scenes. It does not compose the episode (HyperFrames remains default compositor), is not a real recording, cannot carry a claim, and is not authorized for publication.",
   "capability_verified_by_installation": false,
   "execution_authorized": false,
   "publish_authorized": false

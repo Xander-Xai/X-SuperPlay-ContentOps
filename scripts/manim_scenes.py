@@ -90,29 +90,46 @@ def resolve_account_design_tokens(
 
     # props["palette"] may come from animation_backend.palette_from_dna (already merged)
     prop_pal = dict((props or {}).get("palette") or {})
-    prop_dt_pal = dict((((props or {}).get("design_tokens") or {}).get("palette")) or {})
+    prop_dt = dict((props or {}).get("design_tokens") or {})
+    prop_dt_pal = dict(prop_dt.get("palette") or {})
+    req_theme = str(prop_dt.get("theme") or (props or {}).get("theme") or "").strip() or None
+    if req_theme and req_theme in (tokens_doc.get("themes") or {}):
+        theme_pal = dict((tokens_doc["themes"][req_theme].get("palette")) or {})
+        bg = _hex(theme_pal.get("base") or theme_pal.get("background"), "#2E2F31")
+        if bg in _FORBIDDEN_BLACK:
+            raise RuntimeError(f"forbidden pure-black background {bg!r}; TokenizedScene requires non-black design tokens")
+        palette = {
+            "bg": bg,
+            "surface": _hex(theme_pal.get("surface"), "#393B3F"),
+            "ink": _hex(theme_pal.get("ink"), "#F8FAFC"),
+            "muted": _hex(theme_pal.get("muted"), "#B8C0CC"),
+            "accent": _hex(theme_pal.get("accent"), "#FACC15"),
+            "accent2": _hex(theme_pal.get("accent2"), "#34D399"),
+            "problem": _hex(theme_pal.get("problem"), "#FB7185"),
+        }
+    else:
+        # Precedence: design_tokens base < account_overrides < dna brand.palette < explicit prop overrides
+        bg = _hex(
+            dna_pal.get("base")
+            or acct_override.get("background")
+            or prop_dt_pal.get("base")
+            or prop_dt_pal.get("background")
+            or prop_pal.get("bg")
+            or base_pal.get("background"),
+            "#E9EDEF",
+        )
+        if bg in _FORBIDDEN_BLACK:
+            raise RuntimeError(f"forbidden pure-black background {bg!r}; TokenizedScene requires non-black design tokens")
 
-    # Precedence: design_tokens base < account_overrides < dna brand.palette < explicit prop overrides
-    bg = _hex(
-        dna_pal.get("base")
-        or acct_override.get("background")
-        or prop_dt_pal.get("base")
-        or prop_dt_pal.get("background")
-        or prop_pal.get("bg")
-        or base_pal.get("background"),
-        "#E9EDEF",
-    )
-    if bg in _FORBIDDEN_BLACK:
-        raise RuntimeError(f"forbidden pure-black background {bg!r}; TokenizedScene requires non-black design tokens")
-
-    palette = {
-        "bg": bg,
-        "surface": _hex(acct_override.get("surface") or dna_pal.get("surface") or prop_pal.get("surface") or base_pal.get("surface"), "#FFFFFF"),
-        "ink": _hex(acct_override.get("ink") or dna_pal.get("ink") or prop_pal.get("ink") or base_pal.get("ink"), "#18181B"),
-        "muted": _hex(acct_override.get("muted") or dna_pal.get("muted") or prop_pal.get("sub") or base_pal.get("muted"), "#5C6970"),
-        "accent": _hex(acct_override.get("accent") or dna_pal.get("accent") or prop_pal.get("accent") or base_pal.get("accent"), "#157F8B"),
-        "problem": _hex(acct_override.get("problem") or dna_pal.get("problem") or base_pal.get("problem"), "#C84D42"),
-    }
+        palette = {
+            "bg": bg,
+            "surface": _hex(acct_override.get("surface") or dna_pal.get("surface") or prop_pal.get("surface") or base_pal.get("surface"), "#FFFFFF"),
+            "ink": _hex(acct_override.get("ink") or dna_pal.get("ink") or prop_pal.get("ink") or base_pal.get("ink"), "#18181B"),
+            "muted": _hex(acct_override.get("muted") or dna_pal.get("muted") or prop_pal.get("sub") or base_pal.get("muted"), "#5C6970"),
+            "accent": _hex(acct_override.get("accent") or dna_pal.get("accent") or prop_pal.get("accent") or base_pal.get("accent"), "#157F8B"),
+            "accent2": _hex(acct_override.get("accent2") or dna_pal.get("accent2") or prop_pal.get("accent2") or base_pal.get("accent2"), "#157F8B"),
+            "problem": _hex(acct_override.get("problem") or dna_pal.get("problem") or base_pal.get("problem"), "#C84D42"),
+        }
 
     safe_douyin = dict(((tokens_doc.get("safe_zones") or {}).get("douyin")) or {})
     safe_zone = {
@@ -181,6 +198,7 @@ class TokenizedScene(Scene):
         dur_ms = int(self.props.get("duration_ms") or round(float(self.props.get("duration_s") or 4.0) * 1000.0))
         self.target_duration_s = max(0.5, dur_ms / 1000.0)
         self._elapsed_s = 0.0
+        self.words: List[Dict[str, Any]] = list(self.props.get("word_timestamps") or [])
 
         # Anti-black-background constraint: enforce paper/slate token on camera & full canvas
         bg_hex = self.tokens["bg"]
@@ -239,21 +257,30 @@ class TokenizedScene(Scene):
             color=self.tokens["accent"],
         )
         kicker_txt = str(self.props.get("kicker") or account_slug).upper()
-        kicker_lbl = Text(
-            kicker_txt[:28],
-            font=self.mono_font,
-            font_size=12,
-            color=self.tokens["muted"],
-        )
-        kicker_lbl.next_to(self._progress_dot, RIGHT, buff=0.10)
         tag_txt = str(self.props.get("tag") or self.props.get("beat_type") or "MANIM").upper()
+        tag_is_ascii = all(ord(ch) < 128 for ch in tag_txt)
         tag_lbl = Text(
             tag_txt[:18],
-            font=self.mono_font,
+            font=self.mono_font if tag_is_ascii else self.sans_font,
             font_size=12,
             color=self.tokens["accent"],
         )
+        max_tag_w = self.safe_width * 0.34
+        if tag_lbl.width > max_tag_w and tag_lbl.width > 0:
+            tag_lbl.scale(max_tag_w / tag_lbl.width)
         tag_lbl.move_to([self.safe_right_x - tag_lbl.width / 2.0, track_y + 0.22, 0])
+
+        kicker_is_ascii = all(ord(ch) < 128 for ch in kicker_txt)
+        kicker_lbl = Text(
+            kicker_txt[:28],
+            font=self.mono_font if kicker_is_ascii else self.sans_font,
+            font_size=11,
+            color=self.tokens["muted"],
+        )
+        max_kicker_w = max(0.8, self.safe_width - tag_lbl.width - 0.36)
+        if kicker_lbl.width > max_kicker_w and kicker_lbl.width > 0:
+            kicker_lbl.scale(max_kicker_w / kicker_lbl.width)
+        kicker_lbl.next_to(self._progress_dot, RIGHT, buff=0.10)
         self.add(self._progress_track, self._progress_dot, kicker_lbl, tag_lbl)
 
         self._progress_bar = Rectangle(
@@ -363,6 +390,49 @@ class TokenizedScene(Scene):
         rem = self.target_duration_s - self._elapsed_s
         if rem > 0.02:
             self.wait_timed(rem)
+
+    def word_time_s(self, keyword: str, default_s: float = 0.0, *, min_s: float = 0.0) -> float:
+        """Resolve beat-relative timestamp (seconds) for a spoken keyword from word_timestamps."""
+        needle = str(keyword or "").strip().lower()
+        if not needle or not self.words:
+            return max(min_s, float(default_s))
+        min_ms = int(round(min_s * 1000.0))
+        # Exact/substring single-token match first
+        for item in self.words:
+            ws = int(item.get("start_ms") or 0)
+            w = str(item.get("word") or "").strip().lower()
+            if ws >= min_ms and w and (needle in w or w in needle):
+                return ws / 1000.0
+        # Sliding concatenation match across adjacent words
+        buf = ""
+        starts: List[int] = []
+        for item in self.words:
+            ws = int(item.get("start_ms") or 0)
+            if ws < min_ms:
+                continue
+            w = str(item.get("word") or "").strip().lower()
+            if not w:
+                continue
+            start_pos = len(buf)
+            buf += w
+            starts.extend([ws] * len(w))
+            idx = buf.find(needle)
+            if idx != -1 and idx < len(starts):
+                return starts[idx] / 1000.0
+        return max(min_s, float(default_s))
+
+    def wait_until_s(self, target_s: float) -> None:
+        """Advance timeline cleanly to ``target_s`` without exceeding total beat duration."""
+        gap = min(float(target_s), self.target_duration_s - 0.05) - self._elapsed_s
+        if gap > 0.04:
+            self.wait_timed(gap)
+
+    @staticmethod
+    def ams_tex_template():
+        """Return clean AMS TexTemplate (amsmath + amssymb) for fast MathTex rendering."""
+        from manim import TexTemplateLibrary
+
+        return TexTemplateLibrary.simple
 
     def _render_header(self, title_text: str, subtitle_text: str = "") -> float:
         """Render safe-zone title & optional subtitle, returning the y floor below header."""

@@ -40,7 +40,12 @@ from contentops.media.animation_backend import (  # noqa: E402
     production_gate,
     select_backend,
 )
-from contentops.media.engine_router import EngineRouter, _resolve_manim_python  # noqa: E402
+from contentops.media.engine_router import (  # noqa: E402
+    EngineRouteError,
+    EngineRouter,
+    _resolve_manim_python,
+    _resolve_manim_tex_bins,
+)
 from contentops.media.generated_clip import register_generated_clip  # noqa: E402
 from contentops.media.motion_sample import check_motion_sample  # noqa: E402
 from contentops.media.quality_gate import MediaManifest  # noqa: E402
@@ -122,6 +127,15 @@ def _which(name: str) -> bool:
     return shutil.which(name) is not None
 
 
+def _resolve_tex_info() -> Dict[str, Any]:
+    try:
+        router = EngineRouter(root=ROOT)
+        probe_cfg = dict((router.get_engine("manim").get("probe") or {}))
+    except Exception:  # noqa: BLE001
+        probe_cfg = {}
+    return _resolve_manim_tex_bins(ROOT, probe_cfg)
+
+
 def environment_probe() -> Dict[str, Any]:
     """Probe the isolated Manim venv by importing manim, manimpango, and cairo."""
     try:
@@ -139,7 +153,8 @@ def environment_probe() -> Dict[str, Any]:
     lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
     version = lines[-1] if (proc.returncode == 0 and lines) else None
     pinned = str(lock.get("version") or MANIM_VERSION)
-    latex_ok = (_which("latex") or _which("pdflatex") or _which("xelatex")) and _which("dvisvgm")
+    tex_info = _resolve_tex_info()
+    latex_ok = bool(tex_info.get("mathtex_latex_available"))
     return {
         "manim": proc.returncode == 0 and bool(version),
         "manim_import": proc.returncode == 0,
@@ -149,6 +164,8 @@ def environment_probe() -> Dict[str, Any]:
         "python_source": source,
         "text_vector_ready": proc.returncode == 0,
         "mathtex_latex_available": bool(latex_ok),
+        "tex_bin_dir": tex_info.get("bin_dir"),
+        "tex_source": tex_info.get("source"),
         "latex_required": False,
         "node": True,
         "ffmpeg": _which("ffmpeg"),
@@ -156,9 +173,9 @@ def environment_probe() -> Dict[str, Any]:
     }
 
 
-def _scene_template_digest(lock: Mapping[str, Any]) -> str:
+def _scene_template_digest(lock: Mapping[str, Any], *, extra_paths: Sequence[Path] = ()) -> str:
     digest = hashlib.sha256()
-    for path in sorted({SCENE_MODULE, LOCK_PATH}):
+    for path in sorted({SCENE_MODULE, LOCK_PATH, *extra_paths}):
         if path.is_file():
             digest.update(path.name.encode("utf-8"))
             digest.update(_sha256(path).encode("ascii"))
@@ -443,10 +460,43 @@ def render(
         return _emit(_blocked_execution({"state": "BLOCKED", "code": "PATH",
                                          "detail": "spec escapes the project"}), 1)
     raw = json.loads(spec_file.read_text(encoding="utf-8"))
+    props_raw = dict(raw.get("props") or raw.get("payload") or {})
+    custom_scene_ref = str(
+        raw.get("custom_scene")
+        or props_raw.get("custom_scene")
+        or ""
+    ).strip()
     template = _normalize_template_name(str(raw.get("template") or raw.get("beat_type") or ""))
-    if template not in SCENE_CLASS:
-        return _emit(_blocked_execution({"state": "BLOCKED", "code": "UNKNOWN_TEMPLATE",
-                                         "detail": f"{template!r} is not a Manim capability slot"}), 1)
+    bespoke_entry: Optional[Dict[str, Any]] = None
+    if custom_scene_ref:
+        try:
+            bespoke_entry = EngineRouter(root=ROOT).resolve_bespoke_scene(
+                project,
+                custom_scene_ref,
+                account_or_dna=account_id,
+                beat_type=template or None,
+                explicit_engine="manim",
+            )
+        except EngineRouteError as exc:
+            return _emit(_blocked_execution({"state": "BLOCKED", "code": exc.code, "detail": exc.detail}), 1)
+        scene_module_path = Path(bespoke_entry["entry_path"])
+        requested_cls = str(raw.get("scene_class") or props_raw.get("scene_class") or "").strip()
+        avail_classes = list(bespoke_entry.get("scene_classes") or [])
+        scene_class_name = requested_cls or str(bespoke_entry.get("default_scene_class") or "")
+        if not scene_class_name or (avail_classes and scene_class_name not in avail_classes):
+            return _emit(_blocked_execution({
+                "state": "BLOCKED",
+                "code": "BESPOKE_SCENE_CLASS_MISSING",
+                "detail": f"bespoke scene {custom_scene_ref!r} missing TokenizedScene subclass (found: {avail_classes})",
+            }), 1)
+        if not template:
+            template = "bespoke_manim"
+    else:
+        if template not in SCENE_CLASS:
+            return _emit(_blocked_execution({"state": "BLOCKED", "code": "UNKNOWN_TEMPLATE",
+                                             "detail": f"{template!r} is not a Manim capability slot"}), 1)
+        scene_module_path = SCENE_MODULE
+        scene_class_name = SCENE_CLASS[template]
     backend = "manim"
 
     lock = _load_lock()
@@ -481,6 +531,11 @@ def render(
     props["beat_type"] = template
     if raw.get("design_tokens"):
         props["design_tokens"] = dict(raw["design_tokens"])
+    if raw.get("word_timestamps") and not props.get("word_timestamps"):
+        props["word_timestamps"] = list(raw["word_timestamps"])
+    if bespoke_entry:
+        props["custom_scene"] = bespoke_entry["registry_key"]
+        props["scene_class"] = scene_class_name
     props["palette"] = palette
     props["font"] = str((dna.get("visual") or {}).get("caption_style", {}).get("font") or "Noto Sans SC")
 
@@ -509,13 +564,15 @@ def render(
         except AnimationError as exc:
             return _emit(_blocked_execution({"state": "BLOCKED", "code": exc.code, "detail": exc.detail}), 1)
 
+    extra_digest_paths = (scene_module_path,) if bespoke_entry else ()
+    template_digest = _scene_template_digest(lock, extra_paths=extra_digest_paths)
     gate = production_gate(account_id=account_id, has_real_recording=False, purpose=purpose)
     fingerprint = clip_fingerprint(
         account_id=account_id, template=template, placement_id=placement_id,
         asset_id=asset_id, purpose=purpose, duration_s=round(target_ms / 1000.0, 3),
         props=props, dna=dna, source_digests=_source_digests(spec_file, raw),
         version=str(probe.get("version") or MANIM_VERSION), backend=backend,
-        template_digest=_scene_template_digest(lock),
+        template_digest=template_digest,
     )
 
     final = project / "assets" / "generated" / "manim" / f"{asset_id}.mp4"
@@ -557,11 +614,20 @@ def render(
     _write_json_bytes(props_path, props)
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env[_FINGERPRINT_ENV] = str(props_path)
+    tex_bin_dir = probe.get("tex_bin_dir")
+    if tex_bin_dir:
+        env["PATH"] = f"{tex_bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    py_path_parts = [str(ROOT / "scripts"), str(ROOT / "src")]
+    if bespoke_entry:
+        py_path_parts.insert(0, str(scene_module_path.parent))
+    if env.get("PYTHONPATH"):
+        py_path_parts.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(py_path_parts)
     python, _source = _resolve_python()
     command = [
         str(python), "-m", "manim", "render", "-q", "l", "--fps", str(TARGET_FPS),
         "--format", "mp4", "-r", "1080,1920", "--media_dir", str(media_dir),
-        "-o", f"{asset_id}.raw", str(SCENE_MODULE), SCENE_CLASS[template],
+        "-o", f"{asset_id}.raw", str(scene_module_path), scene_class_name,
     ]
     try:
         proc = hidden_run(command, cwd=str(ROOT), timeout=900, env=env)
@@ -622,7 +688,7 @@ def render(
     )
     receipt["fingerprint"] = fingerprint
     receipt["production_gate"] = gate
-    receipt["template_digest"] = _scene_template_digest(lock)
+    receipt["template_digest"] = template_digest
     receipt["preview_frames"] = frames
     receipt["render_command"] = command
     receipt["timing_lock"] = {

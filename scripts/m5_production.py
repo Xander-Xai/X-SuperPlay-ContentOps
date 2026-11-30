@@ -55,7 +55,7 @@ from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
 
 RUN_SCHEMA = "contentops.m5-run/v1"
 SCRIPT_SCHEMA = "contentops.m5-script/v1"
-SILENCE_SECONDS = 0.28
+SILENCE_SECONDS = 0.04
 
 
 class M5Blocked(RuntimeError):
@@ -1002,10 +1002,25 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 raise
             raise M5Blocked(str(exc)) from None
 
-    multi_engine_cut = len({eng for eng, _ in resolved_routes.values()}) > 1 or any(
-        eng == "manim" for eng, _ in resolved_routes.values()
+    theme = (
+        str(config.get("theme") or "").strip()
+        or str(routing_meta.get("theme") or "").strip()
+        or str(((style_preset_doc or {}).get("visual_tokens") or {}).get("theme") or "").strip()
+        or str(((design_tokens.get("account_overrides") or {}).get(account_id) or {}).get("default_theme") or "").strip()
+        or None
     )
 
+    multi_engine_cut = (
+        len({eng for eng, _ in resolved_routes.values()}) > 1
+        or any(eng == "manim" for eng, _ in resolved_routes.values())
+        or any(
+            bool((s_row.get("custom_scene") or line_by_id[str(s_row.get("placement_id") or s_row.get("id") or "")].get("custom_scene")))
+            for s_row in shots
+            if isinstance(s_row, dict)
+        )
+    )
+
+    prepared_beats: List[Dict[str, Any]] = []
     for shot in shots:
         if not isinstance(shot, dict):
             raise M5Blocked("motion shot entries must be objects")
@@ -1027,10 +1042,17 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
         cursor_ms = end_ms
 
         src_asset_id = str(shot.get("source_asset_id") or line.get("asset_id") or "")
-        media_rel = str(shot.get("media_path") or line.get("media_path") or source_media_by_id.get(src_asset_id) or "")
+        explicit_media_rel = str(shot.get("media_path") or line.get("media_path") or "")
+        fallback_media_rel = str(source_media_by_id.get(src_asset_id) or "")
+        if fallback_media_rel and Path(fallback_media_rel).suffix.lower() not in {
+            ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm",
+        }:
+            fallback_media_rel = ""
+        media_rel = explicit_media_rel or fallback_media_rel
         extra_manim_keys = (
             "steps", "nodes", "edges", "terms", "variables", "tokens",
             "matrix", "labels", "series", "curves", "definition_source", "title", "kicker",
+            "custom_scene", "scene_class", "custom_props",
         )
         beat_payload = {
             "tag": str(shot.get("tag") or line.get("tag") or "实测"),
@@ -1052,7 +1074,23 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 if (shot.get(k) is not None or line.get(k) is not None)
             },
         }
-        if engine_id == "manim" and dur_ms > MAX_MANIM_STATIC_SUB_BEAT_MS:
+        if custom_scene_ref := str(beat_payload.get("custom_scene") or "").strip():
+            try:
+                bespoke_info = router.resolve_bespoke_scene(
+                    project,
+                    custom_scene_ref,
+                    account_or_dna=account_dna,
+                    beat_type=beat_type,
+                    explicit_engine=engine_id,
+                )
+                beat_payload["custom_scene"] = bespoke_info["registry_key"]
+                bespoke_entry_path = Path(bespoke_info["entry_path"])
+                bespoke_digest = _sha256(bespoke_entry_path) if bespoke_entry_path.is_file() else ""
+            except EngineRouteError as exc:
+                raise M5Blocked(str(exc)) from None
+        else:
+            bespoke_digest = ""
+        if engine_id == "manim" and dur_ms > MAX_MANIM_STATIC_SUB_BEAT_MS and not beat_payload.get("custom_scene"):
             max_interval_ms = 3000
             if style_preset_doc:
                 p_max_s = float((style_preset_doc.get("pacing") or {}).get("max_static_sec") or 3.0)
@@ -1086,125 +1124,291 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             transition_duration_s=0.25 if shot.get("chapter_boundary") else 0.0,
             chapter_boundary=bool(shot.get("chapter_boundary", False)),
         )
-
-        clip_out = project / "assets" / "generated" / engine_id / f"{asset_id}.mp4"
-        work_dir = project / "work" / engine_id / placement_id
-        reused_render = False
-        prev_row = prev_routing_by_id.get(placement_id)
-        prev_asset_entry = prev_assets_map.get(asset_id) if isinstance(prev_assets_map.get(asset_id), dict) else {}
-        if (
-            not dry_run_motion
-            and placement_id not in rerender_set
-            and isinstance(prev_row, dict)
-            and prev_row.get("engine_id") == engine_id
-            and prev_row.get("beat_type") == beat_type
-            and prev_row.get("visual_template") == beat_spec.beat_type
-            and int(prev_row.get("target_duration_ms") or 0) == dur_ms
-            and bool(prev_asset_entry.get("displays_source_media")) == bool(media_rel)
-            and clip_out.is_file()
-            and clip_out.stat().st_size > 1024
-            and prev_asset_entry.get("sha256") == _sha256(clip_out)
-        ):
-            actual_dur = int(prev_row.get("actual_duration_ms") or dur_ms)
-            rendered = RenderedClip(
-                beat_id=placement_id,
-                engine_id=engine_id,
-                clip_path=clip_out,
-                target_duration_ms=dur_ms,
-                actual_duration_ms=actual_dur,
-                drift_ms=actual_dur - dur_ms,
-                metadata={"reused": True},
-            )
-            reused_render = True
-        else:
-            engine = get_scene_engine(engine_id)
-            try:
-                rendered = engine.render_beat(
-                    beat_spec,
-                    design_tokens,
-                    work_dir=work_dir,
-                    out_path=clip_out,
-                    context={
-                        "project": project,
-                        "account_slug": account_id or "x-superplay-1024",
-                        "asset_base_dir": project if media_rel and not Path(media_rel).is_absolute() and (project / media_rel).exists() else ROOT,
-                        "word_timestamps_doc": wt_doc,
-                        "audio_path": audio_wav if audio_wav.is_file() else None,
-                        "caption_highlights": list(script.get("caption_highlights") or []),
-                        "quality": str(motion.get("quality") or "draft"),
-                        "skip_render": dry_run_motion,
-                        "spec_path": shot.get("spec"),
-                        "capability_slot": beat_type,
-                        "asset_id": asset_id,
-                        "embed_captions": not multi_engine_cut,
-                        "purpose": "production",
-                        **({"template_pack": active_pack_id} if (engine_id == "hyperframes" and active_pack_id) else {}),
-                    },
-                )
-            except EngineUnavailableError as exc:
-                raise M5Blocked(f"{engine_id} unavailable for {placement_id}: {exc}") from None
-            except EngineRenderError as exc:
-                raise M5Blocked(f"{engine_id} render failed for {placement_id}: {exc}") from None
-
-        if not dry_run_motion and rendered.clip_path.is_file():
-            try:
-                repo_rel = rendered.clip_path.resolve().relative_to(ROOT.resolve()).as_posix()
-            except ValueError:
-                repo_rel = str(rendered.clip_path.resolve())
-            try:
-                sa_doc = json.loads(script_assets_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                sa_doc = {"schema": "contentops.m5-script-assets/v1", "assets": {}}
-            sa_doc.setdefault("assets", {})[asset_id] = {
-                "asset_id": asset_id,
-                "type": f"generated_{engine_id}_clip",
-                "generated": True,
-                "evidence_capable": False,
-                "production_ready": False,
-                "publish_authorized": False,
-                "engine": engine_id,
-                "placement_id": placement_id,
-                "source_asset_id": src_asset_id,
-                "displays_source_media": bool(media_rel),
-                "repo_path": repo_rel,
-                "file": _logical_path(rendered.clip_path, project) or rendered.clip_path.as_posix(),
-                "sha256": _sha256(rendered.clip_path),
-            }
-            _write_json(script_assets_path, sa_doc)
-
-        used_pack_id = (rendered.metadata or {}).get("template_pack") if isinstance(rendered.metadata, dict) else None
-        used_template = (rendered.metadata or {}).get("template") if isinstance(rendered.metadata, dict) else None
-        routing_records.append({
-            "beat_id": placement_id,
+        prepared_beats.append({
+            "shot": shot,
+            "line": line,
+            "placement_id": placement_id,
+            "asset_id": asset_id,
             "beat_type": beat_type,
-            "visual_template": str(used_template or beat_spec.beat_type),
-            **({"template_pack": used_pack_id} if used_pack_id else {}),
             "engine_id": engine_id,
             "adapter_script": adapter_script,
             "start_ms": start_ms,
+            "dur_ms": dur_ms,
             "end_ms": end_ms,
-            "target_duration_ms": rendered.target_duration_ms,
-            "actual_duration_ms": rendered.actual_duration_ms,
-            "drift_ms": rendered.drift_ms,
-            "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
-            "chapter_boundary": beat_spec.chapter_boundary,
+            "src_asset_id": src_asset_id,
+            "media_rel": media_rel,
+            "active_pack_id": active_pack_id,
+            "custom_scene": str(beat_payload.get("custom_scene") or ""),
+            "bespoke_digest": bespoke_digest,
+            "beat_spec": beat_spec,
         })
-        results.append({
-            "placement_id": placement_id,
-            "asset_id": asset_id,
-            "source_asset_id": src_asset_id,
-            "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
-            "visual_role": shot.get("visual_role", line.get("visual_role") or "explain"),
-            "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
-            "content_point": shot.get("content_point", line.get("narration")),
-            "backend": engine_id,
-            "beat_type": beat_type,
-            "execution_state": "DRY_RUN" if dry_run_motion else "EXECUTED",
-            "reused_render": reused_render,
-            "duration_s": round(rendered.actual_duration_ms / 1000.0, 3),
-            "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
-            "visual_match": "PENDING_FRAME_REVIEW",
-        })
+
+    total_beats = len(prepared_beats)
+    episode_duration_ms = max((item["end_ms"] for item in prepared_beats), default=0)
+    master_out = project / "work" / "hyperframes" / "episode-master.mp4"
+    continuous_hyperframes = (
+        not multi_engine_cut
+        and not rerender_set
+        and total_beats > 0
+        and all(item["engine_id"] == "hyperframes" for item in prepared_beats)
+    )
+    render_mode = "continuous_episode" if continuous_hyperframes else "per_beat"
+
+    if continuous_hyperframes:
+        hf_engine = get_scene_engine("hyperframes")
+        beat_specs = [item["beat_spec"] for item in prepared_beats]
+        shared_pack = next((item["active_pack_id"] for item in prepared_beats if item["active_pack_id"]), "")
+        has_project_media = any(
+            item["media_rel"]
+            and not Path(item["media_rel"]).is_absolute()
+            and (project / item["media_rel"]).exists()
+            for item in prepared_beats
+        )
+        ep_ctx: Dict[str, Any] = {
+            "project": project,
+            "account_slug": account_id or "x-superplay-1024",
+            "asset_base_dir": project if has_project_media else ROOT,
+            "word_timestamps_doc": wt_doc,
+            "audio_path": audio_wav if audio_wav.is_file() else None,
+            "caption_highlights": list(script.get("caption_highlights") or []),
+            "quality": str(motion.get("quality") or "draft"),
+            "skip_render": dry_run_motion,
+            "embed_captions": True,
+            "purpose": "production",
+            **({"theme": theme} if theme else {}),
+            **({"template_pack": shared_pack} if shared_pack else {}),
+        }
+        try:
+            ep_receipt = hf_engine.render_episode(
+                beat_specs,
+                design_tokens,
+                work_dir=project / "work" / "hyperframes" / "episode-master",
+                out_path=master_out,
+                context=ep_ctx,
+            )
+        except EngineUnavailableError as exc:
+            raise M5Blocked(f"hyperframes unavailable for continuous episode render: {exc}") from None
+        except EngineRenderError as exc:
+            raise M5Blocked(f"hyperframes continuous episode render failed: {exc}") from None
+
+        master_rel_logical = _logical_path(master_out, project) or str(master_out)
+        master_sha = _sha256(master_out) if (not dry_run_motion and master_out.is_file()) else ""
+        try:
+            master_repo_rel = master_out.resolve().relative_to(ROOT.resolve()).as_posix()
+        except ValueError:
+            master_repo_rel = str(master_out.resolve())
+
+        for item in prepared_beats:
+            placement_id = item["placement_id"]
+            asset_id = item["asset_id"]
+            shot = item["shot"]
+            line = item["line"]
+            beat_spec = item["beat_spec"]
+            if not dry_run_motion and master_out.is_file():
+                try:
+                    sa_doc = json.loads(script_assets_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    sa_doc = {"schema": "contentops.m5-script-assets/v1", "assets": {}}
+                sa_doc.setdefault("assets", {})[asset_id] = {
+                    "asset_id": asset_id,
+                    "type": "generated_hyperframes_clip",
+                    "generated": True,
+                    "evidence_capable": False,
+                    "production_ready": False,
+                    "publish_authorized": False,
+                    "engine": "hyperframes",
+                    "placement_id": placement_id,
+                    "source_asset_id": item["src_asset_id"],
+                    "displays_source_media": bool(item["media_rel"]),
+                    "repo_path": master_repo_rel,
+                    "file": master_rel_logical,
+                    "sha256": master_sha,
+                }
+                _write_json(script_assets_path, sa_doc)
+
+            routing_records.append({
+                "beat_id": placement_id,
+                "beat_type": item["beat_type"],
+                "visual_template": str(beat_spec.beat_type),
+                **({"template_pack": item["active_pack_id"]} if item["active_pack_id"] else {}),
+                "engine_id": "hyperframes",
+                "adapter_script": item["adapter_script"],
+                "start_ms": item["start_ms"],
+                "end_ms": item["end_ms"],
+                "target_duration_ms": item["dur_ms"],
+                "actual_duration_ms": item["dur_ms"],
+                "drift_ms": 0,
+                "clip_path": master_rel_logical,
+                "chapter_boundary": beat_spec.chapter_boundary,
+            })
+            results.append({
+                "placement_id": placement_id,
+                "asset_id": asset_id,
+                "source_asset_id": item["src_asset_id"],
+                "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
+                "visual_role": shot.get("visual_role", line.get("visual_role") or "explain"),
+                "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
+                "content_point": shot.get("content_point", line.get("narration")),
+                "backend": "hyperframes",
+                "beat_type": item["beat_type"],
+                "execution_state": "DRY_RUN" if dry_run_motion else "EXECUTED",
+                "reused_render": False,
+                "duration_s": round(item["dur_ms"] / 1000.0, 3),
+                "clip_path": master_rel_logical,
+                "visual_match": "PENDING_FRAME_REVIEW",
+                "episode_master_duration_ms": int(ep_receipt.get("duration_ms") or episode_duration_ms),
+            })
+    else:
+        if master_out.is_file():
+            try:
+                master_out.unlink()
+            except OSError:
+                pass
+        for idx, item in enumerate(prepared_beats, start=1):
+            shot = item["shot"]
+            line = item["line"]
+            placement_id = item["placement_id"]
+            asset_id = item["asset_id"]
+            beat_type = item["beat_type"]
+            engine_id = item["engine_id"]
+            adapter_script = item["adapter_script"]
+            start_ms = item["start_ms"]
+            dur_ms = item["dur_ms"]
+            end_ms = item["end_ms"]
+            src_asset_id = item["src_asset_id"]
+            media_rel = item["media_rel"]
+            active_pack_id = item["active_pack_id"]
+            beat_spec = item["beat_spec"]
+
+            clip_out = project / "assets" / "generated" / engine_id / f"{asset_id}.mp4"
+            work_dir = project / "work" / engine_id / placement_id
+            reused_render = False
+            prev_row = prev_routing_by_id.get(placement_id)
+            prev_asset_entry = prev_assets_map.get(asset_id) if isinstance(prev_assets_map.get(asset_id), dict) else {}
+            if (
+                not dry_run_motion
+                and placement_id not in rerender_set
+                and isinstance(prev_row, dict)
+                and prev_row.get("engine_id") == engine_id
+                and prev_row.get("beat_type") == beat_type
+                and (
+                    prev_row.get("visual_template") == beat_spec.beat_type
+                    or (item["custom_scene"] and prev_row.get("visual_template") == item["custom_scene"])
+                )
+                and str(prev_row.get("custom_scene") or "") == item["custom_scene"]
+                and str(prev_row.get("bespoke_digest") or "") == item["bespoke_digest"]
+                and int(prev_row.get("target_duration_ms") or 0) == dur_ms
+                and bool(prev_asset_entry.get("displays_source_media")) == bool(media_rel)
+                and clip_out.is_file()
+                and clip_out.stat().st_size > 1024
+                and prev_asset_entry.get("sha256") == _sha256(clip_out)
+            ):
+                actual_dur = int(prev_row.get("actual_duration_ms") or dur_ms)
+                rendered = RenderedClip(
+                    beat_id=placement_id,
+                    engine_id=engine_id,
+                    clip_path=clip_out,
+                    target_duration_ms=dur_ms,
+                    actual_duration_ms=actual_dur,
+                    drift_ms=actual_dur - dur_ms,
+                    metadata={"reused": True},
+                )
+                reused_render = True
+            else:
+                engine = get_scene_engine(engine_id)
+                try:
+                    rendered = engine.render_beat(
+                        beat_spec,
+                        design_tokens,
+                        work_dir=work_dir,
+                        out_path=clip_out,
+                        context={
+                            "project": project,
+                            "account_slug": account_id or "x-superplay-1024",
+                            "asset_base_dir": project if media_rel and not Path(media_rel).is_absolute() and (project / media_rel).exists() else ROOT,
+                            "word_timestamps_doc": wt_doc,
+                            "audio_path": audio_wav if audio_wav.is_file() else None,
+                            "caption_highlights": list(script.get("caption_highlights") or []),
+                            "quality": str(motion.get("quality") or "draft"),
+                            "skip_render": dry_run_motion,
+                            "spec_path": shot.get("spec"),
+                            "capability_slot": beat_type,
+                            "asset_id": asset_id,
+                            "beat_index": idx,
+                            "total_beats": total_beats,
+                            "episode_duration_ms": episode_duration_ms,
+                            **({"theme": theme} if theme else {}),
+                            "embed_captions": not multi_engine_cut,
+                            "purpose": "production",
+                            **({"template_pack": active_pack_id} if (engine_id == "hyperframes" and active_pack_id) else {}),
+                        },
+                    )
+                except EngineUnavailableError as exc:
+                    raise M5Blocked(f"{engine_id} unavailable for {placement_id}: {exc}") from None
+                except EngineRenderError as exc:
+                    raise M5Blocked(f"{engine_id} render failed for {placement_id}: {exc}") from None
+
+            if not dry_run_motion and rendered.clip_path.is_file():
+                try:
+                    repo_rel = rendered.clip_path.resolve().relative_to(ROOT.resolve()).as_posix()
+                except ValueError:
+                    repo_rel = str(rendered.clip_path.resolve())
+                try:
+                    sa_doc = json.loads(script_assets_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    sa_doc = {"schema": "contentops.m5-script-assets/v1", "assets": {}}
+                sa_doc.setdefault("assets", {})[asset_id] = {
+                    "asset_id": asset_id,
+                    "type": f"generated_{engine_id}_clip",
+                    "generated": True,
+                    "evidence_capable": False,
+                    "production_ready": False,
+                    "publish_authorized": False,
+                    "engine": engine_id,
+                    "placement_id": placement_id,
+                    "source_asset_id": src_asset_id,
+                    "displays_source_media": bool(media_rel),
+                    "repo_path": repo_rel,
+                    "file": _logical_path(rendered.clip_path, project) or rendered.clip_path.as_posix(),
+                    "sha256": _sha256(rendered.clip_path),
+                }
+                _write_json(script_assets_path, sa_doc)
+
+            used_pack_id = (rendered.metadata or {}).get("template_pack") if isinstance(rendered.metadata, dict) else None
+            used_template = (rendered.metadata or {}).get("template") if isinstance(rendered.metadata, dict) else None
+            routing_records.append({
+                "beat_id": placement_id,
+                "beat_type": beat_type,
+                "visual_template": str(used_template or beat_spec.beat_type),
+                **({"custom_scene": item["custom_scene"]} if item["custom_scene"] else {}),
+                **({"bespoke_digest": item["bespoke_digest"]} if item["bespoke_digest"] else {}),
+                **({"template_pack": used_pack_id} if used_pack_id else {}),
+                "engine_id": engine_id,
+                "adapter_script": adapter_script,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "target_duration_ms": rendered.target_duration_ms,
+                "actual_duration_ms": rendered.actual_duration_ms,
+                "drift_ms": rendered.drift_ms,
+                "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
+                "chapter_boundary": beat_spec.chapter_boundary,
+            })
+            results.append({
+                "placement_id": placement_id,
+                "asset_id": asset_id,
+                "source_asset_id": src_asset_id,
+                "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
+                "visual_role": shot.get("visual_role", line.get("visual_role") or "explain"),
+                "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
+                "content_point": shot.get("content_point", line.get("narration")),
+                "backend": engine_id,
+                "beat_type": beat_type,
+                "execution_state": "DRY_RUN" if dry_run_motion else "EXECUTED",
+                "reused_render": reused_render,
+                "duration_s": round(rendered.actual_duration_ms / 1000.0, 3),
+                "clip_path": _logical_path(rendered.clip_path, project) or str(rendered.clip_path),
+                "visual_match": "PENDING_FRAME_REVIEW",
+            })
 
     engines_used = sorted({str(r["engine_id"]) for r in routing_records})
     policy_doc = ((account_dna or {}).get("render") or {}).get("engine_policy") or {}
@@ -1214,6 +1418,9 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
         "default_compositor": policy_doc.get("default_compositor") or "hyperframes",
         "primary_engine": policy_doc.get("primary_engine") or (engines_used[0] if engines_used else "hyperframes"),
         "engines_used": engines_used,
+        "render_mode": render_mode,
+        **({"theme": theme} if theme else {}),
+        **({"master_video": _logical_path(master_out, project) or str(master_out)} if continuous_hyperframes else {}),
         "script_sha256": _payload_sha256(script),
         **({"reference_source": routing_meta.get("reference_source")} if routing_meta.get("reference_source") else {}),
         **({"template_pack": routing_meta.get("template_pack")} if routing_meta.get("template_pack") else {}),
@@ -1359,13 +1566,285 @@ def stage_script(project: Path, ledger: ClaimLedger, assets: Dict[str, Any]) -> 
     return {"script": script, "lines": len(script["lines"])}
 
 
+_CN_PUNCT_STRIP_RE = re.compile(r"[\s，。！？；：、“”‘’（）【】《》,.!?;:\"'()\-—…·]+")
+
+
+def _count_effective_speech_chars(text: str) -> int:
+    """Count spoken Chinese/ASCII characters while ignoring punctuation/whitespace."""
+    return len(_CN_PUNCT_STRIP_RE.sub("", str(text or "")))
+
+
+def _resolve_tts_speed_and_target(
+    account_slug: Optional[str] = None,
+    *,
+    config: Optional[Dict[str, Any]] = None,
+    style_preset_doc: Optional[Dict[str, Any]] = None,
+    tts_speed: Optional[float] = None,
+    target_cps: Optional[float] = None,
+) -> tuple[float, float]:
+    """Resolve MiniMax TTS speed & target chars/sec pacing from config/preset/account."""
+    cfg = config or {}
+    nar_cfg = cfg.get("narration") if isinstance(cfg.get("narration"), dict) else {}
+    preset = style_preset_doc or {}
+    preset_pacing = preset.get("pacing") if isinstance(preset.get("pacing"), dict) else {}
+    dt_doc = _load_design_tokens_doc()
+    acct = str(account_slug or cfg.get("account_slug") or cfg.get("account_id") or "").strip()
+    dt_override = (dt_doc.get("account_overrides") or {}).get(acct) or {}
+
+    dna_voice: Dict[str, Any] = {}
+    if acct:
+        dna_path = ROOT / "config" / "accounts" / f"{acct}.json"
+        if dna_path.is_file():
+            dna_doc = _read_json_or_none(dna_path) or {}
+            dna_voice = ((dna_doc.get("audio") or {}).get("voice") or {})
+
+    raw_speed = (
+        tts_speed
+        if tts_speed is not None
+        else nar_cfg.get("tts_speed")
+        or cfg.get("tts_speed")
+        or preset.get("tts_speed")
+        or preset_pacing.get("tts_speed")
+        or dna_voice.get("tts_speed")
+        or dt_override.get("tts_speed")
+    )
+    if raw_speed is None:
+        raw_speed = 1.20 if "1024" in acct else 1.15
+    speed_val = max(0.8, min(1.5, float(raw_speed)))
+
+    raw_cps = (
+        target_cps
+        if target_cps is not None
+        else nar_cfg.get("target_speech_cps")
+        or cfg.get("target_speech_cps")
+        or preset.get("target_speech_cps")
+        or preset_pacing.get("target_speech_cps")
+        or dt_override.get("target_speech_cps")
+    )
+    if raw_cps is None:
+        raw_cps = 5.3 if "1024" in acct else 5.0
+    cps_val = max(3.5, min(7.0, float(raw_cps)))
+    return round(speed_val, 3), round(cps_val, 2)
+
+
+def _detect_silences(
+    wav_path: Path,
+    *,
+    noise_db: str = "-38dB",
+    min_silence_s: float = 0.16,
+) -> List[tuple[float, float]]:
+    """Run FFmpeg silencedetect via hidden_run and return (start_s, end_s) spans."""
+    proc = hidden_run(
+        [
+            "ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path),
+            "-af", f"silencedetect=noise={noise_db}:d={min_silence_s}",
+            "-f", "null", "-",
+        ],
+        timeout=90,
+    )
+    log_text = (proc.stderr or "") + "\n" + (proc.stdout or "")
+    spans: List[tuple[float, float]] = []
+    cur_start: Optional[float] = None
+    for line in log_text.splitlines():
+        m_start = re.search(r"silence_start:\s*([0-9]+(?:\.[0-9]+)?)", line)
+        if m_start:
+            cur_start = float(m_start.group(1))
+            continue
+        m_end = re.search(r"silence_end:\s*([0-9]+(?:\.[0-9]+)?)", line)
+        if m_end:
+            s_end = float(m_end.group(1))
+            s_start = cur_start if cur_start is not None else 0.0
+            if s_end > s_start:
+                spans.append((s_start, s_end))
+            cur_start = None
+    if cur_start is not None:
+        dur = _duration(wav_path)
+        if dur > cur_start:
+            spans.append((cur_start, dur))
+    return spans
+
+
+def _build_compacted_segments(
+    total_dur_s: float,
+    silences: List[tuple[float, float]],
+    *,
+    max_internal_pause_s: float = 0.22,
+    target_internal_pause_s: float = 0.12,
+    edge_pad_s: float = 0.03,
+) -> List[tuple[float, float]]:
+    """Compute kept [start_s, end_s] audio ranges after trimming & compacting pauses."""
+    if total_dur_s <= 0.08 or not silences:
+        return [(0.0, total_dur_s)]
+
+    cuts: List[tuple[float, float]] = []
+    half_keep = max(0.03, target_internal_pause_s / 2.0)
+    for idx, (s_start, s_end) in enumerate(silences):
+        s_start = max(0.0, s_start)
+        s_end = min(total_dur_s, s_end)
+        span = s_end - s_start
+        if idx == 0 and s_start <= 0.03 and span > edge_pad_s + 0.02:
+            cuts.append((0.0, min(s_end - edge_pad_s, s_end)))
+        elif idx == len(silences) - 1 and s_end >= total_dur_s - 0.03 and span > edge_pad_s + 0.02:
+            cuts.append((max(s_start + edge_pad_s, s_start), total_dur_s))
+        elif span > max_internal_pause_s:
+            cut_s = s_start + half_keep
+            cut_e = s_end - half_keep
+            if cut_e - cut_s > 0.04:
+                cuts.append((cut_s, cut_e))
+
+    if not cuts:
+        return [(0.0, total_dur_s)]
+
+    cuts.sort()
+    merged_cuts: List[tuple[float, float]] = []
+    for c_s, c_e in cuts:
+        if c_e <= c_s:
+            continue
+        if merged_cuts and c_s <= merged_cuts[-1][1]:
+            merged_cuts[-1] = (merged_cuts[-1][0], max(merged_cuts[-1][1], c_e))
+        else:
+            merged_cuts.append((c_s, c_e))
+
+    kept: List[tuple[float, float]] = []
+    cursor = 0.0
+    for c_s, c_e in merged_cuts:
+        if c_s - cursor > 0.01:
+            kept.append((round(cursor, 4), round(c_s, 4)))
+        cursor = max(cursor, c_e)
+    if total_dur_s - cursor > 0.01:
+        kept.append((round(cursor, 4), round(total_dur_s, 4)))
+    return kept or [(0.0, total_dur_s)]
+
+
+def _remap_timestamp_seconds(t_s: float, kept_segments: List[tuple[float, float]]) -> float:
+    """Deterministically remap original timestamp ``t_s`` across kept audio segments."""
+    out_cursor = 0.0
+    for seg_start, seg_end in kept_segments:
+        seg_len = max(0.0, seg_end - seg_start)
+        if t_s <= seg_start:
+            return out_cursor
+        if t_s <= seg_end:
+            return out_cursor + (t_s - seg_start)
+        out_cursor += seg_len
+    return out_cursor
+
+
+def _compact_audio_pauses_and_remap_words(
+    wav_path: Path,
+    words: List[Dict[str, Any]],
+    out_wav: Path,
+) -> tuple[Path, List[Dict[str, Any]], Dict[str, Any]]:
+    """Compress >0.22s silences down to ~0.12s and remap word timestamps accordingly."""
+    orig_dur = _duration(wav_path)
+    if orig_dur <= 0.12:
+        return wav_path, list(words), {"applied": False, "orig_s": round(orig_dur, 3), "new_s": round(orig_dur, 3)}
+
+    silences = _detect_silences(wav_path, noise_db="-38dB", min_silence_s=0.14)
+    kept = _build_compacted_segments(orig_dur, silences)
+    new_dur_est = sum(max(0.0, e - s) for s, e in kept)
+    if (orig_dur - new_dur_est) < 0.05 or len(kept) > 24:
+        return wav_path, list(words), {"applied": False, "orig_s": round(orig_dur, 3), "new_s": round(orig_dur, 3)}
+
+    sr = _audio_sample_rate(wav_path)
+    filter_parts: List[str] = []
+    labels: List[str] = []
+    for idx, (s_s, e_s) in enumerate(kept):
+        lbl = f"a{idx}"
+        filter_parts.append(f"[0:a]atrim=start={s_s:.4f}:end={e_s:.4f},asetpts=PTS-STARTPTS[{lbl}]")
+        labels.append(f"[{lbl}]")
+    if len(labels) == 1:
+        filter_complex = f"{filter_parts[0]};[{labels[0].strip('[]')}]anull[out]"
+    else:
+        filter_complex = ";".join(filter_parts) + f";{''.join(labels)}concat=n={len(labels)}:v=0:a=1[out]"
+
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    proc = hidden_run(
+        [
+            "ffmpeg", "-y", "-i", str(wav_path),
+            "-filter_complex", filter_complex,
+            "-map", "[out]", "-ac", "1", "-ar", str(sr),
+            "-c:a", "pcm_s16le", str(out_wav),
+        ],
+        timeout=180,
+    )
+    if proc.returncode != 0 or not out_wav.is_file() or _duration(out_wav) <= 0.05:
+        return wav_path, list(words), {"applied": False, "orig_s": round(orig_dur, 3), "new_s": round(orig_dur, 3)}
+
+    actual_new_dur = _duration(out_wav)
+    scale_fix = actual_new_dur / max(new_dur_est, 1e-6) if new_dur_est > 0 else 1.0
+    max_ms = max(1, int(round(actual_new_dur * 1000)))
+    remapped: List[Dict[str, Any]] = []
+    for item in words:
+        w_s = max(0.0, float(item.get("start_ms", 0)) / 1000.0)
+        w_e = max(w_s + 0.001, float(item.get("end_ms", 0)) / 1000.0)
+        ns = _remap_timestamp_seconds(w_s, kept) * scale_fix
+        ne = _remap_timestamp_seconds(w_e, kept) * scale_fix
+        ns_ms = max(0, min(max_ms - 1, int(round(ns * 1000))))
+        ne_ms = max(ns_ms + 1, min(max_ms, int(round(ne * 1000))))
+        remapped.append({**item, "start_ms": ns_ms, "end_ms": ne_ms})
+
+    return out_wav, remapped, {
+        "applied": True,
+        "orig_s": round(orig_dur, 3),
+        "new_s": round(actual_new_dur, 3),
+        "saved_s": round(max(0.0, orig_dur - actual_new_dur), 3),
+        "segments_kept": len(kept),
+    }
+
+
+def _apply_atempo_and_scale_words(
+    wav_path: Path,
+    timings: List[Dict[str, float]],
+    words: List[Dict[str, Any]],
+    factor: float,
+) -> tuple[bool, List[Dict[str, float]], List[Dict[str, Any]]]:
+    """Apply bounded FFmpeg atempo (1.02..1.25) in-place and scale timings & words."""
+    if factor < 1.02 or factor > 1.25:
+        return False, timings, words
+    sr = _audio_sample_rate(wav_path)
+    tmp_wav = wav_path.with_name(wav_path.stem + ".tempo.wav")
+    proc = hidden_run(
+        [
+            "ffmpeg", "-y", "-i", str(wav_path),
+            "-af", f"atempo={factor:.4f}",
+            "-ac", "1", "-ar", str(sr),
+            "-c:a", "pcm_s16le", str(tmp_wav),
+        ],
+        timeout=180,
+    )
+    if proc.returncode != 0 or not tmp_wav.is_file() or _duration(tmp_wav) <= 0.1:
+        if tmp_wav.is_file():
+            tmp_wav.unlink(missing_ok=True)
+        return False, timings, words
+
+    old_dur = max(0.01, _duration(wav_path))
+    shutil.move(str(tmp_wav), str(wav_path))
+    new_dur = max(0.01, _duration(wav_path))
+    ratio = new_dur / old_dur
+    new_max_ms = max(1, int(round(new_dur * 1000)))
+    scaled_timings = [
+        {
+            **t,
+            "start": round(float(t["start"]) * ratio, 3),
+            "duration": round(float(t["duration"]) * ratio, 3),
+        }
+        for t in timings
+    ]
+    scaled_words: List[Dict[str, Any]] = []
+    for w in words:
+        ns_ms = max(0, min(new_max_ms - 1, int(round(float(w["start_ms"]) * ratio))))
+        ne_ms = max(ns_ms + 1, min(new_max_ms, int(round(float(w["end_ms"]) * ratio))))
+        scaled_words.append({**w, "start_ms": ns_ms, "end_ms": ne_ms})
+    return True, scaled_timings, scaled_words
+
+
 def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Dict[str, float]]:
     """Join the lines with short pauses and return each line's start/duration."""
     if not wavs:
         raise M5Blocked("narration produced no line audio")
     sample_rate = _audio_sample_rate(wavs[0])
     silence = work / "silence.wav"
-    if not silence.is_file():
+    if not silence.is_file() or abs(_duration(silence) - SILENCE_SECONDS) > 0.02:
         proc = hidden_run(
             ["ffmpeg", "-y", "-f", "lavfi", "-i",
              f"anullsrc=r={sample_rate}:cl=mono", "-t", str(SILENCE_SECONDS),
@@ -1380,9 +1859,9 @@ def _concat_with_pauses(wavs: List[Path], out_path: Path, work: Path) -> List[Di
     parts: List[str] = []
     for index, wav in enumerate(wavs):
         if index:
-            parts.append(f"file '{silence.as_posix()}'")
+            parts.append(f"file '{silence.resolve().as_posix()}'")
             cursor += SILENCE_SECONDS
-        parts.append(f"file '{wav.as_posix()}'")
+        parts.append(f"file '{wav.resolve().as_posix()}'")
         seconds = _duration(wav)
         timings.append({"start": round(cursor, 3), "duration": round(seconds, 3)})
         cursor += seconds
@@ -1408,7 +1887,11 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     narration_model: Optional[str] = None,
                     temporary_voice: bool = False,
                     mock_tts: bool = False,
-                    cost_budget_cny: float = 0.0) -> Dict[str, Any]:
+                    cost_budget_cny: float = 0.0,
+                    tts_speed: Optional[float] = None,
+                    target_speech_cps: Optional[float] = None,
+                    account_slug: Optional[str] = None,
+                    style_preset_doc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Produce the voice track from MiniMax cloned voice or receipt-bound audio.
 
     ``existing`` an audio file plus the receipt that binds it to this script;
@@ -1588,11 +2071,18 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
 
         work = project / "work" / "minimax-narration"
         work.mkdir(parents=True, exist_ok=True)
+        eff_speed, eff_target_cps = _resolve_tts_speed_and_target(
+            account_slug=account_slug,
+            style_preset_doc=style_preset_doc,
+            tts_speed=tts_speed,
+            target_cps=target_speech_cps,
+        )
         model = narration_model or "speech-2.8-hd"
         cli_override = bool(os.environ.get(CLI_ENV_VAR, "").strip())
         wavs: List[Path] = []
         line_receipts: List[Dict[str, Any]] = []
         line_words: List[List[Dict[str, Any]]] = []
+        line_compactions: List[Dict[str, Any]] = []
         reused_count = 0
         billing_verdicts: List[str] = []
 
@@ -1604,7 +2094,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                         text=str(line["narration"]),
                         voice_id=voice,
                         model=model,
-                        speed=1.0,
+                        speed=eff_speed,
                         out_dir=line_dir,
                         resolved=resolved,
                         guard=guard,
@@ -1623,7 +2113,6 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                 audio = Path(norm_path)
                 if not audio.is_file() or _duration(audio) <= 0:
                     raise M5Blocked(f"MiniMax narration line {index} is not playable audio")
-                wavs.append(audio)
                 reused_flag = bool(outcome_dict.get("reused_cached_asset"))
                 reused_count += int(reused_flag)
                 wt_file = Path(str(outcome_dict.get("word_timestamps_path") or (line_dir / "word_timestamps.json")))
@@ -1633,15 +2122,25 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                         words = list(json.loads(wt_file.read_text(encoding="utf-8")).get("words") or [])
                     except (OSError, ValueError):
                         words = []
-                line_words.append(words)
+                compacted_audio, remapped_words, comp_info = _compact_audio_pauses_and_remap_words(
+                    audio,
+                    words,
+                    line_dir / f"line-{index:03d}-compacted.wav",
+                )
+                wavs.append(compacted_audio)
+                line_words.append(remapped_words)
+                line_compactions.append({"line_id": line.get("id"), **comp_info})
                 line_receipts.append({
                     "line_id": line.get("id"),
-                    "audio_sha256": _sha256(audio),
-                    "audio_duration_s": round(float(asset_info.get("duration_s") or _duration(audio)), 3),
+                    "audio_sha256": _sha256(compacted_audio),
+                    "audio_duration_s": round(_duration(compacted_audio), 3),
+                    "raw_tts_duration_s": round(float(asset_info.get("duration_s") or _duration(audio)), 3),
+                    "tts_speed": eff_speed,
                     "voice": voice,
                     "model": model,
                     "reused": reused_flag,
-                    "word_count": len(words),
+                    "word_count": len(remapped_words),
+                    "pause_compaction": comp_info,
                     "provider_receipt": outcome_dict,
                 })
                 billing_verdicts.append(str(outcome_dict.get("billing_guard_verdict") or "SAFE_INCLUDED_PLAN"))
@@ -1661,6 +2160,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     and not any("\u4e00" <= c <= "\u9fff" for c in str(line["narration"]))
                     else "zh",
                     model=model,
+                    speed=eff_speed,
                 )
                 try:
                     outcome = speech.synthesize_speech(request)
@@ -1674,16 +2174,24 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                 audio = Path(outcome.asset.normalized_path)
                 if not audio.is_file() or _duration(audio) <= 0:
                     raise M5Blocked(f"MiniMax narration line {index} is not playable audio")
-                wavs.append(audio)
+                compacted_audio, remapped_words, comp_info = _compact_audio_pauses_and_remap_words(
+                    audio,
+                    [],
+                    work / f"line-{index:03d}-compacted.wav",
+                )
+                wavs.append(compacted_audio)
                 reused_count += int(outcome.reused)
-                line_words.append([])
+                line_words.append(remapped_words)
+                line_compactions.append({"line_id": line.get("id"), **comp_info})
                 line_receipts.append({
                     "line_id": line.get("id"),
-                    "audio_sha256": outcome.asset.normalized_sha256,
-                    "audio_duration_s": round(float(outcome.asset.duration_s or _duration(audio)), 3),
+                    "audio_sha256": _sha256(compacted_audio),
+                    "audio_duration_s": round(_duration(compacted_audio), 3),
+                    "tts_speed": eff_speed,
                     "voice": outcome.asset.voice,
                     "model": outcome.asset.model,
                     "reused": outcome.reused,
+                    "pause_compaction": comp_info,
                     "provider_receipt": receipt_to_dict(outcome.receipt),
                 })
                 billing_verdicts.append(str(outcome.receipt.billing_guard_verdict))
@@ -1703,13 +2211,36 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
                     "end_ms": int(item["end_ms"]) + offset_ms,
                     "line_id": line.get("id"),
                 })
+
+        total_chars = sum(_count_effective_speech_chars(str(line.get("narration") or "")) for line in script["lines"])
+        dur_before_tempo = _duration(target)
+        raw_cps = total_chars / max(0.2, dur_before_tempo)
+        tempo_applied = False
+        tempo_factor = 1.0
+        if dur_before_tempo > 1.0 and total_chars >= 20 and raw_cps < eff_target_cps:
+            desired_factor = eff_target_cps / max(0.5, raw_cps)
+            tempo_factor = round(min(1.25, max(1.02, desired_factor)), 4)
+            tempo_applied, timings, merged_words = _apply_atempo_and_scale_words(
+                target,
+                timings,
+                merged_words,
+                tempo_factor,
+            )
+
+        final_dur_s = round(_duration(target), 3)
+        measured_cps = round(total_chars / max(0.1, final_dur_s), 2)
+        final_silences = _detect_silences(target, noise_db="-40dB", min_silence_s=0.15)
+        silence_total_s = sum(max(0.0, e - s) for s, e in final_silences)
+        silence_ratio = round(silence_total_s / max(0.1, final_dur_s), 4)
+
         _write_json(word_timestamps_target, {
             "schema": "contentops.word-timestamps/v1",
             "provider": "minimax",
             "model": model,
             "voice_id": voice,
+            "tts_speed": eff_speed,
             "audio": target.relative_to(project).as_posix(),
-            "duration_ms": int(round(_duration(target) * 1000)),
+            "duration_ms": int(round(final_dur_s * 1000)),
             "words": merged_words,
         })
 
@@ -1725,6 +2256,17 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "voice_alias": voice,
             "temporary_audition_only": bool(temporary_voice),
             "model": model,
+            "tts_speed": eff_speed,
+            "target_speech_cps": eff_target_cps,
+            "effective_chars": total_chars,
+            "measured_cps": measured_cps,
+            "silence_ratio": silence_ratio,
+            "inter_line_silence_s": SILENCE_SECONDS,
+            "pause_compaction": {
+                "lines": line_compactions,
+                "atempo_applied": tempo_applied,
+                "atempo_factor": tempo_factor if tempo_applied else 1.0,
+            },
             "network": True,
             "cost": 0,
             "cost_currency": "CNY",
@@ -1739,7 +2281,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
             "word_timestamps": word_timestamps_target.relative_to(project).as_posix(),
             "sha256": _sha256(target),
             "text_sha256": text_sha,
-            "duration_s": round(_duration(target), 3),
+            "duration_s": final_dur_s,
             "lines": [
                 {**timing, **{"line_id": script["lines"][i].get("id")}}
                 for i, timing in enumerate(timings)
@@ -2254,18 +2796,30 @@ def stage_compose(project: Path, slug: str) -> Dict[str, Any]:
     acct_pal = dict((((dt_doc.get("account_overrides") or {}).get(acct_slug)) or {}).get("palette") or {})
     dna_doc = _read_json_or_none(ROOT / "config" / "accounts" / f"{acct_slug}.json") or {}
     dna_pal = dict(((dna_doc.get("brand") or {}).get("palette")) or {})
-    bg_hex = str(dna_pal.get("base") or acct_pal.get("background") or (dt_doc.get("palette") or {}).get("background") or "#F4F2ED")
+    active_theme = str(routing_doc.get("theme") or "").strip() or None
+    theme_cfg = ((dt_doc.get("themes") or {}).get(active_theme) or {}) if active_theme else {}
+    theme_pal = dict(theme_cfg.get("palette") or {})
+    is_dark_theme = bool(theme_cfg.get("is_dark", False))
+    bg_hex = str(
+        theme_pal.get("base")
+        or theme_pal.get("background")
+        or dna_pal.get("base")
+        or acct_pal.get("background")
+        or (dt_doc.get("palette") or {}).get("background")
+        or "#F4F2ED"
+    )
     script_doc = _read_json_or_none(project / "script" / "script.json") or {}
     cap_style = dict(((dna_doc.get("visual") or {}).get("caption_style")) or {})
     safe_douyin = dict(((dt_doc.get("safe_zones") or {}).get("douyin")) or {})
     subtitle_style = {
-        "primary": cap_style.get("primary") or dna_pal.get("ink") or "#18181B",
-        "highlight": cap_style.get("highlight") or dna_pal.get("accent") or "#157F8B",
+        "primary": theme_pal.get("ink") or cap_style.get("primary") or dna_pal.get("ink") or "#18181B",
+        "highlight": theme_pal.get("accent") or cap_style.get("highlight") or dna_pal.get("accent") or "#157F8B",
+        "outline": "#141518" if is_dark_theme else bg_hex,
         "font": "Microsoft YaHei",
         "size_px": int(cap_style.get("size_px") or 46),
-        "margin_v": int(safe_douyin.get("subtitle_bottom_px") or 360) + 12,
-        "margin_l": int(safe_douyin.get("left_px") or 64),
-        "margin_r": int(safe_douyin.get("right_px") or 160),
+        "margin_v": int(safe_douyin.get("subtitle_bottom_px") or 190) + 12,
+        "margin_l": int(safe_douyin.get("left_px") or 56),
+        "margin_r": int(safe_douyin.get("right_px") or 120),
         "highlights": list(script_doc.get("caption_highlights") or []),
     }
     wt_path = project / "assets" / "voice" / "word_timestamps.json"
@@ -3145,6 +3699,8 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                 or "minimax")
     narration_voice = narration_voice or narration_defaults.get("voice")
     narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
+    acct_slug_resolved = str(config.get("account_slug") or config.get("account_id") or intent_doc.get("account_slug") or "").strip() or None
+    nar_cfg = config.get("narration") if isinstance(config.get("narration"), dict) else {}
     narration = run_stage("narration", stage_narration, project, script["script"],
                           provider=provider, narration_audio=narration_audio,
                           narration_receipt=narration_receipt,
@@ -3152,7 +3708,11 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                           narration_model=narration_model,
                           temporary_voice=temporary_voice,
                           mock_tts=mock_tts,
-                          cost_budget_cny=cost_budget_cny)
+                          cost_budget_cny=cost_budget_cny,
+                          tts_speed=nar_cfg.get("tts_speed"),
+                          target_speech_cps=nar_cfg.get("target_speech_cps"),
+                          account_slug=acct_slug_resolved,
+                          style_preset_doc=style_preset_doc)
     stages["narration"] = {"duration_s": narration["duration_s"],
                            "engine": narration["engine"],
                            "provider": narration.get("voice_provider", provider)}

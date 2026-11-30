@@ -124,7 +124,7 @@ class ManimIsolationAndTokenTests(unittest.TestCase):
             "t = ms.resolve_account_design_tokens('x-superplay-future-intelligence'); "
             "assert t['palette']['bg'] == '#E9EDEF', t; "
             "assert t['palette']['accent'] == '#157F8B', t; "
-            "assert t['safe_zone']['right_px'] == 160, t; "
+            "assert t['safe_zone']['right_px'] == 120, t; "
             "print('OK')"
         )
         proc = hidden_run([str(venv_py), "-c", code], cwd=str(ROOT), timeout=30)

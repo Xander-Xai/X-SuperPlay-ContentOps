@@ -124,7 +124,27 @@ def _write_silence_wav(path: Path, duration_ms: int, sample_rate: int = 32000) -
         wf.writeframes(b"\x00\x00" * frames)
 
 
-def _merge_design_tokens(account_slug: str, design_tokens: Mapping[str, Any]) -> Dict[str, Any]:
+def _merge_design_tokens(
+    account_slug: str,
+    design_tokens: Mapping[str, Any],
+    *,
+    theme: Optional[str] = None,
+) -> Dict[str, Any]:
+    req_theme = str(theme or "").strip() or None
+    themes_map = design_tokens.get("themes") or {}
+    if req_theme and req_theme in themes_map:
+        t_cfg = themes_map[req_theme]
+        t_pal = dict(t_cfg.get("palette") or {})
+        if "background" in t_pal and "base" not in t_pal:
+            t_pal["base"] = t_pal["background"]
+        safe = dict(((design_tokens.get("safe_zones") or {}).get("douyin")) or design_tokens.get("safe_zone") or {})
+        return {
+            "theme": req_theme,
+            "palette": t_pal,
+            "surface_style": dict(t_cfg.get("surface_style") or {}),
+            "safe_zone": safe,
+            "typography": dict(design_tokens.get("typography") or {}),
+        }
     pal = dict(design_tokens.get("palette") or {})
     overrides = dict((((design_tokens.get("account_overrides") or {}).get(account_slug)) or {}).get("palette") or {})
     merged_pal = {**pal, **overrides}
@@ -133,7 +153,9 @@ def _merge_design_tokens(account_slug: str, design_tokens: Mapping[str, Any]) ->
         merged_pal["base"] = merged_pal["background"]
     safe = dict(((design_tokens.get("safe_zones") or {}).get("douyin")) or design_tokens.get("safe_zone") or {})
     return {
+        "theme": None,
         "palette": merged_pal,
+        "surface_style": {},
         "safe_zone": safe,
         "typography": dict(design_tokens.get("typography") or {}),
     }
@@ -319,9 +341,29 @@ class HyperFramesEngine(BaseSceneEngine):
         import render_hyperframes as rh  # noqa: E402
 
         account_slug = str(ctx.get("account_slug") or "x-superplay-1024")
+        project_dir = Path(ctx["project"]).resolve() if ctx.get("project") else None
         template = str(ctx.get("template") or "tech-demo-pip")
+        theme = str(ctx.get("theme") or "").strip() or None
         asset_base_dir = Path(ctx["asset_base_dir"]) if ctx.get("asset_base_dir") else ROOT
-        merged_tokens = _merge_design_tokens(account_slug, design_tokens)
+        merged_tokens = _merge_design_tokens(account_slug, design_tokens, theme=theme)
+
+        custom_scene_ref = str(ctx.get("custom_scene") or beat.payload.get("custom_scene") or "").strip()
+        bespoke_scene: Optional[Dict[str, Any]] = None
+        if custom_scene_ref:
+            if project_dir is None:
+                raise EngineRenderError("HyperFrames bespoke custom_scene requires context['project']")
+            from contentops.media.engine_router import EngineRouteError
+
+            try:
+                bespoke_scene = EngineRouter(root=ROOT).resolve_bespoke_scene(
+                    project_dir,
+                    custom_scene_ref,
+                    account_or_dna=account_slug,
+                    beat_type=str(ctx.get("capability_slot") or beat.beat_type or "") or None,
+                    explicit_engine="hyperframes",
+                )
+            except EngineRouteError as exc:
+                raise EngineRenderError(str(exc)) from None
 
         work_dir.mkdir(parents=True, exist_ok=True)
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -374,17 +416,33 @@ class HyperFramesEngine(BaseSceneEngine):
             except MotionPackError as exc:
                 raise EngineRenderError(str(exc)) from None
             cap_slot = str(ctx.get("capability_slot") or beat.beat_type)
-            if pack_supports_beat_type(pack_manifest, beat.beat_type) or pack_supports_beat_type(pack_manifest, cap_slot):
+            has_hero_content = bool(
+                payload_copy.get("media_path")
+                or payload_copy.get("strike_value")
+                or payload_copy.get("counter_to") is not None
+                or payload_copy.get("hero_value") is not None
+                or payload_copy.get("points")
+                or payload_copy.get("left_points")
+                or payload_copy.get("right_points")
+            )
+            if not has_hero_content and (
+                pack_supports_beat_type(pack_manifest, beat.beat_type)
+                or pack_supports_beat_type(pack_manifest, cap_slot)
+            ):
                 template = "motion-pack"
                 active_pack_id = pack_id
                 payload_copy["template_pack"] = pack_id
         beat_pips = list(payload_copy.pop("pips", None) or ctx.get("pips") or [])
+        beat_index = int(ctx.get("beat_index") or 1)
+        total_beats = int(ctx.get("total_beats") or 1)
         plan_spec = {
-            "header": dict(ctx.get("header") or {"kicker": account_slug, "episode_tag": beat.beat_type}),
+            "header": dict(ctx.get("header") or {"kicker": account_slug, "episode_tag": ""}),
             "caption_highlights": list(ctx.get("caption_highlights") or []),
             "beats": [
                 {
                     "id": beat.beat_id,
+                    "beat_index": beat_index,
+                    "total_beats": total_beats,
                     "beat_type": beat.beat_type,
                     "start_ms": 0,
                     "trigger_keyword": None,
@@ -396,6 +454,8 @@ class HyperFramesEngine(BaseSceneEngine):
             ],
             "pips": beat_pips,
         }
+        if theme:
+            plan_spec["theme"] = theme
         if ctx.get("captions") is not None:
             plan_spec["captions"] = list(ctx["captions"])
 
@@ -407,11 +467,24 @@ class HyperFramesEngine(BaseSceneEngine):
             audio_path=audio_path,
             template_pack=active_pack_id,
             packs_root=(Path(ctx["packs_root"]) if ctx.get("packs_root") else None),
+            theme=theme,
+            asset_base_dir=asset_base_dir,
+            beat_index_offset=beat_index - 1,
+            total_episode_beats=total_beats,
         )
         if ctx.get("embed_captions") is False:
             timeline["meta"]["hide_captions"] = True
+        timeline["meta"]["word_timestamps"] = list(wt_doc["words"])
+        if bespoke_scene is not None:
+            timeline["meta"]["custom_scene"] = bespoke_scene["registry_key"]
+            timeline["meta"]["custom_scene_dir"] = str(bespoke_scene["scene_dir"])
+            timeline["meta"]["bespoke_rel_entry"] = bespoke_scene["rel_entry"]
+        if ctx.get("episode_duration_ms"):
+            ep_dur = max(1.0, float(ctx["episode_duration_ms"]))
+            timeline["meta"]["progress_start"] = round(max(0.0, min(1.0, beat.start_ms / ep_dur)), 4)
+            timeline["meta"]["progress_end"] = round(max(0.0, min(1.0, beat.end_ms / ep_dur)), 4)
         # Apply design_tokens overrides strictly without bypassing safe zones
-        if merged_tokens["palette"]:
+        if not theme and merged_tokens["palette"]:
             for k in ("base", "surface", "ink", "muted", "accent", "problem"):
                 if merged_tokens["palette"].get(k):
                     timeline["meta"]["palette"][k] = merged_tokens["palette"][k]
@@ -438,8 +511,10 @@ class HyperFramesEngine(BaseSceneEngine):
                 drift_ms=0,
                 metadata={
                     "dry_run": True,
-                    "template": template,
+                    "template": bespoke_scene["registry_key"] if bespoke_scene else template,
                     "beat_type": beat.beat_type,
+                    **({"custom_scene": bespoke_scene["registry_key"]} if bespoke_scene else {}),
+                    **({"theme": theme} if theme else {}),
                     **({"template_pack": active_pack_id} if active_pack_id else {}),
                 },
             )
@@ -465,11 +540,229 @@ class HyperFramesEngine(BaseSceneEngine):
             fps=int(round(fps or 30)),
             metadata={
                 "receipt": receipt,
-                "template": template,
+                "template": bespoke_scene["registry_key"] if bespoke_scene else template,
                 "beat_type": beat.beat_type,
+                **({"custom_scene": bespoke_scene["registry_key"]} if bespoke_scene else {}),
+                **({"theme": theme} if theme else {}),
                 **({"template_pack": active_pack_id} if active_pack_id else {}),
             },
         )
+
+    def render_episode(
+        self,
+        beats: Sequence[BeatSpec],
+        design_tokens: Mapping[str, Any],
+        *,
+        work_dir: Path,
+        out_path: Path,
+        context: Optional[Mapping[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Render an entire multi-beat HyperFrames episode as one continuous timeline composition."""
+        import sys
+
+        if not beats:
+            raise EngineRenderError("render_episode requires at least one BeatSpec")
+
+        ctx = dict(context or {})
+        skip_render = bool(ctx.get("skip_render", False))
+        if not skip_render:
+            status = self.probe()
+            if not status["available"]:
+                raise EngineUnavailableError(status["reason"])
+
+        scripts_dir = str(ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import render_hyperframes as rh  # noqa: E402
+
+        account_slug = str(ctx.get("account_slug") or "x-superplay-1024")
+        project_dir = Path(ctx["project"]).resolve() if ctx.get("project") else None
+        template = str(ctx.get("template") or "tech-demo-pip")
+        theme = str(ctx.get("theme") or "").strip() or None
+        asset_base_dir = Path(ctx["asset_base_dir"]) if ctx.get("asset_base_dir") else ROOT
+        merged_tokens = _merge_design_tokens(account_slug, design_tokens, theme=theme)
+
+        custom_scene_ref = str(ctx.get("custom_scene") or beat.payload.get("custom_scene") or "").strip()
+        bespoke_scene: Optional[Dict[str, Any]] = None
+        if custom_scene_ref:
+            if project_dir is None:
+                raise EngineRenderError("HyperFrames bespoke custom_scene requires context['project']")
+            from contentops.media.engine_router import EngineRouteError
+
+            try:
+                bespoke_scene = EngineRouter(root=ROOT).resolve_bespoke_scene(
+                    project_dir,
+                    custom_scene_ref,
+                    account_or_dna=account_slug,
+                    beat_type=str(ctx.get("capability_slot") or beat.beat_type or "") or None,
+                    explicit_engine="hyperframes",
+                )
+            except EngineRouteError as exc:
+                raise EngineRenderError(str(exc)) from None
+
+        work_dir.mkdir(parents=True, exist_ok=True)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        total_duration_ms = max(int(b.end_ms) for b in beats)
+        raw_audio = ctx.get("audio_path")
+        audio_path = Path(raw_audio) if raw_audio else None
+        if audio_path is None or not audio_path.is_file():
+            audio_path = work_dir.parent / "_episode-silence.wav"
+            _write_silence_wav(audio_path, total_duration_ms)
+
+        raw_wt = ctx.get("word_timestamps_doc")
+        if isinstance(raw_wt, Mapping) and raw_wt.get("words"):
+            wt_doc = {
+                "schema": "contentops.word-timestamps/v1",
+                "duration_ms": int(raw_wt.get("duration_ms") or total_duration_ms),
+                "words": list(raw_wt["words"]),
+            }
+        else:
+            wt_doc = {
+                "schema": "contentops.word-timestamps/v1",
+                "duration_ms": total_duration_ms,
+                "words": [
+                    {
+                        "word": str(b.trigger_keyword or b.payload.get("headline") or b.beat_id)[:12],
+                        "start_ms": int(b.start_ms),
+                        "end_ms": int(b.end_ms),
+                    }
+                    for b in beats
+                ],
+            }
+
+        plan_beats: List[Dict[str, Any]] = []
+        plan_pips: List[Dict[str, Any]] = []
+        total_beats = len(beats)
+        packs_root = Path(ctx["packs_root"]) if ctx.get("packs_root") else None
+
+        for idx, b in enumerate(beats):
+            payload_copy = dict(b.payload)
+            beat_pips = list(payload_copy.pop("pips", None) or [])
+            for pip in beat_pips:
+                p_copy = dict(pip)
+                plan_pips.append(p_copy)
+            pack_id = str(ctx.get("template_pack") or payload_copy.get("template_pack") or "").strip()
+            active_pack_id: Optional[str] = None
+            if pack_id:
+                from contentops.media.motion_pack import (
+                    MotionPackError,
+                    load_motion_pack,
+                    pack_supports_beat_type,
+                )
+
+                try:
+                    _, pack_manifest = load_motion_pack(pack_id, packs_root=packs_root)
+                except MotionPackError as exc:
+                    raise EngineRenderError(str(exc)) from None
+                has_hero_content = bool(
+                    payload_copy.get("media_path")
+                    or payload_copy.get("strike_value")
+                    or payload_copy.get("counter_to") is not None
+                    or payload_copy.get("hero_value") is not None
+                    or payload_copy.get("points")
+                    or payload_copy.get("left_points")
+                    or payload_copy.get("right_points")
+                )
+                if not has_hero_content and pack_supports_beat_type(pack_manifest, b.beat_type):
+                    active_pack_id = pack_id
+                    payload_copy["template_pack"] = pack_id
+            plan_beats.append({
+                "id": b.beat_id,
+                "beat_index": idx + 1,
+                "total_beats": total_beats,
+                "beat_type": b.beat_type,
+                "start_ms": int(b.start_ms),
+                "end_ms": int(b.end_ms),
+                "trigger_keyword": None,
+                "transition": b.transition,
+                "transition_duration_s": b.transition_duration_s,
+                **({"template_pack": active_pack_id} if active_pack_id else {}),
+                "slots": payload_copy,
+            })
+
+        for pip in (ctx.get("pips") or []):
+            plan_pips.append(dict(pip))
+
+        plan_spec: Dict[str, Any] = {
+            "header": dict(ctx.get("header") or {"kicker": account_slug, "episode_tag": ""}),
+            "caption_highlights": list(ctx.get("caption_highlights") or []),
+            "beats": plan_beats,
+            "pips": plan_pips,
+        }
+        if theme:
+            plan_spec["theme"] = theme
+        if ctx.get("captions") is not None:
+            plan_spec["captions"] = list(ctx["captions"])
+
+        timeline = rh.build_timeline(
+            account_slug=account_slug,
+            template=template,
+            word_timestamps_doc=wt_doc,
+            plan_spec=plan_spec,
+            audio_path=audio_path,
+            packs_root=packs_root,
+            theme=theme,
+            asset_base_dir=asset_base_dir,
+            total_episode_beats=total_beats,
+        )
+        if ctx.get("embed_captions") is False:
+            timeline["meta"]["hide_captions"] = True
+        timeline["meta"]["word_timestamps"] = list(wt_doc["words"])
+        if bespoke_scene is not None:
+            timeline["meta"]["custom_scene"] = bespoke_scene["registry_key"]
+            timeline["meta"]["custom_scene_dir"] = str(bespoke_scene["scene_dir"])
+            timeline["meta"]["bespoke_rel_entry"] = bespoke_scene["rel_entry"]
+        if not theme and merged_tokens["palette"]:
+            for k in ("base", "surface", "ink", "muted", "accent", "problem"):
+                if merged_tokens["palette"].get(k):
+                    timeline["meta"]["palette"][k] = merged_tokens["palette"][k]
+        if merged_tokens["safe_zone"]:
+            timeline["meta"]["safe_zone"] = {
+                **dict(timeline["meta"].get("safe_zone") or {}),
+                **merged_tokens["safe_zone"],
+            }
+        # Lock exact Beat intervals from narration lines
+        timeline["meta"]["duration_ms"] = total_duration_ms
+        for t_beat, spec_beat in zip(timeline["beats"], beats):
+            t_beat["start_ms"] = int(spec_beat.start_ms)
+            t_beat["end_ms"] = int(spec_beat.end_ms)
+
+        quality = str(ctx.get("quality") or "high")
+        if skip_render:
+            rh.validate_timeline(timeline, base_dir=asset_base_dir, enforce_pacing=False)
+            rh.hydrate_composition(timeline, work_dir=work_dir, asset_base_dir=asset_base_dir)
+            return {
+                "dry_run": True,
+                "master_video": out_path,
+                "template": template,
+                "theme": theme,
+                "duration_ms": total_duration_ms,
+                "beats_count": total_beats,
+            }
+
+        receipt = rh.render_from_timeline(
+            timeline,
+            work_dir=work_dir,
+            out_mp4=out_path,
+            asset_base_dir=asset_base_dir,
+            quality=quality,
+            skip_render=False,
+        )
+        actual_ms, width, height, fps = probe_video_stream(out_path)
+        return {
+            "dry_run": False,
+            "master_video": out_path,
+            "template": template,
+            "theme": theme,
+            "duration_ms": actual_ms,
+            "target_duration_ms": total_duration_ms,
+            "drift_ms": actual_ms - total_duration_ms,
+            "width": width or 1080,
+            "height": height or 1920,
+            "fps": int(round(fps or 30)),
+            "receipt": receipt,
+        }
 
 
 class ManimEngine(BaseSceneEngine):
@@ -539,7 +832,39 @@ class ManimEngine(BaseSceneEngine):
                 )
         project = Path(ctx.get("project") or work_dir).resolve()
         account_id = str(ctx.get("account_slug") or "x-superplay-future-intelligence")
-        merged_tokens = _merge_design_tokens(account_id, design_tokens)
+        theme = str(ctx.get("theme") or "").strip() or None
+        merged_tokens = _merge_design_tokens(account_id, design_tokens, theme=theme)
+
+        custom_scene_ref = str(ctx.get("custom_scene") or beat.payload.get("custom_scene") or "").strip()
+        scene_class_override = str(ctx.get("scene_class") or beat.payload.get("scene_class") or "").strip()
+        bespoke_scene: Optional[Dict[str, Any]] = None
+        if custom_scene_ref:
+            from contentops.media.engine_router import EngineRouteError
+
+            try:
+                bespoke_scene = EngineRouter(root=ROOT).resolve_bespoke_scene(
+                    project,
+                    custom_scene_ref,
+                    account_or_dna=account_id,
+                    beat_type=str(ctx.get("capability_slot") or beat.beat_type or "") or None,
+                    explicit_engine="manim",
+                )
+            except EngineRouteError as exc:
+                raise EngineRenderError(str(exc)) from None
+
+        raw_wt = ctx.get("word_timestamps_doc")
+        sliced_words: List[Dict[str, Any]] = []
+        if isinstance(raw_wt, Mapping) and raw_wt.get("words"):
+            for item in raw_wt["words"]:
+                ws = int(item.get("start_ms", 0))
+                we = int(item.get("end_ms", ws))
+                if we <= beat.start_ms or ws >= beat.end_ms:
+                    continue
+                sliced_words.append({
+                    "word": str(item.get("word") or ""),
+                    "start_ms": max(0, ws - beat.start_ms),
+                    "end_ms": min(beat.duration_ms, max(1, we - beat.start_ms)),
+                })
 
         raw_slot = str(ctx.get("capability_slot") or beat.beat_type or "formula_derivation").strip().lower()
         slot_aliases = {
@@ -548,6 +873,7 @@ class ManimEngine(BaseSceneEngine):
             "math_graph": "math_graph",
             "math_formula_reveal": "math_formula_reveal",
             "attention_matrix_flow": "attention_matrix_flow",
+            "bespoke_manim": "bespoke_manim",
         }
         template = slot_aliases.get(raw_slot, raw_slot)
 
@@ -559,18 +885,28 @@ class ManimEngine(BaseSceneEngine):
         if explicit_spec and spec_path.is_file():
             existing_spec = json.loads(spec_path.read_text(encoding="utf-8"))
             existing_payload = dict(existing_spec.get("payload") or existing_spec.get("props") or {})
-            validated_subs = validate_manim_sub_beats(
-                beat.duration_ms,
-                existing_payload.get("sub_beats") or beat.payload.get("sub_beats"),
+            raw_subs = existing_payload.get("sub_beats") or beat.payload.get("sub_beats")
+            validated_subs = (
+                validate_manim_sub_beats(beat.duration_ms, raw_subs)
+                if (raw_subs or not bespoke_scene)
+                else []
             )
         else:
-            validated_subs = validate_manim_sub_beats(
-                beat.duration_ms,
-                beat.payload.get("sub_beats"),
+            raw_subs = beat.payload.get("sub_beats")
+            validated_subs = (
+                validate_manim_sub_beats(beat.duration_ms, raw_subs)
+                if (raw_subs or not bespoke_scene)
+                else []
             )
             payload_copy = dict(beat.payload)
             if validated_subs:
                 payload_copy["sub_beats"] = validated_subs
+            if sliced_words and not payload_copy.get("word_timestamps"):
+                payload_copy["word_timestamps"] = sliced_words
+            if bespoke_scene:
+                payload_copy["custom_scene"] = bespoke_scene["registry_key"]
+                if scene_class_override or bespoke_scene.get("default_scene_class"):
+                    payload_copy["scene_class"] = scene_class_override or bespoke_scene["default_scene_class"]
             payload_copy.setdefault("tag", str(payload_copy.get("tag") or template.upper()))
             payload_copy.setdefault("kicker", account_id)
             spec_payload = {
@@ -579,6 +915,9 @@ class ManimEngine(BaseSceneEngine):
                 "beat_type": template,
                 "duration_ms": beat.duration_ms,
                 "duration_s": round(beat.duration_ms / 1000.0, 3),
+                **({"custom_scene": bespoke_scene["registry_key"]} if bespoke_scene else {}),
+                **({"scene_class": payload_copy["scene_class"]} if bespoke_scene and payload_copy.get("scene_class") else {}),
+                **({"word_timestamps": sliced_words} if sliced_words else {}),
                 "payload": payload_copy,
                 "design_tokens": merged_tokens,
             }
@@ -649,7 +988,12 @@ class ManimEngine(BaseSceneEngine):
             width=width or 1080,
             height=height or 1920,
             fps=int(round(fps or 30)),
-            metadata={"receipt": receipt, "beat_type": template, "template": template},
+            metadata={
+                "receipt": receipt,
+                "beat_type": template,
+                "template": bespoke_scene["registry_key"] if bespoke_scene else template,
+                **({"custom_scene": bespoke_scene["registry_key"]} if bespoke_scene else {}),
+            },
         )
 
 

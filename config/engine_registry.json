@@ -14,10 +14,12 @@
         "kinetic_caption",
         "hook_card",
         "insight_cards",
-        "word_highlight_caption"
+        "word_highlight_caption",
+        "bespoke_hyperframes"
       ],
       "adapter_script": "scripts/render_hyperframes.py",
       "templates_dir": "templates/video",
+      "bespoke_scenes_pattern": "projects/<slug>/scenes/hf_<scene_id>/index.html",
       "probe": {
         "kind": "npx_cli",
         "package": "hyperframes",
@@ -35,9 +37,11 @@
         "algorithm_diagram",
         "math_graph",
         "math_formula_reveal",
-        "attention_matrix_flow"
+        "attention_matrix_flow",
+        "bespoke_manim"
       ],
       "adapter_script": "scripts/manim_render.py",
+      "bespoke_scenes_pattern": "projects/<slug>/scenes/manim_<scene_id>.py",
       "runtime_lock": "runtime/manim.lock.json",
       "probe": {
         "kind": "python_module",
@@ -49,10 +53,17 @@
           ".venv-manim/Scripts/python.exe",
           ".venv-manim/bin/python"
         ],
-        "text_vector_only": true,
+        "tex_env_var": "CONTENTOPS_TEX_BIN",
+        "tex_bin_dir": "",
+        "tex_bin_candidates": [
+          ".runtime/tinytex/bin/windows",
+          ".runtime/tinytex/bin/x86_64-linux",
+          ".runtime/tinytex/bin/universal-darwin"
+        ],
+        "text_vector_only": false,
         "latex_optional": true
       },
-      "description": "Isolated headless vector animation renderer for mathematical derivations, algorithm diagrams, attention matrices, and graph flows (uses Pango Text, no LaTeX)."
+      "description": "Isolated headless vector animation renderer for mathematical derivations (MathTex via TinyTeX + TransformMatchingTex), algorithm diagrams, attention matrices, graph flows, and project-level bespoke TokenizedScene modules."
     },
     "easel": {
       "id": "easel",

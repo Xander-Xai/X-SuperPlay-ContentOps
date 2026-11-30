@@ -148,6 +148,9 @@ def _check_engine_registry() -> tuple[list[dict], dict]:
             "mathtex_latex_available",
             "latex_required",
             "render_capabilities",
+            "tex_bin_dir",
+            "tex_source",
+            "tex_binaries",
         ):
             if extra_k in row:
                 entry[extra_k] = row[extra_k]

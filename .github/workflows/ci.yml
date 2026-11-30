@@ -758,6 +758,9 @@ jobs:
       - name: Run P3 MotionClone sanitized pack and 3-tier routing tests
         run: python tests/test_p3_motionclone_pack.py
 
+      - name: Run V2-B bespoke project-level scene and TinyTeX probe tests
+        run: python tests/test_bespoke_scenes_v2b.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 
