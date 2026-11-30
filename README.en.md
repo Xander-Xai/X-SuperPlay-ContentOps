@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-11-30 (V2-A/V2-B multi-theme & bespoke scene channel): added multi-theme design tokens (`dark-studio`, `clean-product`, `chalkboard-lab`, `pixel-hud`) and 6-skin carousel templates; `EngineRouter` (`src/contentops/media/engine_router.py`) now discovers and validates project-local bespoke scenes (`scenes/hf_<id>/`, `scenes/manim_<id>.py`) alongside local TinyTeX `MathTex` probing (`scripts/doctor.py`, `scripts/manim_render.py`); `HyperFramesEngine` guards hero-data beats against decorative `motion-pack` overrides. Platform publication and human approval remain separate gates.
 > Last verified: 2026-11-29 (P0 stabilization & DNA-driven multi-engine routing): video engine routing is governed by **`EngineRouter` (`src/contentops/media/engine_router.py`) + `config/engine_registry.json` + account DNA `render.engine_policy`** (`active`: `hyperframes` compositor/UI/card beats, `manim` formula/algorithm/math beats; `deprecated`: `easel`, `huashu-*`, `remotion`, `motion-canvas`). Windows SAPI / `edge-tts` silent fallbacks are removed; production allows `minimax_native` only (test-only `--mock-tts` writes `is_mock: true`). Added `pytest.ini`, three-way DNA/Prompt/Registry checks in `check_account_dna.py`, and archived broken `scripts/build_evidence_package.py`; platform publication and human approval remain separate gates.
 
 ## Daily Production 3-Step SOP

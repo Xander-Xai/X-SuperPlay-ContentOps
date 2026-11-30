@@ -4,6 +4,7 @@
 
 > Milestone-based execution. Every milestone has an exit criterion.
 >
+> Last verified: 2026-11-30 — V2-A/V2-B landed multi-theme visual tokens + 6-skin carousel templates, project-local bespoke scenes (`scenes/hf_*`, `scenes/manim_*.py`), local TinyTeX `MathTex` probing, `tests/test_bespoke_scenes_v2b.py`, and end-to-end showcase `fi-v2-kvcache-showcase` QC PASS.
 > Last verified: 2026-11-29 — P0 stabilization established `config/engine_registry.json` + `EngineRouter` (`src/contentops/media/engine_router.py`), upgraded account DNA `render.engine_policy` (`active`: `hyperframes`, `manim`; `deprecated`: `easel`, `huashu-*`, `remotion`, `motion-canvas`), cut off SAPI/`edge-tts` fallbacks (`minimax_native` + `--mock-tts`), and fixed full `pytest` collection.
 > Last verified: 2026-11-17 on `feat/173-easel-m0-pin`.
 > Last verified: 2026-11-14: X original-post contract now offers explicit text-only and raster+ALT modes plus strict technical versus general-interest human review. No live platform outcome claimed; CI of this change is tracked in its PR.

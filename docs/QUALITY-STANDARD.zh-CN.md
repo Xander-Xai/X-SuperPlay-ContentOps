@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后复核：2026-11-30——V2-A/V2-B 扩展多引擎视觉 QC（`universal_visual_qc.py`、`no_static_shot_over_4s`、多主题画布 `multi_engine_consistency`）、底部安全区紧凑回收，并在定制双引擎样片 `fi-v2-kvcache-showcase` 完成 Visual Critic Gate 六条红线帧级审计。
 > 最后复核：2026-11-29——P0 通过 `check_account_dna.py` 强制校验账号 DNA/Prompt/`engine_registry.json` 三方一致性、彻底切断 SAPI/`edge-tts` 回退（测试 `--mock-tts` 写 `is_mock: true`），并保留文案去 AI 味 `copy_lint`、节奏门禁、`hyperframes lint/check` 及 Playwright 卡片 DOM 溢出校验。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。

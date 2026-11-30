@@ -6,6 +6,7 @@ translation_status: synced
 
 # PRD — X-SuperPlay ContentOps 运行时
 
+> 最后验证：2026-11-30——已按 V2-A/V2-B 多主题令牌、6 皮肤卡片模板、项目级定制 HyperFrames/Manim 场景通道（`scenes/hf_*`、`scenes/manim_*.py`）、本地 TinyTeX `MathTex` 探测与核心数据防 `motion-pack` 覆盖核对实现边界。
 > 最后验证：2026-11-29——已按 P0 `EngineRouter`（`config/engine_registry.json`）、`minimax_native` 失败即阻断配音（禁用 SAPI/`edge-tts` 回退）、文案去 AI 味门禁、拉片 Blueprint 与 `cards.json` 卡片渲染核对实现边界。
 > 最后验证：2026-11-18，已核对当前仓库的平台路由与视频规格。需求状态按该日期的代码核对；
 > 最后验证：2026-11-14；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。

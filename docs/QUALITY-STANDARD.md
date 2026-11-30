@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last reviewed: 2026-11-30 — V2-A/V2-B extended multi-engine visual QC (`universal_visual_qc.py`, `no_static_shot_over_4s`, `multi_engine_consistency` across multi-theme canvases), bottom safe-zone margin reclamation, and Visual Critic Gate 6-redline inspection on bespoke dual-engine output (`fi-v2-kvcache-showcase`).
 > Last reviewed: 2026-11-29 — P0 enforced DNA/Prompt/`engine_registry.json` consistency via `check_account_dna.py`, eliminated SAPI/`edge-tts` fallbacks (test-only `--mock-tts` records `is_mock: true`), and retained `copy_lint`, pacing gates, `hyperframes lint/check`, and Playwright card DOM-overflow checks.
 > Last reviewed: 2026-11-17 against `scripts/qc_video.py`, `scripts/qc_visual.py`
 > and the media QC canonicalization in `src/contentops/media/`.

@@ -4,6 +4,7 @@
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
+> Last verified: 2026-11-30 — Added `tests/test_bespoke_scenes_v2b.py` (5/5) covering project-level bespoke scene discovery/routing, TinyTeX probing, and hero-data `motion-pack` protection, wired into `.github/workflows/ci.yml`; verified `test_p1a_multi_engine_pipeline.py` (6/6), `test_p1b_manim_dual_engine.py` (5/5), `test_hyperframes_render.py` (14/14), `test_p2_reference_analyzer.py` (5/5), `test_p3_motionclone_pack.py` (7/7), and `test_manim_integration.py` (18/18).
 > Last verified: 2026-11-29 — Added `pytest.ini`, normalized legacy `def test(fn):` collector decorators for zero-error `pytest` discovery, wired `scripts/check_account_dna.py` into `scripts/dev_check.py`, and added `tests/test_p0_engine_router_and_tts_gate.py` (wired into `.github/workflows/ci.yml`). See `.github/workflows/ci.yml` for all active test steps.
 > Last verified: 2026-11-17 on `feat/173-easel-m0-pin`; the 2026-11-17 clip-cache change extended `tests/test_animation_backend.py` only (no new top-level suite). The tree holds 107 suites under
 > `tests/test_*.py`, and `.github/workflows/ci.yml` names every one of them (107 steps).

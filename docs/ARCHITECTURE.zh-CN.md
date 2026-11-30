@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
+> 最后验证：2026-11-30——V2-A/V2-B 扩展 `EngineRouter` 支持项目级定制场景发现与校验（`scenes/hf_*`、`scenes/manim_*.py`）及 TinyTeX `MathTex`/`dvisvgm` 路径探测，将多主题令牌接入 `ManimEngine`/`HyperFramesEngine`/`compositor.py`，并保护含核心数据的镜头不被 `motion-pack` 覆盖。
 > 最后验证：2026-11-29——P0 新增 `config/engine_registry.json` 与 `EngineRouter`（`src/contentops/media/engine_router.py`），按账号 DNA `render.engine_policy` 路由 `active` 引擎 `hyperframes`（总装/UI/卡片）与 `manim`（公式/算法动画），将 `easel`/`huashu-*`/`remotion`/`motion-canvas` 标为 `deprecated`，并切断 SAPI/`edge-tts` 回退。
 > 最后验证：2026-11-18，已核对当前仓库的平台路由与视频规格。
 > 最后验证：2026-11-14；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。

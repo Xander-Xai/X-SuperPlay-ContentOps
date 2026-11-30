@@ -2,6 +2,7 @@
 
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
+> Last verified: 2026-11-30 — checked against V2-A/V2-B multi-theme tokens, 6-skin carousel templates, project-level bespoke HyperFrames/Manim scenes (`scenes/hf_*`, `scenes/manim_*.py`), local TinyTeX `MathTex` probing, and hero-data `motion-pack` override protection.
 > Last verified: 2026-11-29 — checked against P0 `EngineRouter` (`config/engine_registry.json`), `minimax_native` fail-fast narration (no SAPI/`edge-tts` fallback), copy lint gate, reference deconstruction Blueprint flow, and deterministic `cards.json` deck rendering.
 > Last verified: 2026-11-18 against the repository's current platform routes and video constraints. Requirement states are checked
 > Last verified: 2026-11-14 (X original-post scope update). Accepted X behaviors: text-only originals without image or ALT, image originals with verified raster/ALT, and mode-appropriate human quality scoring; all preserve claim provenance, rights and manual-only posting. Local-only feedback never performs platform actions.

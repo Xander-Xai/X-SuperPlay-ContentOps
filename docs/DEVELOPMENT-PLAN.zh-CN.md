@@ -10,6 +10,7 @@ translation_status: synced
 
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
+> 最后验证：2026-11-30——V2-A/V2-B 落地多主题设计令牌与 6 皮肤卡片模板、项目级定制场景通道（`scenes/hf_*`、`scenes/manim_*.py`）、本地 TinyTeX `MathTex` 探测、`tests/test_bespoke_scenes_v2b.py` 以及样片 `fi-v2-kvcache-showcase` 全流程 QC 通过。
 > 最后验证：2026-11-29——P0 止血已落地 `config/engine_registry.json` 与 `EngineRouter`（`src/contentops/media/engine_router.py`）、账号 DNA `render.engine_policy` 路由（`active`：`hyperframes`、`manim`；`deprecated`：`easel`、`huashu-*`、`remotion`、`motion-canvas`）、切断 SAPI/`edge-tts` 降级（`minimax_native` + 测试 `--mock-tts`）及全量 `pytest` 收集修复。
 > 最后验证：2026-11-17，```feat/173-easel-m0-pin```。
 > 已实施 X / 跨平台本地分析和人工选题回流，不代表真实平台效果或发布。

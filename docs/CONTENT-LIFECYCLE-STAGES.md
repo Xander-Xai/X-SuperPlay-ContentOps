@@ -7,6 +7,7 @@
 > not emit a success receipt, a publication record or a metric.
 
 > Status: reference — 2026-11-12.
+> Last verified: 2026-11-30 — V2-A/V2-B wired multi-theme tokens, 6-skin carousel templates, project-local bespoke scenes (`scenes/hf_*`, `scenes/manim_*.py`), TinyTeX `MathTex` probing, and hero-data beat protection in `scene_engine.py`.
 > Last verified: 2026-11-29 — P0 wired `EngineRouter` (`config/engine_registry.json` + account `render.engine_policy`), `minimax_native` fail-fast narration (`--mock-tts` writes `is_mock: true`), `copy_lint`, HyperFrames locked templates, reference deconstruction, and deterministic carousel cards.
 > Last verified: 2026-11-18 against current platform routes and constraints.
 > Last verified: 2026-11-14. The X ORIGINAL_POST path now validates explicit text or image format, content-mode review profiles and human-only package handoff; image records require raster+ALT and text records carry neither. No live account growth or platform publication is verified.

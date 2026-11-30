@@ -2,6 +2,7 @@
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
+> Last verified: 2026-11-30 — V2-A/V2-B extended `EngineRouter` with project-local bespoke scene discovery (`discover_project_scenes`, `resolve_bespoke_scene` for `scenes/hf_*` and `scenes/manim_*.py`) and TinyTeX `MathTex`/`dvisvgm` bin probing, wired multi-theme tokens into `ManimEngine`/`HyperFramesEngine`/`compositor.py`, and guarded hero-data beats against `motion-pack` overrides.
 > Last verified: 2026-11-29 — P0 added `config/engine_registry.json` and `EngineRouter` (`src/contentops/media/engine_router.py`) routing `active` `hyperframes` (compositor/UI/cards) + `manim` (math/algorithm scenes) per account DNA `render.engine_policy` (`deprecated`: `easel`, `huashu-*`, `remotion`, `motion-canvas`), alongside `minimax_native` fail-fast narration and `--mock-tts` test flag.
 > Last verified: 2026-11-18 against the current repository platform routes and video constraints.
 > Last verified: 2026-11-14 (X contract update; PR checks determine CI status). X records now declare `post_format=text|image`; post validation and publisher both preserve honest optional media and manual-only handoff. The editorial gate routes by mode (technical/source versus general_interest). Offline feedback never starts platform actions.

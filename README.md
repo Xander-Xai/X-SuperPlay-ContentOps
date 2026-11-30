@@ -4,6 +4,7 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-11-30（V2-A/V2-B 多主题与定制场景通道）：新增多主题设计令牌（`dark-studio`、`clean-product`、`chalkboard-lab`、`pixel-hud`）与 6 皮肤图文卡片模板；`EngineRouter`（`src/contentops/media/engine_router.py`）支持项目级定制场景（`scenes/hf_<id>/`、`scenes/manim_<id>.py`）及本地 TinyTeX `MathTex` 探测（`scripts/doctor.py`、`scripts/manim_render.py`）；`HyperFramesEngine` 保护含核心数据的镜头不被装饰性 `motion-pack` 覆盖。真实平台发布权与人工审核仍为独立门禁。
 > 最后验证：2026-11-29（P0 止血与 DNA 驱动多引擎治理）：视频路由升级为 **`EngineRouter`（`src/contentops/media/engine_router.py`）+ `config/engine_registry.json` + 账号 DNA `render.engine_policy`** 唯一事实来源（`active`：`hyperframes` 总装与卡片/UI 镜头、`manim` 公式与算法推导；`deprecated`：`easel`、`huashu-*`、`remotion`、`motion-canvas`）。彻底切断 Windows SAPI / `edge-tts` 静默降级，生产仅允许 `minimax_native`（测试仅显式 `--mock-tts` 放行并标记 `is_mock: true`）；新增 `pytest.ini` 与 `check_account_dna` Prompt/Registry 三方一致性检查，并将已损坏的 `scripts/build_evidence_package.py` 移入 `archive/`。真实平台发布权与人工审核仍为独立门禁。
 
 ## 日常生产 3 步 SOP

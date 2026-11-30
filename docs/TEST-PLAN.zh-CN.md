@@ -10,6 +10,7 @@ translation_status: synced
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
+> 最后验证：2026-11-30——新增 `tests/test_bespoke_scenes_v2b.py`（5/5）覆盖项目级定制场景发现与路由、TinyTeX 探测及核心数据防 `motion-pack` 覆盖保护，并接入 `.github/workflows/ci.yml`；实测通过 `test_p1a_multi_engine_pipeline.py`（6/6）、`test_p1b_manim_dual_engine.py`（5/5）、`test_hyperframes_render.py`（14/14）、`test_p2_reference_analyzer.py`（5/5）、`test_p3_motionclone_pack.py`（7/7）与 `test_manim_integration.py`（18/18）。
 > 最后验证：2026-11-29——新增 `pytest.ini`、修复 `tests/` 下全部 `def test(fn):` 收集装饰器使 `pytest` 零错误运行、将 `scripts/check_account_dna.py` 接入 `scripts/dev_check.py`，并新增 `tests/test_p0_engine_router_and_tts_gate.py`（已接入 `.github/workflows/ci.yml`）。当前全部测试套件以 `.github/workflows/ci.yml` 为准。
 > 最后验证：2026-11-17，分支 `feat/173-easel-m0-pin`；2026-11-17 的镜头缓存改动只扩展了 `tests/test_animation_backend.py`（未新增顶层测试套件）。树内 `tests/test_*.py` 共 107 个套件，
 > `.github/workflows/ci.yml` 逐一具名（107 个步骤）。此处不写死数量，
