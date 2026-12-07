@@ -42,6 +42,7 @@ from contentops.publish import (  # noqa: E402
     validate_post,
 )
 from contentops.publish.x_image import UndecodableImage, image_facts  # noqa: E402
+from contentops.publish.x_editorial import editorial_rules  # noqa: E402
 from contentops.publish.x_text import (  # noqa: E402
     foreign_scripts,
     parts_lengths,
@@ -883,6 +884,25 @@ def test_a_legacy_image_record_without_post_format_is_inferred_as_image():
              validate_post(record, account, root=ROOT / "projects" / "x-growth-en")}
     assert "TEXT_HAS_MEDIA" not in codes, codes
     print("[ok] 25. a legacy image record is read as image, not blocked as text")
+
+
+@test
+def test_the_short_gate_requires_an_actual_text_post():
+    """A legacy image record is not a short text post, even without post_format."""
+    path = ROOT / "projects" / "x-growth-en" / "posts" / "20261109-001.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["mode"] = "general_interest"
+    account = _account()
+    profile = account["editorial"]["review_profiles"]["general_interest"]
+    profile["theses_required"] = 3
+    profile["red_team_questions"] = 3
+    assert "post_format" not in record
+    assert editorial_rules(account, record).get("theses_required") == 3
+    text_record = {key: value for key, value in record.items()
+                   if key not in {"image", "alt_text", "image_status"}}
+    text_record["post_format"] = "text"
+    assert editorial_rules(account, text_record).get("theses_required") == 1
+    print("[ok] 26. the short gate requires an actual text post")
 
 
 def main() -> int:
