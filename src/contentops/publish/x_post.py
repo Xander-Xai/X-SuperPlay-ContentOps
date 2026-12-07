@@ -1,7 +1,9 @@
 """The X post record, and everything that refuses it.
 
-One record per intended post, schema ``contentops.x-post/v2`` (``v1`` records
-predate the originality boundary and stay readable). The record is the
+One record per intended post, schema ``contentops.x-post/v2``. A ``v1`` file
+still loads as legacy evidence, but it is not publishable until it declares the
+originality block: a schema string an author controls cannot restore the old
+unrestricted draft path. The record is the
 unit of review: it carries the copy, the theses, the recovery fields, the review,
 optional post-format media and the status, and :func:`validate_post` reports every way it is not
 yet a publishable post.
@@ -38,8 +40,8 @@ from contentops.publish.x_account import (
 from contentops.publish.x_paths import ensure_inside, resolve_inside, safe_relative
 
 #: The record's schema. One record, one intended post. v2 requires the
-#: originality block so reward-mainline input cannot be omitted; v1 records
-#: (created before the boundary) stay readable as legacy evidence.
+#: originality block so reward-mainline input cannot be omitted; v1 files load
+#: as legacy evidence but are held to the same block before packaging.
 SCHEMA = "contentops.x-post/v2"
 LEGACY_SCHEMA = "contentops.x-post/v1"
 ACCEPTED_SCHEMAS = (SCHEMA, LEGACY_SCHEMA)
@@ -132,6 +134,24 @@ def _check_provenance(post: Dict[str, Any]) -> List[Issue]:
 
 
 
+def _names_an_assistant(value: str) -> bool:
+    """Does this declarer name an assistant rather than a person?
+
+    Token matching, so "AI assistant", "Claude Code" and "ChatGPT-4" are caught
+    the same way the bare tokens are. A person's name that merely contains one
+    of these letters (`Gail`, `Claudia`) is not matched.
+    """
+    text = value.strip().lower()
+    if not text:
+        return False
+    tokens = set(re.split(r"[\s_\-./:;,()\[\]{}]+", text))
+    if tokens & ORIGINALITY_AI_DECLARERS:
+        return True
+    if re.search(r"(?<![a-z])(ai|llm|gpt)(?![a-z])", text):
+        return True
+    return any(marker in text for marker in ("模型", "助手", "自动生成", "人工智能"))
+
+
 def _originality_defaults(account: Dict[str, Any]) -> Dict[str, Any]:
     policy = account.get("originality") or {}
     rewards = policy.get("rewards_mainline") if isinstance(policy, dict) else None
@@ -203,13 +223,28 @@ def _check_owner_input(entry: Any, defaults: Dict[str, Any],
                 "ORIGINALITY_INPUT_ABSENT",
                 f"originality.author_input.ref {ref!r} is not a readable file "
                 "inside the repository or the project"))
+        elif candidate.name in ("project.yaml", "project.yml", "README.md"):
+            issues.append(Issue(
+                "ORIGINALITY_INPUT_ABSENT",
+                f"originality.author_input.ref {ref!r} is a project scaffold file, "
+                "not the owner's input"))
+        else:
+            try:
+                empty = candidate.stat().st_size == 0
+            except OSError:
+                empty = False
+            if empty:
+                issues.append(Issue(
+                    "ORIGINALITY_INPUT_ABSENT",
+                    f"originality.author_input.ref {ref!r} is an empty file; the "
+                    "owner's input must have content"))
     declared_by = str(entry.get("declared_by") or "").strip()
     if not declared_by:
         issues.append(Issue(
             "ORIGINALITY_DECLARATION_MISSING",
             "originality.author_input.declared_by is empty; a person records this, "
             "not the gate and not an assistant"))
-    elif declared_by.lower() in ORIGINALITY_AI_DECLARERS:
+    elif _names_an_assistant(declared_by):
         issues.append(Issue(
             "ORIGINALITY_DECLARATION_MISSING",
             f"originality.author_input.declared_by {declared_by!r} names an "
@@ -235,12 +270,14 @@ def _check_originality(post: Dict[str, Any], account: Dict[str, Any],
     defaults = _originality_defaults(account)
     block = post.get("originality")
     if block is None:
-        issues: List[Issue] = []
-        if post.get("schema") == SCHEMA:
-            issues.append(Issue(
-                "ORIGINALITY_INPUT_MISSING",
-                "a v2 record must carry the originality block; omitting it cannot "
-                "restore the old unrestricted draft path"))
+        # A missing block is never publishable, on either schema. `load_post`
+        # still reads a v1 record as raw legacy evidence, but a schema string the
+        # author controls cannot be the thing that restores the old draft path.
+        issues: List[Issue] = [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "a record must carry the originality block before it can be packaged; "
+            "a legacy v1 file stays readable, but the owner-input declaration "
+            "(state provided/none/unknown) has to be made explicitly")]
         if post.get("rewards_eligible") is True:
             issues.append(Issue(
                 "ORIGINALITY_SCOPE_CONFUSED",

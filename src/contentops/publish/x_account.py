@@ -186,6 +186,11 @@ def _check_experiment_targets(targets: Any) -> List[str]:
                 failures.append(
                     f"experiment_targets.originals_per_day.minutes_per_original_post "
                     f"is {per_post!r}, expected a non-negative integer")
+            elif per_post is None and _is_int(target) and target > 0:
+                failures.append(
+                    "experiment_targets.originals_per_day.minutes_per_original_post "
+                    "is missing; without it the planned originals cannot be checked "
+                    "against the Owner's 120-minute daily ceiling")
     minutes = targets.get("interaction_minutes_per_day")
     if minutes is not None and (not _is_int(minutes) or minutes < 0 or minutes > 120):
         failures.append(
@@ -217,16 +222,18 @@ def _check_experiment_targets(targets: Any) -> List[str]:
             "human_minutes_per_day_max")
     # Time-budget consistency, using only declared values: when the account says
     # how long one original takes, the planned originals plus the interaction
-    # budget must still fit inside the Owner's hard daily ceiling. Without that
-    # declaration nothing is invented.
+    # budget must still fit inside the Owner's hard daily ceiling. A missing
+    # interaction budget counts as zero here; it is a separate declaration, not
+    # an invented number.
+    interaction_budget = minutes if _is_int(minutes) else 0
     if (per_post is not None and _is_int(per_post) and per_post >= 0
             and _is_int(target) and target >= 0
-            and _is_int(minutes) and _is_int(cap)
-            and target * per_post + minutes > cap):
+            and _is_int(cap)
+            and target * per_post + interaction_budget > cap):
         failures.append(
             "experiment_targets declares "
-            f"{target} originals x {per_post} min + {minutes} interaction min = "
-            f"{target * per_post + minutes} min, which exceeds "
+            f"{target} originals x {per_post} min + {interaction_budget} interaction min = "
+            f"{target * per_post + interaction_budget} min, which exceeds "
             f"human_minutes_per_day_max {cap}")
     return failures
 
@@ -244,10 +251,11 @@ def _check_originality_policy(policy: Any) -> List[str]:
         return failures
     if not isinstance(policy, dict):
         return ["originality must be an object when present"]
-    if policy.get("default_purpose") not in ORIGINALITY_PURPOSES:
+    if policy.get("default_purpose") != "rewards_mainline":
         failures.append(
-            f"originality.default_purpose is {policy.get('default_purpose')!r}, "
-            f"expected one of {list(ORIGINALITY_PURPOSES)}")
+            f"originality.default_purpose is {policy.get('default_purpose')!r}; "
+            "the commercial default must be 'rewards_mainline' so a record that "
+            "omits the purpose cannot escape the owner-input requirement")
     rewards = policy.get("rewards_mainline")
     if not isinstance(rewards, dict):
         failures.append("originality.rewards_mainline must be an object")
@@ -348,11 +356,15 @@ def check_x_account(
     if not _is_int(thread) or not 1 <= thread <= 3:
         failures.append(f"editorial.max_thread_posts is {thread!r}, expected 1..3")
     theses = editorial.get("theses_required")
-    if not _is_int(theses) or theses < 1:
-        failures.append(f"editorial.theses_required is {theses!r}, expected at least 1")
+    if not _is_int(theses) or theses < 3:
+        failures.append(
+            f"editorial.theses_required is {theses!r}, expected at least 3; a "
+            "lighter mode declares its lower floor in that mode's own profile")
     red_team = editorial.get("red_team_questions")
-    if not _is_int(red_team) or red_team < 1:
-        failures.append(f"editorial.red_team_questions is {red_team!r}, expected at least 1")
+    if not _is_int(red_team) or red_team < 3:
+        failures.append(
+            f"editorial.red_team_questions is {red_team!r}, expected at least 3; "
+            "a lighter mode declares its lower floor in that mode's own profile")
     hook = editorial.get("hook_chars")
     if not _is_int(hook) or hook <= 0 or (_is_int(max_chars) and hook > max_chars):
         failures.append(f"editorial.hook_chars is {hook!r} against a {max_chars!r}-char post")
@@ -570,12 +582,13 @@ def check_x_account(
 
     cadence = dna.get("cadence") or {}
     max_daily = cadence.get("max_original_posts_per_day")
-    if not _is_int(max_daily) or max_daily < 1:
+    if not _is_int(max_daily) or max_daily < 0:
         failures.append(
-            f"cadence.max_original_posts_per_day is {max_daily!r}, expected an "
-            "integer of at least 1 (a daily ceiling, never a daily requirement)")
+            f"cadence.max_original_posts_per_day is {max_daily!r}, expected a "
+            "non-negative integer (0 is a full pause; a ceiling, never a daily "
+            "requirement)")
     window = cadence.get("original_posts_per_week")
-    weekly_capacity = max_daily * 7 if _is_int(max_daily) and max_daily >= 1 else 0
+    weekly_capacity = max_daily * 7 if _is_int(max_daily) and max_daily >= 0 else 0
     if not (isinstance(window, list) and len(window) == 2
             and all(_is_int(item) and item >= 0 for item in window)
             and window[0] <= window[1] <= weekly_capacity):

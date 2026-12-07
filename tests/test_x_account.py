@@ -159,8 +159,17 @@ def test_single_bilingual_account_uses_experimental_not_fixed_quotas():
 def test_cadence_refuses_out_of_range_or_inconsistent_targets():
     _assert_fails(_mutated(cadence__original_posts_per_week=[169, 169]),
                   "based on daily max")
+    # A zero ceiling is a full pause, legal when the whole block agrees with it.
+    paused = _mutated(experiment_targets={
+        "originals_per_day": {"target": 0, "range": [0, 0]},
+        "interaction_minutes_per_day": 0,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=0,
+        cadence__original_posts_per_week=[0, 0])
+    assert _failures(paused) == [], _failures(paused)
+    # But a zero ceiling beside an unchanged 0-3 experiment is drift, not a pause.
     _assert_fails(_mutated(cadence__max_original_posts_per_day=0),
-                  "at least 1")
+                  "must equal")
     # A ceiling that drifts away from the experiment block is refused: the
     # experiment block is the single numeric authority.
     _assert_fails(_mutated(cadence__max_original_posts_per_day=25),
@@ -218,15 +227,15 @@ def test_time_budget_consistency_uses_only_declared_values():
     }, cadence__max_original_posts_per_day=4,
         cadence__original_posts_per_week=[0, 28])
     _assert_fails(over, "exceeds")
-    # Without a declared per-post estimate, nothing is invented: the block is
-    # accepted on its other consistency rules alone.
+    # Without a declared per-post estimate the 120-minute ceiling cannot be
+    # computed at all, so the block is refused rather than waved through.
     unstated = _mutated(experiment_targets={
         "originals_per_day": {"target": 4, "range": [0, 4]},
         "interaction_minutes_per_day": 25,
         "human_minutes_per_day_max": 120,
     }, cadence__max_original_posts_per_day=4,
         cadence__original_posts_per_week=[0, 28])
-    assert _failures(unstated) == [], _failures(unstated)
+    _assert_fails(unstated, "120-minute daily ceiling")
     print("[ok] the declared work must fit the 120-minute budget; no estimate is invented")
 
 
@@ -366,6 +375,15 @@ def test_the_originality_policy_fails_closed():
     policy = json.loads(json.dumps(_x()["originality"]))
     policy["status_url_is_not_originality_evidence"] = False
     _assert_fails(_mutated(originality=policy), "status_url_is_not_originality_evidence")
+    # The commercial default must be the reward mainline: a general-writing
+    # default would let a record that omits its purpose escape the owner input.
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["default_purpose"] = "general_writing"
+    _assert_fails(_mutated(originality=policy), "must be 'rewards_mainline'")
+    # The account-level thesis floor is not a per-mode knob: a lighter mode
+    # lowers it in that mode's own profile, not for every mode at once.
+    _assert_fails(_mutated(editorial__theses_required=1), "expected at least 3")
+    _assert_fails(_mutated(editorial__red_team_questions=1), "expected at least 3")
     assert _failures(_x()) == []
     print("[ok] the rewards-mainline originality policy is a contract, not prose")
 

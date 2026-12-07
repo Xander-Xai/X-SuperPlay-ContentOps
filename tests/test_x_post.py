@@ -42,6 +42,7 @@ from contentops.publish import (  # noqa: E402
     validate_post,
 )
 from contentops.publish.x_image import UndecodableImage, image_facts  # noqa: E402
+from contentops.publish.x_post import load_post  # noqa: E402
 from contentops.publish.x_editorial import editorial_rules  # noqa: E402
 from contentops.publish.x_text import (  # noqa: E402
     foreign_scripts,
@@ -992,9 +993,11 @@ def test_an_assistant_cannot_declare_the_owners_originality():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
         record = _post()
-        record["originality"]["author_input"]["declared_by"] = "assistant"
-        codes = _codes(validate_post(record, _account(), root=project))
-        assert "ORIGINALITY_DECLARATION_MISSING" in codes, codes
+        for declarer in ("assistant", "AI assistant", "Claude Code", "ChatGPT-4",
+                         "AI agent", "由 AI 生成"):
+            record["originality"]["author_input"]["declared_by"] = declarer
+            codes = _codes(validate_post(record, _account(), root=project))
+            assert "ORIGINALITY_DECLARATION_MISSING" in codes, (declarer, codes)
         record["originality"]["author_input"]["declared_by"] = "OWNER"
         record["originality"]["author_input"]["declared_at"] = None
         codes = _codes(validate_post(record, _account(), root=project))
@@ -1018,6 +1021,15 @@ def test_the_owner_input_artifact_must_exist_and_stay_inside():
         url["originality"]["author_input"]["ref"] = "https://example.com/draft"
         codes = _codes(validate_post(url, _account(), root=project))
         assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
+        scaffold = _post()
+        scaffold["originality"]["author_input"]["ref"] = "project.yaml"
+        codes = _codes(validate_post(scaffold, _account(), root=project))
+        assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
+        (project / "sources" / "blank.md").write_text("", encoding="utf-8")
+        blank = _post()
+        blank["originality"]["author_input"]["ref"] = "sources/blank.md"
+        codes = _codes(validate_post(blank, _account(), root=project))
+        assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
     print("[ok] the owner input must be a real, local artifact")
 
 
@@ -1040,15 +1052,24 @@ def test_eligibility_is_a_platform_observation_not_a_local_flag():
 def test_a_legacy_record_without_the_block_stays_readable():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
-        legacy = {key: value for key, value in _post().items() if key != "originality"}
-        legacy["schema"] = "contentops.x-post/v1"
-        assert validate_post(legacy, _account(), root=project) == []
-        # A v2 record may not delete the block to inherit that tolerance.
-        modern = {key: value for key, value in _post().items() if key != "originality"}
-        codes = _codes(validate_post(modern, _account(), root=project))
-        assert "ORIGINALITY_INPUT_MISSING" in codes, codes
-        assert post_verdict(modern, _account(), root=project) == "BLOCKED"
-    print("[ok] only a v1 record is legacy; a v2 omission is a refusal")
+        for schema in ("contentops.x-post/v1", "contentops.x-post/v2"):
+            record = {key: value for key, value in _post().items() if key != "originality"}
+            record["schema"] = schema
+            # Loadable as evidence, never publishable: a schema string the author
+            # controls cannot restore the old unrestricted draft path.
+            path = project / "posts" / f"legacy-{schema.rsplit('/', 1)[-1]}.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            assert load_post(path)["schema"] == schema
+            codes = _codes(validate_post(record, _account(), root=project))
+            assert "ORIGINALITY_INPUT_MISSING" in codes, (schema, codes)
+            assert post_verdict(record, _account(), root=project) == "BLOCKED"
+            try:
+                build_package(record, _account(), project)
+            except PackageBlocked:
+                pass
+            else:
+                raise AssertionError(f"a {schema} record without the block was packaged")
+    print("[ok] a record without the block loads as evidence but is never publishable")
 
 
 @test
