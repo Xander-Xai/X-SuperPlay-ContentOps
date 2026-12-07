@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-08, branch feat/x-growth-v2-r1 (PR #234 candidate) @ `3cbf8a9691476a3e8e69ecb71cbcc3351576e7b7`; X V2.0-R1 experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema with legacy v1 tolerance, legacy image-record inference, legacy status-alias normalization. Candidate only; main unchanged.
+> Last verified: 2026-12-08, branch feat/x-growth-v2-r1 (PR #234 candidate) @ `bf95d859fc8bea81337ed8d7dab43deb8842c3e5`; X V2.0-R1 experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Candidate only; main unchanged.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
 > Last verified: 2026-11-21 against `ffb87ad96eab6283c773bfd150c81497979b536a` (protected `main` after #213 squash). M5's remaining thin-runner refactor and #199 authentic-media acceptance are still OPEN; no publishing or human approval was granted.
@@ -53,7 +53,8 @@
 
 | Property | Verified value |
 |---|---|
-| Default branch | `3cbf8a9691476a3e8e69ecb71cbcc3351576e7b7` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
+| Default branch | `main` — unchanged; this candidate is not merged |
+| Candidate head SHA | `bf95d859fc8bea81337ed8d7dab43deb8842c3e5` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
 | Change | X V2.0-R1 candidate: experimental cadence, text-first default, general-interest short review, reward-mainline originality gate + v2 schema, legacy image inference |
 | Boundary | Candidate only; `main` unchanged; no publication, account action or deployment |
 
