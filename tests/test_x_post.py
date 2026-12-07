@@ -1041,8 +1041,14 @@ def test_a_legacy_record_without_the_block_stays_readable():
     with tempfile.TemporaryDirectory() as temp:
         project = _project(temp)
         legacy = {key: value for key, value in _post().items() if key != "originality"}
+        legacy["schema"] = "contentops.x-post/v1"
         assert validate_post(legacy, _account(), root=project) == []
-    print("[ok] a historical record without the block is not retroactively blocked")
+        # A v2 record may not delete the block to inherit that tolerance.
+        modern = {key: value for key, value in _post().items() if key != "originality"}
+        codes = _codes(validate_post(modern, _account(), root=project))
+        assert "ORIGINALITY_INPUT_MISSING" in codes, codes
+        assert post_verdict(modern, _account(), root=project) == "BLOCKED"
+    print("[ok] only a v1 record is legacy; a v2 omission is a refusal")
 
 
 @test

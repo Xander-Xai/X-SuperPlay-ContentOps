@@ -1,6 +1,7 @@
 """The X post record, and everything that refuses it.
 
-One record per intended post, schema ``contentops.x-post/v1``. The record is the
+One record per intended post, schema ``contentops.x-post/v2`` (``v1`` records
+predate the originality boundary and stay readable). The record is the
 unit of review: it carries the copy, the theses, the recovery fields, the review,
 optional post-format media and the status, and :func:`validate_post` reports every way it is not
 yet a publishable post.
@@ -36,8 +37,12 @@ from contentops.publish.x_account import (
 )
 from contentops.publish.x_paths import ensure_inside, resolve_inside, safe_relative
 
-#: The record's schema. One record, one intended post.
-SCHEMA = "contentops.x-post/v1"
+#: The record's schema. One record, one intended post. v2 requires the
+#: originality block so reward-mainline input cannot be omitted; v1 records
+#: (created before the boundary) stay readable as legacy evidence.
+SCHEMA = "contentops.x-post/v2"
+LEGACY_SCHEMA = "contentops.x-post/v1"
+ACCEPTED_SCHEMAS = (SCHEMA, LEGACY_SCHEMA)
 
 #: The vendor's post states.
 POST_STATUSES = ("draft", "scheduled", "published", "failed")
@@ -230,13 +235,19 @@ def _check_originality(post: Dict[str, Any], account: Dict[str, Any],
     defaults = _originality_defaults(account)
     block = post.get("originality")
     if block is None:
+        issues: List[Issue] = []
+        if post.get("schema") == SCHEMA:
+            issues.append(Issue(
+                "ORIGINALITY_INPUT_MISSING",
+                "a v2 record must carry the originality block; omitting it cannot "
+                "restore the old unrestricted draft path"))
         if post.get("rewards_eligible") is True:
-            return [Issue(
+            issues.append(Issue(
                 "ORIGINALITY_SCOPE_CONFUSED",
                 "the record claims reward eligibility without an originality "
                 "block; eligibility is observed in Creator Studio, never inferred "
-                "from a draft record")]
-        return []
+                "from a draft record"))
+        return issues
     if not isinstance(block, dict):
         return [Issue("ORIGINALITY_INVALID",
                       f"originality is a {type(block).__name__}, not an object")]
@@ -314,9 +325,10 @@ def load_post(path: Path) -> Dict[str, Any]:
         raise PostFormatError(f"{path} is not valid JSON: {exc}") from exc
     if not isinstance(post, dict):
         raise PostFormatError(f"{path} is a {type(post).__name__}, not an object")
-    if post.get("schema") != SCHEMA:
+    if post.get("schema") not in ACCEPTED_SCHEMAS:
         raise PostFormatError(
-            f"{path} declares schema {post.get('schema')!r}; this gate owns {SCHEMA!r}")
+            f"{path} declares schema {post.get('schema')!r}; this gate owns "
+            f"{list(ACCEPTED_SCHEMAS)!r}")
     return post
 
 

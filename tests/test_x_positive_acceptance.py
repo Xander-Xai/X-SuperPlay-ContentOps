@@ -82,7 +82,7 @@ def _project(temp: str, image: bool = True) -> Path:
 
 def _record() -> Dict[str, Any]:
     return {
-        "schema": "contentops.x-post/v1",
+        "schema": "contentops.x-post/v2",
         "content_id": CONTENT_ID,
         "account_slug": "x-superplay-english",
         "mode": "source_analysis",

@@ -10,7 +10,7 @@ from copy import deepcopy
 from typing import Any
 from urllib.parse import urlsplit
 
-X_POST_SCHEMA = "contentops.x-post/v1"
+X_POST_SCHEMA = "contentops.x-post/v2"
 SUPPORTED_ACCOUNTS = frozenset({"x-superplay-english"})
 _REQUIRED = frozenset({"account_id", "draft", "source_url"})
 _ALLOWED = _REQUIRED | {"schema", "review_status", "publication_status"}
@@ -29,7 +29,7 @@ class ContractError(ValueError):
 
 
 def map_draft_to_x_post(draft: dict[str, Any]) -> dict[str, Any]:
-    """Return an unreviewed x-post/v1 record, preserving the complete source draft."""
+    """Return an unreviewed x-post/v2 record, preserving the complete source draft."""
     if not isinstance(draft, dict):
         raise ContractError("draft must be an object")
     unknown = set(draft) - _ALLOWED
@@ -62,6 +62,12 @@ def map_draft_to_x_post(draft: dict[str, Any]) -> dict[str, Any]:
         "status_url": None,
         "review_status": "UNREVIEWED",
         "provenance": {"source": source},
+        "originality": {
+            "purpose": "rewards_mainline",
+            "author_input": {"state": "none"},
+            "ai_assistance": [],
+            "platform_eligibility": "NOT_ASSESSED",
+        },
         "source_draft": deepcopy(draft),
         "contract_completeness": "PARTIAL_CONTRACT",
         "upstream_validator": "NOT_APPLIED",

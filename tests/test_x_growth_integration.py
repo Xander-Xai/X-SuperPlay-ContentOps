@@ -65,6 +65,10 @@ def _project(temp: str) -> Path:
     project = Path(temp) / "x-growth-en"
     (project / "assets").mkdir(parents=True)
     (project / "sources").mkdir()
+    (project / "sources" / "owner-draft.md").write_text(
+        "Owner's own notes: a source pointer proves provenance, not reproduction; "
+        "I check the artifact and the grade before publishing.\n",
+        encoding="utf-8")
     (project / "assets" / f"{CONTENT_ID}.png").write_bytes(_png(1600, 900))
     (project / "sources" / "review.json").write_text(json.dumps({
         "account_slug": "x-superplay-english",
@@ -138,6 +142,18 @@ def _enrichment() -> Dict[str, Any]:
         "alt_text": "A dark card titled POINTER IS NOT PROOF. Two lines: open the "
                     "artifact, check the grade.",
         "review_source": "sources/review.json",
+        "originality": {
+            "purpose": "rewards_mainline",
+            "author_input": {
+                "state": "provided",
+                "kind": "owner_notes",
+                "ref": "sources/owner-draft.md",
+                "declared_by": "OWNER",
+                "declared_at": "2026-11-01",
+            },
+            "ai_assistance": ["research", "fact_check", "edit_feedback"],
+            "platform_eligibility": "NOT_ASSESSED",
+        },
     }
 
 
