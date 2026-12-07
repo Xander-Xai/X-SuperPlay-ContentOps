@@ -172,3 +172,6 @@ surviving pr2 worktree are the standing examples.
 - New test suites: besides the ci.yml wiring rule above, verify the suite
   actually runs (`python tests/<suite>.py` exits 0 locally) — CI green on a
   suite that was never executed locally is not evidence of anything.
+
+## Outcome-driven topic intake
+When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.
