@@ -53,7 +53,7 @@
 
 | Property | Verified value |
 |---|---|
-| Default branch | `f34e8e3e502ca3154d217c9a8c2ba7ed0f98e2bc` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
+| Default branch | `d60017269683079943c93eb1aed6e150511a439a` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
 | Change | X V2.0-R1 candidate: experimental cadence, text-first default, general-interest short review, legacy image inference |
 | Boundary | Candidate only; `main` unchanged; no publication, account action or deployment |
 
