@@ -21,8 +21,8 @@ about 2 original posts/day (0-3 range, skippable) and about 25 minutes of
 high-value interaction (roughly 5-15, hard cap 20), with total human time
 <=120 minutes/day and no fixed Chinese/English ratio. The historic
 `x-superplay-english` slug is not an English-only or separate account. Older
-volume figures (24 originals/day, 160 replies/day, A40/B40/C80, zh20/en4) are
-historical only. Original qualifying Home Timeline Q, ordinary
+historical volume figures (24 originals/day, 160 replies/day, A40/B40/C80,
+zh20/en4) exist only as history. Original qualifying Home Timeline Q, ordinary
 reply impressions, account net followers, and post-level profile clicks are
 incomparable and must never be substituted. This skill is advisory only.
 The authoritative local analytics command and context CSV definitions live in

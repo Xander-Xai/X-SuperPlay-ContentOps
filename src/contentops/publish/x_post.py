@@ -245,13 +245,28 @@ def _check_copy(post: Dict[str, Any], editorial: Dict[str, Any], account: Dict[s
     return issues
 
 
-def _post_format(post: Dict[str, Any], account: Dict[str, Any]) -> str:
+def post_format_for(post: Dict[str, Any], account: Dict[str, Any]) -> str:
+    """The format a record asks for, with backward-compatible inference.
+
+    An explicit ``post_format`` always wins. A legacy record that carries
+    image fields but predates the field is an image post: treating it as text
+    would block a real card behind TEXT_HAS_MEDIA. Only a record with no media
+    fields at all falls back to the account's default (text in V2.0-R1).
+    """
+    explicit = post.get("post_format")
+    if explicit:
+        return str(explicit)
+    has_media = bool(post.get("image") or post.get("alt_text") or post.get("image_brief"))
+    if not has_media and str(post.get("image_status") or "missing") != "missing":
+        has_media = True
+    if has_media:
+        return "image"
     visual = account.get("visual") or {}
-    return str(post.get("post_format") or visual.get("default_post_format") or "text")
+    return str(visual.get("default_post_format") or "text")
 
 
 def _check_post_format(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    post_format = _post_format(post, account)
+    post_format = post_format_for(post, account)
     accepted = (account.get("visual") or {}).get("post_formats") or ["image"]
     if post_format not in accepted:
         return [Issue("POST_FORMAT_UNKNOWN",
@@ -261,7 +276,7 @@ def _check_post_format(post: Dict[str, Any], account: Dict[str, Any]) -> List[Is
 
 def _check_image(post: Dict[str, Any], account: Dict[str, Any],
                  root: Optional[Path]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         return [] if post.get("image") is None else [
             Issue("TEXT_HAS_MEDIA", "post_format=text must have no image; "
                   "choose post_format=image to validate attached media")]
@@ -313,7 +328,7 @@ def _check_image(post: Dict[str, Any], account: Dict[str, Any],
 
 
 def _check_alt(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         if str(post.get("alt_text") or "").strip() or str(post.get("image_brief") or "").strip():
             return [Issue("TEXT_HAS_MEDIA",
                           "text-only posts may not carry image ALT or image brief")]
@@ -355,7 +370,7 @@ def _check_mode(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
 
 
 def _check_image_status(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         return [] if post.get("image_status") in (None, "missing") else [
             Issue("TEXT_HAS_MEDIA",
                   "text-only posts must retain image_status=missing, not generated")]

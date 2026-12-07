@@ -230,9 +230,9 @@
       "theses_required": 1,
       "red_team_questions": 1,
       "score_floor": 20,
-      "dimension_floor": 3,
+      "dimension_floor": 4,
       "dimension_floor_required": ["novelty", "evidence"],
-      "objective": "Light gate for a short text post: one clear thesis and one honest counterexample or boundary. Factual checks, originality, copyright, privacy and high-risk review still apply in full."
+      "objective": "Light gate for a short general-interest text post: one clear thesis and one honest counterexample or boundary. It reduces the number of theses, not the novelty/evidence floor; technical/news posts keep 24/30 plus mechanism. Factual checks, originality, copyright, privacy and high-risk review still apply in full."
     }
   },
   "visual": {

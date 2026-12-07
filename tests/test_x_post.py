@@ -35,6 +35,7 @@ from contentops.publish import (  # noqa: E402
     PublishMode,
     PublisherUnavailable,
     build_package,
+    post_format_for,
     post_verdict,
     publish,
     valid_status_url,
@@ -575,19 +576,14 @@ def test_text_only_general_interest_can_be_reviewed_and_packaged_without_media()
         assert package["status"] == AWAITING
 
         technical = dict(post, mode="workflow_artifact",
-                         proof_grade="P1", label="WORKFLOW_ARTIFACT",
-                         deep_review=True)
+                         proof_grade="P1", label="WORKFLOW_ARTIFACT")
         tech_codes = _codes(validate_post(technical, account, root=project))
         assert "REVIEW_SCORE_LOW" in tech_codes
         assert "REVIEW_DIMENSION_LOW" in tech_codes
         assert "THESES_INSUFFICIENT" in tech_codes
-
-        # A short text post uses the V2.0-R1 light gate, so the same 20/30
-        # review clears the score floor; deep review and image posts keep 24.
-        short_technical = dict(post, mode="workflow_artifact",
-                               proof_grade="P1", label="WORKFLOW_ARTIFACT")
-        assert "REVIEW_SCORE_LOW" not in _codes(
-            validate_post(short_technical, account, root=project))
+        # The light gate is general-interest only: a short technical text post
+        # still needs 24/30, mechanism >= 4 and three theses.
+        assert post_verdict(technical, account, root=project) != "READY"
 
         no_label = dict(post, label="UNVERIFIED")
         assert "RECOVERY_FIELD_MISSING" in _codes(
@@ -873,6 +869,20 @@ def test_the_shipped_account_is_the_only_one_this_gate_accepts():
         project = _project(temp)
         assert post_verdict(_post(), account, root=project) == "READY"
     print("[ok] 24. the shipped bilingual account accepts a valid record")
+
+
+@test
+def test_a_legacy_image_record_without_post_format_is_inferred_as_image():
+    """A real 2026-11-09 record predates post_format and still carries a card."""
+    path = ROOT / "projects" / "x-growth-en" / "posts" / "20261109-001.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    account = _account()
+    assert "post_format" not in record
+    assert post_format_for(record, account) == "image"
+    codes = {issue.code for issue in
+             validate_post(record, account, root=ROOT / "projects" / "x-growth-en")}
+    assert "TEXT_HAS_MEDIA" not in codes, codes
+    print("[ok] 25. a legacy image record is read as image, not blocked as text")
 
 
 def main() -> int:

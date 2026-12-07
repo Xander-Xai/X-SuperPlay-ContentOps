@@ -66,11 +66,13 @@ from contentops.publish import (  # noqa: E402
     PublisherUnavailable,
     build_package,
     load_post,
+    post_format_for,
     post_verdict,
     valid_status_url,
     validate_post,
 )
 from contentops.publish import x_prompts, x_tables  # noqa: E402
+from contentops.publish.x_post import POST_STATUS_ALIASES  # noqa: E402
 from contentops.publish.x_text import parts_lengths  # noqa: E402
 
 #: What this command's receipts declare.
@@ -437,7 +439,7 @@ def action_mark_published(project: Path, content_id: str, url: str,
     handle = url.strip().rstrip("/").split("/")[3]
     post["status"] = "published"
     post["status_url"] = url.strip()
-    post["image_status"] = ("generated" if post.get("post_format", "text") == "image"
+    post["image_status"] = ("generated" if post_format_for(post, account) == "image"
                             else "missing")
     if reviewer:
         post.setdefault("review", {})
@@ -500,19 +502,28 @@ def action_verify_log(project: Path) -> Dict[str, Any]:
                 drift.append({"content_id": content_id, "kind": "CSV_ROW_MISSING",
                               "detail": f"published record has no row in {POSTS_CSV}"})
                 continue
-            if row.get("status") != "published":
+            row_status = POST_STATUS_ALIASES.get(
+                str(row.get("status") or ""), str(row.get("status") or ""))
+            if row_status != "published":
                 drift.append({"content_id": content_id, "kind": "CSV_STATUS_STALE",
                               "detail": f"row status is {row.get('status')!r}"})
-            if str(row.get("x_post_url") or "").strip() != str(post.get("status_url") or "").strip():
+            row_url = str(row.get("x_post_url") or "").strip()
+            if row_url and not valid_status_url(row_url):
+                drift.append({"content_id": content_id, "kind": "CSV_URL_INVALID",
+                              "detail": f"row x_post_url {row_url!r}"})
+            if row_url != str(post.get("status_url") or "").strip():
                 drift.append({"content_id": content_id, "kind": "CSV_URL_DRIFT",
                               "detail": f"row {row.get('x_post_url')!r} != "
                                         f"record {post.get('status_url')!r}"})
-        elif row is not None and row.get("status") == "published":
+        elif row is not None and POST_STATUS_ALIASES.get(
+                str(row.get("status") or ""), str(row.get("status") or "")) == "published":
             drift.append({"content_id": content_id, "kind": "CSV_PUBLISHED_JSON_DRAFT",
                           "detail": "the row says published and the record does not"})
     for row in _read_rows(Path(project) / POSTS_CSV)[1]:
         content_id = str(row.get("content_id") or "")
-        if row.get("status") == "published" and content_id not in ids:
+        row_status = POST_STATUS_ALIASES.get(
+            str(row.get("status") or ""), str(row.get("status") or ""))
+        if row_status == "published" and content_id not in ids:
             drift.append({"content_id": content_id, "kind": "CSV_ROW_ORPHANED",
                           "detail": "a published row with no post record"})
     return {"action": "verify-log", "published": sorted(published),

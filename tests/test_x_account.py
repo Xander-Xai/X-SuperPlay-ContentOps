@@ -169,7 +169,14 @@ def test_bilingual_identity_and_experiment_targets_fail_closed():
         "expected 0..120")
     _assert_fails(
         _mutated(experiment_targets={"human_minutes_per_day_max": 0}),
-        "expected 1..240")
+        "expected 1..120")
+    _assert_fails(
+        _mutated(experiment_targets={"human_minutes_per_day_max": 121}),
+        "expected 1..120")
+    _assert_fails(
+        _mutated(experiment_targets={"interaction_minutes_per_day": 90,
+                                     "human_minutes_per_day_max": 60}),
+        "must not exceed")
     print("[ok] invalid single-account identity and experiment targets fail closed")
 
 
@@ -190,6 +197,38 @@ def test_v2_entrypoints_point_to_the_experimental_plan():
         assert ("V2.0" in body) or ("V2.0-R1" in body), path
         assert "experimental" in body.lower() or "实验" in body, path
     print("[ok] X entrypoints point to the V2.0-R1 experimental plan")
+
+
+@test
+def test_current_entrypoints_keep_old_quotas_only_as_history():
+    tokens = ("24/168", "160 replies", "160 回复", "A40/B40/C80", "zh20/en4",
+              "24 originals/day", "24 条/日", "20 zh + 4 en")
+    markers = ("历史", "旧", "history", "historical", "HISTORY", "superseded",
+               "SUPERSEDED", "removed", "restore", "retired", "取消", "不再",
+               "不设", "只作", "仅作", "不恢复")
+    paths = (
+        ROOT / "config/accounts/x-superplay-english.json",
+        ROOT / "config/accounts/prompts/x-superplay-english.prompt.md",
+        ROOT / "skills/x-high-engagement-copywriter/SKILL.md",
+        ROOT / "skills/x-organic-growth-operator/SKILL.md",
+        ROOT / "docs/X-DISCUSSION-CANDIDATES.md",
+        ROOT / "docs/X-LOCAL-LEARNING-LOOP.md",
+        ROOT / "projects/x-growth-en/README.md",
+        ROOT / "projects/x-growth-en/original-content-rewards-90d.md",
+        ROOT / "projects/x-growth-en/templates/x-rewards-weekly-review.md",
+        ROOT / "projects/x-growth-en/project.yaml",
+    )
+    for path in paths:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if any(token in line for token in tokens) and not any(
+                    marker in line for marker in markers):
+                raise AssertionError(f"{path.name}:{number}: unlabelled old quota: {line.strip()}")
+    dna = _x()
+    assert "daily_original_targets" not in dna
+    assert "daily_reply_targets" not in dna
+    assert dna["cadence"]["max_original_posts_per_day"] != 24
+    assert dna["cadence"]["original_posts_per_week"] != [168, 168]
+    print("[ok] current entrypoints keep old quotas only behind a history marker")
 
 
 @test

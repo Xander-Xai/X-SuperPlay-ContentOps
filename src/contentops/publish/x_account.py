@@ -127,14 +127,14 @@ def _check_experiment_targets(targets: Any) -> List[str]:
         else:
             target = originals.get("target")
             span = originals.get("range")
-            if not _is_int(target) or not 0 <= target <= 20:
+            if not _is_int(target) or not 0 <= target <= 3:
                 failures.append(
-                    f"experiment_targets.originals_per_day.target is {target!r}, expected 0..20")
+                    f"experiment_targets.originals_per_day.target is {target!r}, expected 0..3")
             if not (isinstance(span, list) and len(span) == 2
                     and all(_is_int(value) for value in span)
-                    and 0 <= span[0] <= span[1] <= 20):
+                    and 0 <= span[0] <= span[1] <= 3):
                 failures.append(
-                    f"experiment_targets.originals_per_day.range is {span!r}, expected [low, high] in 0..20")
+                    f"experiment_targets.originals_per_day.range is {span!r}, expected [low, high] in 0..3")
             elif _is_int(target) and not span[0] <= target <= span[1]:
                 failures.append(
                     f"experiment_targets.originals_per_day.target {target} is outside range {span}")
@@ -153,13 +153,19 @@ def _check_experiment_targets(targets: Any) -> List[str]:
             if not all(_is_int(value) and value >= 0 for value in (low, high, cap)):
                 failures.append(
                     "experiment_targets.interaction_count_reference needs non-negative integers")
-            elif not low <= high <= cap:
+            elif not low <= high <= cap <= 20:
                 failures.append(
-                    "experiment_targets.interaction_count_reference must satisfy low <= high <= cap")
+                    "experiment_targets.interaction_count_reference must satisfy "
+                    "low <= high <= cap <= 20")
     cap = targets.get("human_minutes_per_day_max")
-    if cap is not None and (not _is_int(cap) or not 1 <= cap <= 240):
+    if cap is not None and (not _is_int(cap) or not 1 <= cap <= 120):
         failures.append(
-            f"experiment_targets.human_minutes_per_day_max is {cap!r}, expected 1..240")
+            f"experiment_targets.human_minutes_per_day_max is {cap!r}, expected 1..120")
+    if (minutes is not None and _is_int(minutes) and _is_int(cap)
+            and minutes > cap):
+        failures.append(
+            "experiment_targets.interaction_minutes_per_day must not exceed "
+            "human_minutes_per_day_max")
     return failures
 
 
@@ -305,20 +311,35 @@ def check_x_account(
         if not isinstance(short_review, dict):
             failures.append("editorial.short_post_review must be an object")
         else:
+            profiles = editorial.get("review_profiles") or {}
+            gi = profiles.get("general_interest") if isinstance(profiles, dict) else None
+            gi_score = gi.get("score_floor") if isinstance(gi, dict) else 20
+            gi_dim = gi.get("dimension_floor") if isinstance(gi, dict) else 4
+            gi_required = (set(gi.get("dimension_floor_required") or ["novelty", "evidence"])
+                           if isinstance(gi, dict) else {"novelty", "evidence"})
+            min_score = gi_score if _is_int(gi_score) else 20
+            min_dim = gi_dim if _is_int(gi_dim) else 4
             for count_field in ("theses_required", "red_team_questions"):
                 value = short_review.get(count_field)
                 if not _is_int(value) or value < 1:
                     failures.append(f"editorial.short_post_review.{count_field} invalid")
             short_score = short_review.get("score_floor")
-            if not _is_int(short_score) or not 1 <= short_score <= total:
-                failures.append("editorial.short_post_review.score_floor invalid")
+            if not _is_int(short_score) or not min_score <= short_score <= total:
+                failures.append(
+                    "editorial.short_post_review.score_floor must not fall below "
+                    f"the general_interest floor ({min_score})")
             short_dim = short_review.get("dimension_floor")
-            if not _is_int(short_dim) or not 1 <= short_dim <= 5:
-                failures.append("editorial.short_post_review.dimension_floor invalid")
+            if not _is_int(short_dim) or not min_dim <= short_dim <= 5:
+                failures.append(
+                    "editorial.short_post_review.dimension_floor must not fall below "
+                    f"the general_interest floor ({min_dim})")
             short_required = short_review.get("dimension_floor_required")
             if (not isinstance(short_required, list) or not short_required
-                    or set(short_required) - set(ids)):
-                failures.append("editorial.short_post_review.dimension_floor_required invalid")
+                    or set(short_required) - set(ids)
+                    or not gi_required.issubset(set(short_required))):
+                failures.append(
+                    "editorial.short_post_review.dimension_floor_required must keep "
+                    f"{sorted(gi_required)} and use known dimension ids")
 
     recovery = [str(item) for item in editorial.get("recovery_fields") or []]
     missing_recovery = [field for field in X_RECOVERY_FIELDS if field not in recovery]

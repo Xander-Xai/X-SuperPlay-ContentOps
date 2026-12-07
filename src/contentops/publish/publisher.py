@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 from contentops.publish import x_image, x_text
 from contentops.publish.x_post import (
     copy_parts,
+    post_format_for,
     post_verdict,
     validate_post,
 )
@@ -114,8 +115,7 @@ def build_package(post: Dict[str, Any], account: Dict[str, Any], project: Path,
         raise PackageBlocked(
             f"{post.get('content_id')!r} is {verdict}, not READY: {detail}")
 
-    post_format = str(post.get("post_format") or
-                      (account.get("visual") or {}).get("default_post_format") or "text")
+    post_format = post_format_for(post, account)
     parts = copy_parts(post)
     lengths = x_text.parts_lengths(parts)
     content_id = str(post.get("content_id") or "x-post")
