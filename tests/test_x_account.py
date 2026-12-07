@@ -181,6 +181,17 @@ def test_bilingual_identity_and_experiment_targets_fail_closed():
 
 
 @test
+def test_a_zero_original_day_is_valid_and_not_a_failure():
+    account = _mutated(experiment_targets={
+        "originals_per_day": {"target": 0, "range": [0, 3]},
+        "interaction_minutes_per_day": 0,
+        "human_minutes_per_day_max": 120,
+    })
+    assert _failures(account) == []
+    print("[ok] a zero-original, zero-interaction day is valid")
+
+
+@test
 def test_v2_entrypoints_point_to_the_experimental_plan():
     paths = (
         ROOT / "skills/x-high-engagement-copywriter/SKILL.md",
@@ -202,7 +213,9 @@ def test_v2_entrypoints_point_to_the_experimental_plan():
 @test
 def test_current_entrypoints_keep_old_quotas_only_as_history():
     tokens = ("24/168", "160 replies", "160 回复", "A40/B40/C80", "zh20/en4",
-              "24 originals/day", "24 条/日", "20 zh + 4 en")
+              "24 originals/day", "24 条/日", "20 zh + 4 en",
+              "160+24", "中文20+英文4", "每日24条", "24 条原创", "24条原创",
+              "160 条目标")
     markers = ("历史", "旧", "history", "historical", "HISTORY", "superseded",
                "SUPERSEDED", "removed", "restore", "retired", "取消", "不再",
                "不设", "只作", "仅作", "不恢复")
