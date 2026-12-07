@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-08，分支 feat/x-growth-v2-r1（PR #234 候选）；X V2.0-R1 实验节奏（2 条目标、0–3 区间）、默认 text、短帖审核仅限 general_interest、旧图片记录推断。仅候选，main 未变。
+> 最后验证：2026-12-08，分支 feat/x-growth-v2-r1（PR #234 候选）@ `6bbc474ac204d89ecdfec2d6b4042699ad7315e5`；X V2.0-R1 实验节奏（2 条目标、0–3 区间）、默认 text、短帖审核仅限 general_interest、旧图片记录推断。仅候选，main 未变。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
 > 最后验证：2026-11-21，对照 #213 合并后的受保护 `main` @ `ffb87ad96eab6283c773bfd150c81497979b536a`；M5 编排器瘦身和 #199 真实视频交付未完成，未授予发布或人工审核通过。
@@ -52,6 +52,14 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-08 于 feat/x-growth-v2-r1 验证（PR #234 候选）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `6bbc474ac204d89ecdfec2d6b4042699ad7315e5`（基线 `a1dd99d27867ccef70821549837313d22c45bb61`） |
+| 变更 | X V2.0-R1 候选：实验节奏、默认 text、general-interest 短帖审核、旧图片记录推断 |
+| 边界 | 仅候选；`main` 未变；未发布、未操作账号、未部署 |
 
 ### Git — 2026-11-27 于 feat/production-hardening 验证（PR #230）
 
