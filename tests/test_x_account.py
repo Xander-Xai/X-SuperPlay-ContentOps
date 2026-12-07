@@ -135,15 +135,24 @@ def test_single_bilingual_account_uses_experimental_not_fixed_quotas():
     dna = _x()
     assert dna["language"] == "multi"
     assert dna["allowed_languages"] == ["zh", "en"]
-    assert dna["cadence"]["max_original_posts_per_day"] == 3
-    assert dna["cadence"]["original_posts_per_week"] == [0, 21]
-    assert dna["experiment_targets"]["originals_per_day"] == {"target": 2, "range": [0, 3]}
-    assert dna["experiment_targets"]["interaction_minutes_per_day"] == 25
-    assert dna["experiment_targets"]["human_minutes_per_day_max"] == 120
+    targets = dna["experiment_targets"]
+    originals = targets["originals_per_day"]
+    low, high = originals["range"]
+    # Relational, not equality: the starting values may be adjusted by the
+    # Owner between rounds. What must hold is internal consistency.
+    assert 0 <= low <= originals["target"] <= high
+    assert targets["interaction_count_reference"]["expected_low"] <= \
+        targets["interaction_count_reference"]["expected_high"] <= \
+        targets["interaction_count_reference"]["hard_cap"]
+    assert dna["cadence"]["max_original_posts_per_day"] == high
+    assert dna["cadence"]["original_posts_per_week"][1] <= high * 7
+    assert targets["interaction_minutes_per_day"] <= targets["human_minutes_per_day_max"] <= 120
+    assert originals["minutes_per_original_post"] * originals["target"] + \
+        targets["interaction_minutes_per_day"] <= targets["human_minutes_per_day_max"]
     assert "daily_original_targets" not in dna
     assert "daily_reply_targets" not in dna
     assert check_x_account(dna, ROOT, []) == []
-    print("[ok] single bilingual X account uses V2.0-R1 experimental params, not fixed quotas")
+    print("[ok] single bilingual X account has internally consistent, adjustable params")
 
 
 @test
@@ -151,10 +160,90 @@ def test_cadence_refuses_out_of_range_or_inconsistent_targets():
     _assert_fails(_mutated(cadence__original_posts_per_week=[169, 169]),
                   "based on daily max")
     _assert_fails(_mutated(cadence__max_original_posts_per_day=0),
-                  "expected an integer 1..10")
+                  "at least 1")
+    # A ceiling that drifts away from the experiment block is refused: the
+    # experiment block is the single numeric authority.
     _assert_fails(_mutated(cadence__max_original_posts_per_day=25),
-                  "expected an integer 1..10")
+                  "must equal")
     print("[ok] cadence refuses out-of-range or internally inconsistent values")
+
+
+@test
+def test_owner_can_raise_the_next_round_to_four_consistent_originals():
+    account = _mutated(
+        experiment_targets={
+            "originals_per_day": {"target": 4, "range": [0, 4],
+                                  "minutes_per_original_post": 20},
+            "interaction_minutes_per_day": 25,
+            "interaction_count_reference": {"expected_low": 5, "expected_high": 15,
+                                            "hard_cap": 20},
+            "human_minutes_per_day_max": 120,
+        },
+        cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28],
+    )
+    assert _failures(account) == [], _failures(account)
+    print("[ok] an Owner-adjusted 4/day round passes when the config is coherent")
+
+
+@test
+def test_experimental_bounds_reject_negative_and_inverted_values():
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": -1, "range": [0, 3]}}),
+        "non-negative integer")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": 2, "range": [3, 1]}}),
+        "lower bound must not exceed")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": 2, "range": [-1, 3]}}),
+        "non-negative integers")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {
+            "target": 2, "range": [0, 3], "minutes_per_original_post": -5}}),
+        "minutes_per_original_post")
+    _assert_fails(
+        _mutated(experiment_targets={"interaction_count_reference": {
+            "expected_low": 10, "expected_high": 5, "hard_cap": 20}}),
+        "expected_low <= expected_high <= hard_cap")
+    print("[ok] negative and inverted experiment values remain refused")
+
+
+@test
+def test_time_budget_consistency_uses_only_declared_values():
+    over = _mutated(experiment_targets={
+        "originals_per_day": {"target": 4, "range": [0, 4],
+                              "minutes_per_original_post": 30},
+        "interaction_minutes_per_day": 25,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28])
+    _assert_fails(over, "exceeds")
+    # Without a declared per-post estimate, nothing is invented: the block is
+    # accepted on its other consistency rules alone.
+    unstated = _mutated(experiment_targets={
+        "originals_per_day": {"target": 4, "range": [0, 4]},
+        "interaction_minutes_per_day": 25,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28])
+    assert _failures(unstated) == [], _failures(unstated)
+    print("[ok] the declared work must fit the 120-minute budget; no estimate is invented")
+
+
+@test
+def test_the_interaction_reference_is_never_a_send_permission():
+    adjusted = _mutated(experiment_targets={
+        "originals_per_day": {"target": 2, "range": [0, 3],
+                              "minutes_per_original_post": 30},
+        "interaction_minutes_per_day": 25,
+        "interaction_count_reference": {"expected_low": 10, "expected_high": 25,
+                                        "hard_cap": 30},
+        "human_minutes_per_day_max": 120,
+    })
+    assert _failures(adjusted) == [], _failures(adjusted)
+    assert adjusted["publication"]["mode"] == "MANUAL_ONLY"
+    assert "never automate" in adjusted["cadence"]["rule"]
+    print("[ok] raising the interaction reference never grants automated sending")
 
 
 @test
@@ -166,7 +255,7 @@ def test_bilingual_identity_and_experiment_targets_fail_closed():
         "outside range")
     _assert_fails(
         _mutated(experiment_targets={"interaction_minutes_per_day": 999}),
-        "expected 0..120")
+        "expected an integer in 0..120")
     _assert_fails(
         _mutated(experiment_targets={"human_minutes_per_day_max": 0}),
         "expected 1..120")
@@ -255,6 +344,30 @@ def test_v2_manual_only_and_history_are_preserved():
     weekly = (ROOT / "projects/x-growth-en/templates/x-rewards-weekly-review.md").read_text(encoding="utf-8")
     assert "不推导通用算法配额" in weekly
     print("[ok] V2.0-R1 manual-only boundary and historical discipline preserved")
+
+
+@test
+def test_the_originality_policy_fails_closed():
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["default_purpose"] = "anything_goes"
+    _assert_fails(_mutated(originality=policy), "default_purpose")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["requires_owner_original_input"] = False
+    _assert_fails(_mutated(originality=policy), "requires_owner_original_input")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["allowed_ai_assistance"] = ["full_copy_generation"]
+    _assert_fails(_mutated(originality=policy), "unsupported actions")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["owner_input_kinds"] = ["pasted_link"]
+    _assert_fails(_mutated(originality=policy), "unknown kinds")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["human_review_is_not_originality_evidence"] = False
+    _assert_fails(_mutated(originality=policy), "human_review_is_not_originality_evidence")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["status_url_is_not_originality_evidence"] = False
+    _assert_fails(_mutated(originality=policy), "status_url_is_not_originality_evidence")
+    assert _failures(_x()) == []
+    print("[ok] the rewards-mainline originality policy is a contract, not prose")
 
 
 @test

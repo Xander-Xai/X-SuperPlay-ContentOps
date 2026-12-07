@@ -48,6 +48,35 @@ X_FORMATS = ("png", "jpeg")
 X_RECOVERY_FIELDS = ("audience_job", "proof_grade", "unique_artifact_ref",
                      "experiment_variable")
 
+#: What a post record may say it is for. The commercial operating default is the
+#: rewards mainline; ordinary non-reward writing stays legal but is labelled as a
+#: different purpose and can never be read as reward eligibility.
+ORIGINALITY_PURPOSES = ("rewards_mainline", "general_writing")
+
+#: What an assistant may do on the rewards mainline. Editing feedback on the
+#: owner's own draft is allowed; producing the complete publishable copy without
+#: the owner's substantial input is not in this list, and is refused by the gate.
+ORIGINALITY_AI_ASSISTANCE = frozenset({
+    "research", "fact_check", "topic_suggestion", "structure_suggestion",
+    "data_analysis", "edit_feedback", "translation_support", "formatting",
+})
+
+#: The kinds of substantial owner input the record can point at.
+ORIGINALITY_OWNER_INPUT_KINDS = frozenset({
+    "owner_draft", "owner_notes", "owner_outline", "owner_voice_transcript",
+})
+
+#: Declarations an assistant may never make on the owner's behalf.
+ORIGINALITY_AI_DECLARERS = frozenset({
+    "ai", "assistant", "agent", "claude", "gpt", "chatgpt", "automation",
+    "script", "bot",
+})
+
+#: The only eligibility states a post record may carry. Platform eligibility is
+#: observed in Creator Studio and kept in the eligibility snapshot table, never
+#: inferred from a review score or a status URL.
+ORIGINALITY_ELIGIBILITY = ("NOT_ASSESSED", "PENDING_PLATFORM_REVIEW")
+
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
@@ -109,17 +138,26 @@ def _check_pillars(pillars: Any) -> List[str]:
 
 
 def _check_experiment_targets(targets: Any) -> List[str]:
-    """The V2.0-R1 experimental knobs. Optional, legible, never a permanent quota.
+    """The V2.0-R1 experimental knobs. Optional, legible, Owner-adjustable.
 
     A missing block is valid: the account may carry no numeric target at all.
     A malformed block is refused, because a target nobody can read is not an
-    experiment. No value here is enforced as a daily minimum.
+    experiment. What is checked is the *shape* and internal consistency — type,
+    non-negativity, lower/upper-bound order and the <=120-minute total human
+    budget — never a fixed daily count. The current starting values (2 originals,
+    a 0-3 range, a reference cap of 20 interactions) are configuration, not
+    permanent ceilings: a future round may set 4 originals or a 30-interaction
+    reference, and this checker must accept it when the block is coherent.
+
+    20 interactions is not an official X safety threshold, and no value here is
+    enforced as a daily minimum or a send permission.
     """
     failures: List[str] = []
     if targets is None:
         return failures
     if not isinstance(targets, dict):
         return ["experiment_targets must be an object when present"]
+    target = span = per_post = None
     originals = targets.get("originals_per_day")
     if originals is not None:
         if not isinstance(originals, dict):
@@ -127,21 +165,32 @@ def _check_experiment_targets(targets: Any) -> List[str]:
         else:
             target = originals.get("target")
             span = originals.get("range")
-            if not _is_int(target) or not 0 <= target <= 3:
+            if not _is_int(target) or target < 0:
                 failures.append(
-                    f"experiment_targets.originals_per_day.target is {target!r}, expected 0..3")
+                    f"experiment_targets.originals_per_day.target is {target!r}, "
+                    "expected a non-negative integer")
             if not (isinstance(span, list) and len(span) == 2
-                    and all(_is_int(value) for value in span)
-                    and 0 <= span[0] <= span[1] <= 3):
+                    and all(_is_int(value) and value >= 0 for value in span)):
                 failures.append(
-                    f"experiment_targets.originals_per_day.range is {span!r}, expected [low, high] in 0..3")
-            elif _is_int(target) and not span[0] <= target <= span[1]:
+                    f"experiment_targets.originals_per_day.range is {span!r}, "
+                    "expected [low, high] as non-negative integers")
+            elif span[0] > span[1]:
+                failures.append(
+                    f"experiment_targets.originals_per_day.range is {span!r}; "
+                    "the lower bound must not exceed the upper bound")
+            elif _is_int(target) and target >= 0 and not span[0] <= target <= span[1]:
                 failures.append(
                     f"experiment_targets.originals_per_day.target {target} is outside range {span}")
+            per_post = originals.get("minutes_per_original_post")
+            if per_post is not None and (not _is_int(per_post) or per_post < 0):
+                failures.append(
+                    f"experiment_targets.originals_per_day.minutes_per_original_post "
+                    f"is {per_post!r}, expected a non-negative integer")
     minutes = targets.get("interaction_minutes_per_day")
-    if minutes is not None and (not _is_int(minutes) or not 0 <= minutes <= 120):
+    if minutes is not None and (not _is_int(minutes) or minutes < 0 or minutes > 120):
         failures.append(
-            f"experiment_targets.interaction_minutes_per_day is {minutes!r}, expected 0..120")
+            f"experiment_targets.interaction_minutes_per_day is {minutes!r}, "
+            "expected an integer in 0..120")
     reference = targets.get("interaction_count_reference")
     if reference is not None:
         if not isinstance(reference, dict):
@@ -153,10 +202,10 @@ def _check_experiment_targets(targets: Any) -> List[str]:
             if not all(_is_int(value) and value >= 0 for value in (low, high, cap)):
                 failures.append(
                     "experiment_targets.interaction_count_reference needs non-negative integers")
-            elif not low <= high <= cap <= 20:
+            elif not low <= high <= cap:
                 failures.append(
                     "experiment_targets.interaction_count_reference must satisfy "
-                    "low <= high <= cap <= 20")
+                    "0 <= expected_low <= expected_high <= hard_cap")
     cap = targets.get("human_minutes_per_day_max")
     if cap is not None and (not _is_int(cap) or not 1 <= cap <= 120):
         failures.append(
@@ -166,6 +215,72 @@ def _check_experiment_targets(targets: Any) -> List[str]:
         failures.append(
             "experiment_targets.interaction_minutes_per_day must not exceed "
             "human_minutes_per_day_max")
+    # Time-budget consistency, using only declared values: when the account says
+    # how long one original takes, the planned originals plus the interaction
+    # budget must still fit inside the Owner's hard daily ceiling. Without that
+    # declaration nothing is invented.
+    if (per_post is not None and _is_int(per_post) and per_post >= 0
+            and _is_int(target) and target >= 0
+            and _is_int(minutes) and _is_int(cap)
+            and target * per_post + minutes > cap):
+        failures.append(
+            "experiment_targets declares "
+            f"{target} originals x {per_post} min + {minutes} interaction min = "
+            f"{target * per_post + minutes} min, which exceeds "
+            f"human_minutes_per_day_max {cap}")
+    return failures
+
+
+def _check_originality_policy(policy: Any) -> List[str]:
+    """The account's declared AI/owner boundary. Optional, validated when present.
+
+    The commercial default is the rewards mainline, where the owner supplies the
+    substantial original input and an assistant may research, verify, suggest
+    structure and give editing feedback. A missing block keeps legacy account
+    documents valid; the post gate still defaults to the rewards boundary.
+    """
+    failures: List[str] = []
+    if policy is None:
+        return failures
+    if not isinstance(policy, dict):
+        return ["originality must be an object when present"]
+    if policy.get("default_purpose") not in ORIGINALITY_PURPOSES:
+        failures.append(
+            f"originality.default_purpose is {policy.get('default_purpose')!r}, "
+            f"expected one of {list(ORIGINALITY_PURPOSES)}")
+    rewards = policy.get("rewards_mainline")
+    if not isinstance(rewards, dict):
+        failures.append("originality.rewards_mainline must be an object")
+    else:
+        if rewards.get("requires_owner_original_input") is not True:
+            failures.append(
+                "originality.rewards_mainline.requires_owner_original_input must be true")
+        allowed = rewards.get("allowed_ai_assistance")
+        if not isinstance(allowed, list) or not allowed:
+            failures.append(
+                "originality.rewards_mainline.allowed_ai_assistance must be a non-empty list")
+        else:
+            unknown = sorted({str(item) for item in allowed} - ORIGINALITY_AI_ASSISTANCE)
+            if unknown:
+                failures.append(
+                    f"originality.rewards_mainline.allowed_ai_assistance names "
+                    f"unsupported actions {unknown}")
+        kinds = rewards.get("owner_input_kinds")
+        if not isinstance(kinds, list) or not kinds:
+            failures.append(
+                "originality.rewards_mainline.owner_input_kinds must be a non-empty list")
+        else:
+            unknown = sorted({str(item) for item in kinds} - ORIGINALITY_OWNER_INPUT_KINDS)
+            if unknown:
+                failures.append(
+                    f"originality.rewards_mainline.owner_input_kinds names unknown "
+                    f"kinds {unknown}")
+    if policy.get("human_review_is_not_originality_evidence") is not True:
+        failures.append(
+            "originality.human_review_is_not_originality_evidence must be true")
+    if policy.get("status_url_is_not_originality_evidence") is not True:
+        failures.append(
+            "originality.status_url_is_not_originality_evidence must be true")
     return failures
 
 
@@ -191,6 +306,7 @@ def check_x_account(
     if dna.get("default_post_language") not in (languages if isinstance(languages, list) else []):
         failures.append("default_post_language must be one of allowed_languages")
     failures.extend(_check_experiment_targets(dna.get("experiment_targets")))
+    failures.extend(_check_originality_policy(dna.get("originality")))
     if not str(dna.get("account") or "").strip():
         failures.append("account is empty")
     platforms = [str(item) for item in dna.get("platforms") or []]
@@ -454,17 +570,32 @@ def check_x_account(
 
     cadence = dna.get("cadence") or {}
     max_daily = cadence.get("max_original_posts_per_day")
-    if not _is_int(max_daily) or not 1 <= max_daily <= 10:
+    if not _is_int(max_daily) or max_daily < 1:
         failures.append(
-            f"cadence.max_original_posts_per_day is {max_daily!r}, expected an integer 1..10")
+            f"cadence.max_original_posts_per_day is {max_daily!r}, expected an "
+            "integer of at least 1 (a daily ceiling, never a daily requirement)")
     window = cadence.get("original_posts_per_week")
-    weekly_capacity = max_daily * 7 if _is_int(max_daily) and 1 <= max_daily <= 10 else 0
+    weekly_capacity = max_daily * 7 if _is_int(max_daily) and max_daily >= 1 else 0
     if not (isinstance(window, list) and len(window) == 2
-            and all(_is_int(item) for item in window)
-            and 0 <= window[0] <= window[1] <= weekly_capacity):
+            and all(_is_int(item) and item >= 0 for item in window)
+            and window[0] <= window[1] <= weekly_capacity):
         failures.append(
             f"cadence.original_posts_per_week is {window!r}, expected "
             f"[low, high] within 0..{weekly_capacity} based on daily max")
+    # One numeric authority: when the experiment block declares a daily range,
+    # the cadence ceiling is a projection of it. Refusing the drift keeps the
+    # Owner from having to remember two places, and keeps an old 24-style value
+    # from quietly surviving beside a new experiment.
+    targets = dna.get("experiment_targets")
+    experiment_range = ((targets or {}).get("originals_per_day") or {}).get("range") \
+        if isinstance(targets, dict) else None
+    if (isinstance(experiment_range, list) and len(experiment_range) == 2
+            and _is_int(experiment_range[1]) and _is_int(max_daily)
+            and max_daily != experiment_range[1]):
+        failures.append(
+            f"cadence.max_original_posts_per_day ({max_daily}) must equal "
+            f"experiment_targets.originals_per_day.range high ({experiment_range[1]}); "
+            "experiment_targets is the single numeric authority and cadence mirrors it")
     if not cadence.get("rule"):
         failures.append("cadence has no rule")
 

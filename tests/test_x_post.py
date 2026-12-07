@@ -99,6 +99,11 @@ def _project(temp: str, image: bool = True) -> Path:
     project = Path(temp) / "x-growth-en"
     (project / "posts").mkdir(parents=True)
     (project / "assets").mkdir()
+    (project / "sources").mkdir()
+    (project / "sources" / "owner-draft.md").write_text(
+        "Owner's own notes: a fix claim needs a reproducer, a fresh run and an "
+        "exit code; green CI that never ran the failing test burned me before.\n",
+        encoding="utf-8")
     (project / "project.yaml").write_text(
         "slug: x-growth-en\naccount_slug: x-superplay-english\nplatform: x\n"
         "language: en\nformat: 1600x900\n", encoding="utf-8")
@@ -154,6 +159,20 @@ def _post(**overrides: Any) -> Dict[str, Any]:
         "image_status": "generated",
         "alt_text": "A dark card titled FIXED IS NOT PROOF. Two lines: fresh output, "
                     "exit code.",
+        "prompt_ref": "",
+        "provenance": None,
+        "originality": {
+            "purpose": "rewards_mainline",
+            "author_input": {
+                "state": "provided",
+                "kind": "owner_draft",
+                "ref": "sources/owner-draft.md",
+                "declared_by": "OWNER",
+                "declared_at": "2026-10-30",
+            },
+            "ai_assistance": ["research", "fact_check", "edit_feedback"],
+            "platform_eligibility": "NOT_ASSESSED",
+        },
         "review": {
             "reviewer": "Xander",
             "reviewed_at": "2026-10-30",
@@ -903,6 +922,155 @@ def test_the_short_gate_requires_an_actual_text_post():
     text_record["post_format"] = "text"
     assert editorial_rules(account, text_record).get("theses_required") == 1
     print("[ok] 26. the short gate requires an actual text post")
+
+
+@test
+def test_a_rewards_mainline_post_needs_the_owners_original_input():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = _post()
+        record["originality"]["author_input"] = {
+            "state": "none", "kind": None, "ref": None,
+            "declared_by": None, "declared_at": None,
+        }
+        # A human review and a plausible URL are present in the fixture. They
+        # are different claims and must not stand in for the owner's input.
+        record["status_url"] = "https://x.com/superplay_en/status/1799"
+        codes = _codes(validate_post(record, _account(), root=project))
+        assert "ORIGINALITY_INPUT_MISSING" in codes, codes
+        assert post_verdict(record, _account(), root=project) == "BLOCKED"
+        try:
+            build_package(record, _account(), project)
+        except PackageBlocked:
+            pass
+        else:
+            raise AssertionError("a rewards-mainline record without owner input was packaged")
+    print("[ok] a trending link, review score and URL cannot replace owner input")
+
+
+@test
+def test_editorial_feedback_on_the_owners_draft_can_pass():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = _post()
+        record["originality"]["ai_assistance"] = [
+            "research", "fact_check", "structure_suggestion", "edit_feedback"]
+        assert validate_post(record, _account(), root=project) == []
+        package = build_package(record, _account(), project)
+        assert package["originality"]["purpose"] == "rewards_mainline"
+        assert package["originality"]["author_input"]["state"] == "provided"
+        assert package["status"] == AWAITING
+    print("[ok] the owner's draft plus verification/editing feedback passes")
+
+
+@test
+def test_general_writing_keeps_draft_assistance_but_not_eligibility():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = _post()
+        record["originality"] = {
+            "purpose": "general_writing",
+            "author_input": {"state": "none"},
+            "ai_assistance": ["research", "structure_suggestion"],
+            "platform_eligibility": "NOT_ASSESSED",
+        }
+        assert validate_post(record, _account(), root=project) == []
+        assert post_verdict(record, _account(), root=project) == "READY"
+        confused = _post()
+        confused["originality"] = {
+            "purpose": "general_writing",
+            "author_input": {"state": "none"},
+            "platform_eligibility": "PENDING_PLATFORM_REVIEW",
+        }
+        codes = _codes(validate_post(confused, _account(), root=project))
+        assert "ORIGINALITY_SCOPE_CONFUSED" in codes, codes
+    print("[ok] ordinary writing keeps its drafts but cannot claim reward eligibility")
+
+
+@test
+def test_an_assistant_cannot_declare_the_owners_originality():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = _post()
+        record["originality"]["author_input"]["declared_by"] = "assistant"
+        codes = _codes(validate_post(record, _account(), root=project))
+        assert "ORIGINALITY_DECLARATION_MISSING" in codes, codes
+        record["originality"]["author_input"]["declared_by"] = "OWNER"
+        record["originality"]["author_input"]["declared_at"] = None
+        codes = _codes(validate_post(record, _account(), root=project))
+        assert "ORIGINALITY_DECLARATION_MISSING" in codes, codes
+    print("[ok] an assistant or an undated claim cannot certify originality")
+
+
+@test
+def test_the_owner_input_artifact_must_exist_and_stay_inside():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        missing = _post()
+        missing["originality"]["author_input"]["ref"] = "sources/absent.md"
+        codes = _codes(validate_post(missing, _account(), root=project))
+        assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
+        escaping = _post()
+        escaping["originality"]["author_input"]["ref"] = "../../outside.md"
+        codes = _codes(validate_post(escaping, _account(), root=project))
+        assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
+        url = _post()
+        url["originality"]["author_input"]["ref"] = "https://example.com/draft"
+        codes = _codes(validate_post(url, _account(), root=project))
+        assert "ORIGINALITY_INPUT_ABSENT" in codes, codes
+    print("[ok] the owner input must be a real, local artifact")
+
+
+@test
+def test_eligibility_is_a_platform_observation_not_a_local_flag():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = _post()
+        record["originality"]["platform_eligibility"] = "PLATFORM_CONFIRMED"
+        codes = _codes(validate_post(record, _account(), root=project))
+        assert "ORIGINALITY_ELIGIBILITY_UNSUPPORTED" in codes, codes
+        record = _post()
+        record["rewards_eligible"] = True
+        codes = _codes(validate_post(record, _account(), root=project))
+        assert "ORIGINALITY_SCOPE_CONFUSED" in codes, codes
+    print("[ok] reward eligibility is never self-awarded on a draft record")
+
+
+@test
+def test_a_legacy_record_without_the_block_stays_readable():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        legacy = {key: value for key, value in _post().items() if key != "originality"}
+        assert validate_post(legacy, _account(), root=project) == []
+    print("[ok] a historical record without the block is not retroactively blocked")
+
+
+@test
+def test_new_records_scaffold_the_rewards_boundary_by_default():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp, image=False)
+        created = _run([str(project), "--new", "--id", "20261208-001",
+                        "--topic", "a small honest observation",
+                        "--mode", "general_interest", "--json"])
+        assert created.returncode == 0, created.stdout + created.stderr
+        payload = json.loads(created.stdout)
+        assert payload["originality"] == {"purpose": "rewards_mainline",
+                                          "author_input_state": "none"}
+        draft = json.loads((project / "posts" / "20261208-001.json")
+                           .read_text(encoding="utf-8"))
+        assert draft["originality"]["purpose"] == "rewards_mainline"
+        assert draft["originality"]["author_input"]["state"] == "none"
+        codes = {item["code"] for item in payload["issues"]}
+        assert "ORIGINALITY_INPUT_MISSING" in codes, codes
+        general = _run([str(project), "--new", "--id", "20261208-002",
+                        "--topic", "a joke I actually made",
+                        "--mode", "general_interest", "--purpose", "general_writing",
+                        "--json"])
+        assert general.returncode == 0, general.stdout + general.stderr
+        made = json.loads((project / "posts" / "20261208-002.json")
+                          .read_text(encoding="utf-8"))
+        assert made["originality"]["purpose"] == "general_writing"
+    print("[ok] new records default to the rewards mainline and its missing input")
 
 
 def main() -> int:

@@ -27,6 +27,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from contentops.publish import x_editorial, x_image, x_prompts, x_text
+from contentops.publish.x_account import (
+    ORIGINALITY_AI_ASSISTANCE,
+    ORIGINALITY_AI_DECLARERS,
+    ORIGINALITY_ELIGIBILITY,
+    ORIGINALITY_OWNER_INPUT_KINDS,
+    ORIGINALITY_PURPOSES,
+)
 from contentops.publish.x_paths import ensure_inside, resolve_inside, safe_relative
 
 #: The record's schema. One record, one intended post.
@@ -118,6 +125,164 @@ def _check_provenance(post: Dict[str, Any]) -> List[Issue]:
                       f"provenance source {source!r} is not a path in this tree")]
     return []
 
+
+
+def _originality_defaults(account: Dict[str, Any]) -> Dict[str, Any]:
+    policy = account.get("originality") or {}
+    rewards = policy.get("rewards_mainline") if isinstance(policy, dict) else None
+    rewards = rewards if isinstance(rewards, dict) else {}
+    allowed = rewards.get("allowed_ai_assistance")
+    kinds = rewards.get("owner_input_kinds")
+    return {
+        "default_purpose": str(policy.get("default_purpose") or "rewards_mainline")
+        if isinstance(policy, dict) else "rewards_mainline",
+        "allowed_ai_assistance": set(allowed) if isinstance(allowed, list) and allowed
+        else set(ORIGINALITY_AI_ASSISTANCE),
+        "owner_input_kinds": set(kinds) if isinstance(kinds, list) and kinds
+        else set(ORIGINALITY_OWNER_INPUT_KINDS),
+    }
+
+
+def _check_owner_input(entry: Any, defaults: Dict[str, Any],
+                       root: Optional[Path]) -> List[Issue]:
+    """The owner's substantial input, declared independently of review and URL.
+
+    A trending link, a human review score, a manual click and a real status URL
+    are each a different claim. None of them is evidence that the owner wrote
+    the post, so this check never reads them.
+    """
+    if not isinstance(entry, dict):
+        return [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "a rewards-mainline record needs originality.author_input describing "
+            "the owner's substantial input; a human review score, a manual click "
+            "and a real status URL are not originality evidence")]
+    state = str(entry.get("state") or "").strip()
+    if state not in ("provided", "none", "unknown"):
+        return [Issue(
+            "ORIGINALITY_INPUT_INVALID",
+            f"originality.author_input.state is {state!r}; expected provided, "
+            "none or unknown")]
+    if state != "provided":
+        return [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "the owner's substantial original input is not recorded; an assistant "
+            "may research, verify, suggest structure and give editing feedback, but "
+            "the complete publishable rewards-mainline copy must not be generated "
+            "without it")]
+    issues: List[Issue] = []
+    kind = str(entry.get("kind") or "").strip()
+    if kind not in defaults["owner_input_kinds"]:
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_INVALID",
+            f"originality.author_input.kind is {kind!r}; expected one of "
+            f"{sorted(defaults['owner_input_kinds'])}"))
+    ref = str(entry.get("ref") or "").strip()
+    if not ref:
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_ABSENT",
+            "originality.author_input.ref is empty; the owner's input must be a "
+            "real artifact this tree carries, not a claim that it exists"))
+    elif ref.lower().startswith(("http://", "https://")):
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_ABSENT",
+            "originality.author_input.ref is a URL; the owner's original input is "
+            "kept as a repository- or project-relative artifact so a reviewer can "
+            "read it offline"))
+    else:
+        candidate = resolve_inside(REPO_ROOT, ref, must_be_file=True)
+        if candidate is None and root is not None:
+            candidate = resolve_inside(root, ref, must_be_file=True)
+        if candidate is None:
+            issues.append(Issue(
+                "ORIGINALITY_INPUT_ABSENT",
+                f"originality.author_input.ref {ref!r} is not a readable file "
+                "inside the repository or the project"))
+    declared_by = str(entry.get("declared_by") or "").strip()
+    if not declared_by:
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            "originality.author_input.declared_by is empty; a person records this, "
+            "not the gate and not an assistant"))
+    elif declared_by.lower() in ORIGINALITY_AI_DECLARERS:
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            f"originality.author_input.declared_by {declared_by!r} names an "
+            "assistant; an assistant may not certify the owner's originality"))
+    if not str(entry.get("declared_at") or "").strip():
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            "originality.author_input.declared_at is empty; the declaration needs "
+            "the date it was made"))
+    return issues
+
+
+def _check_originality(post: Dict[str, Any], account: Dict[str, Any],
+                       root: Optional[Path]) -> List[Issue]:
+    """The rewards-mainline AI/owner boundary, on the record itself.
+
+    Absent on a legacy record: still readable, but it may not claim reward
+    eligibility. New records are scaffolded with the block, and the commercial
+    default is ``rewards_mainline``. Ordinary ``general_writing`` keeps the
+    draft-assistance capability but is a different, explicitly labelled purpose
+    that can never be read as reward eligibility.
+    """
+    defaults = _originality_defaults(account)
+    block = post.get("originality")
+    if block is None:
+        if post.get("rewards_eligible") is True:
+            return [Issue(
+                "ORIGINALITY_SCOPE_CONFUSED",
+                "the record claims reward eligibility without an originality "
+                "block; eligibility is observed in Creator Studio, never inferred "
+                "from a draft record")]
+        return []
+    if not isinstance(block, dict):
+        return [Issue("ORIGINALITY_INVALID",
+                      f"originality is a {type(block).__name__}, not an object")]
+    issues: List[Issue] = []
+    purpose = str(block.get("purpose") or defaults["default_purpose"]).strip()
+    if purpose not in ORIGINALITY_PURPOSES:
+        issues.append(Issue(
+            "ORIGINALITY_INVALID",
+            f"originality.purpose is {purpose!r}; expected one of "
+            f"{list(ORIGINALITY_PURPOSES)}"))
+    assistance = block.get("ai_assistance")
+    if assistance is not None:
+        if not isinstance(assistance, list) or any(
+                not isinstance(item, str) for item in assistance):
+            issues.append(Issue(
+                "ORIGINALITY_AI_SCOPE_UNSUPPORTED",
+                "originality.ai_assistance must be a list of action names"))
+        else:
+            unknown = sorted(set(assistance) - defaults["allowed_ai_assistance"])
+            if unknown:
+                issues.append(Issue(
+                    "ORIGINALITY_AI_SCOPE_UNSUPPORTED",
+                    f"originality.ai_assistance names actions outside the owner's "
+                    f"boundary: {unknown}; generating the complete publishable copy "
+                    "is not an allowed assistance action"))
+    eligibility = str(block.get("platform_eligibility") or "NOT_ASSESSED")
+    if eligibility not in ORIGINALITY_ELIGIBILITY:
+        issues.append(Issue(
+            "ORIGINALITY_ELIGIBILITY_UNSUPPORTED",
+            f"originality.platform_eligibility is {eligibility!r}; a post record "
+            f"may only say {list(ORIGINALITY_ELIGIBILITY)} — platform eligibility "
+            "is observed in Creator Studio and kept in the eligibility snapshot"))
+    if post.get("rewards_eligible") is True:
+        issues.append(Issue(
+            "ORIGINALITY_SCOPE_CONFUSED",
+            "rewards_eligible=true is not a record-level claim this gate can "
+            "support; eligibility is a platform observation, not a local flag"))
+    if purpose == "rewards_mainline":
+        issues.extend(_check_owner_input(block.get("author_input"), defaults, root))
+    else:
+        if eligibility != "NOT_ASSESSED":
+            issues.append(Issue(
+                "ORIGINALITY_SCOPE_CONFUSED",
+                "a general_writing record may not carry a rewards eligibility "
+                "state; the two purposes are distinct"))
+    return issues
 
 
 class PostFormatError(ValueError):
@@ -469,6 +634,7 @@ def validate_post(post: Dict[str, Any], account: Dict[str, Any],
     issues.extend(_check_image_status(post, account))
     issues.extend(_check_prompt_ref(post, account))
     issues.extend(_check_provenance(post))
+    issues.extend(_check_originality(post, account, root))
     # `x_editorial` reports `(code, detail)` pairs; the record's surface is `Issue`.
     issues.extend(Issue(code, detail) for code, detail in x_editorial.validate_editorial(
         post, account, "\n".join(copy_parts(post))))

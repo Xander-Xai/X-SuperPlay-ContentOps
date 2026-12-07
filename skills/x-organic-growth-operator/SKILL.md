@@ -17,8 +17,9 @@ Use user-provided material or sources the operator is authorized to access.
 X Strategy SOP V2.0-R1 governs business priority; the registered Account DNA
 in config/accounts/x-superplay-english.json governs the single bilingual account's
 execution. The V2.0-R1 starting point is experimental, not a quota:
-about 2 original posts/day (0-3 range, skippable) and about 25 minutes of
-high-value interaction (roughly 5-15, hard cap 20), with total human time
+about 2 original posts/day (initial 0-3 range, skippable; adjustable) and about
+25 minutes of high-value interaction (initial reference 5-15, reference cap 20;
+Owner-adjustable, not an official X threshold), with total human time
 <=120 minutes/day and no fixed Chinese/English ratio. The historic
 `x-superplay-english` slug is not an English-only or separate account. Older
 historical volume figures (24 originals/day, 160 replies/day, A40/B40/C80,
@@ -29,6 +30,17 @@ The authoritative local analytics command and context CSV definitions live in
 [the X local learning manual](../../docs/X-LOCAL-LEARNING-LOOP.md). Never invent
 an independent experiment threshold or score; candidate scores are human
 triage, not X algorithm ranking or the X original-post editorial gate.
+
+**Rewards-mainline originality boundary (2026-12-08).** The commercial default
+for this account is the rewards mainline. There the owner supplies the
+substantial original input (draft, notes, outline or voice transcript); the
+operator may research, fact-check, suggest topics and structure, analyse data
+and give editing feedback on that input. When the owner's input is missing, the
+deliverable is a research/verification brief with questions, not a complete
+publishable main post. A human review score, a manual click and a real status
+URL do not prove originality. Ordinary non-reward writing keeps its draft
+capability but is recorded as `originality.purpose=general_writing` and cannot
+claim reward eligibility; eligibility is a Creator Studio observation.
 
 ## Status and authorization boundaries
 
@@ -87,7 +99,7 @@ X-SuperPlay-Strategy/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20
 This is a high-intensity plan, not permission for repeated unsolicited or low-value replies. Original posts, existing account
 cadence, quality/rights gates and human time budget still take priority.
 
-1. The A/B/C groups are **discovery-surface labels** (A=general entertainment Inspiration, B=AI/tech Inspiration, C=AI/tech Timeline), not daily quotas. V2.0-R1 sets an exploratory interaction allowance of ~25 minutes/day (roughly 5-15 actions, hard cap 20) inside a <=120-minute total human-time budget, with no fixed per-group counts and no fixed zh/en split. These are targets for **human judgment**, not permission for bulk unsolicited replies, inauthentic engagement, duplicate messages or bypassing platform limits. Log planned / reviewed / eligible / actually published / skipped separately; stop if quality, safety, recipient or time limits are exceeded.
+1. The A/B/C groups are **discovery-surface labels** (A=general entertainment Inspiration, B=AI/tech Inspiration, C=AI/tech Timeline), not daily quotas. V2.0-R1 sets an exploratory interaction allowance of ~25 minutes/day (initial reference 5-15 actions, reference cap 20 in this starting config; Owner-adjustable, not an official X threshold) inside a <=120-minute total human-time budget, with no fixed per-group counts and no fixed zh/en split. These are targets for **human judgment**, not permission for bulk unsolicited replies, inauthentic engagement, duplicate messages or bypassing platform limits. Log planned / reviewed / eligible / actually published / skipped separately; stop if quality, safety, recipient or time limits are exceeded.
 2. Operator manually discovers public discussions in X Inspiration and Timeline;
    the label is a *discovery surface*, **not** verified traffic attribution.
    Label A = inspiration_broad (entertainment/exploration), B = inspiration_ai,

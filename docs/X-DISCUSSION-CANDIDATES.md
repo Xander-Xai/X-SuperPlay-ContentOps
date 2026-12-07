@@ -2,7 +2,7 @@
 
 > Last reviewed: 2026-12-07 (V2.0-R1). Local human-scored candidates only; no X network access, publication or real-result validation.
 
-策略唯一权威：Strategy 仓 01-Strategy/X-Original-Content-Rewards-Growth-V1.md（V2.0-R1，2026-12-07）。本文件只说明执行脚本，不另起一套配额或新阈值。V2.0-R1 采用实验基线：约每日 2 条原创（0–3 区间）、约 25 分钟高价值互动（约 5–15 次，上限 20），全部人工时间 ≤120 分钟/天；单一已注册 X 账号 `x-superplay-english` 同时负责中英文内容。这些是**实验参数**，不是固定配额；旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创只作历史。每条声明 `language=zh|en`，不创建中文第二账号。
+策略唯一权威：Strategy 仓 01-Strategy/X-Original-Content-Rewards-Growth-V1.md（V2.0-R1，2026-12-07）。本文件只说明执行脚本，不另起一套配额或新阈值。V2.0-R1 采用实验基线：约每日 2 条原创（起始 0–3 区间）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；单一已注册 X 账号 `x-superplay-english` 同时负责中英文内容。这些是**实验参数**，不是固定配额（唯一数字权威是账号 DNA 的 `experiment_targets`）；旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创只作历史。每条声明 `language=zh|en`，不创建中文第二账号。奖励主线默认需要本人实质原创输入；AI 只做核查、选题/结构建议与编辑反馈，人审与真实 URL 都不是原创证明。
 
 ## 初始化 / 排序（Windows PowerShell）
 

@@ -7,9 +7,9 @@
     "x"
   ],
   "platform_roles": {
-    "x": "SINGLE bilingual X account. V2.0-R1 experimental baseline (NOT a quota): about 2 original posts per day (0-3 allowed), about 25 minutes of high-value interaction (roughly 5-15, hard cap 20), and total human time <=120 minutes/day. All posts belong to this SAME account; the legacy slug is kept only for existing links. MANUAL_ONLY; no automated posting or engagement."
+    "x": "SINGLE bilingual X account. V2.0-R1 experimental baseline (NOT a quota): about 2 original posts per day (initial 0-3 range), about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold), and total human time <=120 minutes/day. The Owner can adjust every number; the 120-minute ceiling is the only hard budget. All posts belong to this SAME account; the legacy slug is kept only for existing links. MANUAL_ONLY; no automated posting or engagement."
   },
-  "mission": "Operate ONE bilingual X account. V2.0-R1 uses experimental, adjustable targets (about 2 originals/day with a 0-3 range; about 25 minutes of interaction), never fixed quotas. Topics may be AI, work, business, culture or daily life; evidence and platform rules take priority.",
+  "mission": "Operate ONE bilingual X account. V2.0-R1 uses experimental, adjustable targets (starting point: about 2 originals/day with a 0-3 range; about 25 minutes of interaction), never fixed quotas. Topics may be AI, work, business, culture or daily life; evidence and platform rules take priority.",
   "promise": "Original bilingual commentary, real observations and useful ideas on AI, work, culture and everyday life; no invented evidence, generic spam or forced tech focus.",
   "tagline": "Be original. Keep it real.",
   "decision_question": "What specific insight, lived observation, useful answer or original joke makes this post worth reading?",
@@ -309,8 +309,8 @@
       120
     ],
     "source_artifacts_per_week": 7,
-    "rule": "V2.0-R1 experimental baseline, NOT a quota: about 2 original posts/day (0-3 allowed; the user may skip), about 25 minutes of high-value interaction (roughly 5-15, hard cap 20), and total human time <=120 minutes/day. MANUAL_ONLY; never automate posting or engagement.",
-    "note": "Historical V1.4 (24 originals/day, 168/week, 160 replies/day, zh20/en4, A40/B40/C80) is HISTORY ONLY and must never be re-enabled as a current quota. V1.2 100 replies/day and the 10-originals/day plan are also history. This file records execution parameters; X-SuperPlay-Strategy V2.0-R1 is the strategic authority. community_minutes_per_active_day=[0,120] is a ceiling, not a required spend."
+    "rule": "V2.0-R1 experimental baseline, NOT a quota: about 2 original posts/day (initial 0-3 range; the user may skip), about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold), and total human time <=120 minutes/day. Every number except the 120-minute budget is Owner-adjustable. MANUAL_ONLY; never automate posting or engagement.",
+    "note": "Historical V1.4 (24 originals/day, 168/week, 160 replies/day, zh20/en4, A40/B40/C80) is HISTORY ONLY and must never be re-enabled as a current quota. V1.2 100 replies/day and the 10-originals/day plan are also history. experiment_targets in this file is the single numeric authority; cadence.max_original_posts_per_day and original_posts_per_week mirror it and the checker refuses drift. community_minutes_per_active_day=[0,120] is a ceiling, not a required spend."
   },
   "business": {
     "source_of_truth": "X-SuperPlay-Strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07)",
@@ -427,13 +427,14 @@
   ],
   "default_post_language": "en",
   "experiment_targets": {
-    "note": "Experimental starting point for the V2.0-R1 exploration stage; adjust freely. Posting fewer or skipping a day is allowed. This is not a permanent quota and must never be enforced as equality in code or tests.",
+    "note": "Experimental starting point for the V2.0-R1 exploration stage; this block is the single numeric authority and every value is Owner-adjustable. Posting fewer or skipping a day is allowed, and a 0-original day is a valid observation. The checker validates type, non-negativity, lower/upper-bound order and time-budget consistency, never a fixed daily count. 20 interactions is a reference cap in this starting configuration, not an official X safety threshold and never a send permission. Must never be enforced as equality in code or tests.",
     "originals_per_day": {
       "target": 2,
       "range": [
         0,
         3
-      ]
+      ],
+      "minutes_per_original_post": 30
     },
     "interaction_minutes_per_day": 25,
     "interaction_count_reference": {
@@ -442,5 +443,34 @@
       "hard_cap": 20
     },
     "human_minutes_per_day_max": 120
+  },
+  "originality": {
+    "default_purpose": "rewards_mainline",
+    "rewards_mainline": {
+      "requires_owner_original_input": true,
+      "allowed_ai_assistance": [
+        "research",
+        "fact_check",
+        "topic_suggestion",
+        "structure_suggestion",
+        "data_analysis",
+        "edit_feedback",
+        "translation_support",
+        "formatting"
+      ],
+      "owner_input_kinds": [
+        "owner_draft",
+        "owner_notes",
+        "owner_outline",
+        "owner_voice_transcript"
+      ],
+      "rule": "On the rewards mainline the owner supplies the substantial original input (a draft, notes, an outline or a voice transcript). An assistant may research, verify, suggest topics and structure, analyse data and give editing feedback on that input. Without it, the assistant returns a research/verification brief and questions, not a complete publishable post. A human review score, a manual click and a real status URL are not originality evidence."
+    },
+    "general_writing": {
+      "rule": "Ordinary non-reward writing keeps the existing draft-assistance capability, but must be recorded with purpose=general_writing, cannot claim reward eligibility, and must never be relabelled as a rewards-mainline record."
+    },
+    "human_review_is_not_originality_evidence": true,
+    "status_url_is_not_originality_evidence": true,
+    "platform_eligibility_source": "templates/x-rewards-eligibility-snapshots.csv (Creator Studio observation only; a post record may say NOT_ASSESSED or PENDING_PLATFORM_REVIEW)"
   }
 }

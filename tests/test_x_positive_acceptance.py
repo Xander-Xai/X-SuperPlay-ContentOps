@@ -70,6 +70,11 @@ def _project(temp: str, image: bool = True) -> Path:
     project = Path(temp) / "x-growth-en"
     (project / "assets").mkdir(parents=True)
     (project / "posts").mkdir()
+    (project / "sources").mkdir()
+    (project / "sources" / "owner-draft.md").write_text(
+        "Owner's draft: a pointer to a source is not proof that the result was "
+        "reproduced; I keep a receipt for every claim I publish.\n",
+        encoding="utf-8")
     if image:
         (project / "assets" / f"{CONTENT_ID}.png").write_bytes(_png(1600, 900))
     return project
@@ -118,6 +123,20 @@ def _record() -> Dict[str, Any]:
         "image_status": "generated",
         "alt_text": "A dark card titled POINTER IS NOT PROOF. Two lines: open the "
                     "artifact, check the grade.",
+        "prompt_ref": "",
+        "provenance": None,
+        "originality": {
+            "purpose": "rewards_mainline",
+            "author_input": {
+                "state": "provided",
+                "kind": "owner_draft",
+                "ref": "sources/owner-draft.md",
+                "declared_by": "OWNER",
+                "declared_at": "2026-11-01",
+            },
+            "ai_assistance": ["research", "fact_check", "edit_feedback"],
+            "platform_eligibility": "NOT_ASSESSED",
+        },
         "review": {
             "reviewer": SYNTHETIC_REVIEWER,
             "reviewed_at": "2026-11-01",
@@ -305,6 +324,31 @@ def test_another_accounts_record_cannot_borrow_this_gate():
         assert "ACCOUNT_MISMATCH" in codes, codes
         assert post_verdict(record, _account(), root=project) == "BLOCKED"
     print("[ok] 10. a record for another account is refused")
+
+
+@test
+def test_rewards_mainline_without_owner_input_is_blocked_but_general_writing_is_not():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        record = copy.deepcopy(_record())
+        record["originality"]["author_input"] = {"state": "none"}
+        codes = _codes(record, project)
+        assert "ORIGINALITY_INPUT_MISSING" in codes, codes
+        assert post_verdict(record, _account(), root=project) == "BLOCKED"
+        try:
+            build_package(record, _account(), project)
+        except PackageBlocked:
+            pass
+        else:
+            raise AssertionError("a rewards-mainline record without owner input was packaged")
+        general = copy.deepcopy(_record())
+        general["originality"] = {
+            "purpose": "general_writing",
+            "author_input": {"state": "none"},
+            "platform_eligibility": "NOT_ASSESSED",
+        }
+        assert validate_post(general, _account(), root=project) == []
+    print("[ok] AC14: reward-mainline originality input is independent of review and URL")
 
 
 def main() -> int:

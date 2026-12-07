@@ -229,13 +229,22 @@ def _row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:
 def _template(account: Dict[str, Any], content_id: str, topic: str,
               sources: List[str], mode: str,
               prompt_ref: str = "", language: str = "en",
-              post_format: str = "text") -> Dict[str, Any]:
-    """A draft record with the holes a person has to fill, and nothing invented."""
+              post_format: str = "text", purpose: str = "rewards_mainline",
+              original_input: str = "", declared_by: str = "") -> Dict[str, Any]:
+    """A draft record with the holes a person has to fill, and nothing invented.
+
+    The commercial default is the rewards mainline. Its originality block starts
+    with ``state: none`` on purpose: until a person records their substantial
+    input, the gate refuses to package the record, so a scaffold cannot quietly
+    become a complete AI-written reward post. ``general_writing`` is the explicit
+    opt-out for ordinary writing and can never claim reward eligibility.
+    """
     pillars = [str(pillar.get("name")) for pillar in account.get("content_pillars") or []
                if isinstance(pillar, dict)]
     if mode not in pillars:
         raise Refusal("MODE_UNKNOWN",
                       f"mode {mode!r} is not one of the account's pillars {pillars}")
+    state = "provided" if str(original_input or "").strip() else "none"
     return {
         "schema": SCHEMA,
         "content_id": content_id,
@@ -259,6 +268,18 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
         "alt_text": "",
         "prompt_ref": prompt_ref,
         "provenance": None,
+        "originality": {
+            "purpose": purpose,
+            "author_input": {
+                "state": state,
+                "kind": "owner_draft" if state == "provided" else None,
+                "ref": str(original_input or "").strip() or None,
+                "declared_by": str(declared_by or "").strip() or None,
+                "declared_at": None,
+            },
+            "ai_assistance": [],
+            "platform_eligibility": "NOT_ASSESSED",
+        },
         "source_category": "",
         "source_angles": [],
         "review": None,
@@ -293,7 +314,8 @@ def _issues(issues: List[Issue]) -> List[Dict[str, str]]:
 
 def action_new(project: Path, content_id: str, topic: str, sources: List[str],
                mode: str, prompt: str = "", language: str = "en",
-               post_format: str = "text") -> Dict[str, Any]:
+               post_format: str = "text", purpose: str = "rewards_mainline",
+               original_input: str = "", declared_by: str = "") -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
     if path.exists():
@@ -303,6 +325,9 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
     if not str(topic or "").strip():
         raise Refusal("TOPIC_MISSING", "--new needs --topic; a record with no subject "
                                        "gates nothing")
+    if purpose not in ("rewards_mainline", "general_writing"):
+        raise Refusal("ORIGINALITY_INVALID",
+                      f"purpose {purpose!r} is not rewards_mainline or general_writing")
     prompt_ref = ""
     checklist: List[str] = []
     prompt_path: Optional[Path] = None
@@ -324,7 +349,7 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
     if post_format not in ((account.get("visual") or {}).get("post_formats") or ["image"]):
         raise Refusal("POST_FORMAT_UNKNOWN", f"unsupported post_format {post_format!r}")
     post = _template(account, content_id, topic.strip(), sources, mode, prompt_ref,
-                     language, post_format)
+                     language, post_format, purpose, original_input, declared_by)
     _write_post(path, post)
 
     publication = account.get("publication") or {}
@@ -360,6 +385,10 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
         "prompt_source": (Path(x_prompts.prompt_map(account)[prompt_ref]).as_posix()
                           if prompt_ref else None),
         "prompt_requirements": checklist,
+        "originality": {
+            "purpose": post["originality"]["purpose"],
+            "author_input_state": post["originality"]["author_input"]["state"],
+        },
         "outstanding": _issues(issues),
         "cannot": ["nothing was posted, rendered or scored; every field below empty "
                    "is a person's to fill"],
@@ -368,6 +397,10 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
             "post": post, "issues": issues,
             "prompt_ref": prompt_ref or None,
             "prompt_requirements": checklist,
+            "originality": {
+                "purpose": post["originality"]["purpose"],
+                "author_input_state": post["originality"]["author_input"]["state"],
+            },
             "receipt": receipt.relative_to(project).as_posix()}
 
 
@@ -596,6 +629,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="text is the default (no media); image needs a real 1600x900 card and ALT")
     parser.add_argument("--mode", default="workflow_artifact",
                         help="one of the account's content pillars")
+    parser.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
+                        default="rewards_mainline",
+                        help="rewards_mainline needs the owner's substantial input "
+                             "before packaging; general_writing is the explicit "
+                             "non-reward opt-out and cannot claim eligibility")
+    parser.add_argument("--original-input", default="",
+                        help="repository- or project-relative path to the owner's "
+                             "own draft/notes/outline/transcript (rewards mainline)")
+    parser.add_argument("--declared-by", default="",
+                        help="the person declaring the owner input; an assistant "
+                             "may not declare it")
     parser.add_argument("--prompt", default="",
                         help="the account prompt this record is written from, e.g. "
                              "daily_post")
@@ -640,7 +684,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         if args.new:
             result = action_new(project, content_id, args.topic or "", args.source,
-                                args.mode, args.prompt, args.language, args.post_format)
+                                args.mode, args.prompt, args.language, args.post_format,
+                                args.purpose, args.original_input, args.declared_by)
         elif args.check:
             result = action_check(project, content_id)
         elif args.package:

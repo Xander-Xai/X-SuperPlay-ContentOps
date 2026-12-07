@@ -146,6 +146,7 @@ def build_package(post: Dict[str, Any], account: Dict[str, Any], project: Path,
         "image": _image_brief(post, account, project) if post_format == "image" else None,
         "alt_text": str(post.get("alt_text") or "").strip() if post_format == "image" else "",
         "review": post.get("review"),
+        "originality": post.get("originality"),
         "status_url": post.get("status_url"),
         "skill_route": account.get("skill_route") or [],
         "manual_steps": (
