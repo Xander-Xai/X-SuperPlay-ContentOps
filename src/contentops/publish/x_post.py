@@ -35,6 +35,14 @@ SCHEMA = "contentops.x-post/v1"
 #: The vendor's post states.
 POST_STATUSES = ("draft", "scheduled", "published", "failed")
 
+#: Legacy spellings that still appear in historical rows. Each maps to a real
+#: state; a mapped ``published`` still needs its own status URL. The
+#: "reported_published_url_pending" CSV state is not an alias: it is a distinct
+#: claim (see x_tables.PENDING_STATUS) and must stay distinguishable from a draft.
+POST_STATUS_ALIASES = {
+    "reported_published": "published",
+}
+
 #: The codes that mean "the record is sound; the picture is not there yet".
 IMAGE_CODES = frozenset(
     {"IMAGE_ABSENT", "IMAGE_NOT_RASTER", "IMAGE_WRONG_ASPECT", "IMAGE_UNDECODABLE"})
@@ -239,7 +247,7 @@ def _check_copy(post: Dict[str, Any], editorial: Dict[str, Any], account: Dict[s
 
 def _post_format(post: Dict[str, Any], account: Dict[str, Any]) -> str:
     visual = account.get("visual") or {}
-    return str(post.get("post_format") or visual.get("default_post_format") or "image")
+    return str(post.get("post_format") or visual.get("default_post_format") or "text")
 
 
 def _check_post_format(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:

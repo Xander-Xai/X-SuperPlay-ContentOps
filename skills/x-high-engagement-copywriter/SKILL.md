@@ -7,10 +7,9 @@ description: "Draft original, discussion-worthy Chinese/English X posts, quote p
 
 ## X decision standards (single authority)
 
-Use the canonical [X Strategy SOP V1.4](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
+Use the canonical [X Strategy SOP V2.0-R1](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
 and the registered Account DNA before choosing content language, quantity,
-or any publication eligibility claim. The x-superplay-english profile limits
-original main posts to **24/day on ONE bilingual X account: Chinese 20 + English 4** and **160 manual replies: A40/B40/C80**. The legacy slug `x-superplay-english` identifies the same account for both languages; do not create another account. Old 4/day and low-volume plans are historical.
+or any publication eligibility claim. The x-superplay-english profile is **ONE bilingual X account** whose V2.0-R1 starting point is experimental, not a quota: about **2 original posts/day (0-3 range, skippable)**, ~25 minutes of interaction/day, total human time <=120 minutes/day, and **no fixed Chinese/English ratio**. The legacy slug `x-superplay-english` identifies the same account for both languages; do not create another account. Older volume figures (24/day, 20 zh + 4 en, 160 replies A40/B40/C80) are historical only.
 The heuristic /100 **draft-writing score below is not an X platform rating**. Account editorial review is mode-specific: technical/news use >=24/30 with novelty/evidence/mechanism each >=4; general_interest uses >=20/30 with novelty/evidence >=4 and does not require technical benchmark claims. Both retain real human review, originality and claim honesty. `post_format=text` needs no image or ALT; `post_format=image` requires the real 1600×900 card and ALT.
 For the X Inspiration/Timeline B/C experiment, run the single
 [local metrics workflow](../../docs/X-LOCAL-LEARNING-LOOP.md).
@@ -60,7 +59,7 @@ Use one primary recipe and at most one secondary; do not use P03 keyword/followe
 - Finish: one memorable observation **or** a genuine low-effort question (never forced).
 - Audience: this is one bilingual, broad-topic account. Judge Chinese/English general interest on originality, relevance and truthfulness; do not force a tech-builder angle onto entertainment or everyday observations.
 
-For 5+ posts, use ≥3 hook shapes; for the V1.4 daily 24 original candidates (20 zh + 4 en), also vary the ending (statement, honest question, useful action, counterexample). Avoid mechanical "哈哈哈", "卧槽", "谁懂", "Who's in?", "兄弟", "💀😭" or "the real upgrade" repetition, especially across successive short replies. No sensationalism that depends on invented medical/technical/celebrity claims. Adjust length to the actual X account and the existing \`scripts/x_post.py\` weighted-text gate; do not promise every draft is publish-ready.
+For 5+ posts, use ≥3 hook shapes; for a batch of V2.0-R1 original candidates (~2/day experimental target, 0–3 range, no fixed zh/en ratio), also vary the ending (statement, honest question, useful action, counterexample). Avoid mechanical "哈哈哈", "卧槽", "谁懂", "Who's in?", "兄弟", "💀😭" or "the real upgrade" repetition, especially across successive short replies. No sensationalism that depends on invented medical/technical/celebrity claims. Adjust length to the actual X account and the existing \`scripts/x_post.py\` weighted-text gate; do not promise every draft is publish-ready.
 
 ### 4. Draft and screen
 
@@ -72,7 +71,7 @@ Prefer readable, colloquial copy with one core point. When doing replies, match 
 
 ### 5. Generate a checkable artifact when running inside ContentOps
 
-For a quick chat request return only copy and optional translation. A daily 24-originals request means 24 distinct DRAFTS (deliver in 2–3 reviewed batches when validation has a 15-candidate per-batch limit), not 24 real posts; a single sourced post means one concise reply by default. The new A40/B40/C80 = 160 daily reply goal is a human-reviewed strategy challenge, never a command to auto-reply, mass-mention, publish near duplicates or ignore low-quality candidates. For a repo-oriented run, write a local JSON draft in a project's authorized \`sources/\` (do **not** commit public personal account data) with:
+For a quick chat request return only copy and optional translation. A request for N posts means N distinct DRAFTS (deliver in reviewed batches when validation has a per-batch limit), not N real posts; a single sourced post means one concise reply by default. The V2.0-R1 interaction allowance (~25 min/day, roughly 5–15 actions, hard cap 20) is a human-reviewed experiment, never a command to auto-reply, mass-mention, publish near duplicates or ignore low-quality candidates. For a repo-oriented run, write a local JSON draft in a project's authorized \`sources/\` (do **not** commit public personal account data) with:
 - schema \`contentops.x-copywriter-draft/v1\`, mode, account_slug, language, audience,
 - \`status: DRAFT_REVIEW_REQUIRED\`, \`platform_metrics: null\`,
 - experiment \`{ "primary_variable": "hook_kind", "age_window": "T+24h" }\`,
@@ -103,11 +102,11 @@ It reports descriptive median impressions and reply/impression rates per pattern
 
 ## Output acceptance
 
-A completed writing request gives the requested **number of genuinely distinct drafts** (one concise reply by default for one pasted post) and, when requested, brief hooks, review concerns and next test variable. Translate English replies outside the copy when useful; perform a recent-batch repetition pass before giving 5+ originals or several replies. Do not claim an X outcome for unposted text. The user's new daily operating target is **A40+B40+C80 manually reviewed replies and 20 Chinese/4 English original publication targets** (general topics allowed), but the user's end goal is better **observed** reach and meaningful interactions, so the loop must remain: *original draft -> human review/manual publish -> real snapshots -> compare similar posts -> revise mechanism*. No amount of CI or Skill prose can substitute for the measured final step.
+A completed writing request gives the requested **number of genuinely distinct drafts** (one concise reply by default for one pasted post) and, when requested, brief hooks, review concerns and next test variable. Translate English replies outside the copy when useful; perform a recent-batch repetition pass before giving 5+ originals or several replies. Do not claim an X outcome for unposted text. V2.0-R1's exploratory starting point is ~2 original posts/day (0–3 range, skippable) and ~25 minutes of interaction/day inside ≤120 human minutes/day with no fixed zh/en ratio; this is an adjustable experiment, not a quota, and the end goal is better **observed** reach and meaningful interactions, so the loop must remain: *original draft -> human review/manual publish -> real snapshots -> compare similar posts -> revise mechanism*. No amount of CI or Skill prose can substitute for the measured final step.
 
-## V1.4 case-to-creative adaptation (2026-11-14)
+## V2.0-R1 case-to-creative adaptation (2026-11-14; aligned 2026-12-07)
 
-The pasted creator story's 25 originals + 500+ comments/day are **unverified self-reports**, not copywriter benchmarks or permission to increase daily output. Keep the registered one-account zh20/en4 original target and A40/B40/C80 manual reply plan; generation count never equals human-published count.
+The pasted creator story's 25 originals + 500+ comments/day are **unverified self-reports**, not copywriter benchmarks or permission to increase daily output. Use the V2.0-R1 experimental starting point (~2 originals/day, 0–3 range; ~25 interaction minutes/day; no fixed zh/en ratio); generation count never equals human-published count.
 
 **Before drafting a distinct original**, select three independent labels: `format` (plain text, original image, self-owned original video, thread), `topic` (general interest, AI/technology, business/work, etc.) and `job` (reach, thoughtful discussion, trust/relationship, evidence of work, voluntary demand). These are editorial dimensions, **not new experimental `source:...` groups, not X algorithm features, and not proof of reach**. Keep one independently worthwhile angle per post, and check the whole batch for near duplicates.
 

@@ -27,7 +27,7 @@ import csv
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from contentops.publish.x_post import Issue, POST_STATUSES
+from contentops.publish.x_post import Issue, POST_STATUS_ALIASES, POST_STATUSES
 
 #: The repository root. The vendored templates are optional here.
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -148,16 +148,21 @@ def verify_posts_table(path: Path, records: Sequence[str]) -> List[Issue]:
                                 f"{path.name} row {index} names no content_id"))
             continue
         if status not in POST_STATUSES:
-            if status == PENDING_STATUS and content_id not in records:
-                # A recorded claim with no record behind it. Honest, but it is a
-                # claim and nothing in this tree can verify it.
-                pass
-            else:
-                issues.append(Issue("CSV_STATUS_INVALID",
-                                    f"{path.name} row {index} has status {status!r}; "
-                                    f"expected one of {list(POST_STATUSES)} or "
-                                    f"{PENDING_STATUS!r} on a row with no record"))
-        if status == "published":
+            normalized = POST_STATUS_ALIASES.get(status)
+            if normalized is None:
+                if status == PENDING_STATUS and content_id not in records:
+                    # A recorded claim with no record behind it. Honest, but it is a
+                    # claim and nothing in this tree can verify it.
+                    pass
+                else:
+                    issues.append(Issue(
+                        "CSV_STATUS_INVALID",
+                        f"{path.name} row {index} has status {status!r}; "
+                        f"expected one of {list(POST_STATUSES)}, a legacy alias, or "
+                        f"{PENDING_STATUS!r} on a row with no record"))
+        else:
+            normalized = status
+        if normalized == "published":
             url = str(row.get("x_post_url") or "").strip()
             if not url:
                 issues.append(Issue("CSV_PUBLISHED_WITHOUT_URL",

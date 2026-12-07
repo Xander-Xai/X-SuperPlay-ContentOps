@@ -113,6 +113,7 @@ def _record() -> Dict[str, Any]:
             "Artifact: https://example.org/synthetic-source",
         ]},
         "image_brief": "dark card, POINTER IS NOT PROOF, two rules",
+        "post_format": "image",
         "image": {"path": f"assets/{CONTENT_ID}.png"},
         "image_status": "generated",
         "alt_text": "A dark card titled POINTER IS NOT PROOF. Two lines: open the "

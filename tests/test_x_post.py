@@ -147,6 +147,7 @@ def _post(**overrides: Any) -> Dict[str, Any]:
             "Artifact: https://example.com/receipt",
         ]},
         "image_brief": "dark card, FIXED IS NOT PROOF, two rules",
+        "post_format": "image",
         "image": {"path": "assets/20261030-001.png"},
         "image_status": "generated",
         "alt_text": "A dark card titled FIXED IS NOT PROOF. Two lines: fresh output, "
@@ -574,11 +575,19 @@ def test_text_only_general_interest_can_be_reviewed_and_packaged_without_media()
         assert package["status"] == AWAITING
 
         technical = dict(post, mode="workflow_artifact",
-                         proof_grade="P1", label="WORKFLOW_ARTIFACT")
+                         proof_grade="P1", label="WORKFLOW_ARTIFACT",
+                         deep_review=True)
         tech_codes = _codes(validate_post(technical, account, root=project))
         assert "REVIEW_SCORE_LOW" in tech_codes
         assert "REVIEW_DIMENSION_LOW" in tech_codes
         assert "THESES_INSUFFICIENT" in tech_codes
+
+        # A short text post uses the V2.0-R1 light gate, so the same 20/30
+        # review clears the score floor; deep review and image posts keep 24.
+        short_technical = dict(post, mode="workflow_artifact",
+                               proof_grade="P1", label="WORKFLOW_ARTIFACT")
+        assert "REVIEW_SCORE_LOW" not in _codes(
+            validate_post(short_technical, account, root=project))
 
         no_label = dict(post, label="UNVERIFIED")
         assert "RECOVERY_FIELD_MISSING" in _codes(

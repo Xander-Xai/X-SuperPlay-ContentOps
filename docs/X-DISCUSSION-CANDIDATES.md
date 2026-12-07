@@ -2,8 +2,7 @@
 
 > Last reviewed: 2026-11-14. Local human-scored candidates only; no X network access, publication or real-result validation.
 
-策略唯一权威：Strategy 仓 03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md。
-本文件只说明执行脚本，不另起一套配额或新阈值。当前 Strategy V1.4 设为每日人工回复目标**A40+B40+C80=160条**，原创**中文20条+英文4条**（题材不限技术）；唯一已注册X账号 `x-superplay-english` 同时负责中文20+英文4=24条原创发布及全部160条人工回复。每条声明 `language=zh|en`，不创建中文第二账号；旧4/day、28/week及低频目标均属历史。
+策略唯一权威：Strategy 仓 01-Strategy/X-Original-Content-Rewards-Growth-V1.md（V2.0-R1，2026-12-07）。本文件只说明执行脚本，不另起一套配额或新阈值。V2.0-R1 采用实验基线：约每日 2 条原创（0–3 区间）、约 25 分钟高价值互动（约 5–15 次，上限 20），全部人工时间 ≤120 分钟/天；单一已注册 X 账号 `x-superplay-english` 同时负责中英文内容。这些是**实验参数**，不是固定配额；旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创只作历史。每条声明 `language=zh|en`，不创建中文第二账号。
 
 ## 初始化 / 排序（Windows PowerShell）
 
@@ -87,9 +86,9 @@ REVIEW_CANDIDATE 只允许下一步人工看稿。SKIP 会附原因，包括
     python tests/test_x_discussion_candidates.py
     python tests/test_x_learning_loop.py
 
-## V1.4 补充：三轴分类与真实关系回访（2026-11-14）
+## V2.0-R1 补充：三轴分类与真实关系回访（2026-11-14 起；2026-12-07 对齐 V2.0-R1）
 
-- 「22 天通关、25 主帖、500+ 评论」来自未核实的个体经验，**不修改**本项目 A40/B40/C80=160 条人工回复挑战目标或 zh20/en4 原创目标，不是 X 官方最佳实践。
+- 「22 天通关、25 主帖、500+ 评论」来自未核实的个体经验，**不构成**本项目目标，也不是 X 官方最佳实践。当前采用 V2.0-R1 实验基线：约每日 2 条原创（0–3 区间、可跳过）、约 25 分钟互动、全部人工时间 ≤120 分钟/天、无固定中英比例；不恢复 A40/B40/C80=160 或 zh20/en4 的固定配额。
 - A/B/C 仍仅表示**发现渠道与原帖类型**。可选在人工选题备注中区分「表达形式（纯文字/图文/本人原创视频/Thread）」「话题（泛娱乐/AI/商业等）」「内容作用（触达/讨论/关系/证据/咨询）」，不要覆盖 `experiment_variable` 的 `source:inspiration_broad|inspiration_ai|timeline_ai`，不要虚构新字段。
 - 发现 → 审核 → 真人回复之后，如果**同一讨论确实出现值得继续的追问**，优先维护真实交流。回访可作为现有讨论的后续行动实记时间和已发布链接（确有链接时）；**不是新增 D 组、不是必须回访的任务、不是新一条独立首访 B/C 样本**。不为了凑数刷赞或重复发表评论。
 - 最少保留来源 URL 与本人真实回复 URL；进一步比较需真实的账号、语言、主题、同龄窗口、原生指标版本和实验上下文。以 7/14 天人工评估质量与时间成本，缺原生逐帖点击则返回 `INSUFFICIENT_DATA` / `unknown`；不要把账号净粉或 Q 强归因到评论。

@@ -87,24 +87,79 @@ def check_prompt(
 
 
 def _check_pillars(pillars: Any) -> List[str]:
-    """Weighted pillars that sum to 100."""
+    """Topic pillars, each with a name and a structure. No fixed ratio.
+
+    The historical weighted-sum rule was a quota in disguise. V2.0-R1 keeps the
+    pillars as qualitative guidance; an optional ``weight_pct`` may exist for a
+    human reader but is never required and never summed into a target.
+    """
     failures: List[str] = []
     if not isinstance(pillars, list) or not pillars:
         return ["content_pillars is empty"]
-    total = 0
     for pillar in pillars:
         name = pillar.get("name")
         if not name:
             failures.append("a content pillar has no name")
-        weight = pillar.get("weight_pct")
-        if not _is_int(weight) or weight <= 0:
-            failures.append(f"content pillar {name!r} has weight_pct {weight!r}")
-        else:
-            total += weight
         if not pillar.get("structure"):
             failures.append(f"content pillar {name!r} has no structure")
-    if total != 100:
-        failures.append(f"content_pillars weights sum to {total}, expected 100")
+        weight = pillar.get("weight_pct")
+        if weight is not None and (not _is_int(weight) or weight < 0):
+            failures.append(f"content pillar {name!r} has an invalid weight_pct {weight!r}")
+    return failures
+
+
+def _check_experiment_targets(targets: Any) -> List[str]:
+    """The V2.0-R1 experimental knobs. Optional, legible, never a permanent quota.
+
+    A missing block is valid: the account may carry no numeric target at all.
+    A malformed block is refused, because a target nobody can read is not an
+    experiment. No value here is enforced as a daily minimum.
+    """
+    failures: List[str] = []
+    if targets is None:
+        return failures
+    if not isinstance(targets, dict):
+        return ["experiment_targets must be an object when present"]
+    originals = targets.get("originals_per_day")
+    if originals is not None:
+        if not isinstance(originals, dict):
+            failures.append("experiment_targets.originals_per_day must be an object")
+        else:
+            target = originals.get("target")
+            span = originals.get("range")
+            if not _is_int(target) or not 0 <= target <= 20:
+                failures.append(
+                    f"experiment_targets.originals_per_day.target is {target!r}, expected 0..20")
+            if not (isinstance(span, list) and len(span) == 2
+                    and all(_is_int(value) for value in span)
+                    and 0 <= span[0] <= span[1] <= 20):
+                failures.append(
+                    f"experiment_targets.originals_per_day.range is {span!r}, expected [low, high] in 0..20")
+            elif _is_int(target) and not span[0] <= target <= span[1]:
+                failures.append(
+                    f"experiment_targets.originals_per_day.target {target} is outside range {span}")
+    minutes = targets.get("interaction_minutes_per_day")
+    if minutes is not None and (not _is_int(minutes) or not 0 <= minutes <= 120):
+        failures.append(
+            f"experiment_targets.interaction_minutes_per_day is {minutes!r}, expected 0..120")
+    reference = targets.get("interaction_count_reference")
+    if reference is not None:
+        if not isinstance(reference, dict):
+            failures.append("experiment_targets.interaction_count_reference must be an object")
+        else:
+            low = reference.get("expected_low")
+            high = reference.get("expected_high")
+            cap = reference.get("hard_cap")
+            if not all(_is_int(value) and value >= 0 for value in (low, high, cap)):
+                failures.append(
+                    "experiment_targets.interaction_count_reference needs non-negative integers")
+            elif not low <= high <= cap:
+                failures.append(
+                    "experiment_targets.interaction_count_reference must satisfy low <= high <= cap")
+    cap = targets.get("human_minutes_per_day_max")
+    if cap is not None and (not _is_int(cap) or not 1 <= cap <= 240):
+        failures.append(
+            f"experiment_targets.human_minutes_per_day_max is {cap!r}, expected 1..240")
     return failures
 
 
@@ -129,12 +184,7 @@ def check_x_account(
         failures.append(f"allowed_languages is {languages!r}, expected ['zh', 'en']")
     if dna.get("default_post_language") not in (languages if isinstance(languages, list) else []):
         failures.append("default_post_language must be one of allowed_languages")
-    originals = dna.get("daily_original_targets")
-    if originals != {"zh": 20, "en": 4}:
-        failures.append(f"daily_original_targets is {originals!r}, expected zh=20 and en=4")
-    replies = dna.get("daily_reply_targets")
-    if replies != {"inspiration_broad": 40, "inspiration_ai": 40, "timeline_ai": 80}:
-        failures.append("daily_reply_targets must be inspiration_broad=40, inspiration_ai=40, timeline_ai=80")
+    failures.extend(_check_experiment_targets(dna.get("experiment_targets")))
     if not str(dna.get("account") or "").strip():
         failures.append("account is empty")
     platforms = [str(item) for item in dna.get("platforms") or []]
@@ -176,11 +226,11 @@ def check_x_account(
     if not _is_int(thread) or not 1 <= thread <= 3:
         failures.append(f"editorial.max_thread_posts is {thread!r}, expected 1..3")
     theses = editorial.get("theses_required")
-    if not _is_int(theses) or theses < 3:
-        failures.append(f"editorial.theses_required is {theses!r}, expected at least 3")
+    if not _is_int(theses) or theses < 1:
+        failures.append(f"editorial.theses_required is {theses!r}, expected at least 1")
     red_team = editorial.get("red_team_questions")
-    if not _is_int(red_team) or red_team < 3:
-        failures.append(f"editorial.red_team_questions is {red_team!r}, expected at least 3")
+    if not _is_int(red_team) or red_team < 1:
+        failures.append(f"editorial.red_team_questions is {red_team!r}, expected at least 1")
     hook = editorial.get("hook_chars")
     if not _is_int(hook) or hook <= 0 or (_is_int(max_chars) and hook > max_chars):
         failures.append(f"editorial.hook_chars is {hook!r} against a {max_chars!r}-char post")
@@ -250,6 +300,26 @@ def check_x_account(
                 if profile.get("p0_labels") != ["ORIGINAL_OBSERVATION", "SOURCE_ANALYSIS"]:
                     failures.append("editorial.review_profiles.general_interest.p0_labels mismatch")
 
+    short_review = editorial.get("short_post_review")
+    if short_review is not None:
+        if not isinstance(short_review, dict):
+            failures.append("editorial.short_post_review must be an object")
+        else:
+            for count_field in ("theses_required", "red_team_questions"):
+                value = short_review.get(count_field)
+                if not _is_int(value) or value < 1:
+                    failures.append(f"editorial.short_post_review.{count_field} invalid")
+            short_score = short_review.get("score_floor")
+            if not _is_int(short_score) or not 1 <= short_score <= total:
+                failures.append("editorial.short_post_review.score_floor invalid")
+            short_dim = short_review.get("dimension_floor")
+            if not _is_int(short_dim) or not 1 <= short_dim <= 5:
+                failures.append("editorial.short_post_review.dimension_floor invalid")
+            short_required = short_review.get("dimension_floor_required")
+            if (not isinstance(short_required, list) or not short_required
+                    or set(short_required) - set(ids)):
+                failures.append("editorial.short_post_review.dimension_floor_required invalid")
+
     recovery = [str(item) for item in editorial.get("recovery_fields") or []]
     missing_recovery = [field for field in X_RECOVERY_FIELDS if field not in recovery]
     if missing_recovery:
@@ -295,8 +365,12 @@ def check_x_account(
             "visual.svg_alone must be false: an SVG on its own is not uploadable to X")
     if visual.get("post_formats") != ["text", "image"]:
         failures.append("visual.post_formats must be ['text', 'image']")
-    if visual.get("default_post_format") != "image":
-        failures.append("visual.default_post_format must be image for legacy records")
+    default_format = str(visual.get("default_post_format") or "")
+    accepted_formats = [str(item).lower() for item in visual.get("post_formats") or []]
+    if default_format not in ("text", "image"):
+        failures.append("visual.default_post_format must be 'text' or 'image'")
+    elif accepted_formats and default_format not in accepted_formats:
+        failures.append("visual.default_post_format must be one of visual.post_formats")
     if visual.get("alt_required") is not True:
         failures.append("visual.alt_required must be true for image-format posts")
     image_statuses = [str(item) for item in visual.get("image_status_enum") or []]
@@ -359,19 +433,17 @@ def check_x_account(
 
     cadence = dna.get("cadence") or {}
     max_daily = cadence.get("max_original_posts_per_day")
-    if not _is_int(max_daily) or not 1 <= max_daily <= 24:
+    if not _is_int(max_daily) or not 1 <= max_daily <= 10:
         failures.append(
-            f"cadence.max_original_posts_per_day is {max_daily!r}, expected an integer 1..24")
+            f"cadence.max_original_posts_per_day is {max_daily!r}, expected an integer 1..10")
     window = cadence.get("original_posts_per_week")
-    weekly_capacity = max_daily * 7 if _is_int(max_daily) and 1 <= max_daily <= 24 else 0
+    weekly_capacity = max_daily * 7 if _is_int(max_daily) and 1 <= max_daily <= 10 else 0
     if not (isinstance(window, list) and len(window) == 2
             and all(_is_int(item) for item in window)
-            and 0 < window[0] <= window[1] <= weekly_capacity):
+            and 0 <= window[0] <= window[1] <= weekly_capacity):
         failures.append(
             f"cadence.original_posts_per_week is {window!r}, expected "
-            f"[low, high] within 1..{weekly_capacity} based on daily max")
-    if max_daily != 24 or window != [168, 168]:
-        failures.append("cadence must be 24 originals/day and 168/week for the current single-account plan")
+            f"[low, high] within 0..{weekly_capacity} based on daily max")
     if not cadence.get("rule"):
         failures.append("cadence has no rule")
 

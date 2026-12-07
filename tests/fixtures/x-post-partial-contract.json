@@ -8,6 +8,7 @@
   },
   "status": "draft",
   "status_url": null,
+  "post_format": "image",
   "review_status": "UNREVIEWED",
   "provenance": {
     "source": "https://example.org/source"

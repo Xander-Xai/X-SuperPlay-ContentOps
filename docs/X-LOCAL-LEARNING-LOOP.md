@@ -1,12 +1,12 @@
-# X 本地运营数据闭环｜唯一执行手册（2026-11-14；V1.4）
+# X 本地运营数据闭环｜唯一执行手册（2026-12-07；V2.0-R1）
 
 **权威优先级**：X 官方与安全规范 → ContentOps 真实账号 DNA → Strategy 的
-[唯一 X 增长 SOP V1.4](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
+[唯一 X 增长 SOP V2.0-R1](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/X-Original-Content-Rewards-Growth-V1.md)
 → [灵感/时间线专项](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md)
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
-**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**同一账号**每日目标：A40+B40+C80=160条合规人工回复；中文原创20+英文原创4=24条真实发布目标。逐条记录语言、原帖和自己帖子URL、实际工时。旧英文4条/日、28条/周和跨账号说法全部作废。
+**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（0–3 区间，可跳过）、约 25 分钟高价值互动（约 5–15 次，硬上限 20），全部人工时间 ≤120 分钟/天；不设固定中英比例。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
 
 ## 1. 初始化（Windows PowerShell，在 ContentOps 仓库根目录）
@@ -34,7 +34,7 @@
 详见 [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md)。
 候选的 source_url 是**被回复的主帖**；来源只能是：
 inspiration_broad (A，泛娱乐探索)、inspiration_ai (B)、timeline_ai (C)。
-B/C 为同类 AI 主题的正式比较；A 不被当成 B/C 的严格对照。新目标 A40/B40/C80 不代表必须发送160条不合适或重复评论；草稿、人工实际发送、跳过原因必须分别保留，缺失指标不能写0。
+B/C 为同类 AI 主题的正式比较；A 不被当成 B/C 的严格对照。A/B/C 只是发现渠道标签，不是每日配额；V2.0-R1 用约 25 分钟/天的互动预算，不设固定每组条数，也不要求发送160条不合适或重复评论。草稿、人工实际发送、跳过原因必须分别保留，缺失指标不能写0。
 
 ### 已发布回复
 
@@ -119,7 +119,7 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 跨平台复用另见 [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md)。
 
-## 6. V1.4 关系维护与内容形式的人工复盘（2026-11-14）
+## 6. V2.0-R1 关系维护与内容形式的人工复盘（2026-11-14 起；2026-12-07 对齐）
 
 当前数据学习程序的 **B/C** 对照仍只回答「同账号、同语种、同主题下，灵感 AI 与时间线 AI 两种发现来源，已人工回复内容的观察差异」。本章不改变已有 CLI、阈值、CSV 表头或 `experiment_variable`。
 
@@ -127,4 +127,4 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 - 真正有价值的同一讨论回访，必须区分「首次候选来源」与「后续关系维护」。有实际发布时记录其 URL、真实分钟数和可得指标，不能重复算作另一个独立 B/C 首次样本；无回复也可合法结束该讨论。
 - 每 7 天进行一次描述性人审：真实发表与候选数、不同形式的真实制作工时、去重有价值往返、主页兴趣、风险信号。第 14 天做 **CONTINUE / ADJUST / PAUSE / INCONCLUSIVE** 决策；只调整下一轮一个主要变量。
 - 发布后数据同龄窗口 T+24H / T+72H（必要时 T+7D）保持不变；资格 Q、蓝 V 关注、单帖浏览、主页点击、用户提出的真实问题必须分别呈报，缺数据标 `unknown`。没有逐帖点击不得以账号级主页访问替代。归因不明即描述性，不输出因果。
-- 160 回复+24原创是质量条件下的挑战目标；发现重复、无关、疑似骚扰、版权问题、平台警告或健康/工作成本超限立即停止风险动作。**不可通过增加模拟数据、自动发布、改账号或回避平台风控补齐计划。**
+- 约每日 2 条原创（0–3 区间、可跳过）与约 25 分钟互动是 V2.0-R1 的**实验起始值，不是配额**；发现重复、无关、疑似骚扰、版权问题、平台警告或健康/工作成本超限立即停止风险动作。**不可通过增加模拟数据、自动发布、改账号或回避平台风控补齐计划。**

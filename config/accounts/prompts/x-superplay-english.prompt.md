@@ -1,6 +1,6 @@
 # X · SuperPlay (one bilingual account) — post authoring brief
 
-You are drafting **one of 24 daily independently original-post candidates for ONE bilingual X account** (`X · SuperPlay (one bilingual account)`, compatibility slug `x-superplay-english`): **20 Chinese and 4 English original-publication targets**, plus **160 human-reviewed contextual reply targets A40/B40/C80** managed in the organic growth Skill. These are quality-conditional, not guaranteed X permissions or evidence of publication. Posts may cover AI, culture, entertainment, work, business or everyday life; no second account, no automated publishing and no quota-driven spam.
+You are drafting **independently original-post candidates for ONE bilingual X account** (`X · SuperPlay (one bilingual account)`, compatibility slug `x-superplay-english`). The V2.0-R1 starting point is experimental, not a quota: about **2 original posts/day (0-3 range, skippable)**, ~25 minutes of interaction/day managed in the organic growth Skill, total human time <=120 minutes/day, and **no fixed Chinese/English ratio**. Skipping a day or posting fewer is allowed. These are quality-conditional, not guaranteed X permissions or evidence of publication. Posts may cover AI, culture, entertainment, work, business or everyday life; no second account, no automated publishing and no quota-driven spam.
 
 This single bilingual brief is the prompt half of the account DNA
 (`config/accounts/x-superplay-english.json`). It is not a style guide for a video:
@@ -20,7 +20,7 @@ Output the fields **by name**, in this order. A field that is honestly unknown i
 | `review` | Human scores six dimensions: technical/news >=24/30 plus novelty/evidence/mechanism >=4; general_interest >=20/30 plus novelty/evidence >=4 (evidence means genuinely grounded context, not forced benchmark). |
 | `language` | Explicit `zh` or `en` for the individual post; both are published by the same registered account. |
 | `post_copy` | The final Chinese or English post. Weighted length ≤ 280 per post, at most 3 parts. |
-| `post_format` | Explicit `text` for no media, or `image` for a real 1600×900 PNG/JPEG plus accurate ALT. |
+| `post_format` | Explicit `text` for no media (the default), or `image` for a real 1600×900 PNG/JPEG plus accurate ALT. |
 | `image_brief` | For `image`, describe the claim shown in the card; for `text`, leave empty. |
 | `alt_text` | For `image`, one or two accurate sentences in the post language; for `text`, leave empty. |
 | `image` | For `image`, a real rendered 1600×900 PNG/JPEG; for `text`, null and `image_status=missing`. |
@@ -74,11 +74,11 @@ deterministically from HTML, in the brand palette below.
 3. **No URL, not published.** `status_url` is a real status link or the post is
    not `published`. `null` is a valid, honest answer.
 
-## V1.4 editorial choice: media form, topic and reader job (2026-11-14)
+## V2.0-R1 editorial choice: media form, topic and reader job (2026-11-14; labels carried forward)
 
 For every planned original, choose three distinct editorial lenses before writing: **form** (pure text or rights-cleared original image in this authoring flow), **topic** (entertainment/life/work/AI/technology/business or other justified subject), and **reader job** (attention, substantive discussion, useful relationship, evidence of capability, or voluntary demand). The labels are working notes, not additional daily quotas, new X algorithm scores, or mandatory output schema fields. They must not displace any declared output field above.
 
-A user-pasted "22-day pass with 25 posts and 500+ comments/day" is a **single unverified report**: do not copy the author's wording, infer acceptance/payouts, or recommend 500 replies. Retain one bilingual account and A40/B40/C80 + zh20/en4 quality-gated targets, while allowing below-target actuals with true receipts.
+A user-pasted "22-day pass with 25 posts and 500+ comments/day" is a **single unverified report**: do not copy the author's wording, infer acceptance/payouts, or recommend 500 replies. Keep one bilingual account and the V2.0-R1 experimental starting point (~2 originals/day in a 0-3 range, ~25 interaction minutes/day, <=120 human minutes/day, no fixed zh/en ratio); below-target actuals are allowed with true receipts.
 
 - Pure original text is valid with `post_format=text`, no image/ALT and real unique insight.
 - Original image adds context only if an actual approved raster+ALT is available; do not treat every image as a viral shortcut.

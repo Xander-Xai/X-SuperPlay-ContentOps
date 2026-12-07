@@ -227,7 +227,7 @@ def _row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:
 def _template(account: Dict[str, Any], content_id: str, topic: str,
               sources: List[str], mode: str,
               prompt_ref: str = "", language: str = "en",
-              post_format: str = "image") -> Dict[str, Any]:
+              post_format: str = "text") -> Dict[str, Any]:
     """A draft record with the holes a person has to fill, and nothing invented."""
     pillars = [str(pillar.get("name")) for pillar in account.get("content_pillars") or []
                if isinstance(pillar, dict)]
@@ -291,7 +291,7 @@ def _issues(issues: List[Issue]) -> List[Dict[str, str]]:
 
 def action_new(project: Path, content_id: str, topic: str, sources: List[str],
                mode: str, prompt: str = "", language: str = "en",
-               post_format: str = "image") -> Dict[str, Any]:
+               post_format: str = "text") -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
     if path.exists():
@@ -437,7 +437,7 @@ def action_mark_published(project: Path, content_id: str, url: str,
     handle = url.strip().rstrip("/").split("/")[3]
     post["status"] = "published"
     post["status_url"] = url.strip()
-    post["image_status"] = ("generated" if post.get("post_format", "image") == "image"
+    post["image_status"] = ("generated" if post.get("post_format", "text") == "image"
                             else "missing")
     if reviewer:
         post.setdefault("review", {})
@@ -581,8 +581,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="a source URL, repeatable")
     parser.add_argument("--language", choices=("zh", "en"), default="en",
                         help="language of this original post, zh or en; both use the same X account")
-    parser.add_argument("--post-format", choices=("image", "text"), default="image",
-                        help="image needs a real 1600x900 card and ALT; text has no media")
+    parser.add_argument("--post-format", choices=("image", "text"), default="text",
+                        help="text is the default (no media); image needs a real 1600x900 card and ALT")
     parser.add_argument("--mode", default="workflow_artifact",
                         help="one of the account's content pillars")
     parser.add_argument("--prompt", default="",

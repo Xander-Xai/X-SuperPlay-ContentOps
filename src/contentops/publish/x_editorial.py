@@ -75,6 +75,13 @@ def editorial_rules(account: Dict[str, Any],
         profile = (base.get("review_profiles") or {}).get(str(post.get("mode") or ""))
         if isinstance(profile, dict):
             base.update(profile)
+        # V2.0-R1: a short text post uses the light gate. Deep review stays for
+        # image/long posts and for any record that explicitly asks for it.
+        short = base.get("short_post_review")
+        post_format = str(post.get("post_format") or "text")
+        if (isinstance(short, dict) and post_format == "text"
+                and not post.get("deep_review")):
+            base.update(short)
     return base
 
 
@@ -82,7 +89,7 @@ def validate_theses(post: Dict[str, Any], editorial: Dict[str, Any]) -> List[Fin
     findings: List[Finding] = []
     theses = post.get("theses")
     required = editorial.get("theses_required")
-    required = required if isinstance(required, int) and required > 0 else 3
+    required = required if isinstance(required, int) and required > 0 else 1
     if not isinstance(theses, list) or len(theses) < required:
         count = len(theses) if isinstance(theses, list) else 0
         return [("THESES_INSUFFICIENT",
@@ -222,7 +229,7 @@ def validate_editorial(post: Dict[str, Any], account: Dict[str, Any],
     findings.extend(validate_label(post, copy_text, editorial))
     red_team = post.get("red_team")
     required = editorial.get("red_team_questions")
-    required = required if isinstance(required, int) and required > 0 else 3
+    required = required if isinstance(required, int) and required > 0 else 1
     if not isinstance(red_team, list) or len(red_team) < required:
         findings.append(
             ("THESES_INSUFFICIENT",

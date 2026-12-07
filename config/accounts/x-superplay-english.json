@@ -7,9 +7,9 @@
     "x"
   ],
   "platform_roles": {
-    "x": "SINGLE bilingual X account. Daily human-reviewed targets: 160 replies (A inspiration_broad 40, B inspiration_ai 40, C timeline_ai 80); 24 distinct original publications (Chinese 20, English 4). All belong to this SAME account; legacy account slug is kept only for existing links. Goals are not permission for high-volume unsolicited, repetitive or automated activity."
+    "x": "SINGLE bilingual X account. V2.0-R1 experimental baseline (NOT a quota): about 2 original posts per day (0-3 allowed), about 25 minutes of high-value interaction (roughly 5-15, hard cap 20), and total human time <=120 minutes/day. All posts belong to this SAME account; the legacy slug is kept only for existing links. MANUAL_ONLY; no automated posting or engagement."
   },
-  "mission": "Operate ONE bilingual X account with daily quality-gated targets of 20 Chinese and 4 English original posts plus 40/40/80 contextual, manual replies. Topics may be AI, entertainment, work, business or daily life; evidence and platform rules take priority.",
+  "mission": "Operate ONE bilingual X account. V2.0-R1 uses experimental, adjustable targets (about 2 originals/day with a 0-3 range; about 25 minutes of interaction), never fixed quotas. Topics may be AI, work, business, culture or daily life; evidence and platform rules take priority.",
   "promise": "Original bilingual commentary, real observations and useful ideas on AI, work, culture and everyday life; no invented evidence, generic spam or forced tech focus.",
   "tagline": "Be original. Keep it real.",
   "decision_question": "What specific insight, lived observation, useful answer or original joke makes this post worth reading?",
@@ -32,7 +32,6 @@
   "content_pillars": [
     {
       "name": "workflow_artifact",
-      "weight_pct": 25,
       "proof_floor": "P1",
       "structure": [
         "reader problem",
@@ -44,7 +43,6 @@
     },
     {
       "name": "source_analysis",
-      "weight_pct": 25,
       "proof_floor": "P0",
       "structure": [
         "source fact",
@@ -56,7 +54,6 @@
     },
     {
       "name": "general_interest",
-      "weight_pct": 50,
       "proof_floor": "P0",
       "structure": [
         "specific everyday or cultural premise",
@@ -75,7 +72,7 @@
       "MONETIZATION": 20,
       "TUTORIAL": 20
     },
-    "reason": "Historic technical-only pillar mixes are not quotas. Current V1.4 continues the V1.3 plan for ONE bilingual X account with 20 Chinese and 4 English independent original publication goals each day, varied topics; avoid copied or translated duplicates. Pillar weights are editorial guides, not additional quotas."
+    "reason": "Historic technical-only pillar mixes are NOT quotas. V2.0-R1 keeps ONE bilingual X account and uses these pillars as qualitative topic guidance only; no fixed percentage or daily count is enforced. Choose the topic by real market need, the creator's genuine material and observed response, and record the actual mix."
   },
   "non_negotiable": [
     "No invented numbers, results, clients or performance claims; a prediction is labelled as one.",
@@ -85,10 +82,10 @@
     "published requires a real https://x.com/<handle>/status/<digits> URL; nothing else counts.",
     "Unobserved metrics stay null; an empty cell is not a zero.",
     "No automated likes, follow/unfollow, reply bots, scheduled browser actions or duplicative posting.",
-    "Daily 160 replies and 24 originals are a plan, not a license for repetitive, bulk unsolicited, harassing or irrelevant platform behavior; record actual eligible/published/skipped separately.",
-    "All 160 replies and 24 originals belong to ONE existing X account identified by this unchanged compatibility slug; daily posted originals target Chinese 20 and English 4. Never invent a second account.",
+    "Daily targets are experimental, not quotas. Posting fewer, skipping a day, or cancelling a task is allowed and must be recorded; never fill a number with repetitive, bulk unsolicited, harassing or irrelevant activity.",
+    "Every original post belongs to ONE existing X account identified by this unchanged compatibility slug. Language is recorded per post and may change by experiment block; do not invent a second account.",
     "Every original post record explicitly identifies language zh or en; each language cohort is evaluated separately within the same account. Do not mix cohorts in B/C comparisons.",
-    "X official authenticity rules prohibit bulk aggressive unsolicited replies and repetitive or irrelevant engagement even where numeric technical account limits would permit it; stop rather than forcing 160 or 24.",
+    "X official authenticity rules prohibit bulk aggressive unsolicited replies and repetitive or irrelevant engagement even where numeric technical account limits would permit it; stop rather than forcing any daily number.",
     "General-interest and technical posts use mode-appropriate human review profiles: general_interest is not rejected solely for lacking a technical mechanism or fake benchmark, while factual claims and any described test still need proportionate real evidence."
   ],
   "evidence": {
@@ -228,6 +225,14 @@
         ],
         "objective": "Original entertainment, culture, work or everyday observation: reward specific and genuinely original perspective, clear reader value and honesty about opinion. 'Evidence' measures honest grounded context or original personal observation, not an invented experiment; technical mechanism score is not mandatory. Factual news/scandal claims still need a traceable source, and P0 cannot claim a benchmark."
       }
+    },
+    "short_post_review": {
+      "theses_required": 1,
+      "red_team_questions": 1,
+      "score_floor": 20,
+      "dimension_floor": 3,
+      "dimension_floor_required": ["novelty", "evidence"],
+      "objective": "Light gate for a short text post: one clear thesis and one honest counterexample or boundary. Factual checks, originality, copyright, privacy and high-risk review still apply in full."
     }
   },
   "visual": {
@@ -276,7 +281,7 @@
       "text",
       "image"
     ],
-    "default_post_format": "image",
+    "default_post_format": "text",
     "media_policy": "A text-only ORIGINAL_POST is valid without image, image brief or ALT when post_format=text; a post_format=image requires a real 1600x900 PNG/JPEG and accurate ALT. Never claim an image was attached to a text post. A real image is optional for plain-text originality, not waived when selected."
   },
   "publication": {
@@ -295,20 +300,20 @@
   },
   "cadence": {
     "original_posts_per_week": [
-      168,
-      168
+      0,
+      21
     ],
-    "max_original_posts_per_day": 24,
+    "max_original_posts_per_day": 3,
     "community_minutes_per_active_day": [
       0,
-      0
+      120
     ],
     "source_artifacts_per_week": 7,
-    "rule": "V1.4 carries forward V1.3 ONE-account planning goals: 160 contextual human-reviewed replies/day (A=40 inspiration_broad, B=40 inspiration_ai, C=80 timeline_ai) plus 24 independently original posts/day (Chinese=20, English=4); full-target 168 originals/week. This is a QUALITY-CONDITIONAL target, not an X platform permission or actual published count. Reject spam, duplicate posts, automated/unsolicited replies; record planned, eligible, human-published and skipped with real URLs.",
-    "note": "The superseded V1.2 100 replies/day, A25/B25/C50, 10 originals/day zh6/en4 and 70/week are HISTORY ONLY. Actual safe volume is subject to current X policies, account signals, rights, human review and available founder time. community_minutes_per_active_day=[0,0] means no assumed budget, NOT zero time. The existing source_artifacts_per_week=7 measures reusable upstream research/source bundles, NOT a cap on original posts; it does not waive the separately enforced unique claim, artwork, evidence and per-post human review for the 24/day plan."
+    "rule": "V2.0-R1 experimental baseline, NOT a quota: about 2 original posts/day (0-3 allowed; the user may skip), about 25 minutes of high-value interaction (roughly 5-15, hard cap 20), and total human time <=120 minutes/day. MANUAL_ONLY; never automate posting or engagement.",
+    "note": "Historical V1.4 (24 originals/day, 168/week, 160 replies/day, zh20/en4, A40/B40/C80) is HISTORY ONLY and must never be re-enabled as a current quota. V1.2 100 replies/day and the 10-originals/day plan are also history. This file records execution parameters; X-SuperPlay-Strategy V2.0-R1 is the strategic authority. community_minutes_per_active_day=[0,120] is a ceiling, not a required spend."
   },
   "business": {
-    "source_of_truth": "X-SuperPlay-Strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.4, 2026-11-14; quotas unchanged)",
+    "source_of_truth": "X-SuperPlay-Strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07)",
     "stage": "pre_pmf",
     "hypothesis": "One bilingual X account can reach relevant Chinese and English audiences via original, verified, varied commentary; actual qualified signals must be observed independently by language.",
     "rule": "Content may feed the business; it may not move the business stage. Follower count and a self-awarded score are not demand.",
@@ -356,7 +361,7 @@
       },
       {
         "id": "daily_goal_variance",
-        "how": "One X account: daily reply target A40/B40/C80 (total 160) and original publication target zh20/en4 (total 24). Count planned/reviewed/eligible/human-published/skipped separately by source and language; only real own status URLs count published; never double-count account-level Q or followers."
+        "how": "One X account under the V2.0-R1 experimental plan: about 2 originals/day (0-3 range) and about 25 minutes of interaction. Count planned/reviewed/eligible/human-published/skipped separately by source and language; only real own status URLs count published; never double-count account-level Q or followers; 0 posts on a day is a valid observation, not a failure."
       }
     ]
   },
@@ -421,13 +426,21 @@
     "en"
   ],
   "default_post_language": "en",
-  "daily_original_targets": {
-    "zh": 20,
-    "en": 4
-  },
-  "daily_reply_targets": {
-    "inspiration_broad": 40,
-    "inspiration_ai": 40,
-    "timeline_ai": 80
+  "experiment_targets": {
+    "note": "Experimental starting point for the V2.0-R1 exploration stage; adjust freely. Posting fewer or skipping a day is allowed. This is not a permanent quota and must never be enforced as equality in code or tests.",
+    "originals_per_day": {
+      "target": 2,
+      "range": [
+        0,
+        3
+      ]
+    },
+    "interaction_minutes_per_day": 25,
+    "interaction_count_reference": {
+      "expected_low": 5,
+      "expected_high": 15,
+      "hard_cap": 20
+    },
+    "human_minutes_per_day_max": 120
   }
 }
