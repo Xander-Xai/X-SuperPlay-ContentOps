@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-08，分支 feat/x-growth-v2-r1（PR #234 候选）@ `bf95d859fc8bea81337ed8d7dab43deb8842c3e5`；X V2.0-R1 实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。仅候选，main 未变。
+> 最后验证：2026-12-08，`main` @ `a1dd99d27867ccef70821549837313d22c45bb61`（未变）与候选分支 feat/x-growth-v2-r1 @ `bf95d859fc8bea81337ed8d7dab43deb8842c3e5`；X V2.0-R1 实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。仅候选，main 未变。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
 > 最后验证：2026-11-21，对照 #213 合并后的受保护 `main` @ `ffb87ad96eab6283c773bfd150c81497979b536a`；M5 编排器瘦身和 #199 真实视频交付未完成，未授予发布或人工审核通过。
@@ -57,7 +57,7 @@ translation_status: synced
 
 | 属性 | 已验证值 |
 |---|---|
-| 默认分支 | `main` —— 未变；本候选未合并 |
+| 默认分支 | `main` @ `a1dd99d27867ccef70821549837313d22c45bb61` —— 未变；本候选未合并 |
 | 候选 HEAD SHA | `bf95d859fc8bea81337ed8d7dab43deb8842c3e5`（基线 `a1dd99d27867ccef70821549837313d22c45bb61`） |
 | 变更 | X V2.0-R1 候选：实验节奏、默认 text、general-interest 短帖审核、奖励主线原创门禁 + v2 schema、旧图片记录推断、旧状态别名归一 |
 | 边界 | 仅候选；`main` 未变；未发布、未操作账号、未部署 |
