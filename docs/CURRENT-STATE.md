@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-08, branch feat/x-growth-v2-r1 (PR #234 candidate) @ `d60017269683079943c93eb1aed6e150511a439a`; X V2.0-R1 experimental cadence (2/day target, 0-3 range), text-first default, general-interest-only short review, legacy image-record inference, legacy status-alias normalization. Candidate only; main unchanged.
+> Last verified: 2026-12-08, branch feat/x-growth-v2-r1 (PR #234 candidate) @ `3cbf8a9691476a3e8e69ecb71cbcc3351576e7b7`; X V2.0-R1 experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema with legacy v1 tolerance, legacy image-record inference, legacy status-alias normalization. Candidate only; main unchanged.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
 > Last verified: 2026-11-21 against `ffb87ad96eab6283c773bfd150c81497979b536a` (protected `main` after #213 squash). M5's remaining thin-runner refactor and #199 authentic-media acceptance are still OPEN; no publishing or human approval was granted.
@@ -53,8 +53,8 @@
 
 | Property | Verified value |
 |---|---|
-| Default branch | `d60017269683079943c93eb1aed6e150511a439a` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
-| Change | X V2.0-R1 candidate: experimental cadence, text-first default, general-interest short review, legacy image inference |
+| Default branch | `3cbf8a9691476a3e8e69ecb71cbcc3351576e7b7` (base `a1dd99d27867ccef70821549837313d22c45bb61`) |
+| Change | X V2.0-R1 candidate: experimental cadence, text-first default, general-interest short review, reward-mainline originality gate + v2 schema, legacy image inference |
 | Boundary | Candidate only; `main` unchanged; no publication, account action or deployment |
 
 ### Git — verified 2026-11-27 on feat/production-hardening (PR #230)
