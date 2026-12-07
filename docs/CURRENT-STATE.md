@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-07, branch feat/x-growth-v2-r1 (PR #234 candidate); X V2.0-R1 experimental cadence (2/day target, 0-3 range), text-first default, short-post review scoped to general-interest, and legacy image-record inference. Candidate only; main unchanged.
+> Last verified: 2026-12-08, branch feat/x-growth-v2-r1 (PR #234 candidate); X V2.0-R1 experimental cadence (2/day target, 0-3 range), text-first default, short-post review scoped to general-interest, and legacy image-record inference. Candidate only; main unchanged.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
 > Last verified: 2026-11-21 against `ffb87ad96eab6283c773bfd150c81497979b536a` (protected `main` after #213 squash). M5's remaining thin-runner refactor and #199 authentic-media acceptance are still OPEN; no publishing or human approval was granted.
