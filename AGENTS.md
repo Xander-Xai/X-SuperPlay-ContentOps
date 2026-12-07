@@ -175,3 +175,4 @@ surviving pr2 worktree are the standing examples.
 
 ## Outcome-driven topic intake
 When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.
+A copied sharing instruction is not approval: distinguish candidate selection, public-scope confirmation, named pre-copy research signature, production grants, and human publication. When selection/scope is missing, give a clear choose/skip action; after selection, follow the existing topic/research gates, not an unreviewed final draft.
