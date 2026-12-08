@@ -432,6 +432,14 @@
       "purpose": "HOLD: 10 unpushed commits in worktree D:/Projects/_worktrees/contentops-rebuild, no PR; disposition undecided",
       "status": "archived",
       "expires": "2027-01-08"
+    },
+    {
+      "name": "docs/7-closeout-20261208",
+      "pr": 237,
+      "created": "2026-12-08",
+      "purpose": "bounded repository documentation closeout: README/Tier-1 convergence, INDEX coverage, ADR-007/ADR-018 clarification, dev_check/CI governance wiring and branch-registry reconciliation",
+      "status": "active",
+      "expires": "2027-01-08"
     }
   ]
 }
