@@ -1,5 +1,8 @@
 # Editorial operations V1
 
+> Last verified: 2026-12-09 (prospective score review and feedback handoff from #240; native draft, peer patterns, cost lanes, series cadence and lifecycle from #241).
+> 最后验证：2026-12-09（#240 的前瞻评分复盘与反馈交接；#241 的原生编辑草稿、同行手法、成本范围、系列节奏与生命周期）。
+
 Refs #216. Local advisory planning only.
 
 ## Upstream research, 2026-11-26

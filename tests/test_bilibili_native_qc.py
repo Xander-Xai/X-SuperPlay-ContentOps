@@ -85,6 +85,32 @@ def test_native_source_geometry_requires_every_shot_to_be_landscape():
         assert result["failed_shot_indices"] == [1]
 
 
+def test_display_geometry_honours_rotation_and_pixel_aspect():
+    rotate = {"width": 1920, "height": 1080, "side_data_list": [{"rotation": 90}]}
+    assert qc_video.display_geometry(rotate) == (1080, 1920)
+    assert qc_video.display_geometry({"width": 1920, "height": 1080,
+                                      "tags": {"rotate": "-90"}}) == (1080, 1920)
+    assert qc_video.display_geometry({"width": 720, "height": 576,
+                                      "sample_aspect_ratio": "64:45"}) == (1024, 576)
+    assert qc_video.display_geometry({"width": 1280, "height": 720,
+                                      "sample_aspect_ratio": "0:1"}) == (1280, 720)
+
+
+def test_native_source_geometry_rejects_rotated_portrait_as_landscape():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        rotated = project / "rotated.mp4"
+        rotated.write_bytes(b"fixture")
+        stream = {"codec_type": "video", "width": 1920, "height": 1080,
+                  "side_data_list": [{"rotation": 90}]}
+        with mock.patch.object(qc_video, "ffprobe_meta",
+                               side_effect=lambda p: {"streams": [stream]}):
+            result = qc_video._native_source_geometry_check(
+                project, {"shots": [{"video": str(rotated)}]})
+        assert result["ok"] is False
+        assert result["failed_shot_indices"] == [0]
+
+
 def test_native_source_geometry_rejects_unverifiable_shots():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)

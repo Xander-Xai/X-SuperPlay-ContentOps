@@ -10,6 +10,7 @@ from pathlib import Path
 
 import editorial_ops as ops
 import platform_learning_loop as learning
+import production_gates as gates
 
 sys.path.insert(0, str(ops.ROOT / "src"))
 from contentops.workflow import (WorkflowError, load_workflow, reconcile,
@@ -100,7 +101,10 @@ def project_status(root, slug, q):
             return {"state": "WORKFLOW_UNAVAILABLE"}
         doc = load_workflow(file)
         expected = CONTRACT_ID if q["format"] == "video" else GRAPHIC_CONTRACT_ID
-        if (doc["slug"] != slug or doc["account"] != q["account"]
+        # A graphic workflow records the Bundle treatment (e.g. "explorer"), not
+        # the account DNA slug, so canonicalise before comparing.
+        account = gates.ACCOUNT_ALIASES.get(doc["account"], doc["account"])
+        if (doc["slug"] != slug or account != q["account"]
                 or doc["contract"] != expected):
             return {"state": "WORKFLOW_SCOPE_MISMATCH"}
         # Reconcile in memory only. Existing gate fingerprints, not status

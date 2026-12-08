@@ -176,11 +176,17 @@ def main() -> int:
     parser.add_argument("account", help="Account slug or path to its JSON DNA")
     args = parser.parse_args()
     candidate = Path(args.account)
-    dna_path = candidate if candidate.is_file() else ROOT / "config" / "accounts" / f"{args.account}.json"
+    if candidate.is_file():
+        dna_path = candidate
+    else:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.account):
+            parser.error("account must be a slug ([a-z0-9][a-z0-9-]*) or an existing DNA file")
+        dna_path = ROOT / "config" / "accounts" / f"{args.account}.json"
     dna = json.loads(dna_path.read_text(encoding="utf-8"))
+    text = render_easel_yaml(dna, ROOT)
     output = ROOT / "projects" / dna["slug"] / "easel.yaml"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render_easel_yaml(dna, ROOT), encoding="utf-8", newline="\n")
+    output.write_text(text, encoding="utf-8", newline="\n")
     print(f"Wrote {output.relative_to(ROOT).as_posix()}")
     return 0
 

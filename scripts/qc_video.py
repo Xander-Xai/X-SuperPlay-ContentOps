@@ -274,6 +274,40 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
         raise ValueError(f"NATIVE_CANVAS_UNVERIFIED: {exc}") from None
 
 
+def display_geometry(stream: dict) -> tuple[int, int]:
+    """Return the width/height a player shows, not the coded frame size.
+
+    Portrait phone video is normally stored landscape-coded with a 90-degree
+    display matrix, so coded dimensions alone would accept the exact portrait
+    source a 16:9 gate must reject. Non-square pixels are honoured too.
+    """
+    width = int(stream.get("width") or 0)
+    height = int(stream.get("height") or 0)
+    rotation = 0
+    for side in stream.get("side_data_list") or []:
+        if "rotation" not in side:
+            continue
+        try:
+            rotation = int(float(side["rotation"]))
+        except (TypeError, ValueError):
+            pass
+    if not rotation:
+        try:
+            rotation = int(float((stream.get("tags") or {}).get("rotate") or 0))
+        except (TypeError, ValueError):
+            pass
+    if rotation % 180:
+        width, height = height, width
+    numerator, _, denominator = str(stream.get("sample_aspect_ratio") or "1:1").partition(":")
+    try:
+        sar = float(numerator) / float(denominator)
+    except (TypeError, ValueError, ZeroDivisionError):
+        sar = 1.0
+    if sar > 0 and sar != 1.0:
+        width = int(round(width * sar))
+    return width, height
+
+
 def _native_source_geometry_check(project: Path, storyboard: dict) -> dict:
     """Require every native horizontal storyboard shot to source 16:9 media.
 
@@ -313,7 +347,7 @@ def _native_source_geometry_check(project: Path, storyboard: dict) -> dict:
         meta = ffprobe_meta(source_path)
         stream = next((row for row in meta.get("streams", [])
                        if row.get("codec_type") == "video"), {})
-        width, height = int(stream.get("width") or 0), int(stream.get("height") or 0)
+        width, height = display_geometry(stream)
         checked += 1
         if width <= 0 or height <= 0 or abs(width * 9 - height * 16) > 2:
             failed.append(index)

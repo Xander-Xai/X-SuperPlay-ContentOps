@@ -1,5 +1,6 @@
 # Real delivery acceptance / 真实交付验收 (#199)
 
+> Last verified: 2026-12-09 (engineering subset landed via #242; still candidate engineering work only — no new media, founder review or human acceptance).
 > Last verified: 2026-11-26. Candidate engineering work only; no new media or human acceptance.
 
 ## Research and adoption boundary

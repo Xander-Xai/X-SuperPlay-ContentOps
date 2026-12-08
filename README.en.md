@@ -4,7 +4,8 @@
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
+> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` (2026-12-08 11:45 +08:00, PR #236). This pass re-checked the test-suite count, CI step count, pinned engine, gate counts, skill declarations and platform registry. No media was re-rendered and nothing was published.
 > 最后验证：2026-12-08，`main` @ `7afd0c9d`。
 
@@ -51,7 +52,7 @@ The table describes the `main` baseline. Code existence, historical renders and 
 | X | `main` manual-only editorial track | Editorial gate, manual package, URL recording and offline metric analysis exist; no publication API and no automatic metric collection. The V2.0-R1 parameters are on `main` (#234/#235, corrected by #236) |
 | Auto-publishing | — | **Not in scope** |
 | Publication record | — | No delivery receipt in this repository records a real platform URL (see `docs/CURRENT-STATE.md`; 2026-12-08: 0) |
-| Tests | `main` | 2026-12-08: 133 suites under `tests/test_*.py`, each wired into CI as a named step; the authoritative count is `git ls-files 'tests/test_*.py' \| wc -l`. Complete local gate: `python scripts/dev_check.py` |
+| Tests | `main` | 2026-12-09: 135 suites under `tests/test_*.py`, each wired into CI as a named step; the authoritative count is `git ls-files 'tests/test_*.py' \| wc -l`. Complete local gate: `python scripts/dev_check.py` |
 | Production ready | — | **No** — no track is `PRODUCTION_ACCEPTED` |
 
 **In progress, not yet on `main`:** the multi-engine router (`EngineRouter` + `config/engine_registry.json` + account-DNA `render.engine_policy`) and its template/token work live on the unmerged `refactor/p0-dna-multi-engine` branch and are **not** part of the `main` capability described here. Open PRs and issues live on GitHub; this README does not freeze live counts.
@@ -174,7 +175,7 @@ python scripts\qc_video.py projects\my-video
 ## 11. Engineering verification, CI and evidence
 
 - Complete local gate: `python scripts/dev_check.py` (repo policy, subprocess policy, skill references, docs, i18n, doc freshness, basic tests, `git diff --check`).
-- Tests: there is no pytest; each `tests/test_*.py` is a standalone script and must be wired into `.github/workflows/ci.yml` as a named step or it never runs. On 2026-12-08: 133 suites and 133 named Python CI steps. CI installs Pillow and ffmpeg; suites needing optional runtimes SKIP, so a green run can hide skipped coverage.
+- Tests: there is no pytest; each `tests/test_*.py` is a standalone script and must be wired into `.github/workflows/ci.yml` as a named step or it never runs. On 2026-12-09: 135 suites and 135 named Python CI steps. CI installs Pillow and ffmpeg; suites needing optional runtimes SKIP, so a green run can hide skipped coverage.
 - Documentation freshness: every tracked doc carries a verification date; a commit touching its mapped code after that date fails `scripts/check_doc_freshness.py` locally and in CI (rules in [docs/DOC-SYNC.md](docs/DOC-SYNC.md)).
 - Branch governance: `config/governance/branch-registry.json` is validated offline by `scripts/check_branch_registry.py --today <date>`; `expires` is a review date, not a deletion deadline.
 - Receipts: QC receipts cross `contentops.qc_canonical` (logical `project://`/`repo://` paths, explicit `currency` and `graded_target`); absolute host paths are never committed.

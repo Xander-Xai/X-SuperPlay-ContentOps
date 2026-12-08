@@ -4,8 +4,9 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
+> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
 > 最后验证：2026-12-08，`main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff`（2026-12-08 11:45 +08:00，PR #236）。本轮逐项核对了测试套件数、CI 步骤数、引擎固定版本、门禁数量、技能声明与平台注册表；未重新渲染任何媒体，也未执行发布。
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d`.
 
 ## 1. 项目定位与价值
@@ -51,7 +52,7 @@ ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反�
 | X | `main` 人工编辑轨道 | 编辑门禁、人工发布包、URL 登记与离线指标分析已实现；不调用发布 API，也不自动采集指标。V2.0-R1 参数已并入 `main`（#234/#235，修正 #236） |
 | 自动发布 | — | **不在范围内** |
 | 发布记录 | — | 本仓现有回执中没有登记真实平台 URL 的交付包（以 `docs/CURRENT-STATE.md` 为准，2026-12-08：0） |
-| 测试 | `main` | 2026-12-08：`tests/test_*.py` 共 133 个套件，CI 逐一具名接入；权威数量以 `git ls-files 'tests/test_*.py' \| wc -l` 为准。完整本地门禁：`python scripts/dev_check.py` |
+| 测试 | `main` | 2026-12-09：`tests/test_*.py` 共 135 个套件，CI 逐一具名接入；权威数量以 `git ls-files 'tests/test_*.py' \| wc -l` 为准。完整本地门禁：`python scripts/dev_check.py` |
 | 生产就绪 | — | **否**——没有任何轨道达到 `PRODUCTION_ACCEPTED` |
 
 **进行中、尚未进入 `main` 的工作：** 多引擎路由（`EngineRouter` + `config/engine_registry.json` + 账号 DNA `render.engine_policy`）与配套模板/令牌改动在未合并的 `refactor/p0-dna-multi-engine` 分支上开发中，**不是**本文描述的 `main` 能力。开放 PR 与 Issue 见 GitHub；本 README 不固化实时数量。
@@ -172,7 +173,7 @@ python scripts\qc_video.py projects\my-video
 ## 11. 工程验证、CI 与证据原则
 
 - 本地完整门禁：`python scripts/dev_check.py`（仓库策略、子进程策略、Skill 引用、文档、i18n、文档保鲜、基础测试、`git diff --check`）。
-- 测试：没有 pytest；每个 `tests/test_*.py` 是独立脚本，必须在 `.github/workflows/ci.yml` 中具名接入，否则从不运行。2026-12-08：133 个套件、133 个具名 Python CI 步骤。CI 安装 Pillow 与 ffmpeg；缺少可选运行时的套件会 SKIP，绿色运行可能掩盖未覆盖。
+- 测试：没有 pytest；每个 `tests/test_*.py` 是独立脚本，必须在 `.github/workflows/ci.yml` 中具名接入，否则从不运行。2026-12-09：135 个套件、135 个具名 Python CI 步骤。CI 安装 Pillow 与 ffmpeg；缺少可选运行时的套件会 SKIP，绿色运行可能掩盖未覆盖。
 - 文档保鲜：每份跟踪文档带验证日期；其映射代码在日期之后有提交即判定过期，由 `scripts/check_doc_freshness.py` 在本地与 CI 校验（规则见 [docs/DOC-SYNC.md](docs/DOC-SYNC.md)）。
 - 分支治理：`config/governance/branch-registry.json` 由 `scripts/check_branch_registry.py --today <日期>` 离线校验；`expires` 是复核日期，不是删除期限。
 - 回执：QC 回执经 `contentops.qc_canonical` 规范化（逻辑 `project://`/`repo://` 路径、显式 `currency` 与 `graded_target`）；不得提交绝对主机路径。

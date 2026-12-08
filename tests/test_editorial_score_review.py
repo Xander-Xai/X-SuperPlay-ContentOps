@@ -109,6 +109,16 @@ class ScoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.link(self.data, self.metrics, ident, l["content_id"], l["post_url"], "Founder", True)
 
+    def test_replay_refuses_a_changed_published_at(self):
+        ident = self.candidates[0]["id"]
+        self.bind(0)
+        changed = datetime.fromisoformat(self.published) + timedelta(hours=6)
+        self.posts[0]["published_at"] = changed.isoformat()
+        self.save()
+        with self.assertRaises(ValueError):
+            review.link(self.data, self.metrics, ident, self.posts[0]["content_id"],
+                        self.posts[0]["post_url"], "Founder", True)
+
     def test_retrospective_and_confirmation_refused(self):
         ident = self.candidates[0]["id"]
         with self.assertRaises(ValueError):
