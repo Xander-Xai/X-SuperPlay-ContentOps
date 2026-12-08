@@ -2,7 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
-> Last verified: 2026-12-09 — #215 Future Intelligence per-video 30–300 s policy; other facts unchanged.
+> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
 > 本文把「我手动录屏 → 项目加工 → 两个账号 → 多个平台」这条真实生产线写成
