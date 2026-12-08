@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-08T00:10:00+08:00",
+  "verified_at": "2026-12-08T18:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -368,6 +368,70 @@
       "purpose": "Audience feedback inbox and confirmed topic signal handoff, Refs #224",
       "status": "active",
       "expires": "2026-12-26"
+    },
+    {
+      "name": "docs/build-learn-in-public-20261207",
+      "pr": 233,
+      "created": "2026-12-07",
+      "purpose": "docs-only public learning/building intake convention (Editorial Ops) routed through existing gates; no router, permission or publish change; merged as #233 and remote branch deleted",
+      "status": "merged",
+      "expires": "2027-01-08"
+    },
+    {
+      "name": "feat/harness-governance",
+      "pr": 232,
+      "created": "2026-11-27",
+      "purpose": "harness governance stack (32 files); scope overlaps Dev Workbench and AgentGovernance; Owner decision required on converge-as-adapter vs descope; worktree D:/Projects/_worktrees/contentops-harness holds uncommitted files",
+      "status": "active",
+      "expires": "2027-01-08"
+    },
+    {
+      "name": "feat/216-native-editorial-variants",
+      "pr": 223,
+      "created": "2026-11-26",
+      "purpose": "native editorial variants for #216; draft PR, mechanical doc/registry conflicts still open",
+      "status": "active",
+      "expires": "2027-01-08"
+    },
+    {
+      "name": "feat/226-editorial-score-review",
+      "pr": 227,
+      "created": "2026-11-26",
+      "purpose": "editorial score and review slice for #224/#226; draft PR, behind main, mergeable",
+      "status": "active",
+      "expires": "2027-01-08"
+    },
+    {
+      "name": "fix/215-fi-duration-policy",
+      "pr": 218,
+      "created": "2026-11-26",
+      "purpose": "future-intelligence 30-300s duration policy plus regression suite for #215; draft PR with nine conflicts",
+      "status": "active",
+      "expires": "2027-01-08"
+    },
+    {
+      "name": "feat/208-shared-graphic-workflow",
+      "pr": null,
+      "created": "2026-11-17",
+      "purpose": "HOLD: 34 unique added files for the shared graphic workflow, no PR; Issue #208 remains open. Registered as archived because the schema has no PR-less active status; this is retention, not a finished snapshot",
+      "status": "archived",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "refactor/p0-dna-multi-engine",
+      "pr": null,
+      "created": "2026-11-17",
+      "purpose": "PROTECTED: current main-worktree branch (DNA-driven multi-engine routing, 3.4k uncommitted lines); no PR. Registered as archived because the schema has no PR-less active status; retained for the planned split, not retired",
+      "status": "archived",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "feat/233-unified-production-rebuild",
+      "pr": null,
+      "created": "2026-12-03",
+      "purpose": "HOLD: 10 unpushed commits in worktree D:/Projects/_worktrees/contentops-rebuild, no PR; disposition undecided",
+      "status": "archived",
+      "expires": "2027-01-08"
     }
   ]
 }

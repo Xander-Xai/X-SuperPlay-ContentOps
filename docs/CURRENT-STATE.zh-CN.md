@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-08，`main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff`（PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
+> 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
 > 最后验证：2026-11-21，对照 #213 合并后的受保护 `main` @ `ffb87ad96eab6283c773bfd150c81497979b536a`；M5 编排器瘦身和 #199 真实视频交付未完成，未授予发布或人工审核通过。
@@ -53,11 +53,11 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
-### Git — 2026-12-08 于 `main` 验证（PR #236 已合并）
+### Git — 2026-12-08 于 `main` 验证（#233 已合并）
 
 | 属性 | 已验证值 |
 |---|---|
-| 默认分支 | `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` —— PR #236 已合并 |
+| 默认分支 | `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` —— #233（纯文档接入口径）在 #236 `7afd0c9d` 之后合并 |
 | 合并 HEAD SHA | #234 `33309de9a270642e947679c5e81cc47ac537590b` → `760ec2f3bb0283191e33078db40c8cb160b62f95`；#235 `1258038b`（文档记录）；#236 `7afd0c9d`（general_interest 原创帖计数修正）；基线 `a1dd99d27867ccef70821549837313d22c45bb61` |
 | 变更 | X V2.0-R1 现为 `main` 当前规则：实验节奏、默认 text、general-interest 短帖审核、奖励主线原创门禁 + v2 schema、旧图片记录推断、旧状态别名归一；#236 修正本地学习回路的原创帖计数 |
 | 边界 | 已合并至 `main`；未发布、未操作账号、未部署 |
