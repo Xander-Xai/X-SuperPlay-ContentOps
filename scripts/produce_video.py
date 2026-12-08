@@ -591,6 +591,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             narration_model: str = "speech-2.8-hd",
             temporary_narration_voice: bool = False,
             mock_tts: bool = False,
+            mock_audio: bool = False,
             cost_budget_cny: float = 0.0,
             avatar_provider: str | None = None,
             avatar_generation_choice: str | None = None,
@@ -795,6 +796,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 "avatar_generation_confirmed": avatar_generation_confirmed,
                 "avatar_confirmation": avatar_confirmation,
             })
+        if mock_audio:
+            build_options["mock_audio"] = True
         if rerender_shots:
             build_options["rerender_shots"] = tuple(dict.fromkeys(rerender_shots))
         if assets_dir is not None:
@@ -889,6 +892,8 @@ def main(argv: list[str] | None = None) -> int:
                                            "Windows SAPI and edge-tts are disabled)")
     parser.add_argument("--mock-tts", action="store_true",
                         help="Test-only offline mock narration; writes is_mock=true and production_ready=false")
+    parser.add_argument("--mock-audio", action="store_true",
+                        help="Dev-only mock BGM bed when assets/audio_library/bgm/ is empty; never for production")
     parser.add_argument("--narration-audio", default=None,
                         help="audio file for receipt-bound existing narration")
     parser.add_argument("--narration-receipt", default=None,
@@ -989,6 +994,7 @@ def main(argv: list[str] | None = None) -> int:
                          narration_model=args.narration_model,
                          temporary_narration_voice=args.temporary_narration_voice,
                          mock_tts=args.mock_tts,
+                         mock_audio=args.mock_audio,
                          cost_budget_cny=args.cost_budget_cny,
                          avatar_provider=args.avatar_provider,
                          avatar_assets_dir=(Path(args.avatar_assets_dir).expanduser().resolve()

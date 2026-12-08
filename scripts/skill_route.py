@@ -74,6 +74,8 @@ ALLOWLIST_ONLY: bool = True
 ALLOWLIST_REPO_SKILLS: frozenset[str] = frozenset({
     "x-high-engagement-copywriter",
     "x-organic-growth-operator",
+    "mechanism-choreographer",
+    "visual-craft-director",
 })
 
 ALLOWLIST_SHARED_SKILLS: frozenset[str] = frozenset({

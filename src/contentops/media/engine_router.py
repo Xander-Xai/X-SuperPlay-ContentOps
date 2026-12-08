@@ -330,7 +330,7 @@ def _extract_manim_scene_classes(py_path: Path) -> List[str]:
                 base_names.append(base.id)
             elif isinstance(base, ast.Attribute):
                 base_names.append(base.attr)
-        if any(b in ("TokenizedScene", "Scene") for b in base_names):
+        if any(b in ("TokenizedScene", "Scene", "MovingCameraScene") for b in base_names):
             classes.append(node.name)
     return classes
 

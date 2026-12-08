@@ -749,6 +749,32 @@ def _ocr_local_asset_for_placement(project: Path, placement_id: str,
     return mapped_id
 
 
+def _effective_visual_template(
+    beat_payload: Mapping[str, Any],
+    *,
+    engine_id: str = "hyperframes",
+    beat_type: str = "",
+    explicit_visual_tpl: str = "",
+) -> str:
+    """Resolve concrete visual template name, keeping HOOK_FULL/KINETIC_CALLOUT/SLOT_MATRIX/LIVE_WORKFLOW out of legacy collapse."""
+    bt = str(beat_type or beat_payload.get("beat_type") or "").strip()
+    explicit = str(explicit_visual_tpl or beat_payload.get("visual_beat_template") or "").strip()
+    if engine_id == "manim":
+        return explicit or bt
+    if bt == "slot_matrix" or beat_payload.get("slot_matrix"):
+        return explicit or "SLOT_MATRIX"
+    if bt == "live_workflow" or beat_payload.get("live_workflow"):
+        return explicit or "LIVE_WORKFLOW"
+    has_hero = beat_payload.get("counter_to") is not None or beat_payload.get("hero_value") is not None or bool(beat_payload.get("hero_stat"))
+    if bt == "hook_card" and (not explicit or explicit == "CONCEPT_CARD"):
+        return "HOOK_FULL"
+    if bt in ("kinetic_caption", "insight_cards") and has_hero and (not explicit or explicit == "CONCEPT_CARD"):
+        return "KINETIC_CALLOUT"
+    if explicit:
+        return explicit
+    return bt
+
+
 def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], *,
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
@@ -905,7 +931,11 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                 "PIP_OVERLAY": "tech_demo_pip",
                 "CONCEPT_CARD": "insight_cards",
                 "KINETIC_CALLOUT": kinetic_slot,
+                "SLOT_MATRIX": "slot_matrix",
+                "LIVE_WORKFLOW": "live_workflow",
+                "CYCLE_GRAPH": "cycle_graph",
                 "FORMULA_DERIVATION": "formula_derivation",
+                "FORMULA_FOCUS": "formula_derivation",
                 "ALGORITHM_DIAGRAM": "algorithm_diagram",
                 "MATH_GRAPH": "math_graph",
                 "MATH_FORMULA_REVEAL": "math_formula_reveal",
@@ -1050,9 +1080,14 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             fallback_media_rel = ""
         media_rel = explicit_media_rel or fallback_media_rel
         extra_manim_keys = (
-            "steps", "nodes", "edges", "terms", "variables", "tokens",
-            "matrix", "labels", "series", "curves", "definition_source", "title", "kicker",
+            "steps", "nodes", "edges", "events", "layout", "loop_counter",
+            "tex", "tex_parts", "formula_steps", "focus_terms", "annotations",
+            "terms", "variables", "tokens", "matrix", "labels", "series", "curves",
+            "definition_source", "title", "kicker", "summary", "subtitle",
             "custom_scene", "scene_class", "custom_props",
+            "slot_matrix", "live_workflow",
+            "hero_stat", "hero_label", "pill_label", "icon", "bars",
+            "compare_labels", "gauge_label", "gauge_formula", "status_tone",
         )
         beat_payload = {
             "tag": str(shot.get("tag") or line.get("tag") or "实测"),
@@ -1107,10 +1142,12 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             or routing_meta.get("template_pack")
             or ""
         ).strip()
-        effective_visual_template = (
-            beat_type
-            if engine_id == "manim"
-            else str(shot.get("visual_beat_template") or line.get("visual_beat_template") or beat_type)
+        explicit_visual_tpl = str(shot.get("visual_beat_template") or line.get("visual_beat_template") or "").strip()
+        effective_visual_template = _effective_visual_template(
+            beat_payload,
+            engine_id=engine_id,
+            beat_type=beat_type,
+            explicit_visual_tpl=explicit_visual_tpl,
         )
         beat_spec = BeatSpec(
             beat_id=placement_id,
@@ -1121,7 +1158,7 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
             payload=beat_payload,
             trigger_keyword=shot.get("trigger_keyword") or line.get("trigger_keyword"),
             transition="fade" if shot.get("chapter_boundary") else "hard_cut",
-            transition_duration_s=0.25 if shot.get("chapter_boundary") else 0.0,
+            transition_duration_s=0.18 if shot.get("chapter_boundary") else 0.0,
             chapter_boundary=bool(shot.get("chapter_boundary", False)),
         )
         prepared_beats.append({
@@ -2340,17 +2377,26 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "m
         shutil.copyfile(audio, target)
     payload = {
         "schema": "contentops.m5-narration/v1",
+        "provider": previous.get("provider", "existing"),
         "engine": previous.get("engine", "existing"),
-        "voice_provider": "existing",
+        "is_mock": bool(previous.get("is_mock", False)),
+        "voice_provider": previous.get("voice_provider", "existing"),
         "voice": previous.get("voice"),
+        "tts_speed": previous.get("tts_speed"),
+        "measured_cps": previous.get("measured_cps"),
+        "silence_ratio": previous.get("silence_ratio"),
+        "pause_compaction": previous.get("pause_compaction"),
         "network": False,
         "cost": 0,
         "audio": target.relative_to(project).as_posix(),
+        **({"word_timestamps": previous["word_timestamps"]} if previous.get("word_timestamps") else ({"word_timestamps": word_timestamps_target.relative_to(project).as_posix()} if word_timestamps_target.is_file() else {})),
         "sha256": _sha256(target),
         "text_sha256": text_sha,
         "duration_s": round(_duration(target), 3),
         "lines": lines,
-        "quality_note": "reused narration bound to this script by its receipt",
+        **({"line_receipts": previous["line_receipts"]} if previous.get("line_receipts") else {}),
+        **({"clone_inventory": previous["clone_inventory"]} if previous.get("clone_inventory") else {}),
+        "quality_note": previous.get("quality_note") or "reused narration bound to this script by its receipt",
         "source_receipt": receipt_path.as_posix(),
     }
     _write_json(project / "receipts" / "narration.json", payload)
@@ -2692,6 +2738,61 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
             storyboard["bgm"] = local_bgm
         elif (ROOT / local_bgm).is_file():
             storyboard["bgm"] = local_bgm
+    else:
+        from contentops.media.bgm_planner import index_audio_library, select_track
+
+        acct_slug = str(config.get("account_slug") or config.get("account_id") or "").strip()
+        ctype = str(config.get("content_type") or "tech_review").strip()
+        mood_pref = str(config.get("bgm_mood") or "").strip() or None
+        lib_index = index_audio_library()
+        selection = select_track(lib_index, account_slug=acct_slug, content_type=ctype, mood=mood_pref)
+        if selection.get("state") == "SELECTED" and selection.get("selected"):
+            sel = selection["selected"]
+            sel_path = Path(str(sel.get("full_path") or ""))
+            if sel_path.is_file():
+                try:
+                    storyboard["bgm"] = sel_path.resolve().relative_to(ROOT.resolve()).as_posix()
+                except ValueError:
+                    storyboard["bgm"] = str(sel_path)
+                storyboard["bgm_selection"] = {
+                    "asset_id": sel.get("asset_id"),
+                    "reason": selection.get("selection_reason"),
+                    "license_id": sel.get("license_id"),
+                }
+        elif config.get("mock_audio"):
+            mock_bgm = project / "work" / "mock-bgm-bed.wav"
+            mock_bgm.parent.mkdir(parents=True, exist_ok=True)
+            import math as _math
+            import struct as _struct
+            import wave as _wave
+
+            sr = 44100
+            dur_s = max(6.0, float(narration.get("duration_s") or 10.0))
+            frames = int(dur_s * sr)
+            pcm = bytearray()
+            for idx_f in range(frames):
+                t = idx_f / sr
+                val = (
+                    0.09 * _math.sin(2.0 * _math.pi * 174.61 * t)
+                    + 0.06 * _math.sin(2.0 * _math.pi * 220.00 * t)
+                    + 0.04 * _math.sin(2.0 * _math.pi * 261.63 * t)
+                )
+                pcm.extend(_struct.pack("<h", int(val * 32767.0)))
+            with _wave.open(str(mock_bgm), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sr)
+                wf.writeframes(bytes(pcm))
+            storyboard["bgm"] = "work/mock-bgm-bed.wav"
+            storyboard["mock_audio"] = True
+        else:
+            print(
+                "[BGM NOTICE] assets/audio_library/bgm/ 尚无已授权真实配乐"
+                "（STRICT 模式严禁使用合成正弦波冒充 BGM）。请将无版权 .mp3/.wav 放入 "
+                "assets/audio_library/bgm/ 并在 assets/audio_library/manifest.json 注册；"
+                "开发测试可使用 --mock-audio 占位。",
+                file=sys.stderr,
+            )
 
     sfx_source = (media_audio.get("sfx") if media_audio else None) or config.get("sfx") or []
     if sfx_source:
@@ -2719,6 +2820,7 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
         if placements:
             storyboard["sfx"] = placements
     elif style_preset_doc:
+        from contentops.media.bgm_planner import resolve_sfx_asset
         from contentops.media.style_preset import build_style_plan
 
         s_plan = build_style_plan(script, style_preset_doc)
@@ -2726,6 +2828,14 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
         density_per_min = float((style_preset_doc.get("pacing") or {}).get("sfx_density_per_min") or 8.0)
         max_sfx = max(1, int(round((total / 60.0) * density_per_min))) if total > 0 else 4
         nar_by_id = {str(nr.get("line_id") or ""): float(nr.get("start") or 0.0) for nr in (narration.get("lines") or [])}
+        semantic_map = {
+            "numbers": "node_tick",
+            "contrast": "camera_whoosh",
+            "proper_nouns": "card_pop",
+            "conclusion": "insight_chime",
+            "problem": "alert_buzz",
+            "metric": "counter_rise",
+        }
         placements = []
         for idx, b in enumerate(s_plan.get("beats") or []):
             if len(placements) >= max_sfx:
@@ -2733,16 +2843,44 @@ def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, An
             triggers = list(b.get("sync_triggers") or [])
             if not triggers:
                 continue
-            sfx_name = str(triggers[0].get("sfx") or "tick_mech").strip()
-            rel_sfx = f"assets/sfx/{sfx_name}.wav"
-            if not ((project / rel_sfx).is_file() or (ROOT / rel_sfx).is_file()):
+            cat = str(triggers[0].get("category") or "").strip().lower()
+            sfx_name = semantic_map.get(cat) or str(triggers[0].get("sfx") or "node_tick").strip()
+            resolved_sfx = resolve_sfx_asset(sfx_name)
+            if resolved_sfx is None:
                 continue
+            try:
+                rel_sfx = resolved_sfx.resolve().relative_to(ROOT.resolve()).as_posix()
+            except ValueError:
+                rel_sfx = str(resolved_sfx)
             at = round(nar_by_id.get(str(b.get("id") or ""), idx * 2.5), 3)
             if total > 0 and at >= total - 0.1:
                 continue
-            placements.append({"file": rel_sfx, "at": at, "volume": 0.25, "trigger": triggers[0].get("category")})
+            placements.append({"file": rel_sfx, "at": at, "volume": 0.25, "trigger": cat or triggers[0].get("sfx")})
         if placements:
             storyboard["sfx"] = placements
+
+    # Collect pre-punchline BGM drop-out cues (explicit dropout_ms or dropout_keyword)
+    dropouts: List[Dict[str, Any]] = list(config.get("bgm_dropouts") or [])
+    wt_doc_sb = _read_json_or_none(project / "assets" / "voice" / "word_timestamps.json") or {}
+    wt_words_sb = list(wt_doc_sb.get("words") or [])
+    for line in (script.get("lines") or []):
+        if not isinstance(line, dict):
+            continue
+        if line.get("dropout_ms") is not None:
+            dropouts.append({
+                "dropout_ms": int(line["dropout_ms"]),
+                **({"duration_ms": int(line["dropout_duration_ms"])} if line.get("dropout_duration_ms") is not None else {}),
+            })
+        elif line.get("dropout_keyword") and wt_words_sb:
+            import render_hyperframes as rh
+            span = rh.align_keyword_ms(wt_words_sb, str(line["dropout_keyword"]))
+            if span is not None:
+                dropouts.append({
+                    "dropout_ms": int(span[0]),
+                    "keyword": str(line["dropout_keyword"]),
+                })
+    if dropouts:
+        storyboard["bgm_dropouts"] = dropouts
 
     if style_preset_doc:
         storyboard["style_preset"] = style_preset_doc.get("name")
@@ -3545,6 +3683,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
           reference_video: Optional[str] = None,
           template_pack: Optional[str] = None,
           brief_path: Optional[Path | str] = None,
+          mock_audio: bool = False,
           mode: str = "REVIEW") -> Dict[str, Any]:
     if not project.is_dir():
         raise M5Blocked(f"project not found: {project}")
@@ -3573,6 +3712,8 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         }
 
     config = _read_yaml(project / "project.yaml")
+    if mock_audio:
+        config["mock_audio"] = True
     slug = config.get("id") or project.name
     avatar_profile = _load_digital_presenter_profile(config)
     if avatar_profile and avatar_use_decision is not False:
@@ -3882,6 +4023,8 @@ def main() -> int:
                              "Windows SAPI and edge-tts fallbacks are disabled.")
     parser.add_argument("--mock-tts", action="store_true",
                         help="Test-only offline mock narration; writes is_mock=true and production_ready=false")
+    parser.add_argument("--mock-audio", action="store_true",
+                        help="Dev-only mock BGM bed when assets/audio_library/bgm/ is empty; never for production")
     parser.add_argument("--narration-audio", default=None,
                         help="with --narration-provider existing: the audio file to reuse")
     parser.add_argument("--narration-receipt", default=None,
@@ -3935,6 +4078,7 @@ def main() -> int:
                     narration_model=args.narration_model,
                     temporary_voice=args.temporary_narration_voice,
                     mock_tts=args.mock_tts,
+                    mock_audio=args.mock_audio,
                     cost_budget_cny=args.cost_budget_cny,
                     assets_dir=(Path(args.assets).expanduser().resolve()
                                 if args.assets else None),

@@ -2,6 +2,7 @@
   "schema": "contentops.x-account/v1",
   "slug": "x-superplay-english",
   "account": "X · SuperPlay (one bilingual account)",
+  "display_brand_short": "SuperPlay",
   "language": "multi",
   "platforms": [
     "x"

@@ -2,6 +2,7 @@
   "schema": "contentops.account-dna/v2",
   "slug": "x-superplay-1024",
   "account": "X超玩·1024",
+  "display_brand_short": "1024实操",
   "role": "Explore",
   "promise": "亲自测试 AI 新能力、新玩法和新生意，寻找 AI 时代真正值得关注的机会。",
   "audience": [
@@ -285,7 +286,10 @@
         "ui_callout": "hyperframes",
         "kinetic_caption": "hyperframes",
         "insight_cards": "hyperframes",
+        "slot_matrix": "hyperframes",
+        "live_workflow": "hyperframes",
         "formula_derivation": "manim",
+        "cycle_graph": "manim",
         "algorithm_diagram": "manim",
         "math_graph": "manim"
       }

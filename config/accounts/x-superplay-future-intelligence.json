@@ -2,6 +2,7 @@
   "schema": "contentops.account-dna/v2",
   "slug": "x-superplay-future-intelligence",
   "account": "X超玩·未来智能",
+  "display_brand_short": "未来智能",
   "role": "Build",
   "promise": "把 AI 做成真正能运行、上线和解决问题的项目",
   "audience": [
@@ -289,6 +290,7 @@
       "fallback_policy": "fail_fast",
       "beat_routing": {
         "formula_derivation": "manim",
+        "cycle_graph": "manim",
         "algorithm_diagram": "manim",
         "math_graph": "manim",
         "math_formula_reveal": "manim",
@@ -296,7 +298,9 @@
         "hook_card": "hyperframes",
         "ui_callout": "hyperframes",
         "kinetic_caption": "hyperframes",
-        "insight_cards": "hyperframes"
+        "insight_cards": "hyperframes",
+        "slot_matrix": "hyperframes",
+        "live_workflow": "hyperframes"
       }
     },
     "canvas": {

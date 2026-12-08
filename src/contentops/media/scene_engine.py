@@ -178,7 +178,7 @@ def build_manim_sub_beats(
         return []
     step_ms = max(2500, min(3500, int(max_interval_ms)))
     items: List[str] = []
-    for key in ("steps", "nodes", "points", "variables", "tokens", "series"):
+    for key in ("events", "focus_terms", "formula_steps", "steps", "nodes", "points", "variables", "tokens", "series"):
         raw = payload.get(key)
         if isinstance(raw, list) and raw:
             for idx, entry in enumerate(raw):
@@ -189,6 +189,8 @@ def build_manim_sub_beats(
                         or entry.get("title")
                         or entry.get("symbol")
                         or entry.get("text")
+                        or entry.get("node")
+                        or entry.get("callout")
                         or f"step-{idx + 1}"
                     )
                 else:
@@ -869,6 +871,8 @@ class ManimEngine(BaseSceneEngine):
         raw_slot = str(ctx.get("capability_slot") or beat.beat_type or "formula_derivation").strip().lower()
         slot_aliases = {
             "formula_derivation": "formula_derivation",
+            "formula_focus": "formula_derivation",
+            "cycle_graph": "cycle_graph",
             "algorithm_diagram": "algorithm_diagram",
             "math_graph": "math_graph",
             "math_formula_reveal": "math_formula_reveal",
