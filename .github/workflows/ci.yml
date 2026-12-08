@@ -761,6 +761,12 @@ jobs:
       - name: Run V2-B bespoke project-level scene and TinyTeX probe tests
         run: python tests/test_bespoke_scenes_v2b.py
 
+      - name: Run V3-A craft upgrade tests (backdrops, icons, layout, PiP, audio dropout/xfade)
+        run: python tests/test_v3a_craft_upgrades.py
+
+      - name: Run V3-B MovingCamera, universal primitives, and craft skills tests
+        run: python tests/test_v3b_universal_primitives.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 
