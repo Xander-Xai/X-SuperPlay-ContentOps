@@ -56,7 +56,8 @@ SCENE_MODULE = ROOT / "scripts" / "manim_scenes.py"
 SCENE_CLASS = {
     "math_formula_reveal": "MathFormulaReveal",
     "attention_matrix_flow": "AttentionMatrixFlow",
-    "formula_derivation": "FormulaDerivationScene",
+    "formula_derivation": "FormulaFocusScene",
+    "cycle_graph": "CycleGraphScene",
     "algorithm_diagram": "AlgorithmDiagramScene",
     "math_graph": "MathGraphScene",
 }
@@ -432,6 +433,8 @@ def _normalize_template_name(raw_name: str) -> str:
     key = str(raw_name or "").strip().lower()
     aliases = {
         "formula_derivation": "formula_derivation",
+        "formula_focus": "formula_derivation",
+        "cycle_graph": "cycle_graph",
         "algorithm_diagram": "algorithm_diagram",
         "math_graph": "math_graph",
         "math_formula_reveal": "math_formula_reveal",
