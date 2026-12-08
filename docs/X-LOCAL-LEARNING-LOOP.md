@@ -6,17 +6,18 @@
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
-**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
+**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘分析必须用真实 handle（`--account <真实handle>`）；用 slug 分析会静默丢弃全部真实帖。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 **原创边界**：奖励主线默认需要本人实质原创输入（草稿、笔记、提纲或口述转写）；AI 只做检索、核查、选题/结构建议、数据分析和编辑反馈。缺本人输入时只输出研究/核查简报与问题，不产出完整可发主帖。人审评分、手动发布与真实 URL 都不是原创证明；普通非奖励写作须标 `originality.purpose=general_writing`，不得当作奖励合格。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
 
 ## 1. 初始化（Windows PowerShell，在 ContentOps 仓库根目录）
 
-    git pull
-    python scripts/x_learning_loop.py init
-    python scripts/x_discussion_candidates.py init
+真实运营使用**仓库外受控私有项目目录** `<PRIVATE_ROOT>/x-growth-en/`（由 Owner 管理，具体本机路径只保留在私有交接记录，不提交到公开库）。该目录包含 `posts/`、`receipts/`、`inputs/`、`project.yaml` 和 `templates/`。
 
-在已忽略 Git 的本地 .local/x-growth-en/ 生成**四张指标/上下文表和一张可选候选表**：
+    python scripts/x_learning_loop.py init --data-dir "<PRIVATE_ROOT>\x-growth-en\templates"
+    python scripts/x_discussion_candidates.py init --data-dir "<PRIVATE_ROOT>\x-growth-en\templates"
+
+在 `templates/` 生成**四张指标/上下文表和一张可选候选表**：
 
 - posts.csv：唯一 content_id，已发布的自己回复 URL；与项目模板相同
 - x-metric-snapshots.csv：同龄 T+24H / T+72H / T+7D 官方可得指标；与项目模板相同
@@ -24,9 +25,8 @@
 - x-experiment-context.csv：一条发布内容一行，记录对照必须的语言/主题/实验 ID/工时/有效交流
 - discussion-candidates.csv：可选的**人工收集**原帖候选；评分后得到 candidates-ranked.csv
 
-已有文件**永不覆盖**。要放在 D 盘可在上述脚本后分别添加
---data-dir "D:\ContentOps-private\x-growth-en"，注意所有 X 命令使用**同一路径**。
-真实报表不要写入项目 templates/ 或 git add -f .local/。
+已有文件**永不覆盖**。**零拷贝交接**：`x_post.py` 与 `x_learning_loop.py` 共享同一 `templates/` 目录——`x_post.py` 写 `templates/posts.csv`，`x_learning_loop.py --data-dir "<PRIVATE_ROOT>\x-growth-en\templates"` 直接读同一文件，无需复制。所有 X 命令必须使用**同一路径**。
+真实报表不要写入仓库内 `projects/.../templates/`；仓库内唯一允许的私有位置是 Git 忽略的 `.local/`，仓库外受控私有目录不受该限制，也不得 `git add -f` 任何真实台账。
 
 ## 2. 记录和字段判定
 
@@ -40,11 +40,13 @@ B/C 为同类 AI 主题的正式比较；A 不被当成 B/C 的严格对照。A/
 ### 已发布回复
 
 posts.csv 每行：content_id、mode=reply、status=published 或 reported_published、
-account_handle=x-superplay-english、x_post_url=**自己真正发布的回复链接**、
+account_handle=**真实 X 用户名**（由 `--mark-published` 从真实 status URL 写入；`x-superplay-english` 只是内部 slug，不能作为分析键）、x_post_url=**自己真正发布的回复链接**、
 source_url=候选主帖、experiment_variable=source:inspiration_ai（或另外两组）、
 post_published_at=2026-11-12T10:00:00+08:00。
 没有自己的真实回复 URL 一律不能计入对照。原创的 source:original
 用于观察原创承接，不与回复的 B/C 混算；普通曝光不能代替 Q。
+原创只有编辑模式属于 `workflow_artifact` / `source_analysis` / `general_interest`（以及历史别名 `original`、`original_post`、`post`）时才计入 `original` 组；`mode=reply` 的帖子即使标了 `source:original` 也会被排除。
+发布 URL、真实发布时间、来源分类与实验上下文必须完整关联；缺失值留空或记为 `unknown`，**不得填 0**。
 
 x-experiment-context.csv 与 posts.csv 通过 content_id 和 x_post_url 精确关联：
 
@@ -54,6 +56,16 @@ x-experiment-context.csv 与 posts.csv 通过 content_id 和 x_post_url 精确�
 - founder_minutes：人工实测的分钟（非人工实测留空）
 - qualified_conversations：已人工核验的有效往返对话数（非核验留空）
 - content_id、x_post_url：与 posts.csv 完全一致
+
+**运营分类维度（彼此独立，不要混为一谈）**：
+
+- 市场题材：A 工具实测、B 职场效率、C 商业观察、D 泛兴趣。
+- 编辑模式：`workflow_artifact`、`source_analysis`、`general_interest` 等现有合法模式。
+- 互动发现来源：`inspiration_broad`、`inspiration_ai`、`timeline_ai`。
+- 内容形式：`text` / `image`（帖子记录的 `post_format`）。
+- 内容语言：`zh` / `en`。
+
+三种编辑模式是写作方式，**不是最终市场定位**，不得因此取消 A–D 四类市场探索方向。现有字段已能表达这些维度：题材用 `topic_cluster`，语言用 `language`，形式用 `post_format`，模式用 `mode`，发现来源用 `experiment_variable=source:*`；不新建数据表。
 
 x-metric-snapshots.csv 用相同 content_id + x_post_url 保存
 metric_definition_version=native_v1（以真实平台口径定义为准）、
@@ -69,13 +81,15 @@ T+72H 接受 60–84h、T+7D 接受 144–192h；重复同窗快照需要人工�
 
 ## 3. 先探索，再严格 B/C 比较
 
-探索性查看，不会宣布哪组更好：
+探索性查看，不会宣布哪组更好（原创复盘与 S1 首轮观察用真实 handle）：
 
-    python scripts/x_learning_loop.py analyze --account x-superplay-english --window T+24H
+    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <真实handle> --window T+24H
 
 正式两组对照，**必须指定四个范围**：
 
-    python scripts/x_learning_loop.py analyze --account x-superplay-english --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
+    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account> --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
+
+受控 `--compare` 要求 `--account` 在 `config/accounts/<account>.json` 有已登记 DNA，且 posts.csv 的 `account_handle` 与之一致；当前只登记了内部 slug `x-superplay-english`，严格 B/C 对照需先把真实 handle 与 DNA 登记对齐。S1 原创复盘（不带 `--compare`）不受此限制，直接用真实 handle。
 
 工具只对同账号、实验 ID、语言、主题簇、同龄观察窗、原生指标定义、
 organic 的**已发布回复**进行 B/C 描述性对照。
@@ -99,7 +113,7 @@ B/C 分别有至少 5 条完整曝光与单帖主页点击样本才返回 DESCRI
 只有 DESCRIPTIVE_ONLY 的严格报告才能由数据回流路由创建新选题：
 （把下面的报告 ID、证据 URL 和主题替换成真实值）
 
-    python scripts/x_learning_loop.py route --account x-superplay-english --report-id XL-REPLACE --decision ADJUST --reviewer Founder --topic "Evidence-backed Agent recovery" --evidence-url "https://docs.example.org/primary-source" --confirm
+    python scripts/x_learning_loop.py route --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account> --report-id XL-REPLACE --decision ADJUST --reviewer Founder --topic "Evidence-backed Agent recovery" --evidence-url "https://docs.example.org/primary-source" --confirm
 
 路由验证报告 ID、账号 DNA、决策与 HTTPS 证据链接，
 在本地 learning/handoffs/XL-xxxx-CONTINUE.json（或 ADJUST）记录人工决定与路由回执；同一报告/决策不会重复创建运行。
@@ -126,6 +140,6 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 - 日常候选可在本人本地笔记中按 **表达形式 × 话题 × 内容目的** 归类，但没有现成列或可靠实验设计时，**不允许宣称代码已自动分析出哪个媒体形式涨粉最优**。
 - 真正有价值的同一讨论回访，必须区分「首次候选来源」与「后续关系维护」。有实际发布时记录其 URL、真实分钟数和可得指标，不能重复算作另一个独立 B/C 首次样本；无回复也可合法结束该讨论。
-- 每 7 天进行一次描述性人审：真实发表与候选数、不同形式的真实制作工时、去重有价值往返、主页兴趣、风险信号。第 14 天做 **CONTINUE / ADJUST / PAUSE / INCONCLUSIVE** 决策；只调整下一轮一个主要变量。
+- 每 7 天进行一次描述性人审：真实发表与候选数、不同形式的真实制作工时、去重有价值往返、主页兴趣、风险信号。**第 7 天 Owner 即可据此做 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE 决策**，只调整下一轮一个主要变量；第 14 天不是强制等待条件，数据足够时无需空等。
 - 发布后数据同龄窗口 T+24H / T+72H（必要时 T+7D）保持不变；资格 Q、蓝 V 关注、单帖浏览、主页点击、用户提出的真实问题必须分别呈报，缺数据标 `unknown`。没有逐帖点击不得以账号级主页访问替代。归因不明即描述性，不输出因果。
 - 约每日 2 条原创（0–3 区间、可跳过）与约 25 分钟互动是 V2.0-R1 的**实验起始值，不是配额**；发现重复、无关、疑似骚扰、版权问题、平台警告或健康/工作成本超限立即停止风险动作。**不可通过增加模拟数据、自动发布、改账号或回避平台风控补齐计划。**

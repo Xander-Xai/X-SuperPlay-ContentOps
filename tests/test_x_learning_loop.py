@@ -282,5 +282,63 @@ class XLocalLearningTests(unittest.TestCase):
         self.assertEqual(result["account_context"]["attribution"], "ACCOUNT_LEVEL_ONLY")
 
 
+    def _test_only_post(self, number, group, mode, *, url=None,
+                        published="2026-11-12T10:00:00+08:00"):
+        cid = f"test-only-{number}"
+        if url is None:
+            url = f"https://x.com/test/status/{number}"
+        append(self.data / FILES[0], content_id=cid, mode=mode, status="published",
+               x_post_url=url, account_handle="x-superplay-english",
+               experiment_variable=f"source:{group}", post_published_at=published)
+        return cid, url
+
+    def test_general_interest_original_counts_as_original_group(self):
+        cid, url = self._test_only_post(1, "original", "general_interest")
+        self._metric(cid, url, impressions=100, clicks=2)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["sample_count"], 1)
+        self.assertEqual(group["median_impressions"], 100)
+        self.assertEqual(group["profile_clicks_per_1000_impressions"], 20)
+        self.assertNotIn("mode_source_mismatch", result["skipped"])
+
+    def test_general_interest_without_url_or_time_is_not_counted(self):
+        self._test_only_post(1, "original", "general_interest", url="")
+        self._test_only_post(2, "original", "general_interest", published="")
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["sample_count"], 0)
+        self.assertEqual(result["skipped"]["invalid_post_url_or_time"], 2)
+
+    def test_reply_is_not_counted_as_original(self):
+        cid, url = self._test_only_post(1, "original", "reply")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["sample_count"], 0)
+        self.assertEqual(result["skipped"]["mode_source_mismatch"], 1)
+
+    def test_existing_original_modes_still_count(self):
+        modes = ("workflow_artifact", "source_analysis", "original", "original_post", "post")
+        for number, mode in enumerate(modes, 1):
+            cid, url = self._test_only_post(number, "original", mode)
+            self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["sample_count"], len(modes))
+        self.assertNotIn("mode_source_mismatch", result["skipped"])
+
+    def test_original_missing_clicks_stay_unknown_but_zero_is_zero(self):
+        cid, url = self._test_only_post(1, "original", "general_interest")
+        self._metric(cid, url, impressions=100, clicks="")
+        cid, url = self._test_only_post(2, "original", "general_interest")
+        self._metric(cid, url, impressions=100, clicks="0")
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["sample_count"], 2)
+        self.assertEqual(group["profile_clicks_missing"], 1)
+        self.assertEqual(group["profile_clicks_per_1000_impressions"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
