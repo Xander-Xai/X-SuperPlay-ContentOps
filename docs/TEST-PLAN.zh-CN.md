@@ -161,9 +161,9 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 - 面向更多跨仓库 `SourceArtifact` 适配器的契约测试；路由层与一个 GitHub 适配器已在 `main`。
 - 发布路径的回归套件 —— 在出现真实平台 URL 之前没有可断言的证据。
 
-上表是下限而非完整枚举。已获取的 `origin/main` `98a61f22` 有 104 个跟踪套件、105 个具名
-Python CI 步骤；Easel 候选新增 3 个独立套件及其 CI 步骤，集成后为 107 个套件、108 个步骤。
-当前检出的分支仍需获准后与该远端基线集成。当前检出数量以 `git ls-files 'tests/test_*.py'` 为准。
+上表是下限而非完整枚举。2026-12-08 在 `origin/main` `7afd0c9d` 上核实：133 个跟踪套件、
+133 个具名 Python CI 步骤。当前检出数量以 `git ls-files 'tests/test_*.py'` 为准；
+未在 CI 中具名的套件永远不会运行。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

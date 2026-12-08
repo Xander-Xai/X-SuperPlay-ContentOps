@@ -140,7 +140,7 @@
     {
       "id": "contentops-production-gates",
       "name": "contentops-production-gates",
-      "summary": "The repository's own fail-closed production gates (7 VIDEO + 5 GRAPHIC_TEXT), declared so the foundation can discover them as a skill. The declaration is a pointer, not an execution grant; the gates stay the authority.",
+      "summary": "The repository's own fail-closed production gates (8 VIDEO + 6 GRAPHIC_TEXT), declared so the foundation can discover them as a skill. The declaration is a pointer, not an execution grant; the gates stay the authority.",
       "discovery": {
         "root": "repo",
         "dir": "extensions/contentops-gates"

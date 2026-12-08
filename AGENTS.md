@@ -5,15 +5,15 @@
 
 ## North Star
 
-> Real Business Source → Traceable Content → High-quality final.mp4 → Founder willing to publish
+> Real Business Source → Traceable Content → Platform-ready deliverable (video / graphic / X) → Quality, rights & human gates → Founder-authorized publication
 
-Any work must answer: does this help produce a publishable video faster and more reliably?
+Any work must answer: does this help produce a truthful, gate-passing deliverable on one of the tracks faster and more reliably?
 
 If not → don't do it now.
 
 ## 1. Core Rules (by priority)
 
-1. **Production output > pretty architecture.** A working `final.mp4` beats ten design docs.
+1. **Production output > pretty architecture.** A working, gate-passing deliverable on any track (video, graphic deck, X package) beats ten design docs.
 2. **Real evidence > generated visuals.** Screenshots, recordings, real data. AI visuals are auxiliary.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
@@ -36,6 +36,18 @@ If not → don't do it now.
     [docs/DOC-SYNC.md](docs/DOC-SYNC.md).
 11. **Each change carries risk-appropriate verification.** Use the L0–L3 policy in `docs/TEST-PLAN.md`; do not run unrelated checks. `doctor.py` is for environment/runtime/install/deployment changes, and `qc_video.py` is for actual video artifacts or video-QC behavior. Run `python scripts/dev_check.py` once as the complete local gate when preparing a PR, not after every small edit. `--quick` only skips the repository policy check; it is not a targeted test mode.
 12. **Research before copy.** Every content piece must pass the signed pre-copy research gate (`contentops.precopy-research/v1`) before `script/master.md`, `02_draft/draft.md` or any copy approval: bind the router's `ContentIntent`, read the relevant project files, verify authoritative sources, write an outline, an evidence list and a boundary statement, then have a named human sign with `--confirm`. The gate is fail-closed, has no `--force`, and any edit to the research artifacts makes the approval `STALE`. Because the intent is one of the fingerprinted artifacts and must match `00_brief/brief.json`, an approval can never be carried over to a re-routed topic. Procedure: [docs/PRECOPY-RESEARCH.md](docs/PRECOPY-RESEARCH.md).
+
+## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
+
+The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
+
+| Track | Owns | Non-negotiable gates |
+|---|---|---|
+| VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
+| GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
+| X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
+
+Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
 
 ## 2. Extension Policy
 
@@ -118,7 +130,7 @@ No receipt = task not done.
 | Documentation freshness procedure | [docs/DOC-SYNC.md](docs/DOC-SYNC.md) |
 | Per-platform status | [docs/PLATFORM-INTEGRATION-STATUS.md](docs/PLATFORM-INTEGRATION-STATUS.md) |
 | Narration ASR gate | [docs/ASR-BACKCHECK.md](docs/ASR-BACKCHECK.md) |
-| Current convergence plan | [docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md](docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md) |
+| Current convergence plan (historical, 2026-11-01) | [docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md](docs/CONVERGENCE-REQUIREMENTS-2026-11-01.md) |
 | Easel pin policy | [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) |
 | Decisions | [docs/adr/](docs/adr/) |
 | Research | [research/README.md](research/README.md) |
@@ -172,6 +184,22 @@ surviving pr2 worktree are the standing examples.
 - New test suites: besides the ci.yml wiring rule above, verify the suite
   actually runs (`python tests/<suite>.py` exits 0 locally) — CI green on a
   suite that was never executed locally is not evidence of anything.
+
+### Closeout checklist (reuse existing mechanisms; no second ledger)
+
+Before calling a task done, check and record in the PR or receipt:
+
+1. The linked issue is updated with a disposition (delivered / superseded / descoped).
+2. The PR's real state is registered; a non-persistent branch has its `pr` and review date in `config/governance/branch-registry.json` when the PR itself does not land the entry.
+3. The branch is still needed, or its unique work is pushed/archived with a reason.
+4. The worktree is still needed; diff it and salvage or retire unique work before removal.
+5. Canonical docs and agent entry files are synced with the change.
+6. Temporary artifacts are classified (keep / archive / approval-pending cleanup) using the read-only AgentGovernance audit; nothing is deleted without item approval.
+7. The next business task is named.
+
+Run `python scripts/check_branch_registry.py --today <date>` and
+`python scripts/check_governance_ledger.py` before push when a change touches
+governance or dated state.
 
 ## Outcome-driven topic intake
 When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.

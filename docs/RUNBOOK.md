@@ -17,7 +17,7 @@
 python scripts/doctor.py
 ```
 
-Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (v0.2.1), repo layout.
+Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (v0.3.0 active; v0.2.1 rollback), repo layout.
 
 Expected: all OK. If Easel checkout fails, run bootstrap (§1).
 
@@ -170,9 +170,9 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 ```
 
 Gates: `account`, `copy_review`, `evidence_links`, `asset_sufficiency`,
-`avatar_bookends`, `style_audio`, `runtime_readiness`. Receipts:
-`receipts/production-intent.json`, `receipts/inputs-bootstrap.json` and
-`receipts/make-content.json`.
+`avatar_bookends`, `style_audio`, `runtime_readiness`, `precopy_research`.
+Receipts: `receipts/production-intent.json`, `receipts/inputs-bootstrap.json`
+and `receipts/make-content.json`.
 
 - `answer` also materialises `00_brief/evidence-pack.json` and
   `sources/source-refs.json` from `project.yaml`'s `source_refs` (or, for a
@@ -189,9 +189,9 @@ Gates: `account`, `copy_review`, `evidence_links`, `asset_sufficiency`,
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
   never pass.
-- GRAPHIC_TEXT gets its own five gates (`account`, `copy_review`,
-  `evidence_links`, `asset_rights`, `runtime_readiness`); its copy review binds
-  to `draft.md` and `graphic-input.json`.
+- GRAPHIC_TEXT gets its own six gates (`account`, `copy_review`,
+  `evidence_links`, `asset_rights`, `runtime_readiness`, `precopy_research`);
+  its copy review binds to `draft.md` and `graphic-input.json`.
 - `produce_video.py` refuses to run without `receipts/production-intent.json`
   (`PRODUCTION_INTENT_MISSING`, exit 4). `--diagnostic` is the explicit escape
   hatch for an ungated render. `agent_drive.py plan` lists `preflight-gates`.

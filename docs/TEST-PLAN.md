@@ -155,12 +155,10 @@ The CI workflow also runs policy, docs, i18n, whitespace, subprocess and receipt
 - A regression suite for the publication path once a real platform URL exists —
   there is nothing to assert against before that.
 
-The inventory above is a floor, not a complete enumeration. The fetched
-`origin/main` at `98a61f22` has 104 tracked suites and 105 named Python CI steps;
-this Easel candidate adds three standalone suites and their CI steps, for a
-combined 107 suites and 108 steps when integrated. The checked-out branch still
-needs an approved integration with that remote baseline. `git ls-files
-'tests/test_*.py'` is authoritative for the current checkout.
+The inventory above is a floor, not a complete enumeration. At `origin/main`
+`7afd0c9d` on 2026-12-08 there are 133 tracked suites and 133 named Python CI
+steps. `git ls-files 'tests/test_*.py'` is authoritative for the current
+checkout; a suite that is not named in CI never runs.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

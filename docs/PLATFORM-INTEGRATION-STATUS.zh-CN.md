@@ -13,9 +13,10 @@ translation_status: synced
 > [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md)。
 > 一行说的是**本分支**的事实，永远不是组合策略。
 >
-> 最后按注册表重生成：2026-11-12，`main` 的 `c1da6dd`。
-> 最后验证： 2026-11-26 —— 增加了下方「跨平台计划」一节；没有任何注册表行变化，
-> 发布计数也没有变化。
+> 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
+> 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-08——复核注册表行并修正下方 Easel 固定版本身份；
+> 没有注册表行变化，发布计数也没有变化。
 
 ## 如何读状态
 
@@ -99,10 +100,11 @@ loader 要求三者都有值，写一行就等于强行填假值。GitHub 的角
 
 ## Easel 上游覆盖
 
-Easel v0.2.1（已锁定，`3fe2d99`）声明支持若干平台的登录、适配与发布。
-那是上游的陈述，不是本仓库已验证的能力。每条注册表记录现在携带
+Easel v0.3.0（当前生产固定版本，`bb3c8ff`；v0.2.1 为回滚树）声明支持若干平台的登录、
+适配与发布。那是上游的陈述，不是本仓库已验证的能力。每条注册表记录现在携带
 `easel_capability`：`UPSTREAM_DECLARED` 并给出上游 Skill 路径，或 `ABSENT`。
-没有任何一行为 `verified_here: true`；宿主本身受门禁保护，当前为 `HOST_BLOCKED`。
+没有任何一行为 `verified_here: true`；宿主本身受门禁保护，其可用性取决于解释器已装的包
+（已验证的 workbench venv 中为 `HOST_READY`；缺少宿主模块的解释器为 `HOST_BLOCKED`）。
 
 | 覆盖情况 | 平台 |
 |---|---|

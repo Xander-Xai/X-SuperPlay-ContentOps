@@ -25,6 +25,11 @@
 - [ ] docs updated where required
 - [ ] no secret committed
 - [ ] Windows impact checked
+- [ ] linked issue updated with a disposition (delivered / superseded / descoped)
+- [ ] branch registered (`pr` + review date) when this PR does not land the registry entry itself
+- [ ] branch/worktree still needed; unique work pushed or explicitly retired
+- [ ] temporary artifacts classified (keep / archive / approval-pending cleanup)
+- [ ] next business task named
 
 ## Runtime / Receipt Evidence (for runtime changes)
 

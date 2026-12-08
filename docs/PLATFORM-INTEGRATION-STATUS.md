@@ -7,9 +7,11 @@
 > decision behind it is [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md).
 > A row is a statement about **this branch**, never about the portfolio.
 >
-> Last regenerated from the registry: 2026-11-12, `main` at `c1da6dd`.
-> Last verified: 2026-11-26 — the cross-platform planning section below was added; no
-> registry row changed and no publication count moved.
+> Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
+> registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-08 — re-checked the registry rows and corrected the
+> pinned Easel identity below; no registry row changed and no publication count
+> moved.
 
 ## How to read a status
 
@@ -104,11 +106,14 @@ would force a false one. GitHub's role is recorded here instead.
 
 ## Easel upstream coverage
 
-Easel v0.2.1 (pinned, `3fe2d99`) names login, adaptation and publishing support
-for several platforms. That is an upstream statement, not a verified capability
-here. Each registry row records the binding as `easel_capability`:
-`UPSTREAM_DECLARED` with the upstream skill path, or `ABSENT`. No row is
-`verified_here: true`; the host itself is guarded and currently `HOST_BLOCKED`.
+Easel v0.3.0 (active production pin, `bb3c8ff`; v0.2.1 is the rollback tree)
+names login, adaptation and publishing support for several platforms. That is an
+upstream statement, not a verified capability here. Each registry row records
+the binding as `easel_capability`: `UPSTREAM_DECLARED` with the upstream skill
+path, or `ABSENT`. No row is `verified_here: true`; the host itself is guarded
+and its readiness depends on the interpreter's installed packages (`HOST_READY`
+in the verified workbench venv; `HOST_BLOCKED` on interpreters missing host
+modules).
 
 | Coverage | Platforms |
 |---|---|
