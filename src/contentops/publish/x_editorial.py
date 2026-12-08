@@ -75,6 +75,28 @@ def editorial_rules(account: Dict[str, Any],
         profile = (base.get("review_profiles") or {}).get(str(post.get("mode") or ""))
         if isinstance(profile, dict):
             base.update(profile)
+        # V2.0-R1: a short *general-interest* text post uses the light gate.
+        # Technical/news modes keep their 24/30 + mechanism floors, because a
+        # short format is not a reason to weaken factual or mechanism review.
+        short = base.get("short_post_review")
+        explicit_format = post.get("post_format")
+        if explicit_format:
+            is_text = str(explicit_format) == "text"
+        else:
+            # A legacy record that carries media but predates post_format is an
+            # image post; mirror x_post.post_format_for without importing it
+            # (x_post imports this module).
+            has_media = bool(
+                post.get("image")
+                or post.get("alt_text")
+                or post.get("image_brief")
+                or str(post.get("image_status") or "missing") != "missing"
+            )
+            is_text = not has_media
+        if (isinstance(short, dict) and is_text
+                and str(post.get("mode") or "") == "general_interest"
+                and not post.get("deep_review")):
+            base.update(short)
     return base
 
 

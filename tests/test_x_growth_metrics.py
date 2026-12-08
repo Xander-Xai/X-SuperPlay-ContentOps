@@ -133,6 +133,17 @@ class GrowthMetricsTests(unittest.TestCase):
         self.assertEqual(result["status"], "BLOCKED")
         self.assertIn("ACCOUNT_MISMATCH", result["reasons"])
 
+    def test_legacy_reported_published_status_is_counted_as_published(self):
+        posts = self.request()["posts_csv"].replace(",published,", ",reported_published,")
+        result = build_weekly_report(self.request(posts_csv=posts))
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["report"]["original_post_count"], 1)
+
+    def test_pending_url_claim_is_not_treated_as_published(self):
+        posts = self.request()["posts_csv"].replace(",published,", ",reported_published_url_pending,")
+        result = build_weekly_report(self.request(posts_csv=posts))
+        self.assertFalse(result["report"]["original_post_count"])
+
     def test_missing_decision_is_not_presented_as_a_complete_weekly_review(self):
         result = build_weekly_report(self.request(stop_condition=""))
         self.assertEqual(result["status"], "BLOCKED")

@@ -216,7 +216,7 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
             skipped["invalid_post_url_or_time"] += 1
             continue
         mode = (post.get("mode") or "").strip().lower()
-        if (group == "original" and mode not in {"original", "original_post", "post", "source_analysis", "workflow_artifact"}) or (group != "original" and mode not in {"reply", "reply_draft"}):
+        if (group == "original" and mode not in {"original", "original_post", "post", "source_analysis", "workflow_artifact", "general_interest"}) or (group != "original" and mode not in {"reply", "reply_draft"}):
             skipped["mode_source_mismatch"] += 1
             continue
         key = (post["content_id"], post["x_post_url"])

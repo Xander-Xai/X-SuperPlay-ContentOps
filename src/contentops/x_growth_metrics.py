@@ -8,8 +8,16 @@ import re
 from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 
+from contentops.publish.x_post import POST_STATUS_ALIASES
+
 _SCHEMA = "contentops.x-growth-metrics/v1"
 _STATUS_URL = re.compile(r"^https://(?:x|twitter)\.com/[^/\s]+/status/\d+(?:[?#].*)?$")
+
+
+def _normalized_status(row):
+    """Read a legacy status alias without turning a pending claim into published."""
+    status = row.get("status")
+    return POST_STATUS_ALIASES.get(status, status)
 
 
 def _status_url(value):
@@ -155,7 +163,7 @@ def build_weekly_report(request):
         if not isinstance(request.get("next_experiment"), str) or not request["next_experiment"].strip() or not isinstance(request.get("stop_condition"), str) or not request["stop_condition"].strip():
             raise ValueError("WEEKLY_DECISION_REQUIRED")
         for row in posts:
-            if row.get("status") == "published":
+            if _normalized_status(row) == "published":
                 published = row.get("post_published_at") or row.get("date_local")
                 _in_week(published, start, end)
                 if not _status_url(row.get("x_post_url")):
@@ -206,7 +214,7 @@ def build_weekly_report(request):
                 raise ValueError("INVALID_MANUAL_RECORD")
             minutes += value
         comparison = _comparison(request.get("comparison"), start, end)
-        originals = [row for row in posts if row.get("status") == "published" and row.get("mode", "").casefold() not in {"reply", "reply_draft"}]
+        originals = [row for row in posts if _normalized_status(row) == "published" and row.get("mode", "").casefold() not in {"reply", "reply_draft"}]
         post_by_id = {row.get("content_id"): row for row in originals}
         # Keep every metric and age window in its own bucket; snapshots are cumulative.
         performance = {}

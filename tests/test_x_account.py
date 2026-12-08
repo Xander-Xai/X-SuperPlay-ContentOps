@@ -131,43 +131,166 @@ def test_the_shipped_x_account_passes_its_own_checker():
 
 
 @test
-def test_single_bilingual_account_daily_24_originals_and_weekly_168_are_valid():
+def test_single_bilingual_account_uses_experimental_not_fixed_quotas():
     dna = _x()
     assert dna["language"] == "multi"
     assert dna["allowed_languages"] == ["zh", "en"]
-    assert dna["daily_original_targets"] == {"zh": 20, "en": 4}
-    assert dna["daily_reply_targets"] == {"inspiration_broad": 40, "inspiration_ai": 40, "timeline_ai": 80}
-    assert dna["cadence"]["max_original_posts_per_day"] == 24
-    assert dna["cadence"]["original_posts_per_week"] == [168, 168]
+    targets = dna["experiment_targets"]
+    originals = targets["originals_per_day"]
+    low, high = originals["range"]
+    # Relational, not equality: the starting values may be adjusted by the
+    # Owner between rounds. What must hold is internal consistency.
+    assert 0 <= low <= originals["target"] <= high
+    assert targets["interaction_count_reference"]["expected_low"] <= \
+        targets["interaction_count_reference"]["expected_high"] <= \
+        targets["interaction_count_reference"]["hard_cap"]
+    assert dna["cadence"]["max_original_posts_per_day"] == high
+    assert dna["cadence"]["original_posts_per_week"][1] <= high * 7
+    assert targets["interaction_minutes_per_day"] <= targets["human_minutes_per_day_max"] <= 120
+    assert originals["minutes_per_original_post"] * originals["target"] + \
+        targets["interaction_minutes_per_day"] <= targets["human_minutes_per_day_max"]
+    assert "daily_original_targets" not in dna
+    assert "daily_reply_targets" not in dna
     assert check_x_account(dna, ROOT, []) == []
-    print("[ok] single bilingual X account zh20/en4, 160 replies and 24 originals daily")
+    print("[ok] single bilingual X account has internally consistent, adjustable params")
 
 
 @test
-def test_weekly_target_must_not_exceed_daily_capacity():
+def test_cadence_refuses_out_of_range_or_inconsistent_targets():
     _assert_fails(_mutated(cadence__original_posts_per_week=[169, 169]),
                   "based on daily max")
+    # A zero ceiling is a full pause, legal when the whole block agrees with it.
+    paused = _mutated(experiment_targets={
+        "originals_per_day": {"target": 0, "range": [0, 0]},
+        "interaction_minutes_per_day": 0,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=0,
+        cadence__original_posts_per_week=[0, 0])
+    assert _failures(paused) == [], _failures(paused)
+    # But a zero ceiling beside an unchanged 0-3 experiment is drift, not a pause.
     _assert_fails(_mutated(cadence__max_original_posts_per_day=0),
-                  "expected an integer 1..24")
+                  "must equal")
+    # A ceiling that drifts away from the experiment block is refused: the
+    # experiment block is the single numeric authority.
     _assert_fails(_mutated(cadence__max_original_posts_per_day=25),
-                  "expected an integer 1..24")
-    _assert_fails(_mutated(cadence__max_original_posts_per_day=23),
-                  "based on daily max")
-    print("[ok] cadence refuses out-of-range or internally inconsistent targets")
+                  "must equal")
+    print("[ok] cadence refuses out-of-range or internally inconsistent values")
 
 
 @test
-def test_bilingual_targets_are_not_silently_split_across_accounts():
+def test_owner_can_raise_the_next_round_to_four_consistent_originals():
+    account = _mutated(
+        experiment_targets={
+            "originals_per_day": {"target": 4, "range": [0, 4],
+                                  "minutes_per_original_post": 20},
+            "interaction_minutes_per_day": 25,
+            "interaction_count_reference": {"expected_low": 5, "expected_high": 15,
+                                            "hard_cap": 20},
+            "human_minutes_per_day_max": 120,
+        },
+        cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28],
+    )
+    assert _failures(account) == [], _failures(account)
+    print("[ok] an Owner-adjusted 4/day round passes when the config is coherent")
+
+
+@test
+def test_experimental_bounds_reject_negative_and_inverted_values():
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": -1, "range": [0, 3]}}),
+        "non-negative integer")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": 2, "range": [3, 1]}}),
+        "lower bound must not exceed")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": 2, "range": [-1, 3]}}),
+        "non-negative integers")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {
+            "target": 2, "range": [0, 3], "minutes_per_original_post": -5}}),
+        "minutes_per_original_post")
+    _assert_fails(
+        _mutated(experiment_targets={"interaction_count_reference": {
+            "expected_low": 10, "expected_high": 5, "hard_cap": 20}}),
+        "expected_low <= expected_high <= hard_cap")
+    print("[ok] negative and inverted experiment values remain refused")
+
+
+@test
+def test_time_budget_consistency_uses_only_declared_values():
+    over = _mutated(experiment_targets={
+        "originals_per_day": {"target": 4, "range": [0, 4],
+                              "minutes_per_original_post": 30},
+        "interaction_minutes_per_day": 25,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28])
+    _assert_fails(over, "exceeds")
+    # Without a declared per-post estimate the 120-minute ceiling cannot be
+    # computed at all, so the block is refused rather than waved through.
+    unstated = _mutated(experiment_targets={
+        "originals_per_day": {"target": 4, "range": [0, 4]},
+        "interaction_minutes_per_day": 25,
+        "human_minutes_per_day_max": 120,
+    }, cadence__max_original_posts_per_day=4,
+        cadence__original_posts_per_week=[0, 28])
+    _assert_fails(unstated, "120-minute daily ceiling")
+    print("[ok] the declared work must fit the 120-minute budget; no estimate is invented")
+
+
+@test
+def test_the_interaction_reference_is_never_a_send_permission():
+    adjusted = _mutated(experiment_targets={
+        "originals_per_day": {"target": 2, "range": [0, 3],
+                              "minutes_per_original_post": 30},
+        "interaction_minutes_per_day": 25,
+        "interaction_count_reference": {"expected_low": 10, "expected_high": 25,
+                                        "hard_cap": 30},
+        "human_minutes_per_day_max": 120,
+    })
+    assert _failures(adjusted) == [], _failures(adjusted)
+    assert adjusted["publication"]["mode"] == "MANUAL_ONLY"
+    assert "never automate" in adjusted["cadence"]["rule"]
+    print("[ok] raising the interaction reference never grants automated sending")
+
+
+@test
+def test_bilingual_identity_and_experiment_targets_fail_closed():
     _assert_fails(_mutated(language="en"), "expected 'multi'")
     _assert_fails(_mutated(allowed_languages=["en"]), "allowed_languages")
-    _assert_fails(_mutated(daily_original_targets={"zh": 0, "en": 24}), "daily_original_targets")
-    _assert_fails(_mutated(daily_reply_targets={"inspiration_broad": 80}), "daily_reply_targets")
-    print("[ok] invalid single-account language and target changes fail closed")
+    _assert_fails(
+        _mutated(experiment_targets={"originals_per_day": {"target": 9, "range": [0, 3]}}),
+        "outside range")
+    _assert_fails(
+        _mutated(experiment_targets={"interaction_minutes_per_day": 999}),
+        "expected an integer in 0..120")
+    _assert_fails(
+        _mutated(experiment_targets={"human_minutes_per_day_max": 0}),
+        "expected 1..120")
+    _assert_fails(
+        _mutated(experiment_targets={"human_minutes_per_day_max": 121}),
+        "expected 1..120")
+    _assert_fails(
+        _mutated(experiment_targets={"interaction_minutes_per_day": 90,
+                                     "human_minutes_per_day_max": 60}),
+        "must not exceed")
+    print("[ok] invalid single-account identity and experiment targets fail closed")
 
 
 @test
-def test_v14_skills_docs_and_prompt_share_single_account_targets():
-    from pathlib import Path
+def test_a_zero_original_day_is_valid_and_not_a_failure():
+    account = _mutated(experiment_targets={
+        "originals_per_day": {"target": 0, "range": [0, 3]},
+        "interaction_minutes_per_day": 0,
+        "human_minutes_per_day_max": 120,
+    })
+    assert _failures(account) == []
+    print("[ok] a zero-original, zero-interaction day is valid")
+
+
+@test
+def test_v2_entrypoints_point_to_the_experimental_plan():
     paths = (
         ROOT / "skills/x-high-engagement-copywriter/SKILL.md",
         ROOT / "skills/x-organic-growth-operator/SKILL.md",
@@ -180,52 +303,89 @@ def test_v14_skills_docs_and_prompt_share_single_account_targets():
     )
     for path in paths:
         body = path.read_text(encoding="utf-8")
-        assert "160" in body, path
-        assert "24" in body, path
-        assert "40" in body and "80" in body, path
-        assert "20" in body and "4" in body, path
-        assert "same" in body.lower() or "single" in body.lower() or "同一" in body or "唯一" in body or "ONE" in body, path
-    print("[ok] both X skills, project docs and prompt use current single-account 160+24 goals")
-
+        assert ("V2.0" in body) or ("V2.0-R1" in body), path
+        assert "experimental" in body.lower() or "实验" in body, path
+    print("[ok] X entrypoints point to the V2.0-R1 experimental plan")
 
 
 @test
-def test_v14_manual_relationship_and_format_adapters_do_not_restore_old_limits():
-    """Check docs/skills as well as account JSON; execution CI previously missed stale prose."""
+def test_current_entrypoints_keep_old_quotas_only_as_history():
+    tokens = ("24/168", "160 replies", "160 回复", "A40/B40/C80", "zh20/en4",
+              "24 originals/day", "24 条/日", "20 zh + 4 en",
+              "160+24", "中文20+英文4", "每日24条", "24 条原创", "24条原创",
+              "160 条目标")
+    markers = ("历史", "旧", "history", "historical", "HISTORY", "superseded",
+               "SUPERSEDED", "removed", "restore", "retired", "取消", "不再",
+               "不设", "只作", "仅作", "不恢复")
+    paths = (
+        ROOT / "config/accounts/x-superplay-english.json",
+        ROOT / "config/accounts/prompts/x-superplay-english.prompt.md",
+        ROOT / "skills/x-high-engagement-copywriter/SKILL.md",
+        ROOT / "skills/x-organic-growth-operator/SKILL.md",
+        ROOT / "docs/X-DISCUSSION-CANDIDATES.md",
+        ROOT / "docs/X-LOCAL-LEARNING-LOOP.md",
+        ROOT / "projects/x-growth-en/README.md",
+        ROOT / "projects/x-growth-en/original-content-rewards-90d.md",
+        ROOT / "projects/x-growth-en/templates/x-rewards-weekly-review.md",
+        ROOT / "projects/x-growth-en/project.yaml",
+    )
+    for path in paths:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if any(token in line for token in tokens) and not any(
+                    marker in line for marker in markers):
+                raise AssertionError(f"{path.name}:{number}: unlabelled old quota: {line.strip()}")
+    dna = _x()
+    assert "daily_original_targets" not in dna
+    assert "daily_reply_targets" not in dna
+    assert dna["cadence"]["max_original_posts_per_day"] != 24
+    assert dna["cadence"]["original_posts_per_week"] != [168, 168]
+    print("[ok] current entrypoints keep old quotas only behind a history marker")
+
+
+@test
+def test_v2_manual_only_and_history_are_preserved():
     account = _x()
     assert account["language"] == "multi"
     assert account["publication"]["mode"] == "MANUAL_ONLY"
-    assert account["daily_original_targets"] == {"zh": 20, "en": 4}
-    assert account["daily_reply_targets"] == {
-        "inspiration_broad": 40,
-        "inspiration_ai": 40,
-        "timeline_ai": 80,
-    }
-    assert "V1.4" in account["business"]["source_of_truth"]
-    for relative in (
-        "skills/x-organic-growth-operator/SKILL.md",
-        "skills/x-high-engagement-copywriter/SKILL.md",
-        "docs/X-DISCUSSION-CANDIDATES.md",
-        "docs/X-LOCAL-LEARNING-LOOP.md",
-        "projects/x-growth-en/README.md",
-        "config/accounts/prompts/x-superplay-english.prompt.md",
-        "projects/x-growth-en/templates/x-rewards-weekly-review.md",
-    ):
-        content = (ROOT / relative).read_text(encoding="utf-8")
-        assert "V1.4" in content, relative
-    lessons = (
-        ROOT / "skills/x-high-engagement-copywriter/references/"
-        "reply-batch-and-original-post-lessons-2026-11-13.md"
-    ).read_text(encoding="utf-8")
-    assert "V1.4" in lessons
-    assert "原创每周 3–4 条、每天最多 1 条是账号上限" not in lessons
-    operator = (ROOT / "skills/x-organic-growth-operator/SKILL.md").read_text(encoding="utf-8")
-    assert "X Strategy SOP V1.4 governs business priority" in operator
-    assert "not an extra quota" in operator
+    assert "V2.0-R1" in account["business"]["source_of_truth"]
+    assert "daily_original_targets" not in account
+    assert "daily_reply_targets" not in account
     weekly = (ROOT / "projects/x-growth-en/templates/x-rewards-weekly-review.md").read_text(encoding="utf-8")
-    assert "不重复算作新的 B/C 首访样本" in weekly
     assert "不推导通用算法配额" in weekly
-    print("[ok] X V1.4 entrypoints, history, follow-up and manual-only boundaries align")
+    print("[ok] V2.0-R1 manual-only boundary and historical discipline preserved")
+
+
+@test
+def test_the_originality_policy_fails_closed():
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["default_purpose"] = "anything_goes"
+    _assert_fails(_mutated(originality=policy), "default_purpose")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["requires_owner_original_input"] = False
+    _assert_fails(_mutated(originality=policy), "requires_owner_original_input")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["allowed_ai_assistance"] = ["full_copy_generation"]
+    _assert_fails(_mutated(originality=policy), "unsupported actions")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["rewards_mainline"]["owner_input_kinds"] = ["pasted_link"]
+    _assert_fails(_mutated(originality=policy), "unknown kinds")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["human_review_is_not_originality_evidence"] = False
+    _assert_fails(_mutated(originality=policy), "human_review_is_not_originality_evidence")
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["status_url_is_not_originality_evidence"] = False
+    _assert_fails(_mutated(originality=policy), "status_url_is_not_originality_evidence")
+    # The commercial default must be the reward mainline: a general-writing
+    # default would let a record that omits its purpose escape the owner input.
+    policy = json.loads(json.dumps(_x()["originality"]))
+    policy["default_purpose"] = "general_writing"
+    _assert_fails(_mutated(originality=policy), "must be 'rewards_mainline'")
+    # The account-level thesis floor is not a per-mode knob: a lighter mode
+    # lowers it in that mode's own profile, not for every mode at once.
+    _assert_fails(_mutated(editorial__theses_required=1), "expected at least 3")
+    _assert_fails(_mutated(editorial__red_team_questions=1), "expected at least 3")
+    assert _failures(_x()) == []
+    print("[ok] the rewards-mainline originality policy is a contract, not prose")
 
 
 @test
