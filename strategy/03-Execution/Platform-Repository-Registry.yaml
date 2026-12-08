@@ -237,7 +237,7 @@ platform_repositories:
       historical constraint source, not a current operating instruction.
     strategy_playbook: 03-Execution/Platforms/X.md
     execution_authority:
-      - same-account bilingual Chinese/English original preparation (zh20/en4 daily) and human editorial/image gates
+      - same-account bilingual Chinese/English original preparation (experimental target 2/day, 0-3 range) and human editorial/image gates
       - manual human-reviewed publication handoff and actual post URL receipts
       - post log, eligibility snapshot and human weekly review
     local_runtime_status: >-
@@ -255,14 +255,17 @@ platform_repositories:
       ContentOps is the only execution target for X. Its offline X integration is not a
       claim of real publication or platform credential access. Keep Strategy content
       and platform-level decisions here. The current X phase is governed by
-      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V1.4): exactly ONE
-      integrated bilingual X account via x-growth-en / x-superplay-english
-      (legacy identifiers); daily manual reply goals A40/B40/C80=160 and
-      original publication goals Chinese 20 + English 4 = 24, nontechnical topics
-      allowed. No separate Explore/Build or Chinese X account. Qualification
-      uses one Creator Studio rolling-90-day Q per actual account; neither
-      reply views nor duplicate language totals are Q. True posting receipts,
-      the actual @handle and user-reported 102/665 baseline require verification.
+      01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07):
+      exactly ONE integrated bilingual X account via x-growth-en / x-superplay-english
+      (legacy identifiers); daily original posts experimental target 2 (allowed 0-3),
+      interaction about 25 minutes (expected 5-15, 20 as a reference cap), all human
+      work <=120 min/day, text-first, no fixed zh/en ratio, MANUAL_ONLY. V1.4's
+      A40/B40/C80=160 replies and Chinese 20 + English 4 = 24 originals are historical.
+      No separate Explore/Build or Chinese X account. Qualification uses one Creator
+      Studio rolling-90-day Q per actual account; neither reply views nor duplicate
+      language totals are Q. True posting receipts, the actual @handle and any
+      user-reported baseline require verification; the 2026-12-07 backend snapshot
+      (Q about 3,100, verified followers about 1,159) is not a live verified reading.
       No automatic publication or extra permission to send unsolicited replies.
 
 unbound_strategy_platforms:

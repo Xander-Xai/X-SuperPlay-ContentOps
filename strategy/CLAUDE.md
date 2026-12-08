@@ -9,8 +9,8 @@
 ## 不可混淆的权威与事实
 
 - 平台当期官方规则、真实性/版权/隐私/披露及人工审核要求优先；任何数量、热度和增长诉求都不得突破。
-- X 当前计划以 [唯一 SOP V1.4](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准：A40/B40/C80 人工回复目标 + **同一个已接入X账号**中文20/英文4原创发布目标；**不代表已发，也不要求为凑满而发送不合格内容**。旧低频基线仅为历史。
-- 当前X**唯一已接入双语账号**是ContentOps的`projects/x-growth-en` → `x-superplay-english`（历史兼容路径与slug），`language:multi`，单日24条原创发布目标（中文20、英文4）；不创建第二个中文账号，不按语言重复计算账号级Q与粉丝。真实X @handle仍需本人已发布URL核验，未知保持unknown。
+- X 当前计划以 [唯一 SOP V2.0-R1](01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为准：每日原创**实验目标 2 条（允许 0–3）**、互动约 25 分钟、全部人工 **≤120 分钟/天**，**同一个双语X账号**；**不代表已发，也不要求为凑满而发送不合格内容**。V1.4 的 160+24 仅为历史。
+- 当前X**唯一已接入双语账号**是ContentOps的`projects/x-growth-en` → `x-superplay-english`（历史兼容路径与slug），`language:multi`，不设固定中英比例；不创建第二个中文账号，不按语言重复计算账号级Q与粉丝。真实X @handle仍需本人已发布URL核验，未知保持unknown。
 - 认真创作、真实试验、保存可核验回执、按周复盘并修正一个主要变量。平台预警、重复/无关互动、明显疲劳或更高优先级冲突时可以降量或暂停。
 - Strategy 保存长期原则、研究与决策；ContentOps 保存执行证据；OPC Blueprint 判断商业状态。不得擅自声明内容已发、平台认证、收益或交易已发生。
 

@@ -9,9 +9,9 @@
 - [`Self-Media-ContentOps-Growth-System-V1.md`](Self-Media-ContentOps-Growth-System-V1.md)：Source Artifact、平台组合、Content Experiment、指标与增长学习系统。
 - [`Content-Kernel-and-Bundle-Architecture-V1.md`](Content-Kernel-and-Bundle-Architecture-V1.md)：统一 Source → Account Treatment → Content Bundle → Platform Adapter 的共享内容内核，避免每个平台重复生产与重复定义账号。
 
-- [X 唯一运营 SOP V1.4：同一X账号每日160条人工回复目标+24条中英原创发布目标](X-Original-Content-Rewards-Growth-V1.md)：2026-11-14 V1.4 沿用已批准的**唯一X账号**双语运营目标（A40/B40/C80，中20/英4），旧兼容slug不代表另一个X账号，逐条人工审核、合规及真实工时优先；旧 1–3 主帖/天、70/20/10 和 50/35/15 等仅是历史框架，不叠加。阶段 P0 仍为 Creator Studio 滚动 90 天 50 万合格曝光，达到目标不保证资格和收入。
+- [X 唯一运营 SOP V2.0-R1：高质量原创优先 + 120 分钟闭环](X-Original-Content-Rewards-Growth-V1.md)：2026-12-07 V2.0-R1 针对**唯一双语X账号**：每日原创实验目标 2 条（允许 0–3）、互动约 25 分钟（5–15 次）、全部人工 ≤120 分钟，纯文字优先，不设固定中英比例；旧兼容slug不代表另一个X账号，逐条人工审核、合规及真实工时优先。V1.4 的 160+24、70/20/10 和 50/35/15 等仅是历史框架，不叠加。阶段 P0 仍为 Creator Studio 滚动 90 天 50 万合格曝光，达到目标不保证资格和收入。
 
-- **2026-11-12 平台依赖与自主商业化增量**：见 [X 完整 SOP 第十二章](X-Original-Content-Rewards-Growth-V1.md#十二平台依赖与自主商业化复盘2026-11-12)，记录反分成依赖原则、候选 30 天低容量获客试验、成本核算与停损；**不自动修改已批准的 Q 阶段 P0**，也不新增商业事实账本。
+- **2026-11-12 平台依赖与自主商业化增量**：见 [X 完整 SOP](X-Original-Content-Rewards-Growth-V1.md)，记录反分成依赖原则、候选 30 天低容量获客试验、成本核算与停损；**不自动修改已批准的 Q 阶段 P0**，也不新增商业事实账本。
 
 ## 执行入口
 

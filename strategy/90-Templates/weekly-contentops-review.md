@@ -2,12 +2,12 @@
 
 > **每次填写先提醒：守规则、做原创、稳节奏、重反馈、持续迭代。** [长期主义与平台合规原则](../01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md)是跨平台硬约束；数量目标不允许凌驾于原创、规则、人审、真实关系和可持续工时。内容质量不足可少发、暂停并如实记录。
 
-> X 的 50万资格专项、主页转粉与已认证关注者，必须**另外使用 [X 账号级 Q / ΔQ 每日/周复盘模板](x-original-rewards-daily-review.md)**：它来自 [X V1.4 唯一完整 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，不能将本表的普通总曝光/评论、账号粉丝净增等同资格进度或实际收入。
+> X 的 50万资格专项、主页转粉与已认证关注者，必须**另外使用 [X 账号级 Q / ΔQ 每日/周复盘模板](x-original-rewards-daily-review.md)**：它来自 [X V2.0-R1 唯一完整 SOP](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，不能将本表的普通总曝光/评论、账号粉丝净增等同资格进度或实际收入。
 
 > 填写前先读 [全生命周期运营 SOP](../03-Execution/ContentOps-Lifecycle-Operations-Runbook.md)；这是一张 WS-008 运营审查表，不是商业收入登记表。只填**真实**发布、真实数据，无法取得的指标用 `N/A（原因）`，不要填 0。个人私信、后台秘钥、未脱敏用户信息不进入仓库。
 
 
-> **X 平台经营账补充（2026-11-12）**：如测试订阅回本、合格咨询及劳动机会成本，使用 [X 账号专项模板 §6](x-original-rewards-daily-review.md#6-严格经济与线索口径2026-11-12-验收补充)，不要在本通用周报建立另一套现金/客户账，也不得自行把 ContentOps 普通曝光换算为平台奖励或 OPC 收入。
+> **X 平台经营账补充（2026-11-12）**：如测试订阅回本、合格咨询及劳动机会成本，使用 [X 账号专项模板](x-original-rewards-daily-review.md) 第 6 节，不要在本通用周报建立另一套现金/客户账，也不得自行把 ContentOps 普通曝光换算为平台奖励或 OPC 收入。
 
 ## 1. 本周边界与数据质量
 
@@ -90,7 +90,7 @@
 
 ## 8. 冷启动互动实验复盘（启用时填写）
 
-> **状态：PAUSED / 历史 H/L 实验，当前 X V1.4 不启用。** 下列字段只供回看旧实验或未来另经批准、重新定义实验 ID 时使用；不得与 X 的 A40/B40/C80 计划或发布窗口观察叠加。历史来源：[跨平台冷启动 SOP V1.3](../03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md#5-14-天冷启动实验验证串门有没有用v11-可验收版)。本节不是现行 X 任务，也不创建额外评论配额或新的平台资格统计。
+> **状态：PAUSED / 历史 H/L 实验，当前 X V2.0-R1 不启用。** 下列字段只供回看旧实验或未来另经批准、重新定义实验 ID 时使用；不得与 X 的当前实验参数或发布窗口观察叠加。历史来源：[跨平台冷启动 SOP V1.3](../03-Execution/Cross-Platform-Cold-Start-Distribution-SOP.md#5-14-天冷启动实验验证串门有没有用v11-可验收版)。本节不是现行 X 任务，也不创建额外评论配额或新的平台资格统计。
 
 - 主账号 / 平台 / 时区 / 目标受众 ICP：__；实验 CEXP ID：__；D0 日期：__；执行 D1–D14：__ 至 __。
 - 预设 H 日数：__；实际 `H_realized`：__；`H_not_realized`：__。预设 L 日数：__；实际 `L_realized`：__；`L_contaminated`：__。

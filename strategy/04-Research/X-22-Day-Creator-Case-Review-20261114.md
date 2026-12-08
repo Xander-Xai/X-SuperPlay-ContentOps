@@ -22,7 +22,7 @@
 
 ## 对当前唯一双语 X 账号的决策
 
-- **保留已批准 Strategy V1.3 数量为 V1.4 的历史延续**：每日挑战目标 A40+B40+C80 的 160 条人工回复，中文20+英文4的24条原创发布；本卡**不批准增加到 500 回复**。
+- **V1.4 的 160 条人工回复 + 24 条原创（中20/英4）为历史**；现行 [V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为每日原创实验目标 2 条（0–3 区间）、互动约 25 分钟、全部人工 ≤120 分钟。本卡**不批准增加到 500 回复**。
 - 按「表达形式 × 话题领域 × 内容任务」标记观察，**不新设 KPI 或平行数据表**；每次只选一个主要变量。
 - 在原有 A/B/C 中纳入**真实回访**，不是独立 D 组，不把泛泛互赞算有效关系；避免高频大量未经请求的回复。
 - 选题策略加入成本对比：无图文本 → 有增量时配原创卡片 → 需要时复用有版权的本人原创视频。录像/剪辑时间计入实际工时。
@@ -33,4 +33,4 @@
 - [X Authenticity](https://help.x.com/en/rules-and-policies/authenticity)：禁止批量、激进、未经请求回复、机械重复和操纵互动。
 - [X Original Content Rewards](https://help.x.com/en/using-x/original-content-rewards)：原创性、跨媒体版权、资格与回复曝光计数规则；合格申请 ≠ 批准 ≠ 收入。
 
-**归口**：[唯一 X SOP V1.4](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md#十三外部22-天通关经验的受控吸收v142026-11-14)，ContentOps 只执行人工选帖/拟稿/本地复盘，OPC 无需变更。
+**归口**：[唯一 X SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)，ContentOps 只执行人工选帖/拟稿/本地复盘，OPC 无需变更。

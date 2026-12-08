@@ -40,23 +40,25 @@ class SustainableStrategyTest(unittest.TestCase):
 
     def test_current_x_target_is_not_an_automatic_or_guaranteed_quota(self):
         sop = read(SOP)
-        self.assertTrue(sop.startswith("# X（Twitter）账号运营增长 SOP V1.4"))
-        self.assertIn("160", sop)
-        self.assertIn("24", sop)
+        self.assertTrue(sop.startswith("# X（Twitter）商业化增长 SOP V2.0-R1"))
+        self.assertIn("实验参数", sop)
+        self.assertIn("0–3", sop)
+        self.assertIn("≤120", sop)
         self.assertIn("人工", sop)
         self.assertIn("不", sop)
         principle = read(PRINCIPLE)
-        self.assertIn("A40 + B40 + C80", principle)
-        self.assertIn("中文 20 + 英文 4", principle)
+        self.assertIn("实验目标 2 条", principle)
+        self.assertIn("0–3", principle)
+        self.assertIn("120", principle)
         self.assertIn("不是 X 官方发送配额", principle)
         self.assertIn("允许减少", read("README.md") + read("AGENTS.md") + principle)
 
     def test_x_uses_one_account_for_both_languages_and_all_reply_groups(self):
         sop = read(SOP)
-        self.assertIn("X 仅有一个已接入的账号", sop)
-        self.assertIn("account_slug: x-superplay-english", sop)
-        self.assertIn("language:multi", sop)
-        for marker in ("A40+B40+C80=160", "中文20", "英文4", "同一个X账号"):
+        self.assertIn("唯一 X 账号", sop)
+        self.assertIn("x-superplay-english", sop)
+        self.assertIn("language: multi", sop)
+        for marker in ("双语账号", "不设固定 zh/en 比例", "MANUAL_ONLY", "第二个 X 账号"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, sop)
         for path in (
@@ -67,8 +69,10 @@ class SustainableStrategyTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 body = read(path)
-                self.assertIn("160", body)
-                self.assertTrue(any(word in body for word in ("同一账号", "同一个X账号", "唯一X账号", "唯一双语X账号", "唯一已接入X账号")))
+                self.assertIn("2 条", body)
+                self.assertTrue(any(word in body for word in
+                    ("同一账号", "同一个X账号", "唯一X账号", "唯一双语X账号",
+                     "单一双语", "唯一双语 X 账号")))
 
     def test_x_active_execution_docs_do_not_require_a_second_chinese_account(self):
         for path in (
@@ -88,6 +92,7 @@ class SustainableStrategyTest(unittest.TestCase):
     def test_entrypoints_and_registry_preserve_one_bilingual_x_identity(self):
         governance = read("00-Governance/decision-log.md")
         self.assertIn("DECISION-20261113-004", governance)
+        self.assertIn("DECISION-20261207-005", governance)
         for path in ("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md",
                      "01-Strategy/README.md", "03-Execution/Platforms/README.md",
                      "03-Execution/Platform-Repository-Registry.yaml"):
@@ -100,17 +105,15 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertNotIn("中文账号/语言路由要独立确认", agents)
         self.assertNotIn("英文已注册账号每天最多4条英文原创", agents)
         registry = read("03-Execution/Platform-Repository-Registry.yaml")
-        self.assertIn("A40/B40/C80=160", registry)
+        self.assertIn("V2.0-R1", registry)
 
 
-    def test_v13_reply_and_original_arithmetic_and_record_templates(self):
-        # Fixed daily account-level targets, not per-platform posting permissions.
-        replies = (40, 40, 80)
-        originals = (20, 4)
-        self.assertEqual(sum(replies), 160)
-        self.assertEqual([n / 160 for n in replies], [0.25, 0.25, 0.5])
-        self.assertEqual(sum(originals), 24)
-        self.assertEqual(sum(originals) * 7, 168)
+    def test_v2_experiment_parameters_and_record_templates(self):
+        # Experimental parameters, not fixed per-platform posting permissions.
+        target = 2
+        low, high = 0, 3
+        self.assertTrue(low <= target <= high)
+        self.assertLessEqual(25, 120)
 
         playbook = read("03-Execution/Platforms/X.md")
         experiment = read("03-Execution/X-Inspiration-vs-Timeline-Growth-Experiment-20261113.md")
@@ -121,33 +124,31 @@ class SustainableStrategyTest(unittest.TestCase):
             ("Daily", daily), ("Runbook", runbook)
         ):
             with self.subTest(path=path):
-                self.assertIn("160", body)
-                self.assertIn("24", body)
-                self.assertIn("40", body)
-                self.assertIn("80", body)
-        for v in ("| A · 灵感泛娱乐回复 | 40 |", "| B · 灵感 AI/科技回复 | 40 |",
-                  "| C · 时间线 AI/科技回复 | 80 |",
-                  "| 中文原创（同一账号，`zh`） | 20 |",
-                  "| 英文原创（同一账号，`en`） | 4 |",
-                  "| **合计** | **184** |"):
+                self.assertIn("2 条", body)
+                self.assertIn("120", body)
+        for v in ("| 原创主帖（`zh`/`en` 分列） | 2（0–3） |",
+                  "| 时间线互动 | 约 25 分钟（5–15 次） |",
+                  "| **全部人工合计（上限）** | **≤120 分钟** |"):
             self.assertIn(v, daily)
-        self.assertIn("DECISION-20261113-004", read("00-Governance/decision-log.md"))
-        self.assertIn("V1.4", read("AGENTS.md"))
-        self.assertIn("zh20/en4", read("03-Execution/Platform-Repository-Registry.yaml"))
+        self.assertIn("DECISION-20261207-005", read("00-Governance/decision-log.md"))
+        self.assertIn("V2.0-R1", read("AGENTS.md"))
+        registry = read("03-Execution/Platform-Repository-Registry.yaml")
+        self.assertIn("V2.0-R1", registry)
+        self.assertIn("0-3", registry)
 
 
-    def test_v13_text_and_media_rules_plus_general_interest_scores(self):
+    def test_v2_text_and_media_rules_plus_general_interest_scores(self):
         sop = read(SOP)
         playbook = read("03-Execution/Platforms/X.md")
         daily = read("90-Templates/x-original-rewards-daily-review.md")
-        self.assertIn("| 中文原创 | **20 条主帖** |", sop)
-        self.assertNotIn("| 中文原创 | **6 条主帖** |", sop)
-        for label in ("post_format=text", "post_format=image", "ORIGINAL_OBSERVATION",
-                      "general_interest", "≥4"):
+        self.assertIn("纯文字", sop)
+        self.assertIn("真实截图", sop)
+        for label in ("post_format=text", "post_format=image",
+                      "language: zh|en", "≤120"):
             self.assertIn(label, sop)
         for marker in ("post_format=text", "post_format=image"):
             self.assertIn(marker, playbook)
-        for marker in ("post_format=text|image", "mode=general_interest",
+        for marker in ("post_format=text|image", "language=zh|en",
                        "平均人工分钟"):
             self.assertIn(marker, daily)
 
@@ -155,8 +156,9 @@ class SustainableStrategyTest(unittest.TestCase):
     def test_current_entrypoint_counts_and_historical_decision_states(self):
         # Guard the public homepage too: an older test missed its platform matrix.
         homepage = read("README.md")
-        self.assertIn("zh20/en4", homepage)
-        self.assertIn("A40/B40/C80", homepage)
+        self.assertIn("V2.0-R1", homepage)
+        self.assertIn("0–3", homepage)
+        self.assertIn("≤120", homepage)
         current_paths = (
             "README.md", "AGENTS.md", "CLAUDE.md",
             ".github/copilot-instructions.md",
@@ -176,9 +178,9 @@ class SustainableStrategyTest(unittest.TestCase):
             end = decisions.find("\\n## ", start + 3)
             return decisions[start:end if end >= 0 else None]
 
-        current = section("DECISION-20261113-004")
+        current = section("DECISION-20261207-005")
         self.assertIn("status: accepted", current)
-        self.assertIn("A", current)
+        self.assertIn("0–3", current)
         old_quota = section("DECISION-20261113-002")
         self.assertIn("status: superseded", old_quota)
         self.assertIn("superseded_by: DECISION-20261113-004", old_quota)
@@ -186,11 +188,12 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("active_scope: account_identity_only", identity)
         self.assertIn("daily_quantity_status: superseded", identity)
         self.assertIn("quantity_superseded_by: DECISION-20261113-004", identity)
-
+        superseded_quantity = section("DECISION-20261113-004")
+        self.assertIn("已被005取代", superseded_quantity)
 
     def test_weekly_review_does_not_describe_v11_as_current_x_sop(self):
         weekly = read("90-Templates/weekly-contentops-review.md")
-        self.assertIn("X V1.4", weekly)
+        self.assertIn("X V2.0-R1", weekly)
         self.assertIn("PAUSED", weekly)
         self.assertIn("人工审核", weekly)
 
@@ -204,8 +207,8 @@ class SustainableStrategyTest(unittest.TestCase):
         self.assertIn("UNVERIFIED_ANECDOTE", case)
         self.assertIn("500+", case)
         sop = read(SOP)
-        self.assertIn("## 十三、外部「22 天通关」经验的受控吸收", sop)
-        for marker in ("160", "中文20", "英文4", "不新增 D 组", "7/14 天"):
+        self.assertIn("## 13. F01–F18 纠错落实", sop)
+        for marker in ("2 条", "0–3", "≤120", "V1.4"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, sop)
         for path in (
@@ -222,11 +225,11 @@ class SustainableStrategyTest(unittest.TestCase):
             "90-Templates/x-original-rewards-daily-review.md",
         ):
             with self.subTest(path=path):
-                self.assertIn("V1.4", read(path))
-        self.assertIn("V1.4", read("03-Execution/Platform-Repository-Registry.yaml"))
+                self.assertIn("V2.0-R1", read(path))
+        self.assertIn("V2.0-R1", read("03-Execution/Platform-Repository-Registry.yaml"))
         self.assertIn("X-22-Day-Creator-Case-Review-20261114.md", read("04-Research/README.md"))
-        self.assertIn("SOP V1.4", read("00-Governance/decision-log.md"))
-        self.assertIn("2026-11-14", read("01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md"))
+        self.assertIn("SOP V2.0-R1", read("00-Governance/decision-log.md"))
+        self.assertIn("2026-12-07", read("01-Strategy/Sustainable-Creation-and-Platform-Compliance-20261113.md"))
 
 
 if __name__ == "__main__":

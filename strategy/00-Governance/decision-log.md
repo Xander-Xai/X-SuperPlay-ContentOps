@@ -22,10 +22,53 @@ status: proposed|accepted|rejected|superseded
 
 > **2026-11-14 二次验收补充**：`DECISION-20261113-002` 整体每日数量状态为 `superseded`；`DECISION-20261113-003` 仅保留唯一双语账号身份约束（`active_scope: account_identity_only`），其100+10数量标记为已被004替代。仅004拥有生效的日目标，历史原文用于审计回溯。
 
-> **现行决策（2026-11-13）**：**DECISION-20261113-004** 覆盖此前所有 X 每日数量（包括002/003中的100回复、中文6+英文4），唯一X账号边界继承003，合规与长期主义继承001。现行唯一[SOP V1.4](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md)为 **A40+B40+C80=160条人工回复目标、中文20+英文4=24条原创发布目标**，同一账号、同一Creator Studio Q。**V1.4 仅吸收未经验证的外部经验与优化执行方式，不改变已接受的 DECISION-20261113-004 数量决策**。下方001/002/003保留历史决策记录，其中旧量均已停用，不得作为执行上限。
+> **现行决策（2026-12-07）**：**DECISION-20261207-005** 取代 **DECISION-20261113-004** 的每日数量方案。现行唯一 [SOP V2.0-R1](../01-Strategy/X-Original-Content-Rewards-Growth-V1.md) 为：单一双语 X 账号，每日原创**实验目标 2 条、允许 0–3 条**，互动约 25 分钟（预计 5–15 次，20 次仅参考上限），全部人工工作 **≤120 分钟/天**，纯文字优先，不设固定中英比例，`MANUAL_ONLY`。V1.4 的 A40+B40+C80=160 回复、中20+英4=24 原创以及 168 条/周均为历史，不再作为执行上限。唯一账号边界继承 003、合规与长期主义继承 001。下方 001–004 保留为历史决策记录。
 
 
-## DECISION-20261113-004｜X V1.3 唯一双语账号160回复+24原创量化调整（当前唯一运营数量）
+## DECISION-20261207-005｜X V2.0-R1 高质量原创优先 + 120 分钟闭环（当前唯一运营口径）
+
+```yaml
+decision_id: DECISION-20261207-005
+date: 2026-12-07
+owner: Founder (Xander-Xai), OWNER_AUTHORIZED
+scope: account|platform|experiment
+decision: >-
+  将唯一双语X账号的运营口径由 V1.4 的 160 回复 + 24 原创固定数量，
+  改为高频稀释风险下的高质量原创优先与 120 分钟闭环：
+  每日原创实验目标 2 条（允许 0–3 条）；每日互动约 25 分钟
+  （预计 5–15 次，20 次仅参考上限）；全部人工工作 ≤120 分钟/天；
+  纯文字优先；不设固定中英比例；外链位置为实验变量；MANUAL_ONLY。
+evidence_refs:
+  - 01-Strategy/X-Original-Content-Rewards-Growth-V1.md
+  - 03-Execution/Platforms/X.md
+  - 90-Templates/x-original-rewards-daily-review.md
+  - https://help.x.com/en/using-x/original-content-rewards
+  - https://legal.x.com/en/original-content-rewards-terms
+  - https://help.x.com/en/using-x/video-kickstart-bonus
+  - https://help.x.com/en/rules-and-policies/authenticity
+  - https://help.x.com/en/rules-and-policies/x-automation
+options_considered:
+  - 继续 V1.4 的 160 回复 + 24 原创固定数量
+  - V2.0-R1：2 条原创实验目标（0–3）、25 分钟互动、≤120 分钟人工、纯文字优先
+  - 等待真实素材后再建视频专项
+chosen_reason: >-
+  已确认瓶颈是合格首页曝光不足（账号级快照约 3.1K / 500K）；
+  本地台账缺少足以评估历史原创表现的真实发布记录（无一条可核验 URL，
+  仅 Owner 自报 2026-10-26 手动发布 3 篇，账号实际发布总量 unknown），
+  不能把台账缺 URL 当作“原创供给为零”。固定高数量目标不可持续且可能挤压
+  真实创作与求职优先级；Owner 明确授权以实验参数替代固定配额，
+  并保留人工审核与平台合规边界。
+tradeoffs: >-
+  数量下降可能在短期内减少触达总量；以单位工时的真实反馈和可复制母题为准，
+  不以单爆款外推。算法权重只作方向参考，不写死为生产规则。
+revisit_when: >-
+  每 7 天复盘；连续 14 天无改善、平台警告、净掉粉、工时超 120 分钟或求职冲突时。
+status: accepted
+supersedes: DECISION-20261113-004 (daily quantity only)
+identity_scope: inherited from DECISION-20261113-003
+```
+
+## DECISION-20261113-004｜X V1.3 唯一双语账号160回复+24原创量化调整（历史；数量已被005取代）
 
 ```yaml
 decision_id: DECISION-20261113-004
@@ -97,7 +140,7 @@ status: accepted
 active_scope: account_identity_only
 daily_quantity_status: superseded
 quantity_superseded_by: DECISION-20261113-004
-current_daily_target: "A40/B40/C80=160 replies; zh20/en4=24 originals"
+current_daily_target: "superseded by DECISION-20261207-005: 2 originals/day (0–3), ~25 min interaction, <=120 min human"
 ```
 
 ## DECISION-20261113-002｜X V1.2 高强度计划替代旧频率（仅目标、不强制刷量）

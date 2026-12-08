@@ -19,7 +19,7 @@
 - [`content-experiment.yaml`](content-experiment.yaml)：Topic × Packaging × Platform 的可归因实验。
 - [`platform-adapter.yaml`](platform-adapter.yaml)：从 Source 到平台原生包装、门禁和发布方式。
 - [`metric-snapshot.yaml`](metric-snapshot.yaml)：`T+2H / T+24H / T+72H / T+7D` 指标快照。
-- [X Original Content Rewards 每日资格快照和周复盘](x-original-rewards-daily-review.md)：X 单账号资格 Q / ΔQ、已认证关注者、V1.3每日A40/B40/C80=160人工回复目标与中文20+英文4=24原创发布目标的记录表；旧50–65分钟属于历史，含申请前资格Gate（不替代通用`MS-*`）。
+- [X Original Content Rewards 每日资格快照和周复盘](x-original-rewards-daily-review.md)：X 单账号资格 Q / ΔQ、已认证关注者、V2.0-R1 每日原创 2 条（0–3）实验目标、约 25 分钟互动与 ≤120 分钟人工上限的记录表；V1.4 的 160+24 属于历史，含申请前资格 Gate（不替代通用`MS-*`）。
 - [抖音短视频脚本卡](douyin-video-script.md)：抖音生产侧补充卡（`DS-*`），记录 Hook 三要素、逐段口播/字幕/画面、权利与合规勾选、制作工时与发布回执；字段与 `CEXP-*` / `PAD-*` / `CB-*` 对齐，不新建机器 Schema。平台规格见[抖音 Playbook](../03-Execution/Platforms/Douyin.md)。
 - [每周 ContentOps 复盘工作表](weekly-contentops-review.md)：已发 URL、曝光/兴趣/有效问题分层、工时、主变量实验与人工商业交接。
 - [平台指标权限核查表](platform-metric-access-checklist.md)：十平台官方后台/导出/API 可用性与真实账号 POC 审查；所有初始权限均未验证。
