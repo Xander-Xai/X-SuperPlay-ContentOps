@@ -2,7 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
-> Last verified: 2026-11-16 on `feat/173-easel-m0-pin`.
+> Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
 > 本文把「我手动录屏 → 项目加工 → 两个账号 → 多个平台」这条真实生产线写成
 > 可验收的需求。文中「目标 / 计划 / 未执行」均指尚未发生的事。

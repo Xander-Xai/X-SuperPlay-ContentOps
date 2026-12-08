@@ -1,5 +1,5 @@
 {
-  "schema": "contentops.x-post/v1",
+  "schema": "contentops.x-post/v2",
   "account_slug": "x-superplay-english",
   "post_copy": {
     "parts": [
@@ -8,9 +8,18 @@
   },
   "status": "draft",
   "status_url": null,
+  "post_format": "image",
   "review_status": "UNREVIEWED",
   "provenance": {
     "source": "https://example.org/source"
+  },
+  "originality": {
+    "purpose": "rewards_mainline",
+    "author_input": {
+      "state": "none"
+    },
+    "ai_assistance": [],
+    "platform_eligibility": "NOT_ASSESSED"
   },
   "source_draft": {
     "account_id": "x-superplay-english",

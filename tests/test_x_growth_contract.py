@@ -20,7 +20,9 @@ class XGrowthContractTests(unittest.TestCase):
 
     def test_maps_draft_to_observed_x_post_fields_without_approving_or_publishing(self):
         result = map_draft_to_x_post(self.draft)
-        self.assertEqual(result["schema"], "contentops.x-post/v1")
+        self.assertEqual(result["schema"], "contentops.x-post/v2")
+        self.assertEqual(result["originality"]["purpose"], "rewards_mainline")
+        self.assertEqual(result["originality"]["author_input"]["state"], "none")
         self.assertEqual(result["account_slug"], "x-superplay-english")
         self.assertEqual(result["post_copy"], {"parts": [self.draft["draft"]]})
         self.assertEqual(result["status"], "draft")

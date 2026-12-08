@@ -1,6 +1,9 @@
 """The X post record, and everything that refuses it.
 
-One record per intended post, schema ``contentops.x-post/v1``. The record is the
+One record per intended post, schema ``contentops.x-post/v2``. A ``v1`` file
+still loads as legacy evidence, but it is not publishable until it declares the
+originality block: a schema string an author controls cannot restore the old
+unrestricted draft path. The record is the
 unit of review: it carries the copy, the theses, the recovery fields, the review,
 optional post-format media and the status, and :func:`validate_post` reports every way it is not
 yet a publishable post.
@@ -27,13 +30,32 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from contentops.publish import x_editorial, x_image, x_prompts, x_text
+from contentops.publish.x_account import (
+    ORIGINALITY_AI_ASSISTANCE,
+    ORIGINALITY_AI_DECLARERS,
+    ORIGINALITY_ELIGIBILITY,
+    ORIGINALITY_OWNER_INPUT_KINDS,
+    ORIGINALITY_PURPOSES,
+)
 from contentops.publish.x_paths import ensure_inside, resolve_inside, safe_relative
 
-#: The record's schema. One record, one intended post.
-SCHEMA = "contentops.x-post/v1"
+#: The record's schema. One record, one intended post. v2 requires the
+#: originality block so reward-mainline input cannot be omitted; v1 files load
+#: as legacy evidence but are held to the same block before packaging.
+SCHEMA = "contentops.x-post/v2"
+LEGACY_SCHEMA = "contentops.x-post/v1"
+ACCEPTED_SCHEMAS = (SCHEMA, LEGACY_SCHEMA)
 
 #: The vendor's post states.
 POST_STATUSES = ("draft", "scheduled", "published", "failed")
+
+#: Legacy spellings that still appear in historical rows. Each maps to a real
+#: state; a mapped ``published`` still needs its own status URL. The
+#: "reported_published_url_pending" CSV state is not an alias: it is a distinct
+#: claim (see x_tables.PENDING_STATUS) and must stay distinguishable from a draft.
+POST_STATUS_ALIASES = {
+    "reported_published": "published",
+}
 
 #: The codes that mean "the record is sound; the picture is not there yet".
 IMAGE_CODES = frozenset(
@@ -112,6 +134,205 @@ def _check_provenance(post: Dict[str, Any]) -> List[Issue]:
 
 
 
+def _names_an_assistant(value: str) -> bool:
+    """Does this declarer name an assistant rather than a person?
+
+    Token matching, so "AI assistant", "Claude Code" and "ChatGPT-4" are caught
+    the same way the bare tokens are. A person's name that merely contains one
+    of these letters (`Gail`, `Claudia`) is not matched.
+    """
+    text = value.strip().lower()
+    if not text:
+        return False
+    tokens = set(re.split(r"[\s_\-./:;,()\[\]{}]+", text))
+    if tokens & ORIGINALITY_AI_DECLARERS:
+        return True
+    if re.search(r"(?<![a-z])(ai|llm|gpt)(?![a-z])", text):
+        return True
+    return any(marker in text for marker in ("模型", "助手", "自动生成", "人工智能"))
+
+
+def _originality_defaults(account: Dict[str, Any]) -> Dict[str, Any]:
+    policy = account.get("originality") or {}
+    rewards = policy.get("rewards_mainline") if isinstance(policy, dict) else None
+    rewards = rewards if isinstance(rewards, dict) else {}
+    allowed = rewards.get("allowed_ai_assistance")
+    kinds = rewards.get("owner_input_kinds")
+    return {
+        "default_purpose": str(policy.get("default_purpose") or "rewards_mainline")
+        if isinstance(policy, dict) else "rewards_mainline",
+        "allowed_ai_assistance": set(allowed) if isinstance(allowed, list) and allowed
+        else set(ORIGINALITY_AI_ASSISTANCE),
+        "owner_input_kinds": set(kinds) if isinstance(kinds, list) and kinds
+        else set(ORIGINALITY_OWNER_INPUT_KINDS),
+    }
+
+
+def _check_owner_input(entry: Any, defaults: Dict[str, Any],
+                       root: Optional[Path]) -> List[Issue]:
+    """The owner's substantial input, declared independently of review and URL.
+
+    A trending link, a human review score, a manual click and a real status URL
+    are each a different claim. None of them is evidence that the owner wrote
+    the post, so this check never reads them.
+    """
+    if not isinstance(entry, dict):
+        return [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "a rewards-mainline record needs originality.author_input describing "
+            "the owner's substantial input; a human review score, a manual click "
+            "and a real status URL are not originality evidence")]
+    state = str(entry.get("state") or "").strip()
+    if state not in ("provided", "none", "unknown"):
+        return [Issue(
+            "ORIGINALITY_INPUT_INVALID",
+            f"originality.author_input.state is {state!r}; expected provided, "
+            "none or unknown")]
+    if state != "provided":
+        return [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "the owner's substantial original input is not recorded; an assistant "
+            "may research, verify, suggest structure and give editing feedback, but "
+            "the complete publishable rewards-mainline copy must not be generated "
+            "without it")]
+    issues: List[Issue] = []
+    kind = str(entry.get("kind") or "").strip()
+    if kind not in defaults["owner_input_kinds"]:
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_INVALID",
+            f"originality.author_input.kind is {kind!r}; expected one of "
+            f"{sorted(defaults['owner_input_kinds'])}"))
+    ref = str(entry.get("ref") or "").strip()
+    if not ref:
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_ABSENT",
+            "originality.author_input.ref is empty; the owner's input must be a "
+            "real artifact this tree carries, not a claim that it exists"))
+    elif ref.lower().startswith(("http://", "https://")):
+        issues.append(Issue(
+            "ORIGINALITY_INPUT_ABSENT",
+            "originality.author_input.ref is a URL; the owner's original input is "
+            "kept as a repository- or project-relative artifact so a reviewer can "
+            "read it offline"))
+    else:
+        candidate = resolve_inside(REPO_ROOT, ref, must_be_file=True)
+        if candidate is None and root is not None:
+            candidate = resolve_inside(root, ref, must_be_file=True)
+        if candidate is None:
+            issues.append(Issue(
+                "ORIGINALITY_INPUT_ABSENT",
+                f"originality.author_input.ref {ref!r} is not a readable file "
+                "inside the repository or the project"))
+        elif candidate.name in ("project.yaml", "project.yml", "README.md"):
+            issues.append(Issue(
+                "ORIGINALITY_INPUT_ABSENT",
+                f"originality.author_input.ref {ref!r} is a project scaffold file, "
+                "not the owner's input"))
+        else:
+            try:
+                empty = candidate.stat().st_size == 0
+            except OSError:
+                empty = False
+            if empty:
+                issues.append(Issue(
+                    "ORIGINALITY_INPUT_ABSENT",
+                    f"originality.author_input.ref {ref!r} is an empty file; the "
+                    "owner's input must have content"))
+    declared_by = str(entry.get("declared_by") or "").strip()
+    if not declared_by:
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            "originality.author_input.declared_by is empty; a person records this, "
+            "not the gate and not an assistant"))
+    elif _names_an_assistant(declared_by):
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            f"originality.author_input.declared_by {declared_by!r} names an "
+            "assistant; an assistant may not certify the owner's originality"))
+    if not str(entry.get("declared_at") or "").strip():
+        issues.append(Issue(
+            "ORIGINALITY_DECLARATION_MISSING",
+            "originality.author_input.declared_at is empty; the declaration needs "
+            "the date it was made"))
+    return issues
+
+
+def _check_originality(post: Dict[str, Any], account: Dict[str, Any],
+                       root: Optional[Path]) -> List[Issue]:
+    """The rewards-mainline AI/owner boundary, on the record itself.
+
+    Absent on a legacy record: still readable, but it may not claim reward
+    eligibility. New records are scaffolded with the block, and the commercial
+    default is ``rewards_mainline``. Ordinary ``general_writing`` keeps the
+    draft-assistance capability but is a different, explicitly labelled purpose
+    that can never be read as reward eligibility.
+    """
+    defaults = _originality_defaults(account)
+    block = post.get("originality")
+    if block is None:
+        # A missing block is never publishable, on either schema. `load_post`
+        # still reads a v1 record as raw legacy evidence, but a schema string the
+        # author controls cannot be the thing that restores the old draft path.
+        issues: List[Issue] = [Issue(
+            "ORIGINALITY_INPUT_MISSING",
+            "a record must carry the originality block before it can be packaged; "
+            "a legacy v1 file stays readable, but the owner-input declaration "
+            "(state provided/none/unknown) has to be made explicitly")]
+        if post.get("rewards_eligible") is True:
+            issues.append(Issue(
+                "ORIGINALITY_SCOPE_CONFUSED",
+                "the record claims reward eligibility without an originality "
+                "block; eligibility is observed in Creator Studio, never inferred "
+                "from a draft record"))
+        return issues
+    if not isinstance(block, dict):
+        return [Issue("ORIGINALITY_INVALID",
+                      f"originality is a {type(block).__name__}, not an object")]
+    issues: List[Issue] = []
+    purpose = str(block.get("purpose") or defaults["default_purpose"]).strip()
+    if purpose not in ORIGINALITY_PURPOSES:
+        issues.append(Issue(
+            "ORIGINALITY_INVALID",
+            f"originality.purpose is {purpose!r}; expected one of "
+            f"{list(ORIGINALITY_PURPOSES)}"))
+    assistance = block.get("ai_assistance")
+    if assistance is not None:
+        if not isinstance(assistance, list) or any(
+                not isinstance(item, str) for item in assistance):
+            issues.append(Issue(
+                "ORIGINALITY_AI_SCOPE_UNSUPPORTED",
+                "originality.ai_assistance must be a list of action names"))
+        else:
+            unknown = sorted(set(assistance) - defaults["allowed_ai_assistance"])
+            if unknown:
+                issues.append(Issue(
+                    "ORIGINALITY_AI_SCOPE_UNSUPPORTED",
+                    f"originality.ai_assistance names actions outside the owner's "
+                    f"boundary: {unknown}; generating the complete publishable copy "
+                    "is not an allowed assistance action"))
+    eligibility = str(block.get("platform_eligibility") or "NOT_ASSESSED")
+    if eligibility not in ORIGINALITY_ELIGIBILITY:
+        issues.append(Issue(
+            "ORIGINALITY_ELIGIBILITY_UNSUPPORTED",
+            f"originality.platform_eligibility is {eligibility!r}; a post record "
+            f"may only say {list(ORIGINALITY_ELIGIBILITY)} — platform eligibility "
+            "is observed in Creator Studio and kept in the eligibility snapshot"))
+    if post.get("rewards_eligible") is True:
+        issues.append(Issue(
+            "ORIGINALITY_SCOPE_CONFUSED",
+            "rewards_eligible=true is not a record-level claim this gate can "
+            "support; eligibility is a platform observation, not a local flag"))
+    if purpose == "rewards_mainline":
+        issues.extend(_check_owner_input(block.get("author_input"), defaults, root))
+    else:
+        if eligibility != "NOT_ASSESSED":
+            issues.append(Issue(
+                "ORIGINALITY_SCOPE_CONFUSED",
+                "a general_writing record may not carry a rewards eligibility "
+                "state; the two purposes are distinct"))
+    return issues
+
+
 class PostFormatError(ValueError):
     """The file is not a readable ``contentops.x-post/v1`` record."""
 
@@ -141,9 +362,10 @@ def load_post(path: Path) -> Dict[str, Any]:
         raise PostFormatError(f"{path} is not valid JSON: {exc}") from exc
     if not isinstance(post, dict):
         raise PostFormatError(f"{path} is a {type(post).__name__}, not an object")
-    if post.get("schema") != SCHEMA:
+    if post.get("schema") not in ACCEPTED_SCHEMAS:
         raise PostFormatError(
-            f"{path} declares schema {post.get('schema')!r}; this gate owns {SCHEMA!r}")
+            f"{path} declares schema {post.get('schema')!r}; this gate owns "
+            f"{list(ACCEPTED_SCHEMAS)!r}")
     return post
 
 
@@ -237,13 +459,28 @@ def _check_copy(post: Dict[str, Any], editorial: Dict[str, Any], account: Dict[s
     return issues
 
 
-def _post_format(post: Dict[str, Any], account: Dict[str, Any]) -> str:
+def post_format_for(post: Dict[str, Any], account: Dict[str, Any]) -> str:
+    """The format a record asks for, with backward-compatible inference.
+
+    An explicit ``post_format`` always wins. A legacy record that carries
+    image fields but predates the field is an image post: treating it as text
+    would block a real card behind TEXT_HAS_MEDIA. Only a record with no media
+    fields at all falls back to the account's default (text in V2.0-R1).
+    """
+    explicit = post.get("post_format")
+    if explicit:
+        return str(explicit)
+    has_media = bool(post.get("image") or post.get("alt_text") or post.get("image_brief"))
+    if not has_media and str(post.get("image_status") or "missing") != "missing":
+        has_media = True
+    if has_media:
+        return "image"
     visual = account.get("visual") or {}
-    return str(post.get("post_format") or visual.get("default_post_format") or "image")
+    return str(visual.get("default_post_format") or "text")
 
 
 def _check_post_format(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    post_format = _post_format(post, account)
+    post_format = post_format_for(post, account)
     accepted = (account.get("visual") or {}).get("post_formats") or ["image"]
     if post_format not in accepted:
         return [Issue("POST_FORMAT_UNKNOWN",
@@ -253,7 +490,7 @@ def _check_post_format(post: Dict[str, Any], account: Dict[str, Any]) -> List[Is
 
 def _check_image(post: Dict[str, Any], account: Dict[str, Any],
                  root: Optional[Path]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         return [] if post.get("image") is None else [
             Issue("TEXT_HAS_MEDIA", "post_format=text must have no image; "
                   "choose post_format=image to validate attached media")]
@@ -305,7 +542,7 @@ def _check_image(post: Dict[str, Any], account: Dict[str, Any],
 
 
 def _check_alt(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         if str(post.get("alt_text") or "").strip() or str(post.get("image_brief") or "").strip():
             return [Issue("TEXT_HAS_MEDIA",
                           "text-only posts may not carry image ALT or image brief")]
@@ -347,7 +584,7 @@ def _check_mode(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
 
 
 def _check_image_status(post: Dict[str, Any], account: Dict[str, Any]) -> List[Issue]:
-    if _post_format(post, account) == "text":
+    if post_format_for(post, account) == "text":
         return [] if post.get("image_status") in (None, "missing") else [
             Issue("TEXT_HAS_MEDIA",
                   "text-only posts must retain image_status=missing, not generated")]
@@ -446,6 +683,7 @@ def validate_post(post: Dict[str, Any], account: Dict[str, Any],
     issues.extend(_check_image_status(post, account))
     issues.extend(_check_prompt_ref(post, account))
     issues.extend(_check_provenance(post))
+    issues.extend(_check_originality(post, account, root))
     # `x_editorial` reports `(code, detail)` pairs; the record's surface is `Issue`.
     issues.extend(Issue(code, detail) for code, detail in x_editorial.validate_editorial(
         post, account, "\n".join(copy_parts(post))))

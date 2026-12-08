@@ -61,7 +61,7 @@ def _codes(record: dict) -> set:
 @test
 def test_the_fixture_is_the_contract_the_skill_declares():
     record = _record()
-    assert record["schema"] == "contentops.x-post/v1"
+    assert record["schema"] == "contentops.x-post/v2"
     assert record["account_slug"] == "x-superplay-english"
     assert record["contract_completeness"] == "PARTIAL_CONTRACT"
     assert record["upstream_validator"] == "NOT_APPLIED"

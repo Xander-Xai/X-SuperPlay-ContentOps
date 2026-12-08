@@ -211,10 +211,19 @@ def enrich(partial: Dict[str, Any], enrichment: Dict[str, Any], project: Path,
         except BridgeBlocked as blocked:
             reasons.extend(blocked.reasons)
 
+    # The operator may declare the owner's originality input here; the post gate
+    # remains the authority that checks it. Omitting it leaves the mapped
+    # record's rewards-mainline state (`none`), which the gate then refuses.
+    originality = enrichment.get("originality")
+    if originality is not None and not isinstance(originality, dict):
+        reasons.append("enrichment.originality must be an object")
+
     if reasons:
         raise BridgeBlocked(reasons)
 
     record = deepcopy(partial)
+    if isinstance(originality, dict):
+        record["originality"] = deepcopy(originality)
     record.update({
         "content_id": str(enrichment["content_id"]),
         "mode": mode,
@@ -230,6 +239,7 @@ def enrich(partial: Dict[str, Any], enrichment: Dict[str, Any], project: Path,
         "theses": gate_theses,
         "red_team": red_team,
         "image_brief": str(enrichment["image_brief"]),
+        "post_format": "image",
         "image": {"path": image_path.as_posix()},
         "image_status": str(enrichment.get("image_status") or "generated"),
         "alt_text": str(enrichment["alt_text"]),
