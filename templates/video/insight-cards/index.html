@@ -58,6 +58,15 @@
         background: var(--hf-bg);
         z-index: 0;
       }
+      .backdrop-img {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        pointer-events: none;
+        z-index: 0;
+      }
       .optical-backdrop {
         position: absolute;
         inset: -120px;
@@ -481,6 +490,7 @@
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
       <div class="canvas-bg"></div>
+      <img id="backdrop-img" class="backdrop-img" alt="" style="display:none" />
 
       <div class="optical-backdrop">
         <svg id="optical-grid-svg" class="optical-grid-svg" viewBox="0 0 1320 2160" xmlns="http://www.w3.org/2000/svg">
@@ -585,8 +595,22 @@
           return s;
         }
         var hdr = data.header || {};
-        document.getElementById("hdr-kicker").textContent = cleanLabel(hdr.kicker, "X超玩 · 1024") || "X超玩 · 1024";
+        var meta = data.meta || {};
+        var brandFallback = (meta.display_brand_short && String(meta.display_brand_short).trim()) || "1024实操";
+        var rawKicker = cleanLabel(hdr.kicker, brandFallback) || brandFallback;
+        if (meta.account_slug && rawKicker.toLowerCase() === String(meta.account_slug).toLowerCase()) {
+          rawKicker = brandFallback;
+        }
+        document.getElementById("hdr-kicker").textContent = rawKicker;
         document.getElementById("hdr-tag").textContent = cleanLabel(hdr.episode_tag, "");
+
+        var bdImg = document.getElementById("backdrop-img");
+        if (bdImg && meta.backdrop_src) {
+          bdImg.src = meta.backdrop_src;
+          bdImg.style.display = "block";
+          var optBd = document.querySelector(".optical-backdrop");
+          if (optBd) optBd.style.display = "none";
+        }
 
         function hexToRgb(hex) {
           var clean = String(hex || "#18181B").replace("#", "");

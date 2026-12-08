@@ -62,6 +62,15 @@
         background: var(--hf-bg);
         z-index: 0;
       }
+      .backdrop-img {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        pointer-events: none;
+        z-index: 0;
+      }
       .ambient-glow {
         position: absolute;
         inset: 0;
@@ -184,6 +193,9 @@
         justify-content: flex-start;
         gap: 22px;
         perspective: 1400px;
+      }
+      .main-stage.has-floating-badge {
+        bottom: calc(var(--hf-safe-bottom) + 168px);
       }
       .beat-kicker-row {
         display: flex;
@@ -460,6 +472,136 @@
       }
 
       /* Modern frosted / elevated insight cards (zero border-left-6px cliche) */
+      .main-stage.layout-balanced {
+        justify-content: space-between;
+        gap: 20px;
+      }
+      .main-stage.layout-balanced.no-points {
+        justify-content: flex-start;
+        gap: 28px;
+      }
+      .main-stage.layout-balanced.no-points .hero-card {
+        flex: 1;
+        justify-content: space-between;
+        padding: 46px 36px;
+        gap: 28px;
+      }
+      .main-stage.layout-balanced.no-points .headline {
+        font-size: 72px;
+        line-height: 1.12;
+      }
+      .main-stage.layout-balanced.no-points .beat-summary {
+        font-size: 33px;
+        line-height: 1.5;
+      }
+      .hero-card {
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        box-shadow: var(--hf-card-shadow);
+        backdrop-filter: var(--hf-backdrop-blur);
+        border-radius: 22px;
+        padding: 32px 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        flex-shrink: 0;
+      }
+      .hero-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+      .hero-icon-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--hf-hairline);
+        font-family: "ContentOpsMono", monospace;
+        font-size: 21px;
+        font-weight: 700;
+        color: var(--hf-ink);
+      }
+      .hero-icon-pill svg {
+        display: block;
+        flex-shrink: 0;
+      }
+      .bar-compare-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-top: 6px;
+      }
+      .bar-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .bar-row-meta {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        font-size: 23px;
+        font-weight: 700;
+      }
+      .bar-row-label {
+        color: var(--hf-muted);
+      }
+      .bar-row-val {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .bar-row-val.is-problem { color: var(--hf-problem); }
+      .bar-row-val.is-accent { color: var(--hf-accent); }
+      .bar-track {
+        width: 100%;
+        height: 16px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+      .bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        transform-origin: left center;
+      }
+      .bar-fill.is-problem {
+        background: linear-gradient(90deg, var(--hf-problem), rgba(251, 113, 133, 0.65));
+      }
+      .bar-fill.is-accent {
+        background: linear-gradient(90deg, var(--hf-accent), var(--hf-accent2));
+      }
+      .gauge-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .gauge-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: "ContentOpsMono", monospace;
+        font-size: 21px;
+        font-weight: 700;
+        color: var(--hf-muted);
+      }
+      .gauge-track {
+        width: 100%;
+        height: 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.09);
+        overflow: hidden;
+      }
+      .gauge-fill {
+        height: 100%;
+        width: 98%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--hf-accent2), var(--hf-accent));
+        transform-origin: left center;
+      }
       .concept-list {
         list-style: none;
         margin: 4px 0 0 0;
@@ -469,19 +611,45 @@
         gap: 14px;
         flex-shrink: 0;
       }
+      .concept-list.is-spacious {
+        flex: 1;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 0;
+      }
       .concept-item {
         display: flex;
         align-items: center;
         gap: 18px;
-        padding: 18px 22px;
+        padding: 20px 24px;
         background: var(--hf-surface-glass);
         border: var(--hf-card-border);
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+        box-shadow: var(--hf-card-shadow);
         backdrop-filter: var(--hf-backdrop-blur);
-        border-radius: 14px;
-        opacity: 0.36;
+        border-radius: 16px;
+        opacity: 0.48;
         word-break: keep-all;
         will-change: transform, opacity, border-color;
+      }
+      .concept-list.is-spacious .concept-item {
+        flex: 1;
+        padding: 24px 26px;
+      }
+      .concept-icon-box {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--hf-hairline);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .concept-icon-box svg {
+        display: block;
+        width: 28px;
+        height: 28px;
       }
       .concept-num {
         font-family: "ContentOpsMono", monospace;
@@ -496,10 +664,12 @@
       .concept-copy {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
+        flex: 1;
+        min-width: 0;
       }
       .concept-title {
-        font-size: 30px;
+        font-size: 31px;
         font-weight: 700;
         line-height: 1.32;
         color: var(--hf-ink);
@@ -511,6 +681,533 @@
         line-height: 1.4;
         color: var(--hf-muted);
       }
+
+      /* Dynamic Audio Waveform + Brand Corner Badge PiP */
+      .pip-audio-badge {
+        position: absolute;
+        right: var(--hf-safe-right);
+        bottom: calc(var(--hf-safe-bottom) + 86px);
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: var(--hf-surface-glass);
+        border: 1.5px solid var(--hf-accent);
+        box-shadow: var(--hf-card-shadow);
+        backdrop-filter: var(--hf-backdrop-blur);
+        will-change: transform, opacity;
+      }
+      .pip-audio-badge.pos-left {
+        right: auto;
+        left: var(--hf-safe-left);
+      }
+      .pip-audio-badge.pos-top-right {
+        bottom: auto;
+        top: 268px;
+        right: calc(var(--hf-safe-right) + 28px);
+      }
+      .pip-audio-badge-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .pip-audio-brand {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--hf-accent);
+        letter-spacing: 0.04em;
+      }
+      .pip-audio-label {
+        font-size: 21px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        white-space: nowrap;
+      }
+      .eq-bars {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 30px;
+      }
+      .eq-bar {
+        width: 4px;
+        height: 26px;
+        border-radius: 99px;
+        background: linear-gradient(180deg, var(--hf-accent), var(--hf-accent2));
+        transform-origin: center center;
+        transform: scaleY(0.24);
+      }
+
+      /* SlotMatrixStage (Universal Data-Driven Stream -> Wires -> Slot Array) */
+      .sm-stage {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        flex: 1;
+        min-height: 0;
+      }
+      .sm-title {
+        margin: 0;
+        font-size: 46px;
+        line-height: 1.16;
+        font-weight: 800;
+        color: var(--hf-ink);
+        letter-spacing: -0.02em;
+      }
+      .sm-phase-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .sm-phase-pill {
+        padding: 12px 15px;
+        border-radius: 13px;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        backdrop-filter: var(--hf-backdrop-blur);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        opacity: 0.52;
+      }
+      .sm-phase-pill.is-active {
+        opacity: 1;
+        border-color: var(--hf-accent);
+      }
+      .sm-phase-pill.is-problem.is-active {
+        border-color: var(--hf-problem);
+      }
+      .sm-phase-name {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 21px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        white-space: nowrap;
+      }
+      .sm-phase-desc {
+        font-size: 20px;
+        color: var(--hf-muted);
+        white-space: nowrap;
+      }
+      .sm-board {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        box-shadow: var(--hf-card-shadow);
+        backdrop-filter: var(--hf-backdrop-blur);
+        border-radius: 18px;
+        padding: 18px 16px;
+        display: grid;
+        grid-template-columns: 274px 1fr 446px;
+        align-items: stretch;
+        gap: 0;
+        overflow: hidden;
+      }
+      .sm-board.vertical-mode {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 56px 1fr;
+        gap: 8px;
+      }
+      .sm-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 0;
+        z-index: 2;
+      }
+      .sm-col-title {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--hf-muted);
+        letter-spacing: 0.04em;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--hf-hairline);
+        margin-bottom: 8px;
+        white-space: nowrap;
+      }
+      .sm-item-list, .sm-slot-list {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-around;
+        gap: 10px;
+        min-height: 0;
+      }
+      .sm-board.vertical-mode .sm-item-list,
+      .sm-board.vertical-mode .sm-slot-list {
+        flex-direction: row;
+        gap: 10px;
+      }
+      .sm-item-node {
+        flex: 1;
+        min-height: 84px;
+        max-height: 118px;
+        border-radius: 13px;
+        background: var(--hf-surface);
+        border: 1.5px solid var(--hf-hairline);
+        padding: 10px 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        opacity: 0.30;
+        transform: translateX(-12px);
+      }
+      .sm-item-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+      .sm-item-ico {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--hf-hairline);
+        flex-shrink: 0;
+      }
+      .sm-item-label {
+        font-size: 25px;
+        font-weight: 800;
+        color: var(--hf-ink);
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      .sm-item-sub {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--hf-muted);
+        white-space: nowrap;
+        text-align: right;
+      }
+      .sm-wires-col {
+        position: relative;
+        z-index: 1;
+      }
+      .sm-wires-svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .sm-wire-bg {
+        fill: none;
+        stroke: var(--hf-hairline);
+        stroke-width: 2.5;
+        stroke-dasharray: 6 6;
+      }
+      .sm-wire-active {
+        fill: none;
+        stroke: var(--hf-accent);
+        stroke-width: 4;
+        stroke-linecap: round;
+        stroke-dasharray: 320;
+        stroke-dashoffset: 320;
+      }
+      .sm-wire-active.tone-accent2 { stroke: var(--hf-accent2); }
+      .sm-wire-active.tone-problem { stroke: var(--hf-problem); }
+      .sm-slot {
+        flex: 1;
+        min-height: 84px;
+        max-height: 118px;
+        border-radius: 13px;
+        background: rgba(15, 23, 42, 0.28);
+        border: 1.5px solid var(--hf-hairline);
+        padding: 10px 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .sm-slot-id {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--hf-muted);
+        min-width: 48px;
+        white-space: nowrap;
+      }
+      .sm-blocks {
+        flex: 1;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 7px;
+        opacity: 0;
+        transform: scaleX(0.45);
+        transform-origin: left center;
+      }
+      .sm-block {
+        height: 54px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 6px;
+        font-family: "ContentOpsMono", monospace;
+        font-size: 19px;
+        font-weight: 800;
+        white-space: nowrap;
+        background: rgba(250, 204, 21, 0.16);
+        border: 1.5px solid var(--hf-accent);
+        color: var(--hf-accent);
+      }
+      .sm-block.tone-accent2 {
+        background: rgba(56, 189, 248, 0.16);
+        border-color: var(--hf-accent2);
+        color: var(--hf-accent2);
+      }
+      .sm-block.tone-problem {
+        background: rgba(251, 113, 133, 0.20);
+        border-color: var(--hf-problem);
+        color: var(--hf-problem);
+      }
+      .sm-slot-badge {
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--hf-muted);
+        min-width: 72px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .sm-overflow-banner {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        top: 14px;
+        padding: 10px 18px;
+        border-radius: 12px;
+        background: rgba(189, 81, 73, 0.94);
+        border: 2px solid #FCA5A5;
+        color: #FFFFFF;
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 6;
+        opacity: 0;
+        transform: translateY(-16px);
+      }
+      .sm-metric-strip {
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        border-radius: 16px;
+        padding: 16px 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+      .sm-metric-left {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: nowrap;
+      }
+      .sm-counter-val {
+        font-family: "ContentOpsMono", monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 50px;
+        font-weight: 800;
+        color: var(--hf-accent);
+        white-space: nowrap;
+      }
+      .sm-counter-val.is-problem { color: var(--hf-problem); }
+      .sm-counter-unit {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        white-space: nowrap;
+      }
+      .sm-metric-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+      }
+      .sm-metric-cap {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        white-space: nowrap;
+      }
+      .sm-metric-sub {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--hf-accent2);
+        white-space: nowrap;
+      }
+
+      /* LiveWorkflowStage (2.5D Viewport + Cursor + Spotlight + Typewriter Terminal + Corner HUD) */
+      .lw-stage {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+        perspective: 1400px;
+      }
+      .lw-tabs-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+      .lw-tabs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .lw-tab {
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: var(--hf-surface-glass);
+        border: var(--hf-card-border);
+        font-family: "ContentOpsMono", monospace;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--hf-muted);
+      }
+      .lw-tab.is-active {
+        color: var(--hf-ink);
+        border-color: var(--hf-accent);
+      }
+      .lw-hud {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 14px;
+        border-radius: 10px;
+        background: var(--hf-surface-glass);
+        border: 1.5px solid var(--hf-accent);
+        font-family: "ContentOpsMono", monospace;
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--hf-ink);
+        white-space: nowrap;
+      }
+      .lw-hud-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--hf-accent);
+      }
+      .lw-viewport-card {
+        position: relative;
+        flex: 1;
+        min-height: 280px;
+        background: var(--hf-surface);
+        border: var(--hf-card-border);
+        border-radius: 18px;
+        box-shadow: var(--hf-card-shadow);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transform-style: preserve-3d;
+        will-change: transform;
+      }
+      .lw-page-layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+      }
+      .lw-page-layer img,
+      .lw-page-layer video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .lw-code-card {
+        width: 100%;
+        height: 100%;
+        padding: 26px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: var(--hf-surface);
+        font-family: "ContentOpsMono", monospace;
+        font-size: 22px;
+        line-height: 1.48;
+        color: var(--hf-ink);
+      }
+      .lw-cursor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 34px;
+        height: 34px;
+        pointer-events: none;
+        z-index: 9;
+        filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+      }
+      .lw-ripple {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 44px;
+        height: 44px;
+        margin-left: -22px;
+        margin-top: -22px;
+        border-radius: 50%;
+        border: 3px solid var(--hf-accent);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 8;
+      }
+      .lw-spotlight-box {
+        position: absolute;
+        left: 0;
+        top: 0;
+        border: 2.5px solid var(--hf-accent);
+        border-radius: 10px;
+        background: rgba(56, 189, 248, 0.10);
+        box-shadow: 0 0 0 9999px rgba(8, 10, 16, 0.48);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 7;
+      }
+      .lw-terminal {
+        background: #0F172A;
+        border: 1.5px solid var(--hf-hairline);
+        border-radius: 14px;
+        padding: 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .lw-term-line {
+        font-family: "ContentOpsMono", monospace;
+        font-size: 21px;
+        line-height: 1.38;
+        color: #E2E8F0;
+        opacity: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .lw-term-line.tone-ok { color: #4ADE80; }
+      .lw-term-line.tone-err { color: #FB7185; }
+      .lw-term-line.tone-cmd { color: #38BDF8; }
 
       /* MotionPack embedded stage */
       .pack-stage {
@@ -693,6 +1390,7 @@
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="__DURATION_S__">
       <div class="canvas-bg"></div>
+      <img id="backdrop-img" class="backdrop-img" alt="" style="display:none" />
       <div class="ambient-glow" id="ambient-glow"></div>
 
       <!-- Optical Backdrop: perspective grid -->
@@ -815,8 +1513,21 @@
         }
 
         var hdr = data.header || {};
-        document.getElementById("hdr-kicker").textContent = cleanLabel(hdr.kicker, "X超玩 · 1024") || "X超玩 · 1024";
+        var brandFallback = (meta.display_brand_short && String(meta.display_brand_short).trim()) || "1024实操";
+        var rawKicker = cleanLabel(hdr.kicker, brandFallback) || brandFallback;
+        if (meta.account_slug && rawKicker.toLowerCase() === String(meta.account_slug).toLowerCase()) {
+          rawKicker = brandFallback;
+        }
+        document.getElementById("hdr-kicker").textContent = rawKicker;
         document.getElementById("hdr-tag").textContent = cleanLabel(hdr.episode_tag, "");
+
+        var bdImg = document.getElementById("backdrop-img");
+        if (bdImg && meta.backdrop_src) {
+          bdImg.src = meta.backdrop_src;
+          bdImg.style.display = "block";
+          var optBackdrop = document.querySelector(".optical-backdrop");
+          if (optBackdrop) optBackdrop.style.display = "none";
+        }
 
         function hexToRgb(hex) {
           var clean = String(hex || "#FFFFFF").replace("#", "");
@@ -1141,7 +1852,18 @@
           }
 
           var stage = document.createElement("div");
-          stage.className = "main-stage";
+          var beatType = String(beat.beat_type || "").toUpperCase();
+          var isSlotMatrix = (beatType === "SLOT_MATRIX" || Boolean(slots.slot_matrix));
+          var isLiveWorkflow = (beatType === "LIVE_WORKFLOW" || Boolean(slots.live_workflow));
+          var isSpaciousNoMedia = !slots.media_path && !isSlotMatrix && !isLiveWorkflow && (
+            beatType === "HOOK_FULL" || beatType === "KINETIC_CALLOUT" ||
+            (slots.points && slots.points.length >= 2)
+          );
+          var hasFloatingBottomBadge = (data.pips || []).some(function (p) {
+            return String(p.kind || "").toLowerCase() === "audio_badge" && String(p.position || "bottom-right").indexOf("top") !== 0;
+          });
+          var isNoPointsHero = isSpaciousNoMedia && !(slots.points && slots.points.length) && !slots.media_path;
+          stage.className = "main-stage" + (isSpaciousNoMedia ? " layout-balanced" : "") + (isNoPointsHero ? " no-points" : "") + (hasFloatingBottomBadge ? " has-floating-badge" : "");
           stage.id = "beat-stage-" + idx;
           stage.setAttribute("data-layout-allow-overlap", "");
           stage.setAttribute("data-layout-allow-occlusion", "");
@@ -1171,7 +1893,512 @@
             tl.fromTo(kickerRow, { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: "expo.out" }, startS);
           }
 
-          var hasHeroStat = Boolean(slots.strike_value || slots.counter_to !== undefined || slots.hero_value !== undefined);
+          if (isSlotMatrix) {
+            var smCfg = slots.slot_matrix || {};
+            var smWrap = document.createElement("div");
+            smWrap.className = "sm-stage";
+
+            if (slots.headline || smCfg.headline) {
+              var smH = document.createElement("h1");
+              smH.className = "sm-title";
+              appendAtomicText(smH, slots.headline || smCfg.headline);
+              smWrap.appendChild(smH);
+            }
+
+            var smPhases = Array.isArray(smCfg.phases) ? smCfg.phases.slice(0, 2) : [];
+            var phaseEls = [];
+            if (smPhases.length) {
+              var pBar = document.createElement("div");
+              pBar.className = "sm-phase-bar";
+              smPhases.forEach(function (ph, pI) {
+                var pEl = document.createElement("div");
+                pEl.className = "sm-phase-pill" + (ph.tone === "problem" ? " is-problem" : "") + (pI === 0 ? " is-active" : "");
+                var pn = document.createElement("span");
+                pn.className = "sm-phase-name";
+                appendAtomicText(pn, ph.name || ("Phase " + (pI + 1)));
+                var pd = document.createElement("span");
+                pd.className = "sm-phase-desc";
+                appendAtomicText(pd, ph.desc || "");
+                pEl.appendChild(pn);
+                pEl.appendChild(pd);
+                pBar.appendChild(pEl);
+                phaseEls.push({ el: pEl, cfg: ph });
+              });
+              smWrap.appendChild(pBar);
+            }
+
+            var isVertSm = String(smCfg.orientation || "horizontal").toLowerCase() === "vertical";
+            var smBoard = document.createElement("div");
+            smBoard.className = "sm-board" + (isVertSm ? " vertical-mode" : "");
+
+            var leftCol = document.createElement("div");
+            leftCol.className = "sm-col";
+            var lTitle = document.createElement("div");
+            lTitle.className = "sm-col-title";
+            appendAtomicText(lTitle, smCfg.left_title || "输入事件流");
+            leftCol.appendChild(lTitle);
+            var itemList = document.createElement("div");
+            itemList.className = "sm-item-list";
+            leftCol.appendChild(itemList);
+
+            var wiresCol = document.createElement("div");
+            wiresCol.className = "sm-wires-col";
+            var wiresSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            wiresSvg.setAttribute("class", "sm-wires-svg");
+            wiresSvg.setAttribute("viewBox", isVertSm ? "0 0 800 60" : "0 0 170 720");
+            wiresSvg.setAttribute("preserveAspectRatio", "none");
+            wiresCol.appendChild(wiresSvg);
+
+            var rightCol = document.createElement("div");
+            rightCol.className = "sm-col";
+            var rTitle = document.createElement("div");
+            rTitle.className = "sm-col-title";
+            appendAtomicText(rTitle, smCfg.right_title || "槽位矩阵阵列");
+            rightCol.appendChild(rTitle);
+            var slotList = document.createElement("div");
+            slotList.className = "sm-slot-list";
+            rightCol.appendChild(slotList);
+
+            var smItems = Array.isArray(smCfg.items) ? smCfg.items.slice(0, 5) : [];
+            var nSm = Math.max(1, smItems.length);
+            var itemRefs = [];
+            smItems.forEach(function (it, iIdx) {
+              var iTone = String(it.tone || "accent").toLowerCase();
+              var iNode = document.createElement("div");
+              iNode.className = "sm-item-node";
+              var iLeft = document.createElement("div");
+              iLeft.className = "sm-item-left";
+              if (it.icon_svg) {
+                var iIco = document.createElement("span");
+                iIco.className = "sm-item-ico";
+                iIco.innerHTML = it.icon_svg;
+                iLeft.appendChild(iIco);
+              }
+              var iLbl = document.createElement("span");
+              iLbl.className = "sm-item-label";
+              appendAtomicText(iLbl, it.left_label || it.label || ("Step " + (iIdx + 1)));
+              iLeft.appendChild(iLbl);
+              iNode.appendChild(iLeft);
+              if (it.left_sub) {
+                var iSub = document.createElement("span");
+                iSub.className = "sm-item-sub";
+                appendAtomicText(iSub, it.left_sub);
+                iNode.appendChild(iSub);
+              }
+              itemList.appendChild(iNode);
+
+              var targetIdx = (it.target_slot_index !== undefined) ? Math.max(0, Math.min(nSm - 1, Number(it.target_slot_index))) : iIdx;
+              var ySrc = Math.round(((iIdx + 0.5) / nSm) * 720);
+              var yDst = Math.round(((targetIdx + 0.5) / nSm) * 720);
+              var pathD = isVertSm
+                ? ("M " + Math.round(((iIdx + 0.5) / nSm) * 800) + " 4 C " + Math.round(((iIdx + 0.5) / nSm) * 800) + " 30, " + Math.round(((targetIdx + 0.5) / nSm) * 800) + " 30, " + Math.round(((targetIdx + 0.5) / nSm) * 800) + " 56")
+                : ("M 6 " + ySrc + " C 68 " + ySrc + ", 102 " + yDst + ", 164 " + yDst);
+              var bgWire = document.createElementNS("http://www.w3.org/2000/svg", "path");
+              bgWire.setAttribute("class", "sm-wire-bg");
+              bgWire.setAttribute("d", pathD);
+              var actWire = document.createElementNS("http://www.w3.org/2000/svg", "path");
+              actWire.setAttribute("class", "sm-wire-active tone-" + iTone);
+              actWire.setAttribute("d", pathD);
+              wiresSvg.appendChild(bgWire);
+              wiresSvg.appendChild(actWire);
+
+              var slotBox = document.createElement("div");
+              slotBox.className = "sm-slot";
+              var sIdEl = document.createElement("span");
+              sIdEl.className = "sm-slot-id";
+              appendAtomicText(sIdEl, it.slot_id || ("S" + iIdx));
+              slotBox.appendChild(sIdEl);
+
+              var blkWrap = document.createElement("div");
+              blkWrap.className = "sm-blocks";
+              var blks = Array.isArray(it.blocks) && it.blocks.length ? it.blocks.slice(0, 3) : [{ text: it.block_text || ("B" + iIdx), tone: iTone }];
+              blks.forEach(function (blk) {
+                var bDiv = document.createElement("div");
+                var bTone = String((blk && blk.tone) || iTone).toLowerCase();
+                bDiv.className = "sm-block tone-" + bTone;
+                appendAtomicText(bDiv, typeof blk === "string" ? blk : (blk.text || ""));
+                blkWrap.appendChild(bDiv);
+              });
+              slotBox.appendChild(blkWrap);
+
+              var sBadge = document.createElement("span");
+              sBadge.className = "sm-slot-badge";
+              sBadge.textContent = String(it.initial_badge || "待写入");
+              slotBox.appendChild(sBadge);
+              slotList.appendChild(slotBox);
+
+              itemRefs.push({
+                cfg: it,
+                tone: iTone,
+                iNode: iNode,
+                wire: actWire,
+                slotBox: slotBox,
+                blkWrap: blkWrap,
+                badge: sBadge,
+              });
+            });
+
+            smBoard.appendChild(leftCol);
+            smBoard.appendChild(wiresCol);
+            smBoard.appendChild(rightCol);
+
+            var ovBanner = null;
+            if (smCfg.overflow_alert && smCfg.overflow_alert.label) {
+              ovBanner = document.createElement("div");
+              ovBanner.className = "sm-overflow-banner";
+              ovBanner.innerHTML = '<span>' + String(smCfg.overflow_alert.label) + '</span><span>' + String(smCfg.overflow_alert.code || "OVERFLOW") + '</span>';
+              smBoard.appendChild(ovBanner);
+            }
+            smWrap.appendChild(smBoard);
+
+            // Bottom metric / counter strip
+            var hasCounter = (smCfg.counter_to !== undefined || smCfg.strike_value !== undefined);
+            var smStrip = null;
+            var smCounterEl = null;
+            if (hasCounter) {
+              smStrip = document.createElement("div");
+              smStrip.className = "sm-metric-strip";
+              var mLeft = document.createElement("div");
+              mLeft.className = "sm-metric-left";
+              if (smCfg.strike_value && smCfg.new_value !== undefined) {
+                var oS = document.createElement("span");
+                oS.className = "old-num";
+                oS.style.fontSize = "38px";
+                oS.textContent = String(smCfg.strike_value);
+                var arrS = document.createElement("span");
+                arrS.className = "arrow-txt";
+                arrS.textContent = "→";
+                smCounterEl = document.createElement("span");
+                smCounterEl.className = "sm-counter-val" + (smCfg.counter_tone === "problem" ? " is-problem" : "");
+                smCounterEl.textContent = String(smCfg.strike_value);
+                mLeft.appendChild(oS);
+                mLeft.appendChild(arrS);
+                mLeft.appendChild(smCounterEl);
+              } else {
+                smCounterEl = document.createElement("span");
+                smCounterEl.className = "sm-counter-val" + (smCfg.counter_tone === "problem" ? " is-problem" : "");
+                smCounterEl.textContent = Number(smCfg.counter_from || 0).toLocaleString("en-US");
+                mLeft.appendChild(smCounterEl);
+                if (smCfg.counter_unit) {
+                  var uS = document.createElement("span");
+                  uS.className = "sm-counter-unit";
+                  appendAtomicText(uS, smCfg.counter_unit);
+                  mLeft.appendChild(uS);
+                }
+              }
+              smStrip.appendChild(mLeft);
+
+              var mRight = document.createElement("div");
+              mRight.className = "sm-metric-right";
+              if (smCfg.metric_caption) {
+                var mc = document.createElement("span");
+                mc.className = "sm-metric-cap";
+                appendAtomicText(mc, smCfg.metric_caption);
+                mRight.appendChild(mc);
+              }
+              if (smCfg.metric_sub) {
+                var ms = document.createElement("span");
+                ms.className = "sm-metric-sub";
+                if (smCfg.counter_tone === "problem") ms.style.color = pal.problem || "#FB7185";
+                appendAtomicText(ms, smCfg.metric_sub);
+                mRight.appendChild(ms);
+              }
+              smStrip.appendChild(mRight);
+              smWrap.appendChild(smStrip);
+            }
+
+            stage.appendChild(smWrap);
+
+            // Animate SlotMatrixStage strictly on word-synced timeline
+            tl.fromTo(smBoard, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.36, ease: "expo.out" }, startS + 0.04);
+            phaseEls.forEach(function (phObj, pI) {
+              var phAt = (phObj.cfg.at_ms !== undefined) ? (Number(phObj.cfg.at_ms) / 1000) : (startS + pI * (durS * 0.32));
+              phAt = Math.max(startS, Math.min(startS + durS - 0.3, phAt));
+              if (pI > 0) {
+                tl.to(phaseEls[pI - 1].el, { opacity: 0.56, borderColor: pal.hairline || "rgba(148,163,184,0.24)", duration: 0.24 }, phAt);
+                tl.to(phObj.el, {
+                  opacity: 1,
+                  borderColor: phObj.cfg.tone === "problem" ? (pal.problem || "#FB7185") : (pal.accent || "#FACC15"),
+                  duration: 0.30,
+                  ease: "power2.out"
+                }, phAt);
+              }
+            });
+
+            itemRefs.forEach(function (ref, rIdx) {
+              var revS = (ref.cfg.reveal_at_ms !== undefined) ? (Number(ref.cfg.reveal_at_ms) / 1000) : (startS + 0.4 + rIdx * ((durS - 0.8) / nSm));
+              revS = Math.max(startS + 0.06, Math.min(startS + durS - 0.35, revS));
+              var colHex = (ref.tone === "problem") ? (pal.problem || "#FB7185") : ((ref.tone === "accent2") ? (pal.accent2 || "#38BDF8") : (pal.accent || "#FACC15"));
+
+              tl.to(ref.iNode, { opacity: 1, x: 0, borderColor: colHex, duration: 0.34, ease: "expo.out" }, revS);
+              tl.to(ref.wire, { strokeDashoffset: 0, duration: 0.30, ease: "power3.out" }, revS + 0.12);
+              tl.to(ref.slotBox, { borderColor: colHex, duration: 0.26 }, revS + 0.16);
+              tl.to(ref.blkWrap, { opacity: 1, scaleX: 1, duration: 0.34, ease: "expo.out" }, revS + 0.20);
+              tl.set(ref.badge, { textContent: String(ref.cfg.badge || "已写入"), color: colHex }, revS + 0.24);
+            });
+
+            if (ovBanner) {
+              var ovAt = (smCfg.overflow_alert.at_ms !== undefined) ? (Number(smCfg.overflow_alert.at_ms) / 1000) : (startS + durS * 0.72);
+              ovAt = Math.max(startS + 0.4, Math.min(startS + durS - 0.45, ovAt));
+              tl.to(smBoard, { borderColor: pal.problem || "#FB7185", duration: 0.25 }, ovAt);
+              tl.to(ovBanner, { opacity: 1, y: 0, duration: 0.36, ease: "expo.out" }, ovAt);
+            }
+
+            if (smCounterEl && smCfg.counter_to !== undefined) {
+              var cStartN = Number(smCfg.counter_from || 0);
+              var cEndN = Number(smCfg.counter_to || 0);
+              var cAt = (smCfg.counter_at_ms !== undefined) ? (Number(smCfg.counter_at_ms) / 1000) : (startS + 0.25);
+              var cSpan = Math.max(0.8, Math.min(durS * 0.72, (startS + durS - 0.3) - cAt));
+              var smCProxy = { v: cStartN };
+              tl.to(smCProxy, {
+                v: cEndN,
+                duration: cSpan,
+                ease: "power2.out",
+                onUpdate: function () { smCounterEl.textContent = Math.round(smCProxy.v).toLocaleString("en-US"); }
+              }, Math.max(startS, cAt));
+            } else if (smCounterEl && smCfg.new_value !== undefined) {
+              var sFrom = Number(String(smCfg.strike_value).replace(/,/g, ""));
+              var sTo = Number(String(smCfg.new_value).replace(/,/g, ""));
+              if (!isNaN(sFrom) && !isNaN(sTo)) {
+                var cDropAt = (smCfg.counter_at_ms !== undefined) ? (Number(smCfg.counter_at_ms) / 1000) : (startS + durS * 0.70);
+                var smSProxy = { v: sFrom };
+                tl.to(smSProxy, {
+                  v: sTo,
+                  duration: 0.95,
+                  ease: "expo.out",
+                  onUpdate: function () { smCounterEl.textContent = Math.round(smSProxy.v).toLocaleString("en-US"); }
+                }, Math.max(startS, Math.min(startS + durS - 1.0, cDropAt)));
+              }
+            }
+
+            sec.appendChild(stage);
+            beatsHost.appendChild(sec);
+            return;
+          }
+
+          if (isLiveWorkflow) {
+            var lwCfg = slots.live_workflow || {};
+            var lwWrap = document.createElement("div");
+            lwWrap.className = "lw-stage";
+
+            if (slots.headline || lwCfg.headline) {
+              var lwH = buildMaskedHeadline(slots.headline || lwCfg.headline, true);
+              lwWrap.appendChild(lwH.el);
+              tl.fromTo(lwH.inners, { y: "100%" }, { y: "0%", duration: 0.40, stagger: 0.04, ease: "expo.out" }, startS);
+            }
+
+            var lwPages = Array.isArray(lwCfg.pages) && lwCfg.pages.length
+              ? lwCfg.pages
+              : [{ title: lwCfg.page_title || "LIVE VIEW", media_path: lwCfg.media_path || slots.media_path || "", lines: lwCfg.code_lines || [] }];
+            var tabsRow = document.createElement("div");
+            tabsRow.className = "lw-tabs-row";
+            var tabsBox = document.createElement("div");
+            tabsBox.className = "lw-tabs";
+            var tabEls = [];
+            lwPages.forEach(function (pg, pgI) {
+              var tb = document.createElement("span");
+              tb.className = "lw-tab" + (pgI === 0 ? " is-active" : "");
+              appendAtomicText(tb, pg.title || ("Page " + (pgI + 1)));
+              tabsBox.appendChild(tb);
+              tabEls.push(tb);
+            });
+            tabsRow.appendChild(tabsBox);
+
+            var hudEl = document.createElement("span");
+            hudEl.className = "lw-hud";
+            var hudDot = document.createElement("span");
+            hudDot.className = "lw-hud-dot";
+            var hudTxt = document.createElement("span");
+            appendAtomicText(hudTxt, (lwCfg.hud && lwCfg.hud.label) || "LIVE WORKFLOW");
+            hudEl.appendChild(hudDot);
+            hudEl.appendChild(hudTxt);
+            tabsRow.appendChild(hudEl);
+            lwWrap.appendChild(tabsRow);
+
+            var vpCard = document.createElement("div");
+            vpCard.className = "lw-viewport-card";
+            var chromeLw = document.createElement("div");
+            chromeLw.className = "plate-chrome";
+            chromeLw.innerHTML = '<span class="window-dots"><span class="win-dot r"></span><span class="win-dot y"></span><span class="win-dot g"></span></span>';
+            var cTitle = document.createElement("span");
+            cTitle.className = "plate-title";
+            appendAtomicText(cTitle, cleanLabel(lwCfg.viewport_title || slots.media_label, "实操视图") || "实操视图");
+            chromeLw.appendChild(cTitle);
+            vpCard.appendChild(chromeLw);
+
+            var vpBody = document.createElement("div");
+            vpBody.className = "plate-viewport";
+            var vpZoom = document.createElement("div");
+            vpZoom.className = "zoom-outer";
+            vpBody.appendChild(vpZoom);
+
+            var pageLayers = [];
+            lwPages.forEach(function (pg, pgI) {
+              var pLayer = document.createElement("div");
+              pLayer.className = "lw-page-layer";
+              pLayer.style.opacity = (pgI === 0) ? "1" : "0";
+              if (pg.media_path) {
+                var isVid = /\.(mp4|webm|mov)$/i.test(pg.media_path);
+                var mEl = document.createElement(isVid ? "video" : "img");
+                mEl.src = pg.media_path;
+                if (isVid) {
+                  mEl.muted = true;
+                  mEl.setAttribute("muted", "");
+                  mEl.setAttribute("data-volume", "0");
+                  mEl.setAttribute("data-start", startS.toFixed(3));
+                  mEl.setAttribute("data-duration", durS.toFixed(3));
+                  mEl.playsInline = true;
+                }
+                pLayer.appendChild(mEl);
+              } else {
+                var cCard = document.createElement("div");
+                cCard.className = "lw-code-card";
+                (pg.lines || ["// Workflow execution trace"]).forEach(function (ln) {
+                  var divLn = document.createElement("div");
+                  appendAtomicText(divLn, String(ln));
+                  cCard.appendChild(divLn);
+                });
+                pLayer.appendChild(cCard);
+              }
+              vpZoom.appendChild(pLayer);
+              pageLayers.push({ el: pLayer, cfg: pg, tab: tabEls[pgI] });
+            });
+
+            var spotBox = document.createElement("div");
+            spotBox.className = "lw-spotlight-box";
+            vpZoom.appendChild(spotBox);
+
+            var rippleEl = document.createElement("div");
+            rippleEl.className = "lw-ripple";
+            vpZoom.appendChild(rippleEl);
+
+            var cSteps = Array.isArray(lwCfg.cursor_steps) ? lwCfg.cursor_steps : [];
+            var cursorEl = null;
+            if (cSteps.length && lwCfg.show_cursor !== false) {
+              cursorEl = document.createElement("div");
+              cursorEl.className = "lw-cursor";
+              cursorEl.innerHTML = '<svg viewBox="0 0 24 24" width="32" height="32"><path d="M5 3l14 9-6 2-3 6z" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+              vpZoom.appendChild(cursorEl);
+            }
+
+            vpCard.appendChild(vpBody);
+            lwWrap.appendChild(vpCard);
+
+            var tLines = Array.isArray(lwCfg.terminal_lines) ? lwCfg.terminal_lines.slice(0, 5) : [];
+            var termLineEls = [];
+            if (tLines.length) {
+              var termBox = document.createElement("div");
+              termBox.className = "lw-terminal";
+              tLines.forEach(function (tlCfg) {
+                var lDiv = document.createElement("div");
+                var lTone = String(tlCfg.tone || "cmd").toLowerCase();
+                lDiv.className = "lw-term-line tone-" + lTone;
+                appendAtomicText(lDiv, (tlCfg.prompt ? String(tlCfg.prompt) : "$ ") + String(tlCfg.text || ""));
+                termBox.appendChild(lDiv);
+                termLineEls.push({ el: lDiv, cfg: tlCfg });
+              });
+              lwWrap.appendChild(termBox);
+            }
+
+            stage.appendChild(lwWrap);
+            sec.appendChild(stage);
+
+            var vpW = vpBody.clientWidth || 880;
+            var vpH = vpBody.clientHeight || 520;
+            if (cursorEl) {
+              tl.set(cursorEl, { x: Math.round(0.20 * vpW), y: Math.round(0.25 * vpH) }, startS);
+            }
+
+            // 2.5D perspective entrance + continuous gentle roam
+            tl.fromTo(vpCard, { y: 24, scale: 0.95, rotateY: -4.2, rotateX: 2.0, opacity: 0 }, { y: 0, scale: 1, rotateY: 0.8, rotateX: 0, opacity: 1, duration: 0.48, ease: "expo.out" }, startS + 0.04);
+            if (durS > 1.8) {
+              tl.to(vpCard, { rotateY: -1.4, rotateX: 0.8, duration: durS - 0.6, ease: "sine.inOut" }, startS + 0.55);
+            }
+
+            // Multi-page switches
+            pageLayers.forEach(function (pgObj, pgI) {
+              if (pgI === 0) return;
+              var pgAt = (pgObj.cfg.at_ms !== undefined) ? (Number(pgObj.cfg.at_ms) / 1000) : (startS + (pgI / lwPages.length) * durS);
+              pgAt = Math.max(startS + 0.2, Math.min(startS + durS - 0.35, pgAt));
+              tl.to(pageLayers[pgI - 1].el, { opacity: 0, duration: 0.24 }, pgAt);
+              tl.to(pgObj.el, { opacity: 1, duration: 0.28 }, pgAt);
+              tl.to(pageLayers[pgI - 1].tab, { color: pal.muted || "#9FB0C7", borderColor: pal.hairline || "rgba(148,163,184,0.24)", duration: 0.20 }, pgAt);
+              tl.to(pgObj.tab, { color: pal.ink || "#F8FAFC", borderColor: pal.accent || "#38BDF8", duration: 0.22 }, pgAt);
+            });
+
+            // Cursor trajectory + click ripple + spotlight zoom (GPU x/y transform only)
+            cSteps.forEach(function (cs, csI) {
+              var csAt = (cs.at_ms !== undefined) ? (Number(cs.at_ms) / 1000) : (startS + 0.4 + csI * 1.4);
+              csAt = Math.max(startS + 0.15, Math.min(startS + durS - 0.35, csAt));
+              var xPct = Math.max(8, Math.min(92, Number(cs.x_pct !== undefined ? cs.x_pct : 45)));
+              var yPct = Math.max(10, Math.min(90, Number(cs.y_pct !== undefined ? cs.y_pct : 45)));
+              var boxW = Math.max(18, Math.min(90, Number(cs.width_pct || 48)));
+              var boxH = Math.max(10, Math.min(70, Number(cs.height_pct || 20)));
+              var zoomScale = Math.max(1.0, Math.min(1.45, Number(cs.zoom || 1.20)));
+              var originX = (xPct <= 54) ? Math.max(0, Math.min(10, (xPct - 35) * 0.35)) : Math.min(92, xPct);
+              vpZoom.style.transformOrigin = originX.toFixed(1) + "% " + yPct.toFixed(1) + "%";
+              var pxX = Math.round((xPct / 100) * vpW);
+              var pxY = Math.round((yPct / 100) * vpH);
+              var spotX = Math.round((Math.max(2, xPct - boxW * 0.5) / 100) * vpW);
+              var spotY = Math.round((Math.max(4, yPct - boxH * 0.5) / 100) * vpH);
+
+              if (cursorEl) {
+                tl.to(cursorEl, { x: pxX, y: pxY, duration: 0.42, ease: "power2.inOut" }, csAt);
+              }
+              if (cs.click !== false) {
+                tl.set(rippleEl, { x: pxX, y: pxY, scale: 0.3, opacity: 0.95 }, csAt + 0.38);
+                tl.to(rippleEl, { scale: 1.8, opacity: 0, duration: 0.40, ease: "power2.out" }, csAt + 0.39);
+              }
+              tl.set(spotBox, {
+                x: spotX,
+                y: spotY,
+                width: boxW + "%",
+                height: boxH + "%",
+              }, csAt + 0.22);
+              tl.to(spotBox, { opacity: 1, duration: 0.28, ease: "power2.out" }, csAt + 0.24);
+              tl.to(vpZoom, { scale: zoomScale, duration: 0.48, ease: "power2.inOut" }, csAt + 0.26);
+              if (cs.hud_label) {
+                tl.set(hudTxt, { textContent: String(cs.hud_label) }, csAt + 0.24);
+              }
+            });
+
+            // Typewriter terminal lines reveal
+            termLineEls.forEach(function (tlObj, tlI) {
+              var tAt = (tlObj.cfg.at_ms !== undefined) ? (Number(tlObj.cfg.at_ms) / 1000) : (startS + 0.5 + tlI * 0.7);
+              tAt = Math.max(startS + 0.15, Math.min(startS + durS - 0.25, tAt));
+              tl.fromTo(tlObj.el, { opacity: 0, x: -10 }, { opacity: 1, x: 0, duration: 0.30, ease: "power2.out" }, tAt);
+            });
+            beatsHost.appendChild(sec);
+            return;
+          }
+
+          var hasHeroStat = Boolean(slots.strike_value || slots.counter_to !== undefined || slots.hero_value !== undefined || slots.hero_stat);
+          var heroContainer = stage;
+          if (isSpaciousNoMedia && hasHeroStat) {
+            var heroCard = document.createElement("div");
+            heroCard.className = "hero-card";
+            if (slots.icon_svg) {
+              var cardHead = document.createElement("div");
+              cardHead.className = "hero-card-head";
+              var iconPill = document.createElement("span");
+              iconPill.className = "hero-icon-pill";
+              iconPill.innerHTML = slots.icon_svg;
+              var pillTxt = document.createElement("span");
+              pillTxt.textContent = cleanLabel(slots.pill_label, "") || ((beatType === "KINETIC_CALLOUT") ? "核心破局策略" : "关键指标对比");
+              iconPill.appendChild(pillTxt);
+              cardHead.appendChild(iconPill);
+              heroCard.appendChild(cardHead);
+            }
+            stage.appendChild(heroCard);
+            heroContainer = heroCard;
+            tl.fromTo(
+              heroCard,
+              { y: idx === 0 ? 10 : 26, scale: idx === 0 ? 0.99 : 0.96, opacity: idx === 0 ? 1 : 0 },
+              { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: "expo.out" },
+              startS
+            );
+          }
+
           if (slots.strike_value && slots.new_value !== undefined) {
             var anchor = document.createElement("div");
             anchor.className = "hero-anchor-block";
@@ -1215,7 +2442,36 @@
               tl.fromTo(unitSpan, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.50);
             }
             anchor.appendChild(row);
-            stage.appendChild(anchor);
+            heroContainer.appendChild(anchor);
+
+            if (isSpaciousNoMedia) {
+              var rawOldN = parseFloat(String(slots.strike_value).replace(/,/g, ""));
+              var rawNewN = parseFloat(String(slots.new_value).replace(/,/g, ""));
+              var ratioPct = (rawOldN > 0 && rawNewN >= 0) ? Math.max(8, Math.min(92, Math.round((rawNewN / rawOldN) * 100))) : 14;
+              var cmpBars = Array.isArray(slots.bars) && slots.bars.length >= 2 ? slots.bars.slice(0, 2) : null;
+              var cmpLabels = Array.isArray(slots.compare_labels) && slots.compare_labels.length >= 2 ? slots.compare_labels : ["基准路径", "优化路径"];
+              var bar0Lbl = cmpBars ? String(cmpBars[0].label || cmpLabels[0]) : String(cmpLabels[0]);
+              var bar0Val = cmpBars ? String(cmpBars[0].value || slots.strike_value) : String(slots.strike_value);
+              var bar0Pct = cmpBars && cmpBars[0].pct !== undefined ? Number(cmpBars[0].pct) : 100;
+              var bar1Lbl = cmpBars ? String(cmpBars[1].label || cmpLabels[1]) : String(cmpLabels[1]);
+              var bar1Val = cmpBars ? String(cmpBars[1].value || slots.new_value) : String(slots.new_value);
+              var bar1Pct = cmpBars && cmpBars[1].pct !== undefined ? Number(cmpBars[1].pct) : ratioPct;
+
+              var cmpWrap = document.createElement("div");
+              cmpWrap.className = "bar-compare-wrap";
+              cmpWrap.innerHTML =
+                '<div class="bar-row">' +
+                  '<div class="bar-row-meta"><span class="bar-row-label">' + bar0Lbl + '</span><span class="bar-row-val is-problem">' + bar0Val + '</span></div>' +
+                  '<div class="bar-track"><div class="bar-fill is-problem" style="width:' + bar0Pct + '%"></div></div>' +
+                '</div>' +
+                '<div class="bar-row">' +
+                  '<div class="bar-row-meta"><span class="bar-row-label">' + bar1Lbl + '</span><span class="bar-row-val is-accent">' + bar1Val + '</span></div>' +
+                  '<div class="bar-track"><div class="bar-fill is-accent" style="width:' + bar1Pct + '%"></div></div>' +
+                '</div>';
+              heroContainer.appendChild(cmpWrap);
+              var cmpFills = cmpWrap.querySelectorAll(".bar-fill");
+              tl.fromTo(cmpFills, { scaleX: 0 }, { scaleX: 1, duration: 0.65, stagger: 0.16, ease: "expo.out" }, startS + 0.12);
+            }
 
             strikePath.style.strokeDasharray = "240";
             strikePath.style.strokeDashoffset = "240";
@@ -1231,26 +2487,57 @@
               tl.fromTo(arrow, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.22, ease: "expo.out" }, startS + 0.38);
               tl.fromTo(newNum, { y: 38, scale: 1.18, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: "expo.out" }, startS + 0.42);
             }
-          } else if (slots.counter_to !== undefined || slots.hero_value !== undefined) {
+          } else if (slots.counter_to !== undefined || slots.hero_value !== undefined || slots.hero_stat) {
             var anchorC = document.createElement("div");
             anchorC.className = "hero-anchor-block";
             var rowC = document.createElement("div");
             rowC.className = "hero-counter-row";
             var valEl = document.createElement("span");
             valEl.className = "hero-counter-val" + (isProblem ? " problem" : "");
-            var targetVal = Number(slots.counter_to !== undefined ? slots.counter_to : slots.hero_value);
+            var rawTarget = (slots.counter_to !== undefined) ? slots.counter_to : (slots.hero_value !== undefined ? slots.hero_value : slots.hero_stat);
+            var targetVal = Number(rawTarget);
             var startVal = Number(slots.counter_from !== undefined ? slots.counter_from : 0);
-            valEl.textContent = isNaN(targetVal) ? String(slots.hero_value || "0") : String(startVal);
+            valEl.textContent = isNaN(targetVal) ? String(rawTarget || "0") : String(startVal);
             rowC.appendChild(valEl);
-            if (slots.unit) {
+            var unitStr = slots.unit || slots.hero_label || "";
+            if (unitStr) {
               var uEl = document.createElement("span");
               uEl.className = "hero-unit";
-              appendAtomicText(uEl, String(slots.unit));
+              appendAtomicText(uEl, String(unitStr));
               rowC.appendChild(uEl);
               tl.fromTo(uEl, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: "expo.out" }, startS + 0.42);
             }
             anchorC.appendChild(rowC);
-            stage.appendChild(anchorC);
+            heroContainer.appendChild(anchorC);
+
+            if (isSpaciousNoMedia) {
+              var barsArr = Array.isArray(slots.bars) && slots.bars.length >= 2 ? slots.bars.slice(0, 2) : null;
+              if (barsArr) {
+                var bWrap = document.createElement("div");
+                bWrap.className = "bar-compare-wrap";
+                bWrap.innerHTML =
+                  '<div class="bar-row">' +
+                    '<div class="bar-row-meta"><span class="bar-row-label">' + String(barsArr[0].label || "") + '</span><span class="bar-row-val is-problem">' + String(barsArr[0].value || "") + '</span></div>' +
+                    '<div class="bar-track"><div class="bar-fill is-problem" style="width:' + Number(barsArr[0].pct || 90) + '%"></div></div>' +
+                  '</div>' +
+                  '<div class="bar-row">' +
+                    '<div class="bar-row-meta"><span class="bar-row-label">' + String(barsArr[1].label || "") + '</span><span class="bar-row-val is-accent">' + String(barsArr[1].value || "") + '</span></div>' +
+                    '<div class="bar-track"><div class="bar-fill is-accent" style="width:' + Number(barsArr[1].pct || 20) + '%"></div></div>' +
+                  '</div>';
+                heroContainer.appendChild(bWrap);
+                tl.fromTo(bWrap.querySelectorAll(".bar-fill"), { scaleX: 0 }, { scaleX: 1, duration: 0.65, stagger: 0.16, ease: "expo.out" }, startS + 0.12);
+              } else {
+                var gWrap = document.createElement("div");
+                gWrap.className = "gauge-wrap";
+                var gLbl = String(slots.gauge_label || "工程收敛增益");
+                var gForm = String(slots.gauge_formula || "可控边界 · 零失控");
+                gWrap.innerHTML =
+                  '<div class="gauge-meta"><span>' + gLbl + '</span><span>' + gForm + '</span></div>' +
+                  '<div class="gauge-track"><div class="gauge-fill"></div></div>';
+                heroContainer.appendChild(gWrap);
+                tl.fromTo(gWrap.querySelector(".gauge-fill"), { scaleX: 0.08 }, { scaleX: 1, duration: 0.78, ease: "expo.out" }, startS + 0.10);
+              }
+            }
 
             if (!isNaN(targetVal)) {
               var cProxy = { v: startVal };
@@ -1268,7 +2555,7 @@
 
           if (slots.headline) {
             var masked = buildMaskedHeadline(slots.headline, hasHeroStat);
-            stage.appendChild(masked.el);
+            heroContainer.appendChild(masked.el);
             tl.fromTo(
               masked.inners,
               { y: idx === 0 ? "18%" : "115%", scaleX: 1.02 },
@@ -1281,39 +2568,47 @@
             var p = document.createElement("p");
             p.className = "beat-summary";
             appendAtomicText(p, slots.summary);
-            stage.appendChild(p);
+            heroContainer.appendChild(p);
             tl.fromTo(p, { y: idx === 0 ? 8 : 18, opacity: idx === 0 ? 0.95 : 0 }, { y: 0, opacity: 1, duration: 0.38, ease: "power4.out" }, startS + (idx === 0 ? 0.08 : 0.20));
           }
 
           if (slots.points && slots.points.length) {
             var ul = document.createElement("ul");
-            ul.className = "concept-list";
+            ul.className = "concept-list" + (isSpaciousNoMedia ? " is-spacious" : "");
             slots.points.forEach(function (pt, pIdx) {
               var li = document.createElement("li");
               li.className = "concept-item";
-              var num = document.createElement("span");
-              num.className = "concept-num";
-              num.textContent = "0" + (pIdx + 1);
+              if (pt && pt.icon_svg) {
+                var iBox = document.createElement("span");
+                iBox.className = "concept-icon-box";
+                iBox.innerHTML = pt.icon_svg;
+                li.appendChild(iBox);
+              } else {
+                var num = document.createElement("span");
+                num.className = "concept-num";
+                num.textContent = "0" + (pIdx + 1);
+                li.appendChild(num);
+              }
               var copy = document.createElement("div");
               copy.className = "concept-copy";
               var tEl = document.createElement("div");
               tEl.className = "concept-title";
               appendAtomicText(tEl, typeof pt === "string" ? pt : (pt.text || ""));
               copy.appendChild(tEl);
-              if (pt && pt.detail) {
+              var ptDetail = (pt && (pt.detail || pt.desc)) ? String(pt.detail || pt.desc) : "";
+              if (ptDetail) {
                 var dEl = document.createElement("div");
                 dEl.className = "concept-detail";
-                appendAtomicText(dEl, pt.detail);
+                appendAtomicText(dEl, ptDetail);
                 copy.appendChild(dEl);
               }
-              li.appendChild(num);
               li.appendChild(copy);
               ul.appendChild(li);
 
               var revealAt = (pt && pt.reveal_at_ms !== undefined) ? (Number(pt.reveal_at_ms) / 1000) : (startS + 0.22 + pIdx * 0.42);
               tl.fromTo(
                 li,
-                { y: 18, opacity: 0.38 },
+                { y: 18, opacity: 0.56 },
                 { y: 0, opacity: 1.0, borderColor: pal.accent || "#38BDF8", duration: 0.32, ease: "expo.out" },
                 Math.max(startS, Math.min(startS + durS - 0.25, revealAt))
               );
@@ -1386,12 +2681,14 @@
           beatsHost.appendChild(sec);
         });
 
-        // Optical Depth-of-Field blur + scale retreat during active PiP overlays
-        var pipIntervals = (data.pips || []).map(function (pip) {
-          var s = (pip.start_ms || 0) / 1000;
-          var e = Math.max(s + 0.35, (pip.end_ms || (pip.start_ms + 2500)) / 1000);
-          return [s, e];
-        }).sort(function (a, b) { return a[0] - b[0]; });
+        // Optical Depth-of-Field blur + scale retreat during active media PiP overlays
+        var pipIntervals = (data.pips || [])
+          .filter(function (pip) { return String(pip.kind || "media") !== "audio_badge"; })
+          .map(function (pip) {
+            var s = (pip.start_ms || 0) / 1000;
+            var e = Math.max(s + 0.35, (pip.end_ms || (pip.start_ms + 2500)) / 1000);
+            return [s, e];
+          }).sort(function (a, b) { return a[0] - b[0]; });
 
         var mergedDof = [];
         pipIntervals.forEach(function (iv) {
@@ -1423,12 +2720,14 @@
           }
         });
 
-        // Foreground PiP Evidence Spotlights
+        // Foreground PiP Evidence Spotlights & Dynamic Audio Waveform Badges
         var pipHost = document.getElementById("pip-host");
+        var allWords = meta.word_timestamps || [];
         (data.pips || []).forEach(function (pip, idx) {
           var startS = (pip.start_ms || 0) / 1000;
           var endS = (pip.end_ms || (pip.start_ms + 1200)) / 1000;
           var durS = Math.max(0.4, endS - startS);
+          var pipKind = String(pip.kind || "media").toLowerCase();
 
           var sec = document.createElement("section");
           sec.id = "pip-clip-" + idx;
@@ -1439,6 +2738,84 @@
 
           var layer = document.createElement("div");
           layer.className = "pip-layer";
+
+          if (pipKind === "audio_badge") {
+            var ab = document.createElement("div");
+            ab.id = "pip-card-" + idx;
+            var posCls = pip.position === "bottom-left" ? " pos-left" : (pip.position === "top-right" ? " pos-top-right" : "");
+            ab.className = "pip-audio-badge" + posCls;
+            ab.setAttribute("data-layout-allow-overlap", "");
+            ab.setAttribute("data-layout-allow-occlusion", "");
+
+            var abDot = document.createElement("span");
+            abDot.className = "pip-live-dot";
+            ab.appendChild(abDot);
+
+            if (pip.icon_svg) {
+              var abIco = document.createElement("span");
+              abIco.innerHTML = pip.icon_svg;
+              ab.appendChild(abIco);
+            }
+
+            var abMeta = document.createElement("div");
+            abMeta.className = "pip-audio-badge-meta";
+            var abBrand = document.createElement("span");
+            abBrand.className = "pip-audio-brand";
+            abBrand.textContent = cleanLabel(pip.brand_tag || brandFallback, brandFallback);
+            var abLbl = document.createElement("span");
+            abLbl.className = "pip-audio-label";
+            abLbl.textContent = cleanLabel(pip.caption || pip.label || "原声解析", "原声解析");
+            abMeta.appendChild(abBrand);
+            abMeta.appendChild(abLbl);
+            ab.appendChild(abMeta);
+
+            var eqWrap = document.createElement("div");
+            eqWrap.className = "eq-bars";
+            var eqBars = [];
+            for (var bi = 0; bi < 12; bi++) {
+              var barEl = document.createElement("span");
+              barEl.className = "eq-bar";
+              eqWrap.appendChild(barEl);
+              eqBars.push(barEl);
+            }
+            ab.appendChild(eqWrap);
+            layer.appendChild(ab);
+            sec.appendChild(layer);
+            pipHost.appendChild(sec);
+
+            tl.fromTo(
+              ab,
+              { y: 20, scale: 0.92, opacity: 0 },
+              { y: 0, scale: 1.0, opacity: 1, duration: 0.28, ease: "expo.out" },
+              startS
+            );
+            var eqDriver = { t: startS };
+            tl.to(eqDriver, {
+              t: endS,
+              duration: durS,
+              ease: "none",
+              onUpdate: function () {
+                var nowMs = eqDriver.t * 1000;
+                var activeSpeech = false;
+                for (var wi = 0; wi < allWords.length; wi++) {
+                  var ws = Number(allWords[wi].start_ms || 0);
+                  var we = Number(allWords[wi].end_ms || ws);
+                  if (nowMs >= ws && nowMs <= we + 60) { activeSpeech = true; break; }
+                }
+                var amp = activeSpeech ? 0.92 : 0.28;
+                for (var bi2 = 0; bi2 < eqBars.length; bi2++) {
+                  var phase = eqDriver.t * (11.0 + bi2 * 0.9) + bi2 * 0.7;
+                  var h = Math.max(0.20, Math.min(1.0, 0.22 + amp * (0.35 + 0.65 * Math.abs(Math.sin(phase)))));
+                  eqBars[bi2].style.transform = "scaleY(" + h.toFixed(3) + ")";
+                }
+              }
+            }, startS);
+            if (durS > 0.7) {
+              tl.to(ab, { y: 12, opacity: 0, duration: 0.22, ease: "power3.in" }, startS + durS - 0.22);
+            }
+            return;
+          }
+
           var card = document.createElement("div");
           card.id = "pip-card-" + idx;
           var shapeClass = (pip.shape === "circle") ? " circle" : (pip.layout === "corner" ? " corner" : "");

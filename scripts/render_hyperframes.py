@@ -45,17 +45,30 @@ MIN_BGM_DUCK_DB = 4.0
 MAX_BGM_DUCK_DB = 6.0
 
 SFX_DIR = ROOT / "assets" / "sfx"
+AUDIO_LIB_SFX_DIR = ROOT / "assets" / "audio_library" / "sfx"
 SFX_FILES = {
     "whoosh_soft": "whoosh_soft.wav",
     "pop_crisp": "pop_crisp.wav",
     "tick_mech": "tick_mech.wav",
     "thud_low": "thud_low.wav",
+    "camera_whoosh": "camera_whoosh.wav",
+    "card_pop": "card_pop.wav",
+    "node_tick": "node_tick.wav",
+    "alert_buzz": "alert_buzz.wav",
+    "insight_chime": "insight_chime.wav",
+    "counter_rise": "counter_rise.wav",
 }
 SFX_DEFAULT_GAIN_DB = {
     "whoosh_soft": -17.0,
     "pop_crisp": -15.5,
     "tick_mech": -18.0,
     "thud_low": -15.5,
+    "camera_whoosh": -17.0,
+    "card_pop": -15.5,
+    "node_tick": -18.0,
+    "alert_buzz": -15.5,
+    "insight_chime": -15.5,
+    "counter_rise": -16.5,
 }
 
 DESIGN_TOKENS_PATH = ROOT / "config" / "design_tokens.json"
@@ -65,6 +78,8 @@ BEAT_TEMPLATES = (
     "PIP_OVERLAY",
     "CONCEPT_CARD",
     "KINETIC_CALLOUT",
+    "SLOT_MATRIX",
+    "LIVE_WORKFLOW",
 )
 
 FORBIDDEN_CSS_TOKENS = (
@@ -95,6 +110,7 @@ FORBIDDEN_MOTION_TOKENS = frozenset({
 INTERNAL_ENUM_TOKENS = frozenset({
     "HOOK_CARD", "TECH_DEMO_PIP", "UI_CALLOUT", "INSIGHT_CARDS", "KINETIC_CAPTION",
     "HOOK_FULL", "EVIDENCE_STAGE", "PIP_OVERLAY", "CONCEPT_CARD", "KINETIC_CALLOUT",
+    "SLOT_MATRIX", "LIVE_WORKFLOW",
     "MOTION-PACK", "MOTION_PACK", "AUDIO-FIRST", "INSIGHT CARDS", "VERIFIED SOURCE",
     "EVIDENCE STAGE", "WORD-BOUND PIP", "WORD_BOUND_PIP",
 })
@@ -137,6 +153,17 @@ def _probe_image_dimensions(raw_media: Any, asset_base_dir: Optional[Path]) -> T
         return None, None
 
 
+def _load_account_brand_short(account_slug: str) -> str:
+    dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
+    if not dna_path.is_file():
+        return account_slug
+    try:
+        dna = json.loads(dna_path.read_text(encoding="utf-8"))
+        return str(dna.get("display_brand_short") or dna.get("account") or account_slug).strip() or account_slug
+    except (OSError, ValueError):
+        return account_slug
+
+
 def _load_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Dict[str, Any]:
     """Load config/design_tokens.json merged with optional reference-aligned theme & overrides."""
     default_safe = {
@@ -152,6 +179,7 @@ def _load_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Di
     if not DESIGN_TOKENS_PATH.is_file():
         return {
             "theme": None,
+            "backdrop": None,
             "palette": _load_account_palette(account_slug),
             "surface_style": {},
             "safe_zone": default_safe,
@@ -173,6 +201,7 @@ def _load_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Di
         return {
             "theme": req_theme,
             "is_dark": bool(t_cfg.get("is_dark", False)),
+            "backdrop": str(t_cfg.get("backdrop") or "").strip() or None,
             "palette": t_pal,
             "surface_style": dict(t_cfg.get("surface_style") or {}),
             "safe_zone": safe_douyin,
@@ -189,6 +218,7 @@ def _load_design_tokens(account_slug: str, *, theme: Optional[str] = None) -> Di
     return {
         "theme": None,
         "is_dark": False,
+        "backdrop": None,
         "palette": {**dna_pal, **{k: v for k, v in merged_pal.items() if k in ("surface", "ink", "muted", "accent", "problem")}},
         "surface_style": {},
         "safe_zone": safe_douyin,
@@ -254,10 +284,12 @@ def align_phrase_window_ms(
 
 def _infer_beat_type(beat: Dict[str, Any]) -> str:
     raw = str(beat.get("beat_type") or "").strip().upper()
+    slots = beat.get("slots") or {}
     if raw in BEAT_TEMPLATES:
         return raw
     alias = {
         "HOOK": "HOOK_FULL",
+        "HOOK_CARD": "HOOK_FULL",
         "HOOK_COVER": "HOOK_FULL",
         "TECH_DEMO_PIP": "PIP_OVERLAY",
         "PIP": "PIP_OVERLAY",
@@ -266,17 +298,32 @@ def _infer_beat_type(beat: Dict[str, Any]) -> str:
         "POINTS": "CONCEPT_CARD",
         "LIST": "CONCEPT_CARD",
         "INSIGHT": "CONCEPT_CARD",
+        "INSIGHT_CARDS": (
+            "KINETIC_CALLOUT"
+            if (slots.get("counter_to") is not None or slots.get("hero_value") is not None or slots.get("strike_value") or slots.get("hero_stat"))
+            else "CONCEPT_CARD"
+        ),
         "CALLOUT": "KINETIC_CALLOUT",
         "METRIC": "KINETIC_CALLOUT",
         "METRIC_ZOOM": "KINETIC_CALLOUT",
+        "KINETIC_CAPTION": "KINETIC_CALLOUT",
+        "SLOT_MATRIX": "SLOT_MATRIX",
+        "SLOT_MATRIX_STAGE": "SLOT_MATRIX",
+        "LIVE_WORKFLOW": "LIVE_WORKFLOW",
+        "LIVE_WORKFLOW_STAGE": "LIVE_WORKFLOW",
     }.get(raw)
     if alias:
         return alias
-    slots = beat.get("slots") or {}
+    if slots.get("slot_matrix"):
+        return "SLOT_MATRIX"
+    if slots.get("live_workflow"):
+        return "LIVE_WORKFLOW"
+    if slots.get("strike_value"):
+        return "HOOK_FULL"
+    if slots.get("counter_to") is not None or slots.get("hero_value") is not None:
+        return "KINETIC_CALLOUT"
     if slots.get("points") or slots.get("bullets"):
         return "CONCEPT_CARD"
-    if slots.get("strike_value") or slots.get("counter_to") is not None or slots.get("hero_value") is not None:
-        return "KINETIC_CALLOUT"
     if slots.get("media_path"):
         return "EVIDENCE_STAGE"
     return "HOOK_FULL"
@@ -588,7 +635,13 @@ def build_timeline(
                 align_keyword_fn=align_keyword_ms,
             )
 
-    # Second pass on beats: resolve word-timed bullet reveals, focus zoom/highlight boxes & clean visible labels
+    # Second pass on beats: resolve word-timed bullet reveals, Lucide icons, focus zoom/highlight boxes & clean visible labels
+    from contentops.media.icons import infer_icon_for_text, resolve_icon_svg
+
+    accent_hex = str(palette.get("accent") or "#FACC15")
+    accent2_hex = str(palette.get("accent2") or accent_hex)
+    problem_hex = str(palette.get("problem") or "#FB7185")
+
     for beat in beats_out:
         b_start = int(beat["start_ms"])
         b_end = int(beat["end_ms"])
@@ -597,6 +650,16 @@ def build_timeline(
             slots["tag"] = _sanitize_visible_label(slots.get("tag"), "实测") or "实测"
         if slots.get("media_label") is not None:
             slots["media_label"] = _sanitize_visible_label(slots.get("media_label"), "")
+        hero_icon_name = str(slots.get("icon") or "").strip() or infer_icon_for_text(
+            f"{slots.get('tag', '')} {slots.get('headline', '')} {slots.get('unit', '')}",
+            fallback=("alert-triangle" if slots.get("status_tone") == "problem" else "zap"),
+        )
+        try:
+            hero_icon_col = problem_hex if slots.get("status_tone") == "problem" else accent_hex
+            slots["icon"] = hero_icon_name
+            slots["icon_svg"] = resolve_icon_svg(hero_icon_name, color=hero_icon_col, size=32, stroke_width=2.1)
+        except FileNotFoundError:
+            pass
         pts = slots.get("points") or slots.get("bullets")
         if isinstance(pts, list) and pts:
             resolved_pts = []
@@ -606,11 +669,21 @@ def build_timeline(
                 if isinstance(item, dict):
                     txt = str(item.get("text") or item.get("label") or "").strip()
                     p_kw = str(item.get("trigger_keyword") or "").strip()
-                    detail = str(item.get("detail") or "").strip()
+                    detail = str(item.get("detail") or item.get("desc") or "").strip()
+                    pt_icon_name = str(item.get("icon") or "").strip()
                 else:
                     txt = str(item).strip()
                     p_kw = ""
                     detail = ""
+                    pt_icon_name = ""
+                if not pt_icon_name:
+                    pt_icon_name = infer_icon_for_text(f"{txt} {detail}", fallback=("cpu" if p_idx == 0 else "database"))
+                pt_icon_svg = ""
+                try:
+                    pt_icon_col = accent_hex if (p_idx % 2 == 0) else accent2_hex
+                    pt_icon_svg = resolve_icon_svg(pt_icon_name, color=pt_icon_col, size=26, stroke_width=2.1)
+                except FileNotFoundError:
+                    pt_icon_svg = ""
                 reveal_ms: Optional[int] = None
                 if p_kw:
                     m_pt = align_keyword_ms(words, p_kw, min_start_ms=p_cursor)
@@ -623,6 +696,8 @@ def build_timeline(
                 resolved_pts.append({
                     "text": txt,
                     **({"detail": detail} if detail else {}),
+                    "icon": pt_icon_name,
+                    **({"icon_svg": pt_icon_svg} if pt_icon_svg else {}),
                     "reveal_at_ms": int(reveal_ms),
                 })
             slots["points"] = resolved_pts
@@ -632,6 +707,107 @@ def build_timeline(
                 m_sub = align_keyword_ms(words, str(sub_cfg["trigger_keyword"]), min_start_ms=b_start)
                 if m_sub is not None and b_start <= m_sub[0] < b_end:
                     sub_cfg["delay_s"] = round(max(0.0, (m_sub[0] - b_start) / 1000.0), 3)
+
+        def _resolve_sub_ms(cfg: Dict[str, Any], default_ms: int, min_ms: int = b_start) -> int:
+            if cfg.get("at_ms") is not None:
+                return max(b_start, min(b_end - 80, b_start + int(cfg["at_ms"])))
+            kw = str(cfg.get("trigger_keyword") or "").strip()
+            if kw:
+                m_kw = align_keyword_ms(words, kw, min_start_ms=min_ms)
+                if m_kw is not None and b_start <= m_kw[0] < b_end:
+                    return int(m_kw[0])
+            return max(b_start, min(b_end - 80, int(default_ms)))
+
+        sm_cfg = slots.get("slot_matrix")
+        if isinstance(sm_cfg, dict):
+            sm = dict(sm_cfg)
+            ph_cursor = b_start
+            phases_in = [dict(p) for p in (sm.get("phases") or []) if isinstance(p, dict)]
+            for ph_i, ph in enumerate(phases_in):
+                def_ph = b_start + int((b_end - b_start) * (0.05 if ph_i == 0 else 0.35))
+                at_ph = _resolve_sub_ms(ph, def_ph, min_ms=ph_cursor)
+                ph["at_ms"] = at_ph
+                ph_cursor = max(ph_cursor, at_ph)
+            if phases_in:
+                sm["phases"] = phases_in
+
+            items_in = [dict(it) for it in (sm.get("items") or sm.get("rows") or []) if isinstance(it, dict)]
+            it_cursor = b_start
+            n_it = len(items_in)
+            for it_i, it in enumerate(items_in):
+                def_it = b_start + int((b_end - b_start) * ((it_i + 0.6) / max(1, n_it + 1)))
+                rev_ms = _resolve_sub_ms(it, def_it, min_ms=it_cursor)
+                it["reveal_at_ms"] = rev_ms
+                it_cursor = max(it_cursor, rev_ms)
+                ico_name = str(it.get("icon") or "").strip() or infer_icon_for_text(
+                    f"{it.get('left_label', '')} {it.get('left_sub', '')} {it.get('badge', '')}",
+                    fallback=("alert-triangle" if it.get("tone") == "problem" else "layers"),
+                )
+                it["icon"] = ico_name
+                try:
+                    it_col = problem_hex if it.get("tone") == "problem" else (accent_hex if it.get("tone") == "accent" else accent2_hex)
+                    it["icon_svg"] = resolve_icon_svg(ico_name, color=it_col, size=22, stroke_width=2.1)
+                except FileNotFoundError:
+                    pass
+            if items_in:
+                sm["items"] = items_in
+
+            ov = sm.get("overflow_alert")
+            if isinstance(ov, dict):
+                ov_copy = dict(ov)
+                ov_copy["at_ms"] = _resolve_sub_ms(ov_copy, b_start + int((b_end - b_start) * 0.72), min_ms=it_cursor)
+                sm["overflow_alert"] = ov_copy
+            if sm.get("counter_trigger_keyword") or sm.get("counter_at_ms") is not None:
+                sm["counter_at_ms"] = _resolve_sub_ms(
+                    {"trigger_keyword": sm.get("counter_trigger_keyword"), "at_ms": sm.get("counter_at_ms")},
+                    b_start + int((b_end - b_start) * 0.75),
+                    min_ms=b_start,
+                )
+            slots["slot_matrix"] = sm
+
+        lw_cfg = slots.get("live_workflow")
+        if isinstance(lw_cfg, dict):
+            lw = dict(lw_cfg)
+            if lw.get("media_path") and (not lw.get("media_width") or not lw.get("media_height")):
+                mw, mh = _probe_image_dimensions(lw["media_path"], asset_base_dir)
+                if mw and mh:
+                    lw["media_width"] = mw
+                    lw["media_height"] = mh
+            pages_in = [dict(pg) for pg in (lw.get("pages") or []) if isinstance(pg, dict)]
+            pg_cursor = b_start
+            for pg_i, pg in enumerate(pages_in):
+                def_pg = b_start + int((b_end - b_start) * (pg_i / max(1, len(pages_in))))
+                at_pg = _resolve_sub_ms(pg, def_pg, min_ms=pg_cursor)
+                pg["at_ms"] = at_pg
+                pg_cursor = max(pg_cursor, at_pg)
+                if pg.get("media_path") and (not pg.get("media_width") or not pg.get("media_height")):
+                    mw, mh = _probe_image_dimensions(pg["media_path"], asset_base_dir)
+                    if mw and mh:
+                        pg["media_width"] = mw
+                        pg["media_height"] = mh
+            if pages_in:
+                lw["pages"] = pages_in
+
+            c_steps = [dict(cs) for cs in (lw.get("cursor_steps") or lw.get("focus_targets") or []) if isinstance(cs, dict)]
+            cs_cursor = b_start
+            for cs_i, cs in enumerate(c_steps):
+                def_cs = b_start + int((b_end - b_start) * ((cs_i + 0.5) / max(1, len(c_steps) + 1)))
+                at_cs = _resolve_sub_ms(cs, def_cs, min_ms=cs_cursor)
+                cs["at_ms"] = at_cs
+                cs_cursor = max(cs_cursor, at_cs)
+            if c_steps:
+                lw["cursor_steps"] = c_steps
+
+            t_lines = [dict(tl_item) if isinstance(tl_item, dict) else {"text": str(tl_item)} for tl_item in (lw.get("terminal_lines") or [])]
+            tl_cursor = b_start
+            for tl_i, tl_item in enumerate(t_lines):
+                def_tl = b_start + int((b_end - b_start) * ((tl_i + 0.8) / max(1, len(t_lines) + 1.5)))
+                at_tl = _resolve_sub_ms(tl_item, def_tl, min_ms=tl_cursor)
+                tl_item["at_ms"] = at_tl
+                tl_cursor = max(tl_cursor, at_tl)
+            if t_lines:
+                lw["terminal_lines"] = t_lines
+            slots["live_workflow"] = lw
 
     pips_out: List[Dict[str, Any]] = []
     for idx, pip in enumerate(plan_spec.get("pips") or []):
@@ -658,9 +834,11 @@ def build_timeline(
         else:
             pip_end = word_end_ms
         pip_end = min(duration_ms, max(pip_start + 500, pip_end))
+        pip_kind = str(pip.get("kind") or ("audio_badge" if not pip.get("media_path") and pip.get("waveform") else "media")).strip().lower()
         pip_mw, pip_mh = _probe_image_dimensions(pip.get("media_path"), asset_base_dir)
         pip_row: Dict[str, Any] = {
             "id": str(pip.get("id") or f"pip-{idx+1}"),
+            "kind": pip_kind,
             "trigger_keyword": trigger,
             **({"end_trigger_keyword": end_trigger} if end_trigger else {}),
             "matched_word_ms": pip_start,
@@ -676,6 +854,13 @@ def build_timeline(
             "shape": str(pip.get("shape") or "rounded"),
             "transition_duration_s": float(pip.get("transition_duration_s", 0.25)),
         }
+        if pip.get("brand_tag"):
+            pip_row["brand_tag"] = str(pip["brand_tag"])
+        if pip.get("icon"):
+            try:
+                pip_row["icon_svg"] = resolve_icon_svg(str(pip["icon"]), color=accent_hex, size=22, stroke_width=2.1)
+            except FileNotFoundError:
+                pass
         if pip.get("layout"):
             pip_row["layout"] = str(pip["layout"])
         if pip.get("focus_zoom"):
@@ -702,9 +887,15 @@ def build_timeline(
             words, max_chars=MAX_CAPTION_CHARS, highlights=highlights, duration_ms=duration_ms,
         )
 
+    short_brand = _load_account_brand_short(account_slug)
     raw_hdr = dict(plan_spec.get("header") or {})
+    raw_kicker = str(raw_hdr.get("kicker") or "").strip()
+    if not raw_kicker or raw_kicker.lower() == account_slug.lower() or len(raw_kicker) > 16:
+        kicker_val = short_brand
+    else:
+        kicker_val = _sanitize_visible_label(raw_kicker, short_brand) or short_brand
     clean_hdr = {
-        "kicker": _sanitize_visible_label(raw_hdr.get("kicker"), account_slug) or account_slug,
+        "kicker": kicker_val,
         "episode_tag": _sanitize_visible_label(raw_hdr.get("episode_tag"), ""),
     }
 
@@ -713,8 +904,10 @@ def build_timeline(
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "meta": {
             "account_slug": account_slug,
+            "display_brand_short": short_brand,
             "template": template,
             **({"theme": design_bundle["theme"], "is_dark": design_bundle.get("is_dark", False)} if design_bundle.get("theme") else {}),
+            **({"backdrop": design_bundle["backdrop"]} if design_bundle.get("backdrop") else {}),
             **({"surface_style": surface_style} if surface_style else {}),
             "width": 1080,
             "height": 1920,
@@ -752,8 +945,26 @@ def _collect_visual_events_ms(timeline: Dict[str, Any]) -> List[int]:
             sub = b_slots.get(sub_key)
             if isinstance(sub, dict) and sub.get("delay_s") is not None and beat.get("start_ms") is not None:
                 events.add(int(beat["start_ms"]) + int(round(float(sub["delay_s"]) * 1000)))
-        if (b_slots.get("strike_value") or b_slots.get("counter_to") is not None) and beat.get("start_ms") is not None:
+        if (b_slots.get("strike_value") or b_slots.get("counter_to") is not None or b_slots.get("hero_stat")) and beat.get("start_ms") is not None:
             events.add(int(beat["start_ms"]) + 480)
+        sm = b_slots.get("slot_matrix")
+        if isinstance(sm, dict):
+            for ph in sm.get("phases") or []:
+                if isinstance(ph, dict) and ph.get("at_ms") is not None:
+                    events.add(int(ph["at_ms"]))
+            for it in sm.get("items") or []:
+                if isinstance(it, dict) and it.get("reveal_at_ms") is not None:
+                    events.add(int(it["reveal_at_ms"]))
+            if isinstance(sm.get("overflow_alert"), dict) and sm["overflow_alert"].get("at_ms") is not None:
+                events.add(int(sm["overflow_alert"]["at_ms"]))
+            if sm.get("counter_at_ms") is not None:
+                events.add(int(sm["counter_at_ms"]))
+        lw = b_slots.get("live_workflow")
+        if isinstance(lw, dict):
+            for grp_key in ("pages", "cursor_steps", "terminal_lines"):
+                for entry in lw.get(grp_key) or []:
+                    if isinstance(entry, dict) and entry.get("at_ms") is not None:
+                        events.add(int(entry["at_ms"]))
         pack_data = b_slots.get("pack_data")
         if isinstance(pack_data, dict):
             for anchor in pack_data.get("anchors_s") or []:
@@ -806,10 +1017,10 @@ def validate_timeline(
         t_name = str(beat.get("transition") or "fade_slide_up").lower()
         if t_name in FORBIDDEN_MOTION_TOKENS:
             raise HyperFramesRenderError(f"forbidden transition {t_name!r} in beat {beat.get('id')}")
-        dur = float(beat.get("transition_duration_s", 0.25))
-        if dur != 0.0 and not (0.2 <= dur <= 0.3):
+        dur = float(beat.get("transition_duration_s", 0.18))
+        if dur != 0.0 and not (0.12 <= dur <= 0.3):
             raise HyperFramesRenderError(
-                f"beat {beat.get('id')}: transition_duration_s={dur} must be 0 (hard cut) or within [0.2, 0.3]"
+                f"beat {beat.get('id')}: transition_duration_s={dur} must be 0 (hard cut) or within [0.12, 0.3]"
             )
         slots = beat.get("slots") or {}
         fit = str(slots.get("media_fit") or "contain")
@@ -826,6 +1037,23 @@ def validate_timeline(
             resolved = _resolve_asset_path(str(media), base_dir)
             if not resolved.is_file():
                 raise HyperFramesRenderError(f"beat {beat.get('id')}: media_path not found: {resolved}")
+        lw_cfg = slots.get("live_workflow")
+        if isinstance(lw_cfg, dict):
+            lw_media_list = [lw_cfg.get("media_path")] + [
+                pg.get("media_path") for pg in (lw_cfg.get("pages") or []) if isinstance(pg, dict)
+            ]
+            for lw_m in lw_media_list:
+                if not lw_m:
+                    continue
+                ext = Path(str(lw_m)).suffix.lower()
+                if ext not in ALLOWED_MEDIA_EXTS:
+                    raise HyperFramesRenderError(
+                        f"beat {beat.get('id')}: unsupported live_workflow media extension {ext!r}"
+                    )
+                if base_dir is not None:
+                    resolved = _resolve_asset_path(str(lw_m), base_dir)
+                    if not resolved.is_file():
+                        raise HyperFramesRenderError(f"beat {beat.get('id')}: live_workflow media_path not found: {resolved}")
         pack_data = slots.get("pack_data")
         if isinstance(pack_data, dict):
             from contentops.media.motion_pack import MotionPackError, assert_pack_css_safe
@@ -845,7 +1073,10 @@ def validate_timeline(
         if fit not in ALLOWED_MEDIA_FITS:
             raise HyperFramesRenderError(f"pip {pip.get('id')}: invalid media_fit {fit!r}")
         media = pip.get("media_path")
+        pip_kind = str(pip.get("kind") or "media").strip().lower()
         if not media:
+            if pip_kind == "audio_badge":
+                continue
             raise HyperFramesRenderError(f"pip {pip.get('id')}: media_path is required")
         ext = Path(str(media)).suffix.lower()
         if ext not in ALLOWED_MEDIA_EXTS:
@@ -989,11 +1220,25 @@ def hydrate_composition(
     audio_src = _resolve_asset_path(staged["meta"]["audio_path"], asset_base_dir)
     staged["meta"]["audio_src"] = _stage_asset(audio_src, assets_dir, used_names)
 
+    if staged["meta"].get("backdrop"):
+        bd_path = _resolve_asset_path(str(staged["meta"]["backdrop"]), ROOT)
+        if bd_path.is_file():
+            staged["meta"]["backdrop_src"] = _stage_asset(bd_path, assets_dir, used_names)
+
     for beat in staged.get("beats") or []:
         slots = beat.get("slots") or {}
         if slots.get("media_path"):
             src = _resolve_asset_path(slots["media_path"], asset_base_dir)
             slots["media_path"] = _stage_asset(src, assets_dir, used_names)
+        lw_cfg = slots.get("live_workflow")
+        if isinstance(lw_cfg, dict):
+            if lw_cfg.get("media_path"):
+                src = _resolve_asset_path(lw_cfg["media_path"], asset_base_dir)
+                lw_cfg["media_path"] = _stage_asset(src, assets_dir, used_names)
+            for pg in lw_cfg.get("pages") or []:
+                if isinstance(pg, dict) and pg.get("media_path"):
+                    src = _resolve_asset_path(pg["media_path"], asset_base_dir)
+                    pg["media_path"] = _stage_asset(src, assets_dir, used_names)
 
     for pip in staged.get("pips") or []:
         if pip.get("media_path"):
@@ -1126,7 +1371,8 @@ def collect_sfx_events(
         t_ms = int(ev["time_ms"])
         if t_ms < 0 or t_ms >= max(1, duration_ms - 50):
             continue
-        wav_path = base_dir / SFX_FILES[ev["sfx"]]
+        fname = SFX_FILES[ev["sfx"]]
+        wav_path = (AUDIO_LIB_SFX_DIR / fname) if (sfx_dir is None and (AUDIO_LIB_SFX_DIR / fname).is_file()) else (base_dir / fname)
         if not wav_path.is_file():
             continue
         gain_db = max(-18.0, min(-15.0, float(ev["gain_db"])))

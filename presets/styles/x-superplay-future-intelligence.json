@@ -62,9 +62,9 @@
     }
   },
   "visual_tokens": {
-    "theme": "chalkboard-lab",
-    "background": "#2E2F31",
-    "text_primary": "#F4F6FA",
+    "theme": "slate-editorial",
+    "background": "#111622",
+    "text_primary": "#F8FAFC",
     "accent": "#FACC15",
     "subtitle_safe_zone": {
       "position": "bottom_safe_zone",

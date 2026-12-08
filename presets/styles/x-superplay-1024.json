@@ -71,8 +71,8 @@
     }
   },
   "visual_tokens": {
-    "theme": "dark-studio",
-    "background": "#0B0D12",
+    "theme": "obsidian-studio",
+    "background": "#0E1116",
     "text_primary": "#F4F6FA",
     "accent": "#22D3EE",
     "subtitle_safe_zone": {

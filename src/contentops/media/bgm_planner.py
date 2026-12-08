@@ -17,7 +17,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from contentops.media.audio import (
     NORMALISATION_TRUE_PEAK_DB,
@@ -37,8 +37,27 @@ ACCOUNT_MOOD_PREFERENCE: Dict[str, Sequence[str]] = {
 CONTENT_MOOD_PREFERENCE: Dict[str, Sequence[str]] = {
     "tech_review": ("calm", "focused"),
     "engineering_deep_dive": ("calm", "focused", "cinematic"),
+    "technical_explainer": ("calm", "focused", "cinematic"),
     "product_demo": ("energetic", "focused"),
     "news": ("energetic", "tense"),
+}
+
+AUDIO_LIB_SCHEMA = "contentops.audio-library/v1"
+SEMANTIC_SFX_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "camera_whoosh": ("camera_whoosh", "whoosh_soft"),
+    "card_pop": ("card_pop", "pop_crisp"),
+    "node_tick": ("node_tick", "tick_mech"),
+    "alert_buzz": ("alert_buzz", "thud_low"),
+    "insight_chime": ("insight_chime", "pop_crisp"),
+    "counter_rise": ("counter_rise", "tick_mech"),
+    "whoosh": ("camera_whoosh", "whoosh_soft"),
+    "pop": ("card_pop", "pop_crisp"),
+    "tick": ("node_tick", "tick_mech"),
+    "success": ("insight_chime", "pop_crisp"),
+    "whoosh_soft": ("whoosh_soft", "camera_whoosh"),
+    "pop_crisp": ("pop_crisp", "card_pop"),
+    "tick_mech": ("tick_mech", "node_tick"),
+    "thud_low": ("thud_low", "alert_buzz"),
 }
 
 AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
@@ -65,7 +84,8 @@ class TrackRecord:
 
     def as_dict(self) -> Dict[str, Any]:
         return {
-            "asset_id": self.asset_id, "path": self.path.name, "sha256": self.sha256,
+            "asset_id": self.asset_id, "path": self.path.name,
+            "full_path": str(self.path), "sha256": self.sha256,
             "license_id": self.license_id, "author": self.author,
             "source_url": self.source_url, "moods": list(self.moods),
             "duration_s": self.duration_s, "integrated_lufs": self.integrated_lufs,
@@ -184,6 +204,138 @@ def index_local_tracks(project_dir: Path, *,
         "usable_count": len(usable), "total_count": len(records),
         "license_policy": "local-only; no automatic download of third-party music",
     }
+
+
+def index_audio_library(
+    library_dir: Optional[Path] = None,
+    *,
+    measure: Optional[Callable[[Path], AudioMeasurements]] = None,
+) -> Dict[str, Any]:
+    """Index cleared real BGM tracks under ``assets/audio_library/`` via ``manifest.json``.
+
+    Never accepts synthetic sine-wave placeholders in production: tracks marked
+    ``synthetic: true`` or lacking ``rights_state == "CLEARED_LOCAL"`` are rejected.
+    """
+    lib = Path(library_dir) if library_dir else (Path(__file__).resolve().parents[3] / "assets" / "audio_library")
+    manifest_path = lib / "manifest.json"
+    if not manifest_path.is_file():
+        return {
+            "schema": SCHEMA,
+            "state": "NO_LOCAL_TRACKS",
+            "tracks": [],
+            "usable_count": 0,
+            "total_count": 0,
+            "reason": f"audio library manifest absent: {manifest_path}",
+        }
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {
+            "schema": SCHEMA,
+            "state": "NO_LOCAL_TRACKS",
+            "tracks": [],
+            "usable_count": 0,
+            "total_count": 0,
+            "reason": f"audio library manifest unreadable: {exc}",
+        }
+
+    meter = measure or measure_audio
+    records: List[TrackRecord] = []
+    for row in manifest.get("bgm_tracks") or []:
+        if not isinstance(row, Mapping):
+            continue
+        rel = str(row.get("path") or row.get("file") or "").strip()
+        if not rel or not rel.lower().endswith(AUDIO_SUFFIXES):
+            continue
+        cand = (lib / rel).resolve()
+        try:
+            cand.relative_to(lib.resolve())
+        except ValueError:
+            continue
+        rec = TrackRecord(
+            asset_id=str(row.get("id") or cand.stem),
+            path=cand,
+            sha256=str(row.get("sha256") or ""),
+            license_id=str(row.get("license") or row.get("license_id") or ""),
+            author=str(row.get("author") or ""),
+            source_url=str(row.get("source_url") or ""),
+            moods=_moods_from(row, cand),
+        )
+        if row.get("synthetic"):
+            rec.rights_state = "REJECTED_SYNTHETIC"
+            rec.reasons.append("reject: synthetic wave cannot serve as real BGM")
+            records.append(rec)
+            continue
+        if str(row.get("rights_state") or "").strip() != "CLEARED_LOCAL" or not rec.license_id:
+            rec.rights_state = str(row.get("rights_state") or "PENDING_HUMAN_REVIEW")
+            rec.reasons.append("reject: rights_state must be CLEARED_LOCAL with declared license")
+            records.append(rec)
+            continue
+        if not cand.is_file():
+            rec.reasons.append("reject: BGM file missing on disk")
+            records.append(rec)
+            continue
+        actual_sha = _sha256(cand)
+        if rec.sha256 and actual_sha != rec.sha256:
+            rec.reasons.append("reject: sha256 mismatch")
+            records.append(rec)
+            continue
+        rec.sha256 = actual_sha
+        rec.rights_state = "CLEARED_LOCAL"
+        metrics = meter(cand)
+        rec.duration_s = metrics.duration_s
+        rec.integrated_lufs = metrics.integrated_lufs
+        rec.true_peak_db = metrics.true_peak_db
+        rec.peak_db = metrics.peak_db
+        rec.usable = True
+        rec.reasons.append("accept: cleared real BGM track in audio_library")
+        records.append(rec)
+
+    usable = [r for r in records if r.usable]
+    return {
+        "schema": SCHEMA,
+        "state": "READY" if usable else "NO_LICENSED_TRACK",
+        "tracks": [r.as_dict() for r in records],
+        "usable_count": len(usable),
+        "total_count": len(records),
+        "library_dir": str(lib),
+        "license_policy": "real royalty-free/CC0 local BGM only; zero sine-wave fallback in STRICT mode",
+    }
+
+
+def resolve_sfx_asset(
+    event_name: str,
+    *,
+    library_dir: Optional[Path] = None,
+    fallback_sfx_dir: Optional[Path] = None,
+) -> Optional[Path]:
+    """Resolve an SFX event name (semantic or legacy) via ``assets/audio_library/`` or ``assets/sfx/``."""
+    repo_root = Path(__file__).resolve().parents[3]
+    lib = Path(library_dir) if library_dir else (repo_root / "assets" / "audio_library")
+    legacy_dir = Path(fallback_sfx_dir) if fallback_sfx_dir else (repo_root / "assets" / "sfx")
+    key = str(event_name or "").strip().lower()
+    candidates = SEMANTIC_SFX_ALIASES.get(key, (key,))
+
+    manifest_path = lib / "manifest.json"
+    sfx_map: Dict[str, Any] = {}
+    if manifest_path.is_file():
+        try:
+            sfx_map = dict(json.loads(manifest_path.read_text(encoding="utf-8")).get("sfx") or {})
+        except (OSError, ValueError):
+            sfx_map = {}
+
+    for cand_name in candidates:
+        meta = sfx_map.get(cand_name)
+        if isinstance(meta, Mapping) and meta.get("file"):
+            p = (lib / str(meta["file"])).resolve()
+            if p.is_file():
+                return p
+        for ext in (".wav", ".mp3"):
+            for base in (lib / "sfx", legacy_dir):
+                p = (base / f"{cand_name}{ext}").resolve()
+                if p.is_file():
+                    return p
+    return None
 
 
 def select_track(index: Mapping[str, Any], *, account_slug: str,

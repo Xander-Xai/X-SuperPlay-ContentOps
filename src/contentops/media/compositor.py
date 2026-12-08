@@ -26,8 +26,11 @@ from process_utils import hidden_run  # noqa: E402
 TARGET_VOICE_LUFS = -14.0
 TARGET_TRUE_PEAK_DB = -1.5
 TARGET_BGM_DUCK_DB = -20.0
-MAX_CHAPTER_TRANSITION_S = 0.25
+MAX_CHAPTER_TRANSITION_S = 0.18
 MIN_HARD_CUT_RATIO = 0.80
+MIN_DROPOUT_S = 0.35
+MAX_DROPOUT_S = 0.45
+DEFAULT_DROPOUT_S = 0.40
 VIDEO_EXTS = frozenset({".mp4", ".mov", ".webm", ".mkv", ".avi"})
 IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp"})
 BT709_SETPARAMS = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
@@ -339,7 +342,7 @@ def _concat_with_cuts(
     out_video: Path,
     work_dir: Path,
 ) -> Dict[str, Any]:
-    """Concatenate normalized video segments with >=80% hard cuts and <=250ms chapter fades."""
+    """Concatenate normalized video segments with hard cuts and <=180ms chapter transitions."""
     if not segments:
         raise CompositorError("no video segments to concatenate")
     if len(segments) == 1:
@@ -359,8 +362,11 @@ def _concat_with_cuts(
         }
 
     total_cuts = len(segments) - 1
-    # Budget at most 20% transitions on explicit chapter boundaries so hard cuts stay >=80%.
+    has_chapter = any(bool(segments[idx + 1][2]) for idx in range(total_cuts))
+    # Keep hard cuts dominant (>=80% for long timelines, and allow 1 micro-transition on 3-4 cut chapter boundaries)
     max_xfades = int(total_cuts * (1.0 - MIN_HARD_CUT_RATIO) + 1e-9)
+    if has_chapter and total_cuts >= 3 and max_xfades == 0:
+        max_xfades = 1
     fade_flags: List[bool] = []
     used_xfades = 0
     for idx in range(total_cuts):
@@ -372,6 +378,7 @@ def _concat_with_cuts(
             fade_flags.append(False)
 
     if used_xfades == 0:
+        work_dir.mkdir(parents=True, exist_ok=True)
         concat_list = work_dir / "concat-list.txt"
         lines = [f"file '{seg_path.resolve().as_posix()}'" for seg_path, _d, _c in segments]
         concat_list.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -392,27 +399,32 @@ def _concat_with_cuts(
             "hard_cut_ratio": 1.0,
         }
 
-    # Mixed hard cuts + capped <=250ms chapter xfade graph
+    # Mixed hard cuts + duration-preserving <=180ms chapter xfade graph
     inputs: List[str] = []
-    for seg_path, _d, _c in segments:
-        inputs.extend(["-i", str(seg_path)])
-
     filter_parts: List[str] = []
-    prev_label = "[0:v]"
+    for idx_in, (seg_path, _d, _c) in enumerate(segments):
+        inputs.extend(["-i", str(seg_path)])
+        filter_parts.append(
+            f"[{idx_in}:v]fps=30,format=yuv420p,setsar=1,settb=expr=1/30,setpts=PTS-STARTPTS[vin{idx_in}]"
+        )
+
+    prev_label = "[vin0]"
     accumulated_s = float(segments[0][1])
     for i in range(total_cuts):
-        next_label = f"[{i + 1}:v]"
+        next_label = f"[vin{i + 1}]"
         out_label = "[vout]" if i == total_cuts - 1 else f"[vx{i}]"
         if fade_flags[i]:
-            offset = max(0.0, accumulated_s - MAX_CHAPTER_TRANSITION_S)
+            pad_label = f"[vpad{i}]"
             filter_parts.append(
-                f"{prev_label}{next_label}xfade=transition=fade:duration={MAX_CHAPTER_TRANSITION_S:.2f}:offset={offset:.4f}{out_label}"
+                f"{prev_label}tpad=stop_mode=clone:stop_duration={MAX_CHAPTER_TRANSITION_S:.3f},settb=expr=1/30,setpts=PTS-STARTPTS{pad_label}"
             )
-            accumulated_s = offset + float(segments[i + 1][1])
+            offset = max(0.0, accumulated_s)
+            filter_parts.append(
+                f"{pad_label}{next_label}xfade=transition=fade:duration={MAX_CHAPTER_TRANSITION_S:.2f}:offset={offset:.4f},settb=expr=1/30{out_label}"
+            )
+            accumulated_s += float(segments[i + 1][1])
         else:
-            # Tiny 1-frame-safe cut is exact concat or 0.00s xfade equivalent via trim/concat;
-            # keep offset exact via concat two-stream filter so durations remain deterministic.
-            filter_parts.append(f"{prev_label}{next_label}concat=n=2:v=1:a=0{out_label}")
+            filter_parts.append(f"{prev_label}{next_label}concat=n=2:v=1:a=0,settb=expr=1/30,setpts=PTS-STARTPTS{out_label}")
             accumulated_s += float(segments[i + 1][1])
         prev_label = out_label
 
@@ -437,6 +449,60 @@ def _concat_with_cuts(
     }
 
 
+def normalize_bgm_dropouts(
+    dropouts: Sequence[Mapping[str, Any]],
+    *,
+    max_duration_s: Optional[float] = None,
+) -> List[Tuple[float, float]]:
+    """Convert ``dropout_ms`` cues into clamped ``[start_s, end_s]`` intervals (0.35s-0.45s)."""
+    spans: List[Tuple[float, float]] = []
+    for item in dropouts:
+        if not isinstance(item, Mapping):
+            continue
+        raw_ms = item.get("dropout_ms")
+        if raw_ms is None:
+            raw_ms = item.get("at_ms")
+        if raw_ms is None and item.get("at") is not None:
+            raw_ms = float(item["at"]) * 1000.0
+        if raw_ms is None:
+            continue
+        dur_raw = item.get("duration_s")
+        if dur_raw is None and item.get("duration_ms") is not None:
+            dur_raw = float(item["duration_ms"]) / 1000.0
+        dur_s = max(MIN_DROPOUT_S, min(MAX_DROPOUT_S, float(dur_raw if dur_raw is not None else DEFAULT_DROPOUT_S)))
+        anchor_s = max(0.0, float(raw_ms) / 1000.0)
+        start_s = max(0.0, anchor_s - dur_s) if anchor_s >= dur_s else anchor_s
+        end_s = start_s + dur_s
+        if max_duration_s is not None and max_duration_s > 0.0 and start_s >= max_duration_s:
+            continue
+        if max_duration_s is not None and max_duration_s > 0.0:
+            end_s = min(end_s, max_duration_s)
+        if end_s - start_s >= 0.20:
+            spans.append((round(start_s, 4), round(end_s, 4)))
+    spans.sort()
+    return spans
+
+
+def build_bgm_dropout_filter(spans: Sequence[Tuple[float, float]]) -> str:
+    """Build an FFmpeg per-frame ``volume`` expression smoothly dropping BGM to silence in ``spans``."""
+    if not spans:
+        return ""
+    fade_out_s = 0.045
+    fade_in_s = 0.065
+    expr = "1"
+    for start_s, end_s in reversed(list(spans)):
+        fo_end = round(start_s + fade_out_s, 4)
+        fi_start = round(max(fo_end, end_s - fade_in_s), 4)
+        fo_expr = f"max(0.005,1-(t-{start_s:.4f})/{fade_out_s:.4f})"
+        fi_expr = f"max(0.005,min(1,(t-{fi_start:.4f})/{max(0.01, end_s - fi_start):.4f}))"
+        inner = (
+            f"if(lt(t,{fo_end:.4f}),{fo_expr},"
+            f"if(lt(t,{fi_start:.4f}),0.005,{fi_expr}))"
+        )
+        expr = f"if(between(t,{start_s:.4f},{end_s:.4f}),{inner},{expr})"
+    return f"asetnsamples=n=480:p=0,volume='{expr}':eval=frame"
+
+
 def _master_audio_and_mux(
     *,
     raw_video: Path,
@@ -446,6 +512,7 @@ def _master_audio_and_mux(
     bgm_path: Optional[Path] = None,
     bgm_duck_db: float = TARGET_BGM_DUCK_DB,
     sfx_events: Sequence[Mapping[str, Any]] = (),
+    bgm_dropouts: Sequence[Mapping[str, Any]] = (),
     project: Path = ROOT,
     subtitle_ass_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
@@ -502,12 +569,15 @@ def _master_audio_and_mux(
         )
         mix_labels.append(lbl)
 
+    dropout_spans = normalize_bgm_dropouts(bgm_dropouts, max_duration_s=voice_dur_s or None)
     if has_bgm and bgm_path is not None:
         bgm_idx = 1 + len(extra_inputs)
         extra_inputs.append(bgm_path)
         duck_db = min(-10.0, float(bgm_duck_db))  # default -20.0 dB
+        dropout_flt = build_bgm_dropout_filter(dropout_spans)
+        dropout_chain = f",{dropout_flt}" if dropout_flt else ""
         filter_parts.append(
-            f"[{bgm_idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={duck_db:.1f}dB[bgm_base];"
+            f"[{bgm_idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={duck_db:.1f}dB{dropout_chain}[bgm_base];"
             f"[bgm_base][voice_sc]sidechaincompress=threshold=0.02:ratio=12:attack=25:release=250:level_sc=1[bgm_ducked]"
         )
         mix_labels.append("[bgm_ducked]")
@@ -566,6 +636,7 @@ def _master_audio_and_mux(
         "final_lufs": final_stats.integrated_lufs,
         "bgm_applied": has_bgm,
         "bgm_duck_db": float(bgm_duck_db) if has_bgm else None,
+        "bgm_dropout_count": len(dropout_spans) if has_bgm else 0,
         "sfx_count": len(valid_sfx),
     }
 
@@ -579,6 +650,7 @@ def compose_episode(
     routed_clips: Optional[Sequence[Mapping[str, Any]]] = None,
     master_video: Optional[Path] = None,
     sfx_events: Optional[Sequence[Mapping[str, Any]]] = None,
+    bgm_dropouts: Optional[Sequence[Mapping[str, Any]]] = None,
     bg_hex: str = "#F4F2ED",
     word_timestamps_path: Optional[Path] = None,
     subtitle_style: Optional[Mapping[str, Any]] = None,
@@ -592,6 +664,15 @@ def compose_episode(
     bgm_raw = storyboard.get("bgm")
     bgm_path = _resolve_media_path(bgm_raw, project) if bgm_raw else None
     all_sfx = list(sfx_events if sfx_events is not None else (storyboard.get("sfx") or []))
+    all_dropouts: List[Mapping[str, Any]] = list(
+        bgm_dropouts if bgm_dropouts is not None else (storyboard.get("bgm_dropouts") or [])
+    )
+    for shot in (storyboard.get("shots") or []):
+        if isinstance(shot, Mapping) and shot.get("dropout_ms") is not None:
+            all_dropouts.append({
+                "dropout_ms": shot["dropout_ms"],
+                **({"duration_ms": shot["dropout_duration_ms"]} if shot.get("dropout_duration_ms") is not None else {}),
+            })
 
     raw_video = work / "video-master-silent.mp4"
     cut_stats: Dict[str, Any] = {}
@@ -694,6 +775,7 @@ def compose_episode(
         bgm_path=bgm_path,
         bgm_duck_db=TARGET_BGM_DUCK_DB,
         sfx_events=all_sfx,
+        bgm_dropouts=all_dropouts,
         project=project,
         subtitle_ass_path=subtitle_ass,
     )

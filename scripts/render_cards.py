@@ -51,6 +51,10 @@ SUPPORTED_SKINS = (
     "clean-product",
     "chalkboard-lab",
     "pixel-hud",
+    "slate-editorial",
+    "obsidian-studio",
+    "warm-paper",
+    "pixel-grid",
 )
 CORE_FIVE_TEMPLATES = ("cover", "compare", "flow", "checklist", "ending")
 ASPECT_DIMENSIONS: Dict[str, Tuple[int, int]] = {
@@ -172,7 +176,10 @@ def validate_cards_doc(
     width, height = ASPECT_DIMENSIONS[resolved_aspect]
 
     resolved_account = str(account_slug or cards_doc.get("account_slug") or "x-superplay-1024")
-    v2_themes = {"dark-studio", "clean-product", "chalkboard-lab", "pixel-hud"}
+    v2_themes = {
+        "dark-studio", "clean-product", "chalkboard-lab", "pixel-hud",
+        "slate-editorial", "obsidian-studio", "warm-paper", "pixel-grid",
+    }
     requested_theme = str(cards_doc.get("theme") or (resolved_skin if resolved_skin in v2_themes else "")).strip() or None
     design_tokens = _load_carousel_design_tokens(resolved_account, theme=requested_theme)
     if requested_theme and design_tokens.get("palette"):

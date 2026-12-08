@@ -1,0 +1,67 @@
+{
+  "schema": "contentops.audio-library/v1",
+  "note": "Register cleared local BGM tracks under bgm_tracks and optional CC0 external SFX overrides under sfx.",
+  "bgm_tracks": [],
+  "sfx": {
+    "camera_whoosh": {
+      "file": "sfx/camera_whoosh.wav",
+      "category": "transition",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "card_pop": {
+      "file": "sfx/card_pop.wav",
+      "category": "pip_in",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "node_tick": {
+      "file": "sfx/node_tick.wav",
+      "category": "numbers",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "alert_buzz": {
+      "file": "sfx/alert_buzz.wav",
+      "category": "problem",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "insight_chime": {
+      "file": "sfx/insight_chime.wav",
+      "category": "conclusion",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "counter_rise": {
+      "file": "sfx/counter_rise.wav",
+      "category": "metric",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "whoosh_soft": {
+      "file": "sfx/whoosh_soft.wav",
+      "category": "transition",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "pop_crisp": {
+      "file": "sfx/pop_crisp.wav",
+      "category": "pip_in",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "tick_mech": {
+      "file": "sfx/tick_mech.wav",
+      "category": "numbers",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    },
+    "thud_low": {
+      "file": "sfx/thud_low.wav",
+      "category": "problem",
+      "license": "OWNED-PROCEDURAL-CC0",
+      "rights_state": "CLEARED_LOCAL"
+    }
+  }
+}
