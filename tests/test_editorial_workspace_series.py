@@ -107,6 +107,15 @@ class WorkbenchTests(unittest.TestCase):
         raw = path.read_bytes()
         self.assertEqual(lifecycle.project_status(root, "fixture", q)["state"], "WORKFLOW_REVIEW_REQUIRED")
         self.assertEqual(path.read_bytes(), raw)
+        from contentops.workflow import GRAPHIC_CONTRACT_ID
+        graphic = root / "graphic"
+        graphic.mkdir()
+        treatment = {"x-superplay-1024": "explorer",
+                     "x-superplay-future-intelligence": "thinktank"}.get(q["account"], q["account"])
+        gq = dict(q, format="graphic")
+        gflow = new_workflow("graphic", treatment, GRAPHIC_CONTRACT_ID)
+        (graphic / "workflow.json").write_text(json.dumps(gflow), encoding="utf-8")
+        self.assertEqual(lifecycle.project_status(root, "graphic", gq)["state"], "WORKFLOW_REVIEW_REQUIRED")
         q["account"] = "wrong"
         self.assertEqual(lifecycle.project_status(root, "fixture", q)["state"], "WORKFLOW_SCOPE_MISMATCH")
 

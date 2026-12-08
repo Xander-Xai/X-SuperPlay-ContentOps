@@ -171,7 +171,7 @@
     },
     {
       "name": "feat/192-huashu-dna-animation",
-      "pr": 193,
+      "pr": 196,
       "created": "2026-11-16",
       "purpose": "Issue #192: add DNA-driven Huashu shot templates and preserve account evidence floors; original PR #193 closed as superseded, content integrated through squash PR #196",
       "status": "merged",
@@ -179,7 +179,7 @@
     },
     {
       "name": "feat/194-title-card-and-trusted-cache",
-      "pr": 195,
+      "pr": 196,
       "created": "2026-11-17",
       "purpose": "Issue #194: DNA-driven 1024 conflict title_card and fingerprint-verified trusted clip cache; independent of the Huashu six-template work in #192/#193; original PR #195 closed as superseded, content integrated through squash PR #196",
       "status": "merged",
@@ -301,8 +301,8 @@
       "name": "feat/199-real-delivery-20261118",
       "pr": 210,
       "created": "2026-11-18",
-      "purpose": "Issue #199 engineering subset salvaged to main via PR #242 (native 16:9 QC, account-DNA schema dispatch, Easel YAML export, real-source duration hardening); TEST_ONLY sample retained on this branch. #199 real-media/Founder acceptance remains open",
-      "status": "archived",
+      "purpose": "Issue #199 engineering subset salvaged to main via PR #242 (native 16:9 QC, account-DNA schema dispatch, Easel YAML export, real-source duration hardening); PR #210 remains OPEN and the TEST_ONLY sample is retained on this branch. #199 real-media/Founder acceptance remains open",
+      "status": "active",
       "expires": "2027-01-17"
     },
     {
@@ -318,7 +318,7 @@
       "pr": 214,
       "created": "2026-11-21",
       "purpose": "Issue #7 post-#213 governance reconciliation of merged M5 rows, Draft #210, retained historical docs/199 branch and bilingual Git snapshot; no runtime or production authority change",
-      "status": "active",
+      "status": "merged",
       "expires": "2026-12-21"
     },
     {
@@ -358,15 +358,15 @@
       "pr": 220,
       "created": "2026-11-26",
       "purpose": "Issue #216 authorized local video metrics, data coverage and creator experiment guardrails; no organic or publication claims",
-      "status": "active",
+      "status": "merged",
       "expires": "2026-12-26"
     },
     {
       "name": "feat/224-audience-feedback-inbox",
       "pr": 225,
       "created": "2026-11-26",
-      "purpose": "Audience feedback inbox and confirmed topic signal handoff, Refs #224",
-      "status": "active",
+      "purpose": "Audience feedback inbox and confirmed topic signal handoff, Refs #224 (merged via PR #225)",
+      "status": "merged",
       "expires": "2026-12-26"
     },
     {
@@ -381,31 +381,31 @@
       "name": "feat/harness-governance",
       "pr": 232,
       "created": "2026-11-27",
-      "purpose": "DESCOPED_RECOMMENDED: parallel task/skill harness plus freeform-HTML graphic templates and a Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale. Branch and the 14-file worktree patch at D:/Archives/contentops/harness-uncommitted-20261209 are preserved. Owner approval required to close the PR",
+      "purpose": "DESCOPED_RECOMMENDED: parallel task/skill harness plus freeform-HTML graphic templates and a Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. Owner approval required to close the PR",
       "status": "active",
       "expires": "2027-01-08"
     },
     {
-      "name": "feat/216-native-editorial-variants",
+      "name": "feat/216-native-editorial-variants-v2",
       "pr": 241,
-      "created": "2026-11-26",
-      "purpose": "Issue #216/#211 native editorial draft, peer patterns, opt-in cost lanes, series cadence and lifecycle workbench; merged via PR #241 as a minimal re-cut of #223",
+      "created": "2026-12-09",
+      "purpose": "Minimal re-cut of #223: native editorial draft, peer patterns, opt-in cost lanes, series cadence and lifecycle workbench; merged via PR #241. The original feat/216-native-editorial-variants branch and its PR #223 remain open pending Owner approval",
       "status": "merged",
       "expires": "2027-01-17"
     },
     {
-      "name": "feat/226-editorial-score-review",
+      "name": "feat/226-editorial-score-review-v2",
       "pr": 240,
-      "created": "2026-11-26",
-      "purpose": "Issue #226/#224 prospective editorial score review and consented feedback handoff; merged via PR #240 with the OPC category defect fixed",
+      "created": "2026-12-09",
+      "purpose": "Minimal re-cut of #227: prospective editorial score review and consented feedback handoff; merged via PR #240 with the OPC category defect fixed. The original feat/226-editorial-score-review branch and its PR #227 remain open pending Owner approval",
       "status": "merged",
       "expires": "2027-01-17"
     },
     {
-      "name": "fix/215-fi-duration-policy",
+      "name": "fix/215-fi-duration-policy-v2",
       "pr": 239,
-      "created": "2026-11-26",
-      "purpose": "Issue #215 Future Intelligence per-video 30-300s policy with measured 300s ceiling; merged via PR #239 as a minimal re-cut of #218",
+      "created": "2026-12-09",
+      "purpose": "Minimal re-cut of #218: Future Intelligence per-video 30-300s policy with measured 300s ceiling; merged via PR #239. The original fix/215-fi-duration-policy branch and its PR #218 remain open pending Owner approval",
       "status": "merged",
       "expires": "2027-01-17"
     },
@@ -429,7 +429,7 @@
       "name": "feat/233-unified-production-rebuild",
       "pr": null,
       "created": "2026-12-03",
-      "purpose": "HOLD: 10 unpushed commits in the contentops-rebuild worktree; it is a larger superset of the descoped #232 harness/design-system/director initiative. Preserved, not merged or deleted; disposition tied to the #232 decision",
+      "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 unpushed commits in the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. This entry records local work preserved for review, not a merged or remote branch; disposition tied to the #232 decision",
       "status": "archived",
       "expires": "2027-02-09"
     },
@@ -439,6 +439,62 @@
       "created": "2026-12-08",
       "purpose": "bounded repository documentation closeout: README/Tier-1 convergence, INDEX coverage, ADR-007/ADR-018 clarification, dev_check/CI governance wiring and branch-registry reconciliation; merged via PR #237",
       "status": "merged",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/215-fi-duration-policy",
+      "pr": 218,
+      "created": "2026-11-26",
+      "purpose": "Original Future Intelligence duration branch; superseded by the merged re-cut fix/215-fi-duration-policy-v2 (#239). PR #218 stays OPEN pending Owner approval to close the superseded record",
+      "status": "active",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "feat/226-editorial-score-review",
+      "pr": 227,
+      "created": "2026-11-26",
+      "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 stays OPEN pending Owner approval to close the superseded record",
+      "status": "active",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "feat/216-native-editorial-variants",
+      "pr": 223,
+      "created": "2026-11-26",
+      "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 stays OPEN pending Owner approval to close the superseded record",
+      "status": "active",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "feat/199-native-qc-salvage",
+      "pr": 242,
+      "created": "2026-12-09",
+      "purpose": "Engineering subset salvaged from #210: native 16:9 QC, account-DNA schema dispatch, generated easel.yaml and real-source duration hardening; merged via PR #242",
+      "status": "merged",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "docs/backlog-closeout-20261209",
+      "pr": 243,
+      "created": "2026-12-09",
+      "purpose": "Bilingual current-state snapshot and branch-registry reconciliation for the backlog closeout; merged via PR #243",
+      "status": "merged",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "docs/fix-registry-path-20261209",
+      "pr": 244,
+      "created": "2026-12-09",
+      "purpose": "Removed a host worktree path from the public branch registry; merged via PR #244",
+      "status": "merged",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/review-findings-20261209",
+      "pr": 245,
+      "created": "2026-12-09",
+      "purpose": "Closes the independent-review findings on the backlog closeout: Easel overlay LF digest, QC display geometry, lifecycle account alias, score-review re-link, exporter slug validation, doc/registry truth fixes",
+      "status": "active",
       "expires": "2027-01-17"
     }
   ]

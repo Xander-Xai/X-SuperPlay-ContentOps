@@ -478,6 +478,27 @@ def test_yaml_export_refuses_account_pin_that_disagrees_with_registry():
         raise AssertionError("a DNA pin conflict must not generate an Easel profile")
 
 
+def test_yaml_export_validates_slug_before_creating_directories():
+    from unittest import mock
+    import export_easel_yaml as exporter
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        accounts = root / "config" / "accounts"
+        accounts.mkdir(parents=True)
+        (accounts / "evil.json").write_text(json.dumps(
+            {"schema": "contentops.account-dna/v2", "slug": "../../escape"}),
+            encoding="utf-8")
+        with mock.patch.object(exporter, "ROOT", root), \
+                mock.patch.object(sys, "argv", ["export_easel_yaml.py", "evil"]):
+            try:
+                exporter.main()
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("a traversal slug must be refused")
+        assert not (root / "projects").exists()
+
+
 def test_yaml_export_preserves_evidence_mode_specific_source_floor():
     explore = render_easel_yaml(_dna(EXPLORE), root=ROOT)
     explanatory = render_easel_yaml(_dna(BUILD), root=ROOT)

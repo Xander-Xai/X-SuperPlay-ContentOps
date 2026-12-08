@@ -119,8 +119,8 @@ def link(directory, metrics, candidate_id, content_id, post_url, reviewer, confi
     p = match_post(index_rows(metrics), frozen, content_id, post_url)
     for old in all_records(directory, "link"):
         if old["candidate_id"] == candidate_id:
-            if (old["content_id"], old["post_url"], old["experiment"]) == (
-                    content_id, post_url, p["experiment_id"]) and old["freeze_sha256"] == digest(frozen):
+            if (old["content_id"], old["post_url"], old["experiment"], old["published_at"]) == (
+                    content_id, post_url, p["experiment_id"], p["published_at"]) and old["freeze_sha256"] == digest(frozen):
                 return old
             raise ValueError("candidate already bound")
         if old["content_id"] == content_id or old["post_url"] == post_url:
