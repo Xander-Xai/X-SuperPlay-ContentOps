@@ -29,6 +29,21 @@
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` integration: pinned adapter, not a fork
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md) — RepoSourceAdapter, repo registry
 
+## X and platform operations
+
+- [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — the single X operations manual (V2.0-R1, 2026-12-07): local metrics import, human review, no new quota or publish permission
+- [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — local human-scored inspiration/timeline candidates; no X network access
+- [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — cross-platform local feedback loop (local-only pilot; no real metrics imported)
+- [METRICS-REVIEW.md](METRICS-REVIEW.md) — manual post-publication metrics import; no login, scraping or estimation
+- [OVERSEAS-CHANNEL-CANDIDATES-20261111.md](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — **proposed / not executable** overseas channel research catalog
+- [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — local editorial planning and the public learning/building outcome intake convention
+
+## Motion assets (draft)
+
+- [motion-asset-handoff-draft.md](motion-asset-handoff-draft.md) — **DRAFT, not implemented or authorized**: external motion asset handoff contract
+- [motion-source-rights-ledger-20261102.md](motion-source-rights-ledger-20261102.md) — **DRAFT / not rights-cleared**: motion source rights ledger
+
+
 ## Upstream
 
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel pin policy, upgrade process, compatibility matrix
@@ -36,9 +51,9 @@
 
 ## Milestone plans
 
-- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) — Easel v0.3.0 foundation adoption: two-step engine-then-cockpit migration, M0–M4, publishing tiers — **Proposed, awaiting Founder approval**
-- [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
-- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) — clip backends on the Easel timeline: pinned Remotion P0, Motion Canvas and Manim blocked, account evidence rules unchanged
+- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) ([EN](PRD-EASEL-V030-FOUNDATION.en.md)) — Easel v0.3.0 foundation adoption: two-step engine-then-cockpit migration, M0–M4, publishing tiers — **Proposed, awaiting Founder approval**
+- [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
+- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — clip backends on the Easel timeline: pinned Remotion P0, Motion Canvas and Manim blocked, account evidence rules unchanged
 - [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md) — docs / skills / branch / upstream-pin convergence — **accepted 2026-11-01; steps 3–5 landed later**
 - [M4-H3-PLAN.md](M4-H3-PLAN.md) — M4 MiniMax H3 video (Issue #22) — **implemented**
 - [M4.5-MEDIA-CONVERGENCE-PLAN.md](M4.5-MEDIA-CONVERGENCE-PLAN.md) — M4.5 media convergence (Issue #27) — **implemented**
@@ -79,8 +94,8 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 - [adr/ADR-004-cross-repo-source-contract.md](adr/ADR-004-cross-repo-source-contract.md)
 - [adr/ADR-005-human-approval.md](adr/ADR-005-human-approval.md)
 - [adr/ADR-006-upstream-upgrade-policy.md](adr/ADR-006-upstream-upgrade-policy.md)
-- [adr/ADR-007-m5-evidence-production-chain.md](adr/ADR-007-m5-evidence-production-chain.md)
-- [adr/ADR-007-minimax-speech-transport.md](adr/ADR-007-minimax-speech-transport.md) — numbering collision with the M5 ADR; both records exist
+- [adr/ADR-007-m5-evidence-production-chain.md](adr/ADR-007-m5-evidence-production-chain.md) — ADR-007, "Evidence layer in front of the existing pipeline"
+- [adr/ADR-007-minimax-speech-transport.md](adr/ADR-007-minimax-speech-transport.md) — ADR-007, "MiniMax M Plan speech transport". The number is shared by two historical records; the filenames are authoritative and neither is renumbered, so existing links keep resolving
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md)
 - [adr/ADR-009-skill-execution-authorization.md](adr/ADR-009-skill-execution-authorization.md)
 - [adr/ADR-010-trusted-grant-execution-gate.md](adr/ADR-010-trusted-grant-execution-gate.md)
@@ -106,8 +121,9 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 
 ## Audit
 
-- [AUDIT-REPORT.md](AUDIT-REPORT.md) — Repository audit (2026-10-03)
-- [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) — Start-to-finish subsystem map, cross-checked against the tree (2026-11-10)
+- [AUDIT-REPORT.md](AUDIT-REPORT.md) — **historical snapshot**: repository audit (2026-10-03); not the current state
+- [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) — **historical snapshot** (2026-11-10): start-to-finish subsystem map as of that date
+- [governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md](governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md) — **SUPERSEDED / HISTORICAL**: remote snapshot of PRs, issues and branches at 2026-10-31
 - [governance/ARCHIVE-SALVAGE-LEDGER.md](governance/ARCHIVE-SALVAGE-LEDGER.md) — Three-state path+blob comparison of the archive snapshot against `main` (2026-11-11)
 - [audits/windows-subprocess-audit.md](audits/windows-subprocess-audit.md) — Windows console popup audit, classification of every subprocess callsite, and the unified process layer (Issue #16)
 - [../reports/audits/github-governance-2026-10-31.md](../reports/audits/github-governance-2026-10-31.md) — GitHub governance execution: PR/Issue/Branch/CI/security review and the merge of PR #48 (2026-10-31)
