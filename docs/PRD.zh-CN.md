@@ -112,7 +112,7 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
   权利门禁。
 - `tests/test_*.py` 下的每个套件都接入了 CI。此处不声明数量；
   用 `git ls-files 'tests/test_*.py' | wc -l` 读取实时值（2026-12-08 `main` 为 133）。
-- 账号感知内容路由：S1–S4 已在 `main`（PR #114、#118）；Brief→M5 桥已合并并受门禁约束。
+- 账号感知内容路由：S1–S4 已在 `main`（PR #93、#95、#114、#118）；Brief→M5 桥已合并并受门禁约束。
   小红书仍为 VIDEO-only；公众号适配器已在 `main` 但受权利阻断（Issue #51、#56）。
 - 语音：本基线为 edge-tts（V1）与 Windows SAPI（M5）；MiniMax 语音已实现，
   状态为 `PENDING_FOUNDER_REVIEW`。两种遗留语音都非生产级。

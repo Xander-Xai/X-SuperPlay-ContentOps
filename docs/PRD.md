@@ -121,7 +121,7 @@ Verified 2026-12-08 on `main` @ `7afd0c9d`:
 - Every suite under `tests/test_*.py` is wired into CI. The count is not asserted
   here; read it with `git ls-files 'tests/test_*.py' | wc -l` (133 on `main` at
   2026-12-08).
-- Account-aware content router: S1–S4 are on `main` (PRs #114, #118); the
+- Account-aware content router: S1–S4 are on `main` (PRs #93, #95, #114, #118); the
   brief→M5 bridge is merged and gate-bound. XHS remains VIDEO-only; GZH
   adapters are on `main` but rights-blocked (Issues #51, #56).
 - Voice: edge-tts (V1) and Windows SAPI (M5) on this baseline; MiniMax speech
