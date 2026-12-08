@@ -8,7 +8,7 @@ translation_status: synced
 
 
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
-> 最后验证：2026-11-26，#219 候选分支共享文案与离线图文入口核对；CI 待验证。
+> 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，核对 #204/#205 的 ASR 与字幕拆分：只更改实现分层，不新增正式成片、平台发布或人工审批能力。
 > 最后验证：2026-11-14；X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
 > X 原创功能按题材与格式审核：文字帖无需媒体，图文必须通过尺寸/格式/ALT检查；泛兴趣评分重原创与诚实语境，技术与新闻保留严格证据。所有帖子依旧由真人审核、发布并登记真实X URL。
@@ -95,12 +95,13 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 
 ## 7. 当前基线
 
-2026-11-02 在 `feat/106-easel-host-dual-line` 上验证（基于 PR #101）：
+2026-12-08 在 `main` @ `7afd0c9d` 上验证：
 
-- Easel v0.2.1 固定并内容校验（982/982 blobs）。上游 v0.3.0 可用但未采用
-  （Skill 路径迁移；见 UPSTREAM-EASEL）。
+- Easel v0.3.0 是当前生产固定版本（commit `bb3c8ff`，树摘要与 blob 数量记录在
+  `runtime/easel-pins.json`）；v0.2.1 为回滚树。上游保持未修改。
 - Owner 已把完整 Easel 系统定为生产底座（ADR-016）。宿主只能通过回环、只读门禁启动；
-  本机因缺少 FastAPI/uvicorn 报告 `HOST_BLOCKED`。未启动宿主进程，未使用账号或凭据。
+  宿主可用性取决于解释器已装的包（已验证的 workbench venv 中 FastAPI/uvicorn 已装），
+  不是机器级固定事实。生产未启动宿主进程，未使用账号或凭据。
 - 两条已实现路径：`run_v1.py`（分镜驱动、edge-tts）与 `m5_production.py`
   （证据优先、本地旁白）。两者都通过固定版本 Easel 适配器合成。
   `project.yaml` 可绑定 Content Bundle；视频运行会在 sources 之前写
@@ -110,11 +111,14 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 - 媒体层已实现：MiniMax 语音/图片/H3、媒体收敛、media-use 适配器、计费/配额门禁、
   权利门禁。
 - `tests/test_*.py` 下的每个套件都接入了 CI。此处不声明数量；
-  用 `git ls-files 'tests/test_*.py' | wc -l` 读取实时值。
-- 账号感知内容路由：切片 S1（#93，工作流阶段门禁）与 S2（#95，素材候选契约）
-  已在 `main`；S3–S4 仍在 Issue #94 中开放。小红书与公众号仍未合并且受权利阻断。
-- 语音：edge-tts（V1）与 Windows SAPI（M5）；两者都非生产级。
-- 0 个已发布视频；所有结果停留在 `PENDING_FOUNDER_REVIEW`。
+  用 `git ls-files 'tests/test_*.py' | wc -l` 读取实时值（2026-12-08 `main` 为 133）。
+- 账号感知内容路由：S1–S4 已在 `main`（PR #93、#95、#114、#118）；Brief→M5 桥已合并并受门禁约束。
+  小红书仍为 VIDEO-only；公众号适配器已在 `main` 但受权利阻断（Issue #51、#56）。
+- 语音：本基线为 edge-tts（V1）与 Windows SAPI（M5）；MiniMax 语音已实现，
+  状态为 `PENDING_FOUNDER_REVIEW`。两种遗留语音都非生产级。
+- 本仓没有任何交付回执登记真实平台 URL。Issue #6 的三条真实来源样片已通过 Founder
+  审核并关闭（DEFERRED-WORK D-1）；其他运行的项目级 `human-review.json` 仍待完成，
+  因此 `production_ready` 保持 `false`。
 
 ## 8. 功能需求
 
@@ -231,4 +235,4 @@ M0 → M1 → M2.0 → M2-M4 → M5 → M6
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，尚待完整 CI。
+#211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 仍开放，等待真实双格式验收。

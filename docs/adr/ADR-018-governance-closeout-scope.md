@@ -44,10 +44,19 @@ DETECT → CLASSIFY → REPORT and never upgrades automatically.
 
 ### D5 — Zero-backlog target
 
-The repository target after this ADR is: zero open PRs, zero open issues, only
-`main` as a branch, and only the primary worktree. A closed item must carry one
-of three dispositions: delivered, superseded, or descoped with an archive entry.
-A silent closure is not permitted.
+The repository target after this ADR is: no *unowned, unconcluded* backlog. The
+2026-11-04 intent was zero open PRs, zero open issues, only `main` as a branch
+and only the primary worktree; a closed item must carry one of three
+dispositions: delivered, superseded, or descoped with an archive entry, and a
+silent closure is still not permitted.
+
+Generational adjustment (2026-12-08): the original numbers were a target for
+that closeout round, not a standing rule. An open PR or issue that is genuinely
+blocked on real evidence, a human review or an Owner decision is a *concluded*
+item with a named blocker and next action, and keeping it open is correct; a
+branch kept for archive evidence is not backlog. What D5 forbids is an item with
+no owner, no disposition and no next step. Do not force-close PRs, issues or
+branches to reach zero, and do not cite this ADR as authority for doing so.
 
 ## Consequences
 

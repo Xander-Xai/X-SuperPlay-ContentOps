@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-08，`main` @ `760ec2f3bb0283191e33078db40c8cb160b62f95`（PR #234 已 squash 合并；候选 HEAD `33309de9a270642e947679c5e81cc47ac537590b`，基线 `a1dd99d27867ccef70821549837313d22c45bb61`）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
+> 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
 > 最后验证：2026-11-21，对照 #213 合并后的受保护 `main` @ `ffb87ad96eab6283c773bfd150c81497979b536a`；M5 编排器瘦身和 #199 真实视频交付未完成，未授予发布或人工审核通过。
@@ -53,13 +53,13 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
-### Git — 2026-12-08 于 `main` 验证（PR #234 已合并）
+### Git — 2026-12-08 于 `main` 验证（#233 已合并）
 
 | 属性 | 已验证值 |
 |---|---|
-| 默认分支 | `main` @ `760ec2f3bb0283191e33078db40c8cb160b62f95` —— 本 PR #234 已合并 |
-| 合并 HEAD SHA | `33309de9a270642e947679c5e81cc47ac537590b`（已 squash 合并为 `760ec2f3bb0283191e33078db40c8cb160b62f95`；基线 `a1dd99d27867ccef70821549837313d22c45bb61`） |
-| 变更 | X V2.0-R1 现为 `main` 当前规则：实验节奏、默认 text、general-interest 短帖审核、奖励主线原创门禁 + v2 schema、旧图片记录推断、旧状态别名归一 |
+| 默认分支 | `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` —— #233（纯文档接入口径）在 #236 `7afd0c9d` 之后合并 |
+| 合并 HEAD SHA | #234 `33309de9a270642e947679c5e81cc47ac537590b` → `760ec2f3bb0283191e33078db40c8cb160b62f95`；#235 `1258038b`（文档记录）；#236 `7afd0c9d`（general_interest 原创帖计数修正）；基线 `a1dd99d27867ccef70821549837313d22c45bb61` |
+| 变更 | X V2.0-R1 现为 `main` 当前规则：实验节奏、默认 text、general-interest 短帖审核、奖励主线原创门禁 + v2 schema、旧图片记录推断、旧状态别名归一；#236 修正本地学习回路的原创帖计数 |
 | 边界 | 已合并至 `main`；未发布、未操作账号、未部署 |
 
 ### Git — 2026-11-27 于 feat/production-hardening 验证（PR #230）
@@ -237,7 +237,7 @@ translation_status: synced
 | 本地多出文件 | 仅 ```outputs/``` 与 ```__pycache__/```；没有任何受跟踪文件与上游不同 |
 | 锁文件 | ```runtime/easel.lock.json``` |
 | 来源记录 | ```runtime/easel-runtime.json``` |
-| 上游稳定版 | v0.3.0（2026-10-12）—— **未采用**：158 个提交，Skill 从 ```skills/openclaw/``` 迁至 ```skills/builtin/```，```assemble.py``` 变更，且上游强制替换过该 tag |
+| 上游稳定版 | v0.3.0（2026-10-12）—— **已于 2026-11-15 采用为生产固定版本**（Skill 从 ```skills/openclaw/``` 迁至 ```skills/builtin/```，```assemble.py``` 变更，且上游强制替换过该 tag；因此身份以 `runtime/easel-pins.json` 中的 commit + 树摘要为准） |
 
 ## TrendRadar 运行时（2026-11-04）
 
@@ -510,7 +510,7 @@ Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只�
 | Skill 引用完整性 | `tests/test_skill_references.py` | 6 |
 | Windows | 子进程、路径 | 53 |
 | 策略 / 密钥 | gitignore、本地批准、凭证密钥 | 19 + 列表驱动套件 |
-| **合计** | **本文档不声明数量** | 最新获取的 `origin/main` `98a61f22`：104 个套件、105 个具名 Python CI 步骤；Easel 候选另加 3 个套件和步骤（集成后 107/108）。当前检出数量在检查时读取：`git ls-files 'tests/test_*.py' \| wc -l` |
+| **合计** | **本文档不声明数量** | 2026-12-08 在 `origin/main` `7afd0c9d` 核实：133 个套件、133 个具名 Python CI 步骤。当前检出数量在检查时读取：`git ls-files 'tests/test_*.py' \| wc -l` |
 
 ```python scripts/dev_check.py``` 运行本地门禁。CI 为每个套件设置具名步骤；没有 CI
 步骤的套件不会运行，一次绿色运行也不等于所有套件都通过。CI 会安装 ```ffmpeg```
@@ -536,7 +536,7 @@ Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只�
 6. 文档收敛 — 本文档于 2026-11-01 重构；PRD、DEVELOPMENT-PLAN、TEST-PLAN 在同一次
    变更中更新，Tier-1 文档集于 2026-11-12 再次同步。历史需求见
    [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md)。
-7. 上游固定版本 — Easel v0.3.0 与 HyperFrames 0.8.225 已发布但未采用；决策见收敛需求文档。
+7. 上游固定版本 — Easel v0.3.0 **已采用并生效**（2026-11-15）；已批准的 media-use 运行时基线为 HyperFrames 0.8.222，0.8.225 未采用。见 `docs/UPSTREAM-EASEL.md` 与收敛需求文档。
 8. ~~Main 分支未保护~~ — **已解决**（G0.6）。
 9. Easel 宿主 — 状态取决于解释器已装的包，不是机器级固定事实。FastAPI 与 uvicorn 已装；
    但 `web/app.py` 导入的某个模块缺失时仍会 block（如系统 Python 上的 `sse_starlette`）。
@@ -1049,4 +1049,4 @@ QC 回执在被提交前会经过一道净化边界（`contentops.qc_canonical`�
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，尚待完整 CI。
+#211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 仍开放，等待真实双格式验收。

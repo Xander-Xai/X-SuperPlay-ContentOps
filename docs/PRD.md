@@ -4,7 +4,7 @@
 
 
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
-> Last verified: 2026-11-26. #219 candidate shared copy and offline graphic paths reviewed; CI pending.
+> Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
 > Last verified: 2026-11-21 against the #204/#205 M5 refactor diffs. The extracted ASR/subtitle stage modules preserve the recorded acceptance semantics; no additional delivered video or publishing capability is claimed.
 > Last verified: 2026-11-14 (X original-post scope update). Accepted X behaviors: text-only originals without image or ALT, image originals with verified raster/ALT, and mode-appropriate human quality scoring; all preserve claim provenance, rights and manual-only posting. Local-only feedback never performs platform actions.
@@ -99,14 +99,16 @@ is not a delivery record. This is a placeholder, not a publishing capability.
 
 ## 7. Current Baseline
 
-Verified 2026-11-02 on `feat/106-easel-host-dual-line` (stacked on PR #101):
+Verified 2026-12-08 on `main` @ `7afd0c9d`:
 
-- Easel v0.2.1 pinned, content-verified (982/982 blobs). Upstream v0.3.0 is
-  available but not adopted (skill paths moved; see UPSTREAM-EASEL).
+- Easel v0.3.0 is the active production pin (commit `bb3c8ff`, tree digest and
+  blob counts recorded in `runtime/easel-pins.json`); v0.2.1 is the rollback
+  tree. Upstream stays unmodified.
 - The Owner adopted the full Easel system as the production base (ADR-016).
-  The host is served only through a loopback, read-only guard; on this machine
-  it reports `HOST_BLOCKED` because FastAPI/uvicorn are absent. No host process,
-  account or credential was used.
+  The host is served only through a loopback, read-only guard; host readiness
+  depends on the interpreter's installed packages (FastAPI/uvicorn are present
+  in the verified workbench venv), not on a machine-wide fact. No host process,
+  account or credential was used for production.
 - Two implemented paths: `run_v1.py` (storyboard-driven, edge-tts) and
   `m5_production.py` (evidence-first, local narration). Both compose through the
   pinned Easel adapter. `project.yaml` may bind a Content Bundle; the video run
@@ -117,12 +119,18 @@ Verified 2026-11-02 on `feat/106-easel-host-dual-line` (stacked on PR #101):
 - Media layer implemented: MiniMax speech/image/H3, media convergence, media-use
   adapter, billing/quota gates, rights gate.
 - Every suite under `tests/test_*.py` is wired into CI. The count is not asserted
-  here; read it with `git ls-files 'tests/test_*.py' | wc -l`.
-- Account-aware content router: slices S1 (#93, workflow stage gate) and S2 (#95,
-  source-candidate contract) are on `main`; S3–S4 remain open in Issue #94. XHS and
-  GZH remain unmerged and rights-blocked.
-- Voice: edge-tts (V1) and Windows SAPI (M5); neither is production-grade.
-- 0 published videos; every result is `PENDING_FOUNDER_REVIEW`.
+  here; read it with `git ls-files 'tests/test_*.py' | wc -l` (133 on `main` at
+  2026-12-08).
+- Account-aware content router: S1–S4 are on `main` (PRs #93, #95, #114, #118); the
+  brief→M5 bridge is merged and gate-bound. XHS remains VIDEO-only; GZH
+  adapters are on `main` but rights-blocked (Issues #51, #56).
+- Voice: edge-tts (V1) and Windows SAPI (M5) on this baseline; MiniMax speech
+  is implemented and `PENDING_FOUNDER_REVIEW`. Neither legacy voice is
+  production-grade.
+- No delivery receipt in this repository records a real platform URL. Issue #6's
+  three real-source films passed Founder review and #6 closed (DEFERRED-WORK
+  D-1); per-project `human-review.json` for other runs remains pending, so
+  `production_ready` stays `false`.
 
 ## 8. Functional Requirements
 
@@ -238,4 +246,4 @@ M0 → M1 → M2.0 → M2-M4 → M5 → M6
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; full CI pending.
+#211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.

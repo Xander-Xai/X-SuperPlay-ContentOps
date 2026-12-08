@@ -37,6 +37,21 @@ translation_status: synced
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` 集成：固定版本适配器，不复制上游
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md)
 
+## X 与平台运营
+
+- [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — X 本地运营唯一执行手册（V2.0-R1，2026-12-07）：本地指标导入、人工复核，不创设新配额或发布权限
+- [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — 本地人工打分的热帖/灵感候选；不访问 X 网络
+- [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — 跨平台本地反馈闭环（仅本地试点；未导入真实指标）
+- [METRICS-REVIEW.md](METRICS-REVIEW.md) — 发布后人工导入指标；不登录、不抓取、不估算
+- [OVERSEAS-CHANNEL-CANDIDATES-20261111.md](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — **提案 / 不可执行**：海外渠道研究目录
+- [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — 本地运营策划与公开学习/构建成果接入口径
+
+## 动效素材（草案）
+
+- [motion-asset-handoff-draft.md](motion-asset-handoff-draft.md) — **草案，未实现、未授权**：外部动效素材交接合同
+- [motion-source-rights-ledger-20261102.md](motion-source-rights-ledger-20261102.md) — **草案 / 未清权**：动效素材来源权利台账
+
+
 ## 上游
 
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel 固定版本策略
@@ -44,9 +59,9 @@ translation_status: synced
 
 ## 里程碑计划
 
-- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) — Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**
-- [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) — 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
-- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) — 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
+- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**
+- [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
+- [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
 - [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md) — 文档 / Skill / 分支 / 上游固定版本收敛 —— **2026-11-01 获批；步骤 3–5 后已落地**
 - [M4-H3-PLAN.md](M4-H3-PLAN.md) — M4 MiniMax H3 视频（Issue #22）—— **已实现**
 - [M4.5-MEDIA-CONVERGENCE-PLAN.md](M4.5-MEDIA-CONVERGENCE-PLAN.md) — M4.5 媒体收敛（Issue #27）—— **已实现**
@@ -83,8 +98,8 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [adr/ADR-004-cross-repo-source-contract.md](adr/ADR-004-cross-repo-source-contract.md)
 - [adr/ADR-005-human-approval.md](adr/ADR-005-human-approval.md)
 - [adr/ADR-006-upstream-upgrade-policy.md](adr/ADR-006-upstream-upgrade-policy.md)
-- [adr/ADR-007-m5-evidence-production-chain.md](adr/ADR-007-m5-evidence-production-chain.md)
-- [adr/ADR-007-minimax-speech-transport.md](adr/ADR-007-minimax-speech-transport.md) — 与 M5 ADR 编号冲突；两份记录都存在
+- [adr/ADR-007-m5-evidence-production-chain.md](adr/ADR-007-m5-evidence-production-chain.md) — ADR-007「Evidence layer in front of the existing pipeline」
+- [adr/ADR-007-minimax-speech-transport.md](adr/ADR-007-minimax-speech-transport.md) — ADR-007「MiniMax M Plan speech transport」。编号由两份历史记录共用；以文件名为准，均不重新编号，已有链接继续有效
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md)
 - [adr/ADR-009-skill-execution-authorization.md](adr/ADR-009-skill-execution-authorization.md)
 - [adr/ADR-010-trusted-grant-execution-gate.md](adr/ADR-010-trusted-grant-execution-gate.md)
@@ -116,8 +131,9 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 
 ## 审计
 
-- [AUDIT-REPORT.md](AUDIT-REPORT.md) — 仓库审计（2026-10-03）
-- [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) —— 从输入到输出的子系统地图，逐一与代码树交叉核对（2026-11-10）
+- [AUDIT-REPORT.md](AUDIT-REPORT.md) — **历史快照**：仓库审计（2026-10-03），不代表当前状态
+- [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) —— **历史快照**（2026-11-10）：当时从输入到输出的子系统地图
+- [governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md](governance/PR-ISSUE-BRANCH-AUDIT-2026-10-31.md) — **已被取代 / 历史**：2026-10-31 的 PR/Issue/分支远端快照
 - [governance/ARCHIVE-SALVAGE-LEDGER.md](governance/ARCHIVE-SALVAGE-LEDGER.md) —— 归档快照与 `main` 的三态 path+blob 比对（2026-11-11）
 - [audits/windows-subprocess-audit.zh-CN.md](audits/windows-subprocess-audit.zh-CN.md) — Windows 控制台弹窗审计、每个子进程调用点的分类，以及统一进程层（Issue #16）
 - [../reports/audits/github-governance-2026-10-31.md](../reports/audits/github-governance-2026-10-31.md) — GitHub 治理执行：PR/Issue/Branch/CI/安全复核与 PR #48 合并（2026-10-31）
@@ -131,5 +147,3 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [../reports/audits/github-governance-2026-11-03.md](../reports/audits/github-governance-2026-11-03.md) — PR、Issue 与分支治理；删除候选等待 Owner 点名授权（2026-11-03）
 - [../reports/audits/github-governance-closeout-2026-11-04.md](../reports/audits/github-governance-closeout-2026-11-04.md) — 零积压收尾：许可、descope 轨道、归档分支与最终验证（2026-11-04）
 - [../reports/audits/rights-audit-2026-11-04.md](../reports/audits/rights-audit-2026-11-04.md) — GZH/XHS 许可矩阵与公开 receipt 暴露；仍需决策（2026-11-04）
-
-- [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — Local editorial planning / 本地运营策划

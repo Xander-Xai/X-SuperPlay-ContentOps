@@ -131,7 +131,7 @@ Dynamic SHAs are not duplicated here. Real-time values come from `runtime/easel.
 | Released | 2026-10-12 |
 | Distance from the pin | 158 commits, 300 changed files |
 | Breaking for this repository | **yes** |
-| Decision | not adopted (ADR-012 D3) |
+| Decision (2026-11-01) | not adopted then; superseded by the 2026-11-15 adoption (ADR-012 D3) |
 
 Three facts decide it:
 
@@ -160,8 +160,9 @@ not had that full dependency set installed or validated with `pip check`.
 Candidate-only local composition, card audit and article validation each have
 an explicit `--workbench-runtime` switch. They share
 `resolve_easel_workbench()`, which requires an upstream, overlay-source and
-generated-profile verification pass. Default commands continue to select the
-v0.2.1 production runtime.
+generated-profile verification pass. At the time of this measurement the default
+commands still selected the v0.2.1 runtime; since 2026-11-15 the default is
+v0.3.0.
 
 On Windows, the candidate entry points are:
 
@@ -181,8 +182,8 @@ Agent isolation and execution are not established by these commands.
 ## Host adoption (ADR-016, 2026-11-02)
 
 The Owner adopted the full Easel system as the production base. That changes
-the **target** surface, not the pin: v0.2.1 stays read-only and no v0.3.0
-upgrade is authorized. The host is served only through
+the **target** surface, not the pin at the time: v0.2.1 stayed read-only, and
+the v0.3.0 adoption itself was completed later, on 2026-11-15. The host is served only through
 `src/contentops/easel/` on loopback with a read-only allowlist; the upstream
 `0.0.0.0`/`CORS *` entry point is never executed directly. A capability being
 present upstream is still not evidence that this repository verified it.
@@ -237,7 +238,7 @@ tree is retained unchanged as a historical snapshot:
 ```
 D:\Projects\_worktrees\easel-v030-rebuild-20261113b  recorded v0.3.0 candidate + overlays
 D:\Projects\Easel-Workbench                         earlier extracted snapshot, preserved
-.runtime/easel                                       (this repo) production engine, v0.2.1
+.runtime/easel                                       (this repo) rollback tree, v0.2.1 (production engine is .runtime/easel-v030)
 ```
 
 | Property | Value |

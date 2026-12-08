@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-08, `main` @ `760ec2f3bb0283191e33078db40c8cb160b62f95` (PR #234 squash-merged; candidate head `33309de9a270642e947679c5e81cc47ac537590b` on base `a1dd99d27867ccef70821549837313d22c45bb61`). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
+> Last verified: 2026-12-08, `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` (#233 docs-only merge; code facts unchanged since #236 `7afd0c9d`; PR #234/#235/#236; #236 fixes the general_interest original-post count in the local learning loop). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
 > Last verified: 2026-11-21 against `ffb87ad96eab6283c773bfd150c81497979b536a` (protected `main` after #213 squash). M5's remaining thin-runner refactor and #199 authentic-media acceptance are still OPEN; no publishing or human approval was granted.
@@ -49,13 +49,13 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
-### Git — verified 2026-12-08 on `main` (PR #234 merged)
+### Git — verified 2026-12-08 on `main` (#233 merged)
 
 | Property | Verified value |
 |---|---|
-| Default branch | `main` @ `760ec2f3bb0283191e33078db40c8cb160b62f95` — PR #234 merged |
-| Merged head SHA | `33309de9a270642e947679c5e81cc47ac537590b` (squash-merged to `760ec2f3bb0283191e33078db40c8cb160b62f95`; base `a1dd99d27867ccef70821549837313d22c45bb61`) |
-| Change | X V2.0-R1 current on `main`: experimental cadence, text-first default, general-interest short review, reward-mainline originality gate + v2 schema, legacy image inference |
+| Default branch | `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` — #233 (docs-only intake convention) merged after #236 `7afd0c9d` |
+| Merged head SHAs | #234 `33309de9a270642e947679c5e81cc47ac537590b` → `760ec2f3bb0283191e33078db40c8cb160b62f95`; #235 `1258038b` (docs record); #236 `7afd0c9d` (general_interest original-post count fix); #233 `fc3a42fd` (public learning intake convention, docs only); base `a1dd99d27867ccef70821549837313d22c45bb61` |
+| Change | X V2.0-R1 current on `main`: experimental cadence, text-first default, general-interest short review, reward-mainline originality gate + v2 schema, legacy image inference; #236 corrects the local learning loop's original-post count |
 | Boundary | Merged to `main`; no publication, account action or deployment |
 
 ### Git — verified 2026-11-27 on feat/production-hardening (PR #230)
@@ -261,11 +261,11 @@ deleted, no worktree was removed, no issue was closed except #6 with an
 evidence comment.**
 
 
-`scripts/check_branch_registry.py` validates the branch registry offline;
-`scripts/check_pr_size.py` reports PR size / coupling metrics from a git log
-stream (report-only until an Owner enables `--strict`). Both are wired into
-CI and covered by `tests/test_governance_checks.py`. The `main` SHA above
-remains a verified time-point snapshot, not a generated field.
+`scripts/check_branch_registry.py` validates the branch registry offline and
+runs in CI; `scripts/check_pr_size.py` reports PR size / coupling metrics from a
+git log stream (report-only until an Owner enables `--strict`) and is covered by
+`tests/test_governance_checks.py`, but it is not yet a CI step. The `main` SHA
+above remains a verified time-point snapshot, not a generated field.
 
 ### CI coverage note — stacked PRs (institutional exception, now historical)
 
@@ -324,7 +324,7 @@ human-gated change.
 | Lock file | `runtime/easel.lock.json` — a projection of the active engine in `runtime/easel-pins.json`, re-derived by the switcher |
 | Switch record | `runtime/easel-engine-switch.json` — append-only history; three entries on 2026-11-15 (v0.3.0, rollback drill to v0.2.1, back to v0.3.0) |
 | Provenance | `runtime/easel-runtime.json` |
-| Upstream stable | v0.3.0 (2026-10-12) — **not adopted**: 158 commits, skills moved from `skills/openclaw/` to `skills/builtin/`, `assemble.py` changed, and the tag was force-replaced upstream |
+| Upstream stable | v0.3.0 (2026-10-12) — **adopted as the active production pin on 2026-11-15** (skills moved to `skills/builtin/`, `assemble.py` changed, and the tag was force-replaced upstream, so identity is commit + tree digest in `runtime/easel-pins.json`) |
 
 ## TrendRadar Runtime (2026-11-04)
 
@@ -634,7 +634,7 @@ unverified, not failed.
 | Skill reference integrity | `tests/test_skill_references.py` | 6 |
 | Windows | subprocess, paths | 53 |
 | Policy / secrets | gitignore, local-approval, receipt secrets | 19 + list-driven suites |
-| **Total** | **not asserted in this document** | Latest fetched `origin/main` `98a61f22`: 104 suites and 105 named Python CI steps; this Easel candidate adds 3 suites and steps (107/108 when integrated). The authoritative current-checkout count is read at check time: `git ls-files 'tests/test_*.py' \| wc -l` |
+| **Total** | **not asserted in this document** | Verified 2026-12-08 at `origin/main` `7afd0c9d`: 133 suites and 133 named Python CI steps. The authoritative current-checkout count is read at check time: `git ls-files 'tests/test_*.py' \| wc -l` |
 
 `python scripts/dev_check.py` runs the local gate. CI enumerates every suite as a
 named step; a suite without a CI step does not run, and one green run is not
@@ -665,8 +665,9 @@ See [TEST-PLAN.md](TEST-PLAN.md) for the full inventory.
    PRD, DEVELOPMENT-PLAN and TEST-PLAN were updated in the same pass, and the
    Tier-1 set was re-synced on 2026-11-12. The historical requirements are in
    [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md).
-7. Upstream pins — Easel v0.3.0 and HyperFrames 0.8.225 are available and not
-   adopted. See the convergence requirements for the decision.
+7. Upstream pins — Easel v0.3.0 **is adopted and active** (2026-11-15). The
+   approved media-use runtime baseline is HyperFrames 0.8.222; 0.8.225 is not
+   adopted. See docs/UPSTREAM-EASEL.md and the convergence requirements.
 8. ~~Main branch unprotected~~ — **RESOLVED** (G0.6): main is protected via
    GitHub branch protection.
 9. Easel host — the status depends on the interpreter's installed packages, not
@@ -1062,4 +1063,4 @@ runtime lock verifier and the M5 gate keep their own authority.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; full CI pending.
+#211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
