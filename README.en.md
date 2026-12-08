@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-09 — #215 Future Intelligence per-video 30–300 s policy; other facts unchanged.
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` (2026-12-08 11:45 +08:00, PR #236). This pass re-checked the test-suite count, CI step count, pinned engine, gate counts, skill declarations and platform registry. No media was re-rendered and nothing was published.
 > 最后验证：2026-12-08，`main` @ `7afd0c9d`。
 

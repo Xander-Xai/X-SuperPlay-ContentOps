@@ -5,6 +5,7 @@
 简体中文 | [English](README.en.md)
 
 > 最后验证：2026-12-08，`main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff`（2026-12-08 11:45 +08:00，PR #236）。本轮逐项核对了测试套件数、CI 步骤数、引擎固定版本、门禁数量、技能声明与平台注册表；未重新渲染任何媒体，也未执行发布。
+> Last verified: 2026-12-09 — #215 Future Intelligence per-video 30–300 s policy; other facts unchanged.
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d`.
 
 ## 1. 项目定位与价值
