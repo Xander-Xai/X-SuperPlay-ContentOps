@@ -101,6 +101,26 @@ jobs:
       - name: Check branch registry
         run: python scripts/check_branch_registry.py
 
+      # Report-only: printing the coupling metrics makes a large mixed branch
+      # visible without turning size into a merge gate. --strict is not used and
+      # a breach still exits 0; enabling enforcement needs an Owner decision.
+      - name: PR size metrics (report-only)
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="$PR_BASE"
+          if [ -z "$base" ]; then base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="origin/main"
+          fi
+          if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1; then
+            base="origin/main"
+          fi
+          echo "pr-size base: $base"
+          git log --format='@@@%h' --name-only "$base...HEAD" | python scripts/check_pr_size.py
+
       - name: Run governance guardrail tests
         run: python tests/test_governance_checks.py
 

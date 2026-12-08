@@ -11,8 +11,10 @@ Order:
   5. check_docs
   6. check_i18n
   7. check_doc_freshness (tracked docs vs git history)
-  8. test_basic
-  9. git diff --check (whitespace)
+  8. check_branch_registry
+  9. check_governance_ledger
+  10. test_basic
+  11. git diff --check (whitespace)
 
 All must pass. All checks are read-only and deterministic.
 
@@ -65,6 +67,10 @@ def main():
         # Doc drift is invisible to every other check: a status table can describe
         # last month's code and still be valid Markdown with no broken link.
         ("doc_freshness", [py, "scripts/check_doc_freshness.py"]),
+        # Both ran only in CI before; a local gate that skips them lets a stale
+        # registry or ledger reach a push. Offline and read-only.
+        ("branch_registry", [py, "scripts/check_branch_registry.py"]),
+        ("governance_ledger", [py, "scripts/check_governance_ledger.py"]),
         ("basic_tests", [py, "scripts/test_basic.py"]),
         ("whitespace",  ["git", "diff", "--check"]),
     ]
