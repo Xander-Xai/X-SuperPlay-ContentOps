@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-09, `main` @ `c0c14764f704155c09184a90c4805516063c0095` (#215 Future Intelligence per-video 30–300 s policy; same main base, docs/verification refresh only).
 > Last verified: 2026-12-08, `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` (#233 docs-only merge; code facts unchanged since #236 `7afd0c9d`; PR #234/#235/#236; #236 fixes the general_interest original-post count in the local learning loop). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
@@ -48,6 +49,14 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-09 on `main` @ `c0c1476`
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `c0c14764f704155c09184a90c4805516063c0095` — verified base for this change |
+| Change | docs/verification refresh for this branch; no new merge to `main` |
+| Boundary | Branch work only; no publication, account action or deployment |
 
 ### Git — verified 2026-12-08 on `main` (#233 merged)
 

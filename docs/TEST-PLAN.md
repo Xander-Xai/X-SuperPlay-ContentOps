@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -175,3 +176,5 @@ Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores
 Existing test_video_metric_intake.py also tests coverage reporting, unknown vs organic, missing/zero and duplicate refusal. Synthetic only.
 
 Existing test_editorial_experiments.py covers preregistered primary/effort guardrail pass, regression and insufficient coverage. No randomized or real account outcome claim.
+
+#215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
