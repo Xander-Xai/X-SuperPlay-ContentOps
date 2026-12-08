@@ -429,7 +429,7 @@
       "name": "feat/233-unified-production-rebuild",
       "pr": null,
       "created": "2026-12-03",
-      "purpose": "HOLD: 10 unpushed commits in worktree D:/Projects/_worktrees/contentops-rebuild; it is a larger superset of the descoped #232 harness/design-system/director initiative. Preserved, not merged or deleted; disposition tied to the #232 decision",
+      "purpose": "HOLD: 10 unpushed commits in the contentops-rebuild worktree; it is a larger superset of the descoped #232 harness/design-system/director initiative. Preserved, not merged or deleted; disposition tied to the #232 decision",
       "status": "archived",
       "expires": "2027-02-09"
     },
