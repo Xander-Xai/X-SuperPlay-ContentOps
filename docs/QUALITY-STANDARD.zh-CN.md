@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。
 
