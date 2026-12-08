@@ -37,7 +37,7 @@ translation_status: synced
 | 唯一来源 | ```runtime/easel-pins.json``` —— 它的 ```active``` 引擎就是锁文件的内容，代码读它而不是各自携带 commit |
 | 本地路径 | ```.runtime/easel-v030/```（生产）；```.runtime/easel/``` 是 v0.2.1 回滚树 |
 | 验证 | 1071 个 baseline blob 匹配上游 + 14 个 overlay 文件匹配登记摘要（overlay 模式，本地 pinned 树缓存） |
-| 上游稳定版 | v0.3.0（2026-10-12）—— **未采用**（见下文 *v0.3.0 差异*） |
+| 上游稳定版 | v0.3.0（2026-10-12）—— 已于 2026-11-15 采用（按摘要，见下文） |
 
 ## 规则
 
@@ -67,8 +67,8 @@ translation_status: synced
 
 | 上游 | ContentOps | 决策 |
 |---|---|---|
-| Easel v0.2.1 | 固定 | 生产 |
-| Easel v0.3.0 | 已发布，未采用 | **高**风险差异 —— 见下文（ADR-012 D3） |
+| Easel v0.2.1 | 固定，已安装 | 自 2026-11-15 起为回滚树 |
+| Easel v0.3.0 | **2026-11-15 已采用** | 生产；按摘要而非 tag 采用（ADR-012 D3） |
 | Easel main | 监控 | 不消费为生产 |
 | 下一个 release | 待定 | 兼容门控 |
 
@@ -79,7 +79,7 @@ translation_status: synced
 | 发布日期 | 2026-10-12 |
 | 与当前固定版本的距离 | 158 个提交、300 个文件变更 |
 | 对本仓库是否破坏性 | **是** |
-| 决策 | 不采用（ADR-012 D3） |
+| 决策（2026-11-01） | 当时不采用；2026-11-15 已改为采用（ADR-012 D3） |
 
 三个事实决定了它：
 
@@ -101,7 +101,7 @@ v0.3.0 依赖清单新增 `requests>=2.32,<3` 及广泛的媒体／运行时依�
 
 候选本地合成、卡片审计、文章校验均提供显式 `--workbench-runtime` 开关，共用
 `resolve_easel_workbench()`；只有上游、overlay 源文件和生成画像验证通过才会返回候选路径。
-默认命令仍选择 v0.2.1 生产 runtime。
+实测当时默认命令仍选择 v0.2.1 runtime；自 2026-11-15 起默认是 v0.3.0。
 
 Windows 候选入口：
 
@@ -144,8 +144,8 @@ Founder 批准
 
 ## 宿主接管（ADR-016，2026-11-02）
 
-Owner 已把完整 Easel 系统定为生产底座。这改变了**目标**面，但不改变固定版本：
-v0.2.1 仍只读，未授权升级 v0.3.0。宿主只能通过 `src/contentops/easel/`
+Owner 已把完整 Easel 系统定为生产底座。这改变了**目标**面，但不改变当时的固定版本：
+v0.2.1 当时仍只读；v0.3.0 的采用在之后于 2026-11-15 完成（见「当前固定版本」）。宿主只能通过 `src/contentops/easel/`
 在回环地址上以只读白名单启动；上游 `0.0.0.0`/`CORS *` 入口不会被直接执行。
 上游存在某项能力，仍不等于本仓库已验证它。
 
@@ -166,7 +166,7 @@ Owner 2026-11-12 的决定是用一套成熟的 Easel 作底座并在此基础�
 ```
 D:\Projects\_worktrees\easel-v030-rebuild-20261113b  清单记录的 v0.3.0 候选 + 调优层
 D:\Projects\Easel-Workbench                         此前的解压快照，保留
-.runtime/easel                                       （本仓库）生产引擎，v0.2.1
+.runtime/easel                                       （本仓库）回滚树，v0.2.1（生产引擎是 .runtime/easel-v030）
 ```
 
 | 属性 | 值 |
@@ -193,8 +193,8 @@ D:\Projects\Easel-Workbench                         此前的解压快照，保�
 `python scripts/cache_easel_upstream_tree.py` 从公开网络生成，命令不会覆盖现有索引。
 新增索引后的离线启动路径尚未实际运行。
 
-**两棵树、两个角色。** `.runtime/easel/`（v0.2.1）是流水线调用、所有回执锚定的
-**生产引擎**；`D:\Projects\_worktrees\easel-v030-rebuild-20261113b` 是清单记录的 v0.3.0
+**两棵树、两个角色。** 自 2026-11-15 起 `.runtime/easel-v030/`（v0.3.0）是流水线调用、所有回执锚定的
+**生产引擎**；`.runtime/easel/`（v0.2.1）是**回滚树**。`D:\Projects\_worktrees\easel-v030-rebuild-20261113b` 是清单记录的 v0.3.0
 **工作台候选**，此前的 `D:\Projects\Easel-Workbench` 快照仍原样保留。两者刻意分开：调优工作台
 绝不能挪动生产 pin，挪动生产 pin 必须走完整升级门。
 
