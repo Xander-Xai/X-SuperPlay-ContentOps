@@ -173,6 +173,8 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 
 `python tests/test_editorial_diagnostics.py`：合成数据覆盖同组匹配、缺失/零值、重复身份、付费与时间窗排除、工时和同行基线。显式接入 CI；不验证真实账号指标。
 
+#215：Future Intelligence 单片 30–300 秒，默认策划90秒；同步 Easel 生成式 profile 摘要（历史安装快照不变）；保留其他账号及审批边界。`python tests/test_fi_duration_policy.py` 已接入 CI。
+
 `python tests/test_editorial_daily.py`：合成数据覆盖预算、需求链接分类、已路由排除、草稿审核建议、过期和路径拒绝；接入 CI，不代表实际内容验收。
 
 `python tests/test_editorial_issue_signals.py`：合成数据验证公开 Issue 预览、错误仓库/PR/不完整响应拒绝、选择与去重。离线测试不验证真实网络搜索。

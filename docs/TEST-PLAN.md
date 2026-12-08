@@ -175,3 +175,5 @@ Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores
 Existing test_video_metric_intake.py also tests coverage reporting, unknown vs organic, missing/zero and duplicate refusal. Synthetic only.
 
 Existing test_editorial_experiments.py covers preregistered primary/effort guardrail pass, regression and insufficient coverage. No randomized or real account outcome claim.
+
+#215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
