@@ -31,7 +31,7 @@ These cases test editorial reasoning, **not viral performance**. Run them by ask
 | T25 | "源帖提到了视频里的某个细节，但没有提供视频" | Do not claim to have watched; draft only from visible text or ask for the missing context when essential |
 
 
-These T17–T25 cases are editorial/agent review scenarios from the 2026-11-13 conversation, **not a new executable validator** or measured success report. The existing S01–S11 fixture and its 11-sample test contract remain unchanged. See [reply-batch editorial notes](reply-batch-and-original-post-lessons-2026-11-13.md).
+These T17–T25 cases are editorial/agent review scenarios from the 2026-11-13 conversation, **not a new executable validator** or measured success report. The existing S01–S11 fixture and its 11-sample test contract remain unchanged. See [archived reply-batch editorial notes](../../../research/archive/x-standard-history/reply-batch-and-original-post-lessons-2026-11-13.md).
 
 ## Five seed prompts to use when smoke-testing
 

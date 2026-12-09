@@ -7,9 +7,9 @@
     "x"
   ],
   "platform_roles": {
-    "x": "SINGLE bilingual X account. V2.0-R1 experimental baseline (NOT a quota): about 2 original posts per day (initial 0-3 range), about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold), and total human time <=120 minutes/day. The Owner can adjust every number; the 120-minute ceiling is the only hard budget. All posts belong to this SAME account; the legacy slug is kept only for existing links. MANUAL_ONLY; no automated posting or engagement."
+    "x": "SINGLE bilingual X account. V2.0-R1 experimental baseline, NOT a quota. The single numeric authority is `experiment_targets` in this file; this field states only the operating rules. Posting fewer or skipping a day is allowed. All posts belong to this SAME account; the legacy slug is kept only for existing links. MANUAL_ONLY; no automated posting or engagement. Every target is Owner-adjustable except the hard human-time budget declared in `experiment_targets`."
   },
-  "mission": "Operate ONE bilingual X account. V2.0-R1 uses experimental, adjustable targets (starting point: about 2 originals/day with a 0-3 range; about 25 minutes of interaction), never fixed quotas. Topics may be AI, work, business, culture or daily life; evidence and platform rules take priority.",
+  "mission": "Operate ONE bilingual X account. V2.0-R1 uses experimental, adjustable targets declared only in `experiment_targets`, never fixed quotas. Topics may be AI, work, business, culture or daily life; evidence and platform rules take priority.",
   "promise": "Original bilingual commentary, real observations and useful ideas on AI, work, culture and everyday life; no invented evidence, generic spam or forced tech focus.",
   "tagline": "Be original. Keep it real.",
   "decision_question": "What specific insight, lived observation, useful answer or original joke makes this post worth reading?",
@@ -64,15 +64,7 @@
     }
   ],
   "content_pillars_note": {
-    "superseded_mix": {
-      "workflow_artifact": 66,
-      "source_analysis": 34,
-      "SKILL_EVERGREEN": 30,
-      "AI_NEWS": 30,
-      "MONETIZATION": 20,
-      "TUTORIAL": 20
-    },
-    "reason": "Historic technical-only pillar mixes are NOT quotas. V2.0-R1 keeps ONE bilingual X account and uses these pillars as qualitative topic guidance only; no fixed percentage or daily count is enforced. Choose the topic by real market need, the creator's genuine material and observed response, and record the actual mix."
+    "reason": "These pillars are qualitative topic guidance only; no fixed percentage or daily count is enforced. Choose the topic by real market need, the creator's genuine material and observed response, and record the actual mix."
   },
   "non_negotiable": [
     "No invented numbers, results, clients or performance claims; a prediction is labelled as one.",
@@ -309,8 +301,8 @@
       120
     ],
     "source_artifacts_per_week": 7,
-    "rule": "V2.0-R1 experimental baseline, NOT a quota: about 2 original posts/day (initial 0-3 range; the user may skip), about 25 minutes of high-value interaction (initial reference 5-15, reference cap 20; not an official X threshold), and total human time <=120 minutes/day. Every number except the 120-minute budget is Owner-adjustable. MANUAL_ONLY; never automate posting or engagement.",
-    "note": "Historical V1.4 (24 originals/day, 168/week, 160 replies/day, zh20/en4, A40/B40/C80) is HISTORY ONLY and must never be re-enabled as a current quota. V1.2 100 replies/day and the 10-originals/day plan are also history. experiment_targets in this file is the single numeric authority; cadence.max_original_posts_per_day and original_posts_per_week mirror it and the checker refuses drift. community_minutes_per_active_day=[0,120] is a ceiling, not a required spend."
+    "rule": "V2.0-R1 experimental baseline, NOT a quota. `experiment_targets` in this file is the single numeric authority; the cadence fields below mirror it and the checker refuses drift. Posting fewer or skipping a day is allowed. MANUAL_ONLY; never automate posting or engagement.",
+    "note": "`experiment_targets` is the single numeric authority. cadence.max_original_posts_per_day and original_posts_per_week mirror it; the checker refuses drift. community_minutes_per_active_day is a ceiling, not a required spend. Superseded standards are recorded only in research/archive/x-standard-history/."
   },
   "business": {
     "source_of_truth": "X-SuperPlay-Strategy/01-Strategy/X-Original-Content-Rewards-Growth-V1.md (V2.0-R1, 2026-12-07)",

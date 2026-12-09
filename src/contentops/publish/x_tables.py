@@ -61,6 +61,13 @@ ACCOUNT_COLUMNS = (
     "account_notice_state", "data_access", "notes",
 )
 
+#: The experiment-context table's columns. One row per published item; taught by
+#: the local learning loop and validated here so the two cannot drift.
+CONTEXT_COLUMNS = (
+    "content_id", "x_post_url", "experiment_id", "topic_cluster", "language",
+    "founder_minutes", "qualified_conversations",
+)
+
 #: The post table's own metric columns. Blank means unobserved; `0` means zero.
 POST_METRIC_COLUMNS = (
     "impressions", "likes", "reposts", "replies", "bookmarks", "profile_visits",
@@ -230,6 +237,43 @@ def verify_account_table(path: Path) -> List[Issue]:
     return issues
 
 
+def verify_context_table(path: Path) -> List[Issue]:
+    """Check the experiment-context table when the project carries one.
+
+    The table is optional for older projects, but when present it must stay
+    joinable to ``posts.csv``: one non-empty, unique ``content_id`` per row, an
+    explicit ``zh``/``en`` language, and non-negative human-minute/count fields.
+    """
+    if not path.is_file():
+        return []
+    issues: List[Issue] = []
+    fields, rows = _read(path)
+    header = _header_issue(path.name, fields, CONTEXT_COLUMNS)
+    if header:
+        return [header]
+    seen = set()
+    for index, row in enumerate(rows, start=2):
+        content_id = str(row.get("content_id") or "").strip()
+        if not content_id:
+            issues.append(Issue("CSV_CONTENT_ID_MISSING",
+                                f"{path.name} row {index} names no content_id"))
+        elif content_id in seen:
+            issues.append(Issue("CSV_CONTENT_ID_DUPLICATE",
+                                f"{path.name} row {index} repeats content_id {content_id!r}"))
+        else:
+            seen.add(content_id)
+        language = str(row.get("language") or "").strip()
+        if language and language not in ("zh", "en"):
+            issues.append(Issue("CSV_LANGUAGE_INVALID",
+                                f"{path.name} row {index} has language {language!r}; "
+                                "expected 'zh' or 'en'"))
+        for column in ("founder_minutes", "qualified_conversations"):
+            issue = _number_issue(path.name, index, column, row.get(column, ""))
+            if issue:
+                issues.append(issue)
+    return issues
+
+
 def verify_tables(project: Path, records: Sequence[str]) -> List[Issue]:
     """Every table in the project, checked against the contract.
 
@@ -253,4 +297,5 @@ def verify_tables(project: Path, records: Sequence[str]) -> List[Issue]:
     issues.extend(verify_posts_table(templates / "posts.csv", records))
     issues.extend(verify_metric_table(templates / "x-metric-snapshots.csv"))
     issues.extend(verify_account_table(templates / "x-account-snapshots.csv"))
+    issues.extend(verify_context_table(templates / "x-experiment-context.csv"))
     return issues

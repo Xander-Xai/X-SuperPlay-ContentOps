@@ -660,6 +660,9 @@ jobs:
       - name: Run X account DNA regression tests
         run: python tests/test_x_account.py
 
+      - name: Run X single-standard guard
+        run: python scripts/check_x_standard.py
+
       - name: Run X project contract regression tests
         run: python tests/test_x_project.py
 

@@ -63,6 +63,8 @@ def main():
         ("subprocess_policy", [py, "scripts/check_subprocess_policy.py"]),
         ("skill_references", [py, "scripts/check_skill_references.py"]),
         ("docs_check",  [py, "scripts/check_docs.py"]),
+        # One current X standard: no legacy quota may reappear on an active surface.
+        ("x_standard", [py, "scripts/check_x_standard.py"]),
         ("i18n_check",  [py, "scripts/check_i18n.py"]),
         # Doc drift is invisible to every other check: a status table can describe
         # last month's code and still be valid Markdown with no broken link.
