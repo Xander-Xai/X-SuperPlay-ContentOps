@@ -37,6 +37,8 @@ Read:
 6. [Offline validator](tools/check.py) — contract and metric review, *not* an LLM or X platform connector.
 7. [2026-11-13 reply-batch and original-post lessons](references/reply-batch-and-original-post-lessons-2026-11-13.md) — supplemental editorial scenarios from pasted bilingual posts and ten *unpublished* original drafts; not added to the fixed audited S01–S11 ledger or to measured outcomes.
 
+8. [2026-12-10 creator case-learning patterns](../x-organic-growth-operator/references/creator-growth-patterns-2026-12-10.md) — anonymized secondary observations; use the structure cards and evidence boundaries for research/editing, not measured performance, a new audited sample, or full rewards-mainline drafts without Owner input.
+
 **Evidence constraint:** The user reports that these posts had high interaction and views on X, but no per-post X URL, firsthand impressions, observation timestamp, or control group has been supplied. The samples support **writing hypotheses**, not any measured growth coefficient, platform rule, or claim that earlier assistant replies themselves were high-performing. Do not mix other conversations' unenumerated sample themes into this audited dataset.
 
 **Privacy and originality:** The source posts may be third-party works. The ledger contains paraphrases and mechanics, not a copy-paste dataset. No copied distinctive text, media without rights, private screenshots, customer/DM data, account credentials or raw identifiable analytics in public Git.
