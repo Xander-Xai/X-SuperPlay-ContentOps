@@ -72,3 +72,9 @@
 - 未经过 Owner 审核不得删除旧仓或改写历史事实。
 
 政策： https://help.x.com/en/using-x/original-content-rewards
+
+## 创作者资产复盘（可选人工笔记，不新增指标）
+- 本周用到的 [案例资产](../../../skills/x-organic-growth-operator/references/creator-growth-patterns-2026-12-10.md) 与读者问题/素材依据：__；跳过原因：__。
+- 真实过程/资料/热点等结构的同龄观察及唯一变量：__；标签/时窗仅在该变量被选中时比较。
+- 真实创作者成长内容与纯变现讨论区分：__；公开范围已确认？__；资格仍仅由 Creator Studio 观察。
+- 下周保留/调整/暂停哪个资产、原因与实际工时：__。

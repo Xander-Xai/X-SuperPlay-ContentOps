@@ -5,6 +5,7 @@
 - [每周人工复盘模板](templates/x-rewards-weekly-review.md)。
 - [现有帖子索引](templates/posts.csv)、[账号观察](templates/x-account-snapshots.csv)和[帖子同龄快照](templates/x-metric-snapshots.csv)：既有数据事实源，新增计划不得覆盖旧记录。
 - [项目账户契约](project.yaml)：当前 `language: multi`（允许zh/en）和 `publication_mode: MANUAL_ONLY`；本项目只绑定**同一个X账号**，旧英文目录名不表示另一账号。
+- [创作者案例与最佳实践资产](../../skills/x-organic-growth-operator/references/creator-growth-patterns-2026-12-10.md)：选题、热点多角度、真实过程、互动/时段实验；[外部证据](../../skills/x-organic-growth-operator/references/creator-practice-research-2026-12-10.md)、[验收案例](../../skills/x-organic-growth-operator/references/creator-practice-acceptance-2026-12-10.md)。只作现有流程的参考，纯变现讨论不按奖励主线；真实数据在私有目录。
 - Growth Operator: `../../skills/x-organic-growth-operator/`；X post gate: `../../scripts/x_post.py`；bridge: `../../scripts/x_growth_pipeline.py`。
 
 **V2.0-R1 单账号实验基线（2026-12-07；非固定配额）：** 同一账号起始约每日 2 条原创（起始 0–3 条、可跳过），约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；默认 `post_format=text`，真实截图按需；不设固定中英比例。唯一数字权威是账号 DNA 的 `experiment_targets`；除 120 分钟预算外均可调整。这些不是平台许可或每日必须完成的数量。旧 V1.4 的 160 回复 + 24 原创、zh20/en4、A40/B40/C80 只作历史。每条记录 `language:zh|en`；没有真人审核与本人 X 真实 URL 的内容只能算草稿。
