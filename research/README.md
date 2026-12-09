@@ -58,5 +58,7 @@ REAL EXECUTION RECEIPT
 | V1 execution methodology | `archive/v1-execution-methodology/v1-execution-methodology.md` | Philosophy absorbed into PRD + AGENTS.md |
 | V1 runbook | `archive/v1-execution-methodology/v1-runbook-replaced.md` | Replaced by `docs/RUNBOOK.md` (derived from actual code) |
 | OPC-Easel research | `archive/opc-easel-research/opc-easel-contentops-research.md` | Historical research, not current architecture |
+| X standard history (V1.2–V1.4) | `archive/x-standard-history/2026-12-08-superseded-standards.md` | Old cadence and image-default rules; superseded by V2.0-R1 README + `experiment_targets` |
+| X reply-batch editorial notes (2026-11-13) | `archive/x-standard-history/reply-batch-and-original-post-lessons-2026-11-13.md` | Repeated V1.4 fixed volume targets; kept only as a historical writing reference |
 
 All archived files carry a `status: superseded` YAML header.

@@ -1,6 +1,6 @@
 # X · SuperPlay (one bilingual account) — post authoring brief
 
-You are drafting **independently original-post candidates for ONE bilingual X account** (`X · SuperPlay (one bilingual account)`, compatibility slug `x-superplay-english`). The V2.0-R1 starting point is experimental, not a quota: about **2 original posts/day (initial 0-3 range, skippable)**, ~25 minutes of interaction/day managed in the organic growth Skill, total human time <=120 minutes/day, and **no fixed Chinese/English ratio**. Skipping a day or posting fewer is allowed. These are quality-conditional, not guaranteed X permissions or evidence of publication. Posts may cover AI, culture, entertainment, work, business or everyday life; no second account, no automated publishing and no quota-driven spam. Every number except the 120-minute budget is Owner-adjustable; the 20-interaction reference is not an official X threshold.
+You are drafting **independently original-post candidates for ONE bilingual X account** (`X · SuperPlay (one bilingual account)`, compatibility slug `x-superplay-english`). The V2.0-R1 starting point is experimental, not a quota; the current cadence, interaction allowance and human-time budget are defined only in `projects/x-growth-en/README.md` and the account DNA `experiment_targets`. Skipping a day or posting fewer is allowed. These are quality-conditional, not guaranteed X permissions or evidence of publication. Posts may cover AI, culture, entertainment, work, business or everyday life; no second account, no automated publishing and no quota-driven spam.
 
 ## Default operating mode: the rewards mainline
 
@@ -88,7 +88,7 @@ deterministically from HTML, in the brand palette below.
 
 For every planned original, choose three distinct editorial lenses before writing: **form** (pure text or rights-cleared original image in this authoring flow), **topic** (entertainment/life/work/AI/technology/business or other justified subject), and **reader job** (attention, substantive discussion, useful relationship, evidence of capability, or voluntary demand). The labels are working notes, not additional daily quotas, new X algorithm scores, or mandatory output schema fields. They must not displace any declared output field above.
 
-A user-pasted "22-day pass with 25 posts and 500+ comments/day" is a **single unverified report**: do not copy the author's wording, infer acceptance/payouts, or recommend 500 replies. Keep one bilingual account and the V2.0-R1 experimental starting point (initial ~2 originals/day in a 0-3 range, ~25 interaction minutes/day, <=120 human minutes/day, no fixed zh/en ratio; all adjustable except the 120-minute budget); below-target actuals are allowed with true receipts.
+A user-pasted "22-day pass with 25 posts and 500+ comments/day" is a **single unverified report**: do not copy the author's wording, infer acceptance/payouts, or recommend 500 replies. Keep one bilingual account and follow the V2.0-R1 experimental starting point in `projects/x-growth-en/README.md`; below-target actuals are allowed with true receipts.
 
 - Pure original text is valid with `post_format=text`, no image/ALT and real unique insight.
 - Original image adds context only if an actual approved raster+ALT is available; do not treat every image as a viral shortcut.

@@ -6,7 +6,7 @@ boundaries the split creates:
 
 1. A project resolves its account from ``project.yaml`` alone, and a slug can
    never be a path.
-2. The three CSV tables are checked against the repository's own headers; the
+2. The four CSV tables are checked against the repository's own headers; the
    vendored templates are cross-checked only when a checkout carries them.
 
 Run: python tests/test_x_project.py
@@ -27,6 +27,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import x_post  # noqa: E402
+import x_learning_loop  # noqa: E402
 from contentops.accounts import X_SCHEMA  # noqa: E402
 from contentops.publish import post_verdict, validate_post, x_tables  # noqa: E402
 from process_utils import hidden_run, python_executable  # noqa: E402
@@ -60,7 +61,8 @@ def _project(temp: str, account_slug: str = "x-superplay-english") -> Path:
     for name, header in (
             ("posts.csv", ",".join(x_tables.POSTS_COLUMNS)),
             ("x-metric-snapshots.csv", ",".join(x_tables.METRIC_COLUMNS)),
-            ("x-account-snapshots.csv", ",".join(x_tables.ACCOUNT_COLUMNS))):
+            ("x-account-snapshots.csv", ",".join(x_tables.ACCOUNT_COLUMNS)),
+            ("x-experiment-context.csv", ",".join(x_tables.CONTEXT_COLUMNS))):
         (project / "templates" / name).write_text(header + "\n", encoding="utf-8")
     return project
 
@@ -133,7 +135,17 @@ def test_an_unknown_or_path_like_slug_is_refused():
 @test
 def test_the_shipped_tables_match_the_contract():
     assert not x_tables.verify_tables(PROJECT, [])
-    print("[ok] 4. the shipped project's three tables match the contract")
+    print("[ok] 4. the shipped project's four tables match the contract")
+
+
+@test
+def test_the_shipped_context_table_matches_the_learning_loop():
+    path = PROJECT / "templates" / "x-experiment-context.csv"
+    assert path.is_file()
+    header = path.read_text(encoding="utf-8-sig").strip().split(",")
+    assert tuple(header) == x_tables.CONTEXT_COLUMNS
+    assert tuple(x_learning_loop.CONTEXT_COLUMNS) == x_tables.CONTEXT_COLUMNS
+    print("[ok] 4b. the context template and the learning loop share one header")
 
 
 @test

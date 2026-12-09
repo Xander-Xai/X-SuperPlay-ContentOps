@@ -1,3 +1,9 @@
+---
+status: superseded
+superseded_by: projects/x-growth-en/README.md
+historical_context: 2026-11-13 editorial notes that repeated V1.4 fixed volume targets; kept only as historical writing reference.
+---
+
 # X 批量回复与原创转写：2026-11-13 编辑增量手册
 
 > **性质：编辑观察 / 人工复核参考，不是 X 平台效果报告。** 来源是用户在本轮会话中陆续粘贴的中文与英文 X 帖文，以及助手给出的评论草稿和后续十条原创主帖草稿。帖子原始 URL、发布时间、作者、真实互动指标及助手草稿是否实际发布均未提供；不应宣称这些回复或新主帖已经验证为高流量。此文**不扩充** `sample-ledger.json` 的固定 S01–S11 审计样本，不改其计数、schema、pattern ID 或回归测试。

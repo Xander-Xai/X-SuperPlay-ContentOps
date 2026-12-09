@@ -309,37 +309,55 @@ def test_v2_entrypoints_point_to_the_experimental_plan():
 
 
 @test
-def test_current_entrypoints_keep_old_quotas_only_as_history():
-    tokens = ("24/168", "160 replies", "160 回复", "A40/B40/C80", "zh20/en4",
-              "24 originals/day", "24 条/日", "20 zh + 4 en",
-              "160+24", "中文20+英文4", "每日24条", "24 条原创", "24条原创",
-              "160 条目标")
-    markers = ("历史", "旧", "history", "historical", "HISTORY", "superseded",
-               "SUPERSEDED", "removed", "restore", "retired", "取消", "不再",
-               "不设", "只作", "仅作", "不恢复")
-    paths = (
-        ROOT / "config/accounts/x-superplay-english.json",
-        ROOT / "config/accounts/prompts/x-superplay-english.prompt.md",
-        ROOT / "skills/x-high-engagement-copywriter/SKILL.md",
-        ROOT / "skills/x-organic-growth-operator/SKILL.md",
-        ROOT / "docs/X-DISCUSSION-CANDIDATES.md",
-        ROOT / "docs/X-LOCAL-LEARNING-LOOP.md",
-        ROOT / "projects/x-growth-en/README.md",
-        ROOT / "projects/x-growth-en/original-content-rewards-90d.md",
-        ROOT / "projects/x-growth-en/templates/x-rewards-weekly-review.md",
-        ROOT / "projects/x-growth-en/project.yaml",
-    )
-    for path in paths:
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if any(token in line for token in tokens) and not any(
-                    marker in line for marker in markers):
-                raise AssertionError(f"{path.name}:{number}: unlabelled old quota: {line.strip()}")
-    dna = _x()
-    assert "daily_original_targets" not in dna
-    assert "daily_reply_targets" not in dna
-    assert dna["cadence"]["max_original_posts_per_day"] != 24
-    assert dna["cadence"]["original_posts_per_week"] != [168, 168]
-    print("[ok] current entrypoints keep old quotas only behind a history marker")
+def test_active_x_surfaces_have_one_authority():
+    import check_x_standard
+
+    assert check_x_standard.check() == []
+    archive = (ROOT / "research/archive/x-standard-history/"
+               "2026-12-08-superseded-standards.md")
+    assert archive.is_file()
+    body = archive.read_text(encoding="utf-8")
+    for token in ("A40", "zh20", "168", "V1.4", "default_post_format: image"):
+        assert token in body, token
+    print("[ok] active X surfaces have one authority; old quotas live only in the archive")
+
+
+@test
+def test_guard_rejects_planted_old_quota():
+    import tempfile
+    import check_x_standard
+
+    original = check_x_standard.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        check_x_standard.ROOT = Path(tmp)
+        try:
+            (Path(tmp) / "planted.md").write_text(
+                "A40/B40/C80 and 160 回复\n", encoding="utf-8")
+            failures = check_x_standard._scan("planted.md")
+        finally:
+            check_x_standard.ROOT = original
+    assert failures, "a planted old quota must be rejected"
+    assert any("legacy_a40" in item for item in failures)
+    print("[ok] the guard rejects a planted old quota")
+
+
+@test
+def test_guard_allows_technical_tokens():
+    import tempfile
+    import check_x_standard
+
+    original = check_x_standard.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        check_x_standard.ROOT = Path(tmp)
+        try:
+            (Path(tmp) / "technical.md").write_text(
+                "280 weighted characters; 160 字符 hook; 1600×900; T+24H; 24/30; 20/30\n",
+                encoding="utf-8")
+            failures = check_x_standard._scan("technical.md")
+        finally:
+            check_x_standard.ROOT = original
+    assert failures == [], failures
+    print("[ok] the guard does not flag current technical tokens")
 
 
 @test
