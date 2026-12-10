@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-10 — PR #249 新增三项离线账号发现回归：六领域匹配、未声明词汇拒绝、X 选题和产线隔离；CI 及真实运行待验收。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
@@ -103,7 +104,7 @@ python tests/test_media_convergence.py
 | 内容路由 | `tests/test_content_router.py` | 63 | 是 |
 | 热点源 | `tests/test_hotspot_sources.py` | 51 | 是 |
 | 账号 DNA | `tests/test_account_dna.py` | 37 | 是 |
-| 账号发现 | `tests/test_account_discovery.py` | 23 | 是 |
+| 账号发现 | `tests/test_account_discovery.py` | 26 | 是 |
 | 脚本草稿 | `tests/test_script_draft.py` | 20 | 是 |
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
 | 账号路线 | `tests/test_account_route.py` | 12 | 是 |
