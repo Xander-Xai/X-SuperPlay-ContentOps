@@ -313,6 +313,19 @@ def test_x_hotspot_offline_selection_no_generic_production():
             "entertainment_culture", "ai_technology", "life_relationships"}
         assert result.detail["collection"]["failures"]
         candidate = result.detail["candidates"][0]
+        other_fixture = FixtureAdapter({"weibo-hot": [
+            {"title": "企业消费经济", "url": "https://example.org/economy", "published_at": now},
+        ]})
+        other = ContentRouter(root, store=router.store,
+                              adapters={key: other_fixture for key in SOURCES}, quality_fetcher=None)
+        other_result = other.start("x-superplay-english", "HOTSPOT_DISCOVERY")
+        try:
+            router.select("x-superplay-english", result.run_id,
+                          other_result.detail["candidates"][0]["candidate_id"], selected_by="Founder")
+        except RoutingError as exc:
+            assert exc.code == "CANDIDATE_NOT_FOUND"
+        else:
+            raise AssertionError("selection cannot cross discovery runs")
         try:
             router.select("x-superplay-english", result.run_id, candidate["candidate_id"], selected_by="")
         except RoutingError as exc:
@@ -323,7 +336,9 @@ def test_x_hotspot_offline_selection_no_generic_production():
         assert selected.state == "TOPIC_SELECTED"
         assert selected.detail["next"] == "X_EDITORIAL_HANDOFF_REQUIRED"
         assert not router.brief_path(result.run_id).exists()
-        assert router.resume("x-superplay-english", result.run_id).detail["next"] == "X_EDITORIAL_HANDOFF_REQUIRED"
+        resumed = router.resume("x-superplay-english", result.run_id)
+        assert resumed.detail["next"] == "X_EDITORIAL_HANDOFF_REQUIRED"
+        assert resumed.detail["selected"] == candidate["candidate_id"]
         for call, code in [
             (lambda: router.start("x-superplay-english", "USER_TOPIC", UserTopicInput(topic="电影")), "X_EDITORIAL_HANDOFF_REQUIRED"),
             (lambda: router.approve("x-superplay-english", result.run_id, reviewer="Founder", confirmed=True), "ILLEGAL_TRANSITION"),
