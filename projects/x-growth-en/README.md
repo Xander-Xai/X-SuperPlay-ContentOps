@@ -10,6 +10,7 @@
 
 **V2.0-R1 单账号实验基线（2026-12-07；非固定配额）：** 同一账号起始约每日 2 条原创（起始 0–3 条、可跳过），约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；默认 `post_format=text`，真实截图按需；不设固定中英比例。唯一数字权威是账号 DNA 的 `experiment_targets`；除 120 分钟预算外均可调整。这些不是平台许可或每日必须完成的数量。旧 V1.4 的 160 回复 + 24 原创、zh20/en4、A40/B40/C80 只作历史。每条记录 `language:zh|en`；没有真人审核与本人 X 真实 URL 的内容只能算草稿。
 
+- 日常 X 互动入口：先按 [Growth Operator](../../skills/x-organic-growth-operator/SKILL.md) 与 [Copywriter](../../skills/x-high-engagement-copywriter/SKILL.md) 读取下述互动参考；直接粘贴原帖即可进入人工辅助判断，不强制每帖评分/发帖。两套案例与互动资料共存，互动决策以 V1 为准。独立 Coding Agent 验收仍需真实执行证据。
 - [互动增长 V1 执行参考](../../skills/x-organic-growth-operator/references/interaction-v1.md)：认证读者优先、混合人工发现、评论筛选/自然表达、关系与真实需求；首轮单变量观察与现有数据闭环。
 
 **运营执行位置与身份（2026-12-08）：** 真实运营在**仓库外受控私有项目目录** `<PRIVATE_ROOT>/x-growth-en/` 进行，具体本机路径由 Owner 持有，不提交公开库；本目录只是公开结构模板。记录、校验与打包针对私有项目执行：`python scripts/x_post.py <PRIVATE_ROOT>/x-growth-en ...`；复盘用 `python scripts/x_learning_loop.py analyze --data-dir <PRIVATE_ROOT>/x-growth-en/templates --account <真实handle> --window T+24H`，两者共享同一 `templates/`，零拷贝交接。`account_slug=x-superplay-english` 只是内部账号标识；真实 X 用户名由 `--mark-published` 从真实 status URL 写入 `posts.csv.account_handle`，分析必须用真实 handle，不能用兼容 slug。发布 URL、真实发布时间、来源分类与实验上下文需完整关联；缺失值留空或记 `unknown`，不得填 0。第 7 天 Owner 即可决策 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE，第 14 天不是强制等待条件。详见 [本地运营学习手册](../../docs/X-LOCAL-LEARNING-LOOP.md)。
