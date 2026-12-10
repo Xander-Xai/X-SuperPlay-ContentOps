@@ -402,6 +402,17 @@ def dispatch_exit_code(payload: dict[str, Any], execute_requested: bool) -> int:
 
 def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
+    grant_verified = True
+    grant_reasons: list[str] = []
+    # A grant file is a claim, not authority. Verify the parts the consumer owns
+    # (named issuer, unexpired, digest-bound to this exact video) before it may
+    # enable execution; an unverified claim is treated as no grant, so authorize
+    # refuses and the uploader never runs.
+    if args.grant:
+        grant_verified, grant_reasons = video_delivery.verify_delivery_grant(
+            grant, video_sha256=str(package.get("video_sha256") or ""))
+        if not grant_verified:
+            grant = {}
     wanted = [p.strip() for p in (args.platforms or "").split(",") if p.strip()]
     entries = {e["platform_id"]: e for e in package.get("platforms") or []}
     chosen = wanted or list(entries)
@@ -485,6 +496,8 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
         "project": package.get("project"),
         "execute": bool(args.execute),
         "grant_file": str(args.grant) if args.grant else "",
+        "grant_verified": grant_verified,
+        "grant_reasons": list(grant_reasons),
         "results": results,
         "generated_at": _stamp(),
     }

@@ -430,6 +430,101 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
         assert video_deliver.dispatch_exit_code(payload, execute_requested=True) != 0
 
 
+# ---------------------------------------------------- consumer-side authority
+
+
+def _dispatch_with_grant(grant, *, execute=True):
+    import argparse
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        package = {
+            "project": "p",
+            "account": "acct",
+            "video": "v.mp4",
+            "video_sha256": "sha-abc",
+            "platforms": [{
+                "platform_id": "bilibili",
+                "state": "READY_FOR_HANDOFF",
+                "metadata": {"title": "t", "desc": "d", "tags_rendered": "a,b"},
+            }],
+        }
+        args = argparse.Namespace(
+            grant="grant.json", platforms="", account="", variant="vertical", tid="",
+            draft=False, headed=False, execute=execute, sau_cmd="sau", timeout=5,
+        )
+        ran: List[object] = []
+
+        class _Done:
+            returncode = 0
+            stdout = "ok"
+            stderr = ""
+
+        saved = (video_deliver._resolve_uploader, video_deliver.hidden_run,
+                 video_delivery.cookie_present, video_delivery.load_grant)
+        try:
+            video_deliver._resolve_uploader = lambda name: ("sau", "on_path")
+            video_delivery.cookie_present = lambda *a, **k: (True, "cookie.json")
+            video_delivery.load_grant = lambda *a, **k: dict(grant)
+            video_deliver.hidden_run = lambda *a, **k: ran.append(a) or _Done()
+            payload = video_deliver.dispatch(project, package, args)
+        finally:
+            (video_deliver._resolve_uploader, video_deliver.hidden_run,
+             video_delivery.cookie_present, video_delivery.load_grant) = saved
+    return payload, ran
+
+
+def test_forged_expired_or_unbound_grant_cannot_run_the_uploader() -> None:
+    """A grant the consumer cannot verify is not authority: no upload, refused."""
+    future, expired = "2099-01-01T00:00:00Z", "2000-01-01T00:00:00Z"
+    base = {"platforms": {"bilibili": {"execute": True}}}
+    bad = [
+        dict(base),                                            # no issuer/expiry/digest
+        dict(base, issuer="r", expires_at=expired, video_sha256="sha-abc"),
+        dict(base, issuer="r", expires_at=future, video_sha256="different"),
+        dict(base, issuer="r", expires_at="not-a-date", video_sha256="sha-abc"),
+    ]
+    for grant in bad:
+        payload, ran = _dispatch_with_grant(grant)
+        assert ran == [], (grant, ran)
+        assert payload["grant_verified"] is False, payload
+        assert payload["results"][0]["outcome"] == video_delivery.REFUSED, payload
+
+
+def test_a_bound_unexpired_grant_is_accepted() -> None:
+    grant = {
+        "issuer": "founder",
+        "expires_at": "2099-01-01T00:00:00Z",
+        "video_sha256": "sha-abc",
+        "scope": "draft_only",
+        "platforms": {"bilibili": {"execute": True}},
+    }
+    payload, ran = _dispatch_with_grant(grant)
+    assert len(ran) == 1, ran
+    assert payload["grant_verified"] is True, payload
+    assert payload["results"][0]["outcome"] == "UPLOADER_EXIT_0", payload
+
+
+def test_authorization_rejects_expired_and_wider_scope() -> None:
+    from types import SimpleNamespace
+
+    from contentops.platforms import multichannel
+
+    draft = SimpleNamespace(platform_id="x", package_id="p", bundle_sha256="abc")
+    base = {
+        "platform_id": "x", "account": "a", "package_id": "p", "bundle_sha256": "abc",
+        "reviewer": "r", "expires_at": "2099-01-01T00:00:00Z", "scope": "draft_only",
+        "publish_mode": "MANUAL_ONLY", "fresh": True,
+    }
+    verify = multichannel.MultiChannelAdapter.verify_authorization
+    ok, errors = verify(base, draft)
+    assert ok, errors
+    ok, errors = verify(dict(base, expires_at="2000-01-01T00:00:00Z"), draft)
+    assert not ok and "AUTHORIZATION_EXPIRED" in errors, errors
+    ok, errors = verify(dict(base, scope="publish"), draft)
+    assert not ok and "AUTHORIZATION_SCOPE_NOT_DRAFT" in errors, errors
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)
