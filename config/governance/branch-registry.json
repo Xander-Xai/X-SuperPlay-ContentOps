@@ -512,6 +512,14 @@
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
       "expires": "2027-01-09"
+    },
+    {
+      "name": "docs/x-creator-economics-case-20261211",
+      "pr": 250,
+      "created": "2026-12-11",
+      "purpose": "Sourced X creator economics case: incremental reference, evidence and acceptance notes; disposition on landing via PR #250",
+      "status": "merged",
+      "expires": "2027-01-10"
     }
   ]
 }
