@@ -233,6 +233,72 @@ def test_guard_fails_closed_on_schema_change():
     print("[ok] 7. a missing balance field blocks as a possible schema change")
 
 
+def test_model_remains_selects_the_requested_model_row_not_the_first_row():
+    """R14: the requested model's row is the one that will actually be billed.
+
+    The provider returns one row per model. Reading ``rows[0]`` looked at
+    "general", so an exhausted ``speech-2.8-hd`` bucket looked healthy because
+    another model still had quota -- a fail-open. The requested model must be
+    selected, and its exhausted windows must block.
+    """
+    multi = {
+        "model_remains": [
+            {
+                "model_name": "general",
+                "current_interval_remaining_percent": 99,
+                "current_weekly_remaining_percent": 99,
+            },
+            {
+                "model_name": "speech-2.8-hd",
+                "current_interval_remaining_percent": 0,
+                "current_weekly_remaining_percent": 0,
+            },
+        ]
+    }
+    result = guard_with(quota=multi).evaluate(
+        modality="speech", model="speech-2.8-hd"
+    )
+    assert result.verdict == BLOCKED_BILLING_SOURCE_UNCERTAIN, result.reasons
+    assert any("exhausted" in reason for reason in result.reasons), result.reasons
+    # The selected row must be the requested model, never the first one.
+    assert result.quota is not None
+    assert result.quota.bucket == "speech-2.8-hd", result.quota.bucket
+    print("[ok] 8b. quota is read from the requested model row, not rows[0]")
+
+
+def test_model_remains_mismatch_blocks_instead_of_guessing():
+    """R14: when no row matches the billed model, the guard must refuse.
+
+    With multiple rows and no row for the requested model there is no honest
+    way to know its quota. Adopting another row's numbers is exactly the
+    fail-open this change removes, so the result must be a block with no quota.
+    """
+    multi = {
+        "model_remains": [
+            {
+                "model_name": "general",
+                "current_interval_remaining_percent": 99,
+                "current_weekly_remaining_percent": 99,
+            },
+            {
+                "model_name": "image-01",
+                "current_interval_remaining_percent": 50,
+                "current_weekly_remaining_percent": 50,
+            },
+        ]
+    }
+    result = guard_with(quota=multi).evaluate(
+        modality="speech", model="speech-2.8-hd"
+    )
+    assert result.verdict == BLOCKED_BILLING_SOURCE_UNCERTAIN
+    assert result.quota is None, (
+        "another model's quota must never be adopted on a mismatch",
+        result.quota,
+    )
+    assert any("could not be read" in reason for reason in result.reasons), result.reasons
+    print("[ok] 8c. a missing model row blocks instead of guessing another row's quota")
+
+
 def test_guard_blocks_on_exhausted_or_unreadable_plan_quota():
     exhausted = {
         "model_remains": [
@@ -2108,6 +2174,8 @@ TESTS = [
     test_a_payg_credential_still_needs_every_balance_at_zero,
     test_guard_fails_closed_on_unreadable_balance,
     test_guard_fails_closed_on_schema_change,
+    test_model_remains_selects_the_requested_model_row_not_the_first_row,
+    test_model_remains_mismatch_blocks_instead_of_guessing,
     test_guard_blocks_on_exhausted_or_unreadable_plan_quota,
     test_require_safe_raises_with_verdict,
     test_balance_endpoint_is_declared_undocumented,

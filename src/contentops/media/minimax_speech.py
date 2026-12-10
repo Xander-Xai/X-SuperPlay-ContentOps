@@ -389,7 +389,7 @@ class MiniMaxMPlanProvider(MediaProvider):
         # Only now, with a provider call actually pending, does billing matter.
         # authorize() keeps the whole verdict: this is the decision that permitted
         # the call, and it is what the receipt must record.
-        preflight = self._guard.authorize(modality="speech")
+        preflight = self._guard.authorize(modality="speech", model=model)
         quota_before = preflight.quota
 
         import time

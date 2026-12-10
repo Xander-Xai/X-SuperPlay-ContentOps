@@ -565,7 +565,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         # because those are strictly cheaper and spend nothing.
         self._require_budget(quota_budget, test_objective)
         content = self._build_content(validated)
-        preflight = self._guard.authorize(modality="video")
+        preflight = self._guard.authorize(modality="video", model=validated.model)
         quota_before = preflight.quota
 
         # 7. Remove stale output so a fresh mtime is meaningful.

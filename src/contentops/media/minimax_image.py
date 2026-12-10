@@ -369,7 +369,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
         # Only now, with a provider call genuinely pending, does billing matter.
         # authorize() keeps the whole verdict: this is the decision that permitted
         # the call, and it is what the receipt must record.
-        preflight = self._guard.authorize(modality="image")
+        preflight = self._guard.authorize(modality="image", model=model)
         quota_before = preflight.quota
 
         # Remove anything left from a previous run so a fresh mtime is meaningful
