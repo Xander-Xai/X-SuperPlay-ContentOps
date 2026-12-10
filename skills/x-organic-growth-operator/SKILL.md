@@ -224,3 +224,9 @@ This is an **execution adapter** to the [single Strategy X SOP V2.0-R1](https://
 - **Review 7/14 days** using existing local URL receipts, age-aligned metrics, qualified conversations, real human hours and account-level Q separately. Never attribute net follows or qualifying Home Timeline impressions to a specific reply, or infer causality from a single viral thread. Stop on X warnings, spam tendencies, fatigue or time displacement. Missing data is `unknown`, not 0.
 
 Official boundaries: [Authenticity](https://help.x.com/en/rules-and-policies/authenticity) and [Original Content Rewards](https://help.x.com/en/using-x/original-content-rewards). X rewards exclude reply impressions from the application threshold and automated-created/published content from rewards eligibility. This skill still **does not execute X actions**.
+
+## Creator case-learning reference (2026-12-10)
+
+For user-supplied creator case studies, consult [transferable creator growth patterns](references/creator-growth-patterns-2026-12-10.md) for evidence-aware hooks, hotspot translation, process-to-content, differentiated output, manual discussion and single-variable review. The four anonymized archetypes are unverified secondary inputs (HYPOTHESIS / NOT_RUN), never platform results or permission for engagement exchange. Preserve the existing Strategy SOP, Account DNA, rewards originality, manual-only gates and local metrics workflow; private business details stay outside public Git.
+
+When using creator assets for daily planning, read sections 6.1–6.7, the [source register](references/creator-practice-research-2026-12-10.md), and [acceptance cases](references/creator-practice-acceptance-2026-12-10.md). Select a single audience problem/angle or skip; no engagement exchange or repeated engagement requests; monetization-only discussion/coaching is not rewards-mainline content. Use the existing private weekly review and manual route; no new metrics or quotas.

@@ -504,6 +504,14 @@
       "purpose": "Closes the independent-review findings on the backlog closeout: Easel overlay LF digest, QC display geometry, lifecycle account alias, score-review re-link, exporter slug validation, doc/registry truth fixes",
       "status": "active",
       "expires": "2027-01-17"
+    },
+    {
+      "name": "docs/x-creator-patterns-20261210",
+      "pr": 247,
+      "created": "2026-12-10",
+      "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
+      "status": "merged",
+      "expires": "2027-01-09"
     }
   ]
 }
