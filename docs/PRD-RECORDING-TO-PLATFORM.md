@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> 最后验证：2026-12-11 — PR #249 仅涉及独立 X 账号的开放研究候选与写作入口；原视频录制交付范围及验收不变。
 > Last verified: 2026-12-10 — PR #249 候选仅涉及 X 编辑发现，录制与视频账号链路不变；待运行验收。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
