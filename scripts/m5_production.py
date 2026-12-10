@@ -244,6 +244,14 @@ def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
             registry_root=ROOT,
             host_capability=str(declared.get("host_capability") or "UNVERIFIED"),
         )
+        # A handoff blocker means this plan may not proceed to production: an
+        # unavailable delivery platform would produce media that cannot be handed
+        # off. Fail closed here, before a blocked handoff is written and before
+        # any source/media/narration work runs. GRAPHIC_TEXT keeps its separate
+        # READY_FOR_MANUAL_PACKAGE contract because this stage only builds VIDEO.
+        if handoff["blockers"]:
+            raise M5Blocked(
+                "bundle handoff blockers: " + ", ".join(handoff["blockers"]))
         written = write_handoff(project, handoff)
     except HandoffError as exc:
         raise M5Blocked(f"{exc.code}: {exc.detail}") from None

@@ -347,8 +347,10 @@ content_bundle:
 ```
 
 The M5 run writes `receipts/bundle-handoff-video.json` before the sources stage.
-A missing/mismatched source map blocks the run; a `PLANNED` platform records a
-delivery blocker but does not block video production.
+A missing/mismatched source map blocks the run. A handoff that records any
+blocker (for example a `PLANNED` platform -> `PLATFORM_PLACEHOLDER`) also blocks
+the run with `M5Blocked` before any media work, instead of producing video that
+cannot be handed off.
 
 Every handoff records the Bundle's logical path, scope and SHA-256, and both
 line builders re-check it: a handoff whose Bundle changed is refused with

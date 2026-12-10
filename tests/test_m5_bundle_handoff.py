@@ -251,6 +251,28 @@ def test_an_unchanged_bundle_keeps_no_revocation_marker():
     assert review["bundle_sha256"] == same
 
 
+def test_planned_video_platform_blocks_before_production():
+    """A handoff that records a blocker must stop M5, not silently proceed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        try:
+            m5_production.stage_bundle(project, {
+                "id": "bundle-video",
+                "content_bundle": {
+                    "path": "bundle.json",
+                    "account": "explorer",
+                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                    "platform": "bilibili",  # PLANNED in config/registry/platforms.json
+                },
+            })
+        except m5_production.M5Blocked as exc:
+            assert "PLATFORM_PLACEHOLDER" in str(exc), str(exc)
+        else:
+            raise AssertionError("a PLANNED video platform must block M5 production")
+        assert not (project / "receipts" / "bundle-handoff-video.json").exists(), \
+            "a blocked handoff must not be written as a valid receipt"
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

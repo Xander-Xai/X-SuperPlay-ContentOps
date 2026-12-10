@@ -182,7 +182,8 @@ content_bundle:
 ```
 
 M5 会在 sources 阶段之前写 `receipts/bundle-handoff-video.json`。来源映射缺失或
-不匹配会阻断运行；`PLANNED` 平台只记录交付阻断，不阻断视频生产。
+不匹配会阻断运行；handoff 记录到任何阻断（例如 `PLANNED` 平台 → `PLATFORM_PLACEHOLDER`）时，
+会在任何媒体生产之前以 `M5Blocked` 阻断运行，而不是生产出无法交付的媒体。
 
 每个 handoff 都记录 Bundle 的逻辑路径、作用域与 SHA-256，两条线的构建步骤都会
 重新核对：Bundle 已变更时以 `BUNDLE_CHANGED` 拒绝，未记录 Bundle 时以
