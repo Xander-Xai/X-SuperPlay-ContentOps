@@ -236,6 +236,10 @@ class ContentRouter:
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit,
                                        collect=collect)
+        if target_pipeline_for(profile) == "X_EDITORIAL":
+            raise RoutingError("X_EDITORIAL_HANDOFF_REQUIRED",
+                               "Use the existing X post gate (--new) for a selected X topic; "
+                               "do not create a video/article brief.")
         return self._start_user_topic(profile, payload or UserTopicInput(topic=""),
                                       accept_off_profile=accept_off_profile,
                                       override_note=override_note,
@@ -376,10 +380,15 @@ class ContentRouter:
                 f"run {run_id} is {run.get('state')!r}; a candidate can only be "
                 f"chosen from {CANDIDATES_READY!r}")
 
-        candidate = self.store.get_candidate(profile.account_id, candidate_id)
+        if target_pipeline_for(profile) == "X_EDITORIAL":
+            candidate = next((row for row in self.store.list_candidates(
+                profile.account_id, run_id=run_id)
+                if row.get("candidate_id") == candidate_id), None)
+        else:
+            candidate = self.store.get_candidate(profile.account_id, candidate_id)
         if candidate is None:
             raise RoutingError("CANDIDATE_NOT_FOUND",
-                               f"no candidate {candidate_id!r} in this account's pool")
+                               f"no candidate {candidate_id!r} in the applicable pool")
         if not selected_by.strip():
             raise RoutingError("SELECTOR_REQUIRED",
                                "a choice needs a name: who picked this topic")
@@ -390,6 +399,14 @@ class ContentRouter:
         self.store.record_event(run_id, profile.account_id, TOPIC_SELECTED,
                                 f"{candidate_id} by {selected_by}")
 
+        if target_pipeline_for(profile) == "X_EDITORIAL":
+            self.store.update_run_state(run_id, TOPIC_SELECTED)
+            return RunResult(run_id, profile.account_id, "HOTSPOT_DISCOVERY",
+                             TOPIC_SELECTED,
+                             {"selected": candidate_id, "candidate": candidate,
+                              "next": "X_EDITORIAL_HANDOFF_REQUIRED",
+                              "message": "Verify primary sources, obtain owner input and use "
+                                         "the existing X post gate. No approval or publication."})
         intent, package = self._build_hotspot_brief(profile, candidate,
                                                      selected_by=selected_by)
         self._write_brief(run_id, package)
@@ -574,7 +591,8 @@ class ContentRouter:
     def candidates(self, account_id: str, *, run_id: Optional[str] = None
                    ) -> List[Dict[str, Any]]:
         profile = self.profile(account_id)
-        return self.store.list_candidates(profile.account_id, run_id=run_id)
+        return hotspot_route.diverse_candidates(
+            profile, self.store.list_candidates(profile.account_id, run_id=run_id))
 
     def status(self, account_id: str, run_id: str) -> RunResult:
         profile = self.profile(account_id)
@@ -656,11 +674,22 @@ class ContentRouter:
 
         if route_mode == "HOTSPOT_DISCOVERY":
             if state == CANDIDATES_READY:
-                pool = self.store.list_candidates(profile.account_id, run_id=run_id)
+                pool = self.candidates(profile.account_id, run_id=run_id)
                 return RunResult(run_id, profile.account_id, route_mode, state,
                                  {"candidates": pool,
                                   "plan_currency": self._plan_currency(run, profile),
                                   "next": self.next_action(state)})
+            if target_pipeline_for(profile) == "X_EDITORIAL" and state == TOPIC_SELECTED:
+                selected = self.store.list_candidates(profile.account_id, run_id=run_id,
+                                                       status="selected")
+                if len(selected) != 1:
+                    raise RoutingError("CANDIDATE_NOT_FOUND",
+                                       "X selection receipt is missing or ambiguous")
+                return RunResult(run_id, profile.account_id, route_mode, state,
+                                 {"next": "X_EDITORIAL_HANDOFF_REQUIRED",
+                                  "selected": selected[0]["candidate_id"],
+                                  "candidate": selected[0],
+                                  "message": "Continue through the existing X post gate."})
             return RunResult(run_id, profile.account_id, route_mode, state,
                              {"run": {key: value for key, value in run.items()
                                       if key not in ("plan_json", "intent_json")},

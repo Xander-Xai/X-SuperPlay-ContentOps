@@ -3,6 +3,8 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-11 — PR #249 open X research intake retains keyword-miss and UNKNOWN leads, rejects invalid references, and labels leads HOLD pending independent verification; non-X routing and publishing gates remain unchanged. Full V2 acceptance pending.
+> Last verified: 2026-12-10 — PR #249 candidate: reuse hotspot discovery for X_EDITORIAL with domain labels and separate native editorial handoff; no new publishing path.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).

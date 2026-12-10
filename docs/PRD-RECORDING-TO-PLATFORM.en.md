@@ -2,6 +2,8 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-11 — PR #249 affects only the separate X research intake and authoring entry; recording/video delivery and its acceptance remain unchanged.
+> Last verified: 2026-12-10 — PR #249 candidate concerns X editorial discovery only; recording and video-account flows remain unchanged. Runtime acceptance pending.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.

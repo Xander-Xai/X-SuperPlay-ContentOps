@@ -256,6 +256,117 @@ def test_each_account_declares_the_platforms_it_publishes_video_on():
     assert "gzh" not in explore.platforms
 
 
+def test_x_discovery_multiple_domains_and_no_video():
+    from contentops.routing.account_profile import target_pipeline_for, profile_video_capable
+    from contentops.routing import hotspot_route
+    profile = load_profile(ROOT, "x-superplay-english")
+    assert target_pipeline_for(profile) == "X_EDITORIAL"
+    assert not profile_video_capable(profile)
+    assert profile.platform == "x"
+    assert _check_discovery(profile.dna, []) == []
+    plan = hotspot_route.make_plan(profile)
+    assert "weibo-hot" in [source["source_id"] for source in plan["sources"]]
+    assert "github-search" in [source["source_id"] for source in plan["sources"]]
+    for title, domain in [("人工智能新模型", "ai_technology"), ("电影文化节", "entertainment_culture"),
+                          ("民生公共服务", "society_current_affairs"), ("企业消费经济", "business_finance"),
+                          ("求职面试", "work_growth"), ("旅行美食", "life_relationships")]:
+        assert hotspot_route.topic_domain(profile, title) == domain
+    assert hotspot_route.topic_domain(profile, "daily") is None
+    rows = [{"topic_domain": "ai_technology", "id": 1},
+            {"topic_domain": "ai_technology", "id": 2},
+            {"topic_domain": "life_relationships", "id": 3}]
+    assert [row["id"] for row in hotspot_route.diverse_candidates(profile, rows)] == [1, 3, 2]
+
+
+def test_x_domain_rejects_undeclared_vocabulary():
+    from contentops.routing.account_profile import validate_x_domains
+    dna = _dna(ACCOUNTS / "x-superplay-english.json")
+    dna["discovery"]["topic_domains"][0]["terms"].append("not-declared-anywhere")
+    assert validate_x_domains(dna["discovery"])
+
+
+def test_x_hotspot_offline_selection_no_generic_production():
+    import tempfile
+    import shutil
+    from datetime import datetime, timezone
+    from contentops.hotspots.adapters import FixtureAdapter
+    from contentops.hotspots.storage import RouterStore
+    from contentops.routing.models import RoutingError
+    from contentops.routing.router import ContentRouter
+    from contentops.routing.user_topic_route import UserTopicInput
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        target = root / "config" / "accounts"
+        target.mkdir(parents=True)
+        shutil.copy(ACCOUNTS / "x-superplay-english.json", target)
+        now = datetime.now(timezone.utc).isoformat()
+        fixture = FixtureAdapter({"weibo-hot": [
+            {"title": "电影文化节", "url": "https://example.org/film", "published_at": now},
+            {"title": "人工智能新模型", "url": "https://example.org/ai", "published_at": now},
+            {"title": "旅行美食", "url": "https://example.org/travel", "published_at": now},
+            # Synthetic regression; not an actual historical headline or Gold.
+            {"title": "陌生人姓名获广泛关注", "url": "https://example.org/unknown", "published_at": now},
+            {"title": "无效链接", "url": "file:///private", "published_at": now},
+        ]})
+        router = ContentRouter(root, store=RouterStore(root, home=root / "state"),
+                               adapters={key: fixture for key in SOURCES}, quality_fetcher=None)
+        result = router.start("x-superplay-english", "HOTSPOT_DISCOVERY")
+        assert result.state == "CANDIDATES_READY"
+        assert {row["topic_domain"] for row in result.detail["candidates"]} >= {
+            "entertainment_culture", "ai_technology", "life_relationships"}
+        assert result.detail["collection"]["failures"]
+        leads = [row for row in result.detail["candidates"] if row["topic_domain"] == "UNKNOWN"]
+        assert len(leads) == 1
+        assert leads[0]["discovery_review"]["account_term_verdict"] == "NO_ACCOUNT_TERM"
+        assert leads[0]["discovery_review"]["disposition"] == "HOLD"
+        assert leads[0]["discovery_review"]["major_omission_review_required"]
+        assert result.detail["collection"]["unclassified_research_leads"] == 1
+        assert result.detail["collection"]["rejected_by_reason"]["INVALID_DISCOVERY_LEAD"] == 1
+        # A non-X profile retains its strict relevance rejection.
+        from contentops.hotspots.adapters import RawItem
+        from contentops.hotspots.ranking import relevance_verdict
+        non_x = load_profile(ROOT, "x-superplay-1024")
+        assert not relevance_verdict(RawItem(source_id="weibo-hot",
+            title="陌生人姓名获广泛关注", url="https://example.org/unknown"), non_x)["accepted"]
+        candidate = result.detail["candidates"][0]
+        other_fixture = FixtureAdapter({"weibo-hot": [
+            {"title": "企业消费经济", "url": "https://example.org/economy", "published_at": now},
+        ]})
+        other = ContentRouter(root, store=router.store,
+                              adapters={key: other_fixture for key in SOURCES}, quality_fetcher=None)
+        other_result = other.start("x-superplay-english", "HOTSPOT_DISCOVERY")
+        try:
+            router.select("x-superplay-english", result.run_id,
+                          other_result.detail["candidates"][0]["candidate_id"], selected_by="Founder")
+        except RoutingError as exc:
+            assert exc.code == "CANDIDATE_NOT_FOUND"
+        else:
+            raise AssertionError("selection cannot cross discovery runs")
+        try:
+            router.select("x-superplay-english", result.run_id, candidate["candidate_id"], selected_by="")
+        except RoutingError as exc:
+            assert exc.code == "SELECTOR_REQUIRED"
+        else:
+            raise AssertionError("selection without owner refused")
+        selected = router.select("x-superplay-english", result.run_id, candidate["candidate_id"], selected_by="Founder")
+        assert selected.state == "TOPIC_SELECTED"
+        assert selected.detail["next"] == "X_EDITORIAL_HANDOFF_REQUIRED"
+        assert not router.brief_path(result.run_id).exists()
+        resumed = router.resume("x-superplay-english", result.run_id)
+        assert resumed.detail["next"] == "X_EDITORIAL_HANDOFF_REQUIRED"
+        assert resumed.detail["selected"] == candidate["candidate_id"]
+        for call, code in [
+            (lambda: router.start("x-superplay-english", "USER_TOPIC", UserTopicInput(topic="电影")), "X_EDITORIAL_HANDOFF_REQUIRED"),
+            (lambda: router.approve("x-superplay-english", result.run_id, reviewer="Founder", confirmed=True), "ILLEGAL_TRANSITION"),
+        ]:
+            try:
+                call()
+            except RoutingError as exc:
+                assert exc.code == code
+            else:
+                raise AssertionError("X cannot enter generic production")
+
+
 def main() -> int:
     tests = tuple(value for name, value in sorted(globals().items())
                   if name.startswith("test_") and callable(value))

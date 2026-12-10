@@ -1,5 +1,9 @@
 # X Bilingual Creator Track / Original Content Rewards
 
+**Daily entry (2026-12-10):** [Unified X daily invocation](../../docs/EDITORIAL-OPS.md#x-unified-daily-invocation). Generic post requests without a topic trigger multi-domain discovery first. Explicit topics and replies use existing X tracks; do not default to technical topics.
+
+**热点发现 V2（Owner 已要求落盘，运行时待验收）：** [权威 Spec 与 H01–H10 验收账本](../../docs/X-HOTSPOT-DISCOVERY-V2-SPEC.md)。泛发帖请求先开放发现、事件聚合、多领域比较和重大漏选复查，再推荐题目；无可用本地运行时按 ADVISORY_ONLY 执行并说明实际来源缺口。不得以关键词未命中、非技术题材或旧事件仍有新进展为直接淘汰理由。原有原创、人工选题及发布门禁保持。
+
 - [90 天原创奖励资格增长实验](original-content-rewards-90d.md)：当前计划草案，须人工确认账号、规则及实验恢复状态。
 - [资格截图的账号级快照模板](templates/x-rewards-eligibility-snapshots.csv)：只记录 Creator Studio 官方合格门槛；**没有自动采集**，公开库默认不保存真实个人账号指标。
 - [每周人工复盘模板](templates/x-rewards-weekly-review.md)。

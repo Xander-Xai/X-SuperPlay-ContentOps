@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-09T00:00:00+08:00",
+  "verified_at": "2026-12-11T02:06:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -511,6 +511,14 @@
       "created": "2026-12-10",
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
+      "expires": "2027-01-09"
+    },
+    {
+      "name": "fix/x-unified-editorial-entry-20261210",
+      "pr": 249,
+      "created": "2026-12-10",
+      "purpose": "Unify X daily invocation and reconnect the X account to existing multi-domain hotspot discovery; native editorial handoff and manual publication only; acceptance pending",
+      "status": "active",
       "expires": "2027-01-09"
     }
   ]

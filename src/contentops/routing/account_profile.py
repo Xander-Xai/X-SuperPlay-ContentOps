@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .models import RoutingError
+from ..accounts import X_SCHEMA
 
 ACCOUNTS_DIR = Path("config") / "accounts"
 DNA_SCHEMA = "contentops.account-dna/v2"
@@ -472,6 +473,32 @@ def _video_capable(dna: Dict[str, Any]) -> Tuple[str, ...]:
     return _strings(dna.get("platforms"))
 
 
+def validate_x_domains(discovery: Dict[str, Any]) -> List[str]:
+    """Domain vocabulary references declared keywords, not a second account."""
+    domains = discovery.get("topic_domains")
+    if not isinstance(domains, list) or not domains:
+        return ["X discovery.topic_domains must be a non-empty list"]
+    known = {keyword.term for keyword in _keywords(discovery, "keywords_positive")}
+    seen = set()
+    errors = []
+    for domain in domains:
+        if not isinstance(domain, dict):
+            errors.append("X domain must be an object")
+            continue
+        ident = domain.get("id")
+        terms = domain.get("terms")
+        if not isinstance(ident, str) or not ident.strip() or ident in seen:
+            errors.append("X domain id must be unique and non-empty")
+        else:
+            seen.add(ident)
+        if not isinstance(domain.get("label"), str) or not domain["label"].strip():
+            errors.append("X domain needs a label")
+        if (not isinstance(terms, list) or not terms or
+                any(not isinstance(term, str) or term not in known for term in terms)):
+            errors.append(f"X domain {ident!r} uses undeclared terms")
+    return errors
+
+
 def load_profile(root: Path, slug: str) -> AccountProfile:
     """Resolve one account's DNA into an :class:`AccountProfile`.
 
@@ -495,11 +522,11 @@ def load_profile(root: Path, slug: str) -> AccountProfile:
     if not isinstance(dna, dict):
         raise RoutingError("ACCOUNT_DNA_MALFORMED",
                            f"{path.as_posix()} must contain a JSON object")
-    if dna.get("schema") != DNA_SCHEMA:
+    if dna.get("schema") not in (DNA_SCHEMA, X_SCHEMA):
         raise RoutingError(
             "ACCOUNT_DNA_MALFORMED",
             f"{path.as_posix()} declares schema {dna.get('schema')!r}; this router "
-            f"reads {DNA_SCHEMA!r}")
+            f"reads {DNA_SCHEMA!r} or {X_SCHEMA!r} for discovery")
 
     discovery = dna.get("discovery")
     if not isinstance(discovery, dict):
@@ -513,6 +540,11 @@ def load_profile(root: Path, slug: str) -> AccountProfile:
             "ACCOUNT_DNA_MALFORMED",
             f"{slug} discovery block declares schema {discovery.get('schema')!r}; "
             f"expected {DISCOVERY_SCHEMA!r}")
+
+    if dna.get("schema") == X_SCHEMA:
+        domain_errors = validate_x_domains(discovery)
+        if domain_errors:
+            raise RoutingError("ACCOUNT_DNA_MALFORMED", "; ".join(domain_errors))
 
     positive = _keywords(discovery, "keywords_positive")
     negative = _keywords(discovery, "keywords_negative")
@@ -554,12 +586,14 @@ def load_profile(root: Path, slug: str) -> AccountProfile:
     narrative = dna.get("narrative") or {}
     evidence = dna.get("evidence") or {}
     duration = narrative.get("target_duration_s") or []
-    platforms = _video_capable(dna)
+    # X shares discovery, never the video producer.
+    is_x = dna.get("schema") == X_SCHEMA
+    platforms = () if is_x else _video_capable(dna)
 
     return AccountProfile(
         account_id=str(dna.get("slug") or slug),
         slug=str(dna.get("slug") or slug),
-        platform=(platforms[0] if platforms else ""),
+        platform=("x" if is_x else platforms[0] if platforms else ""),
         positioning=str(dna.get("promise") or dna.get("mission") or ""),
         decision_question=str(dna.get("decision_question") or ""),
         target_audience=_strings(dna.get("core_audience")) or _strings(dna.get("audience")),
@@ -618,4 +652,6 @@ def target_pipeline_for(profile: AccountProfile) -> str:
     A text-only account is not silently pushed into the video generator: it is
     given ``TEXT_ARTICLE`` and the video route is refused for it.
     """
+    if profile.dna.get("schema") == X_SCHEMA:
+        return "X_EDITORIAL"
     return "VIDEO" if profile.platforms else "TEXT_ARTICLE"

@@ -5,6 +5,8 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-11 — PR #249 increment retains keyword-miss/unknown X research leads, rejects invalid references, preserves non-X routing, and links the authoring prompt to the V2 spec. Expanded synthetic assertions await CI; live acceptance pending.
+> Last verified: 2026-12-10 — PR #249 adds three offline account-discovery regressions: six-domain matching, undeclared vocabulary rejection, and X selection/route isolation; CI and live results are not claimed.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -92,7 +94,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Content router | `tests/test_content_router.py` | 63 | yes |
 | Hotspot sources | `tests/test_hotspot_sources.py` | 51 | yes |
 | Account DNA | `tests/test_account_dna.py` | 37 | yes |
-| Account discovery | `tests/test_account_discovery.py` | 23 | yes |
+| Account discovery | `tests/test_account_discovery.py` | 26 | yes |
 | Script draft | `tests/test_script_draft.py` | 20 | yes |
 | Source quality | `tests/test_source_quality.py` | 21 | yes |
 | Account route | `tests/test_account_route.py` | 12 | yes |
