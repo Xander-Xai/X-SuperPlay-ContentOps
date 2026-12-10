@@ -82,6 +82,8 @@ def _print_candidates(candidates) -> None:
         print(f"   source    {candidate.get('source_id')}  rank {candidate.get('source_rank')}")
         print(f"   pillar    {candidate.get('pillar') or '-'}")
         print(f"   category  {candidate.get('category')}")
+        if candidate.get("topic_domain"):
+            print(f"   X domain  {candidate['topic_domain']}")
         angles = candidate.get("angles") or []
         if angles:
             print(f"   angles    {' / '.join(str(a) for a in angles)}")
@@ -238,6 +240,9 @@ def cmd_select(args: argparse.Namespace) -> int:
         return 0
     print(f"run        {result.run_id}")
     print(f"state      {result.state}")
+    if result.detail.get("next") == "X_EDITORIAL_HANDOFF_REQUIRED":
+        print(result.detail.get("message", ""))
+        return 0
     print(f"topic      {(result.detail.get('intent') or {}).get('topic')}")
     print(f"brief      {result.detail.get('brief')}")
     print(f"next       approve the brief: content route approve --run {result.run_id} "

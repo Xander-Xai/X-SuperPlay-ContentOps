@@ -39,7 +39,7 @@
         "artifact and limitation",
         "usable takeaway"
       ],
-      "scope": "Real-world AI/tool experiments when supported by genuine evidence; no invented tests."
+      "scope": "Real-world AI/tool experiments when supported by genuine evidence; no invented tests. Discovery vocabulary (not quotas): AI, 人工智能, 开源, 大模型, Agent, 科技, 芯片, 机器人, technology, AI model, open source, robotics."
     },
     {
       "name": "source_analysis",
@@ -50,7 +50,7 @@
         "mechanism or counterexample",
         "consequence"
       ],
-      "scope": "Evidence-led news, product and business commentary; AI is optional, verified claims mandatory."
+      "scope": "Evidence-led news, product and business commentary; AI is optional, verified claims mandatory. Discovery vocabulary (not quotas): 社会, 时事, 民生, 公共服务, 教育, 交通, 天气, current affairs, public services, education, transport, 商业, 经济, 财经, 消费, 企业, 创业, 就业市场, business, economy, finance, consumer, startup."
     },
     {
       "name": "general_interest",
@@ -60,7 +60,7 @@
         "original contrast, feeling or humor",
         "natural conversational finish"
       ],
-      "scope": "Work, entertainment, daily life and broader culture; not forced to be technical. This is a topic capacity guide, not a publication entitlement."
+      "scope": "Work, entertainment, daily life and broader culture; not forced to be technical. This is a topic capacity guide, not a publication entitlement. Discovery vocabulary (not quotas): 职场, 求职, 面试, 学习, 成长, 工作, career, job interview, learning, workplace, 娱乐, 文化, 电影, 电视剧, 游戏, 音乐, 体育, entertainment, culture, film, gaming, music, sports, 生活, 情感, 旅行, 美食, 家庭, 健康, 日常, everyday life, relationships, travel, food, family, health."
     }
   ],
   "content_pillars_note": {
@@ -231,7 +231,10 @@
       "red_team_questions": 1,
       "score_floor": 20,
       "dimension_floor": 4,
-      "dimension_floor_required": ["novelty", "evidence"],
+      "dimension_floor_required": [
+        "novelty",
+        "evidence"
+      ],
       "objective": "Light gate for a short general-interest text post: one clear thesis and one honest counterexample or boundary. It reduces the number of theses, not the novelty/evidence floor; technical/news posts keep 24/30 plus mechanism. Factual checks, originality, copyright, privacy and high-risk review still apply in full."
     }
   },
@@ -472,5 +475,782 @@
     "human_review_is_not_originality_evidence": true,
     "status_url_is_not_originality_evidence": true,
     "platform_eligibility_source": "templates/x-rewards-eligibility-snapshots.csv (Creator Studio observation only; a post record may say NOT_ASSESSED or PENDING_PLATFORM_REVIEW)"
+  },
+  "discovery": {
+    "schema": "contentops.account-discovery/v1",
+    "profile_version": "2026-12-10.1",
+    "profile_source": "config/accounts/x-superplay-english.json#discovery",
+    "declared_by": "Owner-authorized multi-domain discovery repair; discovery vocabulary only.",
+    "topic_domains": [
+      {
+        "id": "ai_technology",
+        "label": "AI与科技",
+        "terms": [
+          "AI",
+          "人工智能",
+          "开源",
+          "大模型",
+          "Agent",
+          "科技",
+          "芯片",
+          "机器人",
+          "technology",
+          "AI model",
+          "open source",
+          "robotics"
+        ]
+      },
+      {
+        "id": "society_current_affairs",
+        "label": "社会与时事",
+        "terms": [
+          "社会",
+          "时事",
+          "民生",
+          "公共服务",
+          "教育",
+          "交通",
+          "天气",
+          "current affairs",
+          "public services",
+          "education",
+          "transport"
+        ]
+      },
+      {
+        "id": "business_finance",
+        "label": "商业与财经",
+        "terms": [
+          "商业",
+          "经济",
+          "财经",
+          "消费",
+          "企业",
+          "创业",
+          "就业市场",
+          "business",
+          "economy",
+          "finance",
+          "consumer",
+          "startup"
+        ]
+      },
+      {
+        "id": "work_growth",
+        "label": "职场与成长",
+        "terms": [
+          "职场",
+          "求职",
+          "面试",
+          "学习",
+          "成长",
+          "工作",
+          "career",
+          "job interview",
+          "learning",
+          "workplace"
+        ]
+      },
+      {
+        "id": "entertainment_culture",
+        "label": "娱乐与文化",
+        "terms": [
+          "娱乐",
+          "文化",
+          "电影",
+          "电视剧",
+          "游戏",
+          "音乐",
+          "体育",
+          "entertainment",
+          "culture",
+          "film",
+          "gaming",
+          "music",
+          "sports"
+        ]
+      },
+      {
+        "id": "life_relationships",
+        "label": "生活与情感",
+        "terms": [
+          "生活",
+          "情感",
+          "旅行",
+          "美食",
+          "家庭",
+          "健康",
+          "日常",
+          "everyday life",
+          "relationships",
+          "travel",
+          "food",
+          "family",
+          "health"
+        ]
+      }
+    ],
+    "keywords_positive": [
+      {
+        "term": "AI",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "人工智能",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "开源",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "大模型",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "Agent",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "科技",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "芯片",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "机器人",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "technology",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "AI model",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "open source",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "robotics",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "workflow_artifact"
+        }
+      },
+      {
+        "term": "社会",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "时事",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "民生",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "公共服务",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "教育",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "交通",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "天气",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "current affairs",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "public services",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "education",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "transport",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "商业",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "经济",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "财经",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "消费",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "企业",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "创业",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "就业市场",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "business",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "economy",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "finance",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "consumer",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "startup",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "source_analysis"
+        }
+      },
+      {
+        "term": "职场",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "求职",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "面试",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "学习",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "成长",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "工作",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "career",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "job interview",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "learning",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "workplace",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "娱乐",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "文化",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "电影",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "电视剧",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "游戏",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "音乐",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "体育",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "entertainment",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "culture",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "film",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "gaming",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "music",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "sports",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "生活",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "情感",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "旅行",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "美食",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "家庭",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "健康",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "日常",
+        "language": "zh",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "everyday life",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "relationships",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "travel",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "food",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "family",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      },
+      {
+        "term": "health",
+        "language": "en",
+        "origin": {
+          "kind": "pillar_scope",
+          "pillar": "general_interest"
+        }
+      }
+    ],
+    "keywords_negative": [],
+    "source_allowlist": [
+      {
+        "source_id": "weibo-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "zhihu-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "baidu-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "douyin-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "bilibili-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "36kr-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "ithome",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "hacker-news",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "producthunt",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "solidot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "juejin-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "v2ex-hot",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "github-trending",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "github-search",
+        "why": "Existing registered discovery source; filter by relevance and verify claims separately."
+      },
+      {
+        "source_id": "trendradar-sqlite",
+        "why": "Reuse optional authorized local TrendRadar database; report unavailable if missing."
+      }
+    ],
+    "source_blocklist": [],
+    "preferred_sources": [],
+    "language": [
+      "zh",
+      "en"
+    ],
+    "geography": [
+      "CN",
+      "global"
+    ],
+    "content_formats": [
+      "text",
+      "image"
+    ],
+    "approval_policy": {
+      "topic_selection_required": true,
+      "brief_approval_required": true,
+      "publishing_requires_copy_review": true,
+      "approver_role": "Founder"
+    },
+    "match_weights": {
+      "profile_relevance": 30,
+      "audience_value": 15,
+      "evidence_availability": 20,
+      "freshness": 15,
+      "cross_source_signal": 10,
+      "originality_potential": 5,
+      "non_repetition": 5
+    }
   }
 }

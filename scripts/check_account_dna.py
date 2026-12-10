@@ -449,6 +449,13 @@ def check_account_document(
         return check_account(dna, root, warnings)
     if kind == X:
         failures = check_x_account(dna, root, warnings)
+        from contentops.routing.account_profile import validate_x_domains
+        discovery = dna.get("discovery")
+        if not isinstance(discovery, dict):
+            failures.append("X account requires a discovery block")
+        else:
+            failures.extend(_check_discovery(dna, warnings if warnings is not None else []))
+            failures.extend(validate_x_domains(discovery))
         slug = str(dna.get("slug") or "<no slug>")
         return [f"[{slug}] {failure}" for failure in failures]
     schema = dna.get("schema")
