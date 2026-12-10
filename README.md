@@ -4,6 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-11 — PR #249 增量：X 未命中词或未知领域保留为待核查候选，无效引用拒绝；非 X 路由不变。Spec 及账号写作入口已同步，新增合成回归断言待 CI；真实验收未完成。
+> Last verified: 2026-12-11 — X open research intake candidate only; no live acceptance.
 > 最后验证：2026-12-10 — X 日常入口候选 PR #249：统一自然语言调用规范，复用现有热点 Router 的六领域发现和人工选题；原生 X 写作审核、手动发布门禁不变。尚未合并或运行时验收。
 > Last verified: 2026-12-10 — X daily entry candidate PR #249; existing publication gates unchanged.
 > 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。

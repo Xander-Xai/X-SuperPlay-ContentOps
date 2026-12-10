@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-11 — PR #249 increment retains keyword-miss/unknown X research leads, rejects invalid references, preserves non-X routing, and links the authoring prompt to the V2 spec. Expanded synthetic assertions await CI; live acceptance pending.
 > Last verified: 2026-12-10 — PR #249 adds three offline account-discovery regressions: six-domain matching, undeclared vocabulary rejection, and X selection/route isolation; CI and live results are not claimed.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.

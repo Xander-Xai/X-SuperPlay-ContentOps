@@ -4,6 +4,8 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-11 — PR #249 increment retains keyword-miss/unknown X research leads, rejects invalid references, preserves non-X routing, and links the authoring prompt to the V2 spec. Expanded synthetic assertions await CI; live acceptance pending.
+> 最后验证：2026-12-11 — X 开放研究候选增量，尚未真实验收。
 > Last verified: 2026-12-10 — Candidate PR #249 adds a unified X daily invocation contract and six-domain discovery through the existing hotspot router; native X editorial and manual publishing gates remain unchanged. Not merged or runtime-accepted.
 > 最后验证：2026-12-10 — X 日常入口候选 PR #249；既有发布门禁不变。
 > Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).

@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-11, PR #249 base `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` checked; V2 spec recorded and open X research intake is an unmerged increment, full runtime acceptance pending.
 > Last verified: 2026-12-10, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` checked at PR #249 creation; X daily entry is a branch candidate, not merged or runtime-accepted.
 > Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval).
 > Last verified: 2026-12-08, `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` (#233 docs-only merge; code facts unchanged since #236 `7afd0c9d`; PR #234/#235/#236; #236 fixes the general_interest original-post count in the local learning loop). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
@@ -50,6 +51,14 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-11 for PR #249
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (PR base) |
+| X hotspot discovery V2 | Spec committed; increment `d9e9c42027517b786f93bd614a697f3f9f1c5274` retains keyword-miss and UNKNOWN X research leads, all requiring independent verification |
+| Boundary | Draft, unmerged; current increment CI pending; live sources, Gold and independent Agent not accepted |
 
 ### Git — verified 2026-12-10 at PR #249 creation
 
