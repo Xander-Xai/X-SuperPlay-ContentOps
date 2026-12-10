@@ -63,6 +63,12 @@ SAU_VENV_BIN = ROOT / ".runtime" / "sau-venv" / "Scripts"
 DELIVERY_DIR = "06_delivery"
 THUMB_RATIOS = {"3:4": 0.75, "4:3": 4.0 / 3.0, "16:9": 16.0 / 9.0}
 
+#: The only per-platform outcome that means the uploader actually ran to
+#: completion for this package. Everything else is a refusal or a failure.
+DISPATCH_SUCCESS = "UPLOADER_EXIT_0"
+#: Exit code for a dispatch whose execution request did not fully succeed.
+DISPATCH_REFUSED_EXIT = 2
+
 
 def _resolve_uploader(name: str) -> tuple[str, str]:
     """Locate the uploader without pretending a missing tool exists.
@@ -373,6 +379,27 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
+def dispatch_exit_code(payload: dict[str, Any], execute_requested: bool) -> int:
+    """Return 0 only when an execution request actually succeeded.
+
+    A dry run (no ``--execute``) merely builds the argv and is a success. Once
+    ``--execute`` is set, success means every selected platform reached
+    ``UPLOADER_EXIT_0``. A refusal (no grant, no login, uploader missing, package
+    blocker) or an uploader failure returns non-zero, so automation cannot
+    mistake a dispatch that never happened for a published work. This is the
+    fail-closed signal beside the per-platform detail already recorded in the
+    dispatch receipt.
+    """
+    if not execute_requested:
+        return 0
+    results = payload.get("results") or []
+    if not results:
+        return DISPATCH_REFUSED_EXIT
+    if all(row.get("outcome") == DISPATCH_SUCCESS for row in results):
+        return 0
+    return DISPATCH_REFUSED_EXIT
+
+
 def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     wanted = [p.strip() for p in (args.platforms or "").split(",") if p.strip()]
@@ -632,7 +659,7 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = dispatch(project_dir, package, args)
     _emit(payload)
-    return 0
+    return dispatch_exit_code(payload, bool(args.execute))
 
 
 if __name__ == "__main__":

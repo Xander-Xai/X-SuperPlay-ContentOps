@@ -25,6 +25,7 @@ from contentops.accounts import load_account  # noqa: E402
 from contentops.platforms import video_delivery  # noqa: E402
 from contentops.platforms import video_package  # noqa: E402
 from contentops.platforms import video_specs  # noqa: E402
+import video_deliver  # noqa: E402
 
 ACCOUNT_1024 = ROOT / "config" / "accounts" / "x-superplay-1024.json"
 ACCOUNT_FI = ROOT / "config" / "accounts" / "x-superplay-future-intelligence.json"
@@ -352,6 +353,81 @@ def test_metrics_are_kept_only_as_numbers_and_labelled_as_manual() -> None:
     assert receipt["metrics"] == {"views": 12}, receipt["metrics"]
     assert "人工" in receipt["metrics_note"]
     assert receipt["state"] != "PUBLISHED"
+
+
+# ---------------------------------------------------------- dispatch exit code
+
+
+def test_dispatch_dry_run_is_a_success() -> None:
+    payload = {"results": [{"platform_id": "bilibili", "outcome": "PACKAGE_ONLY"}]}
+    assert video_deliver.dispatch_exit_code(payload, execute_requested=False) == 0
+
+
+def test_dispatch_execute_fails_closed_on_refusal_or_failure() -> None:
+    refused = {"results": [{"platform_id": "bilibili", "outcome": "REFUSED"}]}
+    assert video_deliver.dispatch_exit_code(refused, execute_requested=True) != 0
+    failed = {"results": [{"platform_id": "bilibili", "outcome": "UPLOADER_FAILED"}]}
+    assert video_deliver.dispatch_exit_code(failed, execute_requested=True) != 0
+    partial = {"results": [
+        {"platform_id": "bilibili", "outcome": "UPLOADER_EXIT_0"},
+        {"platform_id": "douyin", "outcome": "UPLOADER_FAILED"},
+    ]}
+    assert video_deliver.dispatch_exit_code(partial, execute_requested=True) != 0
+
+
+def test_dispatch_execute_with_no_selected_platform_is_not_success() -> None:
+    assert video_deliver.dispatch_exit_code({"results": []}, execute_requested=True) != 0
+
+
+def test_dispatch_execute_succeeds_only_when_every_platform_exited_zero() -> None:
+    payload = {"results": [
+        {"platform_id": "bilibili", "outcome": "UPLOADER_EXIT_0"},
+        {"platform_id": "douyin", "outcome": "UPLOADER_EXIT_0"},
+    ]}
+    assert video_deliver.dispatch_exit_code(payload, execute_requested=True) == 0
+
+
+def test_a_refused_dispatch_never_runs_the_uploader() -> None:
+    """A refusal must not cross into the external uploader (no network write)."""
+    import argparse
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        package = {
+            "project": "p",
+            "account": "acct",
+            "video": "v.mp4",
+            "platforms": [{
+                "platform_id": "bilibili",
+                "state": video_package.STATE_READY,
+                "metadata": {"title": "t", "desc": "d", "tags_rendered": "a,b"},
+            }],
+        }
+        args = argparse.Namespace(
+            grant="", platforms="", account="", variant="vertical", tid="",
+            draft=False, headed=False, execute=True, sau_cmd="sau", timeout=5,
+        )
+        ran: List[str] = []
+
+        def _forbidden(*_a: object, **_k: object) -> object:
+            ran.append("ran")
+            raise AssertionError("the uploader must not run for a refused platform")
+
+        saved = (video_deliver._resolve_uploader, video_deliver.hidden_run,
+                 video_delivery.cookie_present, video_delivery.load_grant)
+        try:
+            video_deliver._resolve_uploader = lambda name: ("sau", "on_path")
+            video_delivery.cookie_present = lambda *a, **k: (True, "cookie.json")
+            video_delivery.load_grant = lambda *a, **k: {}
+            video_deliver.hidden_run = _forbidden
+            payload = video_deliver.dispatch(project, package, args)
+        finally:
+            (video_deliver._resolve_uploader, video_deliver.hidden_run,
+             video_delivery.cookie_present, video_delivery.load_grant) = saved
+
+        assert ran == [], ran
+        assert payload["results"][0]["outcome"] == video_delivery.REFUSED
+        assert video_deliver.dispatch_exit_code(payload, execute_requested=True) != 0
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [
