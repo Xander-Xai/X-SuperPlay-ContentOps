@@ -41,6 +41,9 @@ Read:
 
 **Privacy and originality:** The source posts may be third-party works. The ledger contains paraphrases and mechanics, not a copy-paste dataset. No copied distinctive text, media without rights, private screenshots, customer/DM data, account credentials or raw identifiable analytics in public Git.
 
+## Interaction V1 reply adapter (2026-12-10)
+For REPLY_DRAFT, load [Interaction V1 reference](../x-organic-growth-operator/references/interaction-v1.md) before writing. Triage first; one primary strategy (information/real experience/counterexample/help/viewpoint/humor/question/empathy), one concise same-language draft by default, no generic praise or invented personal experience. OBSERVE/SKIP when no safe useful contribution; output a brief reason only when necessary. Owner may edit or reject; learn tone only from owner-provided corrections, not assumed performance. Preserve rewards original-input and manual gates.
+
 ## Execution steps
 
 ### 1. Bind the task
