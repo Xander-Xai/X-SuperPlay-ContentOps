@@ -273,3 +273,56 @@ python scripts/editorial_inbox.py lead --feedback-id <id> --reviewer Founder --c
 ```
 
 Use the same local data and metrics directories as the existing editorial/learning tools. X feedback can bind only if its real publication is in the existing cross-platform content index; no API or new metrics store. No automatic outreach or inferred paid demand.
+
+## X unified daily invocation
+
+The single bilingual X account keeps its X schema and MANUAL_ONLY gate.
+It shares the existing Content Router's discovery, source registry and
+storage. X selection ends at TOPIC_SELECTED and hands off to the existing
+X post gate, not the video/article producer.
+
+| Natural-language request | First action | Output |
+|---|---|---|
+| 我要发X / 给我一条X帖子 (no selected topic) | Load Strategy and X DNA; discover multiple domains and source classes | Shortlist with dates, source links, reason, limitations; recommend one or skip |
+| 今天有什么热点 / 新闻热点 | Current public news and hotlists; verify event date and primary source | Timely relevant candidates; no fabricated news |
+| 指定话题 / 用户素材 | Preserve topic, verify sources and owner material | Research/outline/editing feedback; native X gate |
+| 帮我回复 / pasted post with reply request | Interaction V1 + Growth Operator + Copywriter | One natural same-language reply or OBSERVE/SKIP |
+| 今天运营X / 复盘 | Existing Strategy budget and private metrics | Advisory plan or observed review; absent data unknown |
+
+Topic domains (AI/technology, society/current affairs, business/finance,
+work/growth, entertainment/culture, life/relationships) are declared in
+`config/accounts/x-superplay-english.json#discovery.topic_domains`.
+They are not writing modes (workflow_artifact, source_analysis,
+general_interest), A/B/C interaction-source labels, or mandatory quotas.
+Source classes: actual news/hotlists, authorized manual X discussions,
+owner experience/projects, evergreen audience questions. Expression:
+news, independent view, analysis, humor, tutorial, reflection, discussion.
+Format: text, rights-cleared image; video stays on its separate gate.
+
+Repository-local discovery:
+```text
+python scripts/content_route.py start --account x-superplay-english --mode hotspot --plan-only --json
+python scripts/content_route.py start --account x-superplay-english --mode hotspot --freshness-hours 72 --json
+python scripts/content_route.py candidates --account x-superplay-english --run <actual-run-id> --json
+python scripts/content_route.py select --account x-superplay-english --run <actual-run-id> --candidate <actual-candidate-id> --by Founder --json
+```
+Plan-only is not collection. Collection reports source failures and actual
+observed domains; the best available candidate per domain precedes remaining
+candidates without changing scores. Missing domains are not filled by
+fabrication. TrendRadar requires the actual local DB; manual X observations
+are not an X trend API. Check event date and primary source; hot-list rank
+is not proof. Avoid stale cache or repeated topics; check existing private
+URL ledger if accessible, otherwise say unknown. Carry actual source URL,
+run/candidate ID and owner choice into research and existing private
+`x_post.py --new <PRIVATE_ROOT>/x-growth-en --id <actual-id> --topic <chosen-topic>`
+record. Explicit X topics use that native gate; never force a generic video
+or article brief. Selection is not approval. Research, originality,
+rights and human-review gates are unchanged. For rewards-mainline without
+substantial owner input, return research/questions/editing checklist only;
+general_writing stays separate. Reuse existing private metrics, no new
+scraper, ledger, quota, auto-send or production permission.
+
+In ChatGPT/Coding Agent without local execution, use available authorized
+tools with explicit coverage limitations; never pretend to have run CLI or
+read private ledgers. Offline regressions are not proof of live discovery,
+independent Agent invocation, account growth, or publication.

@@ -37,6 +37,19 @@ If not → don't do it now.
 11. **Each change carries risk-appropriate verification.** Use the L0–L3 policy in `docs/TEST-PLAN.md`; do not run unrelated checks. `doctor.py` is for environment/runtime/install/deployment changes, and `qc_video.py` is for actual video artifacts or video-QC behavior. Run `python scripts/dev_check.py` once as the complete local gate when preparing a PR, not after every small edit. `--quick` only skips the repository policy check; it is not a targeted test mode.
 12. **Research before copy.** Every content piece must pass the signed pre-copy research gate (`contentops.precopy-research/v1`) before `script/master.md`, `02_draft/draft.md` or any copy approval: bind the router's `ContentIntent`, read the relevant project files, verify authoritative sources, write an outline, an evidence list and a boundary statement, then have a named human sign with `--confirm`. The gate is fail-closed, has no `--force`, and any edit to the research artifacts makes the approval `STALE`. Because the intent is one of the fingerprinted artifacts and must match `00_brief/brief.json`, an approval can never be carried over to a re-routed topic. Procedure: [docs/PRECOPY-RESEARCH.md](docs/PRECOPY-RESEARCH.md).
 
+## X daily editorial entry (2026-12-10)
+
+A generic X post request ("我要发X" / "给我一条X帖子") with no selected topic
+means **multi-domain discovery first**. Load the [unified daily invocation](docs/EDITORIAL-OPS.md#x-unified-daily-invocation),
+Strategy SOP, account DNA and existing writing/interaction references.
+Compare current news/hotlists, authorized X discussions, owner experiences and
+evergreen audience problems; report unavailable sources and actual domain
+coverage. Do not default to AI or invent news. Explicit topics use X editorial
+research and the native X post gate; pasted posts with a reply request use
+Interaction V1. Preserve owner selection, originality, evidence, rights,
+human review and manual-only boundaries. Do not claim local CLI execution
+or access to private records unless actually performed.
+
 ## X interaction entry (2026-12-10)
 
 For an X reply request or manual interaction planning, read [the existing Growth Operator](skills/x-organic-growth-operator/SKILL.md), [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) and [Interaction V1 reference](skills/x-organic-growth-operator/references/interaction-v1.md). A safe pasted-text reply can be an advisory draft, not a published or verified item; triage REPLY_DRAFT / OBSERVE / SKIP, default one natural same-language draft, preserve owner review and all production-package/pre-copy gates. No automated X actions; no actual Skill invocation or runtime acceptance is implied by this entry. Creator-case learning is supplemental, not a competing routing policy. Follow the existing private project and metric records; no new schemas.

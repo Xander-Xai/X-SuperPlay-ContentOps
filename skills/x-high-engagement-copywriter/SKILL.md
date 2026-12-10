@@ -46,6 +46,9 @@ Read:
 ## Interaction V1 reply adapter (2026-12-10)
 For reply triage (including OBSERVE/SKIP), load [Interaction V1 reference](../x-organic-growth-operator/references/interaction-v1.md) before writing. Triage first; one primary strategy (information/real experience/counterexample/help/viewpoint/humor/question/empathy), one concise same-language draft by default, no generic praise or invented personal experience. OBSERVE/SKIP when no safe useful contribution; output a brief reason only when necessary. Owner may edit or reject; learn tone only from owner-provided corrections, not assumed performance. Preserve rewards original-input and manual gates.
 
+## Daily entry before writing (2026-12-10)
+For a generic post request with no selected topic, follow [unified X daily invocation](../../docs/EDITORIAL-OPS.md#x-unified-daily-invocation). Discover and compare multiple available domains/source classes first; report gaps, recommend a candidate, then honor owner selection and originality. Do not default to AI because the owner is a developer. No runtime or publication permission is implied.
+
 ## Execution steps
 
 ### 1. Bind the task
