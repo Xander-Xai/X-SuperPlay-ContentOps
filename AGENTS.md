@@ -39,6 +39,18 @@ If not → don't do it now.
 
 ## X daily editorial entry (2026-12-10)
 
+**X hotspot discovery V2 owner requirement (SPEC_RECORDED):** read
+[the X V2 specification](docs/X-HOTSPOT-DISCOVERY-V2-SPEC.md) for all
+generic X original-post and hotspot requests. Discover market-wide signals
+before account matching; compare candidate events, verify substantive recent
+developments and check important omissions before recommending. Keyword
+misses/UNKNOWN domains are not an advisory rejection reason. Until the runtime
+implementation and real acceptance are proven, execute the spec as an
+ADVISORY_ONLY workflow using actually available authorized tools, disclose
+coverage gaps and do not claim the older router implements V2. Explicit topics
+and reply requests retain their native paths; rewards-mainline owner input and
+human-only publication remain mandatory.
+
 A generic X post request ("我要发X" / "给我一条X帖子") with no selected topic
 means **multi-domain discovery first**. Load the [unified daily invocation](docs/EDITORIAL-OPS.md#x-unified-daily-invocation),
 Strategy SOP, account DNA and existing writing/interaction references.

@@ -276,6 +276,15 @@ Use the same local data and metrics directories as the existing editorial/learni
 
 ## X unified daily invocation
 
+**V2 decision contract:** [X 热点发现 V2 Spec](X-HOTSPOT-DISCOVERY-V2-SPEC.md)
+is the owner-authorized target for X only. It supersedes the older candidate
+selection policy below where they conflict (open discovery before relevance,
+event-based recency, domain-fair ranking, major omission check). Existing CLI
+examples below describe the #249 baseline, not proven V2 runtime. Until H02–H10
+are evidenced, use the spec's ADVISORY_ONLY fallback in chat/agents; never
+claim live X trends, CLI execution or full coverage without evidence. Reuse
+existing storage, receipts, editorial and manual gates.
+
 The single bilingual X account keeps its X schema and MANUAL_ONLY gate.
 It shares the existing Content Router's discovery, source registry and
 storage. X selection ends at TOPIC_SELECTED and hands off to the existing

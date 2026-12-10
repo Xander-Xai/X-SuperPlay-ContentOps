@@ -14,6 +14,13 @@ Use user-provided material or sources the operator is authorized to access.
 
 ## Canonical X authority (all tasks)
 
+For generic original-post planning and current hotspot discovery, read
+[X hotspot discovery V2](../../docs/X-HOTSPOT-DISCOVERY-V2-SPEC.md). Market-wide
+discovery comes before account relevance; compare and cluster events, then
+review important omissions. Use the advisory fallback until V2 runtime has
+actual acceptance evidence. Record unavailable channels and do not invent X
+trend ranks or access. This rule does not replace Interaction V1 for replies.
+
 X Strategy SOP V2.0-R1 governs business priority; the registered Account DNA
 in config/accounts/x-superplay-english.json governs the single bilingual account's
 execution. The V2.0-R1 starting point is experimental, not a quota:
