@@ -36,6 +36,7 @@ from process_utils import hidden_run  # noqa: E402
 
 from contentops.platforms import multichannel as mc  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
+from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms.registry import validate_registry  # noqa: E402
 
 RUNTIME_TOOLS = ROOT / ".runtime" / "multichannel-tools"
@@ -398,6 +399,25 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     # and refuse every draft as UNKNOWN_PLATFORM_ID.
     if doc.get("platform_id") not in mc.delivery_platform_ids():
         _emit({"status": "blocked", "network_called": False, "reason": "UNKNOWN_PLATFORM_ID"})
+        return 1
+    # Offline gate BEFORE any external CLI / network call. Delivery consumes the
+    # validation result; it must not reach the browser bridge for a draft the gate
+    # refuses (hard blockers, a self-asserted publish_authorized, a non-draft mode,
+    # or a policy-refused platform such as douyin).
+    gate = delivery_gate.authorize_delivery(
+        str(doc.get("platform_id")),
+        blockers=doc.get("blockers") or [],
+        publish_authorized_claim=bool(doc.get("publish_authorized")),
+        mode="draft",
+    )
+    if not gate.allowed:
+        _emit({
+            "status": "blocked", "network_called": False,
+            "platform_id": doc.get("platform_id"),
+            "reason": "DELIVERY_GATE_REFUSED",
+            "gate": gate.to_dict(),
+            "published": False, "generated_at": _stamp(),
+        })
         return 1
     if not CLI_ENTRY.is_file():
         _emit({"status": "blocked", "network_called": False, "reason": "EXTERNAL_CLI_NOT_INSTALLED"})

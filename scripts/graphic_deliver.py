@@ -80,6 +80,30 @@ def _prepare_article(draft, work_dir: Path) -> Path:
     return path
 
 
+def _finish(args, package: dict, results: list) -> int:
+    """Write the delivery receipt and return 0 only if at least one draft was made."""
+    ok = [r for r in results if r["ok"]]
+    payload = {
+        "schema": "contentops.graphic-deliver/v1",
+        "generated_at": _stamp(),
+        "package_id": package.get("bundle_id"),
+        "bundle_sha256": package.get("bundle_sha256"),
+        "attempted": len(results),
+        "delivered": len(ok),
+        "failed": len(results) - len(ok),
+        "published": False,
+        "note": "全部为平台草稿；未执行任何发布动作",
+        "results": results,
+    }
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"attempted": len(results), "delivered": len(ok),
+                      "failed": len(results) - len(ok), "output": str(out_path)},
+                     ensure_ascii=False, indent=2), flush=True)
+    return 0 if ok else 1
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in {"login", "bridge"}:
         command = sys.argv.pop(1)
@@ -139,6 +163,37 @@ def main() -> int:
         # to the bridge on the theory that the platform might accept it anyway.
         print(f"BLOCKERS present, those platforms will be refused: {blockers}", flush=True)
 
+    # Decide the gate for every selected platform BEFORE importing Playwright or
+    # booting the bridge. A run whose every platform is refused must not open a
+    # browser at all, and the decisions computed here are reused in the loop.
+    gate_decisions = {
+        pid: delivery_gate.authorize_delivery(
+            pid,
+            blockers=list(drafts[pid][0].blockers),
+            publish_authorized_claim=bool(package.get("publish_authorized")),
+            mode="draft",
+        )
+        for pid in ids
+    }
+    if not any(gate_decisions[pid].allowed and _bridge_adapter(pid) for pid in ids):
+        refused = []
+        for pid in ids:
+            draft = drafts[pid][0]
+            gate = gate_decisions[pid]
+            refused.append({
+                "platform_id": pid,
+                "bridge_adapter": _bridge_adapter(pid),
+                "registry_row": draft.registry_row,
+                "native_format": draft.native_format,
+                "blockers": list(draft.blockers),
+                "warnings": list(draft.warnings),
+                "gate": gate.to_dict(),
+                "status": "refused_by_gate",
+                "ok": False,
+                "reason": "; ".join(gate.reasons) or "DELIVERY_GATE_REFUSED",
+            })
+        return _finish(args, package, refused)
+
     cover = _resolve_cover(package)
     print(f"COVER {cover.name if cover else 'none'}", flush=True)
 
@@ -185,12 +240,7 @@ def main() -> int:
                     print(f"[SKIP] {pid}: no bridge channel", flush=True)
                     continue
 
-                gate = delivery_gate.authorize_delivery(
-                    pid,
-                    blockers=entry["blockers"],
-                    publish_authorized_claim=bool(package.get("publish_authorized")),
-                    mode="draft",
-                )
+                gate = gate_decisions[pid]
                 entry["gate"] = gate.to_dict()
                 if not gate.allowed:
                     entry.update({"status": "refused_by_gate", "ok": False,
@@ -240,26 +290,7 @@ def main() -> int:
                 print(f"HOLDING {args.login_hold}s — 在这个窗口里登录需要的平台，然后复跑", flush=True)
                 time.sleep(args.login_hold)
 
-    ok = [r for r in results if r["ok"]]
-    payload = {
-        "schema": "contentops.graphic-deliver/v1",
-        "generated_at": _stamp(),
-        "package_id": package.get("bundle_id"),
-        "bundle_sha256": package.get("bundle_sha256"),
-        "attempted": len(results),
-        "delivered": len(ok),
-        "failed": len(results) - len(ok),
-        "published": False,
-        "note": "全部为平台草稿；未执行任何发布动作",
-        "results": results,
-    }
-    out_path = Path(args.output)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"attempted": len(results), "delivered": len(ok),
-                      "failed": len(results) - len(ok), "output": str(out_path)},
-                     ensure_ascii=False, indent=2), flush=True)
-    return 0 if ok else 1
+    return _finish(args, package, results)
 
 
 if __name__ == "__main__":
