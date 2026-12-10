@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-11，新增 X 日常运营控制台（`scripts/x_daily.py`）；status/review/package/publish/metrics 路径已对照 `tests/test_x_daily.py` 复核。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
@@ -360,6 +361,29 @@ V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `f
 `*.mp4`，因此不依赖文件名。人工上传后执行
 `python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
 登记；工具退出码不是发布，URL 才是。
+
+## 6.10 X 日常运营
+
+`scripts/x_daily.py` 在同一套 X 把关之上回答“今天状态如何、下一件事是什么”，从不发布，也不调用 X API。
+
+```bash
+# 当日状态：额度、草稿判定、声称已发布但无 URL 的行、到期的 T+24H/T+72H/T+7D 窗口，以及唯一的下一步动作。
+python scripts/x_daily.py status --project projects/x-growth-en
+
+# 给单条记录评级；把 READY 的记录打成人工粘贴/上传包。
+python scripts/x_daily.py review --id 20261030-001
+python scripts/x_daily.py package --id 20261030-001
+
+# 真人发布后记录真实状态 URL（委托 scripts/x_post.py --mark-published；非 x.com 状态 URL 会先被拒绝）。
+python scripts/x_daily.py publish --id 20261030-001 \
+    --url https://x.com/<handle>/status/<digits> --reviewer <name>
+
+# 追加一次观测快照。未观测的指标直接省略；留空必须给 --missing-reason，0 表示观测到的零。
+python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
+    --source x_analytics --impressions 1200 --likes 12
+```
+
+任意命令加 `--json` 输出完整回执。`discover --editorial-dir <workspace>` 组合现有选题规划器；没有工作区时报告 `NO_EDITORIAL_WORKSPACE`，不会凭空生成候选。
 
 ## 7. Easel 上游监控
 

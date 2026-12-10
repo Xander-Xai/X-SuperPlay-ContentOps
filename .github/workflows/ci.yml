@@ -666,6 +666,9 @@ jobs:
       - name: Run X post gate regression tests
         run: python tests/test_x_post.py
 
+      - name: Run X daily-ops regression tests
+        run: python tests/test_x_daily.py
+
       - name: Run X contract-handoff regression tests
         run: python tests/test_x_contract_handoff.py
 
