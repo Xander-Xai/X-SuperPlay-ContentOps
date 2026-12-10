@@ -280,7 +280,7 @@ Use the same local data and metrics directories as the existing editorial/learni
 is the owner-authorized target for X only. It supersedes the older candidate
 selection policy below where they conflict (open discovery before relevance,
 event-based recency, domain-fair ranking, major omission check). Existing CLI
-examples below describe the #249 baseline, not proven V2 runtime. Until H02–H10
+examples below use the #249 runtime with partial open intake, not proven V2 runtime. Until H02–H10
 are evidenced, use the spec's ADVISORY_ONLY fallback in chat/agents; never
 claim live X trends, CLI execution or full coverage without evidence. Reuse
 existing storage, receipts, editorial and manual gates.

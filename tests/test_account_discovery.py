@@ -304,6 +304,9 @@ def test_x_hotspot_offline_selection_no_generic_production():
             {"title": "电影文化节", "url": "https://example.org/film", "published_at": now},
             {"title": "人工智能新模型", "url": "https://example.org/ai", "published_at": now},
             {"title": "旅行美食", "url": "https://example.org/travel", "published_at": now},
+            # Synthetic regression; not an actual historical headline or Gold.
+            {"title": "陌生人姓名获广泛关注", "url": "https://example.org/unknown", "published_at": now},
+            {"title": "无效链接", "url": "file:///private", "published_at": now},
         ]})
         router = ContentRouter(root, store=RouterStore(root, home=root / "state"),
                                adapters={key: fixture for key in SOURCES}, quality_fetcher=None)
@@ -312,6 +315,19 @@ def test_x_hotspot_offline_selection_no_generic_production():
         assert {row["topic_domain"] for row in result.detail["candidates"]} >= {
             "entertainment_culture", "ai_technology", "life_relationships"}
         assert result.detail["collection"]["failures"]
+        leads = [row for row in result.detail["candidates"] if row["topic_domain"] == "UNKNOWN"]
+        assert len(leads) == 1
+        assert leads[0]["discovery_review"]["account_term_verdict"] == "NO_ACCOUNT_TERM"
+        assert leads[0]["discovery_review"]["disposition"] == "HOLD"
+        assert leads[0]["discovery_review"]["major_omission_review_required"]
+        assert result.detail["collection"]["unclassified_research_leads"] == 1
+        assert result.detail["collection"]["rejected_by_reason"]["INVALID_DISCOVERY_LEAD"] == 1
+        # A non-X profile retains its strict relevance rejection.
+        from contentops.hotspots.adapters import RawItem
+        from contentops.hotspots.ranking import relevance_verdict
+        non_x = load_profile(ROOT, "x-superplay-1024")
+        assert not relevance_verdict(RawItem(source_id="weibo-hot",
+            title="陌生人姓名获广泛关注", url="https://example.org/unknown"), non_x)["accepted"]
         candidate = result.detail["candidates"][0]
         other_fixture = FixtureAdapter({"weibo-hot": [
             {"title": "企业消费经济", "url": "https://example.org/economy", "published_at": now},

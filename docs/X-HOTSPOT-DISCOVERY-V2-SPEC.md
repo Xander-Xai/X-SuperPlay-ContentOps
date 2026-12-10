@@ -1,7 +1,7 @@
 # X 热点发现 V2 — 开放发现、事件聚合、选题决策与验收
 
 > Last verified: 2026-12-10 — requirement and static gap review, not runtime acceptance.
-> 状态：SPEC_RECORDED / IMPLEMENTATION_PENDING / LIVE_ACCEPTANCE_NOT_RUN
+> 状态：SPEC_RECORDED / PARTIAL_IMPLEMENTATION / LIVE_ACCEPTANCE_NOT_RUN
 > 范围：单一双语 X 账号 `x-superplay-english`；关联 PR #249；不改变其他内容产线或商业策略权威。
 
 ## 1. 目标与现状
@@ -95,7 +95,7 @@ OPEN_DISCOVERY 是执行语义，不是新增 Router route_mode。项目本地�
 | ID | 任务 | 验收/证据 | 当前状态 |
 |---|---|---|---|
 | H01 | 梁杰财漏选事故复盘 | 基线源码、示例匹配、真实历史输入缺失说明；真实当日重放如可得 | STATIC_REVIEWED / HISTORICAL_REPLAY_UNKNOWN |
-| H02 | X 开放发现、解除硬关键词拒绝 | 未命中词的公共事件进入候选，非 X 既有门禁仍通过；UNKNOWN 可复查 | PENDING |
+| H02 | X 开放发现、解除硬关键词拒绝 | 未命中词的公共事件进入候选，非 X 既有门禁仍通过；UNKNOWN 可复查 | IMPLEMENTED_PENDING_CI（候选 HOLD，待真实来源） |
 | H03 | 国内外新闻、X 双语覆盖 | 每通道真实来源和成功/失败回执，X 无授权时正确降级；无违规自动化 | PENDING |
 | H04 | 事件聚合和跨语言分类 | 同事件多标题合并；同名不同事件不合并；来源可追溯 | PENDING |
 | H05 | 消除排序技术偏向 | 同证据强度的技术/非技术候选公平评价，保留评分原因和对照 | PENDING |
@@ -106,6 +106,8 @@ OPEN_DISCOVERY 是执行语义，不是新增 Router route_mode。项目本地�
 | H10 | ChatGPT/Coding Agent 实际调用 | 无主题泛请求自动读入口并完成发现、比较、复查；指定话题/回复不误路由；独立会话真实回执 | PENDING |
 
 执行顺序：H01 留存 → H02/H06 → H04/H05 → H03/H07/H08 → H09/H10。允许按依赖细分提交；每次固定 head，记录实际命令/输入/输出、证据路径、测试结果、剩余阻断，不把规格或 CI 当实际运营结果。不新建并行治理台账；将任务状态就地更新，关联 PR #249。
+
+2026-12-11 复验增量：原 Spec head 314f82d 的 CI run 48586598715 成功。已发现账号 authoring prompt 缺少 V2 链接并补齐；H02 本次实现仅限 X collector 开放 intake、UNKNOWN 保留、无效引用拒绝和研究 HOLD 标记。现有排名与来源仍是旧基线；H03–H10 尚未验收，H08 的标记不是已完成复查。测试使用合成 fixture，不能充当真实 Gold。
 
 ### 8.1 真实 Gold 与基线对照（不可拿合成数据冒充）
 
@@ -129,4 +131,4 @@ A=现有 #249 固定版本、同一来源输入；B=V2。离线固定输入检�
 
 ## 9. 停止条件及实施边界
 
-H02–H10 满足上述证据门禁，旧视频/图文回归不受影响，真实发现与独立调用通过，且 Owner 能在约定预算内选到有价值主题，即停止架构扩展并进入现有运营复盘。缺源、Gold、授权或环境时用 BLOCKED/NOT_RUN，不无限加爬虫、模型、向量库、数据库、UI 或额外 Skill。默认不自动发布、不自动评论、不自动点赞关注、不调用未授权付费服务，不修改 Strategy 数字目标、不合并 main。此文档提交只代表需求、advisory 调用口径和验收标准落盘，所有运行时开发及真实验收须另有证据。
+H02–H10 满足上述证据门禁，旧视频/图文回归不受影响，真实发现与独立调用通过，且 Owner 能在约定预算内选到有价值主题，即停止架构扩展并进入现有运营复盘。缺源、Gold、授权或环境时用 BLOCKED/NOT_RUN，不无限加爬虫、模型、向量库、数据库、UI 或额外 Skill。默认不自动发布、不自动评论、不自动点赞关注、不调用未授权付费服务，不修改 Strategy 数字目标、不合并 main。本文件记录需求、advisory 调用口径和验收标准；增量实现状态见 §8，所有运行时开发及真实验收须另有证据。

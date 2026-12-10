@@ -30,6 +30,7 @@ ranking is arithmetic over the account's declared weights.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -113,7 +114,9 @@ class CollectionResult:
             "sources": [result.to_dict() for result in self.fetch_results],
             "failures": self.failures,
             "topic_domains_observed": sorted({item["topic_domain"] for item in self.candidates
-                                              if item.get("topic_domain")}),
+                                              if item.get("topic_domain") and item["topic_domain"] != "UNKNOWN"}),
+            "unclassified_research_leads": sum(item.get("topic_domain") == "UNKNOWN"
+                                                for item in self.candidates),
         }
 
 
@@ -188,10 +191,22 @@ def collect(profile: AccountProfile, plan: Dict[str, Any], *,
             })
             continue
         verdict = relevance_verdict(item, profile)
-        if profile.dna.get("schema") == X_SCHEMA and verdict["accepted"]:
-            if not topic_domain(profile, f"{item.title} {item.snippet}"):
-                verdict = {"accepted": False, "reason": "NO_X_TOPIC_DOMAIN",
-                           "detail": "no declared domain matched"}
+        if profile.dna.get("schema") == X_SCHEMA:
+            # Open discovery is research intake, not evidence or approval.
+            # A new public event need not contain a predeclared account term.
+            try:
+                url = urlsplit(item.url)
+                usable = (bool(item.title.strip()) and url.scheme in ("http", "https")
+                          and bool(url.hostname) and not url.username and not url.password)
+            except ValueError:
+                usable = False
+            if not usable:
+                verdict = {"accepted": False, "reason": "INVALID_DISCOVERY_LEAD",
+                           "detail": "requires a nonempty title and public HTTP(S) reference"}
+            elif verdict["reason"] == "NO_ACCOUNT_TERM":
+                verdict = {"accepted": True, "reason": "OPEN_DISCOVERY",
+                           "detail": "no account term; retain for research and omission review"}
+            # Explicit excluded terms and all non-X rules are unchanged.
         if not verdict["accepted"]:
             rejected.append({
                 "source_id": item.source_id,
@@ -280,7 +295,15 @@ def collect(profile: AccountProfile, plan: Dict[str, Any], *,
                                distinct_sources=count,
                                also_seen_in=list(record.get("also_seen_in") or []))
         if profile.dna.get("schema") == X_SCHEMA:
-            full["topic_domain"] = topic_domain(profile, f"{item.title} {item.snippet}")
+            domain = topic_domain(profile, f"{item.title} {item.snippet}")
+            full["topic_domain"] = domain or "UNKNOWN"
+            full["discovery_review"] = {
+                "account_term_verdict": relevance_verdict(item, profile)["reason"],
+                "classification": "KEYWORD_HINT_ONLY" if domain else "UNKNOWN",
+                "disposition": "HOLD",
+                "reason": "research lead only; independently verify sources, event and editorial fit",
+                "major_omission_review_required": True,
+            }
         full["candidate_id"] = candidate_id_for(profile, full)
         full["plan_id"] = plan.get("plan_id")
         full["status"] = "candidate"
