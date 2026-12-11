@@ -103,6 +103,25 @@ def _work_dir() -> Path:
     from contentops.paths import tmp_root
 
     return tmp_root() / "m34-cash-recovery"
+
+
+def _activation_lease(payload, credential):
+    """A durable, request-identity-bound reservation for the one T2A call."""
+    from contentops.media.paid_lease import PaidRequestLease
+
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    work = _work_dir()
+    return PaidRequestLease(
+        provider="minimax",
+        modality="speech",
+        model=MODEL,
+        account_scope=f"{credential.credential_class}:{credential.source}",
+        fingerprint=fingerprint,
+        work_dir=work,
+        state_dir=work / "billing-state",
+    )
 RECEIPT = (
     ROOT
     / "projects/easel-enhanced-golden/receipts"
@@ -393,6 +412,7 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
             credential=payg.key,
             base_url=base_url,
             timeout_s=600,
+            lease=_activation_lease(payload, payg),
         )
     except NativeTtsRefusal as refusal:
         # A request WAS transmitted -- the transport was entered and answered,

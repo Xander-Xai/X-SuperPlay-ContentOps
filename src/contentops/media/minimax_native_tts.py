@@ -67,11 +67,14 @@ provably broken by the CLI transport.
 from __future__ import annotations
 
 import json
+import hashlib
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from contentops.media.paid_lease import PaidRequestLease
 
 __all__ = [
     "DOCUMENTED_CN_HOSTS",
@@ -390,6 +393,30 @@ def send_t2a_once(
     *,
     payload: Dict[str, Any],
     credential: str,
+    lease: PaidRequestLease,
+    base_url: str = MINIMAX_CN_HOST,
+    transport: Optional[Transport] = None,
+    timeout_s: float = 600.0,
+    clock: Optional[Callable[[], float]] = None,
+) -> NativeTtsResult:
+    """Send exactly one T2A request under a cross-process durable lease."""
+    with lease:
+        return _send_t2a_once_locked(
+            payload=payload,
+            credential=credential,
+            lease=lease,
+            base_url=base_url,
+            transport=transport,
+            timeout_s=timeout_s,
+            clock=clock,
+        )
+
+
+def _send_t2a_once_locked(
+    *,
+    payload: Dict[str, Any],
+    credential: str,
+    lease: PaidRequestLease,
     base_url: str = MINIMAX_CN_HOST,
     transport: Optional[Transport] = None,
     timeout_s: float = 600.0,
@@ -438,9 +465,11 @@ def send_t2a_once(
 
     send = transport or _urllib_transport
     t0 = (clock or time.monotonic)()
+    lease.mark_running()
     try:
         http_status, response_body = send(url, headers, body, float(timeout_s))
     except Exception as exc:  # noqa: BLE001 - any transport failure, never retried
+        lease.mark_ambiguous()
         # ``type(exc)`` only: a transport exception message can contain the
         # URL, and for some libraries parts of the request; it never contains
         # the header, and neither will this refusal.
@@ -455,6 +484,7 @@ def send_t2a_once(
     try:
         envelope = json.loads(response_body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
+        lease.mark_ambiguous()
         text_preview = response_body[:400].decode("utf-8", errors="replace")
         raise NativeTtsRefusal(
             REFUSAL_NON_JSON,
@@ -465,6 +495,7 @@ def send_t2a_once(
             response_text=text_preview,
         )
     if not isinstance(envelope, dict):
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             f"provider answered HTTP {http_status} with a JSON value that is not "
@@ -495,6 +526,7 @@ def send_t2a_once(
             raw=envelope,
         )
     if provider_code_int != 0:
+        lease.mark_definitely_not_submitted()
         raise NativeTtsRefusal(
             REFUSAL_PROVIDER_STATUS,
             f"provider refused with base_resp.status_code={provider_code_int} "
@@ -510,6 +542,7 @@ def send_t2a_once(
     audio_hex = data.get("audio") if isinstance(data, dict) else None
     audio_bytes = decode_hex_audio(audio_hex)
     if len(audio_bytes) == 0:
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             "provider reported success but returned zero audio bytes",
@@ -524,6 +557,7 @@ def send_t2a_once(
     extra_info = dict(extra_info)
     extra_info["_elapsed_ms"] = elapsed_ms
 
+    lease.mark_succeeded(hashlib.sha256(audio_bytes).hexdigest())
     return NativeTtsResult(
         http_status=http_status,
         trace_id=trace_id,

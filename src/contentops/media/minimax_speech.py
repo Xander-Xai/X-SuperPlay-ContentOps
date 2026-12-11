@@ -66,6 +66,7 @@ from contentops.media.audio import (  # noqa: E402
     technical_qc,
 )
 from contentops.media.billing_guard import BillingGuard  # noqa: E402
+from contentops.media.paid_lease import PaidRequestLease  # noqa: E402
 from contentops.media.transport import (  # noqa: E402
     CLI_ENV_VAR,
     REQUIRED_SIDECAR_FIELDS,
@@ -222,9 +223,13 @@ class MiniMaxMPlanProvider(MediaProvider):
         cli: Any = None,
         model: str = DEFAULT_MODEL,
         transport_credential: Optional[ResolvedCredential] = None,
+        account_scope: Optional[str] = None,
+        billing_state_dir: Optional[Path] = None,
     ) -> None:
         self._guard = guard
         self._work_dir = Path(work_dir)
+        self._account_scope = account_scope or os.environ.get("CONTENTOPS_MINIMAX_ACCOUNT_SCOPE") or "default"
+        self._billing_state_dir = billing_state_dir or (Path(work_dir) / "billing-state")
         self._cli = cli or resolve_cli()
         self._model = model
         # The credential the billing gate authorised, bound once into the child
@@ -395,95 +400,119 @@ class MiniMaxMPlanProvider(MediaProvider):
         import time
 
         last_error = ""
-        for current in range(attempt, MAX_ATTEMPTS + 1):
-            if current > attempt:
-                # Only reachable if the caller drove multiple attempts in one
-                # call; each still has to have changed something real.
-                self._validate_attempt(current, retry_reason, fingerprint, retry_from)
-            # Remove any previous file so a fresh mtime is meaningful and a
-            # stale asset can never be mistaken for this run's output.
-            for stale in (raw_path, normalized_path, sidecar_path):
-                if stale.exists():
-                    stale.unlink()
+        lease = PaidRequestLease(
+            provider=PROVIDER_NAME,
+            modality="speech",
+            model=model,
+            account_scope=self._account_scope,
+            fingerprint=fingerprint,
+            work_dir=self._work_dir,
+            state_dir=self._billing_state_dir,
+            allow_explicit_regeneration=bool(request.force),
+        )
+        with lease:
+            for current in range(attempt, MAX_ATTEMPTS + 1):
+                if current > attempt:
+                    # Only reachable if the caller drove multiple attempts in one
+                    # call; each still has to have changed something real.
+                    self._validate_attempt(current, retry_reason, fingerprint, retry_from)
+                # Remove any previous file so a fresh mtime is meaningful and a
+                # stale asset can never be mistaken for this run's output.
+                for stale in (raw_path, normalized_path, sidecar_path):
+                    if stale.exists():
+                        stale.unlink()
 
-            # Durable retry evidence, written before the call so a crash still
-            # leaves a record. An in-memory attribute cannot do this job: the
-            # operator runs attempt 2 as a separate process.
-            attempt_record = GenerationAttemptRecord(
-                provider=PROVIDER_NAME,
-                modality="speech",
-                fingerprint=fingerprint,
-                attempt_number=current,
-            )
-            attempt_path = attempt_record.write(self._work_dir)
-            started = time.time()
-            prefix = (
-                list(self._cli) if isinstance(self._cli, (list, tuple)) else [self._cli]
-            )
-            command: List[str] = prefix + [
-                "speech", "synthesize",
-                "--model", model,
-                "--text", cli_text,
-                "--voice", voice,
-                "--format", "wav",
-                "--out", str(raw_path),
-                "--quiet", "--non-interactive",
-            ]
-            if request.speed is not None:
-                command += ["--speed", str(request.speed)]
-            if request.text_normalization:
-                command += ["--text-normalization"]
-            command += lexicon.provider_arguments()
-
-            result = hidden_run(command, env=self._require_child_env(), timeout=600)
-            if result.returncode == 0:
-                try:
-                    verify_output(raw_path, not_before=started)
-                except RuntimeError as exc:
-                    last_error = (
-                        f"{exc} | cli_stdout={(result.stdout or '').strip()[:200]} "
-                        f"| cli_stderr={(result.stderr or '').strip()[:200]}"
-                    )
-                    attempt_record.mark_failed(
-                        "unverifiable_output", last_error
-                    ).write(self._work_dir)
-                    raise RuntimeError(
-                        f"speech generation could not be trusted on attempt "
-                        f"{current}/{MAX_ATTEMPTS}: {last_error}"
-                    ) from exc
-                outcome = self._finish(
-                    request=request,
-                    lexicon=lexicon,
-                    spoken_text=spoken_text,
-                    cli_text=cli_text,
-                    voice=voice,
-                    model=model,
+                # Durable retry evidence, written before the call so a crash still
+                # leaves a record. An in-memory attribute cannot do this job: the
+                # operator runs attempt 2 as a separate process.
+                attempt_record = GenerationAttemptRecord(
+                    provider=PROVIDER_NAME,
+                    modality="speech",
                     fingerprint=fingerprint,
-                    preflight=preflight,
-                    raw_path=raw_path,
-                    normalized_path=normalized_path,
-                    sidecar_path=sidecar_path,
-                    attempt=current,
-                    retry_reason=retry_reason,
+                    attempt_number=current,
                 )
-                attempt_record.mark_succeeded(
-                    outcome.receipt.normalized_sha256 or "",
-                    str(sidecar_path),
+                attempt_record.write(self._work_dir)
+                started = time.time()
+                prefix = (
+                    list(self._cli) if isinstance(self._cli, (list, tuple)) else [self._cli]
+                )
+                command: List[str] = prefix + [
+                    "speech", "synthesize",
+                    "--model", model,
+                    "--text", cli_text,
+                    "--voice", voice,
+                    "--format", "wav",
+                    "--out", str(raw_path),
+                    "--quiet", "--non-interactive",
+                ]
+                if request.speed is not None:
+                    command += ["--speed", str(request.speed)]
+                if request.text_normalization:
+                    command += ["--text-normalization"]
+                command += lexicon.provider_arguments()
+
+                lease.mark_running()
+                try:
+                    result = hidden_run(command, env=self._require_child_env(), timeout=600)
+                except Exception as exc:  # noqa: BLE001 - outcome of the call is unknown
+                    lease.mark_ambiguous()
+                    attempt_record.mark_failed(
+                        "cli_interrupted", type(exc).__name__
+                    ).write(self._work_dir)
+                    raise
+                if result.returncode == 0:
+                    try:
+                        verify_output(raw_path, not_before=started)
+                    except RuntimeError as exc:
+                        last_error = (
+                            f"{exc} | cli_stdout={(result.stdout or '').strip()[:200]} "
+                            f"| cli_stderr={(result.stderr or '').strip()[:200]}"
+                        )
+                        lease.mark_ambiguous()
+                        attempt_record.mark_failed(
+                            "unverifiable_output", last_error
+                        ).write(self._work_dir)
+                        raise RuntimeError(
+                            f"speech generation could not be trusted on attempt "
+                            f"{current}/{MAX_ATTEMPTS}: {last_error}"
+                        ) from exc
+                    outcome = self._finish(
+                        request=request,
+                        lexicon=lexicon,
+                        spoken_text=spoken_text,
+                        cli_text=cli_text,
+                        voice=voice,
+                        model=model,
+                        fingerprint=fingerprint,
+                        preflight=preflight,
+                        raw_path=raw_path,
+                        normalized_path=normalized_path,
+                        sidecar_path=sidecar_path,
+                        attempt=current,
+                        retry_reason=retry_reason,
+                    )
+                    attempt_record.mark_succeeded(
+                        outcome.receipt.normalized_sha256 or "",
+                        str(sidecar_path),
+                    ).write(self._work_dir)
+                    lease.mark_succeeded(outcome.receipt.normalized_sha256 or "")
+                    return outcome
+                last_error = (result.stderr or "")[-400:]
+                # The CLI answered with a refusal; it was not billed, so a
+                # deliberate retry with a changed input remains permitted.
+                lease.mark_definitely_not_submitted()
+                attempt_record.mark_failed(
+                    "provider_cli_nonzero_exit", last_error
                 ).write(self._work_dir)
-                return outcome
-            last_error = (result.stderr or "")[-400:]
-            attempt_record.mark_failed(
-                "provider_cli_nonzero_exit", last_error
-            ).write(self._work_dir)
-            if current == MAX_ATTEMPTS:
-                break
-            # A second attempt is only ever made by the caller, with a named
-            # reason. This loop does not retry on its own; it stops and reports.
-            raise RuntimeError(
-                f"speech generation failed on attempt {current}/{MAX_ATTEMPTS}: "
-                f"{last_error}. A second attempt requires a named failure reason "
-                f"and a changed text, lexicon, voice or parameter."
-            )
+                if current == MAX_ATTEMPTS:
+                    break
+                # A second attempt is only ever made by the caller, with a named
+                # reason. This loop does not retry on its own; it stops and reports.
+                raise RuntimeError(
+                    f"speech generation failed on attempt {current}/{MAX_ATTEMPTS}: "
+                    f"{last_error}. A second attempt requires a named failure reason "
+                    f"and a changed text, lexicon, voice or parameter."
+                )
 
         raise RuntimeError(
             f"speech generation failed after {MAX_ATTEMPTS} attempts: {last_error}"

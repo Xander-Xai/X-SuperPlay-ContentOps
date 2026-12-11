@@ -102,6 +102,7 @@ from contentops.media.mplan_identity import (
     PRODUCT,
     PROVIDER_NAME,
 )
+from contentops.media.paid_lease import PaidRequestLease
 from contentops.media.text_contamination import assess_text_contamination
 from contentops.media.transport import (
     load_sidecar,
@@ -220,9 +221,13 @@ class MiniMaxMPlanImageProvider(ImageProvider):
         cli: Any = None,
         model: str = DEFAULT_IMAGE_MODEL,
         transport_credential: Optional[ResolvedCredential] = None,
+        account_scope: Optional[str] = None,
+        billing_state_dir: Optional[Path] = None,
     ) -> None:
         self._guard = guard
         self._work_dir = Path(work_dir)
+        self._account_scope = account_scope or os.environ.get("CONTENTOPS_MINIMAX_ACCOUNT_SCOPE") or "default"
+        self._billing_state_dir = billing_state_dir or (Path(work_dir) / "billing-state")
         self._cli = cli or resolve_cli()
         self._model = model
         # One resolved credential, bound once. The provider has no resolver of
@@ -374,88 +379,110 @@ class MiniMaxMPlanImageProvider(ImageProvider):
 
         # Remove anything left from a previous run so a fresh mtime is meaningful
         # and a stale image can never be mistaken for this run's output.
-        self._purge(fingerprint)
-
-        attempt_record = GenerationAttemptRecord(
+        lease = PaidRequestLease(
             provider=PROVIDER_NAME,
             modality="image",
-            fingerprint=fingerprint,
-            attempt_number=attempt,
-        )
-        attempt_record.write(self._work_dir)
-
-        prefix = list(self._cli) if isinstance(self._cli, (list, tuple)) else [self._cli]
-        command: List[str] = prefix + [
-            "image", "generate",
-            "--prompt", prompt,
-            "--model", model,
-            "--width", str(request.width),
-            "--height", str(request.height),
-            "--n", "1",
-            "--out", str(requested_path),
-            "--quiet", "--non-interactive",
-        ]
-        if request.seed is not None:
-            command += ["--seed", str(request.seed)]
-
-        started = time.time()
-        result = hidden_run(command, env=self._binding.require_env(), timeout=600)
-
-        if result.returncode != 0:
-            reason = (
-                f"cli_stdout={(result.stdout or '').strip()[-300:]} "
-                f"cli_stderr={(result.stderr or '').strip()[-300:]}"
-            )
-            attempt_record.mark_failed("provider_cli_nonzero_exit", reason).write(self._work_dir)
-            raise RuntimeError(
-                f"image generation failed on attempt {attempt}/{MAX_ATTEMPTS}: "
-                f"{(result.stderr or '').strip()[-300:]}. A second attempt requires "
-                f"a named failure reason and a changed prompt, seed, dimensions or model."
-            )
-
-        # Exit 0 is not semantic success. Verify the file, then verify the bytes.
-        try:
-            verify_output(
-                requested_path, not_before=started, min_bytes=MIN_OUTPUT_BYTES
-            )
-            container = sniff_image_file(requested_path)
-        except (RuntimeError, ImageContainerError) as exc:
-            reason = (
-                f"{exc} | cli_stdout={(result.stdout or '').strip()[:300]} "
-                f"| cli_stderr={(result.stderr or '').strip()[:300]}"
-            )
-            attempt_record.mark_failed("unverifiable_output", reason).write(self._work_dir)
-            raise RuntimeError(
-                f"image generation could not be trusted on attempt "
-                f"{attempt}/{MAX_ATTEMPTS}: {reason}"
-            ) from exc
-
-        # Preserve provider bytes. The only change is the *name*, so the file's
-        # extension finally agrees with its contents. No transcode ever happens:
-        # re-encoding would alter pixels and destroy the output hash relationship.
-        canonical_extension = canonical_extension_for(container)
-        canonical_path = self._work_dir / f"image-{fingerprint[:16]}{canonical_extension}"
-        if requested_path != canonical_path:
-            if canonical_path.exists():
-                canonical_path.unlink()
-            os.replace(requested_path, canonical_path)
-
-        outcome = self._finish(
-            request=request,
-            prompt=prompt,
             model=model,
+            account_scope=self._account_scope,
             fingerprint=fingerprint,
-            preflight=preflight,
-            canonical_path=canonical_path,
-            requested_path=requested_path,
-            container=container,
-            attempt=attempt,
-            retry_reason=retry_reason,
+            work_dir=self._work_dir,
+            state_dir=self._billing_state_dir,
+            allow_explicit_regeneration=bool(request.force),
         )
-        attempt_record.mark_succeeded(
-            outcome.asset.sha256, str(sidecar_for(canonical_path))
-        ).write(self._work_dir)
-        return outcome
+        with lease:
+            self._purge(fingerprint)
+
+            attempt_record = GenerationAttemptRecord(
+                provider=PROVIDER_NAME,
+                modality="image",
+                fingerprint=fingerprint,
+                attempt_number=attempt,
+            )
+            attempt_record.write(self._work_dir)
+
+            prefix = list(self._cli) if isinstance(self._cli, (list, tuple)) else [self._cli]
+            command: List[str] = prefix + [
+                "image", "generate",
+                "--prompt", prompt,
+                "--model", model,
+                "--width", str(request.width),
+                "--height", str(request.height),
+                "--n", "1",
+                "--out", str(requested_path),
+                "--quiet", "--non-interactive",
+            ]
+            if request.seed is not None:
+                command += ["--seed", str(request.seed)]
+
+            started = time.time()
+            lease.mark_running()
+            try:
+                result = hidden_run(command, env=self._binding.require_env(), timeout=600)
+            except Exception as exc:  # noqa: BLE001 - outcome of the call is unknown
+                lease.mark_ambiguous()
+                attempt_record.mark_failed(
+                    "cli_interrupted", type(exc).__name__
+                ).write(self._work_dir)
+                raise
+
+            if result.returncode != 0:
+                reason = (
+                    f"cli_stdout={(result.stdout or '').strip()[-300:]} "
+                    f"cli_stderr={(result.stderr or '').strip()[-300:]}"
+                )
+                lease.mark_definitely_not_submitted()
+                attempt_record.mark_failed("provider_cli_nonzero_exit", reason).write(self._work_dir)
+                raise RuntimeError(
+                    f"image generation failed on attempt {attempt}/{MAX_ATTEMPTS}: "
+                    f"{(result.stderr or '').strip()[-300:]}. A second attempt requires "
+                    f"a named failure reason and a changed prompt, seed, dimensions or model."
+                )
+
+            # Exit 0 is not semantic success. Verify the file, then verify the bytes.
+            try:
+                verify_output(
+                    requested_path, not_before=started, min_bytes=MIN_OUTPUT_BYTES
+                )
+                container = sniff_image_file(requested_path)
+            except (RuntimeError, ImageContainerError) as exc:
+                reason = (
+                    f"{exc} | cli_stdout={(result.stdout or '').strip()[:300]} "
+                    f"| cli_stderr={(result.stderr or '').strip()[:300]}"
+                )
+                lease.mark_ambiguous()
+                attempt_record.mark_failed("unverifiable_output", reason).write(self._work_dir)
+                raise RuntimeError(
+                    f"image generation could not be trusted on attempt "
+                    f"{attempt}/{MAX_ATTEMPTS}: {reason}"
+                ) from exc
+
+            # Preserve provider bytes. The only change is the *name*, so the file's
+            # extension finally agrees with its contents. No transcode ever happens:
+            # re-encoding would alter pixels and destroy the output hash relationship.
+            canonical_extension = canonical_extension_for(container)
+            canonical_path = self._work_dir / f"image-{fingerprint[:16]}{canonical_extension}"
+            if requested_path != canonical_path:
+                if canonical_path.exists():
+                    canonical_path.unlink()
+                os.replace(requested_path, canonical_path)
+
+            outcome = self._finish(
+                request=request,
+                prompt=prompt,
+                model=model,
+                fingerprint=fingerprint,
+                preflight=preflight,
+                canonical_path=canonical_path,
+                requested_path=requested_path,
+                container=container,
+                attempt=attempt,
+                retry_reason=retry_reason,
+            )
+            attempt_record.mark_succeeded(
+                outcome.asset.sha256, str(sidecar_for(canonical_path))
+            ).write(self._work_dir)
+            lease.mark_succeeded(outcome.asset.sha256)
+            return outcome
 
     # -- internals ---------------------------------------------------------
 
