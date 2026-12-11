@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-11 (P0 security branch). Re-read the P0-07 lease tests added to the existing H3/speech/image/native-TTS suites and the approved-Bundle tests in the M5 handoff suite; no new suite was introduced; unrelated facts unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -68,7 +69,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
-| M2 speech | `tests/test_minimax_speech.py` | 86 | yes |
+| M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
 | M2.2 voucher activation | `tests/test_voucher_activation.py` | 9 | yes |
@@ -76,7 +77,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Native T2A adapter | `tests/test_minimax_native_tts.py` | 13 | yes |
 | Host-binding audit | `tests/test_host_binding_audit.py` | 9 | yes |
 | M3 image | `tests/test_minimax_image.py` | 85 | yes |
-| M4 H3 video | `tests/test_minimax_h3.py` | 108 | yes |
+| M4 H3 video | `tests/test_minimax_h3.py` | 114 | yes |
 | M4.5 media convergence | `tests/test_media_convergence.py` | 97 | yes |
 | media-use adapter | `tests/test_media_use_adapter.py` | 56 | yes |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | yes |

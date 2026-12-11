@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
@@ -328,6 +329,23 @@ python scripts\gzh_runtime.py status
 SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会
 带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
 `publish_authorized` 恒为 false。
+
+## 5.10 付费请求租约（MiniMax）
+
+H3 视频、Speech、Image 与原生 T2A 的每次计费请求都持有
+`PaidRequestLease`，状态存放在 `<work_dir>/billing-state/`（可用
+`CONTENTOPS_BILLING_STATE_DIR` 覆盖；账号作用域用
+`CONTENTOPS_MINIMAX_ACCOUNT_SCOPE`）。进程退出会释放 OS 锁，但不会清除持久状态：
+
+- `RESERVED`：已预留、尚未发送，可重新进入。
+- `RUNNING`：create 已开始；有匹配的私有 task 状态时可恢复，否则需人工对账。
+- `DEFINITELY_NOT_SUBMITTED`：Provider 明确拒绝或 CLI 非零退出，未计费；可带变更输入重试。
+- `AMBIGUOUS`：超时、断连或崩溃，Provider 可能已收到；**不得重跑**，先找 task id 或与 Provider 对账。
+- `SUCCEEDED`：已有结果；复用缓存，只有显式 `force` 才重新生成。
+
+`AMBIGUOUS` 以及缺少匹配 task 状态的 `RUNNING` 都会以 `PaidLeaseBlocked`
+失败关闭，不能自动重试或用 attempt=1 绕过；底层 H3 HTTP `create_task`
+在租约非 RUNNING 时直接拒绝发送。
 
 ## 6. 开发门控
 

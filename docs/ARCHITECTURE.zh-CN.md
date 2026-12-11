@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-11（P0 安全分支）。`media/` 新增 `paid_lease.py`：每个 MiniMax 计费请求（H3、Speech、Image、原生 T2A）一份跨进程持久化预留，OS 锁 + 不自动过期的 RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS 状态；H3 HTTP transport 在没有 RUNNING 租约时拒绝 `create_task`。Bundle 消费现在要求 `status: approved`。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
