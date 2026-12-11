@@ -78,6 +78,7 @@ from .models import (
     ROUTE_MODES,
     RouteContext,
     SEARCH_PLAN_READY,
+    STATES,
     TOPIC_SELECTED,
     RoutingError,
     assert_transition,
@@ -99,6 +100,35 @@ SANDBOX_ENV = "CONTENTOPS_TEST_SANDBOX"
 #: A sentinel meaning "build the real fetcher". Passing ``None`` explicitly
 #: turns the gate off, which a test does when it is not about quality.
 _QUALITY_DEFAULT: Any = object()
+
+#: States that only one route can occupy. A recovered run whose state belongs to
+#: the other route is a corrupt record, not something to continue.
+_HOTSPOT_ONLY_STATES = (SEARCH_PLAN_READY, CANDIDATES_READY, TOPIC_SELECTED)
+_USER_ONLY_STATES = (INPUT_REQUIRED, OUT_OF_PROFILE_REVIEW_REQUIRED)
+
+
+def _validate_recovered_state(route_mode: str, state: str) -> None:
+    """Refuse a stored state that is unknown or contradicts the run's route.
+
+    A run record read back from the store is data, not a decision. Trusting it
+    blindly would let a corrupt or hand-edited row continue as if the state
+    machine had produced it.
+    """
+    if state not in STATES:
+        raise RoutingError(
+            "INVALID_STATE",
+            f"the stored state {state!r} is not a known run state; the record "
+            f"cannot be trusted")
+    if route_mode == "HOTSPOT_DISCOVERY" and state in _USER_ONLY_STATES:
+        raise RoutingError(
+            "INVALID_STATE",
+            f"a HOTSPOT_DISCOVERY run cannot be in {state!r}; the record "
+            f"contradicts its route")
+    if route_mode == "USER_TOPIC" and state in _HOTSPOT_ONLY_STATES:
+        raise RoutingError(
+            "INVALID_STATE",
+            f"a USER_TOPIC run cannot be in {state!r}; the record contradicts "
+            f"its route")
 
 
 def sandbox_environment() -> bool:
@@ -304,21 +334,39 @@ class ContentRouter:
         if failures:
             raise RoutingError("INPUT_INVALID", "; ".join(failures))
 
+        plan: Dict[str, Any] = {"input": payload.to_dict()}
         if run_id is None:
             run_id = self._new_run_id(profile.account_id, "USER_TOPIC")
-        self.store.save_run(run_id, account_id=profile.account_id,
-                             profile_version=profile.profile_version,
-                             route_mode="USER_TOPIC", state=INPUT_REQUIRED,
-                             plan={"input": payload.to_dict()})
-        self.store.record_event(run_id, profile.account_id, INPUT_REQUIRED,
-                                payload.topic[:200])
+            self.store.save_run(run_id, account_id=profile.account_id,
+                                profile_version=profile.profile_version,
+                                route_mode="USER_TOPIC", state=INPUT_REQUIRED,
+                                plan=plan)
+            self.store.record_event(run_id, profile.account_id, INPUT_REQUIRED,
+                                    payload.topic[:200])
+            current = INPUT_REQUIRED
+        else:
+            run = self.store.get_run(run_id)
+            if run is None:
+                raise RoutingError("RUN_NOT_FOUND", f"no run {run_id!r}")
+            current = str(run.get("state"))
+            _validate_recovered_state("USER_TOPIC", current)
+            if run.get("plan_json"):
+                try:
+                    recorded = json.loads(run["plan_json"]) or {}
+                except (TypeError, ValueError):
+                    recorded = {}
+                if isinstance(recorded, dict) and recorded.get("input"):
+                    plan = recorded
 
         alignment = user_topic_route.evaluate(profile, payload)
         if alignment["alignment"] == "OFF_POSITIONING" and not accept_off_profile:
-            self.store.update_run_state(run_id, OUT_OF_PROFILE_REVIEW_REQUIRED)
-            self.store.record_event(run_id, profile.account_id,
-                                    OUT_OF_PROFILE_REVIEW_REQUIRED,
-                                    alignment["detail"])
+            if current != OUT_OF_PROFILE_REVIEW_REQUIRED:
+                self._advance_state(
+                    run_id, current, [OUT_OF_PROFILE_REVIEW_REQUIRED],
+                    account_id=profile.account_id,
+                    profile_version=profile.profile_version,
+                    route_mode="USER_TOPIC", plan=plan,
+                    summary=alignment["detail"])
             return RunResult(
                 run_id, profile.account_id, "USER_TOPIC",
                 OUT_OF_PROFILE_REVIEW_REQUIRED,
@@ -341,12 +389,15 @@ class ContentRouter:
             profile, payload, alignment=alignment, override=override,
             selected_by=selected_by, fetch_evidence=fetch_evidence)
         self._write_brief(run_id, package)
-        self.store.save_run(run_id, account_id=profile.account_id,
-                            profile_version=profile.profile_version,
-                            route_mode="USER_TOPIC", state=AWAITING_HUMAN_APPROVAL,
-                            intent=intent.to_dict())
-        self.store.record_event(run_id, profile.account_id, AWAITING_HUMAN_APPROVAL,
-                                intent.topic[:200])
+        # A brief is written before a person sees it, so the run passes through
+        # the evidence and brief states rather than jumping to the approval.
+        self._advance_state(
+            run_id, current,
+            [EVIDENCE_REQUIRED, BRIEF_READY, AWAITING_HUMAN_APPROVAL],
+            account_id=profile.account_id,
+            profile_version=profile.profile_version,
+            route_mode="USER_TOPIC", plan=plan, intent=intent.to_dict(),
+            summary=intent.topic[:200])
         return RunResult(run_id, profile.account_id, "USER_TOPIC",
                          AWAITING_HUMAN_APPROVAL,
                          {"intent": intent.to_dict(), "alignment": alignment,
@@ -385,6 +436,7 @@ class ContentRouter:
                                "a choice needs a name: who picked this topic")
 
         assert_transition(CANDIDATES_READY, TOPIC_SELECTED)
+        self.store.update_run_state(run_id, TOPIC_SELECTED)
         self.store.set_candidate_status(profile.account_id, candidate_id,
                                         "selected", run_id=run_id)
         self.store.record_event(run_id, profile.account_id, TOPIC_SELECTED,
@@ -393,12 +445,13 @@ class ContentRouter:
         intent, package = self._build_hotspot_brief(profile, candidate,
                                                      selected_by=selected_by)
         self._write_brief(run_id, package)
-        self.store.save_run(run_id, account_id=profile.account_id,
-                            profile_version=profile.profile_version,
-                            route_mode="HOTSPOT_DISCOVERY",
-                            state=AWAITING_HUMAN_APPROVAL, intent=intent.to_dict())
-        self.store.record_event(run_id, profile.account_id, AWAITING_HUMAN_APPROVAL,
-                                intent.topic[:200])
+        plan = json.loads(run["plan_json"]) if run.get("plan_json") else None
+        self._advance_state(
+            run_id, TOPIC_SELECTED, [BRIEF_READY, AWAITING_HUMAN_APPROVAL],
+            account_id=profile.account_id,
+            profile_version=profile.profile_version,
+            route_mode="HOTSPOT_DISCOVERY", plan=plan,
+            intent=intent.to_dict(), summary=intent.topic[:200])
         return RunResult(run_id, profile.account_id, "HOTSPOT_DISCOVERY",
                          AWAITING_HUMAN_APPROVAL,
                          {"intent": intent.to_dict(), "selected": candidate_id,
@@ -653,6 +706,11 @@ class ContentRouter:
             raise RoutingError("ACCOUNT_MISMATCH", f"run {run_id} belongs to another account")
         route_mode = str(run.get("route_mode"))
         state = str(run.get("state"))
+        if route_mode not in ROUTE_MODES:
+            raise RoutingError(
+                "ROUTE_SELECTION_REQUIRED",
+                f"run {run_id} names an unknown route {route_mode!r}")
+        _validate_recovered_state(route_mode, state)
 
         if route_mode == "HOTSPOT_DISCOVERY":
             if state == CANDIDATES_READY:
@@ -688,6 +746,30 @@ class ContentRouter:
                            f"run {run_id} names an unknown route {route_mode!r}")
 
     # -- internals ----------------------------------------------------------
+
+    def _advance_state(self, run_id: str, current: str, targets: List[str], *,
+                       account_id: str, profile_version: str, route_mode: str,
+                       plan: Optional[Dict[str, Any]] = None,
+                       intent: Optional[Dict[str, Any]] = None,
+                       summary: str = "") -> None:
+        """Persist a chain of states, refusing any hop the machine forbids.
+
+        Each intermediate hop is written and recorded, so the stored state and
+        the event trail never contain a jump the transition table does not
+        allow. The final state is written with the run's plan/intent.
+        """
+        previous = current
+        for target in targets:
+            assert_transition(previous, target)
+            previous = target
+        for target in targets[:-1]:
+            self.store.update_run_state(run_id, target)
+            self.store.record_event(run_id, account_id, target, "")
+        final = targets[-1]
+        self.store.save_run(run_id, account_id=account_id,
+                            profile_version=profile_version, route_mode=route_mode,
+                            state=final, plan=plan, intent=intent)
+        self.store.record_event(run_id, account_id, final, summary)
 
     def _new_run_id(self, account_id: str, route_mode: str) -> str:
         seed = f"{account_id}|{route_mode}|{utcnow()}|{digest(uuid_marker())}"

@@ -121,6 +121,12 @@ def check(package: Optional[Dict[str, Any]], *,
         return {"ok": False, "reason": "APPROVAL_UNBOUND",
                 "detail": "the approval records no content digest, so it cannot be "
                           "tied to what was reviewed"}
+    reviewer = approval.get("reviewer") or approval.get("actor")
+    if not isinstance(reviewer, str) or not reviewer.strip():
+        return {"ok": False, "reason": "APPROVAL_UNBOUND",
+                "detail": "the approval names no human reviewer, so it cannot be "
+                          "tied to the person who made the decision",
+                "content_digest": current}
     if current != approved_digest:
         return {"ok": False, "reason": "APPROVAL_STALE",
                 "detail": f"the brief changed after approval (approved "
