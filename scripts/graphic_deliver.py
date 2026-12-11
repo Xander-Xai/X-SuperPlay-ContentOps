@@ -137,6 +137,10 @@ def main() -> int:
     # draft.path is relative to the project directory, not to the receipts dir
     # that holds the package file. Same rule as scripts/platform_delivery.py.
     package["_package_root"] = str(package_file.parent.parent)
+    # The package records the handoff blockers (e.g. PLATFORM_PLACEHOLDER).
+    # MultiChannelAdapter.pack only copies them when a shared-copy lineage
+    # exists, so the runner must merge them or a recorded blocker is ignored.
+    package_blockers = [str(b) for b in (package.get("blockers") or [])]
     account = {"account_slug": str(package.get("account") or "explorer")}
 
     if args.platforms:
@@ -156,7 +160,11 @@ def main() -> int:
     for draft, validation, receipt in mc.build_all(package, account, ids):
         drafts[draft.platform_id] = (draft, validation, receipt)
 
-    blockers = {pid: list(v[0].blockers) for pid, v in drafts.items() if v[0].blockers}
+    blockers = {
+        pid: list(dict.fromkeys([*v[0].blockers, *package_blockers]))
+        for pid, v in drafts.items()
+        if v[0].blockers or package_blockers
+    }
     if blockers:
         # Delivery consumes validation; it does not replace it. A platform with a
         # hard blocker is recorded below as refused_by_gate instead of being sent
@@ -169,7 +177,7 @@ def main() -> int:
     gate_decisions = {
         pid: delivery_gate.authorize_delivery(
             pid,
-            blockers=list(drafts[pid][0].blockers),
+            blockers=blockers.get(pid, []),
             publish_authorized_claim=bool(package.get("publish_authorized")),
             mode="draft",
         )

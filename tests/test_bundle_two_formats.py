@@ -246,6 +246,24 @@ def test_handoff_writes_only_inside_the_project_receipts():
         assert saved["publish_authorized"] is False
 
 
+def test_validate_bundle_accepts_an_approved_record():
+    from contentops.content_kernel import validate_bundle
+
+    assert validate_bundle(_bundle()) == []
+
+
+def test_validate_bundle_refuses_a_draft_or_archived_record():
+    """Only an approved Bundle may be consumed; the structural check is not enough."""
+    from contentops.content_kernel import validate_bundle
+
+    for status in ("draft", "archived"):
+        bundle = _bundle()
+        bundle["status"] = status
+        failures = validate_bundle(bundle)
+        assert any("status" in failure and "approved" in failure for failure in failures), \
+            (status, failures)
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 
