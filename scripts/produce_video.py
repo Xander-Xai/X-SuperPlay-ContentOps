@@ -607,7 +607,21 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
     narration_voice = narration_voice or narration_profile.get("voice")
     narration_model = narration_profile.get("model") or narration_model
     avatar_profile = m5_production._load_digital_presenter_profile(project_config)
-    if avatar_profile:
+    # The recorded production intent owns the per-project bookend decision. A
+    # signed no/no is an opt-out and must not be overridden by account DNA; a
+    # signed yes is a promise the run must keep or fail closed on.
+    try:
+        recorded_intent = json.loads(
+            (project / "receipts" / "production-intent.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        recorded_intent = None
+    intent_avatar_decision: bool | None = None
+    if isinstance(recorded_intent, dict):
+        intro = recorded_intent.get("avatar_intro")
+        outro = recorded_intent.get("avatar_outro")
+        if intro in {"yes", "no"} and outro in {"yes", "no"}:
+            intent_avatar_decision = intro == "yes" or outro == "yes"
+    if avatar_profile and intent_avatar_decision is not False:
         avatar_provider = avatar_provider or avatar_profile.get("provider")
         avatar_assets_dir = avatar_assets_dir or (
             ROOT / str(avatar_profile.get("asset_dir") or "assert")
@@ -697,6 +711,17 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             avatar_confirmation.get("decision") == "CONFIRMED"
         )
         if not avatar_generation_confirmed:
+            if recorded_intent is not None:
+                # A production run whose signed intent asked for bookends must
+                # obtain a CONFIRMED interactive decision. Rejected/undecided
+                # fails closed instead of shipping a film without the opening.
+                raise m5_production.M5Blocked(
+                    "digital-human bookend decision "
+                    f"{avatar_confirmation.get('decision')}: the recorded intent "
+                    "asks for MiniMax H3 bookends, so the run cannot continue "
+                    "without an explicit CONFIRMED interactive decision")
+            # An unrecorded diagnostic run keeps the honest skip; it never
+            # reports production readiness.
             avatar_provider = None
             avatar_intro_video = None
             avatar_outro_video = None
@@ -737,6 +762,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         build_options = {"require_copy_review": mode == "STRICT"}
         if avatar_confirmation is not None:
             build_options["avatar_use_decision"] = avatar_generation_confirmed
+        elif intent_avatar_decision is False:
+            # A recorded no/no must reach M5 as an opt-out, or M5 would
+            # re-enable bookends from account DNA.
+            build_options["avatar_use_decision"] = False
         if (narration_provider is not None or narration_voice is not None
                 or narration_audio is not None or narration_receipt is not None
                 or temporary_narration_voice or cost_budget_cny != 0.0):
@@ -844,8 +873,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="new topic; AUTO searches account-allowlisted sources when --source-url is absent")
     parser.add_argument("--source-url", action="append", default=[],
                         help="licensed public GitHub repository to pin as source evidence")
-    parser.add_argument("--mode", default="AUTO", choices=("AUTO", "REVIEW", "STRICT"),
-                        help="AUTO renders automatically; REVIEW renders a draft for review; STRICT requires copy approval first")
+    parser.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"),
+                        help="production defaults to STRICT (copy approval required); "
+                             "AUTO/REVIEW are local preview modes and need --diagnostic")
     parser.add_argument("--force", action="store_true", help="rerun even when the same inputs already passed QC")
     parser.add_argument("--rerender-shot", action="append", default=[], metavar="PLACEMENT_ID",
                         help="re-render only this motion placement; all other valid shot renders stay cached, then recompose and QC")
@@ -908,6 +938,17 @@ def main(argv: list[str] | None = None) -> int:
                     account=args.account, topic=args.topic, source_urls=args.source_url)
             except raw_video_inputs.RoutingError as exc:
                 raise ValueError(str(exc)) from None
+        # A production run is a STRICT run: formal copy review must have signed
+        # the copy before any render. AUTO/REVIEW are local preview modes and
+        # are only reachable through the explicit --diagnostic exemption.
+        if not args.diagnostic and args.mode != "STRICT":
+            print(json.dumps({
+                "state": "BLOCKED",
+                "reason": ("production runs must use --mode STRICT (formal copy review); "
+                           "pass --diagnostic for an ungated local preview"),
+                "reason_code": "STRICT_REQUIRED",
+            }, ensure_ascii=False), file=sys.stderr)
+            return 4
         # Direct calls are a diagnostic path. Real production must have answered
         # the account/copy/evidence/asset/bookend/style gates through
         # scripts/make_content.py; without an intent this entry refuses instead
