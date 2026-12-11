@@ -216,6 +216,14 @@ def build_handoff(
     failures = validate_bundle(bundle)
     if failures:
         raise HandoffError("BUNDLE_INVALID", "; ".join(failures))
+    if bundle.get("status") != "approved":
+        # A draft or archived Bundle is not consumable. Recording the status
+        # without refusing it is what let unapproved material reach production.
+        raise HandoffError(
+            "BUNDLE_NOT_APPROVED",
+            f"bundle.status={bundle.get('status')!r}; only an approved Bundle may "
+            "be consumed by a production handoff",
+        )
     if content_format not in FORMATS:
         raise HandoffError("FORMAT_UNKNOWN", f"{content_format!r} is not one of {list(FORMATS)}")
     if host_capability not in HOST_CAPABILITIES:

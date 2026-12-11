@@ -36,7 +36,7 @@ def _bundle() -> dict:
         "record_type": "content_bundle",
         "bundle_id": "CB-20261102-001",
         "created_at": "2026-11-02T00:00:00Z",
-        "status": "draft",
+        "status": "approved",
         "source": {
             "source_id": "SRC-20261102-001",
             "source_refs": ["repo://X-SuperPlay-ContentOps#test"],
