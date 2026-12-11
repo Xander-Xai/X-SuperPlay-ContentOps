@@ -508,6 +508,9 @@ def _send_t2a_once_locked(
     provider_msg = str(base.get("status_msg") or "")
     trace_id = str(envelope.get("trace_id") or "")
     if provider_code is None and http_status >= 400:
+        # The request was sent and the provider answered with an error we cannot
+        # fully parse; the outcome is unknown, not a proven non-submission.
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_HTTP_ERROR,
             f"provider answered HTTP {http_status} without a base_resp envelope",
@@ -518,6 +521,7 @@ def _send_t2a_once_locked(
     try:
         provider_code_int = int(provider_code)
     except (TypeError, ValueError):
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             f"base_resp.status_code={provider_code!r} is not an integer; the "
@@ -526,7 +530,10 @@ def _send_t2a_once_locked(
             raw=envelope,
         )
     if provider_code_int != 0:
-        lease.mark_definitely_not_submitted()
+        # The request was sent. A non-zero business status is a refusal, but it
+        # does not prove the provider created no billable task, so the honest
+        # state is AMBIGUOUS; re-issuing needs named reconciliation.
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_PROVIDER_STATUS,
             f"provider refused with base_resp.status_code={provider_code_int} "
@@ -540,7 +547,13 @@ def _send_t2a_once_locked(
 
     data = envelope.get("data") or {}
     audio_hex = data.get("audio") if isinstance(data, dict) else None
-    audio_bytes = decode_hex_audio(audio_hex)
+    try:
+        audio_bytes = decode_hex_audio(audio_hex)
+    except NativeTtsRefusal:
+        # A success envelope we cannot decode is an unknown outcome, not a
+        # failure: the provider may already have billed this request.
+        lease.mark_ambiguous()
+        raise
     if len(audio_bytes) == 0:
         lease.mark_ambiguous()
         raise NativeTtsRefusal(

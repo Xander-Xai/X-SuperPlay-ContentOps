@@ -2069,6 +2069,13 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         avatar_assets_dir = avatar_assets_dir or (
             ROOT / str(avatar_profile.get("asset_dir") or "assert")
         ).resolve()
+    if avatar_profile and avatar_use_decision is not False and not avatar_provider:
+        # DNA says bookends are enabled but names no provider. Shipping without
+        # them would silently drop a requested feature, so fail closed instead.
+        raise M5Blocked(
+            "account DNA enables digital_presenter but names no provider; refusing "
+            "to silently skip the requested bookends"
+        )
     if avatar_provider == "minimax-h3":
         reusable_pair_supplied = bool(avatar_intro_video and avatar_outro_video) or has_reusable_avatar_pair(
             project, avatar_assets_dir or (ROOT / "assert"))

@@ -214,6 +214,11 @@ def classify_real_asset(kind: str, path: Path) -> Tuple[str, str]:
         return MediaModality.VIDEO, AssetKind.REAL
     if suffix in _IMAGE_MEDIA_SUFFIXES:
         _require_image_bytes(path)
+        return MediaModality.IMAGE, AssetKind.REAL
+    # A REAL file that is neither a known image nor a known video (a PDF, or an
+    # unknown extension) has no composable modality. Verify it as an image; a
+    # non-image is refused rather than silently labelled IMAGE.
+    _require_image_bytes(path)
     return MediaModality.IMAGE, AssetKind.REAL
 
 

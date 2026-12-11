@@ -120,7 +120,9 @@ def _activation_lease(payload, credential):
         account_scope=f"{credential.credential_class}:{credential.source}",
         fingerprint=fingerprint,
         work_dir=work,
-        state_dir=work / "billing-state",
+        # P0-07: use the same machine-wide, account-scoped reservation every other
+        # billable call uses. Omitting state_dir keeps two worktrees from each
+        # sending the identical paid request.
     )
 RECEIPT = (
     ROOT
