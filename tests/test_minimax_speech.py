@@ -1762,6 +1762,14 @@ def _run_cli(args, env_extra, base_url):
     )
     env["CONTENTOPS_MINIMAX_BASE_URL"] = base_url
     env["MINIMAX_SUBSCRIPTION_KEY"] = "sk-cp-TESTONLY0000"
+    # P0-07: the billing reservation is machine-wide by default. Isolate each
+    # subprocess in the run's own state directory, so a failed run cannot leave
+    # an AMBIGUOUS reservation that contaminates the next process or test.
+    if "--out-dir" in args:
+        state_root = Path(args[args.index("--out-dir") + 1])
+    else:
+        state_root = ROOT
+    env["CONTENTOPS_BILLING_STATE_DIR"] = str((state_root / "billing-state").resolve())
     env["PYTHONPATH"] = os.pathsep.join(
         [str(ROOT / "scripts"), str(ROOT / "src"), env.get("PYTHONPATH", "")]
     )
