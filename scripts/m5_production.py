@@ -147,6 +147,63 @@ def _load_digital_presenter_profile(project_config: Dict[str, Any]) -> Dict[str,
     return profile if isinstance(profile, dict) and profile.get("enabled") is True else {}
 
 
+#: Tokens that explicitly disable motion. A human answered ``motion: none``;
+#: that decision is authoritative and account DNA must not re-enable it.
+MOTION_DISABLED_TOKENS = frozenset({"none", "off", "disabled", "static"})
+
+
+def _motion_backend_token(motion: Any) -> Optional[str]:
+    """The backend token in a ``motion`` block, or the block itself as a string."""
+    if isinstance(motion, str):
+        return motion.strip().lower() or None
+    if isinstance(motion, dict):
+        value = str(motion.get("backend") or "").strip().lower()
+        return value or None
+    return None
+
+
+def _declared_motion_none(project: Path, motion: Any) -> bool:
+    """Whether motion was explicitly disabled in project.yaml or the intent.
+
+    ``motion: none`` is a human decision, not a missing value. It is honoured
+    both as ``motion: none`` and as ``motion: {backend: none}``, and the signed
+    production intent carries the same authority when project.yaml has not
+    materialised the block yet.
+    """
+    if _motion_backend_token(motion) in MOTION_DISABLED_TOKENS:
+        return True
+    try:
+        intent = json.loads(
+            (Path(project) / "receipts" / "production-intent.json")
+            .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (str((intent or {}).get("motion_backend") or "").strip().lower()
+            in MOTION_DISABLED_TOKENS)
+
+
+def require_bookend_decision(profile: Optional[Dict[str, Any]], *,
+                             provider: Optional[str] = None,
+                             confirmed: bool = False,
+                             confirmation: Optional[Dict[str, Any]] = None) -> None:
+    """Fail closed when a declared or requested digital-human bookend is unresolved.
+
+    The account DNA is the authority: if it enables the presenter, a rejected
+    or undecided bookend decision is a failed run, not a silently skipped
+    opening. A caller that never asked for bookends (no DNA profile and no
+    explicit provider) is unaffected.
+    """
+    declared = isinstance(profile, dict) and bool(profile)
+    if not declared and provider != "minimax-h3":
+        return
+    if confirmed is True:
+        return
+    decision = str((confirmation or {}).get("decision") or "UNDECIDED")
+    raise M5Blocked(
+        f"digital-human bookend decision {decision}: the account declares MiniMax H3 "
+        "bookends, so the run cannot continue without an explicit CONFIRMED decision")
+
+
 def _load_narration_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
     """Read the account's declared voice route and alias for M5 defaults."""
     account_slug = str(project_config.get("account_slug") or project_config.get("account_id") or "")
@@ -244,6 +301,14 @@ def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
             registry_root=ROOT,
             host_capability=str(declared.get("host_capability") or "UNVERIFIED"),
         )
+        # A handoff blocker means this plan may not proceed to production: an
+        # unavailable delivery platform would produce media that cannot be handed
+        # off. Fail closed here, before a blocked handoff is written and before
+        # any source/media/narration work runs. GRAPHIC_TEXT keeps its separate
+        # READY_FOR_MANUAL_PACKAGE contract because this stage only builds VIDEO.
+        if handoff["blockers"]:
+            raise M5Blocked(
+                "bundle handoff blockers: " + ", ".join(handoff["blockers"]))
         written = write_handoff(project, handoff)
     except HandoffError as exc:
         raise M5Blocked(f"{exc.code}: {exc.detail}") from None
@@ -577,9 +642,24 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
     anchors stop before execution. The managed adapter remains the only render
     path; this local, non-paid action does not use a project execution grant.
     """
-    motion = config.get("motion") or {}
-    if not isinstance(motion, dict):
-        motion = {}
+    declared_motion = config.get("motion")
+    motion = declared_motion if isinstance(declared_motion, dict) else {}
+    if _declared_motion_none(project, declared_motion):
+        # An explicit motion:none is the human decision. Account DNA must not
+        # quietly re-enable a backend the operator turned off.
+        if rerender_shots:
+            raise M5Blocked(
+                "cannot re-render a motion placement: motion is explicitly disabled")
+        _write_json(project / "receipts" / "motion-stage.json", {
+            "schema": "contentops.m5-motion-stage/v1",
+            "backend": None,
+            "state": "NOT_CONFIGURED",
+            "reason": "motion:none is an explicit human decision",
+            "script_sha256": _payload_sha256(script),
+            "shots": [],
+            "production_ready": False,
+        })
+        return {"state": "NOT_CONFIGURED", "shots": 0}
     account_id = str(config.get("account_slug") or config.get("account_id") or "")
     dna_path = ROOT / "config" / "accounts" / f"{account_id}.json" if account_id else None
     account_dna = None
@@ -1979,6 +2059,11 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     config = _read_yaml(project / "project.yaml")
     slug = config.get("id") or project.name
     avatar_profile = _load_digital_presenter_profile(config)
+    if avatar_profile and avatar_use_decision is False:
+        # The caller recorded a decision not to use bookends for this run (an
+        # explicit no/no or a diagnostic skip). Honour it; do not re-enable
+        # them from account DNA.
+        avatar_profile = {}
     if avatar_profile and avatar_use_decision is not False:
         avatar_provider = avatar_provider or avatar_profile.get("provider")
         avatar_assets_dir = avatar_assets_dir or (
@@ -1987,6 +2072,12 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     if avatar_provider == "minimax-h3":
         reusable_pair_supplied = bool(avatar_intro_video and avatar_outro_video) or has_reusable_avatar_pair(
             project, avatar_assets_dir or (ROOT / "assert"))
+        if avatar_generation_confirmed is None and avatar_use_decision is True:
+            avatar_generation_confirmed = True
+            avatar_confirmation = avatar_confirmation or {
+                "decision": "CONFIRMED", "human_confirmation": True,
+                "origin": "caller",
+            }
         if avatar_generation_confirmed is None:
             avatar_confirmation = confirm_avatar_generation(
                 project, provider=avatar_provider, quota_budget=avatar_quota_budget,
@@ -1998,10 +2089,10 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                 "human_confirmation": bool(avatar_generation_confirmed),
                 "origin": "caller",
             }
-        if not avatar_generation_confirmed:
-            # An unanswered/declined choice disables avatar insertion too;
-            # receipt-bound cached clips are not used without human selection.
-            avatar_provider = None
+        # Fail closed on a rejected/undecided bookend instead of dropping it.
+        require_bookend_decision(avatar_profile, provider=avatar_provider,
+                                 confirmed=bool(avatar_generation_confirmed),
+                                 confirmation=avatar_confirmation)
 
     # A router project's copy is final only after the brief bridge writes
     # script.json and claims.json, so its review has to cover those files.
@@ -2097,47 +2188,41 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     avatar = None
     if avatar_provider:
         if avatar_provider != "minimax-h3":
-            stages["avatar"] = {"state": "BLOCKED", "reason": f"unsupported avatar provider {avatar_provider!r}"}
-        elif not avatar_quota_budget and not (avatar_intro_video or avatar_outro_video):
-            reason = "MiniMax H3 requires an explicit subscription quota budget"
-            avatar = {
-                "state": "BLOCKED", "provider": "minimax-h3",
-                "asset_root": _logical_path(avatar_assets_dir or (ROOT / "assert"), project),
-                "blocked_reason": reason, "production_ready": False,
-                "publish_authorized": False,
-            }
+            stages["avatar"] = {"state": "BLOCKED",
+                                "reason": f"unsupported avatar provider {avatar_provider!r}"}
+            raise M5Blocked(f"unsupported avatar provider {avatar_provider!r}")
+        asset_root = (avatar_assets_dir or (ROOT / "assert")).resolve()
+        intro_line = avatar_intro_line or str(
+            avatar_profile.get("intro_line") or "本期我们来拆解一个关键问题。"
+        )
+        outro_line = avatar_outro_line or str(
+            avatar_profile.get("outro_line") or "关注我，继续拆解 AI 技术。"
+        )
+        try:
+            avatar = run_stage("avatar", stage_avatar, project, slug,
+                               asset_root=asset_root,
+                               quota_budget=avatar_quota_budget,
+                               intro_line=intro_line, outro_line=outro_line,
+                               intro_video=avatar_intro_video,
+                               outro_video=avatar_outro_video,
+                               generation_confirmed=bool(avatar_generation_confirmed),
+                               confirmation=avatar_confirmation)
+        except M5Blocked as exc:
+            avatar = {"state": "BLOCKED", "blocked_reason": str(exc),
+                      "production_ready": False}
             _write_json(project / "receipts" / "avatar-bookends.json", avatar)
-            stages["avatar"] = {
-                "state": "BLOCKED", "provider": "minimax-h3",
-                "reason": reason, "receipt": "receipts/avatar-bookends.json",
-            }
-        else:
-            asset_root = (avatar_assets_dir or (ROOT / "assert")).resolve()
-            intro_line = avatar_intro_line or str(
-                avatar_profile.get("intro_line") or "本期我们来拆解一个关键问题。"
-            )
-            outro_line = avatar_outro_line or str(
-                avatar_profile.get("outro_line") or "关注我，继续拆解 AI 技术。"
-            )
-            try:
-                avatar = run_stage("avatar", stage_avatar, project, slug,
-                                   asset_root=asset_root,
-                                   quota_budget=avatar_quota_budget,
-                                   intro_line=intro_line, outro_line=outro_line,
-                                   intro_video=avatar_intro_video,
-                                   outro_video=avatar_outro_video,
-                                   generation_confirmed=bool(avatar_generation_confirmed),
-                                   confirmation=avatar_confirmation)
-            except M5Blocked as exc:
-                avatar = {"state": "BLOCKED", "blocked_reason": str(exc),
-                          "production_ready": False}
-                _write_json(project / "receipts" / "avatar-bookends.json", avatar)
-            stages["avatar"] = {
-                "state": avatar.get("state"), "provider": avatar.get("provider", avatar_provider),
-                "receipt": "receipts/avatar-bookends.json",
-                "audio_mode": avatar.get("audio_mode"),
-                "blocked_reason": avatar.get("blocked_reason"),
-            }
+        stages["avatar"] = {
+            "state": avatar.get("state"), "provider": avatar.get("provider", avatar_provider),
+            "receipt": "receipts/avatar-bookends.json",
+            "audio_mode": avatar.get("audio_mode"),
+            "blocked_reason": avatar.get("blocked_reason"),
+        }
+        # A confirmed decision that produced no usable bookends is a failed
+        # production, never a QC_PASSED film with the declared opening missing.
+        if avatar.get("state") != "READY":
+            raise M5Blocked(
+                "digital-human bookends are declared but not ready: "
+                + str(avatar.get("blocked_reason") or avatar.get("state")))
 
     if skip_compose:
         stages["compose"] = {"state": "NOT_RUN"}

@@ -27,6 +27,16 @@
           "path": "scripts/broll_execute.py",
           "carried_by": null,
           "note": "absent on every branch inspected"
+        },
+        {
+          "path": "config/engine_registry.json",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 engine-registry layer; absent on this branch, carried by the P0 DNA multi-engine branch"
+        },
+        {
+          "path": "scripts/render_hyperframes.py",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 HyperFrames render entry; absent on this branch, carried by the P0 DNA multi-engine branch"
         }
       ],
       "note": "workflow_docs.py now exists on this branch; the remaining absent paths are recorded below. It is not declared: declaring it needs a registry entry and an audit."
@@ -60,7 +70,28 @@
       "state": "UNMERGED",
       "layer": "content-router",
       "carried_by": "feat/content-router",
-      "references": [],
+      "references": [
+        {
+          "path": "config/engine_registry.json",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 engine-registry layer; absent on this branch, carried by the P0 DNA multi-engine branch"
+        },
+        {
+          "path": "scripts/render_hyperframes.py",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 HyperFrames render entry; absent on this branch, carried by the P0 DNA multi-engine branch"
+        },
+        {
+          "path": "src/contentops/media/engine_router.py",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 engine router; absent on this branch, carried by the P0 DNA multi-engine branch"
+        },
+        {
+          "path": "templates/video",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 locked video template directory; absent on this branch, carried by the P0 DNA multi-engine branch"
+        }
+      ],
       "note": "design_router.py now exists on this branch (S4 stage policy); the skill is not declared by this change."
     },
     {
@@ -79,6 +110,11 @@
           "path": "scripts/copy_strategy.py",
           "carried_by": null,
           "note": "absent on every branch inspected"
+        },
+        {
+          "path": "src/contentops/workflow/canonical_copy.py",
+          "carried_by": "refactor/p0-dna-multi-engine",
+          "note": "V3 canonical-copy layer; absent on this branch, carried by the P0 DNA multi-engine branch"
         }
       ],
       "note": "audience.py and duration.py now exist on this branch (S4 stage policy); the skill is not declared by this change."

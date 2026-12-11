@@ -23,6 +23,90 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 import qc_visual  # noqa: E402
+from contentops.media.image_contract import AssetKind, EvidenceUse  # noqa: E402
+from contentops.media.media_envelope import (  # noqa: E402
+    HUMAN_REVIEW_PENDING,
+    HUMAN_REVIEW_REJECTED,
+    MediaAssetEnvelope,
+    MediaModality,
+)
+from contentops.media.media_transform import TRANSFORM_SCHEMA  # noqa: E402
+from contentops.media.quality_gate import (  # noqa: E402
+    GATE_PENDING_HUMAN_REVIEW,
+    GATE_REJECTED,
+    AssetQualityGate,
+    build_manifest,
+)
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _derived_image(project: Path, human_review: str) -> MediaAssetEnvelope:
+    """A derived (transform-produced) asset with a valid transform receipt.
+
+    Deliberately offline: the validator only sniffs the PNG magic bytes and the
+    transform receipt, so no ffmpeg and no real render are needed.
+    """
+    asset = project / "derived.png"
+    asset.write_bytes(PNG_MAGIC + b"\x00" * 32)
+    digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+    receipt = {
+        "schema": TRANSFORM_SCHEMA,
+        "transform_type": "test_audio_policy",
+        "source_asset_sha256": "a" * 64,
+        "source_fingerprint": "b" * 64,
+        "output_sha256": digest,
+        "derived": True,
+        "generated": False,
+        "production_ready": False,
+        "human_review": human_review,
+    }
+    receipt_path = project / "derived.png.transform.json"
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    return MediaAssetEnvelope(
+        asset_id="derived",
+        modality=MediaModality.IMAGE,
+        path=str(asset),
+        fingerprint="b" * 64,
+        asset_kind=AssetKind.GENERATED_IMAGE,
+        generated=True,
+        evidence_capable=False,
+        evidence_use=EvidenceUse.VISUAL_SUPPORT,
+        placement_id="beat-01",
+        derived_from="source",
+        transform_receipt_ref=receipt_path.name,
+        human_review=human_review,
+        production_ready=False,
+    )
+
+
+class DerivedAssetRejectionTests(unittest.TestCase):
+    """A rejected derived asset must not be re-admitted by the derived shortcut."""
+
+    def test_a_rejected_derived_asset_is_rejected_and_never_admitted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            envelope = _derived_image(Path(tmp), HUMAN_REVIEW_REJECTED)
+            decision = AssetQualityGate().evaluate(envelope)
+            self.assertEqual(
+                decision.state, GATE_REJECTED,
+                "a recorded rejection must outrank the derived short-circuit; "
+                f"got {decision.state} with {decision.reasons}")
+            manifest = build_manifest([envelope], [decision])
+            self.assertEqual(
+                manifest.timeline, [],
+                "a rejected derived asset must not be placed on the timeline")
+            self.assertIn(
+                envelope.asset_id,
+                [item.asset_id for item in manifest.blocked_assets()])
+
+    def test_a_pending_derived_asset_is_still_admitted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            envelope = _derived_image(Path(tmp), HUMAN_REVIEW_PENDING)
+            decision = AssetQualityGate().evaluate(envelope)
+            self.assertEqual(decision.state, GATE_PENDING_HUMAN_REVIEW)
+            manifest = build_manifest([envelope], [decision])
+            self.assertEqual(
+                [p.active_asset_id for p in manifest.timeline], [envelope.asset_id])
 
 
 def _canonical(overall: str = "PASS", technical_fail: str | None = None,

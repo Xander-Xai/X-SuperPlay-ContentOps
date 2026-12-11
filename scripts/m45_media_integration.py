@@ -520,7 +520,16 @@ def manifest_to_storyboard(
             envelope.path, repo_root=repo_root, project_root=project_root
         )
 
-        is_video = envelope.modality == MediaModality.VIDEO
+        # Identify the shot by what the asset *is*, not by one field alone. A
+        # screen recording is a moving picture even if an upstream envelope
+        # mislabelled its modality, and a still must stay a still. The asset
+        # kind and the file suffix are independent checks on the modality.
+        is_video = (
+            envelope.modality == MediaModality.VIDEO
+            or (envelope.asset_kind or "").upper() == AssetKind.SCREEN_RECORDING
+            or Path(reference).suffix.lower()
+            in (".mp4", ".mov", ".webm", ".m4v", ".mkv")
+        )
         # ``image`` is the field the pinned upstream assembler reads for a still,
         # and ``video`` for a clip. Both are emitted because the assembler picks
         # one or the other; the golden storyboard uses ``image`` for every shot and

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Callable, List, Tuple
 
@@ -66,6 +67,191 @@ def test_gate_refuses_a_draft_that_authorises_itself() -> None:
 def test_gate_decision_serialises_for_a_receipt() -> None:
     payload = delivery_gate.authorize_delivery("zhihu").to_dict()
     assert json.loads(json.dumps(payload))["outcome"] == delivery_gate.DRAFT_ONLY
+
+
+def test_dispatch_refuses_before_the_external_cli() -> None:
+    """A blocked draft must never reach the external wechatsync CLI."""
+    import argparse
+
+    import platform_delivery
+
+    with tempfile.TemporaryDirectory() as tmp:
+        draft_path = Path(tmp) / "csdn.json"
+        draft_path.write_text(json.dumps({
+            "platform_id": "csdn",
+            "blockers": ["TITLE_OVER_HARD_LIMIT"],
+            "title": "t", "body": "b",
+        }), encoding="utf-8")
+        seen: List[str] = []
+        saved_run, saved_emit = platform_delivery.hidden_run, platform_delivery._emit
+
+        def _no_run(*_a, **_k):
+            seen.append("ran")
+            raise AssertionError("external CLI must not run when the gate refuses")
+
+        try:
+            platform_delivery.hidden_run = _no_run
+            platform_delivery._emit = lambda payload: seen.append(payload.get("reason"))
+            rc = platform_delivery.cmd_dispatch(argparse.Namespace(
+                draft=str(draft_path), channel="", dry_run=False, timeout=10))
+        finally:
+            platform_delivery.hidden_run = saved_run
+            platform_delivery._emit = saved_emit
+        assert rc == 1, rc
+        assert "ran" not in seen, seen
+        assert "DELIVERY_GATE_REFUSED" in seen, seen
+
+
+def test_refused_delivery_never_starts_the_browser_bridge() -> None:
+    """Every platform refused -> no Playwright import, no bridge, no CLI."""
+    import types
+
+    import graphic_deliver
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        package = tmp_path / "package.json"
+        package.write_text(json.dumps(
+            {"bundle_id": "b", "account": "explorer", "images": []}), encoding="utf-8")
+
+        class _Draft:
+            platform_id = "csdn"
+            blockers = ["TITLE_OVER_HARD_LIMIT"]
+            warnings: list = []
+            registry_row: dict = {}
+            native_format = "md"
+            body = "b"
+            title = "t"
+            title_hint = "t"
+            suggested_tags: list = []
+
+        class _Validation:
+            blockers = ["TITLE_OVER_HARD_LIMIT"]
+
+        started: List[str] = []
+
+        def _must_not_start(*_a, **_k):
+            started.append("bridge")
+            raise AssertionError("playwright/bridge must not start for a refused run")
+
+        fake_api = types.ModuleType("playwright.sync_api")
+        fake_api.sync_playwright = _must_not_start
+        refused = delivery_gate.authorize_delivery("csdn", blockers=["TITLE_OVER_HARD_LIMIT"])
+
+        saved = {
+            "ids": graphic_deliver.mc.delivery_platform_ids,
+            "build": graphic_deliver.mc.build_all,
+            "cover": graphic_deliver._resolve_cover,
+            "adapter": graphic_deliver._bridge_adapter,
+            "gate": graphic_deliver.delivery_gate.authorize_delivery,
+            "api": sys.modules.get("playwright.sync_api"),
+            "mod": sys.modules.get("playwright"),
+            "argv": list(sys.argv),
+        }
+        try:
+            graphic_deliver.mc.delivery_platform_ids = lambda *a, **k: ("csdn",)
+            graphic_deliver.mc.build_all = lambda *a, **k: [(_Draft(), _Validation(), {})]
+            graphic_deliver._resolve_cover = lambda *a, **k: None
+            graphic_deliver._bridge_adapter = lambda pid: "csdn"
+            graphic_deliver.delivery_gate.authorize_delivery = lambda *a, **k: refused
+            sys.modules["playwright"] = types.ModuleType("playwright")
+            sys.modules["playwright.sync_api"] = fake_api
+            sys.argv = ["graphic_deliver.py", "--package", str(package),
+                        "--platforms", "csdn", "--output", str(tmp_path / "out.json")]
+            rc = graphic_deliver.main()
+        finally:
+            graphic_deliver.mc.delivery_platform_ids = saved["ids"]
+            graphic_deliver.mc.build_all = saved["build"]
+            graphic_deliver._resolve_cover = saved["cover"]
+            graphic_deliver._bridge_adapter = saved["adapter"]
+            graphic_deliver.delivery_gate.authorize_delivery = saved["gate"]
+            if saved["api"] is None:
+                sys.modules.pop("playwright.sync_api", None)
+            else:
+                sys.modules["playwright.sync_api"] = saved["api"]
+            if saved["mod"] is None:
+                sys.modules.pop("playwright", None)
+            else:
+                sys.modules["playwright"] = saved["mod"]
+            sys.argv = saved["argv"]
+
+        assert started == [], started
+        assert rc == 1, rc
+        receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+        assert receipt["results"][0]["status"] == "refused_by_gate", receipt
+
+
+def test_login_deliver_refuses_before_run_cli() -> None:
+    """The browser login+deliver pass must gate before the bridge CLI call."""
+    from contentops.platforms import multichannel, wcs_bridge, wcs_login
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "login-deliver.json"
+
+        class _Draft:
+            title = "t"
+            title_hint = "t"
+            body = "b"
+            blockers = ["TITLE_OVER_HARD_LIMIT"]
+
+        class _Adapter:
+            def __init__(self, pid):
+                self.pid = pid
+
+            def pack(self, package, account):
+                return _Draft()
+
+        class _Ctx:
+            def new_page(self):
+                raise RuntimeError("no browser in test")
+
+        calls: List[str] = []
+        saved = (multichannel.MultiChannelAdapter, wcs_login.graphic_specs.channels,
+                 wcs_bridge.run_cli)
+        try:
+            multichannel.MultiChannelAdapter = _Adapter
+            wcs_login.graphic_specs.channels = lambda pid: [
+                {"id": "wechatsync:csdn", "kind": "browser_bridge"}]
+            wcs_bridge.run_cli = lambda *a, **k: calls.append("ran")
+            wcs_login._deliver(_Ctx(), ["csdn"], str(out))
+        finally:
+            multichannel.MultiChannelAdapter = saved[0]
+            wcs_login.graphic_specs.channels = saved[1]
+            wcs_bridge.run_cli = saved[2]
+
+        assert calls == [], calls
+        receipt = json.loads(out.read_text(encoding="utf-8"))
+        assert receipt["results"][0]["status"] == "refused_by_gate", receipt
+
+
+def test_bridge_run_refuses_sync_before_playwright() -> None:
+    """The generic bridge runner must not deliver; sync needs the gate first."""
+    import types
+
+    from contentops.platforms import wcs_bridge_run
+
+    started: List[str] = []
+
+    def _must_not_start():
+        started.append("pw")
+        raise AssertionError("sync must not reach Playwright/bridge")
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = _must_not_start
+    saved_mod = sys.modules.get("playwright.sync_api")
+    saved_argv = list(sys.argv)
+    try:
+        sys.modules["playwright.sync_api"] = fake_api
+        sys.argv = ["wcs_bridge_run.py", "--", "sync", "x.md", "-p", "csdn"]
+        rc = wcs_bridge_run.main()
+    finally:
+        if saved_mod is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved_mod
+        sys.argv = saved_argv
+    assert started == [], started
+    assert rc == 1, rc
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

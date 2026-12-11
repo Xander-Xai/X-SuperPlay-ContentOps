@@ -172,6 +172,7 @@ def _image_provider(work_dir, guard=None, cli=None, credential=None, model=DEFAU
         cli=cli if cli is not None else FIXTURE_CLI,
         model=model,
         transport_credential=resolved,
+        billing_state_dir=Path(work_dir) / "billing-state",
     )
 
 
@@ -1019,6 +1020,7 @@ def test_retry_survives_a_process_boundary():
             " {'model_remains':[{'model_name':'general','current_interval_remaining_percent':99,"
             "'current_weekly_remaining_percent':58}]});"
             "provider = MiniMaxMPlanImageProvider(guard=guard, work_dir=Path(sys.argv[1]),"
+            " billing_state_dir=Path(sys.argv[1]) / 'billing-state',"
             f" cli={FIXTURE_CLI!r}, transport_credential="
             "ResolvedCredential(key=key, credential_class='SUBSCRIPTION',"
             " source='MINIMAX_SUBSCRIPTION_KEY_ENV'));"
@@ -1178,7 +1180,8 @@ def test_unbound_provider_refuses_to_generate():
         return
     with tempfile.TemporaryDirectory() as td:
         provider = MiniMaxMPlanImageProvider(
-            guard=guard_with(), work_dir=Path(td), cli=FIXTURE_CLI
+            guard=guard_with(), work_dir=Path(td), cli=FIXTURE_CLI,
+            billing_state_dir=Path(td) / "billing-state",
         )
         try:
             provider.generate_image(_request())
@@ -1849,6 +1852,39 @@ def test_image_cli_refuses_invalid_dimensions_without_generating():
     print("[ok] 93. the CLI rejects bad dimensions locally, before any provider call")
 
 
+def test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue():
+    """P0-07: a non-zero exit does not prove the provider refused a request."""
+    import os
+
+    from contentops.media.paid_lease import PaidLeaseBlocked
+
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        previous = os.environ.get("FAKE_MMX_FAIL")
+        os.environ["FAKE_MMX_FAIL"] = "1"
+        try:
+            try:
+                _image_provider(work).generate_image(_request(seed=1))
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("the fake CLI was expected to fail")
+        finally:
+            if previous is None:
+                os.environ.pop("FAKE_MMX_FAIL", None)
+            else:
+                os.environ["FAKE_MMX_FAIL"] = previous
+        try:
+            _image_provider(work).generate_image(_request(seed=1))
+        except PaidLeaseBlocked as exc:
+            assert "AMBIGUOUS" in str(exc), str(exc)
+        else:
+            raise AssertionError(
+                "an identical reissue after an unknown CLI outcome was accepted"
+            )
+    print("[ok] 94. a non-zero CLI exit stays AMBIGUOUS and blocks an identical reissue")
+
+
 TESTS = [
     test_png_is_detected_from_its_signature,
     test_jpeg_is_detected_from_its_signature,
@@ -1935,6 +1971,7 @@ TESTS = [
     test_image_generation_uses_the_shared_process_layer,
     test_image_cli_reports_health_without_generating,
     test_image_cli_refuses_invalid_dimensions_without_generating,
+    test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue,
 ]
 
 

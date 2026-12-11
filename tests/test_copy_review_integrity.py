@@ -235,6 +235,99 @@ def test_a_stale_sha_blocks():
         assert gate["ok"] is False
 
 
+# ---------------------------------------------------------------------------
+# approval identity, input version and valid-record binding
+# ---------------------------------------------------------------------------
+
+
+def _bound_record(project: Path, **overrides) -> dict:
+    record = {
+        "schema": copy_review.SCHEMA,
+        "status": "APPROVED",
+        "reviewer": "test-reviewer",
+        "opinion": "fixture approval bound to this copy",
+        "reviewed_at": "2026-11-01T00:00:00Z",
+        "copy_sha256": copy_review.copy_fingerprint(project),
+    }
+    record.update(overrides)
+    return record
+
+
+def _write_record(project: Path, record: dict) -> None:
+    path = project / copy_review.RECORD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_decide_binds_identity_version_and_the_exact_input_hash():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        record = _approve(project)
+        assert record["schema"] == copy_review.SCHEMA
+        assert record["reviewer"] == "test-reviewer"
+        assert record["opinion"].strip()
+        assert record["reviewed_at"].strip()
+        assert record["copy_sha256"] == copy_review.copy_fingerprint(project)
+        gate = copy_review.status(project)
+        assert gate["ok"] is True
+        assert gate["reviewer"] == "test-reviewer"
+
+
+def test_an_approval_without_a_named_human_is_refused():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        record = _bound_record(project)
+        record.pop("reviewer")
+        _write_record(project, record)
+        gate = copy_review.status(project)
+        assert gate["ok"] is False, gate
+        assert gate["state"] == "INVALID_RECORD", gate
+        try:
+            copy_review.require_approved(project)
+        except copy_review.CopyReviewRequired:
+            pass
+        else:
+            raise AssertionError("an approval with no named human must be refused")
+
+
+def test_a_blank_reviewer_is_not_a_named_human():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        _write_record(project, _bound_record(project, reviewer="   "))
+        gate = copy_review.status(project)
+        assert gate["ok"] is False, gate
+        assert gate["state"] == "INVALID_RECORD", gate
+
+
+def test_an_approval_without_a_written_opinion_is_refused():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        _write_record(project, _bound_record(project, opinion="  "))
+        gate = copy_review.status(project)
+        assert gate["ok"] is False, gate
+        assert gate["state"] == "INVALID_RECORD", gate
+
+
+def test_a_record_of_another_schema_is_refused():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        _write_record(project, _bound_record(project, schema="contentops.human-review/v1"))
+        gate = copy_review.status(project)
+        assert gate["ok"] is False, gate
+        assert gate["state"] == "INVALID_RECORD", gate
+
+
+def test_a_record_without_an_input_hash_is_refused():
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(Path(temp))
+        record = _bound_record(project)
+        record.pop("copy_sha256")
+        _write_record(project, record)
+        gate = copy_review.status(project)
+        assert gate["ok"] is False, gate
+        assert gate["state"] == "STALE", gate
+
+
 def test_build_metadata_does_not_invalidate_the_review():
     """Rewriting paths the pipeline owns must not force a new review."""
     with tempfile.TemporaryDirectory() as temp:
@@ -450,6 +543,12 @@ def main() -> int:
              test_replacing_the_bytes_behind_an_unchanged_path_is_asset_drift,
              test_missing_review_blocks,
              test_a_stale_sha_blocks,
+             test_decide_binds_identity_version_and_the_exact_input_hash,
+             test_an_approval_without_a_named_human_is_refused,
+             test_a_blank_reviewer_is_not_a_named_human,
+             test_an_approval_without_a_written_opinion_is_refused,
+             test_a_record_of_another_schema_is_refused,
+             test_a_record_without_an_input_hash_is_refused,
              test_build_metadata_does_not_invalidate_the_review,
              test_declared_assets_are_part_of_the_fingerprint,
              test_editing_the_cut_plan_invalidates_the_review,

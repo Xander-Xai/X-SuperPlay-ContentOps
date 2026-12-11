@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-11 (P0 security branch). `media/` now also owns `paid_lease.py`: one durable cross-process reservation per billable MiniMax request (H3, Speech, Image, native T2A), with an OS lock and non-expiring RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS state; the H3 HTTP transport refuses `create_task` without a RUNNING lease. Bundle consumption now requires `status: approved`.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).

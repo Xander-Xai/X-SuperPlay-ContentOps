@@ -9,6 +9,10 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-11 (P0 security branch) — every graphic delivery path now
+> authorizes before any network/browser action, and the video uploader re-verifies
+> the bound, unexpired delivery grant at the consumer. No registry row changed and
+> no publication count moved.
 > Last verified: 2026-12-08 — re-checked the registry rows and corrected the
 > pinned Easel identity below; no registry row changed and no publication count
 > moved.

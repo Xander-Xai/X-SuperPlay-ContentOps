@@ -52,6 +52,14 @@ def main() -> int:
     cli_args = [a for a in args.cli_args if a != "--"] or ["platforms"]
     open_url = LOGIN_URLS.get(args.login_page, args.open_url) if args.login_page else args.open_url
 
+    # Fail closed: this generic bridge runner has no draft or gate context, so it
+    # must not perform a delivery (``sync``). Real delivery goes through
+    # scripts/graphic_deliver.py, which runs delivery_gate before any browser work.
+    if cli_args and cli_args[0] == "sync":
+        print("BLOCKED: sync 必须先经过投递闸门；请使用 python scripts/graphic_deliver.py",
+              file=sys.stderr)
+        return 1
+
     try:
         from playwright.sync_api import sync_playwright
     except ModuleNotFoundError:

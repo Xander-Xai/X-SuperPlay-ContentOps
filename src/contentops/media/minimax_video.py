@@ -93,6 +93,7 @@ from contentops.media.attempts import (  # noqa: E402
 from contentops.media.billing_guard import BillingGuard  # noqa: E402
 from contentops.media.credentials import CredentialBinding, ResolvedCredential  # noqa: E402
 from contentops.media.fingerprint import sha256_file, sha256_text  # noqa: E402
+from contentops.media.paid_lease import PaidLeaseBlocked, PaidRequestLease  # noqa: E402
 from contentops.media.h3_prompt import (  # noqa: E402
     PROMPT_SKILL_COMMIT,
     PROMPT_SKILL_REPO,
@@ -373,9 +374,13 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         max_polls: int = 180,
         download_min_bytes: int = 1024,
         registry: Optional[AssetRegistry] = None,
+        account_scope: Optional[str] = None,
+        billing_state_dir: Optional[Path] = None,
     ) -> None:
         self._guard = guard
         self._work_dir = Path(work_dir)
+        self._account_scope = account_scope or os.environ.get("CONTENTOPS_MINIMAX_ACCOUNT_SCOPE")
+        self._billing_state_dir = billing_state_dir
         self._model = model
         self._resolution = resolution
         self._poll_interval_s = poll_interval_s
@@ -480,6 +485,92 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         quota_budget: Optional[str] = None,
         test_objective: Optional[str] = None,
     ) -> VideoOutcome:
+        validated = self._validate(request)
+        reference_entries = reference_fingerprint_entries(validated)
+        fingerprint = video_fingerprint(
+            provider=PROVIDER_NAME,
+            product=PRODUCT,
+            plan=PLAN,
+            model=validated.model,
+            mode=validated.mode,
+            compiled_prompt=validated.prompt,
+            duration_s=validated.duration_s,
+            resolution=validated.resolution,
+            ratio=validated.ratio,
+            reference_hashes=reference_entries,
+            extra=validated.extra,
+        )
+        canonical_path = self._work_dir / f"shot-{fingerprint[:16]}.mp4"
+        sidecar_path = canonical_path.with_name(canonical_path.name + SIDECAR_SUFFIX)
+        self._validate_attempt(attempt, retry_reason, fingerprint, retry_from, quota_budget)
+        if not request.force:
+            cached = self._reuse(
+                canonical_path=canonical_path,
+                sidecar_path=sidecar_path,
+                fingerprint=fingerprint,
+                validated=validated,
+                audio_policy=request.audio_policy,
+            )
+            if cached is not None:
+                return cached
+
+        if not self._account_scope:
+            raise PaidLeaseBlocked(
+                "CONTENTOPS_MINIMAX_ACCOUNT_SCOPE must name the non-secret account/quota scope"
+            )
+        previous_state = self._read_private_state(fingerprint)
+        if previous_state is not None and not previous_state.task_ref_hash:
+            raise RuntimeError(
+                "private task state for this attempt predates task_ref_hash "
+                "persistence and carries no correlation token. The task itself is "
+                "still resumable, but minting a new token now would fabricate a "
+                "public task identity that matches no attempt record. Operator "
+                "recovery required: re-derive the token from the attempt record for "
+                f"this fingerprint and write it into {self._private_state_path(fingerprint).name}, "
+                "or discard the private state and accept that attempt 2 is "
+                "required. No new task was created."
+            )
+        lease = PaidRequestLease(
+            provider=PROVIDER_NAME,
+            modality="video",
+            model=validated.model,
+            account_scope=self._account_scope,
+            fingerprint=fingerprint,
+            work_dir=self._work_dir,
+            state_dir=self._billing_state_dir,
+            resume_task_ref_hash=(previous_state.task_ref_hash if previous_state else None),
+            allow_explicit_regeneration=bool(request.force),
+        )
+        with lease:
+            try:
+                outcome = self._generate_video_locked(
+                    request,
+                    retry_reason=retry_reason,
+                    attempt=attempt,
+                    retry_from=retry_from,
+                    quota_budget=quota_budget,
+                    test_objective=test_objective,
+                    paid_lease=lease,
+                )
+            except Exception:
+                if lease.status == "RESERVED":
+                    lease.mark_definitely_not_submitted()
+                raise
+            if lease.status == "RESERVED":
+                lease.mark_definitely_not_submitted()
+            return outcome
+
+    def _generate_video_locked(
+        self,
+        request: VideoRequest,
+        *,
+        retry_reason: Optional[str] = None,
+        attempt: int = 1,
+        retry_from: Optional[Path] = None,
+        quota_budget: Optional[str] = None,
+        test_objective: Optional[str] = None,
+        paid_lease: PaidRequestLease,
+    ) -> VideoOutcome:
         """Produce a shot, reuse a valid cached one, or raise.
 
         Args:
@@ -553,6 +644,12 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             sidecar_path=sidecar_path,
         )
         if resumed is not None:
+            if paid_lease.status == "RUNNING":
+                paid_lease.mark_succeeded(
+                    resumed.asset.sha256,
+                    task_ref_hash=self._read_private_state(fingerprint).task_ref_hash
+                    if self._read_private_state(fingerprint) else None,
+                )
             return resumed
 
         # 6. Only now does billing matter.
@@ -565,7 +662,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         # because those are strictly cheaper and spend nothing.
         self._require_budget(quota_budget, test_objective)
         content = self._build_content(validated)
-        preflight = self._guard.authorize(modality="video")
+        preflight = self._guard.authorize(modality="video", model=validated.model)
         quota_before = preflight.quota
 
         # 7. Remove stale output so a fresh mtime is meaningful.
@@ -581,8 +678,10 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         )
         attempt_record.write(self._work_dir)
 
-        # 8. Exactly one billable call.
+        # 8. Persist RUNNING before the only billable operation. The OS lock may
+        # be released when this process exits; this durable state is not cleared.
         transport = self._require_transport()
+        paid_lease.mark_running()
         started = time.time()
         try:
             task_id = transport.create_task(
@@ -592,13 +691,16 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
                 resolution=validated.resolution,
                 ratio=validated.ratio,
                 extra=validated.extra or None,
+                lease=paid_lease,
             )
         except TransportError as exc:
+            paid_lease.mark_ambiguous()
             attempt_record.mark_failed("task_creation_failed", str(exc)).write(self._work_dir)
             raise
         self.create_count += 1
 
         task_hash = hash_task_id(task_id)
+        paid_lease.record_task_ref(task_hash)
         attempt_record.task_created = True
         attempt_record.task_ref_hash = task_hash
         attempt_record.write(self._work_dir, forbid_values=[task_id])
@@ -640,6 +742,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         attempt_record.provider_state = poll.state
         if poll.is_failure:
             reason = f"provider reported {poll.state}: {poll.error or 'no detail'}"
+            paid_lease.mark_ambiguous(task_ref_hash=task_hash)
             attempt_record.mark_failed("provider_terminal_failure", reason).write(
                 self._work_dir, forbid_values=[task_id]
             )
@@ -653,6 +756,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             )
 
         if not poll.download_url:
+            paid_lease.mark_ambiguous(task_ref_hash=task_hash)
             attempt_record.mark_failed("succeeded_without_url", "no content.url").write(
                 self._work_dir, forbid_values=[task_id]
             )
@@ -695,6 +799,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         attempt_record.mark_succeeded(outcome.asset.sha256, str(sidecar_path)).write(
             self._work_dir, forbid_values=[task_id]
         )
+        paid_lease.mark_succeeded(outcome.asset.sha256, task_ref_hash=task_hash)
         self._clear_private_state(fingerprint)
         return outcome
 

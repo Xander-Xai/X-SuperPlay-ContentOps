@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-11（P0 安全分支）。复核现有 H3/speech/image/native-TTS 套件中新增的 P0-07 租约测试，以及 M5 handoff 套件中的 approved Bundle 测试；未新增独立套件；其余事实未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
@@ -76,7 +77,7 @@ python tests/test_media_convergence.py
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |
-| M2 语音 | `tests/test_minimax_speech.py` | 86 | 是 |
+| M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |
 | M2.2 体验金激活 | `tests/test_voucher_activation.py` | 9 | 是 |
@@ -84,7 +85,7 @@ python tests/test_media_convergence.py
 | 原生 T2A 适配器 | `tests/test_minimax_native_tts.py` | 13 | 是 |
 | 主机绑定审计 | `tests/test_host_binding_audit.py` | 9 | 是 |
 | M3 图片 | `tests/test_minimax_image.py` | 85 | 是 |
-| M4 H3 视频 | `tests/test_minimax_h3.py` | 108 | 是 |
+| M4 H3 视频 | `tests/test_minimax_h3.py` | 114 | 是 |
 | M4.5 媒体收敛 | `tests/test_media_convergence.py` | 97 | 是 |
 | media-use 适配器 | `tests/test_media_use_adapter.py` | 56 | 是 |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | 是 |

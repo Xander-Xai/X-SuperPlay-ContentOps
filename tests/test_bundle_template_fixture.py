@@ -58,6 +58,19 @@ def test_fixture_passes_the_consumer_contract():
     assert failures == [], failures
 
 
+def test_a_draft_copy_of_the_fixture_is_refused():
+    """V7: the template's default status is not consumable.
+
+    The fixture is the minimal legal *consumable* sample, so it declares
+    ``approved``. A copy left at the template default must be refused, so the
+    consumer cannot be satisfied by a draft Bundle.
+    """
+    document = _fixture()
+    document["status"] = "draft"
+    failures = validate_bundle(document)
+    assert any("not approved" in failure for failure in failures), failures
+
+
 def test_fixture_keeps_the_template_top_level_shape():
     document = _fixture()
     keys = set(document) - {"_provenance"}
@@ -115,6 +128,7 @@ def main() -> int:
     tests = (
         test_fixture_loads_through_the_real_loader,
         test_fixture_passes_the_consumer_contract,
+        test_a_draft_copy_of_the_fixture_is_refused,
         test_fixture_keeps_the_template_top_level_shape,
         test_fixture_carries_both_account_treatments,
         test_direct_evidence_requirement_is_claim_bound,

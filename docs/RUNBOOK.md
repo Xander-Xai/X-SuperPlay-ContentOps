@@ -5,7 +5,7 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
-> Last verified: 2026-12-11. Added the X daily-ops console (`scripts/x_daily.py`); the status/review/package/publish/metrics paths reviewed against `tests/test_x_daily.py`.
+> Last verified: 2026-12-11 (P0 security branch). Documented the paid-request lease commands and the approved-Bundle consumption rule; re-read the P0-01..P0-07 diffs; unrelated commands unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -349,8 +349,10 @@ content_bundle:
 ```
 
 The M5 run writes `receipts/bundle-handoff-video.json` before the sources stage.
-A missing/mismatched source map blocks the run; a `PLANNED` platform records a
-delivery blocker but does not block video production.
+A missing/mismatched source map blocks the run. A handoff that records any
+blocker (for example a `PLANNED` platform -> `PLATFORM_PLACEHOLDER`) also blocks
+the run with `M5Blocked` before any media work, instead of producing video that
+cannot be handed off.
 
 Every handoff records the Bundle's logical path, scope and SHA-256, and both
 line builders re-check it: a handoff whose Bundle changed is refused with
@@ -599,6 +601,27 @@ If `qc_video.py` returns `FAIL`:
 - Video is not production-ready
 - Common causes: duration out of range, aspect ratio wrong, audio missing,
   script/storyboard missing, real-source ratio < 70%
+
+### 8.1 Paid request is AMBIGUOUS (MiniMax)
+
+Every billable MiniMax call (H3 video, Speech, Image, native T2A) holds a
+`PaidRequestLease` under `<work_dir>/billing-state/` (override with
+`CONTENTOPS_BILLING_STATE_DIR`; account scope with
+`CONTENTOPS_MINIMAX_ACCOUNT_SCOPE`). The OS lock is released when a process
+exits, but the durable state is not:
+
+| State | Meaning | What to do |
+|---|---|---|
+| `RESERVED` | reserved, request not yet sent | safe to re-enter |
+| `RUNNING` | create was started | a restart with matching private task state resumes it; otherwise reconcile manually |
+| `DEFINITELY_NOT_SUBMITTED` | the provider refused / the CLI answered non-zero | a deliberate retry with changed input is allowed |
+| `AMBIGUOUS` | timeout, disconnect or crash; the provider may have received it | **do not re-run**; find the provider task id or reconcile with the provider |
+| `SUCCEEDED` | a result exists | reuse the cache; `force=True/--force` is the only explicit regeneration |
+
+`AMBIGUOUS` and `RUNNING` without matching task state fail closed with
+`PaidLeaseBlocked`; no automatic retry and no attempt-1 rerun is possible. The
+raw H3 HTTP transport's `create_task` also refuses without a RUNNING lease, so
+calling it directly does not bypass the reservation.
 
 ## 9. Test suite
 

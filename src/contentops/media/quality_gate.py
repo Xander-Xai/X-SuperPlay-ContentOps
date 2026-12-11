@@ -182,6 +182,21 @@ class AssetQualityGate:
                 validation=result,
             )
 
+        # A recorded human rejection outranks the derived short-circuit below.
+        # Without this ordering a rejected transform (the derived asset a
+        # ``MUTE``/``REPLACE`` produced) came back as PENDING_HUMAN_REVIEW,
+        # which is gate-admissible, so a rejected asset could still reach the
+        # timeline. Rejection is a human decision about these bytes; the fact
+        # that they came from a local transform does not undo it.
+        if envelope.human_review == HUMAN_REVIEW_REJECTED:
+            return GateDecision(
+                asset_id=envelope.asset_id,
+                modality=str(envelope.modality),
+                state=GATE_REJECTED,
+                reasons=["a human review recorded a rejection"],
+                validation=result,
+            )
+
         # A derived asset is fine on its own terms, but it is not a provider
         # generation, so it is never reported as if it were one.
         if envelope.is_derived:
@@ -194,15 +209,6 @@ class AssetQualityGate:
                     "awaiting review like any other unapproved asset"
                 ]
                 + result.notes,
-                validation=result,
-            )
-
-        if envelope.human_review == HUMAN_REVIEW_REJECTED:
-            return GateDecision(
-                asset_id=envelope.asset_id,
-                modality=str(envelope.modality),
-                state=GATE_REJECTED,
-                reasons=["a human review recorded a rejection"],
                 validation=result,
             )
 

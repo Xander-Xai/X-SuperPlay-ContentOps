@@ -73,6 +73,21 @@ def _assert_allowed(step: Step) -> None:
             raise DriverError(
                 "STEP_NOT_ALLOWED",
                 f"{step.id} contains {token!r}; the driver has no such authority")
+    # The driver is a production boundary. A video production step must run
+    # STRICT so formal copy review gates the render; AUTO is a preview mode and
+    # is not a production decision. This also catches a tampered plan.
+    if step.authority == AUTHORITY_PRODUCE and "produce_video.py" in joined:
+        argv = list(step.argv)
+        try:
+            mode_index = argv.index("--mode")
+        except ValueError:
+            raise DriverError(
+                "STRICT_REQUIRED",
+                f"{step.id} must run production with --mode STRICT") from None
+        if mode_index + 1 >= len(argv) or argv[mode_index + 1] != "STRICT":
+            raise DriverError(
+                "STRICT_REQUIRED",
+                f"{step.id} must run production with --mode STRICT")
 
 
 def _project_slug(project_dir: Path) -> str:
@@ -131,7 +146,8 @@ def _steps(project: str, fmt: str, *, project_dir: Optional[Path] = None) -> Lis
                 # authorised offline production step. produce_video (not
                 # m5_production) is the argv: it refuses to run without a
                 # production intent, so the driver cannot bypass the gates.
-                argv=("python", "scripts/produce_video.py", "--project", project),
+                argv=("python", "scripts/produce_video.py", "--project", project,
+                      "--mode", "STRICT"),
                 receipts=("receipts/m5-run.json",
                           "receipts/bundle-handoff-video.json"),
                 authority=AUTHORITY_PRODUCE,
