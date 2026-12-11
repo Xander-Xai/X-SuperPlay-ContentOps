@@ -110,11 +110,74 @@ def daily_panel(directory, report, day, minutes):
             "Demand URL counts are not verified buyers.</p></article>")
 
 
-def render(directory, token, day=None, minutes=None, metrics=None, projects=None):
+def x_daily_panel(repo_root, project, review_id=None):
+    """Read-only X daily status, rendered from the same service the CLI calls.
+
+    A service refusal is shown by its code, never smoothed into a success state.
+    Nothing here publishes, packages or mutates a record.
+    """
+    from html import escape as _escape
+
+    def e(value):
+        return _escape(str(value), quote=True)
+
+    try:
+        source = str(Path(repo_root).resolve() / "src")
+        if source not in sys.path:
+            sys.path.insert(0, source)
+        from contentops.workflow import x_daily
+    except Exception as exc:  # the panel is advisory; an import failure is named
+        return ("<article><h2>X daily</h2><p class='blocked'>Service unavailable: "
+                + e(f"{type(exc).__name__}: {exc}") + "</p></article>")
+    try:
+        state = x_daily.today_status(repo_root, project)
+    except x_daily.XDailyError as exc:
+        return ("<article><h2>X daily</h2><p class='blocked'>REFUSED [" + e(exc.code)
+                + "] " + e(exc.detail) + "</p></article>")
+    except Exception as exc:  # noqa: BLE001 - reported, not hidden
+        return ("<article><h2>X daily</h2><p class='blocked'>REFUSED [UNEXPECTED] "
+                + e(f"{type(exc).__name__}: {exc}") + "</p></article>")
+
+    budget = state.get("budget") or {}
+    queue = state.get("queue") or {}
+    action = state.get("next_action") or {}
+    missing = state.get("missing_inputs") or []
+    rows = [
+        "<p>MANUAL_ONLY · publish_authorized=false · api_used=false</p>",
+        "<p>Budget: " + e(budget.get("originals_per_day_target")) + " original(s)/day, "
+        + e(budget.get("minutes_per_original_post")) + " min each, cap "
+        + e(budget.get("max_original_posts_per_day")) + "</p>",
+        "<p>Queue: " + e(len(queue.get("pending_drafts") or [])) + " pending draft(s), "
+        + e(len(queue.get("pending_publish_urls") or [])) + " pending URL(s), "
+        + e(len(queue.get("pending_metrics") or [])) + " pending metric(s), "
+        + e(queue.get("candidates", 0)) + " candidate(s)</p>",
+        "<p>Missing inputs: "
+        + (", ".join(e(item.get("code")) for item in missing) or "none") + "</p>",
+        "<p>Next: " + e(action.get("action")) + " " + e(action.get("content_id") or "")
+        + " — " + e(action.get("why")) + "<br><code>" + e(action.get("command"))
+        + "</code></p>",
+    ]
+    if review_id:
+        try:
+            review = x_daily.review_post(repo_root, project, review_id)
+        except x_daily.XDailyError as exc:
+            rows.append("<p class='blocked'>Review refused [" + e(exc.code) + "] "
+                        + e(exc.detail) + "</p>")
+        else:
+            rows.append("<p>Review " + e(review.get("content_id")) + ": "
+                        + e(review.get("verdict")) + ", "
+                        + e(len(review.get("issues") or [])) + " open finding(s)</p>")
+    return "<article><h2>X daily</h2>" + "".join(rows) + "</article>"
+
+
+def render(directory, token, day=None, minutes=None, metrics=None, projects=None,
+           x_repo_root=None, x_project=None, x_review_id=None):
     rev, report = snapshot(directory)
     def e(value):
         return escape(str(value), quote=True)
     blocks = []
+    if x_project is not None:
+        blocks.append(x_daily_panel(x_repo_root or ops.ROOT, x_project, x_review_id))
     if day is not None and minutes is not None:
         blocks.append(daily_panel(directory, report, day, minutes))
         if rev != revision(directory):
@@ -161,7 +224,8 @@ def render(directory, token, day=None, minutes=None, metrics=None, projects=None
             + "".join(blocks) + "</html>")
 
 
-def handler(directory, token, day=None, minutes=None, metrics=None, projects=None):
+def handler(directory, token, day=None, minutes=None, metrics=None, projects=None,
+            x_repo_root=None, x_project=None, x_review_id=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -187,7 +251,8 @@ def handler(directory, token, day=None, minutes=None, metrics=None, projects=Non
                 self.reply(404, "Not found")
                 return
             try:
-                self.reply(200, render(directory, token, day, minutes, metrics, projects))
+                self.reply(200, render(directory, token, day, minutes, metrics, projects,
+                                       x_repo_root, x_project, x_review_id))
             except (ValueError, OSError):
                 self.reply(409, "Local data invalid; inspect CSV files.")
 
@@ -228,6 +293,12 @@ def main(argv=None):
     p.add_argument("--minutes", type=int, help="daily advisory capacity")
     p.add_argument("--metrics-dir", type=Path, help="opt-in local lifecycle view")
     p.add_argument("--projects-dir", type=Path, default=ops.ROOT / "projects")
+    p.add_argument("--x-project", type=Path,
+                   help="read-only X daily status panel for this project")
+    p.add_argument("--x-repo-root", type=Path, default=ops.ROOT,
+                   help="checkout the X daily service reads (defaults to this one)")
+    p.add_argument("--x-review-id",
+                   help="also render the editorial review for this X content id")
     a = p.parse_args(argv)
     try:
         if not 1024 <= a.port <= 65535:
@@ -240,7 +311,7 @@ def main(argv=None):
             if not 1 <= a.minutes <= 1440:
                 raise ValueError("--minutes must be 1..1440")
         directory = ops.init(a.data_dir)
-        with HTTPServer(("127.0.0.1", a.port), handler(directory, secrets.token_urlsafe(32), a.day, a.minutes, a.metrics_dir, a.projects_dir)) as server:
+        with HTTPServer(("127.0.0.1", a.port), handler(directory, secrets.token_urlsafe(32), a.day, a.minutes, a.metrics_dir, a.projects_dir, a.x_repo_root, a.x_project, a.x_review_id)) as server:
             print("Local planning only: http://127.0.0.1:%d/" % a.port, flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

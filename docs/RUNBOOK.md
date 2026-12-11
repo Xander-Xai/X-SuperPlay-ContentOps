@@ -4,6 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
+> Last verified: 2026-12-11. Added the X daily-ops console (`scripts/x_daily.py`); the status/review/package/publish/metrics paths reviewed against `tests/test_x_daily.py`.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -542,6 +544,49 @@ creator UI yourself and run
 `video_deliver.py dispatch` with an operator grant and record the URL afterwards.
 `video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
 does not depend on the file name. A tool exit is not a publication; the URL is.
+
+## 7.1 X daily operations
+
+`scripts/x_daily.py` answers "where does today stand, and what is the one next
+action" over the same gate the X track already uses. It never publishes and never
+calls the X API.
+
+```bash
+# The day's state: budget, draft verdicts, rows claiming publication without a
+# URL, owed T+24H/T+72H/T+7D windows, and one next action.
+python scripts/x_daily.py status --project projects/x-growth-en
+
+# Grade one record; package a READY one for a person to paste and attach.
+python scripts/x_daily.py review --id 20261030-001
+python scripts/x_daily.py package --id 20261030-001
+
+# Record the real status URL after a person published it (delegates to
+# scripts/x_post.py --mark-published; a non-x.com status URL is refused first).
+python scripts/x_daily.py publish --id 20261030-001 \
+    --url https://x.com/<handle>/status/<digits> --reviewer <name>
+
+# Append an observed snapshot. Omit a metric if unobserved; a blank needs
+# --missing-reason, and 0 means an observed zero.
+python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
+    --source x_analytics --impressions 1200 --likes 12
+```
+
+`--json` prints the full receipt for any command. `status` also returns a
+`queue` summary (pending drafts, pending publish URLs, pending metrics,
+candidates) and `missing_inputs` naming exactly what is absent. `discover`
+composes the local editorial planner when `--editorial-dir` is given, and
+otherwise runs the account-scoped hotspot router offline: it builds the plan and
+reads only a local cache, never the network, returning an honest empty list plus
+`missing_inputs` when no source is available.
+
+The same service functions back the local workbench:
+`python scripts/editorial_workspace.py --x-project projects/x-growth-en` renders
+the read-only X daily panel (add `--x-review-id <id>` for one review). The UI
+shows a service refusal by its code and never a fake success. The service layer
+also binds a draft to a `ContentIntent` (`start_topic`/`draft_post`; a changed
+topic cannot reuse an old approval) and returns a reply advisory (`draft_reply`)
+that is never written to `posts/` or `posts.csv`; long-form returns
+`NOT_SUPPORTED` when the account DNA declares no such format.
 
 ## 8. Failure handling
 
