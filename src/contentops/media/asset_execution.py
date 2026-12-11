@@ -48,9 +48,10 @@ deliberate, declared substitution stays visible all the way into the manifest.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from contentops.media.asset_planner import (
     MINIMAX_IMAGE,
@@ -68,6 +69,7 @@ from contentops.media.capability_registry import (
     MediaCapabilityRegistry,
 )
 from contentops.media.fingerprint import sha256_file
+from contentops.media.image_container import ImageContainerError, sniff_image_file
 from contentops.media.image_contract import (
     AssetKind,
     AssetRegistry,
@@ -84,7 +86,7 @@ from contentops.media.media_envelope import (
 )
 from contentops.media.media_validation import IMPORT_SCHEMA
 from contentops.media.mplan_identity import PROVIDER_NAME
-from contentops.media.transport import write_sidecar
+from contentops.media.transport import HAVE_FFPROBE, ffprobe_json, write_sidecar
 
 __all__ = [
     "OUTCOME_EVIDENCE_ASSET_REQUIRED",
@@ -120,6 +122,111 @@ _REAL_SUFFIXES: Dict[str, Sequence[str]] = {
 }
 
 REAL_MEDIA_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov")
+
+#: Concrete media kinds a located real file can be. The plan decides the role;
+#: the suffix and bytes decide the media type, so a screen recording is VIDEO
+#: even though it is visual evidence.
+_IMAGE_MEDIA_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+_VIDEO_MEDIA_SUFFIXES = (".mp4", ".mov", ".webm", ".m4v", ".mkv")
+
+#: ``ffprobe`` reports a still through an image demuxer (``png_pipe`` …), and
+#: also exposes a single "video" stream for it. The format family is what tells a
+#: still image apart from a real moving picture.
+_IMAGE_PIPE_MARKERS = (
+    "png_pipe", "jpeg_pipe", "webp_pipe", "bmp_pipe", "gif", "image2",
+)
+
+
+class RealAssetTypeError(ValueError):
+    """The located file's actual media type contradicts the plan.
+
+    Raised rather than silently relabelled: a screen recording filed as an
+    image (or the reverse) would pass every digest check and then be composed as
+    the wrong thing.
+    """
+
+
+def _require_image_bytes(path: Path) -> None:
+    try:
+        sniff_image_file(path)
+    except ImageContainerError as exc:
+        raise RealAssetTypeError(
+            f"located file {path.name!r} is not a supported image container "
+            f"({exc}). A still-image beat refuses a non-image rather than "
+            f"relabelling it."
+        ) from exc
+
+
+def _require_video_bytes(path: Path) -> None:
+    if not HAVE_FFPROBE:
+        # Cannot prove it either way; the suffix is the only signal available.
+        return
+    try:
+        payload = ffprobe_json(path)
+    except RuntimeError as exc:
+        raise RealAssetTypeError(
+            f"located file {path.name!r} could not be verified as video ({exc}). "
+            f"A recording beat refuses a file it cannot prove is moving picture."
+        ) from exc
+    streams = payload.get("streams") or []
+    format_name = str(
+        (payload.get("format") or {}).get("format_name") or ""
+    ).lower()
+    if any(marker in format_name for marker in _IMAGE_PIPE_MARKERS):
+        raise RealAssetTypeError(
+            f"located file {path.name!r} is a still image, not a video; refusing "
+            f"to classify a still image as a screen recording."
+        )
+    if not any(stream.get("codec_type") == "video" for stream in streams):
+        raise RealAssetTypeError(
+            f"located file {path.name!r} contains no video stream; refusing to "
+            f"classify it as a recording."
+        )
+
+
+def classify_real_asset(kind: str, path: Path) -> Tuple[str, str]:
+    """Return ``(modality, asset_kind)`` for a located file, or raise.
+
+    The planned kind is the beat's role, not a claim about the bytes. This
+    verifies the file is actually what the role needs and returns the media
+    modality that the rest of the pipeline must use.
+    """
+    suffix = path.suffix.lower()
+    if kind == AssetKind.SCREEN_RECORDING:
+        if suffix not in _VIDEO_MEDIA_SUFFIXES:
+            raise RealAssetTypeError(
+                f"beat planned a screen recording but the located file "
+                f"{path.name!r} is not a video container."
+            )
+        _require_video_bytes(path)
+        return MediaModality.VIDEO, AssetKind.SCREEN_RECORDING
+    if kind == AssetKind.SCREENSHOT:
+        if suffix in _VIDEO_MEDIA_SUFFIXES:
+            raise RealAssetTypeError(
+                f"beat planned a still screenshot but the located file "
+                f"{path.name!r} is a video container."
+            )
+        _require_image_bytes(path)
+        return MediaModality.IMAGE, AssetKind.SCREENSHOT
+    # REAL covers both a photograph and a recording; the suffix picks the type.
+    if suffix in _VIDEO_MEDIA_SUFFIXES:
+        _require_video_bytes(path)
+        return MediaModality.VIDEO, AssetKind.REAL
+    if suffix in _IMAGE_MEDIA_SUFFIXES:
+        _require_image_bytes(path)
+    return MediaModality.IMAGE, AssetKind.REAL
+
+
+def _receipt_name_for_beat(asset: Path, beat_id: str) -> str:
+    """A receipt filename scoped to one beat.
+
+    The old ``<asset>.receipt.json`` sidecar was shared by every beat that
+    resolved to the same file, so a later beat silently replaced the earlier
+    beat's ``beat_id`` and role. A per-beat name makes that collision
+    impossible; the digest still ties the receipt to the bytes.
+    """
+    token = re.sub(r"[^A-Za-z0-9._-]+", "_", str(beat_id)).strip("._") or "beat"
+    return f"{asset.name}.{token}{IMPORT_RECEIPT_SUFFIX}"
 
 #: Provenance record for material ContentOps adopted rather than generated.
 #: Declared here and imported by the validator so the two agree on the spelling.
@@ -157,13 +264,22 @@ class RealAssetLocator:
     def __init__(self, *, project_dir: Path, repo_root: Optional[Path] = None) -> None:
         self._project = Path(project_dir)
         self._repo = Path(repo_root) if repo_root is not None else self._project
+        #: Files already handed to a beat. Every evidence beat must bind its OWN
+        #: material; without this the scan returned the first match for every
+        #: beat, so all beats played the same file and shared one receipt.
+        self._claimed: set[Path] = set()
 
     def locate(self, kind: str, *, hint: Optional[str] = None) -> Optional[Path]:
         """Return a real file for ``kind``, or ``None``.
 
         A ``hint`` is checked first and must actually exist: a caller naming a
         file that is not there gets ``None`` rather than a silent fallback to
-        some other file that happens to be lying around.
+        some other file that happens to be lying around. A hint is an explicit
+        binding, so it is honoured even if another beat already used the file.
+
+        Without a hint, each file is returned at most once per locator. A second
+        beat needing the same kind therefore gets the *next* file, or ``None`` —
+        never a repeat of the first beat's material.
         """
         if hint:
             candidate = Path(hint)
@@ -182,8 +298,13 @@ class RealAssetLocator:
             # non-reproducible.
             for suffix in suffixes:
                 for candidate in sorted(base.glob(f"*{suffix}")):
-                    if candidate.is_file():
-                        return candidate
+                    if not candidate.is_file():
+                        continue
+                    resolved = candidate.resolve()
+                    if resolved in self._claimed:
+                        continue
+                    self._claimed.add(resolved)
+                    return candidate
         return None
 
 
@@ -380,14 +501,32 @@ class AssetExecutionRouter:
         digest = sha256_file(found)
         asset_id = f"{planned.beat_id}-{digest[:12]}"
 
+        # The plan decides the role; the file decides the media type. A screen
+        # recording is VIDEO, and a file that is not what the beat needs is
+        # refused rather than relabelled.
+        try:
+            modality, asset_kind = classify_real_asset(planned.kind, found)
+        except RealAssetTypeError as exc:
+            return ExecutionResult(
+                beat_id=planned.beat_id,
+                outcome=OUTCOME_UNSUPPORTED,
+                reasons=[str(exc)],
+                capability=CAPABILITY_VISUAL_REAL_EVIDENCE,
+            )
+
         # Adopting real material is a provenance event, so it gets a receipt. An
         # import with only a digest would be the weakest link in the chain, and
         # "no receipt, no record" is the repository's standing rule. The schema is
         # the import one: no provider produced this file, and the record says so.
+        #
+        # The receipt is named per beat. A shared ``<asset>.receipt.json`` was
+        # overwritten by whichever beat ran last, so every beat's receipt ended
+        # up naming the same beat and file. ``overwrite=False`` makes that
+        # collision a refusal instead of a silent replacement.
         receipt_path = found.with_name(
-            found.name + IMPORT_RECEIPT_SUFFIX
+            _receipt_name_for_beat(found, planned.beat_id)
         )
-        write_sidecar(receipt_path, {
+        receipt_payload = {
             "schema": IMPORT_SCHEMA,
             "record_type": "media_import",
             "provider": "contentops_local_import",
@@ -395,8 +534,9 @@ class AssetExecutionRouter:
             "plan": "real_material",
             "transport": "local_import",
             "transport_version": "1",
-            "imported_kind": planned.kind,
-            "fingerprint": import_fingerprint(planned.kind, digest),
+            "imported_kind": asset_kind,
+            "modality": modality,
+            "fingerprint": import_fingerprint(asset_kind, digest),
             "canonical_path": str(found),
             "output_sha256": digest,
             "bytes": found.stat().st_size,
@@ -404,19 +544,31 @@ class AssetExecutionRouter:
             "role": planned.role,
             "provider_call": False,
             "generated": False,
-            "evidence_capable": record_capability(planned.kind),
+            "evidence_capable": record_capability(asset_kind),
             "production_ready": False,
             "human_review": HUMAN_REVIEW_PENDING,
             "note": (
                 "ContentOps located and adopted existing material. No provider was "
                 "involved and no quota was consumed."
             ),
-        })
+        }
+        try:
+            write_sidecar(receipt_path, receipt_payload, overwrite=False)
+        except FileExistsError as exc:
+            return ExecutionResult(
+                beat_id=planned.beat_id,
+                outcome=OUTCOME_UNSUPPORTED,
+                reasons=[
+                    f"beat {planned.beat_id!r} would overwrite an existing "
+                    f"receipt with different content: {exc}"
+                ],
+                capability=CAPABILITY_VISUAL_REAL_EVIDENCE,
+            )
 
         record = register_asset(
             context.registry,
             asset_id=asset_id,
-            kind=planned.kind,
+            kind=asset_kind,
             path=str(found),
             # Real material is the only thing that may carry a claim, so the role
             # follows the plan's own decision rather than being re-derived.
@@ -427,13 +579,13 @@ class AssetExecutionRouter:
         )
         envelope = MediaAssetEnvelope(
             asset_id=asset_id,
-            modality=MediaModality.IMAGE,
+            modality=modality,
             placement_id=planned.beat_id,
             path=str(found),
             sha256=digest,
             receipt_ref=receipt_path.name,
-            fingerprint=import_fingerprint(planned.kind, digest),
-            asset_kind=planned.kind,
+            fingerprint=import_fingerprint(asset_kind, digest),
+            asset_kind=asset_kind,
             generated=record.generated,
             evidence_capable=record.evidence_capable,
             evidence_use=record.evidence_use,
@@ -450,8 +602,8 @@ class AssetExecutionRouter:
             outcome=OUTCOME_OK,
             envelope=envelope,
             reasons=[
-                f"real {planned.kind} material located at {found.name} and "
-                f"registered with its digest as provenance"
+                f"real {planned.kind} material located at {found.name} "
+                f"({modality}) and registered with its digest as provenance"
             ],
             capability=CAPABILITY_VISUAL_REAL_EVIDENCE,
         )
