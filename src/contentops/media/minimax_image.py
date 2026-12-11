@@ -102,7 +102,7 @@ from contentops.media.mplan_identity import (
     PRODUCT,
     PROVIDER_NAME,
 )
-from contentops.media.paid_lease import PaidRequestLease
+from contentops.media.paid_lease import PaidRequestLease, default_billing_state_dir
 from contentops.media.text_contamination import assess_text_contamination
 from contentops.media.transport import (
     load_sidecar,
@@ -227,7 +227,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
         self._guard = guard
         self._work_dir = Path(work_dir)
         self._account_scope = account_scope or os.environ.get("CONTENTOPS_MINIMAX_ACCOUNT_SCOPE") or "default"
-        self._billing_state_dir = billing_state_dir or (Path(work_dir) / "billing-state")
+        self._billing_state_dir = billing_state_dir or default_billing_state_dir()
         self._cli = cli or resolve_cli()
         self._model = model
         # One resolved credential, bound once. The provider has no resolver of
@@ -430,7 +430,13 @@ class MiniMaxMPlanImageProvider(ImageProvider):
                     f"cli_stdout={(result.stdout or '').strip()[-300:]} "
                     f"cli_stderr={(result.stderr or '').strip()[-300:]}"
                 )
-                lease.mark_definitely_not_submitted()
+                # A non-zero exit does NOT prove the provider refused: the CLI can
+                # fail after the request was accepted (timeout, lost response,
+                # crash after upload). Without positive local evidence that no
+                # request was sent, this must be AMBIGUOUS, never
+                # DEFINITELY_NOT_SUBMITTED. Re-issuing the identical request then
+                # requires explicit human reconciliation.
+                lease.mark_ambiguous()
                 attempt_record.mark_failed("provider_cli_nonzero_exit", reason).write(self._work_dir)
                 raise RuntimeError(
                     f"image generation failed on attempt {attempt}/{MAX_ATTEMPTS}: "

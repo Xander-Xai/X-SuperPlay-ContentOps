@@ -1,4 +1,48 @@
-"""Cross-process durable reservations for billable provider requests."""
+"""Cross-process durable reservations for billable provider requests.
+
+Why this module exists
+----------------------
+A provider request that costs money must be created at most once per distinct
+request identity, across processes, restarts and checkouts. A cache is not a
+guard: it can be deleted, and an output file can be missing while the provider
+already billed. The only honest primitive is a durable, non-expiring state
+record plus an OS advisory lock held for the duration of the call.
+
+States and their meaning
+------------------------
+``RESERVED``
+    A slot has been claimed but no request has been sent.
+``RUNNING``
+    A request may have left the machine. This state is *unknown billing*, not a
+    failure. It is recoverable only through a matching provider task reference.
+``SUCCEEDED``
+    A billable request produced a result whose digest is recorded.
+``DEFINITELY_NOT_SUBMITTED``
+    Positive local evidence that no request was sent (for example, the lease was
+    still ``RESERVED`` when the caller stopped). Re-issuing the same identity is
+    permitted.
+``AMBIGUOUS``
+    The outcome is not knowable from local evidence -- a transport error after
+    the request may have been accepted, a non-zero CLI exit that does not prove
+    the provider refused, a provider success with no retrievable result. No new
+    create for the same identity is permitted without explicit human
+    reconciliation (see :meth:`PaidRequestLease.reconcile_as_not_submitted`).
+
+Cross-process and cross-worktree scope
+--------------------------------------
+The state directory defaults to one machine-wide, account-scoped location
+(``CONTENTOPS_BILLING_STATE_DIR`` overrides it). It is deliberately *not*
+derived from the project or worktree, so two worktrees, two projects under the
+same account, and two processes all share the same reservation for the same
+request identity. Different identities use different keys and never block one
+another.
+
+Support boundary: the lock is an OS advisory lock (``msvcrt`` on Windows,
+``fcntl`` on POSIX). It is reliable for processes on **one machine under one
+OS user**. It is not a distributed lock and does not coordinate separate
+machines or separate OS users that share an account; that case requires an
+external coordinator and is out of scope here.
+"""
 
 from __future__ import annotations
 
@@ -27,13 +71,23 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _default_state_dir() -> Path:
+def default_billing_state_dir() -> Path:
+    """The machine-wide, account-scoped billing state directory.
+
+    Deliberately independent of the project and worktree so every checkout on
+    this machine shares one reservation per request identity. An explicit
+    ``state_dir`` argument or ``CONTENTOPS_BILLING_STATE_DIR`` overrides it.
+    """
     configured = os.environ.get("CONTENTOPS_BILLING_STATE_DIR", "").strip()
     if configured:
         return Path(configured).expanduser()
     if os.name == "nt":
         return Path("D:/Data/ContentOps/billing")
     return Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "contentops" / "billing"
+
+
+#: Backwards-compatible private alias.
+_default_state_dir = default_billing_state_dir
 
 
 def _canonical_digest(value: Dict[str, Any]) -> str:
@@ -258,3 +312,83 @@ class PaidRequestLease:
         if self._state is None or self._state["status"] != RUNNING:
             raise PaidLeaseBlocked("only a running request may become ambiguous")
         self._save(AMBIGUOUS, task_ref_hash=task_ref_hash)
+
+
+def reconcile_ambiguous_request(
+    *,
+    state_dir: Path,
+    request_key: str,
+    reason: str,
+) -> Dict[str, Any]:
+    """Explicitly reconcile an ``AMBIGUOUS`` reservation as not submitted.
+
+    This is the only supported way to make an unknown-billing identity
+    re-issuable. It is deliberately standalone: :meth:`PaidRequestLease.__enter__`
+    refuses an ``AMBIGUOUS`` state, so a caller cannot "reconcile" merely by
+    opening the lease again. It takes the OS lock, requires a named reason and
+    records ``reconciled_from``/``reconcile_reason``/``reconciled_at`` so the
+    transition is auditable.
+
+    ``force`` is *not* a path to this function: an already-``SUCCEEDED`` request
+    may be regenerated with explicit force intent, but an unknown (``AMBIGUOUS``)
+    request needs a human to check the provider account and name the reason.
+    """
+    if not re.fullmatch(r"[a-f0-9]{64}", request_key or ""):
+        raise PaidLeaseBlocked("request_key must be a lowercase SHA-256 digest")
+    if not isinstance(reason, str) or not reason.strip():
+        raise PaidLeaseBlocked("reconciliation requires a named reason")
+
+    state_dir = Path(state_dir).expanduser()
+    state_path = state_dir / f"{request_key}.json"
+    lock_path = state_dir / f"{request_key}.lock"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            if os.fstat(descriptor).st_size == 0:
+                os.write(descriptor, b"0")
+                os.fsync(descriptor)
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise PaidLeaseBlocked(
+                "PAID_REQUEST_BUSY: cannot reconcile while another process owns this request"
+            ) from None
+        try:
+            payload = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            raise PaidLeaseBlocked("billing state is missing or unreadable; nothing to reconcile") from None
+        if (
+            not isinstance(payload, dict)
+            or payload.get("schema") != "contentops.paid-request-lease/v1"
+            or payload.get("request_key") != request_key
+        ):
+            raise PaidLeaseBlocked("billing state does not match the request key")
+        if payload.get("status") != AMBIGUOUS:
+            raise PaidLeaseBlocked(
+                f"only an ambiguous request may be reconciled; status is {payload.get('status')!r}"
+            )
+        payload["status"] = DEFINITELY_NOT_SUBMITTED
+        payload["reconciled_from"] = AMBIGUOUS
+        payload["reconcile_reason"] = reason.strip()[:500]
+        payload["reconciled_at"] = _now()
+        payload["updated_at"] = _now()
+        _atomic_write(state_path, payload)
+        return payload
+    finally:
+        try:
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(descriptor)

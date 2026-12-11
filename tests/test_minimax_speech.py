@@ -1049,6 +1049,7 @@ def _fixture_provider(work_dir, guard=None, cli=None, credential=None):
         work_dir=work_dir,
         cli=cli if cli is not None else FIXTURE_CLI,
         transport_credential=resolved,
+        billing_state_dir=Path(work_dir) / "billing-state",
     )
 
 
@@ -1906,7 +1907,8 @@ def test_unbound_provider_refuses_to_generate():
 
     with tempfile.TemporaryDirectory() as td:
         provider = MiniMaxMPlanProvider(
-            guard=guard_with(), work_dir=Path(td), cli=FIXTURE_CLI
+            guard=guard_with(), work_dir=Path(td), cli=FIXTURE_CLI,
+            billing_state_dir=Path(td) / "billing-state",
         )
         try:
             provider.synthesize_speech(
@@ -2156,6 +2158,38 @@ def test_fresh_provider_cache_hit_makes_no_billing_or_network_call():
     print("[ok] 84. a fresh-provider cache hit costs zero billing and zero network")
 
 
+def test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue():
+    """P0-07: a non-zero exit does not prove the provider refused a request."""
+    from contentops.media.paid_lease import PaidLeaseBlocked
+
+    request = SpeechRequest(display_text="你好，这是测试。", language="zh")
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        previous = os.environ.get("FAKE_MMX_FAIL")
+        os.environ["FAKE_MMX_FAIL"] = "1"
+        try:
+            try:
+                _fixture_provider(work).synthesize_speech(request)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("the fake CLI was expected to fail")
+        finally:
+            if previous is None:
+                os.environ.pop("FAKE_MMX_FAIL", None)
+            else:
+                os.environ["FAKE_MMX_FAIL"] = previous
+        try:
+            _fixture_provider(work).synthesize_speech(request)
+        except PaidLeaseBlocked as exc:
+            assert "AMBIGUOUS" in str(exc), str(exc)
+        else:
+            raise AssertionError(
+                "an identical reissue after an unknown CLI outcome was accepted"
+            )
+    print("[ok] 85. a non-zero CLI exit stays AMBIGUOUS and blocks an identical reissue")
+
+
 TESTS = [
     test_binding_gate_and_child_share_one_credential,
     test_unbound_provider_refuses_to_generate,
@@ -2245,6 +2279,7 @@ TESTS = [
     test_previous_fixes_still_hold,
     test_retry_rule_survives_a_process_boundary,
     test_retry_reference_is_validated_inside_a_separate_process,
+    test_nonzero_cli_exit_is_ambiguous_and_blocks_an_identical_reissue,
 ]
 
 

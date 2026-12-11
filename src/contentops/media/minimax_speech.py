@@ -66,7 +66,7 @@ from contentops.media.audio import (  # noqa: E402
     technical_qc,
 )
 from contentops.media.billing_guard import BillingGuard  # noqa: E402
-from contentops.media.paid_lease import PaidRequestLease  # noqa: E402
+from contentops.media.paid_lease import PaidRequestLease, default_billing_state_dir  # noqa: E402
 from contentops.media.transport import (  # noqa: E402
     CLI_ENV_VAR,
     REQUIRED_SIDECAR_FIELDS,
@@ -229,7 +229,7 @@ class MiniMaxMPlanProvider(MediaProvider):
         self._guard = guard
         self._work_dir = Path(work_dir)
         self._account_scope = account_scope or os.environ.get("CONTENTOPS_MINIMAX_ACCOUNT_SCOPE") or "default"
-        self._billing_state_dir = billing_state_dir or (Path(work_dir) / "billing-state")
+        self._billing_state_dir = billing_state_dir or default_billing_state_dir()
         self._cli = cli or resolve_cli()
         self._model = model
         # The credential the billing gate authorised, bound once into the child
@@ -498,9 +498,13 @@ class MiniMaxMPlanProvider(MediaProvider):
                     lease.mark_succeeded(outcome.receipt.normalized_sha256 or "")
                     return outcome
                 last_error = (result.stderr or "")[-400:]
-                # The CLI answered with a refusal; it was not billed, so a
-                # deliberate retry with a changed input remains permitted.
-                lease.mark_definitely_not_submitted()
+                # A non-zero exit does NOT prove the provider refused: the CLI can
+                # fail after the request was accepted (timeout, lost response,
+                # crash after upload). Without positive local evidence that no
+                # request was sent, this must be AMBIGUOUS, never
+                # DEFINITELY_NOT_SUBMITTED. Re-issuing the identical request then
+                # requires explicit human reconciliation.
+                lease.mark_ambiguous()
                 attempt_record.mark_failed(
                     "provider_cli_nonzero_exit", last_error
                 ).write(self._work_dir)
