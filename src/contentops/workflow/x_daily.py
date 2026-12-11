@@ -44,7 +44,19 @@ from contentops.publish import (
     validate_post,
 )
 from contentops.publish import metric_windows, x_editorial, x_tables
+from contentops.publish.x_text import contains_han, parts_lengths
 from contentops.x import runtime as x_runtime
+from contentops.canonical import digest
+from contentops.hotspots.adapters import FetchResult
+from contentops.routing import hotspot_route
+from contentops.routing.account_profile import load_profile
+from contentops.routing.models import (
+    CONTENT_INTENT_SCHEMA,
+    ContentIntent,
+    RouteContext,
+    RoutingError,
+    validate_intent,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPTS = REPO_ROOT / "scripts"
@@ -58,6 +70,23 @@ PACKAGE_SCHEMA = "contentops.x-daily-package/v1"
 DISCOVER_SCHEMA = "contentops.x-daily-discover/v1"
 RECORD_SCHEMA = "contentops.x-daily-record/v1"
 METRIC_SCHEMA = "contentops.x-daily-metric/v1"
+TOPIC_SCHEMA = "contentops.x-daily-topic/v1"
+DRAFT_SCHEMA = "contentops.x-daily-draft/v1"
+REPLY_SCHEMA = "contentops.x-daily-reply-advisory/v1"
+
+#: The account DNA schema the offline router resolves. The X editorial account
+#: uses ``contentops.x-account/v1``, which carries no discovery block; discovery
+#: therefore reports that honestly instead of inventing sources.
+DISCOVERY_DNA_SCHEMA = "contentops.account-dna/v2"
+
+#: Codes that name a missing discovery input rather than a runtime failure.
+DISCOVERY_MISSING_CODES = frozenset({
+    "DISCOVERY_NOT_DECLARED",
+    "ACCOUNT_DNA_MISSING",
+    "ACCOUNT_SLUG_MISSING",
+    "OFFLINE_SOURCE_CACHE_ABSENT",
+    "NO_CANDIDATES",
+})
 
 X_ACCOUNT_SCHEMA = "contentops.x-account/v1"
 
@@ -319,37 +348,183 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path]) -> Dict[str, Any]:
-    """Compose the existing editorial planner when a workspace is available."""
-    if editorial_dir is None:
-        return {"available": False,
-                "reason": "NO_EDITORIAL_WORKSPACE",
-                "note": "pass editorial_dir to compose scripts/editorial_ops.plan"}
-    directory = Path(editorial_dir)
-    if not directory.is_dir():
-        return {"available": False, "reason": "EDITORIAL_WORKSPACE_MISSING",
-                "path": str(directory)}
-    try:
-        plan = _load_editorial_ops().plan(directory)
-    except Exception as exc:  # planner is advisory; a failure is reported, not raised
-        return {"available": False, "reason": "EDITORIAL_PLAN_FAILED",
-                "detail": f"{type(exc).__name__}: {exc}"}
-    queue = plan.get("queue") or []
-    return {
-        "available": True,
-        "workspace": str(directory),
-        "publish_authorized": bool(plan.get("publish_authorized")),
-        "external_action": plan.get("external_action"),
-        "queue": queue,
-        "count": len(queue),
+class _OfflineDisabledAdapter:
+    """An adapter that refuses a network source in the daily path.
+
+    The daily path is MANUAL_ONLY and must never reach the network. This adapter
+    makes that refusal explicit and recorded, rather than silently returning an
+    empty list that reads like "no topics matched".
+    """
+
+    def __init__(self, code: str, detail: str) -> None:
+        self.code = code
+        self.detail = detail
+
+    def fetch(self, source, *, limit: int, timeout: float = 12.0,
+              query=None) -> FetchResult:
+        return FetchResult(source.source_id, False, error_code=self.code,
+                           error_detail=self.detail, query=query, requested=limit)
+
+
+def _offline_adapters(plan: Dict[str, Any], *, trendradar_db: Optional[str] = None,
+                      provided: Optional[Dict[str, Any]] = None
+                      ) -> Dict[str, Any]:
+    """Adapters for a plan that only read local state.
+
+    A caller may inject adapters (the tests do). Anything not injected and not a
+    local TrendRadar database is disabled by name, so ``collect`` can never fall
+    through to ``adapter_for`` and contact a network source.
+    """
+    from contentops.hotspots.adapters import TrendRadarSqliteAdapter
+    from contentops.hotspots.source_registry import SOURCES, TRENDRADAR_SQLITE
+
+    adapters: Dict[str, Any] = {}
+    for entry in plan.get("sources") or []:
+        source_id = str(entry.get("source_id") or "")
+        if provided and source_id in provided:
+            adapters[source_id] = provided[source_id]
+            continue
+        source = SOURCES.get(source_id)
+        if source is not None and source.adapter == TRENDRADAR_SQLITE and trendradar_db:
+            adapters[source_id] = TrendRadarSqliteAdapter(trendradar_db)
+            continue
+        if source is not None and source.adapter == TRENDRADAR_SQLITE:
+            adapters[source_id] = _OfflineDisabledAdapter(
+                "OFFLINE_SOURCE_CACHE_ABSENT",
+                "no local TrendRadar database is configured; the daily path does "
+                "not deploy or download one")
+            continue
+        adapters[source_id] = _OfflineDisabledAdapter(
+            "OFFLINE_DISCOVERY_NETWORK_DISABLED",
+            "the daily path never contacts a network source; only a local cache "
+            "or an injected offline adapter is read")
+    return adapters
+
+
+def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
+               *, project: Optional[Path] = None,
+               account: Optional[Dict[str, Any]] = None,
+               account_slug: Optional[str] = None,
+               adapters: Optional[Dict[str, Any]] = None,
+               trendradar_db: Optional[str] = None) -> Dict[str, Any]:
+    """Compose the existing offline discovery, with no network and no fake data.
+
+    Two local paths are composed: the editable editorial planner when a
+    workspace is supplied, and the account-scoped hotspot router when the
+    account declares a discovery block. The hotspot path builds the search plan
+    (pure arithmetic) and collects only from local or injected adapters; every
+    other source is recorded as refused by name. When the account or a source is
+    absent, the result says so in ``missing_inputs`` rather than padding a list.
+    """
+    root = _root(repo_root)
+    project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    result: Dict[str, Any] = {
+        "available": False,
+        "mode": None,
+        "publish_authorized": False,
+        "external_action": "none",
+        "queue": [],
+        "candidates": [],
+        "count": 0,
+        "domains": [],
+        "sources_planned": [],
+        "collection": None,
+        "missing_inputs": [],
     }
 
+    if editorial_dir is None:
+        result["missing_inputs"].append({
+            "code": "EDITORIAL_WORKSPACE_NOT_CONFIGURED",
+            "detail": "pass editorial_dir to compose the local editorial planner",
+        })
+    else:
+        directory = Path(editorial_dir)
+        if not directory.is_dir():
+            result["missing_inputs"].append({
+                "code": "EDITORIAL_WORKSPACE_MISSING", "detail": str(directory)})
+        else:
+            try:
+                plan = _load_editorial_ops(root).plan(directory)
+            except Exception as exc:  # planner is advisory; a failure is reported
+                result["missing_inputs"].append({
+                    "code": "EDITORIAL_PLAN_FAILED",
+                    "detail": f"{type(exc).__name__}: {exc}"})
+            else:
+                queue = plan.get("queue") or []
+                result["mode"] = "editorial_workspace"
+                result["workspace"] = str(directory)
+                result["queue"] = queue
+                result["publish_authorized"] = bool(plan.get("publish_authorized"))
+                result["external_action"] = plan.get("external_action")
+                result["available"] = bool(queue)
 
-def _load_editorial_ops():
+    slug = (account_slug or (account or {}).get("slug")
+            or _read_account_slug(project_path))
+    if not slug:
+        result["missing_inputs"].append({
+            "code": "ACCOUNT_SLUG_MISSING",
+            "detail": "no account slug could be resolved for discovery"})
+        return result
+
+    dna_path = root / "config" / "accounts" / f"{slug}.json"
+    dna_schema = None
+    if dna_path.is_file():
+        try:
+            dna_schema = json.loads(dna_path.read_text(encoding="utf-8")).get("schema")
+        except (OSError, ValueError):
+            dna_schema = None
+    if dna_schema != DISCOVERY_DNA_SCHEMA:
+        result["missing_inputs"].append({
+            "code": "DISCOVERY_NOT_DECLARED",
+            "detail": f"account {slug!r} declares {dna_schema!r}; it has no "
+                      f"{DISCOVERY_DNA_SCHEMA!r} discovery block, so no source may "
+                      "be contacted"})
+        return result
+
+    try:
+        profile = load_profile(root, slug)
+    except RoutingError as exc:
+        result["missing_inputs"].append({"code": exc.code, "detail": exc.detail})
+        return result
+
+    plan = hotspot_route.make_plan(profile)
+    result["sources_planned"] = [str(entry.get("source_id"))
+                                 for entry in plan.get("sources") or []]
+    resolved = _offline_adapters(plan, trendradar_db=trendradar_db,
+                                 provided=adapters)
+    collection = hotspot_route.collect(profile, plan, adapters=resolved,
+                                       prior_appearances=None, quality_fetcher=None)
+    candidates = collection.candidates
+    result["candidates"] = candidates
+    result["count"] = len(candidates)
+    result["domains"] = sorted({str(item.get("category")) for item in candidates
+                                if item.get("category")})
+    result["collection"] = collection.to_dict()
+    result["mode"] = ("offline_hotspot" if result["mode"] is None
+                      else result["mode"] + "+offline_hotspot")
+    result["available"] = result["available"] or bool(candidates)
+    if not candidates:
+        if not trendradar_db:
+            result["missing_inputs"].append({
+                "code": "OFFLINE_SOURCE_CACHE_ABSENT",
+                "detail": "no local source cache is configured and the daily path "
+                          "does not use the network, so no candidate can be produced"})
+        else:
+            result["missing_inputs"].append({
+                "code": "NO_CANDIDATES",
+                "detail": "the local sources returned no item matching the account's "
+                          "declared terms"})
+    return result
+
+
+def _load_editorial_ops(root: Optional[Path] = None):
     """Import the existing planner without shadowing ``contentops.publish``."""
     import importlib.util
 
-    path = _root(None) / "scripts" / "editorial_ops.py"
+    base = Path(root).resolve() if root is not None else _root(None)
+    path = base / "scripts" / "editorial_ops.py"
+    if not path.is_file():
+        path = _root(None) / "scripts" / "editorial_ops.py"
     if not path.is_file():
         raise FileNotFoundError(str(path))
     spec = importlib.util.spec_from_file_location("_x_daily_editorial_ops", path)
@@ -357,6 +532,54 @@ def _load_editorial_ops():
     assert spec and spec.loader
     spec.loader.exec_module(module)
     return module
+
+
+def _queue_summary(drafts: Dict[str, List[str]],
+                   pending_urls: List[Dict[str, Any]],
+                   metrics: Dict[str, Any],
+                   discovery: Dict[str, Any]) -> Dict[str, Any]:
+    """Summarise what is in flight, from the data already computed.
+
+    Nothing here is estimated: each list is the same set of content ids the
+    detailed fields carry, so a UI can show counts without re-deriving them.
+    """
+    pending: List[str] = []
+    for verdict in ("DRAFT", "BLOCKED", "IMAGE_MISSING", "UNREADABLE"):
+        pending.extend(drafts.get(verdict) or [])
+    return {
+        "pending_drafts": sorted(pending),
+        "ready_to_package": list(drafts.get("READY") or []),
+        "pending_publish_urls": [item["content_id"] for item in pending_urls],
+        "pending_metrics": [
+            {"content_id": item["content_id"], "window": item["window"]}
+            for item in metrics.get("due_missing") or []
+        ],
+        "candidates": int(discovery.get("count") or 0),
+    }
+
+
+def _missing_inputs(project: Path, account: Dict[str, Any],
+                    discovery: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Name exactly what is absent. Empty means nothing is missing.
+
+    Discovery owns its own missing inputs (workspace, account DNA, source
+    cache); this adds the two facts today's state needs from the project and
+    the account itself. Nothing is inferred.
+    """
+    missing = list(discovery.get("missing_inputs") or [])
+    if not (Path(project) / "templates" / "posts.csv").is_file():
+        missing.append({
+            "code": "POSTS_CSV_MISSING",
+            "detail": "templates/posts.csv is absent; drafts and published rows "
+                      "cannot be tracked"})
+    publication = account.get("publication") or {}
+    if (publication.get("handle_status") != "CONFIRMED"
+            or not publication.get("handle")):
+        missing.append({
+            "code": "ACCOUNT_HANDLE_UNCONFIRMED",
+            "detail": "the account DNA has no CONFIRMED handle; a status URL cannot "
+                      "be verified against it yet"})
+    return missing
 
 
 def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = None,
@@ -372,6 +595,10 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
                                  project=project_path)
 
     drafts = _draft_state(root, project_path, account)
+    pending_urls = _pending_publish_urls(root, project_path, account)
+    metrics = _pending_metrics(root, project_path, moment)
+    discovery = _discovery(root, editorial_dir, project=project_path,
+                           account=account)
     try:
         display = project_path.resolve().relative_to(root).as_posix()
     except ValueError:
@@ -389,12 +616,328 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
         "budget": _budget(account),
         "drafts": drafts["by_verdict"],
         "draft_grades": drafts["grades"],
-        "pending_publish_url": _pending_publish_urls(root, project_path, account),
-        "metrics": _pending_metrics(root, project_path, moment),
-        "discovery": _discovery(root, editorial_dir),
+        "pending_publish_url": pending_urls,
+        "metrics": metrics,
+        "discovery": discovery,
     }
+    state["queue"] = _queue_summary(drafts["by_verdict"], pending_urls, metrics,
+                                    discovery)
+    state["candidates"] = {
+        "available": bool(discovery.get("candidates")),
+        "count": int(discovery.get("count") or 0),
+        "domains": list(discovery.get("domains") or []),
+    }
+    state["missing_inputs"] = _missing_inputs(project_path, account, discovery)
     state["next_action"] = _next_action(state)
     return state
+
+
+def _account_profile_version(account: Dict[str, Any]) -> str:
+    """A stable profile version for the intent, derived from the account DNA."""
+    return f"x-account/{digest(account)[:12]}"
+
+
+def _intent_for_topic(account: Dict[str, Any], topic: str, *,
+                      route_mode: str = "USER_TOPIC",
+                      candidate_id: Optional[str] = None,
+                      content_angle: Optional[str] = None,
+                      sources: Optional[List[str]] = None) -> ContentIntent:
+    """Build a ``ContentIntent`` bound to the exact topic, or refuse.
+
+    The intent is the same object the router produces, so a draft made here and
+    a draft made through ``content_route.py`` carry the same contract. Its
+    digest is what an approval is bound to; a changed topic is a different
+    digest.
+    """
+    if route_mode not in ("USER_TOPIC", "HOTSPOT_DISCOVERY"):
+        raise XDailyError("ROUTE_INVALID",
+                          f"route_mode {route_mode!r} is not USER_TOPIC or "
+                          "HOTSPOT_DISCOVERY")
+    text = str(topic or "").strip()
+    if not text:
+        raise XDailyError("TOPIC_REQUIRED",
+                          "start_topic needs the user's own topic; an empty subject "
+                          "gates nothing")
+    origin = "USER_INPUT" if route_mode == "USER_TOPIC" else "HOTSPOT_SELECTION"
+    intent = ContentIntent(
+        account_id=str(account.get("slug") or ""),
+        account_profile_version=_account_profile_version(account),
+        route_mode=route_mode,
+        topic=text,
+        content_angle=content_angle,
+        source_artifact_refs=list(sources or []),
+        evidence_status="verification_required",
+        approval_status="pending",
+        target_pipeline="TEXT_ARTICLE",
+        brief_status="draft",
+        route_context=RouteContext(
+            mode=route_mode,
+            candidate_id=candidate_id,
+            topic_origin=origin,
+            user_input=text,
+            selected_by="account owner",
+            detail={"source": "x_daily.start_topic"},
+        ),
+    )
+    failures = validate_intent(intent.to_dict())
+    if failures:
+        raise XDailyError("INTENT_INVALID", "; ".join(failures))
+    return intent
+
+
+def start_topic(repo_root: Optional[Path] = None, project: Optional[Path] = None,
+                topic: Optional[str] = None, *, route_mode: str = "USER_TOPIC",
+                candidate_id: Optional[str] = None,
+                content_angle: Optional[str] = None,
+                sources: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Bind a topic to a ``ContentIntent``. Nothing is written and nothing is approved."""
+    root = _root(repo_root)
+    project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    account = load_account(root, project_path)
+    intent = _intent_for_topic(account, topic or "", route_mode=route_mode,
+                               candidate_id=candidate_id,
+                               content_angle=content_angle, sources=sources)
+    payload = intent.to_dict()
+    return {
+        "schema": TOPIC_SCHEMA,
+        "intent": payload,
+        "intent_id": intent.intent_id(),
+        "intent_digest": digest(payload),
+        "topic": intent.topic,
+        "route_mode": intent.route_mode,
+        "account_slug": account.get("slug"),
+        "publish_authorized": False,
+        "production_ready": False,
+        "next": "draft_post",
+    }
+
+
+def _load_x_post_gate():
+    """Load ``scripts/x_post.py`` from this checkout as the one scaffold authority."""
+    import importlib.util
+
+    path = _root(None) / "scripts" / "x_post.py"
+    if not path.is_file():
+        raise XDailyError("GATE_CODE_MISSING", str(path))
+    spec = importlib.util.spec_from_file_location("_x_daily_x_post_gate", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_post_json(path: Path, post: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(post, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8")
+
+
+def _next_content_id(project: Path) -> str:
+    today = datetime.now(timezone.utc).strftime("%Y%m%d")
+    taken = set(_post_ids(project))
+    sequence = 1
+    while f"{today}-{sequence:03d}" in taken:
+        sequence += 1
+    return f"{today}-{sequence:03d}"
+
+
+def _validate_parts(account: Dict[str, Any], parts: List[str]) -> List[str]:
+    """Check a post's parts against the account's declared thread budget."""
+    editorial = account.get("editorial") or {}
+    maximum = editorial.get("max_thread_posts")
+    maximum = maximum if isinstance(maximum, int) and maximum > 0 else 3
+    if not parts:
+        raise XDailyError("PARTS_REQUIRED", "a post needs at least one part")
+    text_parts = [str(part) for part in parts]
+    if any(not part.strip() for part in text_parts):
+        raise XDailyError("PART_EMPTY", "one part is blank; a thread with an empty "
+                                        "post in it is not a thread")
+    if len(text_parts) > maximum:
+        raise XDailyError("THREAD_TOO_LONG",
+                          f"the copy is {len(text_parts)} parts; the account allows "
+                          f"at most {maximum}")
+    limit = editorial.get("max_chars_per_post")
+    limit = limit if isinstance(limit, int) and limit > 0 else 280
+    for index, length in enumerate(parts_lengths(text_parts), start=1):
+        if length > limit:
+            raise XDailyError("PART_TOO_LONG",
+                              f"part {index} weighs {length} characters; the budget "
+                              f"is {limit}")
+    return text_parts
+
+
+def _existing_binding(path: Path) -> Dict[str, Any]:
+    """The intent an existing record is bound to, and whether it carries a review."""
+    try:
+        post = load_post(path)
+    except PostFormatError as exc:
+        raise XDailyError("POST_UNREADABLE", str(exc)) from None
+    intent = post.get("intent") if isinstance(post.get("intent"), dict) else {}
+    review = post.get("review")
+    has_approval = isinstance(review, dict) and bool(review)
+    return {"post": post, "digest": intent.get("digest"),
+            "approval_status": intent.get("approval_status"),
+            "has_approval": has_approval}
+
+
+def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
+               intent: Optional[Dict[str, Any]] = None, *,
+               content_id: Optional[str] = None, post_format: str = "text",
+               language: str = "en", mode: str = "workflow_artifact",
+               parts: Optional[List[str]] = None,
+               purpose: str = "rewards_mainline",
+               sources: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Scaffold an ``x-post/v2`` record bound to a ``ContentIntent``.
+
+    The record is produced by the existing gate (``scripts/x_post.py``), so its
+    shape is the shape every other X record has. This adds one structured
+    ``intent`` block carrying the topic and digest. An existing record whose
+    review was approved for a different intent is refused, not overwritten.
+    """
+    root = _root(repo_root)
+    project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    if not isinstance(intent, dict) or intent.get("schema") != CONTENT_INTENT_SCHEMA:
+        raise XDailyError("INTENT_REQUIRED",
+                          "draft_post needs a ContentIntent from start_topic")
+    topic = str(intent.get("topic") or "").strip()
+    if not topic:
+        raise XDailyError("TOPIC_REQUIRED", "the intent carries no topic")
+    bound = ContentIntent.from_dict(intent)
+    intent_digest = digest(intent)
+    account = load_account(root, project_path)
+
+    content_id = content_id or _next_content_id(project_path)
+    path = project_path / "posts" / f"{content_id}.json"
+    if path.is_file():
+        existing = _existing_binding(path)
+        if existing["has_approval"]:
+            if not existing["digest"]:
+                raise XDailyError(
+                    "INTENT_APPROVAL_UNBOUND",
+                    f"{content_id} carries a review but no intent digest, so it "
+                    "cannot be shown to approve this topic; create a new draft")
+            if existing["digest"] != intent_digest:
+                raise XDailyError(
+                    "INTENT_APPROVAL_MISMATCH",
+                    f"{content_id} was reviewed for a different intent "
+                    f"({str(existing['digest'])[:12]}, now {intent_digest[:12]}); "
+                    "a changed topic cannot reuse that approval")
+        raise XDailyError("POST_EXISTS",
+                          f"{path} already exists; create a new id for a new draft")
+
+    text_parts = _validate_parts(account, parts) if parts is not None else None
+    gate = _load_x_post_gate()
+    try:
+        gate.action_new(project_path, content_id, topic,
+                        list(sources or intent.get("source_artifact_refs") or []),
+                        mode, "", language, post_format, purpose, "", "")
+    except gate.Refusal as exc:
+        raise XDailyError(exc.code, exc.detail) from None
+
+    post = load_post(path)
+    post["intent"] = {
+        "schema": CONTENT_INTENT_SCHEMA,
+        "intent_id": bound.intent_id(),
+        "digest": intent_digest,
+        "topic": topic,
+        "route_mode": intent.get("route_mode"),
+        "approval_status": "pending",
+    }
+    if text_parts is not None:
+        post["post_copy"] = {"parts": text_parts}
+    _write_post_json(path, post)
+    # Re-grade the patched record through the gate, which also writes the
+    # ``x-check-<id>.json`` receipt for the record as it now stands.
+    try:
+        checked = gate.action_check(project_path, content_id)
+        verdict = str(checked.get("verdict") or "")
+    except gate.Refusal as exc:
+        raise XDailyError(exc.code, exc.detail) from None
+    if not verdict:
+        verdict = post_verdict(post, account, root=project_path)
+
+    return {
+        "schema": DRAFT_SCHEMA,
+        "content_id": content_id,
+        "intent_id": bound.intent_id(),
+        "intent_digest": intent_digest,
+        "topic": topic,
+        "post_format": post_format,
+        "parts": len(text_parts) if text_parts is not None else 0,
+        "verdict": verdict,
+        "post": path.relative_to(project_path).as_posix(),
+        "publish_authorized": False,
+        "production_ready": False,
+        "api_used": False,
+    }
+
+
+def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None,
+                reply_text: Optional[str] = None, *, source_text: str = "",
+                language: Optional[str] = None) -> Dict[str, Any]:
+    """Return one advisory reply draft. It is never a post and never published.
+
+    The operator supplies the one draft; this path does not generate copy and
+    does not write ``posts/`` or ``posts.csv``. There is no promotion function:
+    a reply becomes a post only by a separate ``start_topic``/``draft_post``.
+    """
+    root = _root(repo_root)
+    project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    account = load_account(root, project_path)
+    text = str(reply_text or "").strip()
+    if not text:
+        raise XDailyError("REPLY_TEXT_REQUIRED",
+                          "an advisory reply is the operator's own one draft; no "
+                          "text was supplied and none is invented here")
+    allowed = account.get("allowed_languages") or [account.get("language")]
+    if language is None:
+        language = "zh" if contains_han(text) else "en"
+    if language not in allowed:
+        raise XDailyError("LANGUAGE_UNSUPPORTED",
+                          f"reply language {language!r} is not allowed for this "
+                          f"account: {allowed}")
+    limit = (account.get("editorial") or {}).get("max_chars_per_post") or 280
+    length = parts_lengths([text])[0]
+    if length > limit:
+        raise XDailyError("REPLY_TOO_LONG",
+                          f"the reply weighs {length} characters; the budget is {limit}")
+    return {
+        "schema": REPLY_SCHEMA,
+        "advisory": True,
+        "triage": "REPLY_DRAFT",
+        "language": language,
+        "parts": [text],
+        "source_text": str(source_text or ""),
+        "content_id": None,
+        "posted": False,
+        "promoted_to_post": False,
+        "publish_authorized": False,
+        "production_ready": False,
+        "note": "A person may copy this. Nothing here posts or comments, and it is "
+                "not written to posts/ or posts.csv.",
+        "cannot": "an advisory reply is never silently promoted; a post needs a "
+                  "separate start_topic and draft_post",
+    }
+
+
+def draft_long_form(repo_root: Optional[Path] = None,
+                    project: Optional[Path] = None,
+                    topic: Optional[str] = None) -> Dict[str, Any]:
+    """Refuse long-form explicitly when the account DNA does not declare it."""
+    root = _root(repo_root)
+    project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    account = load_account(root, project_path)
+    capability = account.get("long_form") or (account.get("editorial") or {}).get(
+        "long_form")
+    if not capability:
+        raise XDailyError(
+            "NOT_SUPPORTED",
+            "the account DNA declares no long-form/article format; refusing to "
+            "fake one")
+    raise XDailyError(
+        "NOT_SUPPORTED",
+        "the account declares a long-form format but this branch has no renderer "
+        "for it; refusing to fake one")
 
 
 def review_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,

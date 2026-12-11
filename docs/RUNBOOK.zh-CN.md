@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-12，X 日常运营 M1：`status` 新增 `queue`/`candidates` 汇总与 `missing_inputs`；`discover` 离线运行热点路由；草稿绑定 `ContentIntent`；回复建议与长文 `NOT_SUPPORTED`；工作台渲染只读 X 面板。
 > 最后验证：2026-12-11，新增 X 日常运营控制台（`scripts/x_daily.py`）；status/review/package/publish/metrics 路径已对照 `tests/test_x_daily.py` 复核。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
@@ -383,7 +384,9 @@ python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
     --source x_analytics --impressions 1200 --likes 12
 ```
 
-任意命令加 `--json` 输出完整回执。`discover --editorial-dir <workspace>` 组合现有选题规划器；没有工作区时报告 `NO_EDITORIAL_WORKSPACE`，不会凭空生成候选。
+任意命令加 `--json` 输出完整回执。`status` 还返回 `queue` 汇总（待处理草稿、待登记发布 URL、待采指标、候选数）与 `missing_inputs`，逐条说明真正缺失的输入。`discover` 在给定 `--editorial-dir` 时组合本地选题规划器；否则离线运行按账号限定的热点路由：只生成计划并读取本地缓存，不联网，没有可用来源时如实返回空列表并附 `missing_inputs`。
+
+同一组服务函数也供本地工作台使用：`python scripts/editorial_workspace.py --x-project projects/x-growth-en` 渲染只读的 X 日常面板（加 `--x-review-id <id>` 查看单条复核）。UI 按错误码显示服务拒绝，绝不显示虚假成功。服务层还可把草稿绑定到 `ContentIntent`（`start_topic`/`draft_post`；换主题不能复用旧审批），并返回回复草稿建议（`draft_reply`），它不会写入 `posts/` 或 `posts.csv`；账号 DNA 未声明长文格式时返回 `NOT_SUPPORTED`。
 
 ## 7. Easel 上游监控
 

@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
 > Last verified: 2026-12-11. Added the X daily-ops console (`scripts/x_daily.py`); the status/review/package/publish/metrics paths reviewed against `tests/test_x_daily.py`.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
@@ -570,9 +571,22 @@ python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
     --source x_analytics --impressions 1200 --likes 12
 ```
 
-`--json` prints the full receipt for any command. `discover --editorial-dir
-<workspace>` composes the existing editorial planner; with no workspace it
-reports `NO_EDITORIAL_WORKSPACE` rather than inventing candidates.
+`--json` prints the full receipt for any command. `status` also returns a
+`queue` summary (pending drafts, pending publish URLs, pending metrics,
+candidates) and `missing_inputs` naming exactly what is absent. `discover`
+composes the local editorial planner when `--editorial-dir` is given, and
+otherwise runs the account-scoped hotspot router offline: it builds the plan and
+reads only a local cache, never the network, returning an honest empty list plus
+`missing_inputs` when no source is available.
+
+The same service functions back the local workbench:
+`python scripts/editorial_workspace.py --x-project projects/x-growth-en` renders
+the read-only X daily panel (add `--x-review-id <id>` for one review). The UI
+shows a service refusal by its code and never a fake success. The service layer
+also binds a draft to a `ContentIntent` (`start_topic`/`draft_post`; a changed
+topic cannot reuse an old approval) and returns a reply advisory (`draft_reply`)
+that is never written to `posts/` or `posts.csv`; long-form returns
+`NOT_SUPPORTED` when the account DNA declares no such format.
 
 ## 8. Failure handling
 

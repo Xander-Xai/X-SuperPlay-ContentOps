@@ -49,9 +49,17 @@ def _print_status(state: Dict[str, Any]) -> None:
           f"cap {budget.get('max_original_posts_per_day')}")
     counts = ", ".join(f"{name} {len(ids)}" for name, ids in sorted(state["drafts"].items()))
     print(f"  drafts    : {counts or 'none'}")
+    queue = state.get("queue") or {}
+    print(f"  queue     : {len(queue.get('pending_drafts') or [])} pending draft(s), "
+          f"{len(queue.get('pending_publish_urls') or [])} pending URL(s), "
+          f"{len(queue.get('pending_metrics') or [])} pending metric(s), "
+          f"{queue.get('candidates', 0)} candidate(s)")
     print(f"  awaiting  : {len(state['pending_publish_url'])} publication URL(s)")
     metrics = state["metrics"]["summary"]
     print(f"  metrics   : {metrics['due_missing_total']} window(s) due with no observation")
+    missing = state.get("missing_inputs") or []
+    print("  missing   : " + (", ".join(item.get("code", "?") for item in missing)
+                              if missing else "none"))
     action = state["next_action"]
     print(f"  next      : {action['action']}"
           + (f" {action['content_id']}" if action.get("content_id") else ""))
@@ -152,7 +160,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return EXIT_PASS
         if args.command == "discover":
             directory = Path(args.editorial_dir) if args.editorial_dir else None
-            result = x_daily._discovery(root, directory)
+            project = Path(args.project) if args.project else None
+            result = x_daily._discovery(root, directory, project=project)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS if result.get("available") else EXIT_REFUSED
     except x_daily.XDailyError as exc:
