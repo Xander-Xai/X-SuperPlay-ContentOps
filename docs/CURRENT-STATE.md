@@ -5,6 +5,8 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
+
 > Last verified: 2026-12-11, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` — this round verified the P0 security branch against that main baseline; no media, publication or paid call was made.
 
 > Last verified: 2026-12-11 (P0 security branch `fix/p0-security-20261211`, not `main`): P0-01..P0-07 implemented and locally verified. `video_deliver dispatch` exits non-zero on execution failure; M5 `stage_bundle` fails closed on any VIDEO handoff blocker and a Bundle must be `approved` before consumption; graphic delivery runners authorize before any network/browser action; the video uploader re-verifies the delivery grant at the consumer; BillingGuard reads the requested model's quota row; and a durable, cross-process `PaidRequestLease` now guards MiniMax H3, Speech, Image and the native T2A adapter. Lease states are RESERVED / RUNNING / SUCCEEDED / DEFINITELY_NOT_SUBMITTED / AMBIGUOUS; an ambiguous create is never retried automatically, and the low-level H3 HTTP `create_task` refuses without a RUNNING lease. No real paid call was made. Local suites: H3 114, speech 88, image 85, native TTS 13. `production_ready` remains false everywhere.
@@ -52,6 +54,14 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-12 on `main` @ `0979a9d` (integration branch ahead)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` — unchanged since 2026-12-11 (#248 merged) |
+| Worktree under verification | `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2`, 19 commits ahead of `main` |
+| Safety | No real paid provider call, media render, publication or account action in this round |
 
 ### Git — verified 2026-12-11 on `main` @ `0979a9d` (P0 security branch baseline)
 

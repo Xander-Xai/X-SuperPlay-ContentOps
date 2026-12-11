@@ -4,6 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-12（M1 X 日常运营切片 + P0 安全收口，分支 `integration/m1-p0-20261212`）。新增只读 X 日常控制台（`scripts/x_daily.py` 基于 `src/contentops/workflow/x_daily.py`，`MANUAL_ONLY`，永不发布、不调用 X API）：`status` 汇总队列、候选与缺失输入；`draft_post` 绑定 `ContentIntent`，拒绝为改过的主题复用旧审批；`draft_reply` 仅作建议；长文为 `NOT_SUPPORTED`。P0 其余守卫已实现：路由迁移表与具名审批人/输入哈希绑定、交付 blocker 按权限分级、仅消费 approved Bundle、被拒派生素材优先、按文件核验媒体类型、逐 beat 证据回执、bookend 失败即关闭、`motion:none` 生效、生产默认 `STRICT`。未发生真实付费调用、发布或媒体渲染。
+> Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
 > 最后验证：2026-12-11（P0 安全分支）。付费请求现在由跨进程持久化租约保护（H3/Speech/Image/T2A），AMBIGUOUS 不自动重试；Bundle 必须 approved 才可消费；图文/视频交付在副作用前授权。未进行真实付费调用、未发布、未渲染媒体。
 > 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
 > Last verified: 2026-12-11 (P0 security branch). Billable requests are guarded by a cross-process durable lease (H3/Speech/Image/T2A); AMBIGUOUS is never retried; a Bundle must be `approved` before consumption; delivery authorizes before any side effect. No real paid call or publication.
@@ -57,7 +59,7 @@ ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反�
 | 测试 | `main` | 2026-12-09：`tests/test_*.py` 共 135 个套件，CI 逐一具名接入；权威数量以 `git ls-files 'tests/test_*.py' \| wc -l` 为准。完整本地门禁：`python scripts/dev_check.py` |
 | 生产就绪 | — | **否**——没有任何轨道达到 `PRODUCTION_ACCEPTED` |
 
-**进行中、尚未进入 `main` 的工作：** 多引擎路由（`EngineRouter` + `config/engine_registry.json` + 账号 DNA `render.engine_policy`）与配套模板/令牌改动在未合并的 `refactor/p0-dna-multi-engine` 分支上开发中，**不是**本文描述的 `main` 能力。开放 PR 与 Issue 见 GitHub；本 README 不固化实时数量。
+**进行中、尚未进入 `main` 的工作：** 多引擎路由（`EngineRouter` + `config/engine_registry.json` + 账号 DNA `render.engine_policy`）与配套模板/令牌改动在未合并的 `refactor/p0-dna-multi-engine` 分支上开发中，**不是**本文描述的 `main` 能力。整合分支 `integration/m1-p0-20261212` 另含 M1 X 日常运营控制台（`scripts/x_daily.py`，`MANUAL_ONLY`，只读状态/审阅/打包/URL 登记/离线指标，永不发布）与 P0 安全收口，同样尚未进入 `main`。开放 PR 与 Issue 见 GitHub；本 README 不固化实时数量。
 
 ## 4. 多平台高层架构
 

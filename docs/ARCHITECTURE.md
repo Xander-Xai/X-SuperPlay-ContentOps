@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
 > Last verified: 2026-12-11 (P0 security branch). `media/` now also owns `paid_lease.py`: one durable cross-process reservation per billable MiniMax request (H3, Speech, Image, native T2A), with an OS lock and non-expiring RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS state; the H3 HTTP transport refuses `create_task` without a RUNNING lease. Bundle consumption now requires `status: approved`.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.

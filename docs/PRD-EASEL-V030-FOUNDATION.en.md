@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-12 (integration branch). Re-checked against the current `easel/driver.py`, `produce_video.py` and `platforms/delivery_gate.py`: a production video step must run `--mode STRICT` (the driver refuses a non-STRICT produce step), `produce_video` defaults to STRICT and AUTO/REVIEW need explicit `--diagnostic`, a recorded bookend intent fails closed when unconfirmed, and delivery blockers are classified by permission. Status stays **Proposed**; the pin is unchanged.
 > Last verified: 2026-11-16 on `main`. Status: **Proposed** — awaiting Founder approval.
 > This is a **requirements document**, not a completion report. "Target / planned / not
 > executed / pending authorisation" always describe something that has not happened.

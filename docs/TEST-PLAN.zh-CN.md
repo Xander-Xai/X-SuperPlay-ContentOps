@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
 > 最后验证：2026-12-11（P0 安全分支）。复核现有 H3/speech/image/native-TTS 套件中新增的 P0-07 租约测试，以及 M5 handoff 套件中的 approved Bundle 测试；未新增独立套件；其余事实未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
@@ -123,6 +124,8 @@ python tests/test_media_convergence.py
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |
 | 交付门禁 | `tests/test_delivery_gate.py` | 7 | 是 |
+| 付费请求租约加固 | `tests/test_paid_lease_hardening.py` | 14 | 是 |
+| X 日常运营 | `tests/test_x_daily.py` | 15 | 是 |
 | 视频平台 | `tests/test_video_platforms.py` | 30 | 是 |
 | 平台状态同步 | `tests/test_platform_status_sync.py` | 9 | 是 |
 | 工作流契约 | `tests/test_workflow_contract.py` | 8 | 是 |
@@ -164,7 +167,8 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 - 发布路径的回归套件 —— 在出现真实平台 URL 之前没有可断言的证据。
 
 上表是下限而非完整枚举。2026-12-08 在 `origin/main` `7afd0c9d` 上核实：133 个跟踪套件、
-133 个具名 Python CI 步骤。当前检出数量以 `git ls-files 'tests/test_*.py'` 为准；
+133 个具名 Python CI 步骤。2026-12-12 在 `integration/m1-p0-20261212` 分支上核实：137 个跟踪套件、
+137 个具名 Python CI 步骤。当前检出数量以 `git ls-files 'tests/test_*.py'` 为准；
 未在 CI 中具名的套件永远不会运行。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).

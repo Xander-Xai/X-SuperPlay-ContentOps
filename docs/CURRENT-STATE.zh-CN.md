@@ -11,6 +11,8 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（自 2026-12-11 未变），`integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` 领先其上：M1 X 日常运营切片已落地——`src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` 提供 `status`/`review`/`package`/`publish`/`metrics`/`discover`，`today_status` 返回队列、候选与缺失输入，发现环节以网络全部禁用为前提复用既有离线热点栈，`draft_post` 绑定 `ContentIntent` 并拒绝为改过的主题复用旧审批，`draft_reply` 仅作建议，长文为 `NOT_SUPPORTED`；`scripts/editorial_workspace.py --x-project` 只读渲染同一状态。P0 其余守卫也已落地：`routing/router.py` 在写入时强制迁移表，并拒绝与自身路由矛盾的已存状态；`copy_review` 要求 schema、具名审阅人、书面意见与 `reviewed_at`，`routing.handoff` 要求非空具名真人；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级（未知代码失败关闭），且仅 `approved` Bundle 能通过 handoff 接缝；被拒派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe）；每个证据 beat 写自己的回执；`produce_video`/`m5_production` 对未确认 bookend 失败关闭、尊重 `motion:none`、生产默认 `STRICT`。新增套件：`test_x_daily.py`、`test_paid_lease_hardening.py`。未发生真实付费调用、媒体渲染、发布或账号动作；所有轨道 `production_ready` 仍为 false。
+
 > 最后验证：2026-12-11，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— 本轮以该 main 为基线核验 P0 安全分支；未发生真实付费调用、媒体渲染或发布。
 
 > 最后验证：2026-12-11（P0 安全分支 `fix/p0-security-20261211`，非 `main`）：P0-01..P0-07 已实现并本地验证。`video_deliver dispatch` 执行失败时返回非零；M5 `stage_bundle` 对任何 VIDEO handoff blocker 失败关闭，且 Bundle 必须为 `approved` 才可消费；图文交付 runner 在任何网络/浏览器动作前先授权；视频上传端在消费者侧重新校验交付授权；BillingGuard 读取所请求模型的额度行；跨进程持久化 `PaidRequestLease` 现在覆盖 MiniMax H3、Speech、Image 与原生 T2A 适配器。租约状态为 RESERVED / RUNNING / SUCCEEDED / DEFINITELY_NOT_SUBMITTED / AMBIGUOUS；AMBIGUOUS 创建不会自动重试，底层 H3 HTTP `create_task` 没有 RUNNING 租约时拒绝发送。未发生真实付费调用。本地套件：H3 114、speech 88、image 85、native TTS 13。所有轨道 `production_ready` 仍为 false。
@@ -56,6 +58,14 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-12 于 `main` @ `0979a9d` 验证（整合分支领先）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— 自 2026-12-11 未变（#248 已合并） |
+| 核验工作区 | `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2`，领先 `main` 19 个提交 |
+| 安全边界 | 本轮无真实付费 Provider 调用、媒体渲染、发布或账号操作 |
 
 ### Git — 2026-12-11 于 `main` @ `0979a9d` 验证（P0 安全分支基线）
 
