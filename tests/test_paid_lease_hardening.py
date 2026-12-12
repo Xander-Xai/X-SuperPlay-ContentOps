@@ -19,6 +19,7 @@ Everything here is offline and spends nothing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -237,6 +238,7 @@ def test_reconcile_requires_ambiguous_and_a_named_reason():
                 state_dir=root / "state", request_key=key,
                 operator="reviewer", reason="checked provider: no task billed",
                 evidence="no charge",
+                evidence_source="none",
             )
         except PaidLeaseBlocked as exc:
             assert "recorded evidence" in str(exc)
@@ -246,6 +248,7 @@ def test_reconcile_requires_ambiguous_and_a_named_reason():
             state_dir=root / "state", request_key=key,
             operator="reviewer", reason="checked provider: no task billed",
             evidence="provider console opened; no matching request listed; balance snapshot unchanged",
+            evidence_source="provider console 2026-12-12",
         )
         assert payload["status"] == DEFINITELY_NOT_SUBMITTED
         assert payload["reconciled_from"] == AMBIGUOUS
@@ -271,6 +274,7 @@ def test_reconcile_refuses_a_succeeded_request():
                 state_dir=root / "state", request_key=key,
                 operator="reviewer", reason="pretend it never billed",
                 evidence="provider account check was not actually done",
+                evidence_source="provider console 2026-12-12",
             )
         except PaidLeaseBlocked as exc:
             assert "ambiguous" in str(exc)
@@ -364,7 +368,8 @@ def test_named_reconciliation_requires_evidence_and_never_releases_live_run():
             _expect_blocked(
                 lambda: reconcile_ambiguous_request(
                     state_dir=root / "state", request_key=key, operator="reviewer",
-                    reason="looked fine", evidence="provider console opened; task lookup pending", allow_running_without_task_ref=True,
+                    reason="looked fine", evidence="provider console opened; task lookup pending",
+                    evidence_source="provider console 2026-12-12", allow_running_without_task_ref=True,
                 ),
                 "BUSY",
             )
@@ -372,6 +377,7 @@ def test_named_reconciliation_requires_evidence_and_never_releases_live_run():
             lambda: reconcile_ambiguous_request(
                 state_dir=root / "state", request_key=key, operator="reviewer",
                 reason="looked fine", evidence="provider console opened; task lookup pending",
+                evidence_source="provider console 2026-12-12",
             ),
             "orphan step first",
         )
@@ -383,12 +389,14 @@ def test_named_reconciliation_requires_evidence_and_never_releases_live_run():
             lambda: reconcile_ambiguous_request(
                 state_dir=root / "state", request_key=key, operator="reviewer",
                 reason="checked balance", evidence="short",
+                evidence_source="provider console 2026-12-12",
             ),
             "recorded evidence",
         )
         result = reconcile_ambiguous_request(
             state_dir=root / "state", request_key=key, operator="reviewer",
             reason="provider console checked", evidence="opened provider console; no matching task listed; balance snapshot unchanged",
+            evidence_source="provider console 2026-12-12",
         )
         assert result["status"] == DEFINITELY_NOT_SUBMITTED
         assert result["reconciled_from"] == AMBIGUOUS
@@ -503,6 +511,109 @@ os._exit(23)
         assert state["status"] == AMBIGUOUS
         _expect_blocked(lambda: _lease(root).__enter__(), "already AMBIGUOUS")
     print("[ok] 21. a real child-process exit after send marker is recoverable without re-create")
+@test
+def test_recovery_artifact_blocks_orphaning_a_task_that_is_only_in_private_state():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        lease = _lease(root)
+        with lease:
+            lease.mark_running()
+            # The H3 provider writes its private attempt record (which holds the
+            # raw task id) before the lease can bind a task reference.
+            lease.record_recovery_artifact("0123456789abcdef.json")
+            key = lease.request_key
+        report = describe_request(root / "state", key)
+        assert report["has_recovery_artifact"] is True
+        _expect_blocked(
+            lambda: mark_orphan_ambiguous(
+                state_dir=root / "state", request_key=key,
+                operator="reviewer", reason="looks idle",
+            ),
+            "recovery artifact",
+        )
+    print("[ok] 22. an unbound task with a private recovery record cannot be orphaned away")
+
+
+@test
+def test_reusing_a_succeeded_paid_artifact_sends_nothing_and_reports_no_metrics():
+    import types
+    import contentops.media.audio as audio_mod
+    import process_utils
+    import recover_cash_voice_activation as recovery
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        work = root / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        state = root / "state"
+        audio = b"RIFF" + b"\x00\x00\x00\x00" + b"WAVE" + b"\x10" * 100
+        raw = work / "activation-raw.wav"
+        raw.write_bytes(audio)
+        digest = hashlib.sha256(audio).hexdigest()
+
+        def make_lease(_payload=None, _credential=None):
+            return PaidRequestLease(
+                provider="minimax", modality="speech", model="speech-2.8-hd",
+                account_scope="test", fingerprint=FP_B,
+                work_dir=work, state_dir=state,
+            )
+
+        seeded = make_lease()
+        with seeded:
+            seeded.mark_running()
+            seeded.mark_succeeded(digest, result_name=raw.name)
+
+        def forbidden(*_a, **_k):  # noqa: ANN001
+            raise AssertionError("the reuse path must not send a provider request")
+
+        calls: list = []
+
+        def record_run(command, **_k):
+            calls.append(command)
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        saved = {
+            "_activation_lease": recovery._activation_lease,
+            "_work_dir": recovery._work_dir,
+            "_write_private_provider_response": recovery._write_private_provider_response,
+            "send_t2a_once": recovery.send_t2a_once,
+        }
+        saved_audio = (audio_mod.measure_audio, audio_mod.technical_qc)
+        saved_run = process_utils.hidden_run
+        try:
+            recovery._activation_lease = make_lease
+            recovery._work_dir = lambda: work
+            recovery._write_private_provider_response = lambda *_a, **_k: None
+            recovery.send_t2a_once = forbidden
+            audio_mod.measure_audio = lambda _p: types.SimpleNamespace(
+                duration_s=1.0, sample_rate_hz=44100, channels=1,
+                codec="pcm_s16le", loudness_lufs=-16.0,
+            )
+            audio_mod.technical_qc = lambda _p, expected_sample_rate_hz=None: {"approved": True}
+            process_utils.hidden_run = record_run
+            receipt: dict = {}
+            outcome = recovery._activate_once(
+                base_url=recovery.MINIMAX_CN_HOST,
+                payg=types.SimpleNamespace(key="not-used", credential_class="SUBSCRIPTION", source="test"),
+                receipt=receipt,
+            )
+        finally:
+            recovery._activation_lease = saved["_activation_lease"]
+            recovery._work_dir = saved["_work_dir"]
+            recovery._write_private_provider_response = saved["_write_private_provider_response"]
+            recovery.send_t2a_once = saved["send_t2a_once"]
+            audio_mod.measure_audio, audio_mod.technical_qc = saved_audio
+            process_utils.hidden_run = saved_run
+
+        assert calls and calls[0][0] == "ffmpeg", calls
+        provider = outcome["provider_receipt"]
+        assert provider["recovered_from_paid_lease"] is True
+        assert provider["trace_id"] is None and provider["usage_voice_count"] is None
+        assert receipt["request_transmitted"] is False
+        assert receipt["prior_request_transmitted"] is True
+    print("[ok] 23. a SUCCEEDED artifact is reused without a call, a crash or fake metrics")
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     failures = 0

@@ -302,6 +302,19 @@ class PaidRequestLease:
             raise ValueError("task_ref_hash must be a salted opaque task reference")
         self._save(RUNNING, task_ref_hash=task_ref_hash)
 
+    def record_recovery_artifact(self, name: str) -> None:
+        """Record that a provider-specific recovery record now exists.
+
+        H3 writes the raw task id to a private attempt record before it can bind
+        a task reference here. If the process dies in that gap the lease has no
+        task reference while a resumable task exists, so an operator must not
+        treat the record as discardable. Marking the artifact makes that gap
+        visible to :func:`mark_orphan_ambiguous`.
+        """
+        if self._state is None or self._state["status"] != RUNNING:
+            raise PaidLeaseBlocked("only a running request may record a recovery artifact")
+        self._save(RUNNING, recovery_artifact=_safe_result_name(name))
+
     def mark_running(self, *, task_ref_hash: Optional[str] = None) -> None:
         if self._state is None or self._state["status"] != RESERVED:
             raise PaidLeaseBlocked("only a reserved request may enter RUNNING")
@@ -335,11 +348,10 @@ class PaidRequestLease:
     ) -> None:
         """Bind an artifact already on disk to this request as ``SUCCEEDED``.
 
-        This is the recovery half of the success ordering: the provider answered
-        and the bytes were persisted, but the process died before the success
-        record was written. The caller must have re-read the file and verified
-        ``result_sha256`` itself; this only records the binding, so a claim can
-        never invent an artifact that is not there.
+        Only usable while the caller does **not** already hold this lease: the
+        claim takes the same per-request OS lock. Recover a persisted result
+        from outside the lease, for example through ``scripts/paid_lease.py
+        claim`` or :func:`claim_persisted_result`.
         """
         payload = claim_persisted_result(
             state_dir=self._state_dir,
@@ -422,7 +434,15 @@ def _request_lock(state_dir: Path, request_key: str) -> Iterator[int]:
 
 
 def _lock_is_held(state_dir: Path, request_key: str) -> bool:
-    """True when some process currently owns this request's OS lock."""
+    """True when some process currently owns this request's OS lock.
+
+    The probe itself briefly takes the lock, so two probes running at the same
+    instant can each observe the other and report ``True`` for an idle request,
+    and a probe overlapping a live ``PaidRequestLease.__enter__`` can make that
+    call raise ``PAID_REQUEST_BUSY``. That errs toward "active", which is the
+    safe direction: an idle request is at most treated as busy for one probe,
+    never the reverse.
+    """
     lock_path = Path(state_dir).expanduser() / f"{request_key}.lock"
     if not lock_path.exists():
         return False
@@ -482,6 +502,8 @@ def describe_request(state_dir: Path, request_key: str) -> Dict[str, Any]:
         "status": payload.get("status"),
         "attempts": payload.get("attempts"),
         "has_task_ref": bool(payload.get("task_ref_hash")),
+        "has_recovery_artifact": bool(payload.get("recovery_artifact")),
+        "recovery_artifact": payload.get("recovery_artifact"),
         "result_sha256": payload.get("result_sha256"),
         "result_name": payload.get("result_name"),
         "created_at": payload.get("created_at"),
@@ -539,6 +561,11 @@ def mark_orphan_ambiguous(
             raise PaidLeaseBlocked(
                 "this request has a recoverable task reference; resume that task instead of discarding it"
             )
+        if payload.get("recovery_artifact"):
+            raise PaidLeaseBlocked(
+                "this request recorded a provider recovery artifact; inspect it and resume "
+                "the existing task instead of discarding the record"
+            )
         payload["status"] = AMBIGUOUS
         payload["orphaned_at"] = _now()
         payload["orphaned_by"] = operator.strip()[:200]
@@ -555,6 +582,7 @@ def reconcile_ambiguous_request(
     operator: str,
     reason: str,
     evidence: str,
+    evidence_source: str,
     allow_running_without_task_ref: bool = False,
 ) -> Dict[str, Any]:
     """Explicitly reconcile an unknown-billing reservation as not submitted.
@@ -568,9 +596,10 @@ def reconcile_ambiguous_request(
 
     * a named ``operator``;
     * a ``reason`` describing the decision;
-    * ``evidence`` naming what was checked and where (for example the provider
-      console entry, a support answer, or the absence of a task in a listing
-      the operator actually opened).
+    * ``evidence`` naming what was checked (for example the absence of a task in a
+      listing the operator actually opened);
+    * ``evidence_source`` naming where that evidence came from (the console, a
+      task listing, a support answer or a balance snapshot).
 
     ``RUNNING`` is accepted only with ``allow_running_without_task_ref`` and only
     when the record has no task reference. A ``RUNNING`` record *with* a task
@@ -590,6 +619,11 @@ def reconcile_ambiguous_request(
         raise PaidLeaseBlocked(
             "reconciliation requires recorded evidence (what was checked, and where); "
             "a bare assertion that nothing was billed is not enough"
+        )
+    if not isinstance(evidence_source, str) or len(evidence_source.strip()) < 6:
+        raise PaidLeaseBlocked(
+            "reconciliation requires an evidence source: the console, task listing, "
+            "support answer or balance snapshot the evidence came from"
         )
 
     state_path = Path(state_dir).expanduser() / f"{request_key}.json"
@@ -616,6 +650,7 @@ def reconcile_ambiguous_request(
         payload["reconciled_by"] = operator.strip()[:200]
         payload["reconcile_reason"] = reason.strip()[:500]
         payload["reconcile_evidence"] = evidence.strip()[:1000]
+        payload["reconcile_evidence_source"] = evidence_source.strip()[:300]
         payload["reconciled_at"] = _now()
         payload["updated_at"] = _now()
         _atomic_write(state_path, payload)
@@ -649,6 +684,11 @@ def claim_persisted_result(
             raise PaidLeaseBlocked(
                 f"only a running or ambiguous request may claim a persisted result; "
                 f"status is {payload.get('status')!r}"
+            )
+        if payload.get("status") == RUNNING and payload.get("task_ref_hash"):
+            raise PaidLeaseBlocked(
+                "this RUNNING request has a recoverable provider task reference; resume "
+                "and download that task instead of binding a different file as its result"
             )
         payload["status"] = SUCCEEDED
         payload["result_sha256"] = result_sha256

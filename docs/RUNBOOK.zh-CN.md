@@ -340,8 +340,8 @@ SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不�
 - `RESERVED`：本地预留已创建，尚未进入传输层；若没有矛盾的 attempt 证据，同一请求可重新进入。
 - `RUNNING`：请求可能已发送，结果未知。运行 `python scripts/paid_lease.py status --key <key>`；若 `active: yes`，说明仍有进程持锁，不得接管。孤儿状态仍保持阻断，直到恢复已有任务或基于证据对账。
 - `DEFINITELY_NOT_SUBMITTED`：有正面本地证据证明本次请求未发出，或操作员用记录的证据对未知请求完成了人工对账。CLI 非零退出**不能**证明未提交。
-- `AMBIGUOUS`：请求可能已到 Provider 或已计费；禁止自动重发。能恢复时优先恢复已有 H3 任务，否则查 Provider 记录并进行有证据的人工对账。
-- `SUCCEEDED`：已记录结果摘要；原生 T2A 还绑定了 WAV 文件名和摘要。只能复用摘要匹配的原产物；缺失或不匹配时阻断，不静默重生成。仅部分 Provider 支持 `--force` 作为明确的第二次付费生成。
+- `AMBIGUOUS`：请求可能已到 Provider 或已计费；禁止自动重发。只有租约处于 `RUNNING` 且私有任务记录已验证时才能恢复 H3 任务；`AMBIGUOUS` 的 H3 记录只能通过 `claim`（产物已在盘上）或有证据的人工对账解除。
+- `SUCCEEDED`：已记录结果摘要；原生 T2A 还绑定了 WAV 文件名和摘要。状态是机器级而产物按输出根存放，因此在另一个 worktree 写入的记录会报告“绑定文件不在本输出目录”，而不是直接复用。缺失或不匹配时阻断，不静默重生成。仅部分 Provider 支持 `--force` 作为明确的第二次付费生成。
 
 恢复控制台（只有带 `--confirm` 的命令会修改持久租约状态）：
 
@@ -351,10 +351,10 @@ python scripts\paid_lease.py orphans
 python scripts\paid_lease.py status --key <64位十六进制请求键>
 python scripts\paid_lease.py orphan --key <key> --operator <姓名> --reason "进程已退出" --confirm
 python scripts\paid_lease.py claim --key <key> --artifact <已持久化音频.wav> --operator <姓名> --reason "已核验付费产物" --confirm
-python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "查询 Provider 任务" --evidence "已查看 Provider 控制台；无匹配请求；余额快照未变化" --confirm
+python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "查询 Provider 任务" --evidence "无匹配请求；余额快照未变化" --evidence-source "Provider 控制台，2026-12-12" --confirm
 ```
 
-`orphan` 仅在互斥锁已释放、且 RUNNING 记录没有 task reference 时，将其转为 `AMBIGUOUS`；它不会授权新的 create。活跃进程持锁时不能接管。有 task reference 的 RUNNING 必须由 Provider 集成恢复原任务（H3 会继续同一个任务，绝不创建替代任务）。`claim` 把现存文件的实际 SHA-256 绑定到 RUNNING/AMBIGUOUS 请求；操作前必须检查文件及其来源。`reconcile` 必须记录操作员、理由及“检查了什么、在哪里检查”的证据；单纯声称没有计费会被拒绝。它会把状态记为 `DEFINITELY_NOT_SUBMITTED`，但这仍是人工判断，不代表协议层 exactly-once 证明。若 Provider 无法提供可信证据，就让请求继续阻断。
+`orphan` 仅在互斥锁已释放、且 RUNNING 记录没有 task reference 时，将其转为 `AMBIGUOUS`；它不会授权新的 create。活跃进程持锁时不能接管。有 task reference 的 RUNNING 必须由 Provider 集成恢复原任务（H3 会继续同一个任务，绝不创建替代任务）。`claim` 把现存文件的实际 SHA-256 绑定到 RUNNING/AMBIGUOUS 请求；操作前必须检查文件及其来源，且带 task reference 的 RUNNING 必须恢复原任务而不是被 claim。`reconcile` 必须记录操作员、理由、证据本身以及证据来源；单纯声称没有计费会被拒绝。它会把状态记为 `DEFINITELY_NOT_SUBMITTED`，但这仍是人工判断，不代表协议层 exactly-once 证明。若 Provider 无法提供可信证据，就让请求继续阻断。
 
 Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；若两步之间崩溃，可用 `claim` 恢复。已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。恢复命令本身不会调用 Provider。H3 的 task reference 与私有任务状态按可恢复顺序写入，重启后继续同一任务。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
 

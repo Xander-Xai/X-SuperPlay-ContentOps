@@ -21,7 +21,8 @@ Usage
         --operator <name> --reason "verified the paid file" --confirm
     python scripts/paid_lease.py reconcile --key <key> --operator <name> \
         --reason "no task on the account" \
-        --evidence "provider console 2026-12-12: no T2A task, balance unchanged" \
+        --evidence "no matching T2A task; balance snapshot unchanged" \
+        --evidence-source "provider console, 2026-12-12" \
         --confirm
 
 Exit codes: 0 done, 1 refused, 2 misuse.
@@ -91,7 +92,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--state-dir", help="override the machine-wide billing state directory")
     parser.add_argument("--operator", help="who is making this decision (recorded verbatim)")
     parser.add_argument("--reason", help="why this decision is safe (recorded verbatim)")
-    parser.add_argument("--evidence", help="what was checked and where (required for reconcile)")
+    parser.add_argument("--evidence", help="what was checked (required for reconcile)")
+    parser.add_argument("--evidence-source", help="where the evidence came from (required for reconcile)")
     parser.add_argument("--artifact", help="path to a persisted result file (for claim)")
     parser.add_argument("--confirm", action="store_true", help="required for orphan/claim/reconcile")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
@@ -146,7 +148,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             payload = reconcile_ambiguous_request(
                 state_dir=state_dir, request_key=args.key,
                 operator=args.operator or "", reason=args.reason or "",
-                evidence=args.evidence or "",
+                evidence=args.evidence or "", evidence_source=args.evidence_source or "",
             )
             _emit(payload, args.json)
             return EXIT_OK

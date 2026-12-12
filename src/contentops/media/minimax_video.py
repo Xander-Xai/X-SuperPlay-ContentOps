@@ -721,6 +721,8 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             quota_before=_snapshot_to_dict(quota_before),
         )
         self._write_private_state(state)
+        private_name = self._private_state_path(fingerprint).name
+        paid_lease.record_recovery_artifact(private_name)
         paid_lease.record_task_ref(task_hash)
 
         # 10. Poll THAT task to a terminal state.
