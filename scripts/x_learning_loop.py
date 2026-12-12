@@ -22,6 +22,12 @@ from urllib.parse import urlparse
 from process_utils import hidden_run, python_executable
 
 ROOT = Path(__file__).resolve().parents[1]
+for candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from contentops.x import runtime  # noqa: E402
+
 PROJECT = ROOT / "projects" / "x-growth-en"
 DEFAULT_DATA = ROOT / ".local" / "x-growth-en"
 FILES = ("posts.csv", "x-metric-snapshots.csv", "x-account-snapshots.csv")
@@ -135,10 +141,14 @@ def _source(post):
     return None
 
 
-def _account_context(rows, account):
+def _normalize_handle(value: str) -> str:
+    return str(value or "").strip().lstrip("@").lower()
+
+
+def _account_context(rows, handle):
     valid = []
     for row in rows:
-        if row.get("account_handle") != account:
+        if _normalize_handle(row.get("account_handle")) != handle:
             continue
         stamp = _timestamp(row.get("observed_at", ""))
         if stamp and (row.get("observation_source") or "").strip():
@@ -156,25 +166,33 @@ def _account_context(rows, account):
 
 
 def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
-            topic_cluster=None, language=None, definition=None, compare=False):
+            topic_cluster=None, language=None, definition=None, compare=False,
+            accounts_dir=None):
     _guard_local(data_dir)
     if window not in WINDOWS:
         raise ValueError("unsupported metric window")
     scope = (experiment_id, topic_cluster, language, definition)
     if compare and (not all(scope) or not all(SCOPE_PATTERN.fullmatch(v) for v in scope)):
         raise ValueError("--compare requires valid --experiment-id --topic-cluster --language --definition")
-    if not SCOPE_PATTERN.fullmatch(account):
+    identity = runtime.resolve_analysis_identity(account, accounts_dir=accounts_dir)
+    if identity["state"] == "CONFLICTING_IDENTITY":
+        raise ValueError("account handle maps to more than one registered DNA: "
+                         + ", ".join(identity["candidates"]))
+    # The confirmed real handle is the operational key. Only an unresolved slug
+    # falls back to its own name as a provisional key (legacy/synthetic rows);
+    # an unregistered real handle stays the supplied handle and is flagged.
+    match_handle = identity["handle"] or _normalize_handle(account)
+    if not SCOPE_PATTERN.fullmatch(match_handle):
         raise ValueError("invalid account alias")
     controlled = compare and all(scope)
     if controlled:
-        profile_path = ROOT / "config" / "accounts" / (account + ".json")
-        if not profile_path.is_file():
+        if identity["state"] not in ("RESOLVED", "SLUG_WITHOUT_CONFIRMED_HANDLE"):
             raise ValueError("registered X account DNA required for a controlled comparison")
-        profile = json.loads(profile_path.read_text(encoding="utf-8"))
-        if (profile.get("slug") != account or language not in (profile.get("allowed_languages") or [profile.get("language")]) or
-                "x" not in (profile.get("platforms") or [])):
+        profile = json.loads(Path(identity["source"]).read_text(encoding="utf-8"))
+        if (language not in (profile.get("allowed_languages") or [profile.get("language")] or [])
+                or "x" not in (profile.get("platforms") or [])):
             raise ValueError("experiment language/account does not match registered X DNA")
-    contexts = _read_table(data_dir / CONTEXT_FILE, CONTEXT_COLUMNS) if controlled else []
+    contexts = _read_table(data_dir / CONTEXT_FILE, CONTEXT_COLUMNS)
     context_index = {}
     for ctx in contexts:
         key = (ctx["content_id"], ctx["x_post_url"])
@@ -195,7 +213,7 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
     skipped = defaultdict(int)
     account_rows = 0
     for post in posts:
-        if post["account_handle"] != account:
+        if _normalize_handle(post["account_handle"]) != match_handle:
             continue
         account_rows += 1
         group = _source(post)
@@ -271,7 +289,7 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
         if clicks is not None and impressions == 0 and clicks > 0:
             skipped["inconsistent_click_denominator"] += 1
             continue
-        ctx = context_index.get(key) if controlled else None
+        ctx = context_index.get(key)
         minutes = _nonnegative_float(ctx["founder_minutes"]) if ctx else None
         quality = _integer(ctx["qualified_conversations"]) if ctx else None
         collected[eligible[key]].append((impressions, clicks, minutes, quality))
@@ -310,22 +328,42 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
         difference = "timeline_ai" if c > b else "inspiration_ai" if b > c else "equal"
         suggestion = ("Observed higher median post-level interest in " + difference +
                       "; review source, topic matching and time cost; do not infer causal lift.")
-    else:
+    elif controlled:
         suggestion = "Hold the source-allocation decision; collect matched B/C observations with complete profile clicks."
+    else:
+        suggestion = ("Descriptive only: choose one variable (hook, format, topic or posting window) "
+                      "in the weekly review and change only that in the next round.")
     # The internal account slug is not an analysis key: `posts.csv.account_handle`
-    # carries the real X username, and comparing the slug to it matches nothing.
-    # That used to look like an empty but successful report, so it now reports the
-    # coverage it actually saw and says why nothing matched.
+    # carries the real X username. A confirmed DNA handle is the operational key;
+    # an unresolved slug or unregistered handle is reported, never silently zero.
     eligible_posts = sum(1 for group in eligible.values() if group)
     warnings = []
-    if posts and account_rows == 0:
-        handles = sorted({str(post.get("account_handle") or "").strip()
-                          for post in posts if str(post.get("account_handle") or "").strip()})
+    handles_present = sorted({str(post.get("account_handle") or "").strip()
+                              for post in posts if str(post.get("account_handle") or "").strip()})
+    if identity["state"] == "SLUG_WITHOUT_CONFIRMED_HANDLE" and account_rows:
         warnings.append(
-            "no post matched --account " + repr(account) +
-            ": the analysis key must be the real X handle written to posts.csv.account_handle; "
-            "the internal slug (for example x-superplay-english) is not an analysis key"
-            + (" (handles present: " + ", ".join(handles) + ")" if handles else ""))
+            "provisional analysis key: " + repr(account) + " is an internal slug and its "
+            "DNA has no CONFIRMED publication.handle; rows matched because they also use "
+            "the slug. Record the real handle to match operational data.")
+    if posts and account_rows == 0:
+        if identity["state"] == "SLUG_WITHOUT_CONFIRMED_HANDLE":
+            warnings.append(
+                "no post matched internal slug " + repr(account) +
+                ": the analysis key must be the real X handle written to "
+                "posts.csv.account_handle, and this DNA has no CONFIRMED real X handle"
+                + (" (handles present: " + ", ".join(handles_present) + ")" if handles_present else ""))
+        elif identity["state"] == "UNKNOWN_IDENTITY":
+            warnings.append(
+                "no registered DNA confirms handle " + repr(identity["handle"]) +
+                "; no post matched it and no authority is granted. If this is the "
+                "account's own handle, record it in its DNA (publication.handle + "
+                "handle_status=CONFIRMED)"
+                + (" (handles present: " + ", ".join(handles_present) + ")" if handles_present else ""))
+        else:
+            warnings.append(
+                "no post matched analysis key " + repr(match_handle) +
+                ": posts.csv.account_handle carries the real X handle"
+                + (" (handles present: " + ", ".join(handles_present) + ")" if handles_present else ""))
     elif account_rows and not eligible_posts:
         warnings.append(
             "account rows matched but no post was eligible: check published status, "
@@ -337,6 +375,9 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
         "schema": "contentops.local-learning-brief/v1",
         "input_sha256": input_digest.hexdigest(),
         "status": status, "account": account, "platform": "x", "window": window,
+        "account_slug": identity["slug"],
+        "analysis_key": match_handle,
+        "identity": identity,
         "input_coverage": {"posts_read": len(posts),
                            "posts_for_account": account_rows,
                            "eligible_posts": eligible_posts},
@@ -348,14 +389,14 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "source": "USER_SUPPLIED_LOCAL_CSV_UNVERIFIED",
         "groups": groups, "skipped": dict(skipped),
-        "account_context": _account_context(accounts, account),
+        "account_context": _account_context(accounts, match_handle),
         "interpretation": ("Matched B/C groups each have >=5 complete post-level observations. "
                            "Difference is descriptive, not causal." if status == "DESCRIPTIVE_ONLY" else
                            "Exploratory summary only: require --compare and four matching context dimensions."
                            if status == "EXPLORATORY_ONLY" else
                            "Not enough matching B/C reply observations with nonmissing clicks."),
         "next_experiment": {
-            "primary_variable": "discovery_source",
+            "primary_variable": "discovery_source" if controlled else None,
             "recommendation": suggestion,
             "proposed_topic": None,
             "approval": "FOUNDER_REVIEW_REQUIRED",
@@ -371,6 +412,9 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
 def _markdown(report):
     lines = ["# Local X learning brief", "",
              f"Account: {report['account']} | Window: {report['window']}",
+             f"Identity: slug={report.get('account_slug') or 'unresolved'} | "
+             f"analysis key={report.get('analysis_key')} | "
+             f"state={(report.get('identity') or {}).get('state', 'unknown')}",
              f"Status: {report['status']} | Source: local user-supplied CSV (unverified)", "",
              "| Discovery source | Samples | Median impressions | Median clicks / 1k per post | Pooled clicks / 1k | Quality / founder hour |",
              "|---|---:|---:|---:|---:|---:|"]
@@ -428,8 +472,14 @@ def main(argv=None):
                 raise ValueError("evidence URL must be HTTPS without credentials")
             if not latest.is_file():
                 raise ValueError("run analyze first; no local learning brief")
+            identity = runtime.resolve_analysis_identity(args.account)
+            if (identity["state"] not in ("RESOLVED", "SLUG_WITHOUT_CONFIRMED_HANDLE")
+                    or "x" not in identity["platforms"]):
+                raise ValueError("X account profile is not registered for this account")
+            slug = identity["slug"]
             evidence = json.loads(latest.read_text(encoding="utf-8"))
-            if (evidence.get("account") != args.account or evidence.get("schema") != "contentops.local-learning-brief/v1"
+            brief_slug = evidence.get("account_slug") or evidence.get("account")
+            if (brief_slug != slug or evidence.get("schema") != "contentops.local-learning-brief/v1"
                     or evidence.get("report_id") != args.report_id or not evidence.get("comparison_controlled")):
                 raise ValueError("learning brief account/schema mismatch")
             current_digest = hashlib.sha256()
@@ -443,14 +493,14 @@ def main(argv=None):
                 raise ValueError("corresponding immutable local report history is missing")
             if evidence.get("status") != "DESCRIPTIVE_ONLY" or args.decision not in ("CONTINUE", "ADJUST"):
                 raise ValueError("only comparable reviewed reports can route approved CONTINUE/ADJUST")
-            profile_path = ROOT / "config" / "accounts" / (args.account + ".json")
+            profile_path = ROOT / "config" / "accounts" / (slug + ".json")
             if not profile_path.is_file():
                 raise ValueError("X account profile is not registered")
             profile = json.loads(profile_path.read_text(encoding="utf-8"))
-            if profile.get("slug") != args.account or "x" not in (profile.get("platforms") or []):
+            if profile.get("slug") != slug or "x" not in (profile.get("platforms") or []):
                 raise ValueError("report account does not match authorized X profile")
             command = [python_executable(), str(ROOT / "scripts" / "content_route.py"),
-                       "start", "--account", args.account, "--mode", "topic", "--topic", args.topic,
+                       "start", "--account", slug, "--mode", "topic", "--topic", args.topic,
                        "--url", args.evidence_url, "--by", args.reviewer]
             handoff_dir = args.data_dir / "learning" / "handoffs"
             handoff_dir.mkdir(parents=True, exist_ok=True)
@@ -460,6 +510,7 @@ def main(argv=None):
             run = hidden_run(command, cwd=str(ROOT), timeout=60)
             receipt = {"schema": "contentops.x-reviewed-handoff/v1",
                        "report_id": args.report_id, "account": args.account,
+                       "account_slug": slug,
                        "reviewer": args.reviewer, "decision": args.decision,
                        "topic": args.topic, "evidence_url": args.evidence_url,
                        "router_exit_code": run.returncode,

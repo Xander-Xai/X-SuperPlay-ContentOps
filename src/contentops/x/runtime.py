@@ -124,6 +124,100 @@ def status(*, repo_root: Optional[Path] = None,
                 "code": blocked.code, "detail": blocked.detail}
 
 
+IDENTITY_SCHEMA = "contentops.x-account-identity/v1"
+HANDLE_CONFIRMED = "CONFIRMED"
+
+
+def _normalize_handle(value: Any) -> str:
+    return str(value or "").strip().lstrip("@").lower()
+
+
+def confirmed_handle(document: Dict[str, Any]) -> Optional[str]:
+    """The real X handle only when a DNA explicitly confirms one.
+
+    ``publication.handle`` is null/UNKNOWN until a real status URL teaches it;
+    a null or unconfirmed handle is unknown, never guessed.
+    """
+    publication = document.get("publication")
+    if not isinstance(publication, dict):
+        return None
+    handle = _normalize_handle(publication.get("handle"))
+    if publication.get("handle_status") == HANDLE_CONFIRMED and handle:
+        return handle
+    return None
+
+
+def resolve_analysis_identity(account: str, *,
+                              accounts_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Resolve one analysis identifier to one authorized slug and one real handle.
+
+    The internal ``slug`` is the configuration/authorization key. The real X
+    ``handle`` is the operational key written to ``posts.csv.account_handle``.
+    The only approved association between them is a DNA record whose
+    ``publication.handle_status`` is ``CONFIRMED``. Matching is exact after
+    stripping ``@`` and folding case (X handles are case-insensitive); there is
+    no fuzzy match, no adoption of an unregistered handle, and no write-back.
+
+    States:
+    ``RESOLVED`` — a registered slug or its confirmed handle was supplied;
+    ``SLUG_WITHOUT_CONFIRMED_HANDLE`` — a registered slug whose real handle is
+    not yet confirmed, so it cannot be an operational key on its own;
+    ``UNKNOWN_IDENTITY`` — the input matched no slug and no confirmed handle;
+    ``CONFLICTING_IDENTITY`` — two or more DNAs confirm the same handle.
+    """
+    value = str(account or "").strip()
+    root = _repo_root()
+    directory = Path(accounts_dir) if accounts_dir else (root / "config" / "accounts")
+    records: List[Dict[str, Any]] = []
+    if directory.is_dir():
+        for path in sorted(directory.glob("*.json")):
+            try:
+                document = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(document, dict) or document.get("schema") not in ACCOUNT_SCHEMAS:
+                continue
+            slug = str(document.get("slug") or "").strip()
+            if not slug:
+                continue
+            records.append({
+                "path": str(path),
+                "slug": slug,
+                "handle": confirmed_handle(document),
+                "platforms": list(document.get("platforms") or []),
+            })
+
+    def _result(*, kind: str, state: str, slug: Optional[str], handle: Optional[str],
+                platforms: List[str], source: Optional[str],
+                candidates: Optional[List[str]] = None) -> Dict[str, Any]:
+        return {"schema": IDENTITY_SCHEMA, "input": value, "kind": kind,
+                "state": state, "slug": slug, "handle": handle,
+                "platforms": platforms, "source": source,
+                "candidates": candidates or []}
+
+    slug_match = next((record for record in records if record["slug"] == value), None)
+    if slug_match is not None:
+        state = "RESOLVED" if slug_match["handle"] else "SLUG_WITHOUT_CONFIRMED_HANDLE"
+        return _result(kind="slug", state=state, slug=slug_match["slug"],
+                       handle=slug_match["handle"], platforms=slug_match["platforms"],
+                       source=slug_match["path"])
+
+    wanted = _normalize_handle(value)
+    handle_matches = [record for record in records
+                      if wanted and record["handle"] == wanted]
+    if len(handle_matches) == 1:
+        match = handle_matches[0]
+        return _result(kind="handle", state="RESOLVED", slug=match["slug"],
+                       handle=match["handle"], platforms=match["platforms"],
+                       source=match["path"])
+    if len(handle_matches) > 1:
+        return _result(kind="handle", state="CONFLICTING_IDENTITY", slug=None,
+                       handle=wanted, platforms=[], source=None,
+                       candidates=sorted(record["slug"] for record in handle_matches))
+    return _result(kind="handle", state="UNKNOWN_IDENTITY", slug=None,
+                   handle=wanted or None, platforms=[], source=None)
+
+
 def plan(*, repo_root: Optional[Path] = None,
          account: Optional[Path] = None,
          project: Optional[Path] = None) -> Dict[str, Any]:

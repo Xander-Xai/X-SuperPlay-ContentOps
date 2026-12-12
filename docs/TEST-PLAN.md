@@ -5,7 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-12 — behavioural diff reviewed: x_learning_loop now reports input_coverage and a slug/handle warning instead of a silent zero; no eligibility, scope or other fact in this document changed.
+> Last verified: 2026-12-12 — behavioural diff reviewed: x_learning_loop now reports input_coverage and a slug/handle warning instead of a silent zero, resolves a registered slug to its CONFIRMED real handle for matching, and derives the original-content variable in the weekly review; no eligibility, scope or other fact in this document changed.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -97,7 +97,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Source quality | `tests/test_source_quality.py` | 21 | yes |
 | Account route | `tests/test_account_route.py` | 12 | yes |
 | X organic growth and copywriter contract | `tests/test_x_organic_growth.py` | unittest (47 test methods; includes 11 copywriter checks) | yes (latest main) |
-| X local learning loop | `tests/test_x_learning_loop.py` | 9 | yes (latest main) |
+| X local learning loop | `tests/test_x_learning_loop.py` | 36 | yes (latest main) |
 | X discussion candidate ranking | `tests/test_x_discussion_candidates.py` | 10 | yes (latest main) |
 | Cross-platform local learning loop | `tests/test_platform_learning_loop.py` | 12 | yes (latest main) |
 | Brief → M5 bridge | `tests/test_brief_to_m5.py` | 13 | yes |

@@ -11,7 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-12 —— 已复核本次改动的行为差异：x_learning_loop 现在输出 input_coverage 与 slug/handle 警告，不再静默返回零；本文其余资格、范围与事实未变。
+> 最后验证：2026-12-12 —— 已复核本次改动的行为差异：x_learning_loop 现在输出 input_coverage 与 slug/handle 警告，不再静默返回零；已登记 slug 会解析为 CONFIRMED 的真实 handle 再匹配；原创内容变量交由每周复盘确定；本文其余资格、范围与事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，已核对 #205 字幕行为回归及 #206 分镜抽取对应的 CI 已注册测试套件；没有新增独立测试套件，也没有改变素材证据或人工审核边界。
@@ -108,7 +108,7 @@ python tests/test_media_convergence.py
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
 | 账号路线 | `tests/test_account_route.py` | 12 | 是 |
 | X 有机增长与文案契约 | `tests/test_x_organic_growth.py` | unittest（47 个测试方法，含 11 项文案检查） | 是（最新 main） |
-| X 本地学习闭环 | `tests/test_x_learning_loop.py` | 9 | 是（最新 main） |
+| X 本地学习闭环 | `tests/test_x_learning_loop.py` | 36 | 是（最新 main） |
 | X 讨论候选排序 | `tests/test_x_discussion_candidates.py` | 10 | 是（最新 main） |
 | 跨平台本地学习闭环 | `tests/test_platform_learning_loop.py` | 12 | 是（最新 main） |
 | Brief → M5 桥 | `tests/test_brief_to_m5.py` | 13 | 是 |

@@ -6,7 +6,7 @@
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
-**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘分析必须用真实 handle（`--account <真实handle>`）；用 slug 分析会静默丢弃全部真实帖。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
+**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置、授权与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`，这是实际运营数据的匹配键。复盘分析可直接用真实 handle；也可传入已登记 DNA 的 slug，但只有该 DNA 的 `publication.handle_status=CONFIRMED` 且 `publication.handle` 非空时，工具才把 slug 解析为该真实 handle 再匹配。未确认时显式警告、不猜测、不自动改写历史数据；同一 handle 映射到多个 DNA 时直接拒绝。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 **原创边界**：奖励主线默认需要本人实质原创输入（草稿、笔记、提纲或口述转写）；AI 只做检索、核查、选题/结构建议、数据分析和编辑反馈。缺本人输入时只输出研究/核查简报与问题，不产出完整可发主帖。人审评分、手动发布与真实 URL 都不是原创证明；普通非奖励写作须标 `originality.purpose=general_writing`，不得当作奖励合格。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
 
@@ -81,15 +81,15 @@ T+72H 接受 60–84h、T+7D 接受 144–192h；重复同窗快照需要人工�
 
 ## 3. 先探索，再严格 B/C 比较
 
-探索性查看，不会宣布哪组更好（原创复盘与 S1 首轮观察用真实 handle）：
+探索性查看，不会宣布哪组更好（原创复盘与 S1 首轮观察用真实 handle；已登记且 `handle_status=CONFIRMED` 的 slug 也可）：
 
     python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <真实handle> --window T+24H
 
 正式两组对照，**必须指定四个范围**：
 
-    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account> --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
+    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account或真实handle> --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
 
-受控 `--compare` 要求 `--account` 在 `config/accounts/<account>.json` 有已登记 DNA，且 posts.csv 的 `account_handle` 与之一致；当前只登记了内部 slug `x-superplay-english`，严格 B/C 对照需先把真实 handle 与 DNA 登记对齐。S1 原创复盘（不带 `--compare`）不受此限制，直接用真实 handle。
+受控 `--compare` 要求 `--account` 能解析到一个已登记 X DNA：传 slug 时，该 DNA 必须已有 `publication.handle` 且 `handle_status=CONFIRMED`；传真实 handle 时，必须恰好映射到一个已登记 DNA。匹配使用解析后的真实 handle，而不是 slug。`publication.handle` 尚为 `UNKNOWN` 时，受控对照会明确拒绝而不是静默匹配零行；S1 原创复盘（不带 `--compare`）仍可直接用真实 handle。
 
 工具只对同账号、实验 ID、语言、主题簇、同龄观察窗、原生指标定义、
 organic 的**已发布回复**进行 B/C 描述性对照。
