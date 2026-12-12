@@ -544,6 +544,14 @@
       "purpose": "Re-verify the three Tier-1 docs whose 2026-12-12 checkpoint became stale when PR #259 squash-merged as a 2026-12-13 commit; records the merged main SHA and fixes the post-merge CI date drift; no code change",
       "status": "merged",
       "expires": "2027-02-11"
+    },
+    {
+      "name": "fix/257-m1-acceptance-gaps",
+      "pr": 273,
+      "created": "2026-12-13",
+      "purpose": "Close the M1 X daily-ops acceptance gaps found by independent review (D1 offline discovery wiring, D2 named snapshots input, D3 service-routed next actions, D4 queue/next-action coverage, D7 reply claim gate); stacked on PR #270; long-form D5 and select_candidate D6 intentionally deferred",
+      "status": "merged",
+      "expires": "2027-02-11"
     }
   ]
 }
