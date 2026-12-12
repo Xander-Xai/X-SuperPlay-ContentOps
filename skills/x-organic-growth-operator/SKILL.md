@@ -60,6 +60,20 @@ injection or sensitive formats, not every possible attempt. If uncertain, stop.
 ## Confirmed interaction V1 (2026-12-10)
 For pasted X posts and manual discussion planning, apply [Interaction V1 reference](references/interaction-v1.md): verified audience priority (unknown stays unknown), mixed manual discovery, REPLY_DRAFT/OBSERVE/SKIP, one natural same-language draft by default, context-specific strategy, owner edits and manual decisions. Preserve safety and originality gates. The reference's one-draft default and skip/observe triage supersede older multi-draft or unconditional draft guidance unless explicitly requested; a pasted-text-only safe reply can be drafted without a URL, but source/own URLs are required for real observation/published records; no new source labels, quotas or automation. Use existing private weekly notes for new discovery channels and feedback; do not force these into historical B/C.
 
+## Learning half of the interaction loop (2026-12-12)
+
+The interaction decision (`REPLY_DRAFT` / `OBSERVE` / `SKIP`) and the learning
+decision are independent. A post worth studying may not be worth replying to,
+and a reply may teach nothing reusable. When the supplied material shows a
+mechanism that is identifiable, transferable and repeated or distinctive, read
+[the eight-dimension learning reference](../x-high-engagement-copywriter/references/learning-dimensions.md)
+and, only with an explicit human confirmation, record the case and any merged
+experience in the operator's private ledger via `scripts/x_experience_ledger.py`.
+Store no raw third-party text, handle or unverified metric; mark unseen
+dimensions `unknown`; record harmful high-engagement material only as an
+`anti_pattern`. If nothing reusable is visible, skip sinking. This route never
+posts, fetches, scrapes or adds a numeric rubric.
+
 ## Workflow
 
 1. Bind every run to one explicit account, audience, language and permitted

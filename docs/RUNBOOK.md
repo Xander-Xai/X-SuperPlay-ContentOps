@@ -4,7 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-12 — added the private X writing-experience ledger commands (PR #264); unrelated facts unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -567,6 +567,23 @@ python tests\test_m5_evidence.py    # one suite
 The smoke suite covers: doctor execution, project creation idempotency, QC FAIL
 on missing video, blob SHA-1 verification, path exclusion symmetry, foreign
 remote rejection, archive provenance acceptance/rejection.
+
+## 9.1 X writing-experience ledger (private, offline)
+
+```powershell
+# Private directory only: .local/ inside the repo, or any path outside it.
+python scripts\x_experience_ledger.py init --data-dir "<PRIVATE_ROOT>\x-learning"
+python scripts\x_experience_ledger.py record-case --data-dir "<PRIVATE_ROOT>\x-learning" --case case.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py record-experience --data-dir "<PRIVATE_ROOT>\x-learning" --experience experience.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py search --data-dir "<PRIVATE_ROOT>\x-learning" --topic agent-tools --audience developers --language en --purpose reach
+python scripts\x_experience_ledger.py record-application --data-dir "<PRIVATE_ROOT>\x-learning" --application application.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learning"
+```
+
+Raw third-party text is hashed and dropped; a duplicate case or application is
+reported, not re-written; `verify` reads the ledger back and reports dangling
+references. No network, no platform action. The real private store has not been
+validated; see the A01–A20 matrix in `reports/audits/`.
 
 ## 10. Skill reference integrity
 

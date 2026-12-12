@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-09T00:00:00+08:00",
+  "verified_at": "2026-12-12T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -512,6 +512,14 @@
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
       "expires": "2027-01-09"
+    },
+    {
+      "name": "feat/262-x-learning-loop",
+      "pr": 264,
+      "created": "2026-12-12",
+      "purpose": "Private X writing-experience ledger, eight-dimension learning contract, retrieval and application receipts; P0 of Issue #262; based on main, independent of the #261/#263 interaction-routing stack",
+      "status": "active",
+      "expires": "2027-01-11"
     }
   ]
 }
