@@ -714,9 +714,14 @@ def import_result(handoff: Mapping[str, Any], *, image_id: str, file_path: Path,
             f"{target.get('height')}px")
 
     try:
-        recorded = path.relative_to(project).as_posix()
-    except ValueError:
-        recorded = str(path)
+        # Both sides resolved: on Windows a temporary project can come back as an
+        # 8.3 short path while the file uses the long name.
+        recorded = path.resolve().relative_to(project.resolve()).as_posix()
+    except ValueError as exc:
+        # Never fall back to an absolute host path in a receipt.
+        raise TaskFormatError(
+            f"{path} resolves outside {project}; an imported file is recorded "
+            "relative to the task it belongs to") from exc
 
     target["imported"] = {
         "path": recorded,

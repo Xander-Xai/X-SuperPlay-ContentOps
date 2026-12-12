@@ -103,7 +103,10 @@ def _media_brief(entry: Dict[str, Any], project: Path) -> Dict[str, Any]:
     facts = x_image.image_facts(path)
     raw = path.read_bytes()
     try:
-        recorded = path.relative_to(project).as_posix()
+        # Both sides resolved: on Windows a temporary project can come back as an
+        # 8.3 short path while the resolved file uses the long name, and a
+        # string-wise relative_to would then reject a file that is plainly inside.
+        recorded = path.relative_to(project.resolve()).as_posix()
     except ValueError as exc:
         # A receipt may never carry an absolute host path, so a file outside the
         # project is refused rather than recorded as one.

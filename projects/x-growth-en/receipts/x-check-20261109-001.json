@@ -2,9 +2,17 @@
   "schema": "contentops.x-post-gate/v1",
   "action": "check",
   "content_id": "20261109-001",
-  "checked_at": "2026-11-09T05:30:42Z",
-  "verdict": "DRAFT",
+  "checked_at": "2026-12-12T13:41:57Z",
+  "verdict": "BLOCKED",
   "issues": [
+    {
+      "code": "IMAGE_ABSENT",
+      "detail": "the record points at projects\\x-growth-en\\assets\\cards\\20261109-001.png, which does not exist"
+    },
+    {
+      "code": "ORIGINALITY_INPUT_MISSING",
+      "detail": "a record must carry the originality block before it can be packaged; a legacy v1 file stays readable, but the owner-input declaration (state provided/none/unknown) has to be made explicitly"
+    },
     {
       "code": "REVIEW_MISSING",
       "detail": "no human review is recorded; an assistant may prepare one and may not approve it"
