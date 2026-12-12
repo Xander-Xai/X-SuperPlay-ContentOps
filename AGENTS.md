@@ -43,6 +43,15 @@ For an X reply request or manual interaction planning, read [the existing Growth
 
 **Natural-language routing (2026-12-12):** When the user supplies an X post, screenshot, link context, search-result excerpt, candidate batch, or replies/notifications they received, and asks to judge, screen, rank or reply, treat it as an interaction request and load the Growth Operator Skill (`x-organic-growth-operator`) plus Interaction V1 automatically; use its intent routing (single post, screenshot/batch screening, received-reply triage, explicit copywriting) and `REPLY_DRAFT` / `OBSERVE` / `SKIP` output. Own-post comments, author/third-party replies, later turns and follow/like/mention notifications use Interaction V1 §C; a follow or like notice is not a comment. The same applies in Claude Code, Codex and OpenCode by exact Skill name, or by reading the Skill file when the host does not auto-discover repository Skills. Unrelated requests must not load this route. The adapter Skill Registry (`runtime/skill-registry.json`) is not the invocation mechanism for these host Skills; do not register or duplicate them there. A supplied URL is a reference only — do not open X, fetch, scrape or act on it. A draft is never a publication, and no automated posting, liking, following or DM is authorized.
 
+**Learning and metrics routing (2026-12-12):** When the user asks in natural language to extract and keep transferable experience from a supplied X case, recall experience before writing an original post, analyse recent post data, or propose the next round's optimisation, treat it as an X learning/operations request rather than an interaction. Use the existing entries below; add no engine, schema, score, quota or keyword table.
+
+- Extract or sediment experience → the Copywriter's creator case-learning reference and Growth Operator Interaction V1 §C7, kept in the existing private notes; when the private experience-ledger contract (PR #264) is present, use its `record-case` / `record-experience` commands. If the case was not supplied, ask for the post or screenshot instead of inventing one.
+- Recall before an original draft → the Copywriter's Learning section and creator case-learning reference; retrieve only owner-verified material, and `NO_MATCH` is a valid answer. When the ledger is present, `search` first and record the application.
+- Analyse recent post data → `docs/X-LOCAL-LEARNING-LOOP.md` and the existing `scripts/x_learning_loop.py analyze` on the private templates; a supplied URL is a reference only, never a scrape or an API call.
+- Next-round optimisation → read the existing Learning Brief plus the weekly-review template, choose exactly one variable, and leave the human decision as `CONTINUE` / `ADJUST` / `PAUSE` / `INCONCLUSIVE`.
+
+Unrelated tasks must not load these routes.
+
 ## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
 
 The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
