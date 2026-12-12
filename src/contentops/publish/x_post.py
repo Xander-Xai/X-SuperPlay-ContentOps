@@ -333,6 +333,18 @@ def _check_originality(post: Dict[str, Any], account: Dict[str, Any],
     return issues
 
 
+def check_originality(record: Dict[str, Any], account: Dict[str, Any],
+                      root: Optional[Path] = None) -> List[Issue]:
+    """Public seam for the originality block, shared with the long-form gate.
+
+    A Longer Post and an Article are graded by :mod:`contentops.publish.x_longform`,
+    but the AI/owner boundary is one claim across every X record type. Exposing
+    this check keeps a single implementation: a second copy is how two gates
+    drift until a long draft passes a rule a short post cannot.
+    """
+    return _check_originality(record, account, root)
+
+
 class PostFormatError(ValueError):
     """The file is not a readable ``contentops.x-post/v1`` record."""
 

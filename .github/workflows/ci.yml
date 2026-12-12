@@ -160,6 +160,18 @@ jobs:
       - name: Run long-image stitching tests
         run: python tests/test_long_image.py
 
+      # X long-form: the Longer Post / Article record, its refusals and the
+      # manual package. The fixtures are a claim ledger and a PNG IHDR header in
+      # a temp project, so no Pillow decode, no network and no provider call.
+      - name: Run X long-form tests
+        run: python tests/test_x_longform.py
+
+      # Unified image-provider gate: one recorded choice per task, no automatic
+      # fallback, the manual ChatGPT-web handoff and its import/resume. Nothing
+      # here calls a provider or reads a credential value.
+      - name: Run image provider route tests
+        run: python tests/test_image_provider_route.py
+
       # Eight-gate end-to-end: drives the real runtime workflow when it is
       # present and reports SKIP when it is not. .runtime/ is gitignored, so on
       # a clean checkout this suite skips by design — a green run here is never

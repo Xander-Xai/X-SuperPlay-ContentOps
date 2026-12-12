@@ -19,6 +19,7 @@ translation_status: synced
 > 最后验证：2026-12-11（P0 安全分支 `fix/p0-security-20261211`，非 `main`）：P0-01..P0-07 已实现并本地验证。`video_deliver dispatch` 执行失败时返回非零；M5 `stage_bundle` 对任何 VIDEO handoff blocker 失败关闭，且 Bundle 必须为 `approved` 才可消费；图文交付 runner 在任何网络/浏览器动作前先授权；视频上传端在消费者侧重新校验交付授权；BillingGuard 读取所请求模型的额度行；跨进程持久化 `PaidRequestLease` 现在覆盖 MiniMax H3、Speech、Image 与原生 T2A 适配器。租约状态为 RESERVED / RUNNING / SUCCEEDED / DEFINITELY_NOT_SUBMITTED / AMBIGUOUS；AMBIGUOUS 创建不会自动重试，底层 H3 HTTP `create_task` 没有 RUNNING 租约时拒绝发送。未发生真实付费调用。本地套件：H3 114、speech 88、image 85、native TTS 13。所有轨道 `production_ready` 仍为 false。
 
 > 最后验证：2026-12-13，`main` @ `21a8fbc`（#261/#263 已合并；分支 PR #264 修复私有 X 写作经验台账，未合入 `main`）。
+> 最后验证：2026-12-12，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 建议 descope，待 Owner 批准；2026-12-12 增补 X 长文记录与统一生图门禁（离线）
 > 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
@@ -53,6 +54,7 @@ translation_status: synced
 | Motion 工作流（样片门禁、交接、规范） | ```main``` 已实现（PR #122–#124）；运动区域可从可验证的来源锚点挑选（#142） |
 | M5 端到端运行 | ```main``` 上三次真实来源运行（#117、#119），全部 `PENDING_FOUNDER_REVIEW` |
 | MiniMax 语音、图片、H3 视频 | 已实现；已验证子集见下文 |
+| X 长文与统一生图门禁 | 已实现（2026-12-12）。`src/contentops/publish/x_formats.py` 是唯一的格式目录：短帖与 Thread 仍由 `x_post` 的 280/3 契约管辖，Longer Post 与 Article 是独立的 `contentops.x-longform/v1` 记录，而不是新增的 `post_format` 取值。`x_longform.py` 校验该记录（标题/封面/分节、一个媒体条目即一个交付物、事实账本冻结摘要——数据改动后记录变为 `FACTS_STALE`、每个数字绑定单位与口径）；`x_longform_package.py` 写出 `receipts/x-longform-package.json`，状态 `AWAITING_MANUAL_PUBLISH`、`production_ready: false`。`src/contentops/media/image_provider_route.py` 要求每一次生成式生图都有本任务记录在案的人工选择（MiniMax / Codex 原生 / ChatGPT 网页端人工 / 不使用生成式），没有默认值、不跨任务继承、不可自动回退；`scripts/image_task.py` 串起探测 → 选择 → 交接 → 回导。长文平台上限是本地预算，`platform_confirmation: NOT_CONFIRMED`。**未调用任何 Provider，未发布任何内容。** 测试：`tests/test_x_longform.py`（50）与 `tests/test_image_provider_route.py`（37），均已接入 CI |
 | 生产就绪 | 所有轨道均为 **否** |
 | 发布计数 | **0** —— 没有任何交付包持有真实平台 URL |
 | 产物根（产物出 checkout） | 已实现（`src/contentops/paths.py`）；`CONTENTOPS_OUTPUT_ROOT` 选择 `<root>/{workspace,deliverables,_tmp}`——实验沙箱、复核后的成品、临时状态。变量未设时三个根与过去完全一致，CI 与每一份已提交收据照常工作。规则见 `docs/FILE-PLACEMENT-POLICY.md` |
@@ -91,6 +93,16 @@ translation_status: synced
 | 默认分支 | `main` @ `21a8fbc`（分支基线；本分支未合并） |
 | 分支改动 | 私有 X 写作经验台账修复：证据阶段按顺序获得（`external_observed` → `hypothesis` → `applied` → `published` → `self_supported`）、绑定检索的应用回执、反面案例隔离、可迁移检索、基于既有 CSV 的同龄反馈、跨进程写入锁；69 项测试接入 CI |
 | 边界 | **未合入 `main`**。仅私有目录（`.local/` 或仓库之外）；无网络、无平台操作、未触碰真实私有存储。真实存储兼容性与独立顶层 Agent 验收仍为 BLOCKED |
+### Git — 2026-12-12 于 `feat/264-x-longform-and-image-provider` 验证（未合并）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` —— 仍是默认分支最新合并提交；本快照验证的是下方候选分支，而非新的 `main` |
+| 候选分支 | `feat/264-x-longform-and-image-provider`，从 `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` 切出，位于独立 worktree，未触碰 `feat/257` 上原有的未提交改动 |
+| 提交 | `feat(x)` 长文记录与交付包、`feat(media)` 生图 Provider 门禁、`docs(x)` 参考文档 + CI 接线 + 时效 |
+| 变更 | 新增 `x_formats`、`x_longform`、`x_longform_package`、`image_provider_route`、两个 CLI 与两个测试套件（50 + 37）。短帖 280/3 门禁、MiniMax Provider 与固定 Easel 合成器均未改动 |
+| 边界 | **未调用任何 Provider，未发布任何内容。** 长文平台上限为标注 `NOT_CONFIRMED` 的本地预算；X 发布模式仍为 `MANUAL_ONLY` |
+| 未建立 | 本快照未查询远端 PR/Issue 实时状态；分支未合并，也不声称存在草稿 PR |
 
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）
 

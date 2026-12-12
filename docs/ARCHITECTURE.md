@@ -8,6 +8,7 @@
 > Last verified: 2026-12-11 (P0 security branch). `media/` now also owns `paid_lease.py`: one durable cross-process reservation per billable MiniMax request (H3, Speech, Image, native T2A), with an OS lock and non-expiring RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS state; the H3 HTTP transport refuses `create_task` without a RUNNING lease. Bundle consumption now requires `status: approved`.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-13 — repaired `src/contentops/x/` (private writing-experience ledger, PR #264); unrelated facts unchanged.
+> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -283,6 +284,38 @@ All paths are logical (`project://`, `repo://`) and resolved at use. Absolute
 host paths are refused in committed manifests and receipts. QC receipts are
 canonicalized (`contentops.qc-canonical/v1`) with an explicit `currency` and
 `graded_target`.
+
+## X long form and the image-provider gate (2026-12-12)
+
+Two boundaries were added on top of the existing X editorial layer. Neither is a
+second orchestrator: the short-post gate, the media provider contract and the
+pinned Easel composer keep their authority.
+
+```
+src/contentops/publish/x_formats.py           ← the only format catalogue
+src/contentops/publish/x_longform.py          ← contentops.x-longform/v1 gate
+src/contentops/publish/x_longform_package.py  ← AWAITING_MANUAL_PUBLISH package
+scripts/x_longform.py                         ← operator CLI
+
+src/contentops/media/image_provider_route.py  ← per-task provider selection gate
+scripts/image_task.py                         ← probe | plan | select | handoff | import | status
+```
+
+`x_formats` describes *shape* only — which formats exist, which record schema owns
+each, whether a title or cover is required, and the local budget. It does not
+validate: `x_post` still grades a short post and a Thread under the account
+DNA's 280/3 contract, and `x_longform` grades a Longer Post or an Article.
+Reusing the short record for a long form would have meant relaxing the check that
+protects every short post, so long forms are a separate record type and their
+limits are local budgets whose `platform_confirmation` is `NOT_CONFIRMED`.
+
+`image_provider_route` is the single door for generative pictures. It probes what
+each provider actually is here, requires one recorded owner choice per task, and
+refuses rather than falling back when the chosen provider is unavailable. It does
+not call MiniMax: that stays in `scripts/generate_image.py` with its own billing
+guard. The manual ChatGPT-web path is a first-class workflow — task, prompt pack,
+import directory, digest, duplicate refusal and resume — not a documented
+alternative.
 
 ## media-use Integration (Issue #57)
 

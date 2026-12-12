@@ -1,6 +1,7 @@
 {
   "schema": "contentops.branch-registry/v1",
   "verified_at": "2026-12-13T00:00:00+08:00",
+  "verified_at": "2026-12-12T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -542,6 +543,10 @@
       "pr": 264,
       "created": "2026-12-12",
       "purpose": "Private X writing-experience ledger, repaired 2026-12-13: evidence stages earned through application/publication/same-age data, retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, storage authority, feedback over existing CSVs, cross-process write lock; original A01-A20 restored; Owner dual-session acceptance BLOCKED_RUNTIME",
+      "name": "feat/264-x-longform-and-image-provider",
+      "pr": 266,
+      "created": "2026-12-12",
+      "purpose": "X native long form (contentops.x-longform/v1) and the unified generative-image provider gate with a manual ChatGPT-web handoff; offline only, no provider call and no publication",
       "status": "active",
       "expires": "2027-01-11"
     }

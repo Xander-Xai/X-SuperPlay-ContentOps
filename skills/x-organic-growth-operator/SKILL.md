@@ -93,6 +93,8 @@ the normal recommendation list. A mechanism earns `applied`/`published`/
 same-age feedback; never upgrade it from one URL. If nothing reusable is
 visible, skip sinking. This route never
 posts, fetches, scrapes or adds a numeric rubric.
+## Content forms and image production (2026-12-12)
+For anything beyond a short post — a Longer Post, an Article, a Thread, multi-image cards, a Poll, a GIF or a short clip — read [content forms, image roles and the image-provider gate](references/content-forms-and-image-production.md) first. It keeps the dimensions apart (market topic vs editorial mode vs native form vs media type), states what is native versus an organising mechanism (a series is not a format; a quote post is not a media type), and owns the rule that any **generative** picture needs one recorded per-task owner choice before anything runs. Long-form writing itself is the copywriter's [long-form reference](../x-high-engagement-copywriter/references/long-form-writing.md).
 
 ## Workflow
 

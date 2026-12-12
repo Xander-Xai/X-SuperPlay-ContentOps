@@ -14,6 +14,7 @@ translation_status: synced
 > 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-13 —— 修复私有 X 写作经验台账契约（PR #264：证据阶段、绑定检索的应用回执、反面案例隔离、同龄数据反馈、写入锁）；本文其余事实未变。
+> 最后验证：2026-12-12 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，复核 #204/#205 M5 ASR / 字幕拆分，原诊断命令及回执路径未变；离线测试不代表实际调用转写或生产渲染。
@@ -362,6 +363,33 @@ python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason 
 Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；在原子 rename 之后、写成功状态之前崩溃，可用 `claim` 恢复 `activation-raw.wav`；已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。若崩溃发生在写文件与 rename 之间，会留下 `activation-raw.wav.partial`，脚本不会忽略它：确认它是完整的 RIFF/WAVE 文件后，改名为 `activation-raw.wav`，记录其 SHA-256（此时没有更早的摘要可比对），再对它执行 `paid_lease.py claim`；若是截断片段，先核对 Provider 账号再决定是否重发。恢复命令本身不会调用 Provider。H3 先写恢复标记、再写私有任务记录、最后绑定 task reference；重启后继续同一任务，命名了标记或引用的 RUNNING 记录不能用 `orphan` 丢弃；若该记录已无法指向可用任务，用 `paid_lease.py reconcile --running-without-task-ref` 并附证据解除。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
 
 机器级共享仍要求同一 OS 用户及一致的 `CONTENTOPS_BILLING_STATE_DIR` 配置。不同机器或不同 OS 用户互不协调，不应并发使用同一账号/请求。
+## 5.9 X 长文与统一生图门禁
+
+```powershell
+# X 长文：Longer Post 或 Article。校验、交付包、登记真实 URL。
+python scripts\x_longform.py projects\x-growth-en --formats
+python scripts\x_longform.py projects\x-growth-en --new --id <content-id> --format article --mode source_analysis --original-input notes\<file>.md --declared-by <人名>
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --check
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --package
+
+# 生图：探测、登记本任务的人工选择、人工交接、回导。
+python scripts\image_task.py projects\x-growth-en --task <task-id> --probe
+python scripts\image_task.py projects\x-growth-en --task <task-id> --plan
+python scripts\image_task.py projects\x-growth-en --task <task-id> --select --provider chatgpt_web_manual --images <n> --authorized-by <人名> --at <ISO-8601>
+python scripts\image_task.py projects\x-growth-en --task <task-id> --handoff
+python scripts\image_task.py projects\x-growth-en --task <task-id> --import --image <id> --file assets\image-imports\<file>.png
+```
+
+`x_longform.py --check` 只要还有拒绝条件就以 `1` 退出，`--package` 拒绝未达
+`READY` 的记录。交付包写入 `receipts/x-longform-package.json`，状态为
+`AWAITING_MANUAL_PUBLISH`，`production_ready: false`、`publish_authorized: false`；
+粘贴发布是人做的事，`--mark-published --url` 只登记人提供的真实链接。
+
+`image_task.py --probe` 不花任何额度，只报告本机各 Provider 的真实状态。没有
+选择文件时 `--plan` 返回 `ASK_OWNER`；Provider 不可用时 `--plan`/`--handoff`
+直接拒绝，而不是换用另一个 Provider。`--import` 在 `receipts/` 写回执，导入文件
+恒为 `generated: true`、`evidence_capable: false`、`production_ready: false`、
+`human_review: PENDING_FOUNDER_REVIEW`。
 
 ## 6. 开发门控
 
