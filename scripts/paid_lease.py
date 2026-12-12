@@ -77,8 +77,6 @@ def _print_row(item: Dict[str, Any]) -> None:
     print(f"  task ref : {'yes' if item.get('has_task_ref') else 'no'}")
     if item.get("result_name"):
         print(f"  result   : {item.get('result_name')} sha256={str(item.get('result_sha256'))[:16]}")
-    if item.get("persisted_name"):
-        print(f"  persisted: {item.get('persisted_name')} (success not recorded)")
     print(f"  active   : {'yes - a process owns the lock' if item.get('active') else 'no'}")
     if item.get("updated_at"):
         print(f"  updated  : {item.get('updated_at')}")

@@ -362,30 +362,13 @@ class PaidRequestLease:
             raise PaidLeaseBlocked("only a running request may become ambiguous")
         self._save(AMBIGUOUS, task_ref_hash=task_ref_hash)
 
-    def mark_persisted_contract(
-        self,
-        *,
-        result_name: str,
-        operator: str,
-        reason: str,
-    ) -> None:
-        """Record that this attempt's result is durable before success is written.
+    @property
+    def state_dir(self) -> Path:
+        return self._state_dir
 
-        Kept as an explicit, auditable step so a crash between "the bytes are on
-        disk" and "the success record is written" leaves a state a recovery can
-        recognise instead of an unexplained ``RUNNING``.
-        """
-        if self._state is None or self._state["status"] != RUNNING:
-            raise PaidLeaseBlocked("only a running request may record a persisted result")
-        if not str(operator or "").strip() or not str(reason or "").strip():
-            raise PaidLeaseBlocked("recording a persisted result requires a named operator and reason")
-        self._save(
-            RUNNING,
-            persisted_name=_safe_result_name(result_name),
-            persisted_by=operator.strip()[:200],
-            persisted_reason=reason.strip()[:500],
-            persisted_at=_now(),
-        )
+    @property
+    def state_path(self) -> Path:
+        return self._state_path
 
 
 def _safe_result_name(value: str) -> str:
@@ -501,7 +484,6 @@ def describe_request(state_dir: Path, request_key: str) -> Dict[str, Any]:
         "has_task_ref": bool(payload.get("task_ref_hash")),
         "result_sha256": payload.get("result_sha256"),
         "result_name": payload.get("result_name"),
-        "persisted_name": payload.get("persisted_name"),
         "created_at": payload.get("created_at"),
         "updated_at": payload.get("updated_at"),
         "reconciled_from": payload.get("reconciled_from"),

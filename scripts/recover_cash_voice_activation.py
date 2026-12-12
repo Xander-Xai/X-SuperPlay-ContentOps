@@ -437,8 +437,8 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
 
     lease = _activation_lease(payload, payg)
     prior = None
-    if lease._state_path.is_file():
-        prior = describe_request(lease._state_dir, lease.request_key)
+    if lease.state_path.is_file():
+        prior = describe_request(lease.state_dir, lease.request_key)
     reused_paid_artifact = False
     if prior and prior.get("status") == "SUCCEEDED":
         if not raw.is_file():
