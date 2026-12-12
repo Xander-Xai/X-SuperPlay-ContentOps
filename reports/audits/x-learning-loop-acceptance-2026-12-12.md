@@ -57,8 +57,9 @@
 
 ## Synthetic end-to-end result (TEST_ONLY, outside the repository)
 
-Directory: `D:/Temp/AI-Agents/claude/262-learning-loop-20261212/ledger`
-(all input was synthetic; no real handle, post text or metric).
+Directory: a `TEST_ONLY` temporary directory outside the repository
+(`262-learning-loop-20261212/ledger`); the absolute host path is intentionally
+not recorded. All input was synthetic; no real handle, post text or metric.
 
 | Step | Command | Result |
 |---|---|---|
