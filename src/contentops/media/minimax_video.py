@@ -642,14 +642,9 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             reference_hashes=reference_hashes,
             audio_policy=request.audio_policy,
             sidecar_path=sidecar_path,
+            paid_lease=paid_lease,
         )
         if resumed is not None:
-            if paid_lease.status == "RUNNING":
-                paid_lease.mark_succeeded(
-                    resumed.asset.sha256,
-                    task_ref_hash=self._read_private_state(fingerprint).task_ref_hash
-                    if self._read_private_state(fingerprint) else None,
-                )
             return resumed
 
         # 6. Only now does billing matter.
@@ -1028,6 +1023,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         reference_hashes: List[str],
         audio_policy: str,
         sidecar_path: Path,
+        paid_lease: PaidRequestLease,
     ) -> Optional[VideoOutcome]:
         """Resume a task that already exists instead of paying for another.
 
@@ -1069,9 +1065,10 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
 
         poll = self._poll_to_terminal(transport, state)
         if not poll.is_success or not poll.download_url:
-            # Terminal failure of an existing task: clear the private state and
-            # let the caller decide. Creating another task here would be attempt 2
-            # without evidence, which is exactly what must not happen silently.
+            # Terminal failure of an existing task. Mark the lease first: once the
+            # private record is gone, a RUNNING lease with a task reference has no
+            # resume input and no supported way to be cleared.
+            paid_lease.mark_ambiguous(task_ref_hash=state.task_ref_hash)
             self._clear_private_state(fingerprint)
             raise RuntimeError(
                 f"resuming the existing task reached terminal state "
@@ -1108,6 +1105,10 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             test_objective=state.test_objective,
             resumed=True,
         )
+        # Record success while the task reference is still in hand, then clear the
+        # private record. Clearing first would leave a window where the artifact
+        # exists but the lease can never name what produced it.
+        paid_lease.mark_succeeded(outcome.asset.sha256, task_ref_hash=state.task_ref_hash)
         self._clear_private_state(fingerprint)
         return outcome
 

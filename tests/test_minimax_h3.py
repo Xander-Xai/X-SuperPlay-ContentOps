@@ -956,6 +956,53 @@ def test_restart_resumes_the_same_task_rather_than_creating_one():
     print("[ok] 38. a restart resumes the same task and creates nothing new")
 
 
+def test_a_resumed_task_that_fails_terminally_leaves_a_reconcilable_state():
+    """A terminal failure after resume must not strand the identity.
+
+    The private record is the only place the raw task id lives. If it is removed
+    while the lease still says RUNNING with a task reference, the operator has no
+    resume input and no CLI verb that can clear it.
+    """
+    if not HAVE_MEDIA:
+        _skip("38b", "resumed terminal failure leaves a reconcilable state", "ffmpeg")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        crashing = FakeH3Transport(download_error_plan={1: 99})
+        provider_a, _ = _provider(work, fake=crashing)
+        try:
+            _generate(provider_a, _request())
+        except Exception:
+            pass
+        assert crashing.create_count == 1
+
+        failing = FakeH3Transport(final_state="failed")
+        provider_b, _ = _provider(work, fake=failing)
+        try:
+            _generate(provider_b, _request())
+        except Exception:
+            pass
+        assert failing.create_count == 0, "a resume must never create a second task"
+
+        states = list((work / "billing-state").glob("*.json"))
+        assert len(states) == 1, states
+        lease_state = json.loads(states[0].read_text(encoding="utf-8"))
+        assert lease_state["status"] == "AMBIGUOUS", lease_state["status"]
+        assert lease_state["task_ref_hash"], "the failure lost its task correlation"
+        assert not list((work / "private-video").glob("*.json")), (
+            "the private record must be cleared only after the lease transition"
+        )
+        from contentops.media.paid_lease import reconcile_ambiguous_request
+        reconciled = reconcile_ambiguous_request(
+            state_dir=work / "billing-state", request_key=states[0].stem,
+            operator="reviewer", reason="terminal provider failure",
+            evidence="task polled to failed; nothing to resume",
+            evidence_source="provider task listing, test transport",
+        )
+        assert reconciled["status"] == "DEFINITELY_NOT_SUBMITTED"
+    print("[ok] 38b. a resumed terminal failure ends AMBIGUOUS and can be reconciled")
+
+
 def test_a_running_task_cannot_enter_retry_validation():
     """A running task is not a failure; retrying it would pay twice.
 
@@ -2969,6 +3016,7 @@ TESTS = [
     test_download_failure_does_not_create_a_second_task,
     test_repeated_download_failure_retries_the_same_url,
     test_restart_resumes_the_same_task_rather_than_creating_one,
+    test_a_resumed_task_that_fails_terminally_leaves_a_reconcilable_state,
     test_a_running_task_cannot_enter_retry_validation,
     test_unknown_provider_state_fails_closed_without_creating_another_task,
     test_terminal_failure_states_are_classified,
