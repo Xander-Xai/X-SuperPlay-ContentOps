@@ -677,6 +677,11 @@ jobs:
       - name: Run X daily-ops regression tests
         run: python tests/test_x_daily.py
 
+      # The graphic Studio is read-only: it names the next step and refuses a
+      # draft Bundle; it never approves content or publishes.
+      - name: Run graphic Studio status tests
+        run: python tests/test_graphic_studio.py
+
       - name: Run X contract-handoff regression tests
         run: python tests/test_x_contract_handoff.py
 
