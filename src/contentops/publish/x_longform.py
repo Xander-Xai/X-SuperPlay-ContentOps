@@ -14,21 +14,23 @@ The rules that actually prevent the failures this repository has already seen
 ---------------------------------------------------------------------------
 Every rule below exists because a real production session hit that failure:
 
-- **R01/R02** — a research report is not an article. The record needs a reader
-  problem, one core judgement, counter-evidence and an action, not a dump.
-- **R03/R08** — a stale number in a picture. Body and media must both read one
-  frozen fact source, and every number must name the claim, unit and basis it
-  came from. Editing that source invalidates the record by digest.
-- **R04** — four images became one triptych. One media entry is one deliverable;
-  a composite is refused by name.
-- **R06** — the cover became a price table. A cover entry may not be a data
-  entry and may not carry a price table or a value list.
-- **R09** — a complete long draft with no owner input. The originality block is
-  reused from the short-post gate, unchanged.
-- **R11** — Longer Post and Article chosen after the writing. The format is a
-  field on the record and its profile decides which structural rules apply.
-- **R12** — prose passed review, pictures did not. A record is not ``READY``
-  while any media entry is missing, undecodable or unbound to the frozen facts.
+- **A research report is not an article.** The record needs a reader problem, one
+  core judgement, counter-evidence and an action, not a dump.
+- **A stale number in a picture.** Body and media must both read one frozen fact
+  source, every number must name the claim, unit and basis it came from, and the
+  number's digits must occur in that claim's own verified quotes. Editing the
+  source invalidates the record by digest.
+- **Four images became one triptych.** One media entry is one deliverable; a
+  composite is refused by name, and two entries may not point at one file.
+- **The cover became a price table.** A cover entry may not be a data entry and
+  may not carry a price table or a value list.
+- **A complete long draft with no owner input.** The originality block is reused
+  from the short-post gate, unchanged.
+- **The format chosen after the writing.** The format is a field on the record
+  and its profile decides which structural rules apply.
+- **Prose passed review, pictures did not.** A record is not ready while any
+  media entry is missing, truncated, undecodable or unbound to the frozen facts,
+  and a review does not survive an edit to the text or the picture set.
 
 What this cannot do
 -------------------
@@ -42,21 +44,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from contentops.evidence.claim_ledger import ClaimLedger, ClaimLedgerError
+from contentops.evidence.source_artifact import SourceArtifactError, build_artifacts
 from contentops.publish import x_editorial, x_formats, x_image, x_text
 from contentops.publish.x_post import Issue, check_originality, valid_status_url
 from contentops.publish.x_paths import resolve_inside, safe_relative
+from contentops.workflow import preresearch
 
 __all__ = [
+    "DELIVERY_CODES",
     "MEDIA_CODES",
     "PRODUCTION_KINDS",
     "SCHEMA",
     "LongformFormatError",
+    "delivery_verdict",
     "load_longform",
     "longform_verdict",
+    "review_digest",
+    "validate_delivery",
     "validate_longform",
 ]
 
@@ -86,6 +95,50 @@ MEDIA_CODES = frozenset({
     "MEDIA_COUNT_MISMATCH",
     "COVER_MISSING",
 })
+
+#: The codes only the delivery gate raises: a record can be a well-formed draft
+#: without them, and can never be handed to a person as ready with them.
+DELIVERY_CODES = frozenset({
+    "RESEARCH_REQUIRED",
+    "RESEARCH_STALE",
+    "RESEARCH_TOPIC_MISMATCH",
+    "RESEARCH_INTENT_UNBOUND",
+    "FACTS_ARTIFACTS_MISSING",
+    "FACTS_UNVERIFIED",
+    "REVIEW_NOT_CURRENT",
+})
+
+#: A quantitative token in prose. Deliberately conservative: a bare year, a
+#: section number or a footnote marker is not a claim about the world, so the
+#: pattern needs a digit run attached to a unit, a currency, a percentage or a
+#: multiplier. This finds "the price is 400" and "$2.50", not "in 2026".
+_NUMBER_TOKEN = re.compile(
+    r"(?:[$€£¥]\s?\d[\d,]*(?:\.\d+)?"
+    r"|\d[\d,]*(?:\.\d+)?\s?%"
+    r"|\d[\d,]*(?:\.\d+)?\s?[x×]"
+    r"|\b\d[\d,]{2,}(?:\.\d+)?\b)"
+)
+
+
+def _is_year(token: str) -> bool:
+    """A four-digit calendar year is a date, not a measured quantity."""
+    digits = re.sub(r"[^\d]", "", str(token or ""))
+    return len(digits) == 4 and 1900 <= int(digits) <= 2099
+
+
+def _numeric_core(text: str) -> str:
+    """The digits and decimal point of a value, without its decoration.
+
+    ``$2.50`` and ``2.50 USD`` compare equal, and ``40`` never equals ``400``.
+    """
+    match = re.search(r"\d[\d,]*(?:\.\d+)?", str(text or ""))
+    if match is None:
+        return ""
+    return match.group(0).replace(",", "")
+
+
+def _normalise_topic(text: str) -> str:
+    return " ".join(re.sub(r"[^\w一-鿿]+", " ", str(text or "")).lower().split())
 
 #: Structural fields a long form must answer. ``sources_note`` is where the
 #: update date and the citation list live, so a reader can tell how old a
@@ -188,6 +241,52 @@ def _resolve(root: Optional[Path], ref: Any) -> Optional[Path]:
 # ---------------------------------------------------------------------------
 
 
+def _resolve_media(root: Optional[Path], ref: Any) -> Optional[Path]:
+    """Resolve a media reference inside the project only.
+
+    The package has to name a file a person can find next to the record, and a
+    receipt may never carry an absolute host path. A reference that only resolves
+    against the repository root is therefore refused here rather than accepted by
+    ``--check`` and rejected by ``--package``.
+    """
+    if root is None:
+        return None
+    text = str(ref or "").strip()
+    if not text or safe_relative(text) is None:
+        return None
+    return resolve_inside(Path(root), text)
+
+
+def _verify_ledger_artifacts(facts: Mapping[str, Any], ledger: ClaimLedger,
+                             root: Optional[Path]) -> List[Issue]:
+    """Prove the ledger is backed by files that exist and still match.
+
+    ``ClaimLedger.load`` parses structure only; it does not check that a quote
+    occurs in anything. Without this step a hand-written ledger with invented
+    quotes passes every downstream check, which makes the whole frozen-facts
+    mechanism decorative. ``facts.artifacts`` is the same source-ref shape the
+    video line already uses, so ``build_artifacts`` is the existing verifier, not
+    a second one.
+    """
+    refs = facts.get("artifacts")
+    if not refs:
+        # A draft may omit it; the delivery gate is what requires it.
+        return []
+    if not isinstance(refs, list):
+        return [Issue("FACTS_UNVERIFIED",
+                      "facts.artifacts must be a list of source references; "
+                      f"it is a {type(refs).__name__}")]
+    base = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    try:
+        artifacts = build_artifacts(refs, repo_root=base)
+    except (SourceArtifactError, OSError, ValueError) as exc:
+        return [Issue("FACTS_UNVERIFIED",
+                      f"facts.artifacts does not describe real files under "
+                      f"{base.name}: {exc}")]
+    return [Issue("FACTS_UNVERIFIED", problem)
+            for problem in ledger.verify(artifacts, base)]
+
+
 def _check_facts(record: Mapping[str, Any], root: Optional[Path],
                  media: List[Dict[str, Any]]) -> Tuple[List[Issue], Optional[ClaimLedger], str]:
     """Bind the record to one frozen fact source, and refuse a stale binding.
@@ -251,6 +350,7 @@ def _check_facts(record: Mapping[str, Any], root: Optional[Path],
         return issues, None, ref
 
     known = set(ledger.by_id())
+    issues.extend(_verify_ledger_artifacts(facts, ledger, root))
     declared = [str(item) for item in (facts.get("claims") or [])]
     missing = sorted(set(declared) - known)
     if missing:
@@ -342,12 +442,10 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
     measured.
     """
     numbers = record.get("numbers")
-    if numbers is None:
-        return []
-    if not isinstance(numbers, list):
+    if numbers is not None and not isinstance(numbers, list):
         return [Issue("NUMBER_INVALID", "numbers must be a list")]
     issues: List[Issue] = []
-    known = set(ledger.by_id()) if ledger is not None else set()
+    known = ledger.by_id() if ledger is not None else {}
     body = _body_text(record)
     media_ids = {str(entry.get("id") or "") for entry in media}
     values_by_media: Dict[str, List[str]] = {}
@@ -355,8 +453,26 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
         values = entry.get("values")
         if isinstance(values, list):
             values_by_media[str(entry.get("id") or "")] = [str(v) for v in values]
+    media_text = " ".join(" ".join(values) for values in values_by_media.values())
 
-    for index, number in enumerate(numbers, start=1):
+    declared = numbers if isinstance(numbers, list) else []
+    bound_cores = {_numeric_core(entry.get("text")) for entry in declared
+                   if isinstance(entry, dict)} - {""}
+
+    # Every quantitative token in the prose must be bound. A missing or partial
+    # ``numbers`` block used to mean "no check ran", which is exactly how a body
+    # number and the chart disagree.
+    for token in sorted(set(_NUMBER_TOKEN.findall(body))):
+        if _is_year(token):
+            continue
+        core = _numeric_core(token)
+        if core and core not in bound_cores:
+            issues.append(Issue("NUMBERS_UNBOUND",
+                                f"the body shows {token!r}, which no numbers entry "
+                                "binds; a value that is not bound to a claim, unit "
+                                "and basis cannot be checked against the source"))
+
+    for index, number in enumerate(declared, start=1):
         if not isinstance(number, dict):
             issues.append(Issue("NUMBER_INVALID", f"number {index} is not an object"))
             continue
@@ -366,10 +482,24 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
             issues.append(Issue("NUMBER_INVALID",
                                 f"number {index} has no text; the exact string shown "
                                 "in the body or the picture is what gets checked"))
+        claim = known.get(claim_id)
         if claim_id not in known and ledger is not None:
             issues.append(Issue("NUMBER_CLAIM_UNKNOWN",
                                 f"number {text or index!r} names claim {claim_id!r}, "
                                 "which the frozen ledger does not carry"))
+        elif claim is not None and text:
+            # The claim has to actually say this number. Existence of a claim id
+            # proves nothing about 40 versus 400, so compare the digits against
+            # the claim's own text and its verified quotes.
+            haystack = " ".join([claim.text, *claim.quotes])
+            cores = {_numeric_core(token)
+                     for token in re.findall(r"\d[\d,]*(?:\.\d+)?", haystack)}
+            if _numeric_core(text) and _numeric_core(text) not in cores:
+                issues.append(Issue("NUMBER_NOT_IN_CLAIM",
+                                    f"number {text!r} names claim {claim_id!r}, but "
+                                    "that claim's text and quotes do not contain "
+                                    f"{_numeric_core(text)!r}; the source does not "
+                                    "say what the body says"))
         for field in ("unit", "basis"):
             if not str(number.get(field) or "").strip():
                 issues.append(Issue("NUMBER_UNIT_MISSING",
@@ -400,11 +530,93 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
 # ---------------------------------------------------------------------------
 
 
+def _check_render(entry: Mapping[str, Any], identifier: str,
+                  root: Optional[Path], record: Mapping[str, Any]) -> List[Issue]:
+    """A deterministic chart proves its input and the values it drew.
+
+    Without this, ``production: deterministic_html`` is a claim about a
+    process nobody can see, and a chart that says 400 while the body says 40
+    passes. The check is deliberately narrow — an input file with a digest and
+    the exact strings drawn — because it cannot and should not try to read the
+    pixels.
+    """
+    issues: List[Issue] = []
+    render = entry.get("render")
+    if not isinstance(render, dict):
+        return [Issue("RENDER_INPUT_MISSING",
+                      f"data image {identifier!r} declares no render block; a "
+                      "deterministic chart records the input file it was rendered "
+                      "from and the values it drew")]
+    input_ref = str(render.get("input_ref") or "").strip()
+    locked = str(render.get("input_sha256") or "").strip().lower()
+    values = render.get("values")
+    if not input_ref or not locked:
+        issues.append(Issue("RENDER_INPUT_MISSING",
+                            f"data image {identifier!r} render block needs "
+                            "input_ref and input_sha256"))
+    if not isinstance(values, list) or not values:
+        issues.append(Issue("RENDER_VALUES_MISSING",
+                            f"data image {identifier!r} render block needs the values "
+                            "it drew; an unlisted value cannot be compared with the "
+                            "body"))
+        values = []
+    if input_ref and locked:
+        path = _resolve_media(root, input_ref)
+        if path is None or not path.is_file():
+            issues.append(Issue("RENDER_INPUT_MISSING",
+                                f"data image {identifier!r} names render input "
+                                f"{input_ref!r}, which is not a readable file"))
+        else:
+            actual = _sha256_file(path)
+            if actual != locked:
+                issues.append(Issue("RENDER_INPUT_MISMATCH",
+                                    f"data image {identifier!r} was rendered from a "
+                                    f"file now at {actual[:12]}… but the record locked "
+                                    f"{locked[:12]}…; the chart and the body may show "
+                                    "different data"))
+
+    drawn = [str(item) for item in values]
+    declared_values = entry.get("values")
+    if isinstance(declared_values, list) and [
+            str(item) for item in declared_values] != drawn:
+        issues.append(Issue("RENDER_VALUES_MISMATCH",
+                            f"data image {identifier!r} lists {declared_values!r} as "
+                            f"shown but its render drew {drawn!r}"))
+
+    for number in record.get("numbers") or []:
+        if not isinstance(number, dict):
+            continue
+        if str(number.get("image_id") or "") != identifier:
+            continue
+        text = str(number.get("text") or "").strip()
+        if text and text not in drawn and _numeric_core(text) not in {
+                _numeric_core(item) for item in drawn}:
+            issues.append(Issue("RENDER_VALUES_MISMATCH",
+                                f"data image {identifier!r} is bound to number "
+                                f"{text!r}, which it does not draw"))
+    return issues
+
+
 def _check_media(record: Mapping[str, Any], root: Optional[Path],
                  profile: x_formats.FormatProfile) -> List[Issue]:
     """One entry is one delivered picture, and its role decides how it was made."""
     issues: List[Issue] = []
     media = _media_entries(record)
+    raw_media = record.get("media")
+    if raw_media is not None and not isinstance(raw_media, list):
+        issues.append(Issue("MEDIA_INVALID",
+                            f"media is a {type(raw_media).__name__}; it must be a "
+                            "list of picture entries"))
+        raw_media = []
+    if isinstance(raw_media, list):
+        for index, entry in enumerate(raw_media, start=1):
+            if not isinstance(entry, dict):
+                # Silently skipping this used to shrink the deliverable count and
+                # let a malformed record look complete.
+                issues.append(Issue("MEDIA_INVALID",
+                                    f"media entry {index} is a "
+                                    f"{type(entry).__name__}, not an object"))
+    raw_count = len(raw_media) if isinstance(raw_media, list) else len(media)
 
     declared = record.get("deliverables")
     if declared is not None:
@@ -412,10 +624,10 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
             issues.append(Issue("DELIVERABLES_INVALID",
                                 f"deliverables is {declared!r}; it is the number of "
                                 "separate files this record promises"))
-        elif declared != len(media):
+        elif declared != raw_count:
             issues.append(Issue("MEDIA_COUNT_MISMATCH",
                                 f"deliverables says {declared} but the record carries "
-                                f"{len(media)} media entries; a batch of pictures is "
+                                f"{raw_count} media entries; a batch of pictures is "
                                 "not one composed sheet"))
 
     if profile.key == x_formats.ARTICLE and not media:
@@ -424,6 +636,7 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                             "one without it"))
 
     seen: List[str] = []
+    seen_files: Dict[str, str] = {}
     covers = 0
     section_ids = {
         str(section.get("id") or "")
@@ -440,6 +653,20 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                                 "silently collapses a deliverable"))
         else:
             seen.append(identifier)
+
+        # Two slots pointing at one file is one picture reported as two. The
+        # check is on the resolved path and on the bytes, because renaming a copy
+        # is the obvious way around a path-only comparison.
+        recorded_path = str(entry.get("path") or "").strip()
+        if recorded_path:
+            previous = seen_files.get(recorded_path)
+            if previous and previous != identifier:
+                issues.append(Issue("MEDIA_DUPLICATE_FILE",
+                                    f"media {identifier or index!r} and {previous!r} "
+                                    f"name the same file {recorded_path!r}; one file "
+                                    "is one deliverable"))
+            else:
+                seen_files[recorded_path] = identifier
 
         for flag in COMPOSITE_FLAGS:
             if flag in entry:
@@ -515,12 +742,12 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                                 f"media {identifier or index!r} has no ALT text"))
 
         # The file itself: present, raster, and the bytes the record locked.
-        path = _resolve(root, entry.get("path"))
+        path = _resolve_media(root, entry.get("path"))
         if path is None:
             issues.append(Issue("MEDIA_ABSENT",
                                 f"media {identifier or index!r} path "
-                                f"{entry.get('path')!r} is not a repository- or "
-                                "project-relative file"))
+                                f"{entry.get('path')!r} is not a project-relative "
+                                "file; a delivered picture lives with the record"))
             continue
         if not path.is_file():
             issues.append(Issue("MEDIA_ABSENT",
@@ -536,6 +763,14 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
         except x_image.UndecodableImage as exc:
             issues.append(Issue("MEDIA_NOT_RASTER", str(exc)))
             continue
+        if not x_image.is_complete_raster(path):
+            # A header-only file decodes its dimensions and is not a picture.
+            # Uploading it would fail in the editor, which is exactly the kind of
+            # surprise a delivery gate exists to catch first.
+            issues.append(Issue("MEDIA_TRUNCATED",
+                                f"{path.name} ends before its image data ends; a "
+                                "header is not a delivered picture"))
+            continue
         locked = str(entry.get("sha256") or "").strip().lower()
         if locked:
             actual = _sha256_file(path)
@@ -544,11 +779,27 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                                     f"{path.name} is now {actual[:12]}… but the record "
                                     f"locked {locked[:12]}…; the picture changed after "
                                     "review"))
+            else:
+                previous = seen_files.get(f"sha256:{actual}")
+                if previous and previous != identifier:
+                    issues.append(Issue("MEDIA_DUPLICATE_FILE",
+                                        f"media {identifier or index!r} and "
+                                        f"{previous!r} carry the same bytes; two slots "
+                                        "cannot claim one file as two deliverables"))
+                else:
+                    seen_files[f"sha256:{actual}"] = identifier
         else:
             issues.append(Issue("MEDIA_DIGEST_MISMATCH",
                                 f"media {identifier or index!r} records no sha256; an "
                                 "unsigned picture cannot be shown to be the one that "
                                 "was reviewed"))
+
+        # A data picture made by a deterministic render must prove what it was
+        # rendered from: a frozen input file whose digest is recorded, plus the
+        # exact values shown. That is the only way an offline gate can say the
+        # pixels came from this ledger rather than from a different table.
+        if role == "data" and production == "deterministic_html":
+            issues.extend(_check_render(entry, identifier or str(index), root, record))
 
     if profile.needs_cover and covers != 1:
         issues.append(Issue("COVER_MISSING",
@@ -614,6 +865,7 @@ def _check_identity(record: Mapping[str, Any], account: Mapping[str, Any],
     url = record.get("status_url")
     if status == "published":
         publication = account.get("publication") or {}
+        handle = str(publication.get("handle") or "").strip()
         if publication.get("requires_status_url", True) and not str(url or "").strip():
             issues.append(Issue("PUBLISHED_WITHOUT_URL",
                                 "status is 'published' but there is no status URL; a "
@@ -622,6 +874,13 @@ def _check_identity(record: Mapping[str, Any], account: Mapping[str, Any],
             issues.append(Issue("PUBLISHED_URL_INVALID",
                                 f"status_url {url!r} is not an "
                                 "https://x.com/<handle>/status/<id> link"))
+        elif handle and not valid_status_url(url, handle=handle):
+            # A link to somebody else's post is not evidence that this account
+            # published; the short-post gate refuses the same thing.
+            issues.append(Issue("PUBLISHED_URL_FOREIGN",
+                                f"status_url {url!r} was not posted by @{handle}; a "
+                                "different account's post cannot prove this one went "
+                                "out"))
     return issues
 
 
@@ -696,19 +955,159 @@ def longform_verdict(record: Dict[str, Any], account: Dict[str, Any],
                      root: Optional[Path] = None) -> str:
     """One word for the record's state, derived from the same issues.
 
-    ``READY``           every gate passed; a person still has to publish it
+    ``READY``           every record-level gate passed; a person still has to
+                        publish it, and the delivery gate still has to clear
     ``MEDIA_MISSING``   the prose is sound and a picture is not there yet
     ``PUBLISHED``       published, with a real status URL
     ``BLOCKED``         something a person has to fix
+
+    This verdict is about the *record*. It deliberately does not know whether
+    the project has signed research, because that would make ``--check`` on a
+    draft impossible to read. :func:`delivery_verdict` is the one that decides
+    whether a person may be handed the package.
     """
     issues = validate_longform(record, account, root=root)
     if not issues:
         return "PUBLISHED" if record.get("status") == "published" else "READY"
     codes = {issue.code for issue in issues}
-    if codes & {"PUBLISHED_WITHOUT_URL", "PUBLISHED_URL_INVALID", "STATUS_INVALID"}:
+    if codes & {"PUBLISHED_WITHOUT_URL", "PUBLISHED_URL_INVALID",
+                "PUBLISHED_URL_FOREIGN", "STATUS_INVALID"}:
         return "BLOCKED"
     if codes <= MEDIA_CODES:
         return "MEDIA_MISSING"
     if codes <= MEDIA_CODES | {"REVIEW_MISSING"}:
         return "DRAFT"
+    return "BLOCKED"
+
+
+# ---------------------------------------------------------------------------
+# delivery: the lifecycle the record inherits from the rest of the repository
+# ---------------------------------------------------------------------------
+
+
+def review_digest(record: Mapping[str, Any]) -> str:
+    """A digest of exactly what a human review is claiming to have read.
+
+    The prose, the title fields and the media set - each picture's id, path and
+    recorded sha256. Editing any word or swapping a picture changes this digest,
+    so a review cannot be carried forward onto different work.
+    """
+    body = record.get("body") if isinstance(record.get("body"), dict) else {}
+    media = []
+    for entry in record.get("media") or []:
+        if not isinstance(entry, dict):
+            continue
+        media.append({
+            "id": entry.get("id"),
+            "path": entry.get("path"),
+            "sha256": str(entry.get("sha256") or "").lower(),
+        })
+    payload = {
+        "title": record.get("title"),
+        "subtitle": record.get("subtitle"),
+        "hook": record.get("hook"),
+        "core_judgment": record.get("core_judgment"),
+        "counter_evidence": record.get("counter_evidence"),
+        "action": record.get("action"),
+        "sources_note": record.get("sources_note"),
+        "body": body,
+        "media": media,
+    }
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                           separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
+    """The long form inherits the signed pre-copy research receipt.
+
+    ``preresearch`` is the existing gate the video and graphic lines already
+    require. A long form that reached delivery without it would be a new door
+    around the research phase, so the delivery gate calls the same function
+    rather than inventing a second approval.
+    """
+    issues: List[Issue] = []
+    report = preresearch.check(Path(project))
+    state = str(report.get("state") or "")
+    if state != "APPROVED":
+        code = "RESEARCH_STALE" if state == "STALE" else "RESEARCH_REQUIRED"
+        issues.append(Issue(code,
+                            f"pre-copy research is {state}: {report.get('detail', '')}"
+                            f". Remedy: {report.get('remedy', '')}"))
+        return issues
+
+    research_topic = _normalise_topic(report.get("topic") or "")
+    declared_topic = _normalise_topic(record.get("topic") or record.get("title") or "")
+    if research_topic and declared_topic and \
+            research_topic not in declared_topic and declared_topic not in research_topic:
+        issues.append(Issue("RESEARCH_TOPIC_MISMATCH",
+                            f"the signed research is for {report.get('topic')!r} but this "
+                            f"record is {record.get('topic') or record.get('title')!r}; "
+                            "an approval for one topic cannot carry another"))
+    if report.get("intent_bound_to_brief") is False:
+        issues.append(Issue("RESEARCH_INTENT_UNBOUND",
+                            "the research intent and the router's brief disagree; "
+                            "re-route the research or copy the intent again"))
+    return issues
+
+
+def _check_delivery(record: Mapping[str, Any], project: Path) -> List[Issue]:
+    issues: List[Issue] = []
+    facts = record.get("facts") if isinstance(record.get("facts"), dict) else {}
+    if not facts.get("artifacts"):
+        issues.append(Issue("FACTS_ARTIFACTS_MISSING",
+                            "facts.artifacts is empty; a delivery needs the source "
+                            "references that make the ledger's quotes verifiable"))
+    issues.extend(_check_research(record, project))
+
+    review = record.get("review")
+    if not isinstance(review, dict):
+        issues.append(Issue("REVIEW_NOT_CURRENT",
+                            "no human review is recorded, so there is nothing a "
+                            "person has read"))
+    else:
+        recorded = str(review.get("copy_sha256") or "").strip().lower()
+        actual = review_digest(record)
+        if not recorded:
+            issues.append(Issue("REVIEW_NOT_CURRENT",
+                                "the review records no copy_sha256; without it, the "
+                                "prose or a picture can change after approval and "
+                                "still look reviewed"))
+        elif recorded != actual:
+            issues.append(Issue("REVIEW_NOT_CURRENT",
+                                f"the recorded copy digest is {recorded[:12]}… but the "
+                                f"record now hashes to {actual[:12]}…; the text or a "
+                                "picture changed after the review"))
+    return issues
+
+
+def validate_delivery(record: Dict[str, Any], account: Dict[str, Any],
+                      project: Path) -> List[Issue]:
+    """Everything standing between this record and a person's hands."""
+    issues = validate_longform(record, account, root=Path(project))
+    issues.extend(_check_delivery(record, Path(project)))
+    return issues
+
+
+def delivery_verdict(record: Dict[str, Any], account: Dict[str, Any],
+                     project: Path) -> str:
+    """The state a delivery package may be built from.
+
+    ``AWAITING_MANUAL_PUBLISH`` every gate, including research and review, is
+    current; a person may now publish by hand.
+    ``AWAITING_RESEARCH``       signed pre-copy research is missing or stale.
+    ``AWAITING_REVIEW``         a human review is missing or no longer matches.
+    ``AWAITING_MEDIA``          the prose is sound and a picture is not there.
+    ``BLOCKED``                 something a person has to fix.
+    """
+    codes = {issue.code for issue in validate_delivery(record, account, project)}
+    if not codes:
+        return "AWAITING_MANUAL_PUBLISH"
+    if codes & {"RESEARCH_REQUIRED", "RESEARCH_STALE", "RESEARCH_TOPIC_MISMATCH",
+                "RESEARCH_INTENT_UNBOUND"}:
+        return "AWAITING_RESEARCH"
+    if codes & {"REVIEW_NOT_CURRENT", "REVIEW_MISSING"}:
+        return "AWAITING_REVIEW"
+    if codes <= MEDIA_CODES | {"FACTS_ARTIFACTS_MISSING"}:
+        return "AWAITING_MEDIA"
     return "BLOCKED"

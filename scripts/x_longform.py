@@ -45,11 +45,15 @@ sys.path.insert(0, str(ROOT / "src"))
 from x_post import Refusal, account_for, valid_status_url  # noqa: E402
 
 from contentops.publish import x_formats  # noqa: E402
+from contentops.publish import x_posts_table  # noqa: E402
+from contentops.publish.x_tables import PENDING_STATUS  # noqa: E402
 from contentops.publish.x_longform import (  # noqa: E402
     SCHEMA,
     LongformFormatError,
+    delivery_verdict,
     load_longform,
     longform_verdict,
+    validate_delivery,
     validate_longform,
 )
 from contentops.publish.x_longform_package import (  # noqa: E402
@@ -144,22 +148,28 @@ def action_check(project: Path, account: Dict[str, Any], content_id: str) -> Dic
     record = load_longform(record_path(project, content_id))
     issues = validate_longform(record, account, root=Path(project))
     verdict = longform_verdict(record, account, root=Path(project))
+    delivery = delivery_verdict(record, account, Path(project))
+    delivery_issues = validate_delivery(record, account, Path(project))
     return {"action": "check", "content_id": content_id, "verdict": verdict,
-            "issues": _issues_payload(issues)}
+            "delivery_verdict": delivery, "issues": _issues_payload(issues),
+            "delivery_issues": _issues_payload(delivery_issues)}
 
 
 def action_package(project: Path, account: Dict[str, Any], content_id: str) -> Dict[str, Any]:
     record = load_longform(record_path(project, content_id))
     verdict = longform_verdict(record, account, root=Path(project))
-    if verdict not in ("READY", "PUBLISHED"):
-        issues = validate_longform(record, account, root=Path(project))
+    delivery = delivery_verdict(record, account, Path(project))
+    if verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH":
+        issues = validate_delivery(record, account, Path(project))
         raise Refusal(
             "PACKAGE_REFUSED",
-            f"{content_id} is {verdict}; a long-form package is built from a READY "
-            "record, not from an intention",
+            f"{content_id} is {verdict} / {delivery}; a long-form package is built "
+            "from a record whose research, facts and review are all current, not "
+            "from an intention",
             issues)
     package = write_package(Path(project), record, account)
     return {"action": "package", "content_id": content_id, "verdict": verdict,
+            "delivery_verdict": delivery,
             "status": package["status"], "receipt": package["receipt_path"],
             "format": package["format"]}
 
@@ -175,15 +185,50 @@ def action_mark_published(project: Path, account: Dict[str, Any], content_id: st
             f"{content_id} is {verdict}; publication is recorded for a record that "
             "passed every gate, and a URL does not make a draft ready",
             validate_longform(record, account, root=Path(project)))
+    delivery = delivery_verdict(record, account, Path(project))
+    if delivery != "AWAITING_MANUAL_PUBLISH":
+        raise Refusal(
+            "NOT_DELIVERABLE",
+            f"{content_id} is {delivery}; the research, the facts or the human "
+            "review is not current, so a URL cannot make it published",
+            validate_delivery(record, account, Path(project)))
+
+    publication = account.get("publication") or {}
+    handle = str(publication.get("handle") or "").strip()
     if not valid_status_url(url):
         raise Refusal("URL_INVALID",
                       f"{url!r} is not an https://x.com/<handle>/status/<id> link")
+    if handle and not valid_status_url(url, handle=handle):
+        raise Refusal("URL_FOREIGN",
+                      f"{url!r} was not posted by @{handle}; a different account's "
+                      "post is not evidence that this one went out")
+
+    # The handle in the URL, when the account does not declare one, is still the
+    # only account this row can honestly claim.
+    recorded_handle = handle or url.strip().rstrip("/").split("/")[3]
     record["status"] = "published"
     record["status_url"] = url
     record["published_recorded_at"] = _now()
+    record["status_url_handle"] = recorded_handle
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n",
                     encoding="utf-8")
+
+    # Enter the private posts table the learning loop already reads. Without this
+    # row a published long form is invisible to the T+24H/T+72H/T+7D windows.
+    row_path = x_posts_table.upsert_row(Path(project), {
+        "content_id": content_id,
+        "status": "published" if handle else PENDING_STATUS,
+        "x_post_url": url.strip(),
+        "post_count": "1",
+        "account_handle": recorded_handle,
+        "notes": (f"long form ({record.get('format')}); status and URL recorded by "
+                  "scripts/x_longform.py --mark-published; post_published_at stays "
+                  "blank until it is observed"),
+    })
     return {"action": "mark-published", "content_id": content_id, "url": url,
+            "posts_table": row_path.relative_to(Path(project)).as_posix(),
+            "account_handle": recorded_handle,
+            "verified": bool(handle),
             "note": "recorded from a URL a person supplied; this tool cannot verify "
                     "the link and did not post anything"}
 
@@ -304,9 +349,15 @@ def _print_result(result: Dict[str, Any]) -> None:
         print(result["next"])
         return
     if action == "check":
-        print(f"{result['content_id']}: {result['verdict']}")
+        print(f"{result['content_id']}: {result['verdict']} "
+              f"(delivery: {result['delivery_verdict']})")
         for issue in result["issues"]:
             print(f"  {issue['code']}: {issue['detail']}")
+        delivered = {issue["code"] for issue in result["issues"]}
+        for issue in result["delivery_issues"]:
+            if issue["code"] in delivered:
+                continue
+            print(f"  [delivery] {issue['code']}: {issue['detail']}")
         return
     if action == "package":
         print(f"{result['content_id']}: {result['status']} ({result['format']})")

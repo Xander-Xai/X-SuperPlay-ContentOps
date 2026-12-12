@@ -27,31 +27,45 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.publish import x_formats, x_post  # noqa: E402
 from contentops.publish.x_longform import (  # noqa: E402
+    delivery_verdict,
     load_longform,
     longform_verdict,
+    review_digest,
+    validate_delivery,
     validate_longform,
 )
 from contentops.publish.x_longform_package import (  # noqa: E402
     LongformPackageBlocked,
     build_package,
 )
+from contentops.workflow import preresearch  # noqa: E402
 
 
-def png_bytes(width: int, height: int) -> bytes:
-    """A decodable PNG header, enough for container and dimension sniffing.
+def png_bytes(width: int, height: int, label: str = "") -> bytes:
+    """A complete PNG: signature, IHDR, an optional tEXt chunk, and a real IEND.
 
     ``x_image.image_facts`` reads the IHDR chunk and nothing else, which is the
     point: the long-form gate must measure a file without a Pillow dependency.
+    ``is_complete_raster`` additionally requires an end marker, so a fixture that
+    stops after the header is no longer accepted as a delivered picture. The
+    label keeps two same-sized fixtures from having identical bytes.
     """
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     chunk = struct.pack(">I", len(ihdr)) + b"IHDR" + ihdr
     crc = struct.pack(">I", zlib.crc32(b"IHDR" + ihdr) & 0xFFFFFFFF)
-    return b"\x89PNG\r\n\x1a\n" + chunk + crc
+    parts = [b"\x89PNG\r\n\x1a\n", chunk, crc]
+    if label:
+        payload = b"Comment\x00" + label.encode("utf-8")
+        parts.append(struct.pack(">I", len(payload)) + b"tEXt" + payload
+                     + struct.pack(">I", zlib.crc32(b"tEXt" + payload) & 0xFFFFFFFF))
+    parts.append(struct.pack(">I", 0) + b"IEND"
+                 + struct.pack(">I", zlib.crc32(b"IEND") & 0xFFFFFFFF))
+    return b"".join(parts)
 
 
-def write_png(path: Path, width: int, height: int) -> str:
+def write_png(path: Path, width: int, height: int, label: str = "") -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = png_bytes(width, height)
+    data = png_bytes(width, height, label)
     path.write_bytes(data)
     return hashlib.sha256(data).hexdigest()
 
@@ -129,8 +143,10 @@ class Base(unittest.TestCase):
         ledger = {
             "schema": "contentops.claim-ledger/v1",
             "claims": [
-                {"id": "C1", "text": "Output tokens are billed per million",
-                 "artifacts": ["rate-card"], "quotes": ["per 1M output tokens"]},
+                {"id": "C1",
+                 "text": "Output tokens are billed per million at $2.50",
+                 "artifacts": ["rate-card"],
+                 "quotes": ["$2.50 per 1M output tokens"]},
                 {"id": "C2", "text": "The dashboard shows the monthly total",
                  "artifacts": ["dashboard"], "quotes": ["monthly total"]},
             ],
@@ -140,12 +156,87 @@ class Base(unittest.TestCase):
         ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
         self.ledger_sha = hashlib.sha256(ledger_path.read_bytes()).hexdigest()
 
+        # The sources the ledger's quotes are verified against. A ledger whose
+        # quotes occur nowhere is an assertion, and the gate now says so.
+        sources = {
+            "sources/rate-card.md":
+                "# Rate card\n\nThe published price is $2.50 per 1M output "
+                "tokens.\n",
+            "sources/dashboard.md":
+                "# Dashboard\n\nThe billing page shows a monthly total.\n",
+        }
+        for relative, text in sources.items():
+            path = self.project / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+        # The deterministic render input the data chart was produced from.
+        prices = self.project / "data" / "prices.csv"
+        prices.parent.mkdir()
+        prices.write_text("item,price\noutput tokens,2.50\n", encoding="utf-8")
+        self.render_sha = hashlib.sha256(prices.read_bytes()).hexdigest()
+
+        self.sign_research()
+
+    # -- research ---------------------------------------------------------
+
+    def artifact_refs(self) -> list:
+        return [
+            {"id": "rate-card", "type": "document", "title": "Published rate card",
+             "path": "sources/rate-card.md", "permission": "OWNED"},
+            {"id": "dashboard", "type": "document", "title": "Billing dashboard",
+             "path": "sources/dashboard.md", "permission": "OWNED"},
+        ]
+
+    def sign_research(self, topic: str = "What a model actually costs") -> None:
+        """Write the five research artifacts and a named human approval."""
+        research = self.project / "00_preresearch"
+        research.mkdir(exist_ok=True)
+        (research / "content-intent.json").write_text(json.dumps({
+            "schema": "contentops.content-intent/v1",
+            "route_mode": "USER_TOPIC",
+            "topic": topic,
+            "account_id": "x-superplay-english",
+            "account_profile_version": "v1",
+            "route_context": {"topic_origin": "USER_INPUT", "mode": "USER_TOPIC"},
+        }), encoding="utf-8")
+        (research / "project-reading.md").write_text(
+            "# Project reading\n\n"
+            "Read `scripts/x_post.py` for the short gate, "
+            "`src/contentops/publish/x_longform.py` for the long-form record and "
+            "`docs/QUALITY-STANDARD.md` for the review rule. The two gates share "
+            "one originality boundary and one research phase, and this read-through "
+            "records what each of them already refuses before anything is written "
+            "for a reader.\n", encoding="utf-8")
+        (research / "outline.md").write_text(
+            "# Outline\n\n- What the reader is trying to decide\n"
+            "- The rate card and the unit it uses\n"
+            "- What the dashboard actually shows\n"
+            "- The judgement and its limits\n", encoding="utf-8")
+        (research / "evidence-list.json").write_text(json.dumps({"items": [
+            {"url": "https://example.com/rate-card", "kind": "official",
+             "title": "Published rate card"},
+            {"url": "https://example.com/dashboard", "kind": "primary",
+             "title": "Billing dashboard"},
+            {"url": "repo://docs/QUALITY-STANDARD.md", "kind": "interpretation",
+             "title": "Repository quality standard"},
+        ]}), encoding="utf-8")
+        (research / "boundary.md").write_text(
+            "# Boundary\n\nThis piece reads published prices on one date. It does "
+            "not measure a bill, and it does not generalize to negotiated "
+            "agreements.\n\nproduction_ready: false\npublish_authorized: false\n",
+            encoding="utf-8")
+        preresearch.approve(self.project, reviewer="Xander",
+                            opinion="Read the rate card and the dashboard myself.",
+                            reviewed_at="2026-12-12T09:00:00Z")
+
     # -- fixtures ---------------------------------------------------------
 
     def media_entries(self) -> list:
-        cover = write_png(self.project / "assets" / "cover.png", 1500, 600)
-        data = write_png(self.project / "assets" / "price.png", 1600, 900)
-        shot = write_png(self.project / "assets" / "dashboard.png", 1600, 900)
+        cover = write_png(self.project / "assets" / "cover.png", 1500, 600, "cover")
+        data = write_png(self.project / "assets" / "price.png", 1600, 900, "price")
+        shot = write_png(self.project / "assets" / "dashboard.png", 1600, 900,
+                         "dashboard")
         return [
             {"id": "cover", "role": "cover", "production": "generated_support",
              "path": "assets/cover.png", "alt": "Two servos facing a price tag",
@@ -155,7 +246,10 @@ class Base(unittest.TestCase):
             {"id": "price", "role": "data", "production": "deterministic_html",
              "path": "assets/price.png", "alt": "Bar chart of output price",
              "sha256": data, "claims": ["C1"], "section": "s1",
-             "facts_ref": self.ledger_rel},
+             "facts_ref": self.ledger_rel, "values": ["$2.50"],
+             "render": {"input_ref": "data/prices.csv",
+                        "input_sha256": self.render_sha,
+                        "values": ["$2.50"]}},
             {"id": "dash", "role": "evidence", "production": "real_capture",
              "path": "assets/dashboard.png", "alt": "Billing dashboard total",
              "sha256": shot, "claims": ["C2"], "section": "s2",
@@ -191,6 +285,7 @@ class Base(unittest.TestCase):
                 "frozen_at": "2026-12-12",
                 "checked_at": "2026-12-12",
                 "claims": ["C1", "C2"],
+                "artifacts": self.artifact_refs(),
             },
             "numbers": [
                 {"text": "$2.50", "claim_id": "C1",
@@ -218,10 +313,17 @@ class Base(unittest.TestCase):
             },
         }
         record.update(overrides)
+        self._bind_review(record)
         return record
 
+    @staticmethod
+    def _bind_review(record: dict) -> None:
+        """A review covers this exact prose and this exact picture set."""
+        if isinstance(record.get("review"), dict):
+            record["review"]["copy_sha256"] = review_digest(record)
+
     def longer_post(self) -> dict:
-        return {
+        record = {
             "schema": "contentops.x-longform/v1",
             "account_slug": "x-superplay-english",
             "content_id": "20261212-002",
@@ -243,6 +345,7 @@ class Base(unittest.TestCase):
                 "frozen_at": "2026-12-12",
                 "checked_at": "2026-12-12",
                 "claims": ["C1", "C2"],
+                "artifacts": self.artifact_refs(),
             },
             "numbers": [
                 {"text": "$2.50", "claim_id": "C1",
@@ -268,6 +371,8 @@ class Base(unittest.TestCase):
                                  "declared_at": "2026-12-12"},
             },
         }
+        self._bind_review(record)
+        return record
 
     # -- helpers ----------------------------------------------------------
 
@@ -579,6 +684,159 @@ class LoadTest(Base):
                         encoding="utf-8")
         with self.assertRaises(Exception):
             load_longform(path)
+
+
+class NumberCounterexampleTest(Base):
+    """The failures the review found: a number nobody bound, and 40 vs 400."""
+
+    def test_a_body_number_with_no_numbers_block_is_refused(self):
+        record = self.article(numbers=None)
+        record["body"]["sections"][0]["paragraphs"] = ["Output is $2.50 per 1M."]
+        self.assertCode(record, "NUMBERS_UNBOUND")
+
+    def test_an_empty_numbers_block_still_checks_the_body(self):
+        record = self.article(numbers=[])
+        self.assertCode(record, "NUMBERS_UNBOUND")
+
+    def test_a_body_number_that_disagrees_with_the_ledger_is_refused(self):
+        # The ledger quote says 2.50; the body would say 4.00.
+        record = self.article()
+        record["body"]["sections"][0]["paragraphs"] = ["Output is $4.00 per 1M."]
+        record["numbers"][0]["text"] = "$4.00"
+        record["media"][1]["render"]["values"] = ["$4.00"]
+        record["media"][1]["values"] = ["$4.00"]
+        self.assertCode(record, "NUMBER_NOT_IN_CLAIM")
+
+    def test_a_number_bound_to_the_wrong_claim_is_refused(self):
+        record = self.article()
+        record["numbers"][0]["claim_id"] = "C2"
+        self.assertCode(record, "NUMBER_NOT_IN_CLAIM")
+
+
+class MediaCounterexampleTest(Base):
+    def test_two_slots_may_not_share_one_file(self):
+        record = self.article()
+        record["media"][2]["path"] = record["media"][1]["path"]
+        record["media"][2]["sha256"] = record["media"][1]["sha256"]
+        self.assertCode(record, "MEDIA_DUPLICATE_FILE")
+
+    def test_a_header_only_png_is_not_a_delivered_picture(self):
+        record = self.article()
+        header = png_bytes(1600, 900)[:33]
+        path = self.project / "assets" / "truncated.png"
+        path.write_bytes(header)
+        record["media"][1]["path"] = "assets/truncated.png"
+        record["media"][1]["sha256"] = hashlib.sha256(header).hexdigest()
+        self.assertCode(record, "MEDIA_TRUNCATED")
+
+    def test_a_non_object_media_entry_is_refused(self):
+        record = self.article()
+        record["media"].append("assets/extra.png")
+        record["deliverables"] = 4
+        self.assertCode(record, "MEDIA_INVALID")
+
+    def test_a_data_picture_must_prove_its_render_input(self):
+        record = self.article()
+        del record["media"][1]["render"]
+        self.assertCode(record, "RENDER_INPUT_MISSING")
+
+    def test_a_changed_render_input_is_refused(self):
+        record = self.article()
+        (self.project / "data" / "prices.csv").write_text(
+            "item,price\noutput tokens,3.00\n", encoding="utf-8")
+        self.assertCode(record, "RENDER_INPUT_MISMATCH")
+
+    def test_a_chart_must_draw_the_number_it_is_bound_to(self):
+        record = self.article()
+        record["media"][1]["render"]["values"] = ["$9.99"]
+        record["media"][1]["values"] = ["$9.99"]
+        self.assertCode(record, "RENDER_VALUES_MISMATCH")
+
+
+class FactsVerificationTest(Base):
+    def test_a_fabricated_quote_is_refused(self):
+        ledger = {
+            "schema": "contentops.claim-ledger/v1",
+            "claims": [
+                {"id": "C1", "text": "Output tokens are billed per million at $2.50",
+                 "artifacts": ["rate-card"],
+                 "quotes": ["$2.50 per 1M output tokens"]},
+                {"id": "C2", "text": "A quote nobody wrote",
+                 "artifacts": ["dashboard"], "quotes": ["an invented sentence"]},
+            ],
+        }
+        path = self.project / "facts" / "claims.json"
+        path.write_text(json.dumps(ledger), encoding="utf-8")
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        record = self.article()
+        record["facts"]["locked_sha256"] = sha
+        self.assertCode(record, "FACTS_UNVERIFIED")
+
+
+class DeliveryLifecycleTest(Base):
+    def test_delivery_requires_signed_precopy_research(self):
+        (self.project / "receipts" / "precopy-research.json").unlink()
+        record = self.article()
+        self.assertIn("RESEARCH_REQUIRED",
+                      {issue.code for issue in
+                       validate_delivery(record, account_dna(), self.project)})
+
+    def test_stale_research_blocks_delivery(self):
+        (self.project / "00_preresearch" / "boundary.md").write_text(
+            "# Boundary\n\nChanged after sign-off.\n\nproduction_ready: false\n"
+            "publish_authorized: false\n", encoding="utf-8")
+        record = self.article()
+        codes = {issue.code for issue in
+                 validate_delivery(record, account_dna(), self.project)}
+        self.assertTrue({"RESEARCH_STALE", "RESEARCH_REQUIRED"} & codes, codes)
+
+    def test_research_for_another_topic_blocks_delivery(self):
+        self.sign_research(topic="A completely different subject")
+        record = self.article()
+        codes = {issue.code for issue in
+                 validate_delivery(record, account_dna(), self.project)}
+        self.assertIn("RESEARCH_TOPIC_MISMATCH", codes)
+
+    def test_a_review_does_not_survive_a_body_edit(self):
+        record = self.article()
+        record["body"]["sections"][0]["paragraphs"] = [
+            "Output is $2.50 per 1M tokens, plus a sentence nobody reviewed."]
+        self.assertIn("REVIEW_NOT_CURRENT",
+                      {issue.code for issue in
+                       validate_delivery(record, account_dna(), self.project)})
+
+    def test_a_review_without_a_digest_is_not_current(self):
+        record = self.article()
+        del record["review"]["copy_sha256"]
+        self.assertIn("REVIEW_NOT_CURRENT",
+                      {issue.code for issue in
+                       validate_delivery(record, account_dna(), self.project)})
+
+    def test_missing_artifacts_block_delivery(self):
+        record = self.article()
+        record["facts"]["artifacts"] = []
+        self.assertIn("FACTS_ARTIFACTS_MISSING",
+                      {issue.code for issue in
+                       validate_delivery(record, account_dna(), self.project)})
+
+    def test_a_current_record_is_awaiting_manual_publish(self):
+        record = self.article()
+        self.assertEqual(delivery_verdict(record, account_dna(), self.project),
+                         "AWAITING_MANUAL_PUBLISH")
+
+    def test_package_is_refused_without_signed_research(self):
+        (self.project / "receipts" / "precopy-research.json").unlink()
+        with self.assertRaises(LongformPackageBlocked):
+            build_package(self.article(), account_dna(), self.project)
+
+    def test_a_status_url_from_another_account_is_refused(self):
+        account = account_dna()
+        account["publication"]["handle"] = "xsuperplay"
+        record = self.article(status="published",
+                              status_url="https://x.com/someoneelse/status/123")
+        self.assertIn("PUBLISHED_URL_FOREIGN",
+                      {issue.code for issue in
+                       validate_longform(record, account, root=self.project)})
 
 
 if __name__ == "__main__":

@@ -42,7 +42,6 @@ Exit codes: 0 pass, 1 refusal, 2 misuse.
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import re
 import sys
@@ -72,7 +71,14 @@ from contentops.publish import (  # noqa: E402
     validate_post,
 )
 from contentops.publish import x_prompts, x_tables  # noqa: E402
+from contentops.publish import x_posts_table  # noqa: E402
 from contentops.publish.x_post import POST_STATUS_ALIASES  # noqa: E402
+from contentops.publish.x_posts_table import (  # noqa: E402
+    POSTS_CSV,
+    read_rows,
+    row_for,
+    upsert_row,
+)
 from contentops.publish.x_text import parts_lengths  # noqa: E402
 
 #: What this command's receipts declare.
@@ -80,8 +86,6 @@ RECEIPT_SCHEMA = "contentops.x-post-gate/v1"
 
 EXIT_PASS, EXIT_REFUSED, EXIT_MISUSE = 0, 1, 2
 
-#: The posts table. It mirrors the account's templates and its own rows.
-POSTS_CSV = Path("templates") / "posts.csv"
 COLUMNS = x_tables.POSTS_COLUMNS
 
 #: The metric columns. Blank means unobserved; `0` means observed and zero.
@@ -163,6 +167,20 @@ def _post_ids(project: Path) -> List[str]:
     return sorted(path.stem for path in directory.glob("*.json"))
 
 
+def _content_ids(project: Path) -> List[str]:
+    """Every record id this project carries, short posts and long forms.
+
+    The table checks compare rows against records. A long-form record written by
+    ``scripts/x_longform.py`` is a real record, so a row pointing at it is not an
+    orphan; leaving it out made a legitimate publication look like drift.
+    """
+    ids = set(_post_ids(project))
+    longform = Path(project) / "longform"
+    if longform.is_dir():
+        ids.update(path.stem for path in longform.glob("*.json"))
+    return sorted(ids)
+
+
 def _resolve_id(project: Path, content_id: Optional[str]) -> str:
     if content_id:
         return content_id
@@ -178,49 +196,20 @@ def _resolve_id(project: Path, content_id: Optional[str]) -> str:
 
 
 def _read_rows(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
-    if not path.is_file():
-        return list(COLUMNS), []
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        fields = list(reader.fieldnames or COLUMNS)
-        return fields, list(reader)
+    return read_rows(path)
 
 
 def _write_rows(path: Path, fields: List[str], rows: List[Dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="raise")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
+    x_posts_table.write_rows(path, fields, rows)
 
 
 def _upsert_row(project: Path, values: Dict[str, str]) -> Path:
     """Set the named columns on the row for this content id, creating it if new."""
-    path = Path(project) / POSTS_CSV
-    fields, rows = _read_rows(path)
-    unknown = [key for key in values if key not in fields]
-    if unknown:
-        raise Refusal("CSV_COLUMN_MISSING",
-                      f"{path.name} has no {unknown} column; the table contract "
-                      "is the contract")
-    content_id = values["content_id"]
-    for row in rows:
-        if row.get("content_id") == content_id:
-            row.update(values)
-            break
-    else:
-        rows.append({field: "" for field in fields} | values)
-    _write_rows(path, fields, rows)
-    return path
+    return upsert_row(project, values)
 
 
 def _row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:
-    _fields, rows = _read_rows(Path(project) / POSTS_CSV)
-    for row in rows:
-        if row.get("content_id") == content_id:
-            return row
-    return None
+    return row_for(project, content_id)
 
 
 # ----------------------------------------------------------------------- record
@@ -556,17 +545,18 @@ def action_verify_log(project: Path) -> Dict[str, Any]:
         content_id = str(row.get("content_id") or "")
         row_status = POST_STATUS_ALIASES.get(
             str(row.get("status") or ""), str(row.get("status") or ""))
-        if row_status == "published" and content_id not in ids:
+        if row_status == "published" and content_id not in _content_ids(project):
             drift.append({"content_id": content_id, "kind": "CSV_ROW_ORPHANED",
-                          "detail": "a published row with no post record"})
+                          "detail": "a published row with no post or long-form record"})
     return {"action": "verify-log", "published": sorted(published),
-            "posts": len(ids), "drift": drift, "verdict": "PASS" if not drift else "BLOCKED"}
+            "posts": len(ids), "records": len(_content_ids(project)),
+            "drift": drift, "verdict": "PASS" if not drift else "BLOCKED"}
 
 
 def action_verify_tables(project: Path) -> Dict[str, Any]:
     """Check the three CSV tables against the contract and the records."""
     account = account_for(project)
-    ids = _post_ids(project)
+    ids = _content_ids(project)
     issues = x_tables.verify_tables(project, ids)
     pending = [
         row.get("content_id")

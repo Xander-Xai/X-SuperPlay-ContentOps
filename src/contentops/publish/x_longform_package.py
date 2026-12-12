@@ -33,7 +33,9 @@ from typing import Any, Dict, List, Optional
 
 from contentops.publish import x_formats, x_image
 from contentops.publish.x_longform import (
+    delivery_verdict,
     longform_verdict,
+    validate_delivery,
     validate_longform,
 )
 from contentops.publish.x_paths import resolve_inside
@@ -102,8 +104,12 @@ def _media_brief(entry: Dict[str, Any], project: Path) -> Dict[str, Any]:
     raw = path.read_bytes()
     try:
         recorded = path.relative_to(project).as_posix()
-    except ValueError:
-        recorded = str(path)
+    except ValueError as exc:
+        # A receipt may never carry an absolute host path, so a file outside the
+        # project is refused rather than recorded as one.
+        raise LongformPackageBlocked(
+            f"media {entry.get('id')!r} resolves outside {project}; move it next "
+            "to the record") from exc
     brief = {
         "id": entry.get("id"),
         "role": entry.get("role"),
@@ -150,11 +156,14 @@ def _article_body(record: Dict[str, Any], media: List[Dict[str, Any]]) -> List[D
 
 
 def build_package(record: Dict[str, Any], account: Dict[str, Any], project: Path,
-                  *, now: Optional[datetime] = None) -> Dict[str, Any]:
+                  *, now: Optional[datetime] = None,
+                  delivery: bool = True) -> Dict[str, Any]:
     """Assemble the manual long-form package.
 
-    Raises :class:`LongformPackageBlocked` when the record is not ``READY``. The
-    returned status is always :data:`AWAITING`; publishing is a person's act.
+    Raises :class:`LongformPackageBlocked` when the record is not ``READY`` or,
+    with ``delivery`` on (the default), when the signed pre-copy research, the
+    source artifacts or the review digest are not current. The returned status is
+    always :data:`AWAITING`; publishing is a person's act.
     """
     project = Path(project)
     verdict = longform_verdict(record, account, root=project)
@@ -163,6 +172,14 @@ def build_package(record: Dict[str, Any], account: Dict[str, Any], project: Path
         detail = "; ".join(str(issue) for issue in issues) or "no issues were reported"
         raise LongformPackageBlocked(
             f"{record.get('content_id')!r} is {verdict}, not READY: {detail}")
+
+    delivery_state = delivery_verdict(record, account, project) if delivery else AWAITING
+    if delivery and delivery_state != AWAITING:
+        issues = validate_delivery(record, account, project)
+        detail = "; ".join(str(issue) for issue in issues) or "no issues were reported"
+        raise LongformPackageBlocked(
+            f"{record.get('content_id')!r} is {delivery_state}, not ready for a "
+            f"manual handoff: {detail}")
 
     profile = x_formats.profile_for(record.get("format"), account)
     media = [_media_brief(entry, project)
@@ -178,6 +195,7 @@ def build_package(record: Dict[str, Any], account: Dict[str, Any], project: Path
         "built_at": _now(now),
         "publication_mode": "MANUAL_ONLY",
         "status": AWAITING,
+        "delivery_state": delivery_state,
         "verdict": verdict,
         "language": record.get("language"),
         "mode": record.get("mode"),
@@ -236,7 +254,10 @@ def write_package(project: Path, record: Dict[str, Any], account: Dict[str, Any]
     package = build_package(record, account, project, now=now)
     receipts = project / "receipts"
     receipts.mkdir(parents=True, exist_ok=True)
-    target = receipts / "x-longform-package.json"
+    # One receipt per record, not one per project: a second long form must not
+    # overwrite the evidence that the first was packaged and handed over.
+    identifier = str(package.get("content_id") or "x-longform")
+    target = receipts / f"x-longform-package-{identifier}.json"
     target.write_text(json.dumps(package, indent=2, ensure_ascii=False) + "\n",
                       encoding="utf-8")
     package["receipt_path"] = target.relative_to(project).as_posix()

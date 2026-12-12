@@ -99,3 +99,35 @@ def image_facts(path: Path) -> ImageFacts:
     if width <= 0 or height <= 0:
         raise UndecodableImage(f"{path.name} reports a {width}x{height} canvas")
     return ImageFacts(format=kind, width=width, height=height)
+
+
+#: The bytes that end a complete file. A PNG may carry trailing data after IEND
+#: only in broken writers, and a JPEG ends at EOI; neither is an upload.
+PNG_END = b"IEND"
+JPEG_END = b"\xff\xd9"
+
+
+def is_complete_raster(path: Path) -> bool:
+    """Does the file carry an end marker, not just a header?
+
+    ``image_facts`` reads the first 24 bytes and would happily measure a file
+    that stops there. A 33-byte PNG is not a picture and would fail in the
+    editor, so the delivery gate asks this second question before calling an
+    entry a delivered file.
+    """
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+        if size < 33:
+            return False
+        with path.open("rb") as handle:
+            head = handle.read(8)
+            handle.seek(max(0, size - 64))
+            tail = handle.read(64)
+    except OSError:
+        return False
+    if head.startswith(PNG_SIGNATURE):
+        return PNG_END in tail
+    if head[:2] == b"\xff\xd8":
+        return tail.rstrip(b"\x00").endswith(JPEG_END) or JPEG_END in tail
+    return False
