@@ -70,7 +70,7 @@ translation_status: synced
 | 候选分支 | `feat/264-x-longform-and-image-provider`，最初从 `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` 切出，位于独立 worktree，未触碰 `feat/257` 上原有的未提交改动 |
 | 提交 | `feat(x)` 长文记录与交付包、`feat(media)` 生图门禁及其执行链路、`docs(x)` 参考文档 + CI 接线 + 时效 |
 | 变更 | 新增 `x_formats`、`x_longform`（记录门禁**与**交付门禁：签署的前置研究、已核实的账本来源、审核摘要）、`x_longform_package`、`image_provider_route`、`image_execution`（唯一派发路径，含轮次预算、租约与未知结果对账）、`x_posts_table`、三个 CLI 与三个测试套件（70 + 37 + 16）。短帖 280/3 门禁、MiniMax Provider 内部实现与固定 Easel 合成器均未改动 |
-| 边界 | **未调用任何 Provider，未发布任何内容。** 长文平台上限为标注 `NOT_CONFIRMED` 的本地预算；X 发布模式仍为 `MANUAL_ONLY`。本机 MiniMax 可用状态为 `NOT_CONFIGURED`（无凭据），即使选择也无法真正执行一轮生成 |
+| 边界 | **未调用任何 Provider，未发布任何内容。** 长文平台上限为标注 `NOT_CONFIRMED` 的本地预算；X 发布模式仍为 `MANUAL_ONLY`。本机真实探测结果：MiniMax 为 `NEEDS_AUTHORIZATION`、成本 `UNKNOWN`（凭据经由官方 CLI 配置解析到），Codex 原生 ImageGen 为 `UNAVAILABLE`，ChatGPT 网页端人工为 `MANUAL_ONLY`；未执行任何一轮生成 |
 | 未建立 | 无真实 Provider 调用、无真实 X Article 编辑器验收、无发布。共享 skill store 仍有与本分支无关的既有引用漂移 |
 ### Git — 2026-12-13 验证（付费请求恢复）
 
