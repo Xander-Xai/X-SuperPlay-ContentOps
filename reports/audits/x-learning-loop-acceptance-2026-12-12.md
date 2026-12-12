@@ -12,7 +12,7 @@
 > Agent actually ran it), `PARTIAL`, `BLOCKED`, `NOT_RUN`,
 > `REAL_WORLD_UNVERIFIED`. Green CI is not runtime acceptance.
 >
-> Candidate code SHA `662f198`: CI green (run 49001403630). Any later
+> Candidate code SHA `ab8b3a3`: CI green (run 49005731782). Any later
 > report-only commit changes no code.
 
 ## 1. What this round changed
@@ -87,8 +87,7 @@ kept:
 - Branch registry keeps the #261 and #263 entries (now `merged`) and registers
   this repair branch against PR #264.
 
-Actual file diff against `21a8fbc` (commit `874112b`, before the report and date
-fixes):
+Actual file diff against the integrated base `21a8fbc` (candidate `ab8b3a3`):
 
 ```text
  .github/workflows/ci.yml                           |   4 +
@@ -226,8 +225,10 @@ A green local gate is not runtime acceptance; the two blocks below stand.
   feedback was supplied. The feedback loop is proven on synthetic CSVs only;
   synthetic data proves program behavior, not growth.
 - **CI** — `Repo policy checks`, `Tests (ubuntu-latest)` and
-  `Tests (windows-latest)` all **pass** on code SHA `662f198`
-  (run [49001403630](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/49001403630)).
+  `Tests (windows-latest)` all **pass** on code SHA `ab8b3a3`
+  (run [49005731782](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/49005731782)).
+  The merge commit re-synced `main` @ `21a8fbc`; the earlier repair-only SHA
+  `662f198` also passed (run 49001403630).
   The report-only follow-up commit changes no code; its own run is recorded in
   the PR conversation. A green run is still not runtime acceptance.
 
