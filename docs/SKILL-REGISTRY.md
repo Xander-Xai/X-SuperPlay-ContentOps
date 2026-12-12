@@ -249,3 +249,17 @@ that has landed, or a skill marked merged whose code is missing.
 paths. It does not clear rights, does not grant permission and does not
 authorize execution. Issue #57 stays open until execution authorization is a
 separate, reviewed decision.
+
+## Host-invoked operational Skills (not registry capabilities)
+
+Some repository Skills are invoked by a Coding Agent through its host Skill
+loader (Claude Code, Codex, OpenCode), not through this adapter registry.
+`x-organic-growth-operator` and `x-high-engagement-copywriter` are the X
+interaction pair: the Operator owns the seven-dimension screening and
+`REPLY_DRAFT` / `OBSERVE` / `SKIP` decision, and the Copywriter drafts the
+selected reply. They are deliberately absent from
+`runtime/skill-registry.json`: registering them would conflate host Skill
+discovery with an adapter capability resolution and imply an execution path that
+does not exist. Their trigger contract is declared in
+[AGENTS.md](../AGENTS.md) and in each `SKILL.md`; a supplied URL does not
+authorize fetching X, and no X action is executed.
