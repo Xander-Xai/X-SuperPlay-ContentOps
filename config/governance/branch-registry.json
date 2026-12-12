@@ -525,7 +525,7 @@
       "name": "feat/257-x-interaction-skill-routing",
       "pr": 263,
       "created": "2026-12-12",
-      "purpose": "Host-invoked X interaction routing plus the secondary-interaction section C in the existing Interaction V1 reference; PR #263 stacked on #261; Codex/OpenCode invocation acceptance recorded in reports/audits/x-interaction-agent-acceptance-2026-12-12.md; E1 secondary-interaction cases and real-platform operation NOT_RUN; Refs #7 (issue #257 is the unrelated M1 daily-ops issue)",
+      "purpose": "Host-invoked X interaction routing plus the secondary-interaction section C in the existing Interaction V1 reference; PR #263 stacked on #261; Codex/OpenCode invocation acceptance recorded in reports/audits/x-interaction-agent-acceptance-2026-12-12.md; E1 secondary-interaction acceptance independently run 2026-12-12 (Claude Code 15/15 PASS, Codex 1/15 PASS with 14 blocked by a host usage limit, OpenCode NOT_RUN, real-platform operation NOT_RUN); Refs #7 (issue #257 is the unrelated M1 daily-ops issue)",
       "status": "merged",
       "expires": "2027-01-11"
     }
