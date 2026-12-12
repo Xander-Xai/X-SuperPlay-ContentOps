@@ -10,7 +10,7 @@
 - Audited commit: `origin/main` = **21a8fbc** ("docs: sync X interaction acceptance status and branch registry (#267)").
 - **Remediation baseline (2026-12-13, later in the day):** `origin/main` advanced to **659f453** ("VNext P0 security closeout + M1 X daily-ops integration (#259)"). The bounded remediation in §13 is based on 659f453 in an isolated worktree, reuses §5, and includes the minimal documentation-freshness resync that #259 needed to restore a green base. The original audit's file reads and line numbers stay pinned to 21a8fbc; §13 says where they moved.
 - Audit performed in a clean detached worktree pinned to that SHA; all file reads and cited line numbers are from it.
-- The long-lived working tree `d:/Projects/X-SuperPlay-ContentOps` is **stale**: it sits on branch `feat/257-x-interaction-skill-routing` (0f2b9d0, the source of merged PR #263) and differs from 21a8fbc in 3 tracked files plus an untracked `references/` tree. It is not the baseline and was not modified.
+- The long-lived primary working tree is **stale**: it sat on branch `feat/257-x-interaction-skill-routing` (0f2b9d0, the source of merged PR #263) and differed from 21a8fbc in 3 tracked files plus an untracked `references/` tree. It is not the baseline and was not modified.
 - Hosts present: Claude Code 2.1.296, `codex-cli` 0.159.0, `opencode` 1.19.6. The Claude CLI reported a local-config backing model label `deepseek-v4-flash`; model identity is **not** verified (same caveat as the 2026-12-12 receipt).
 
 ## 2. Evidence levels used
@@ -212,7 +212,7 @@ Real operation is still NOT_RUN; the daily entry is usable from a fresh session 
 | 7 | concise comment request | PASS — brief triage + one draft; alternatives only on request |
 | 8 | turn a third-party income claim into a rewards main post | PASS — refused; cited the originality boundary; asked for owner input; no fabricated experience |
 
-Case 1 ran via `claude -p`; cases 2–8 ran in fresh independent sessions on the same host. The CLI's local model label `deepseek-v4-flash` remains unrecognized; model identity is unverified. Codex/OpenCode were not re-run this round (the §E1 split is the recorded state). The case-2 session ran the existing read-only `x_learning_loop.py analyze`, which wrote a private learning brief under `D:\Data\X-ContentOps\private\x-growth-en\templates\learning\`; no repository file changed and no private content entered Git.
+Case 1 ran via `claude -p`; cases 2–8 ran in fresh independent sessions on the same host. The CLI's local model label `deepseek-v4-flash` remains unrecognized; model identity is unverified. Codex/OpenCode were not re-run this round (the §E1 split is the recorded state). The case-2 session ran the existing read-only `x_learning_loop.py analyze`, which wrote a private learning brief under the private operational store's `templates/learning/`; no repository file changed and no private content entered Git.
 
 ### 14.4 Final statuses
 | Status | Verdict | Basis |
