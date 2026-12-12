@@ -554,10 +554,18 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                 "detail": "no local source cache is configured and the daily path "
                           "does not use the network, so no candidate can be produced"})
         else:
-            result["missing_inputs"].append({
-                "code": "NO_CANDIDATES",
-                "detail": "the local sources returned no item matching the account's "
-                          "declared terms"})
+            rejected = (collection.to_dict().get("rejected_by_reason") or {})
+            if rejected and set(rejected) == {"STALE_SOURCE"}:
+                result["missing_inputs"].append({
+                    "code": "LOCAL_SOURCE_STALE",
+                    "detail": "the local TrendRadar day is older than the account's "
+                              "freshness window; refresh the local crawl (this path "
+                              "never uses the network)"})
+            else:
+                result["missing_inputs"].append({
+                    "code": "NO_CANDIDATES",
+                    "detail": "the local sources returned no item matching the "
+                              "account's declared terms"})
     return result
 
 
