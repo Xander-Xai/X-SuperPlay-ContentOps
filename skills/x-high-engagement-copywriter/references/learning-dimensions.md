@@ -149,9 +149,13 @@ python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learni
   returned only with `--include-anti-pattern` and are labelled
   `RISK_IDENTIFICATION_ONLY`.
 - `record-application` must name the `retrieval_id` that returned the
-  experience, the draft, the experience version, where the draft changed and why
-  it fit. It is a program receipt (`semantic_acceptance: NOT_RUN`), not proof
-  that an independent Agent applied the idea well.
+  experience, the draft, the experience version, where the draft changed, why
+  it fit, and a `boundary_check` that states how the experience's boundary and
+  counter-evidence were considered. It freezes the evidence stage at
+  application time (`evidence_stage_at_application`); a later upgrade, pause or
+  edit never rewrites that. It is a program receipt
+  (`semantic_acceptance: NOT_RUN`), not proof that an independent Agent applied
+  the idea well.
 - `feedback` reads the existing `posts.csv` and `x-metric-snapshots.csv`, writes
   one derived receipt and copies no metric table. It never changes a stage.
 - `verify` reads the ledger back from disk and reports counts, a stale digest,
@@ -171,6 +175,25 @@ Evidence stages, in plain terms:
 | `self_supported` | Two or more comparable own posts' same-age data descriptively support it |
 | `insufficient` | Too little data to keep or drop; excluded from recommendations |
 | `paused` | Contradicted or failed; kept with history, excluded until explicitly revived |
+
+**Applicability before grade.** `search` orders candidates by applicability
+(topic, audience, language, purpose and the boundary you judge) first, and by
+evidence grade only among equally applicable ones — a highly relevant
+hypothesis is not buried under a mature but off-scope experience. Each row
+carries an `evidence_grade` (`mature_own_data`, `own_published_pending_data`,
+`own_applied_unpublished`, `external_observation_only`, `exploratory_hypothesis`)
+and a `use` label.
+
+**Hypothesis limit.** A `hypothesis` is allowed as an exploratory writing
+mechanism, never as a mature rule. Its row, the digest and the application
+receipt all carry the same limit: *not yet supported by the owner's own data;
+this application is an unverified experiment; it does not guarantee reach or
+engagement; do not present it as a mature writing rule.* Applying one requires
+`exploratory_acknowledged: true`.
+
+**Paused is research only.** A paused experience is returned only with
+`--include-paused` and is labelled `HISTORICAL_RESEARCH_ONLY`; it is never a
+`POSITIVE_MECHANISM` and cannot be applied until explicitly revived.
 
 Stage rules that the code enforces:
 
@@ -204,8 +227,11 @@ Before drafting an original post, retrieve rather than remember:
    into the owner's own material.
 5. After drafting, write the application receipt with `record-application`:
    the retrieval ID, experience ID, content or draft ID, the experience version,
-   where the draft changed, and why it fit. This is the evidence that retrieval
-   reached creation; it is not an independent semantic acceptance.
+   where the draft changed, why it fit, and a `boundary_check` naming how the
+   boundary and counter-evidence were weighed. For a `hypothesis`, also set
+   `exploratory_acknowledged: true` and keep its limit in the draft's own
+   wording. This is the evidence that retrieval reached creation; it is not an
+   independent semantic acceptance.
 6. `NO_MATCH` is a valid answer: draft from verified input without inventing a
    lesson, say that no stored experience applied, and write no application
    receipt.

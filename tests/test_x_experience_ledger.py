@@ -75,6 +75,8 @@ def application_payload(experience_id, retrieval_id, **overrides):
         "structure_change": "Moved the failure evidence before the fix and cut the generic preamble.",
         "applied_note": "Used the failure-first opening on the owner's own incident.",
         "fit_reason": "The owner has a concrete verified failure in the same agent-tools scope.",
+        "boundary_check": "Fits because the owner has a verified failure; it would fail if the "
+                          "failure were unverified or not the reader's problem.",
     }
     payload.update(overrides)
     return payload
@@ -853,6 +855,122 @@ class ExperienceLedgerTests(unittest.TestCase):
         self.assertEqual(document["experiences"][0]["experience_id"], first)
         self.assertEqual(sorted(document["experiences"][0]["case_ids"]), sorted(cases))
         self.assertEqual(experience.verify(self.data)["status"], "VERIFIED")
+
+    # -- F09 owner-adjudicated residuals (T04-02 / T04-04 / T04-05 / T02) --
+
+    def test_retrieval_ranks_applicability_before_evidence_grade(self):
+        """A highly relevant hypothesis outranks an unrelated mature record.
+
+        The evidence grade must never be a global first sort key: that would let
+        a mature but off-scope experience displace a highly relevant guess.
+        """
+        hyp_case = self.add_case()
+        weak_case = self.add_case(text="A weaker-scope case.")
+        self.add_experience(
+            [weak_case], mechanism_key="d04:weaker-scope",
+            applies_to={"audience": ["designers"], "topics": ["agent-tools"],
+                        "languages": ["zh"], "purposes": ["trust"]})
+        hyp = self.add_experience([hyp_case], evidence_stage="hypothesis")["experience_id"]
+        result = self.retrieve()
+        self.assertEqual(result["status"], "MATCH")
+        self.assertEqual(result["experiences"][0]["experience_id"], hyp)
+        first = result["experiences"][0]
+        self.assertEqual(first["use"], "EXPLORATORY_MECHANISM")
+        self.assertTrue(first["candidate_only"])
+        self.assertIn("unverified experiment", first["usage_limit"])
+        self.assertEqual(len(result["experiences"]), 2)
+        lower = result["experiences"][1]
+        self.assertEqual(lower["evidence_grade"], "external_observation_only")
+        self.assertGreater(first["applicability"], lower["applicability"])
+
+    def test_retrieval_breaks_applicability_ties_by_evidence_grade(self):
+        a_case = self.add_case()
+        b_case = self.add_case(text="A second full-scope case.")
+        self.add_experience([a_case], mechanism_key="d02:mature-tie")
+        hyp = self.add_experience([b_case], mechanism_key="d02:hypothesis-tie",
+                                  evidence_stage="hypothesis")["experience_id"]
+        result = self.retrieve()
+        self.assertEqual(len(result["experiences"]), 2)
+        self.assertEqual(result["experiences"][1]["experience_id"], hyp)
+        self.assertEqual(result["experiences"][0]["evidence_grade"],
+                         "external_observation_only")
+        self.assertEqual(result["experiences"][0]["applicability"],
+                         result["experiences"][1]["applicability"])
+
+    def test_paused_experience_is_historical_only_never_positive(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        experience.set_stage(self.data, ident, "paused", note="boundary failed",
+                             reviewer="Founder", confirmed=True)
+        normal = experience.search(self.data, topic="agent-tools")
+        self.assertEqual(normal["status"], "NO_MATCH")
+        self.assertEqual(normal["withheld"]["paused"], 1)
+        research = experience.search(self.data, topic="agent-tools", include_paused=True)
+        row = research["experiences"][0]
+        self.assertEqual(row["use"], "HISTORICAL_RESEARCH_ONLY")
+        self.assertNotEqual(row["use"], "POSITIVE_MECHANISM")
+        self.assertIn("historical review", research["note"].lower())
+
+    def test_application_requires_a_boundary_check(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id, boundary_check="")
+        self.assertEqual(raised.exception.code, "APPLICATION_FIELD")
+        self.assertIn("boundary_check", raised.exception.detail)
+
+    def test_hypothesis_application_requires_acknowledgement(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id], evidence_stage="hypothesis")["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id)
+        self.assertEqual(raised.exception.code, "EXPLORATORY_ACK_REQUIRED")
+        applied = self.apply(ident, retrieval_id, exploratory_acknowledged=True)
+        self.assertEqual(applied["status"], "APPLIED")
+        self.assertTrue(applied["exploratory_at_application"])
+        self.assertEqual(applied["evidence_stage_at_application"], "hypothesis")
+        self.assertIn("unverified experiment", applied["usage_limit"])
+
+    def test_application_freezes_the_evidence_stage(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]  # external_observed
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        stored = json.loads((self.data / experience.APPLICATIONS_FILE).read_text(
+            encoding="utf-8").splitlines()[0])
+        self.assertEqual(stored["evidence_stage_at_application"], "external_observed")
+        self.assertEqual(stored["evidence_grade_at_application"],
+                         "external_observation_only")
+        self.assertFalse(stored["exploratory_at_application"])
+        self.assertTrue(stored["boundary_check"])
+
+    def test_a_later_stage_change_does_not_rewrite_the_application_receipt(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id], evidence_stage="hypothesis")["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, exploratory_acknowledged=True)
+        experience.set_stage(self.data, ident, "applied", note="used in a draft",
+                             reviewer="Founder", confirmed=True)
+        stored = json.loads((self.data / experience.APPLICATIONS_FILE).read_text(
+            encoding="utf-8").splitlines()[0])
+        self.assertEqual(stored["evidence_stage_at_application"], "hypothesis")
+        self.assertTrue(stored["exploratory_at_application"])
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(
+            encoding="utf-8"))
+        self.assertEqual(document["experiences"][0]["evidence_stage"], "applied")
+
+    def test_verify_reports_legacy_application_without_a_frozen_stage(self):
+        """A historical receipt is marked unknown, never back-filled."""
+        self.published_experience()
+        path = self.data / experience.APPLICATIONS_FILE
+        record = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+        record.pop("evidence_stage_at_application", None)
+        path.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+        result = experience.verify(self.data)
+        self.assertEqual(result["status"], "VERIFIED")
+        self.assertEqual(result["applications_missing_evidence_stage"], 1)
 
     # -- test fixtures ------------------------------------------------------
 

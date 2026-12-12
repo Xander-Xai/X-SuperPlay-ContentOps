@@ -90,8 +90,10 @@ dimensions `unknown`; record harmful high-engagement material only as an
 `anti_pattern` with a risk note, never as positive advice, and keep it out of
 the normal recommendation list. A mechanism earns `applied`/`published`/
 `self_supported` only through a recorded application, a linked publication and
-same-age feedback; never upgrade it from one URL. If nothing reusable is
-visible, skip sinking. This route never
+same-age feedback; never upgrade it from one URL. A `hypothesis` is accepted
+only as an exploratory mechanism carrying its stated limit, and a `paused`
+experience is historical review only — never a positive recommendation. If
+nothing reusable is visible, skip sinking. This route never
 posts, fetches, scrapes or adds a numeric rubric.
 
 ## Workflow

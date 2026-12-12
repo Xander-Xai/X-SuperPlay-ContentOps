@@ -21,6 +21,13 @@ Boundaries, all enforced here:
   proves that a string looks like a URL.
 * Every mutating call takes one cross-process ledger lock. Two Coding Agents
   may work at once; neither may lose the other's write.
+* Retrieval orders by applicability first and evidence grade second, so a
+  mature but unrelated experience never displaces a highly relevant hypothesis.
+  A hypothesis is returned as ``EXPLORATORY_MECHANISM`` with its explicit limit,
+  a paused experience as ``HISTORICAL_RESEARCH_ONLY`` (never positive advice).
+* An application receipt freezes the evidence stage at application time and
+  requires a ``boundary_check``; a later upgrade, pause or edit never rewrites
+  that stored state.
 """
 
 from __future__ import annotations
@@ -95,6 +102,39 @@ EVIDENCE_STAGES = ("external_observed", "hypothesis", "applied", "published",
 CREATION_STAGES = ("external_observed", "hypothesis", "insufficient")
 #: An anti-pattern is research material; it is never a positive recommendation.
 ANTI_PATTERN_STAGES = ("external_observed", "hypothesis", "insufficient", "paused")
+
+#: Derived classification of the evidence behind a mechanism. This is a reading
+#: aid, not a score. Applicability (topic, audience, language, purpose) is
+#: always judged first; the grade only orders candidates whose applicability is
+#: similar. It is deliberately not a global first sort key, so a mature but
+#: unrelated experience can never displace a highly relevant hypothesis.
+EVIDENCE_GRADE = {
+    "self_supported": "mature_own_data",
+    "published": "own_published_pending_data",
+    "applied": "own_applied_unpublished",
+    "external_observed": "external_observation_only",
+    "hypothesis": "exploratory_hypothesis",
+    "insufficient": "insufficient",
+    "paused": "paused",
+}
+#: Secondary ranking among equally applicable experiences. Applicability comes
+#: first; this only breaks ties and is never the primary key.
+EVIDENCE_RANK = {
+    "self_supported": 4,
+    "published": 3,
+    "applied": 2,
+    "external_observed": 1,
+    "hypothesis": 0,
+    "insufficient": -1,
+    "paused": -2,
+}
+#: A hypothesis is allowed as an exploratory writing mechanism, never as a
+#: mature rule. This limit travels with every hypothesis row, digest entry and
+#: application receipt, so the Agent cannot present a guess as own-data support.
+HYPOTHESIS_LIMIT = (
+    "Exploratory mechanism: not yet supported by the owner's own data; treat "
+    "this application as an unverified experiment; it does not guarantee reach "
+    "or engagement; do not present it as a mature writing rule.")
 
 SOURCE_KINDS = ("third_party_post", "own_post_comment", "own_reply", "peer_post",
                 "screenshot_batch", "search_result")
@@ -775,49 +815,48 @@ def _matches(values: Iterable[str], wanted: str) -> bool:
 
 
 def _score(experience: Dict[str, Any], query: Dict[str, str]) -> Optional[Dict[str, Any]]:
-    """Score one experience, or return ``None`` for an explicit conflict.
+    """Judge applicability, or return ``None`` for an explicit conflict.
 
-    Language is a hard conflict: a zh-only mechanism is not offered for an en
-    brief. Topic is a soft conflict: a cross-topic transfer is allowed when the
-    audience and purpose also match, and the result says ``transfer_required``
-    so the Agent must explain the migration instead of implying a literal fit.
-    A language-only or purpose-only match is never enough.
+    Applicability is decided from topic, audience, language and purpose only.
+    The evidence grade is a *separate, secondary* dimension: it never decides
+    whether an experience is relevant, and it is never a global first sort key,
+    so a mature but unrelated experience cannot displace a highly relevant
+    hypothesis. Language is a hard conflict; topic is a soft conflict that must
+    be explained as a transfer. A language-only or purpose-only match is never
+    enough.
     """
     applies = experience["applies_to"]
     matched: List[str] = []
-    score = 0
+    applicability = 0
     if query["language"]:
         if not _matches(applies["languages"], query["language"]):
             return None
-        score += 1
+        applicability += 1
         matched.append("language")
     topic_hit = bool(query["topic"]) and _matches(applies["topics"], query["topic"])
     audience_hit = bool(query["audience"]) and _matches(applies["audience"], query["audience"])
     purpose_hit = bool(query["purpose"]) and _matches(applies["purposes"], query["purpose"])
     if topic_hit:
-        score += 3
+        applicability += 3
         matched.append("topic")
     if audience_hit:
-        score += 2
+        applicability += 2
         matched.append("audience")
     if purpose_hit:
-        score += 2
+        applicability += 2
         matched.append("purpose")
     if query["audience"] and not audience_hit:
-        score -= 1
+        applicability -= 1
     if query["purpose"] and not purpose_hit:
-        score -= 1
+        applicability -= 1
     # Eligibility: a topic match stands alone; otherwise both audience and
     # purpose must fit. Language alone never makes an unrelated mechanism fit.
     eligible = topic_hit or (audience_hit and purpose_hit)
     if not eligible:
         return None
-    score += {"self_supported": 2, "published": 1, "applied": 0,
-              "external_observed": 0, "hypothesis": 0, "insufficient": -2}.get(
-                  experience["evidence_stage"], 0)
     transfer_required = bool(query["topic"]) and not topic_hit
     if transfer_required:
-        score -= 1
+        applicability -= 1
     reason = []
     if matched:
         reason.append("matched " + ", ".join(matched))
@@ -828,7 +867,11 @@ def _score(experience: Dict[str, Any], query: Dict[str, str]) -> Optional[Dict[s
         reason.append("audience differs; justify the transfer or prefer another experience")
     if query["purpose"] and not purpose_hit:
         reason.append("purpose differs; treat this as a secondary idea")
-    return {"score": score, "matched": matched,
+    stage = experience["evidence_stage"]
+    return {"applicability": applicability,
+            "evidence_rank": EVIDENCE_RANK[stage],
+            "evidence_grade": EVIDENCE_GRADE[stage],
+            "matched": matched,
             "transfer_required": transfer_required,
             "fit_reason": "; ".join(reason) or "matched the supplied scope"}
 
@@ -868,24 +911,43 @@ def search(directory: Path, *, topic: str = "", audience: str = "", language: st
             if scored is None:
                 withheld["scope_conflict"] += 1
                 continue
+            stage = experience["evidence_stage"]
+            exploratory = stage == "hypothesis"
+            if anti:
+                use = "RISK_IDENTIFICATION_ONLY"
+            elif stage == "paused":
+                use = "HISTORICAL_RESEARCH_ONLY"
+            elif exploratory:
+                use = "EXPLORATORY_MECHANISM"
+            else:
+                use = "POSITIVE_MECHANISM"
             results.append({
                 "experience_id": experience["experience_id"],
                 "mechanism_key": experience["mechanism_key"],
                 "statement": experience["statement"],
                 "transfer": experience["transfer"],
                 "boundary": experience["boundary"],
-                "evidence_stage": experience["evidence_stage"],
+                "evidence_stage": stage,
+                "evidence_grade": scored["evidence_grade"],
+                "candidate_only": exploratory,
+                "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
                 "applies_to": experience["applies_to"],
                 "publications": len(experience.get("publications") or []),
                 "anti_pattern": anti,
-                "use": ("RISK_IDENTIFICATION_ONLY" if anti else "POSITIVE_MECHANISM"),
+                "use": use,
                 "risk_note": experience.get("risk_note") or None,
                 "matched_on": scored["matched"],
                 "transfer_required": scored["transfer_required"],
                 "fit_reason": scored["fit_reason"],
-                "score": scored["score"],
+                "applicability": scored["applicability"],
+                "evidence_rank": scored["evidence_rank"],
             })
-        results.sort(key=lambda item: (-item["score"], item["experience_id"]))
+        # Applicability first; the evidence grade only orders candidates whose
+        # applicability is equal. This is the contract the owner set: a mature
+        # but less relevant experience must never outrank a highly relevant
+        # exploratory hypothesis.
+        results.sort(key=lambda item: (-item["applicability"], -item["evidence_rank"],
+                                       item["experience_id"]))
         selected = results[:max(1, min(int(limit), 10))]
         status = "MATCH" if selected else "NO_MATCH"
         at = _now()
@@ -900,17 +962,30 @@ def search(directory: Path, *, topic: str = "", audience: str = "", language: st
             "query": {name: value for name, value in query.items() if value},
             "status": status,
             "returned": [item["experience_id"] for item in selected],
+            "returned_grades": {item["experience_id"]: item["evidence_grade"]
+                                for item in selected},
             "withheld": withheld,
             "risk_view": bool(include_anti_pattern),
             "ledger_sha256": ledger_digest,
         }
         _append_jsonl(directory / RETRIEVALS_FILE, receipt)
+    notes = []
+    if status == "NO_MATCH":
+        notes.append("No stored positive experience matches; draft from verified input "
+                     "without inventing a lesson.")
+    else:
+        notes.append("Apply at most one primary mechanism and state which one, why it "
+                     "fits, and how it becomes the owner's own content.")
+        if any(item["candidate_only"] for item in selected):
+            notes.append("An EXPLORATORY_MECHANISM is a hypothesis, not own-data support; "
+                         "treat this application as an unverified experiment and never "
+                         "present it as a mature writing rule.")
+        if any(item["use"] == "HISTORICAL_RESEARCH_ONLY" for item in selected):
+            notes.append("A paused experience is returned for historical review or risk "
+                         "identification only; it is never a positive recommendation.")
     return {"schema": STATUS_SCHEMA, "status": status, "retrieval_id": retrieval_id,
             "query": receipt["query"], "experiences": selected, "withheld": withheld,
-            "note": ("No stored positive experience matches; draft from verified input "
-                     "without inventing a lesson." if status == "NO_MATCH" else
-                     "Apply at most one primary mechanism and state which one, why it "
-                     "fits, and how it becomes the owner's own content.")}
+            "note": " ".join(notes)}
 
 
 def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: str,
@@ -940,6 +1015,7 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
     location = str(payload.get("application_location") or "").strip()
     structure = str(payload.get("structure_change") or "").strip()
     fit_reason = str(payload.get("fit_reason") or "").strip()
+    boundary_check = str(payload.get("boundary_check") or "").strip()
     content_id = str(payload.get("content_id") or "").strip()
     draft_id = str(payload.get("draft_id") or "").strip()
     if not experience_id:
@@ -963,6 +1039,12 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
     if not fit_reason or len(fit_reason) > 400:
         raise LedgerBlocked("APPLICATION_FIELD",
                             "fit_reason must explain why the experience fits (<=400 chars)")
+    if not boundary_check or len(boundary_check) > 400:
+        raise LedgerBlocked(
+            "APPLICATION_FIELD",
+            "boundary_check must state how the experience's boundary and counter-evidence "
+            "were considered before applying it (<=400 chars); the semantic judgement is "
+            "the Agent's, the program only requires that it was made")
     with _ledger_lock(directory):
         retrievals = _load_retrievals(directory)
         retrieval = next((item for item in retrievals
@@ -1001,6 +1083,13 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
         if experience.get("anti_pattern"):
             raise LedgerBlocked("ANTI_PATTERN_NOT_APPLICABLE",
                                 "an anti-pattern is used to avoid a mechanism, not to apply it")
+        stage_at_application = experience["evidence_stage"]
+        exploratory = stage_at_application == "hypothesis"
+        if exploratory and not bool(payload.get("exploratory_acknowledged", False)):
+            raise LedgerBlocked(
+                "EXPLORATORY_ACK_REQUIRED",
+                "a hypothesis is an unverified experiment: set exploratory_acknowledged and "
+                "do not present it as a mature writing rule")
         key = (experience_id, content_id or draft_id)
         if any((item.get("experience_id"), item.get("content_id") or item.get("draft_id")) == key
                for item in _load_applications(directory)):
@@ -1018,6 +1107,13 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
             "mechanism_key": experience["mechanism_key"],
             "experience_sha256": digest,
             "experience_updated_at": experience.get("updated_at"),
+            # The evidence state *at application time*, frozen into the receipt.
+            # Later upgrades, pauses or edits never rewrite this; ``verify``
+            # reports the current snapshot separately.
+            "evidence_stage_at_application": stage_at_application,
+            "evidence_grade_at_application": EVIDENCE_GRADE[stage_at_application],
+            "exploratory_at_application": exploratory,
+            "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
             "content_id": content_id or None,
             "draft_id": draft_id or None,
             "purpose": (payload.get("purpose") or None),
@@ -1025,6 +1121,7 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
             "structure_change": structure or None,
             "applied_note": applied_note,
             "fit_reason": fit_reason,
+            "boundary_check": boundary_check,
             "query": retrieval.get("query") or {},
             "reviewer": reviewer.strip(),
             "at": at,
@@ -1036,6 +1133,9 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
             "experience_id": experience_id, "content_id": content_id or None,
             "draft_id": draft_id or None, "retrieval_id": retrieval_id,
             "experience_sha256": digest,
+            "evidence_stage_at_application": stage_at_application,
+            "exploratory_at_application": exploratory,
+            "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
             "semantic_acceptance": "NOT_RUN"}
 
 
@@ -1284,10 +1384,12 @@ def _digest_text(experiences: List[Dict[str, Any]]) -> str:
 
     def render(experience: Dict[str, Any]) -> List[str]:
         applies = experience["applies_to"]
+        stage = experience["evidence_stage"]
+        grade = EVIDENCE_GRADE[stage]
         rows = [
             f"## {experience['experience_id']} — {experience['mechanism_key']}",
             "",
-            f"- Stage: `{experience['evidence_stage']}`; cases: {len(experience['case_ids'])}; "
+            f"- Stage: `{stage}` ({grade}); cases: {len(experience['case_ids'])}; "
             f"publications: {len(experience.get('publications') or [])}",
             f"- Applies to: topics={', '.join(applies['topics'])}; "
             f"audience={', '.join(applies['audience'])}; "
@@ -1297,6 +1399,12 @@ def _digest_text(experiences: List[Dict[str, Any]]) -> str:
             f"- Transfer: {experience['transfer']}",
             f"- Boundary / counter-evidence: {experience['boundary']}",
         ]
+        if stage == "hypothesis":
+            rows.append(f"- Usage limit: {HYPOTHESIS_LIMIT}")
+        elif stage == "paused":
+            rows.append("- Historical review only: paused; never apply as a positive mechanism.")
+        elif stage == "insufficient":
+            rows.append("- Not recommended: insufficient evidence; keep as research only.")
         if experience.get("anti_pattern"):
             rows.append(f"- Risk to avoid: {experience.get('risk_note') or 'unspecified'}")
         rows.append("")
@@ -1337,6 +1445,7 @@ def verify(directory: Path) -> Dict[str, Any]:
     application_ids = {item.get("application_id") for item in applications}
     problems: List[str] = []
     stale_snapshots = 0
+    legacy_stage_unknown = 0
     seen_keys = set()
     seen_cases = set()
     publication_urls = 0
@@ -1384,6 +1493,10 @@ def verify(directory: Path) -> Dict[str, Any]:
                     "did not return")
         experience = next((item for item in document["experiences"]
                            if item["experience_id"] == application.get("experience_id")), None)
+        if not application.get("evidence_stage_at_application"):
+            # A historical receipt written before the stage was recorded. It is
+            # reported as unknown, never back-filled with the current stage.
+            legacy_stage_unknown += 1
         if experience is not None and application.get("experience_sha256"):
             if application["experience_sha256"] != _experience_digest(experience):
                 stale_snapshots += 1
@@ -1421,6 +1534,7 @@ def verify(directory: Path) -> Dict[str, Any]:
                                   if item.get("anti_pattern")),
         "publications_with_status_url": publication_urls,
         "stale_application_snapshots": stale_snapshots,
+        "applications_missing_evidence_stage": legacy_stage_unknown,
         "single_writer": True,
         "lock_file": LOCK_FILE,
         "raw_text_stored": False,
