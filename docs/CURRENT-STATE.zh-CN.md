@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-13 — 复核六平台图文交付差异（21321ae）；图文入口、六目标批量与仅草稿状态仍准确；未执行新的真实投递。
+> 最后验证：2026-12-13，`origin/main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` — 复核六平台图文交付差异（分支 `953959c`）；图文入口、六目标批量与仅草稿状态仍准确；未执行新的真实投递。
 > 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 建议 descope，待 Owner 批准）。
 > 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
@@ -54,6 +54,15 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 验证于 2026-12-13，`origin/main` @ `659f453`（PR #259 已合并）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` — 已合并 #259（VNext P0 安全收口 + M1 X 日常运营整合） |
+| 合并头部 SHA | #259 `659f453b8fabcdeea95e84c047a8febb365ec0f2`；#267 `21a8fbc`；#263 `82be61e` |
+| 受验分支 | `feat/graphic-six-platform-delivery` @ `953959c`（独立六平台图文批次；未合并） |
+| 安全 | 本轮未声明真实媒体、Founder 审核、版权清理或发布 |
 
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）
 

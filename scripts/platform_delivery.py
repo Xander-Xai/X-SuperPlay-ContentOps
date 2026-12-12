@@ -474,13 +474,14 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     except subprocess.TimeoutExpired:
         _emit({
             "status": "blocked", "network_called": not args.dry_run,
+            "submission_state": "UNKNOWN",
             "platform_id": doc["platform_id"], "channel": channel,
             "delivered_title": title,
             "cover_used": bool(cover),
             "cover_note": cover_note,
-            "reason": "EXTENSION_NOT_CONNECTED: CLI 等待浏览器扩展登录态超时；未创建任何平台草稿",
-            "next_action": "安装 Wechatsync 浏览器扩展并在扩展设置中启用 MCP 连接，"
-                           "然后在浏览器里登录该平台，再重跑本命令",
+            "reason": "SUBMISSION_RESULT_UNKNOWN: 外部 CLI 超时，无法确认是否已创建草稿；"
+                      "请先在平台草稿箱核对，再决定是否重投",
+            "next_action": "先在平台草稿箱确认没有重复草稿；若确实未创建，再登录该平台并重跑本命令",
             "draft_sha256": doc.get("draft_sha256"),
             "published": False, "generated_at": _stamp(),
         })

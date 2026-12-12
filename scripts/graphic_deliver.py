@@ -80,6 +80,19 @@ def _prepare_article(draft, work_dir: Path) -> Path:
     return path
 
 
+def _not_submitted(out: dict) -> bool:
+    """True only when the CLI's own words say it did not submit.
+
+    A retry is safe only for this class: a login or extension refusal cannot have
+    created a draft. A timeout or a missing URL is an unknown outcome and is
+    never resent automatically.
+    """
+    blob = f"{out.get('stdout') or ''}\n{out.get('stderr') or ''}"
+    return any(signal in blob for signal in (
+        "请登录", "未登录", "安装扩展", "需要安装", "token", "Token",
+        "NOT_LOGGED_IN", "EXTENSION_MISSING", "TOKEN_REQUIRED"))
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in {"login", "bridge"}:
         command = sys.argv.pop(1)
@@ -211,25 +224,37 @@ def main() -> int:
 
                 out = run_cli(argv, timeout_ms=int(args.timeout), token=token)
                 parsed = parse_sync_result(out["stdout"])
+                timed_out = out["returncode"] == 124 or "CLI_TIMEOUT" in (out.get("stderr") or "")
                 retried = False
-                if not parsed["ok"]:
-                    # Retry the *same* command once. Measured 2026-11-09: CSDN
-                    # answered "请登录后操作！" on the first attempt right after a
-                    # manual login, then the identical command with the same
-                    # cover succeeded seconds later. That is session propagation,
-                    # not a cover problem — an earlier version of this code
-                    # wrongly dropped --cover on retry, which would have shipped
-                    # articles without their cover and blamed the wrong thing.
+                # A parent-side timeout proves only that we stopped waiting; it
+                # does not prove the platform did not create the draft. Resend
+                # only when the CLI's own output says it definitely did not
+                # submit (the login-propagation case), never on an unknown one.
+                if not parsed["ok"] and not timed_out and _not_submitted(out):
                     time.sleep(2)
                     out = run_cli(argv, timeout_ms=int(args.timeout), token=token)
                     parsed = parse_sync_result(out["stdout"])
+                    timed_out = out["returncode"] == 124 or "CLI_TIMEOUT" in (out.get("stderr") or "")
                     retried = True
+                confirmed = bool(parsed["ok"] and parsed["url"])
+                if confirmed:
+                    status = "draft_created"
+                    reason = parsed["reason"]
+                elif timed_out or (parsed["ok"] and not parsed["url"]):
+                    status = "unconfirmed"
+                    reason = ("SUBMISSION_RESULT_UNKNOWN: CLI 超时或未返回 URL；"
+                              "请先在平台草稿箱核对，再决定是否重投")
+                else:
+                    status = "failed"
+                    reason = parsed["reason"]
                 entry.update({
-                    "status": "draft_created" if parsed["ok"] and parsed["url"] else "failed",
-                    "ok": bool(parsed["ok"] and parsed["url"]),
+                    "status": status,
+                    "ok": confirmed,
+                    "submission_state": ("CONFIRMED" if confirmed
+                                         else "UNKNOWN" if status == "unconfirmed" else "FAILED"),
                     "url": parsed["url"],
                     "cli_summary": parsed["summary"],
-                    "reason": parsed["reason"],
+                    "reason": reason,
                     "bridge_connected": out["bridge_connected"],
                     "cover_sent": bool(cover) and not args.no_cover,
                     "retried_once": retried,

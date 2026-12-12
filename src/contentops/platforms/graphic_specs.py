@@ -416,6 +416,8 @@ _MD_ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
 _MD_CODE_FENCE = re.compile(r"^```(.*)$")
 _MD_INLINE_CODE = re.compile(r"`([^`]+)`")
 _MD_BOLD = re.compile(r"\*\*([^*]+)\*\*")
+_MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 
 
 def _detect_format(body: str) -> str:
@@ -433,6 +435,11 @@ def _escape_html(text: str) -> str:
 def _inline(text: str) -> str:
     out = _escape_html(text)
     out = _MD_INLINE_CODE.sub(lambda m: f"<code>{m.group(1)}</code>", out)
+    # Images before links: an image token also matches the link pattern.
+    out = _MD_IMAGE.sub(
+        lambda m: f'<img src="{m.group(2)}" alt="{m.group(1)}">', out)
+    out = _MD_LINK.sub(
+        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', out)
     out = _MD_BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", out)
     return out
 
@@ -513,6 +520,8 @@ def _to_plain_text(body: str) -> str:
     text = _MD_BULLET.sub(lambda m: m.group(1).strip(), text)
     text = _MD_ORDERED.sub(lambda m: m.group(1).strip(), text)
     text = re.sub(r"<[^>]+>", " ", text)
+    text = _MD_IMAGE.sub(lambda m: m.group(1), text)
+    text = _MD_LINK.sub(lambda m: m.group(1), text)
     text = _MD_INLINE_CODE.sub(lambda m: m.group(1), text)
     text = _MD_BOLD.sub(lambda m: m.group(1), text)
     text = text.replace("**", "").replace("`", "")
