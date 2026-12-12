@@ -298,3 +298,56 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+## Graphic Text (图文) — Six-Platform Batch
+
+Applies to `wechat_article`, `zhihu`, `csdn`, `juejin`, `toutiao`, `weibo`. X is a
+separate native track and is not scored here.
+
+### Content (human review)
+
+1. The piece answers one real question a reader actually has.
+2. It carries information gain: something the reader could not get from a
+   generic summary.
+3. It states one clear thesis, and the structure serves it.
+4. It separates sourced fact from the author's judgement; a quoted claim keeps
+   its link and its limitation.
+5. It avoids empty phrasing, repeated summaries and mechanical parallelism.
+6. It helps the reader understand or act, not just admire the writing.
+7. It contains no invented experiment, personal experience, revenue or project
+   result. A generated image is never presented as evidence.
+8. It fits the declared target reader.
+
+### Structure and density
+
+- Title within the platform's **official** hard limit; a third-party hard limit
+  (e.g. Toutiao's 30-character figure) is a warning, not a blocker.
+- Opening paragraph states the problem within the first screen; no long throat
+  clearing.
+- Section headings carry meaning; paragraph density stays readable on a phone.
+- WeChat article uses one type scale, one accent colour and `max-width: 677px`;
+  no neon green, cheap tech gradients or crowded infographic backgrounds.
+- Image count is **descriptive only**. More images never raise a score; quality
+  is judged on readability, hierarchy, evidence and rights.
+
+### Evidence and rights
+
+- At least three visible source links; every factual claim resolves to one.
+- Every image has ALT text, a licence, a source and a reviewed rights record.
+- A model-generated image is marked as AIGC, discloses that it is illustrative,
+  and is never used as evidence or as a project screenshot.
+
+### Per-platform fit
+
+- WeChat: themed HTML validated by the pinned gzh-design validator, zero errors
+  and zero warnings.
+- Zhihu / CSDN / Juejin: Markdown body, technical detail preserved, code blocks
+  keep their language tag; CSDN and Juejin also carry category/tags.
+- Toutiao: same facts, lower reading threshold, no exaggerated headline.
+- Weibo: the authored summary, not a condensed long article.
+
+### Review reuse
+
+Public facts and evidence are reviewed once. A platform version inherits the
+review only while the mother copy's fingerprint is unchanged; changing the copy
+makes the derived version STALE and it must be re-reviewed.

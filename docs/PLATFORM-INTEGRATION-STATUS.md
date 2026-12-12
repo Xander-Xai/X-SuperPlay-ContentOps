@@ -70,8 +70,8 @@ disagreement stays visible: a platform can have a spec and still be `PLANNED`.
 
 ## Graphic delivery channels (not registry rows)
 
-`config/platforms/graphic-platforms.yaml` shapes and hands off the graphic line
-to seven platforms. Three of them have no registry row, by design — a delivery
+`config/platforms/graphic-platforms.yaml` shapes and hands off exactly six
+graphic batch targets. Three have no registry row, by design — a delivery
 channel is not a platform status:
 
 | Platform | Registry row | Channels |
@@ -79,11 +79,17 @@ channel is not a platform status:
 | `wechat_article` | yes | api, browser_bridge |
 | `zhihu` | yes | browser_bridge (no official write API; only the logged-in bridge) |
 | `csdn` | yes | browser_bridge |
-| `x` | yes | api, browser_bridge |
 | `juejin` | **no** | browser_bridge |
 | `toutiao` | **no** | browser_bridge |
 | `weibo` | **no** | browser_bridge |
 | `xiaohongshu_image` | **no** — listed under `excluded` | — |
+| `x` | yes — its own registry row, **not** a graphic batch target | — |
+
+X is a separate native track (operator instruction 2026-12-12). It keeps its X
+editorial pipeline, short-post shape and manual publication gate, but it is not
+a seventh graphic batch target: `DELIVERY_GRAPHIC_IDS`, `delivery_platform_ids()`,
+`--all` and the offline exporter all exclude it. Adding it back to a graphic
+batch is a defect, and `tests/test_graphic_platform_scope.py` fails loudly.
 
 `xiaohongshu_image` was removed from the registry and excluded from the graphic
 line on 2026-11-09 by operator instruction: the whole Xiaohongshu platform

@@ -447,7 +447,8 @@ Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只�
 | 视频交付包 | 每个平台一套 `06_delivery/`：标题按该平台限制调整（原文保留）、机械裁帧生成的封面并标注为裁帧、以及回执 |
 | 上传器结果 | exit 0 记为 `UPLOADER_EXIT_0`，永远不算发布声明；只有 `record` 能写入人真正看到的 URL |
 | 图文入口 | `scripts/platform_delivery.py`（`list` / `self-test` / `pack` / `dispatch` / `status`）与 `scripts/graphic_deliver.py`（单桥接进程、按平台批量同步） |
-| 图文渠道 | `config/platforms/graphic-platforms.yaml`：`wechat_article`、`zhihu`、`csdn`、`x`、`juejin`、`toutiao`、`weibo`。`xiaohongshu_image` 位于 `excluded` —— 该平台整体归 VIDEO 线（2026-11-09 运营指令） |
+| 图文渠道 | `config/platforms/graphic-platforms.yaml`：六个批量目标 `wechat_article`、`zhihu`、`csdn`、`juejin`、`toutiao`、`weibo`。`xiaohongshu_image` 位于 `excluded`（VIDEO 线），`x` 也位于 `excluded`（X 原生独立轨道，2026-12-12 运营指令）；两者都不得进入图文批量 |
+| 图文母稿 | `scripts/graphic_project.py new` 可脱离视频项目生成独立 GRAPHIC_TEXT 项目（project.yaml、Bundle、handoff、intent、graphic-input）；`scripts/graphic_offline.py` 导出六个原生版本；`scripts/render_gzh_html.py` 生成公众号精排 HTML，`scripts/render_article.py` 用钉住的引擎校验 |
 | 外部工具 | `wechatsync` CLI 与浏览器桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不导入 Apache-2.0 源码树 |
 | 草稿而非发布 | 每次图文调用只创建平台草稿。`multichannel` 没有 `PUBLISHED` 分支，缺少完整校验的授权时 `publish` 直接抛出 |
 | 权限 | 对发布、账号登录、指标或注册表状态均无权限；任何一次交付都不会提升 `platforms.json` 的记录状态 |

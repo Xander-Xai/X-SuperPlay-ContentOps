@@ -445,12 +445,18 @@ def _artifact_is_complete(path: Path, *, project: Optional[str] = None,
 
 
 def detect_format(project: Path) -> str:
-    if (project / "project.yaml").is_file():
-        return "VIDEO"
+    # Graphic first: a standalone 图文 project carries its own project.yaml (for
+    # the account contract) *and* a graphic-input.json, so testing project.yaml
+    # first mis-routed every real graphic project to the video plan.
     if (project / "graphic-input.json").is_file():
         return "GRAPHIC_TEXT"
+    if (not (project / "script" / "script.json").is_file()
+            and (project / "draft.md").is_file()):
+        return "GRAPHIC_TEXT"
+    if (project / "project.yaml").is_file():
+        return "VIDEO"
     raise DriverError("PROJECT_FORMAT_UNKNOWN",
-                      f"{project.name} has neither project.yaml nor graphic-input.json")
+                      f"{project.name} has neither project.yaml nor a graphic input")
 
 
 def _resolve_project(project: Path, root: Path) -> Tuple[Path, str]:

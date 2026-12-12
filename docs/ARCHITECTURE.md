@@ -81,9 +81,9 @@ running is not evidence that a content package is approved. See
 
 ## Production Lines
 
-Two lines share the evidence and review machinery, then diverge into their own
-production flow. They diverge before the render step: a video script and a graphic
-outline are already different objects.
+Three tracks share the evidence and review machinery, then diverge. The split is
+intentional: a video script, a long-form article and an X post are different
+objects before any render happens.
 
 ```text
                shared
@@ -93,33 +93,29 @@ outline are already different objects.
                   │
             rights check (Rights Gate)
                   │
-        ┌─────────┴─────────┐
-        │                   │
-   VIDEO LINE          GRAPHIC LINE
-   script              outline / draft
-   storyboard          platform adapt
-   voice / subtitles   images / cards
-   compose (Easel)     layout (HTML/MD)
-   video QC            graphic QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-          human review gate
+   ┌──────────────┼───────────────────┐
+   │              │                   │
+ VIDEO LINE   GRAPHIC LINE (six)   X NATIVE TRACK
+ script       mother copy          short posts
+ storyboard   platform adapt       replies / interactions
+ voice/subs   images / layout      manual publication
+ compose      WeChat HTML + QC     ops feedback
+ video QC     six-platform QC
+   │              │                   │
+   └──── human review gate per track ─┘
                   │
         delivery package + receipt
                   │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
+   douyin · bilibili · shipinhao   wechat_article · zhihu · csdn ·
+                                    juejin · toutiao · weibo        X
                   │
-        owner publishes by hand
-                  │
-        owner records the URL
+        owner publishes by hand; owner records the URL
 ```
 
 Rules:
 
-1. **One evidence layer.** Both lines read the same `SourceArtifact` and `ClaimLedger`.
-   A corrected claim invalidates both lines' outputs, not just one.
+1. **One evidence layer.** All three tracks read the same `SourceArtifact` and
+   `ClaimLedger`. A corrected claim invalidates every track's output, not one.
 2. **The video line is `contentops.copy-to-video/v1`.** Its stages (`script → audio →
    storyboard → assets → compose → quality`) are video-specific on purpose and are not
    renamed to look general.
@@ -127,16 +123,19 @@ Rules:
    for an article. It runs `contentops.copy-to-graphic/v1`
    (`brief → outline → draft → images → layout → quality → delivery`) and reuses the
    gate's ordering, fingerprint invalidation and human approval rather than forking them.
-   Its product moves through three named steps, none of which publishes: a **manual
-   package** (`scripts/graphic_package.py`, stops at `AWAITING_MANUAL_REVIEW`), a
-   **render/validate** step (`scripts/render_cards.py`, `scripts/render_article.py`, which
-   call pinned Easel skills and write receipts that keep `production_ready: false`), and a
-   **delivery pack** (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`,
-   draft-only through a process boundary).
-4. **Platform adapters are delivery, not production.** A platform never gets its own
+   A standalone 图文 project is created by `scripts/graphic_project.py new` (no video
+   project required), materialised by `scripts/graphic_package.py` (stops at
+   `AWAITING_MANUAL_REVIEW`), rendered by `scripts/render_gzh_html.py` for WeChat and
+   validated by `scripts/render_article.py` against the pinned engine, then exported to
+   six native artifacts by `scripts/graphic_offline.py`. Only the six batch ids are
+   deliverable; X and Xiaohongshu are excluded by `DELIVERY_GRAPHIC_IDS`.
+4. **The X-native track is separate.** X keeps its own editorial pipeline, short-post
+   shape, interaction rules and manual publication gate. It may reuse a mother copy's
+   thesis, evidence or reviewed image, but it is never a seventh graphic batch target.
+5. **Platform adapters are delivery, not production.** A platform never gets its own
    production engine. See §What ContentOps Does NOT Own.
-5. **Shared engine extraction is earned, not assumed.** A common abstraction over the two
-   lines is justified only when real duplicated code exists in both.
+6. **Shared engine extraction is earned, not assumed.** A common abstraction over the
+   tracks is justified only when real duplicated code exists in both.
 6. **One Bundle, two handoffs, no shared approval.** `src/contentops/content_kernel/handoff.py`
    validates a Strategy Bundle and writes a form-specific handoff. Both handoffs carry the
    same `bundle_sha256` and source mapping; neither carries `publish_authorized: true`, and

@@ -84,8 +84,7 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
 
 ## 生产线
 
-两条产线共享证据与审核机制，随后各自进入独立的生产流程。分化早于渲染步骤：
-视频脚本与图文大纲本身就是不同的产物。
+三条轨道共享证据与审核机制，随后分化。这种拆分是刻意的：视频脚本、长文母稿与 X 短帖在渲染之前就是不同的对象。
 
 ```text
                共享
@@ -95,48 +94,46 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
                   │
             权利校验（Rights Gate）
                   │
-        ┌─────────┴─────────┐
-        │                   │
-   视频产线              图文产线
-   脚本                  大纲 / 正文
-   分镜                  平台适配
-   配音 / 字幕           配图 / 卡片
-   合成（Easel）         排版（HTML/MD）
-   视频 QC               图文 QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-              人工审核门禁
+   ┌──────────────┼───────────────────┐
+   │              │                   │
+ 视频产线      图文产线（六平台）    X 原生轨道
+ 脚本          母稿                短帖
+ 分镜          平台适配            互动回复
+ 配音/字幕     配图 / 排版         人工发布
+ 合成         公众号 HTML + QC     运营反馈
+ 视频 QC       六平台 QC
+   │              │                   │
+   └──── 各轨道独立人工审核门禁 ───────┘
                   │
           交付包 + 回执
                   │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
+  抖音 · B站 · 视频号   wechat_article · zhihu · csdn ·
+                        juejin · toutiao · weibo          X
                   │
-          由运营者手动发布
-                  │
-          由运营者回填 URL
+          由运营者手动发布，并回填 URL
 ```
 
 规则：
 
-1. **只有一层证据。** 两条产线读取同一份 `SourceArtifact` 与 `ClaimLedger`。
-   一条声明被修正时，两条产线的产物都要失效，而不是只失效一条。
+1. **只有一层证据。** 三条轨道读取同一份 `SourceArtifact` 与 `ClaimLedger`。
+   一条声明被修正时，所有轨道的产物都要失效，而不是只失效一条。
 2. **视频产线就是 `contentops.copy-to-video/v1`。** 它的阶段（`script → audio →
    storyboard → assets → compose → quality`）是视频专用的，且**不为了看起来通用而改名**。
 3. **图文产线不复用这些阶段。** 配音和分镜对一篇文章没有意义。它运行
    `contentops.copy-to-graphic/v1`（`brief → outline → draft → images → layout →
    quality → delivery`），并复用门禁的顺序、指纹失效与人工批准，而不是另造一套。
-   产物经过三个具名步骤，且都不发布：`scripts/graphic_package.py` 生成的**人工包**
-   （停在 `AWAITING_MANUAL_REVIEW`）、`scripts/render_cards.py` 与
-   `scripts/render_article.py` 的**渲染/校验**步骤（调用固定版本 Easel Skill，回执恒为
-   `production_ready: false`），以及 `scripts/platform_delivery.py` /
-   `scripts/graphic_deliver.py` 的**交付包**（经进程边界只创建草稿）。
-4. **平台适配器是交付，不是生产。** 任何平台都不拥有自己的生产引擎。
+   独立图文项目由 `scripts/graphic_project.py new` 创建（不需要视频项目），
+   `scripts/graphic_package.py` 打包并停在 `AWAITING_MANUAL_REVIEW`，
+   `scripts/render_gzh_html.py` 生成公众号精排 HTML，`scripts/render_article.py`
+   用钉住的引擎校验，最后由 `scripts/graphic_offline.py` 导出六个原生版本。
+   只有六个批量目标可交付；X 与小红书由 `DELIVERY_GRAPHIC_IDS` 排除。
+4. **X 原生轨道是独立的。** X 保留自己的编辑流水线、短帖形态、互动规则与人工发布门。
+   它可以复用母稿的观点、证据或已审核图片，但永远不是第七个图文批量目标。
+5. **平台适配器是交付，不是生产。** 任何平台都不拥有自己的生产引擎。
    见 §ContentOps 不拥有。
-5. **共享引擎的抽象是挣来的，不是假设的。** 只有当两条产线真的出现重复代码时，
+6. **共享引擎的抽象是挣来的，不是假设的。** 只有当各轨道真的出现重复代码时，
    才提取公共抽象。
-6. **一个 Bundle、两个 handoff、不共享批准。**
+7. **一个 Bundle、两个 handoff、不共享批准。**
    `src/contentops/content_kernel/handoff.py` 校验 Strategy Bundle 并写出对应形式的
    handoff。两者携带相同 `bundle_sha256` 与来源映射；都不携带
    `publish_authorized: true`，图文包也不会继承视频审核。

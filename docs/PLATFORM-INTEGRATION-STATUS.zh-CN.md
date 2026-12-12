@@ -68,7 +68,7 @@ translation_status: synced
 
 ## 图文交付渠道（不是注册表记录）
 
-`config/platforms/graphic-platforms.yaml` 把图文线塑形并交接给七个平台。其中三个按设计
+`config/platforms/graphic-platforms.yaml` 把图文线塑形并交接给且仅给六个批量目标。其中三个按设计
 没有注册表记录 —— 交付渠道不是平台状态：
 
 | 平台 | 注册表记录 | 渠道 |
@@ -76,11 +76,15 @@ translation_status: synced
 | `wechat_article` | 有 | api、browser_bridge |
 | `zhihu` | 有 | browser_bridge（无官方写接口，只保留已登录态桥） |
 | `csdn` | 有 | browser_bridge |
-| `x` | 有 | api、browser_bridge |
 | `juejin` | **无** | browser_bridge |
 | `toutiao` | **无** | browser_bridge |
 | `weibo` | **无** | browser_bridge |
 | `xiaohongshu_image` | **无** —— 记在 `excluded` 下 | — |
+| `x` | 有独立注册表记录，但**不是**图文批量目标 | — |
+
+X 是独立原生轨道（2026-12-12 运营指令）：保留 X 编辑流水线、短帖形态与人工发布门，
+但不进入图文批量。`DELIVERY_GRAPHIC_IDS`、`delivery_platform_ids()`、`--all` 与离线导出器都排除它；
+`tests/test_graphic_platform_scope.py` 会在它被加回批量时失败。
 
 `xiaohongshu_image` 已于 2026-11-09 按运营指令移出注册表并排除出图文线：整个小红书平台
 归 VIDEO 线。该排除记录在规格文件中，不是隐含约定。

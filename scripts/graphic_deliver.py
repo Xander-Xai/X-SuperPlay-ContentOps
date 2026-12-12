@@ -118,11 +118,15 @@ def main() -> int:
     if args.platforms:
         ids = [p.strip() for p in args.platforms.split(",") if p.strip()]
     else:
+        # No flag or --all: exactly the canonical six. X and Xiaohongshu are not
+        # part of this batch; they have their own tracks.
         ids = list(mc.delivery_platform_ids())
 
     unknown = [p for p in ids if p not in mc.delivery_platform_ids()]
     if unknown:
-        print(json.dumps({"status": "blocked", "reason": "UNKNOWN_PLATFORM_ID", "unknown": unknown},
+        print(json.dumps({"status": "blocked", "reason": "UNKNOWN_PLATFORM_ID",
+                          "unknown": unknown,
+                          "allowed": list(mc.delivery_platform_ids())},
                          ensure_ascii=False, indent=2))
         return 1
 

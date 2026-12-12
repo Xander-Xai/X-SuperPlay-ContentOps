@@ -369,6 +369,52 @@ python scripts\bundle_handoff.py projects\my-video\bundle.json `
   --platform wechat_article --out-project projects\my-article
 ```
 
+## 5.1b Standalone graphic project (no video project)
+
+A 图文 mother copy no longer needs a video project behind it:
+
+```powershell
+python scripts\graphic_project.py new --slug my-article `
+  --title "标题" --topic "选题" --account explorer --thesis "核心观点" `
+  --source https://primary-source.example `
+  --source https://second-source.example --image-channel programmatic
+```
+
+Then, in order: fill a verbatim excerpt for each item in
+`00_brief/evidence-pack.json`; write `00_preresearch/{project-reading,outline,evidence-list,boundary}`;
+write `draft.md`; add reviewed images (alt + rights + AIGC flag) to `graphic-input.json`;
+record the intent; and get the two **human** approvals:
+
+```powershell
+python scripts\make_content.py answer --project projects\my-article `
+  --account explorer --asset-policy local-free --reviewer <name> --opinion <reason>
+python scripts\preresearch.py check --project projects\my-article
+python scripts\copy_review.py my-article --approve --reviewer <name> --opinion <reason> --confirm
+python scripts\make_content.py check --project projects\my-article
+```
+
+The agent never writes the research approval or the copy-review receipt. Until a
+named human does, `check` stays red and production stays blocked.
+
+## 5.1c WeChat render and six-platform export
+
+```powershell
+python scripts\render_gzh_html.py projects\my-article
+python scripts\render_article.py projects\my-article --json
+python scripts\graphic_offline.py --project projects\my-article `
+  --platform wechat_article --platform zhihu --platform csdn `
+  --platform juejin --platform toutiao --platform weibo
+```
+
+`render_gzh_html.py` writes `assets/article/article-gzh.html` (inline styles,
+`span leaf` text) and `render_article.py` validates it against the pinned engine,
+writing `receipts/gzh-article.json` with `production_ready: false`.
+`graphic_offline.py` writes openable artifacts under
+`04_layout/native/<batch>/` — Markdown for 知乎/CSDN/掘金, HTML for 公众号/头条,
+a summary post for 微博, and a copy of the validated styled article for 公众号.
+Every artifact keeps `publish_authorized: false`; delivery to a platform is a
+separate, explicitly authorized step.
+
 ## 5.2 Graphic manual package
 
 The graphic line produces a reviewable package, not a platform draft:

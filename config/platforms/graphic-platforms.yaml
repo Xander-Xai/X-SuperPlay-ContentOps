@@ -55,7 +55,9 @@ platforms:
     body_max_hard: 20000
     body_max_hard_basis: third_party
     body_max_soft: 20000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "2.35:1"
     recommended_tags: 0
@@ -84,7 +86,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 5000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -109,7 +113,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 10000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 6
@@ -119,35 +125,6 @@ platforms:
         requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
         draft_only: true
     note: 适合教程与排障长文；代码块需保留语言标记
-
-  - platform_id: x
-    display_name: X
-    registry_row: true
-    strategy_platform: x
-    pipeline: X_EDITORIAL
-    production_line: TEXT_EDITORIAL
-    native_format: text
-    title_max_hard: 0
-    title_max_hard_basis: official
-    title_max_soft: 0
-    body_max_hard: 280
-    body_max_hard_basis: official
-    body_max_soft: 280
-    summary_max: 0
-    needs_cover: false
-    cover_ratio: "16:9"
-    recommended_tags: 0
-    channels:
-      - id: tweepy:api-v2
-        kind: api
-        requires: [X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET]
-        draft_only: false
-        note: 无草稿态；publish_mode 仍为 MANUAL_ONLY，API 分支需另行授权
-      - id: wechatsync:x
-        kind: browser_bridge
-        requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
-        draft_only: true
-    note: 280 是加权字符（CJK 计 2），不是 len()
 
   - platform_id: juejin
     display_name: 掘金
@@ -163,7 +140,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 10000
+    body_max_soft_basis: project
     summary_max: 100
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -188,7 +167,9 @@ platforms:
     body_max_hard: 50000
     body_max_hard_basis: third_party
     body_max_soft: 5000
+    body_max_soft_basis: project
     summary_max: 100
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -212,7 +193,9 @@ platforms:
     body_max_hard: 2000
     body_max_hard_basis: official
     body_max_soft: 140
+    body_max_soft_basis: project
     summary_max: 70
+    summary_max_basis: project
     needs_cover: false
     cover_ratio: "none"
     recommended_tags: 2
@@ -230,7 +213,23 @@ platforms:
 # Operator instruction 2026-11-09 (later the same day, upgraded): the in-repo
 # Xiaohongshu graphic workflow (src/contentops/xhs/, its lock and tests, the
 # registry row and the graphic_workflow entry point) was removed entirely.
+# Operator instruction 2026-12-12: X is its own native track, not a seventh
+# graphic batch target. It keeps its own editorial pipeline, its own manual
+# publication gate and its 280-weighted-character shape, but it must never be
+# picked up by `default`/`--all` graphic delivery, because that would clone the
+# X-native track inside the six-platform 图文 batch. The X runtime and routing
+# live on their own (`scripts/graphic_workflow.py --workflow x`,
+# `config/registry/platforms.json`, `src/contentops/x/`) and are untouched.
 excluded:
   - platform_id: xiaohongshu_image
     reason: operator_instruction_2026-11-09_video_line_workflow_removed
     available_channel: wechatsync:xiaohongshu
+  - platform_id: x
+    reason: operator_instruction_2026-12-12_x_is_its_own_native_track
+    native_format: text
+    body_max_hard: 280
+    body_max_hard_basis: official
+    note: >-
+      280 是加权字符（CJK 计 2）。X 的短帖、互动与发布规则属于 X 原生轨道，
+      不在六平台图文批量交付范围内；本仓 X 轨道仍由 contentops.x 与
+      graphic_workflow --workflow x 承担。

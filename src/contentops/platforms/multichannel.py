@@ -336,6 +336,14 @@ class MultiChannelAdapter:
             raise AdapterError(f"草稿不可读或为空：{draft_rel}")
 
         rules = platform_rules(self.platform_id)
+        if rules["native_format"] == "text":
+            # A short-post platform takes the authored summary, not a long
+            # article condensed sentence by sentence. Sending the full body to
+            # weibo produced BODY_REWRITTEN and a hard-limit block; the mother
+            # copy already carries a reviewable summary for exactly this.
+            summary = str(package.get("summary") or "").strip()
+            if summary:
+                body = summary
         title_original = title
         if lineage and rules["native_format"] == "html":
             # Exact-copy path never interprets raw claim text as HTML. Escape
@@ -499,9 +507,14 @@ def supported_platform_ids() -> tuple[str, ...]:
 
 
 def delivery_platform_ids() -> tuple[str, ...]:
-    """Every graphic platform this adapter can shape, registry row or not."""
+    """The six-platform graphic batch, X and Xiaohongshu excluded.
+
+    Deliberately returns the shared constant, not every spec row: the spec's
+    ``excluded`` block records platforms that must never enter a default or an
+    ``--all`` batch even though their data is still documented there.
+    """
     _ensure_views()
-    return tuple(DELIVERY_GRAPHIC_PLATFORMS)
+    return graphic_specs.delivery_ids()
 
 
 def channel_catalog() -> dict[str, Any]:

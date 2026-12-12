@@ -153,7 +153,11 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         additions.append(f"account_slug: {slug}")
 
     motion = str(intent.get("motion_backend") or "none")
-    if motion != "none" and not re.search(r"^motion\s*:", original, re.MULTILINE):
+    # A graphic project has no video motion stage. Writing a `motion:` block from
+    # a stale or copied intent would state a fact the graphic line never consumes
+    # and the next reader would reasonably believe it.
+    if (motion != "none" and not _is_graphic_line(project)
+            and not re.search(r"^motion\s*:", original, re.MULTILINE)):
         additions.append(f"motion:\n  backend: {motion}")
 
     if not additions:
@@ -338,11 +342,37 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
         return False
 
 
+def _graphic_runtime(root: Path = ROOT):
+    """The active pinned engine as ``(directory, layout)``, or ``None``.
+
+    The gate used to probe ``.runtime/easel/skills/openclaw`` — the v0.2.1
+    rollback layer. After the v0.3.0 switch that probe reported the rollback as
+    "the graphic runtime", so the gate and the renderer could resolve different
+    engines. Resolution now goes through the pin registry the same way the
+    renderer does; an undecidable registry is absence, never a guess.
+    """
+    try:
+        from contentops.easel import runtime as easel_runtime
+
+        resolved = easel_runtime.resolve(root)
+    except Exception:  # noqa: BLE001 - any resolution failure means "absent"
+        return None
+    return resolved.root, resolved.layout
+
+
 def _graphic_validator_present(root: Path = ROOT) -> bool:
-    """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                 / "gzh-design" / "scripts" / "validate_gzh_html.py")
-    return validator.is_file()
+    """True when the pinned production engine ships the GZH HTML validator."""
+    resolved = _graphic_runtime(root)
+    if resolved is None:
+        return False
+    engine_root, layout = resolved
+    try:
+        from contentops.easel.skill_paths import resolve_skill_dir
+
+        scripts = resolve_skill_dir(engine_root, "gzh-design", layout=layout) / "scripts"
+    except (FileNotFoundError, ValueError):
+        return False
+    return (scripts / "validate_gzh_html.py").is_file()
 
 
 def runtime_readiness(project: Path, intent: Dict[str, Any],

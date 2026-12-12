@@ -11,7 +11,7 @@
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
 > Last verified: 2026-11-21. Rechecked the #205 subtitle behavior regressions and #206 storyboard extraction against the registered CI suites; no new test suite was introduced and source/media approval boundaries remain unchanged.
 > `tests/test_*.py`, and `.github/workflows/ci.yml` names every one of them.
-> The count is not asserted here; read it with `ls tests/test_*.py | wc -l` (133 as of 2026-11-26).
+> The count is not asserted here; read it with `ls tests/test_*.py | wc -l` (138 as of 2026-12-13).
 > Last verified: 2026-11-14: added focused X regression cases for no-image text READY/package/URL recording, image-mode refusal, profile-specific review thresholds, and fail-closed account config; overall CI result is determined by the PR checks, not this statement.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
 
@@ -157,7 +157,7 @@ The CI workflow also runs policy, docs, i18n, whitespace, subprocess and receipt
   there is nothing to assert against before that.
 
 The inventory above is a floor, not a complete enumeration. At `origin/main`
-`7afd0c9d` on 2026-12-08 there are 133 tracked suites and 133 named Python CI
+`7afd0c9d` on 2026-12-08 there are 138 tracked suites and 138 named Python CI
 steps. `git ls-files 'tests/test_*.py'` is authoritative for the current
 checkout; a suite that is not named in CI never runs.
 

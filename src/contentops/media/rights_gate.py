@@ -45,6 +45,13 @@ LICENCES: Dict[str, Dict[str, Any]] = {
         "third_party": False, "attribution_required": False, "synthetic_allowed": True,
         "note": "generated deterministically on this machine; never evidence",
     },
+    "GENERATED-REMOTE-REVIEWED": {
+        "third_party": False, "attribution_required": False, "synthetic_allowed": True,
+        "note": "model output produced outside this repository (provider API or coding "
+                "agent) and reviewed by a human; support illustration only, never evidence. "
+                "Two graphic projects already declare it, so the policy names it instead "
+                "of forcing a false OWNED-* declaration.",
+    },
     "CC0-1.0": {
         "third_party": True, "attribution_required": False, "synthetic_allowed": False,
         "note": "public-domain dedication",

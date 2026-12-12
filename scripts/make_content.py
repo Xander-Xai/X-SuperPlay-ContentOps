@@ -61,30 +61,48 @@ def _ask(prompt: str, choices, default: str = "") -> str:
     return answer or default
 
 
+def _is_graphic_project(project: Path) -> bool:
+    """Either the draft/graphic-input shape or an existing graphic handoff."""
+    return (gates._is_graphic_line(project)
+            or (project / "receipts" / "bundle-handoff-graphic_text.json").is_file())
+
+
 def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     interactive = bool(args.interactive)
+    graphic = _is_graphic_project(project)
     account = args.account or (_ask("为哪个账号制作内容",
                                     ("explorer", "thinktank"), "") if interactive else "")
     policy = args.asset_policy or (_ask(
         "本次素材不足，是否采用 MiniMax 生成额外图片/视频？"
         "（supplement=补采证据 / local-free=本地免费素材 / minimax-authorized=授权生成）",
         gates.ASSET_POLICIES, "supplement") if interactive else "")
-    intro = args.avatar_intro or (_ask("是否加入数字人片头", gates.YES_NO, "no")
-                                  if interactive else "")
-    outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
-                                  if interactive else "")
-    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
-                                        "minimax-clone") if interactive else "")
-    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
-                                  "huashu-art-motion") if interactive else "")
-    bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
-                            gates.BGM_POLICIES, "none") if interactive else "none")
+    if graphic:
+        # The graphic producer and the six graphic gates never read these five
+        # video answers. Asking them for a 图文 project was pure coupling: it
+        # forced a video decision on a line that has no avatar, no narration, no
+        # motion backend and no BGM. Neutral enum-valid values keep write_intent
+        # and every validator untouched (they still reject a malformed video
+        # answer) while recording the truth for a graphic run.
+        intro, outro = "no", "no"
+        narration, motion, bgm = "sapi", "none", "none"
+        quota = None
+    else:
+        intro = args.avatar_intro or (_ask("是否加入数字人片头", gates.YES_NO, "no")
+                                      if interactive else "")
+        outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
+                                      if interactive else "")
+        narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
+                                            "minimax-clone") if interactive else "")
+        motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
+                                      "huashu-art-motion") if interactive else "")
+        bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
+                                gates.BGM_POLICIES, "none") if interactive else "none")
+        quota = args.avatar_quota_budget
+        if not quota and (intro == "yes" or outro == "yes"):
+            quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
     opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")
-    quota = args.avatar_quota_budget
-    if not quota and (intro == "yes" or outro == "yes"):
-        quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     return {
         "account": account, "asset_policy": policy,
         "avatar_intro": intro, "avatar_outro": outro,
@@ -187,12 +205,20 @@ def _render_article(project: Path, html: Path) -> str:
         return hidden_run(argv, timeout=timeout, check=False, env=env)
 
     try:
-        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel")
+        # The gate and this renderer must resolve the same engine: both read the
+        # active pin rather than the v0.2.1 rollback directory.
+        from contentops.easel.runtime import resolve as resolve_runtime
+
+        engine = resolve_runtime(ROOT)
+        p = plan(project, html_path=html, runtime_root=engine.root,
+                 runtime_layout=engine.layout)
         receipt = run(p, runner=runner, article_python=sys.executable)
         write_receipt(receipt, project)
         return str(receipt.get("status"))
     except ArticleError as exc:
         return f"BLOCKED: {exc}"
+    except Exception as exc:  # noqa: BLE001 - RuntimeUnavailable -> BLOCKED, not a traceback
+        return f"BLOCKED: {type(exc).__name__}: {exc}"
 
 
 def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:

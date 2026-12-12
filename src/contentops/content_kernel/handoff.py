@@ -164,6 +164,17 @@ def verify_bundle_unchanged(handoff: Dict[str, Any], *,
     return bundle
 
 
+def _is_delivery_only_graphic(platform_id: str) -> bool:
+    """True for a spec'd graphic delivery target with no registry row."""
+    try:
+        from contentops.platforms import graphic_specs
+
+        return (platform_id in graphic_specs.DELIVERY_GRAPHIC_IDS
+                and not graphic_specs.is_registry_row(platform_id))
+    except Exception:  # noqa: BLE001 - unreadable spec means "not proven"
+        return False
+
+
 def _platform(registry_root: Optional[Path], platform_id: Optional[str],
               content_format: str) -> Optional[Dict[str, Any]]:
     if not platform_id:
@@ -180,6 +191,20 @@ def _platform(registry_root: Optional[Path], platform_id: Optional[str],
         raise HandoffError("PLATFORM_REGISTRY_INVALID", exc.detail) from None
     entry = entries.get(platform_id)
     if entry is None:
+        # Three of the six graphic targets (juejin / toutiao / weibo) are
+        # delivery-only: they have a spec row and a browser-bridge channel but no
+        # `config/registry/platforms.json` row. A GRAPHIC_TEXT handoff must be
+        # able to name them, with the same "delivery is a plan, not a capability"
+        # honesty the registry rows carry, instead of failing PLATFORM_UNKNOWN.
+        if content_format == GRAPHIC_TEXT and _is_delivery_only_graphic(platform_id):
+            return {
+                "platform_id": platform_id,
+                "strategy_platform": platform_id,
+                "pipeline": "ARTICLE_EDITORIAL",
+                "status": "UNVERIFIED",
+                "delivery": "MANUAL_PACKAGE_ONLY",
+                "not_claimed": ["delivery-only platform: no registry row, no proven draft"],
+            }
         raise HandoffError("PLATFORM_UNKNOWN", f"{platform_id!r} is not registered")
     expected = "VIDEO" if content_format == VIDEO else "EDITORIAL"
     if expected == "VIDEO" and entry.pipeline != "VIDEO":

@@ -162,8 +162,63 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
             "facts": facts.as_dict(),
             "alt": alt,
             "rights": reviewed,
+            # A model-generated image must not be indistinguishable from a real
+            # screenshot in the inventory. `synthetic` is the rights policy's
+            # own signal; a generation receipt says the same thing explicitly.
+            "aigc_generated": bool(
+                (item.get("generation") or {}).get("generation_id")
+                or reviewed.get("synthetic")),
         })
     return result
+
+
+def _cover(project: Path, raw: Any, repo_root: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """An explicit cover, not "whatever the first image happens to be"."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict) or not str(raw.get("path") or "").strip():
+        raise GraphicPackageError("COVER_INVALID", "cover must be an object with a path")
+    path, scope = _inside(project, raw.get("path"), "cover.path", repo_root)
+    alt = str(raw.get("alt") or "").strip()
+    if not alt:
+        raise GraphicPackageError("COVER_ALT_MISSING", "cover needs ALT text")
+    logical = ("repo://" + path.relative_to(Path(repo_root).resolve()).as_posix()
+               if scope == "repo" else path.relative_to(project.resolve()).as_posix())
+    return {"path": logical, "scope": scope, "sha256": _sha(path),
+            "bytes": path.stat().st_size, "alt": alt,
+            "rights": raw.get("rights") or {}}
+
+
+def _mother_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Carry the reviewable mother-copy fields that exist, and nothing invented.
+
+    These are additive: a package built from an older graphic-input.json with
+    only title/draft/images/account/platform keeps working.
+    """
+    fields: Dict[str, Any] = {}
+    for key in ("topic", "core_thesis", "audience", "content_value", "summary",
+                "version", "image_channel", "aigc_disclosure"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            fields[key] = value.strip()
+    alternates = data.get("title_alternates")
+    if isinstance(alternates, list):
+        cleaned = [str(item).strip() for item in alternates if str(item).strip()]
+        if cleaned:
+            fields["title_alternates"] = cleaned
+    suitable = data.get("suitable_platforms")
+    if isinstance(suitable, list):
+        from contentops.platforms import graphic_specs
+
+        unknown = [str(p) for p in suitable
+                   if str(p) not in graphic_specs.DELIVERY_GRAPHIC_IDS]
+        if unknown:
+            raise GraphicPackageError(
+                "SUITABLE_PLATFORM_UNKNOWN",
+                f"suitable_platforms names non-graphic targets: {unknown}")
+        if suitable:
+            fields["suitable_platforms"] = [str(p) for p in suitable]
+    return fields
 
 
 def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
@@ -216,6 +271,8 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         except shared_copy.SharedCopyError as exc:
             raise GraphicPackageError("SHARED_COPY_BLOCKED", str(exc)) from None
     images = _images(project, data.get("images"), repo_root)
+    cover = _cover(project, data.get("cover"), repo_root)
+    mother = _mother_fields(data)
     blockers = list(handoff.get("blockers") or [])
     if platform.get("delivery") == "PLACEHOLDER" and "PLATFORM_PLACEHOLDER" not in blockers:
         blockers.append("PLATFORM_PLACEHOLDER")
@@ -230,6 +287,7 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         "handoff_sha256": hashlib.sha256(
             Path(handoff_path).read_bytes()).hexdigest(),
         "title": title,
+        **mother,
         **({"shared_copy": lineage} if lineage else {}),
         "platform": platform,
         "draft": {
@@ -241,9 +299,13 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
             "bytes": draft_bytes,
         },
         "images": images,
+        **({"cover": cover} if cover else {}),
         "aigc_provenance": {
             "required": True,
+            "disclosure": mother.get("aigc_disclosure") or "",
             "disclosure_review_status": "pending",
+            "generated_images": [image["asset_id"] for image in images
+                                 if image.get("aigc_generated")],
         },
         "blockers": sorted(set(blockers)),
         "status": "AWAITING_MANUAL_REVIEW",

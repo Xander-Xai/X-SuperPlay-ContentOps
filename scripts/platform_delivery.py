@@ -168,18 +168,38 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                str([e.get("platform_id") for e in graphic_specs.load_specs()["excluded"]]))
 
         delivery_only = [pid for pid in spec_rows if not graphic_specs.is_registry_row(pid)]
-        record("delivery_platforms_expanded", len(spec_rows) >= 7,
+        record("delivery_platforms_are_exactly_six", len(spec_rows) == 6,
                f"{len(spec_rows)} total, {len(delivery_only)} delivery-only: {delivery_only}")
+        record("delivery_batch_is_the_canonical_six",
+               mc.delivery_platform_ids() == graphic_specs.DELIVERY_GRAPHIC_IDS,
+               f"delivery_ids={mc.delivery_platform_ids()}")
+        record("x_is_excluded_from_the_graphic_batch",
+               "x" not in mc.delivery_platform_ids()
+               and "x" not in graphic_specs.platform_ids(),
+               f"delivery_ids={mc.delivery_platform_ids()}")
 
         basis_problems = []
         for pid in spec_rows:
             row = graphic_specs.spec(pid)
-            for field in ("title_max_hard", "body_max_hard"):
+            for field in ("title_max_hard", "body_max_hard", "body_max_soft", "summary_max"):
                 if field in row and f"{field}_basis" not in row:
                     basis_problems.append(f"{pid}.{field}")
             if row.get("title_max_soft") and "title_max_soft_basis" not in row:
                 basis_problems.append(f"{pid}.title_max_soft")
         record("every_limit_has_a_basis", not basis_problems, str(basis_problems))
+
+        # A third-party/project number is a hint: exceeding it must warn, not
+        # block, or a repository convention would outrank the platform's own
+        # published limit.
+        hint = graphic_specs.shape("toutiao", "中" * 31, "正文")
+        record("third_party_limits_warn_not_block",
+               not any(str(b).startswith("TITLE_OVER_HARD") for b in hint["blockers"])
+               and any(str(w).startswith("TITLE_OVER_HARD_HINT") for w in hint["warnings"]),
+               f"blockers={hint['blockers']} warnings={hint['warnings'][:2]}")
+        official = graphic_specs.shape("wechat_article", "中" * 65, "正文")
+        record("official_limits_still_block",
+               any(str(b).startswith("TITLE_OVER_HARD") for b in official["blockers"]),
+               f"blockers={official['blockers']}")
 
         tier_problems = [
             pid for pid in spec_rows
@@ -197,17 +217,17 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                text_shaped["title"] == "" and "标题在此" in text_shaped["body"],
                f"title={text_shaped['title']!r}")
 
-        truncation = graphic_specs.shape("x", "", "中" * 200)
+        truncation = graphic_specs.shape("weibo", "", "中" * 2100)
         record("hard_limit_truncates_and_reports",
                "BODY_OVER_HARD" in " ".join(truncation["blockers"])
-               and graphic_specs.weighted_len(truncation["body"], "x") <= 280,
-               f"len={graphic_specs.weighted_len(truncation['body'], 'x')}")
+               and graphic_specs.weighted_len(truncation["body"], "weibo") <= 2000,
+               f"len={graphic_specs.weighted_len(truncation['body'], 'weibo')}")
 
-        adapter = mc.MultiChannelAdapter("x")
-        draft = next(d for d, _, _ in first if d.platform_id == "x")
+        adapter = mc.MultiChannelAdapter("wechat_article")
+        draft = next(d for d, _, _ in first if d.platform_id == "wechat_article")
         for label, auth in (
             ("publish_without_authorization", None),
-            ("publish_with_incomplete_authorization", {"platform_id": "x"}),
+            ("publish_with_incomplete_authorization", {"platform_id": draft.platform_id}),
             ("publish_with_full_authorization", {
                 "platform_id": draft.platform_id, "account": "explorer",
                 "package_id": draft.package_id, "bundle_sha256": draft.bundle_sha256,

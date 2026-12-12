@@ -23,6 +23,27 @@ Then read, in order:
 
 Then read the relevant GitHub Issue and PR.
 
+## Graphic production routing
+
+When the user asks for a 图文 / long-form article / six-platform delivery, route to
+the graphic line (not the video line, not X):
+
+- Batch targets are exactly `wechat_article, zhihu, csdn, juejin, toutiao, weibo`.
+  X is its own native track and Xiaohongshu is video-only; neither enters the batch.
+- Start with `python scripts/graphic_project.py new` — it scaffolds a standalone
+  project with no video project. Then the order is: fill `00_brief/evidence-pack.json`
+  excerpts → write `00_preresearch/*` and get a named human approval →
+  `python scripts/copy_review.py <slug> --approve ... --confirm` →
+  `python scripts/graphic_package.py` → `python scripts/render_gzh_html.py` →
+  `python scripts/render_article.py` → `python scripts/graphic_offline.py`.
+- Research approval and copy review are separate human gates. Never write either
+  receipt yourself, and never report a platform delivery as done on a CLI exit code.
+- Choose the image channel once per project (`image_channel` in `graphic-input.json`):
+  `minimax`, `codex` (external only, not wired here), `chatgpt_manual`, `programmatic`,
+  or `existing`. `python scripts/graphic_image_prompt.py <slug>` prints the manual prompts.
+- A generated image is support illustration only: mark it AIGC, give it ALT and rights,
+  and never present it as evidence.
+
 ## Commands
 
 Windows-first repo; all commands run from the repository root with the system Python (no virtualenv required).
