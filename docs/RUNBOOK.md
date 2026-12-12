@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-13 — repaired the private X writing-experience ledger contract (PR #264: evidence stages, retrieval-bound applications, anti-pattern isolation, same-age feedback, write lock); unrelated facts unchanged.
 > Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
 > native T2A success ordering and the H3 task-reference writes; §8.1 now documents
 > the real machine-wide state directory, the `scripts/paid_lease.py` console and
@@ -650,6 +651,31 @@ python tests\test_m5_evidence.py    # one suite
 The smoke suite covers: doctor execution, project creation idempotency, QC FAIL
 on missing video, blob SHA-1 verification, path exclusion symmetry, foreign
 remote rejection, archive provenance acceptance/rejection.
+
+## 9.1 X writing-experience ledger (private, offline)
+
+```powershell
+# Private directory only: .local/ inside the repo, or any path outside it.
+python scripts\x_experience_ledger.py init --data-dir "<PRIVATE_ROOT>\x-learning"
+python scripts\x_experience_ledger.py record-case --data-dir "<PRIVATE_ROOT>\x-learning" --case case.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py record-experience --data-dir "<PRIVATE_ROOT>\x-learning" --experience experience.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py search --data-dir "<PRIVATE_ROOT>\x-learning" --topic agent-tools --audience developers --language en --purpose reach
+python scripts\x_experience_ledger.py record-application --data-dir "<PRIVATE_ROOT>\x-learning" --application application.json --reviewer Founder --confirm
+python scripts\x_experience_ledger.py link-publication --data-dir "<PRIVATE_ROOT>\x-learning" --experience-id XE-xxxxxxxx --content-id 20261213-001 --status-url "https://x.com/<handle>/status/<digits>" --experiment-variable cw:D02:contrast --reviewer Founder --ownership-attested --mechanism-applied-attested --confirm
+python scripts\x_experience_ledger.py feedback --data-dir "<PRIVATE_ROOT>\x-learning" --metrics-dir "<PRIVATE_ROOT>\x-growth-en\templates" --window T+24H
+python scripts\x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learning"
+```
+
+Raw third-party text is hashed and dropped; a duplicate case or application is
+reported, not re-written. `search` returns a `retrieval_id`; a valid
+`record-application` must name it and the draft. `link-publication` requires an
+application receipt plus explicit ownership and mechanism-use attestations; a
+status URL alone proves only its format. `feedback` reads the existing
+`posts.csv` and `x-metric-snapshots.csv`, writes a derived receipt and never
+changes a stage. `verify` reports a stale digest, interrupted writes and
+dangling references. Every write holds `ledger.lock`, so concurrent Coding
+Agents do not lose updates. No network, no platform action. The real private
+store has not been validated; see the A01–A20 matrix in `reports/audits/`.
 
 ## 10. Skill reference integrity
 

@@ -1,0 +1,1548 @@
+"""Interaction-to-creation writing experience, stored locally only.
+
+This module owns the *learning* half of the X loop, separate from the
+interaction decision (``REPLY_DRAFT`` / ``OBSERVE`` / ``SKIP``) owned by the
+Growth Operator Skill. It turns one observed case into a reusable writing
+mechanism, merges repeats instead of growing new rules, and returns the
+experiences worth applying to the next original draft.
+
+Boundaries, all enforced here:
+
+* Records are written to an operator-supplied private directory. Paths inside
+  the repository are refused unless they are under ``.local/`` (gitignored),
+  so real observations never reach public Git by accident.
+* A supplied post's full text is hashed and dropped. Only the digest, the
+  derived labels and the reviewer's own words are stored.
+* Nothing is fetched, posted, liked or followed. There is no network client and
+  no platform action in this module.
+* Missing observations stay ``unknown``. A single case is never a verified
+  result, and ``self_supported`` needs several comparable own posts whose
+  same-age metrics were actually recorded - a well-formed status URL only
+  proves that a string looks like a URL.
+* Every mutating call takes one cross-process ledger lock. Two Coding Agents
+  may work at once; neither may lose the other's write.
+* Retrieval orders by applicability first and evidence grade second, so a
+  mature but unrelated experience never displaces a highly relevant hypothesis.
+  A hypothesis is returned as ``EXPLORATORY_MECHANISM`` with its explicit limit,
+  a paused experience as ``HISTORICAL_RESEARCH_ONLY`` (never positive advice).
+* An application receipt freezes the evidence stage at application time and
+  requires a ``boundary_check``; a later upgrade, pause or edit never rewrites
+  that stored state.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+LEDGER_SCHEMA = "contentops.x-experience-ledger/v1"
+CASE_SCHEMA = "contentops.x-learning-case/v1"
+EXPERIENCE_SCHEMA = "contentops.x-writing-experience/v1"
+RETRIEVAL_SCHEMA = "contentops.x-experience-retrieval/v1"
+APPLICATION_SCHEMA = "contentops.x-experience-application/v1"
+FEEDBACK_SCHEMA = "contentops.x-experience-feedback/v1"
+STATUS_SCHEMA = "contentops.x-experience-status/v1"
+
+CASES_FILE = "learning-cases.jsonl"
+EXPERIENCES_FILE = "writing-experiences.json"
+DIGEST_FILE = "experience-digest.md"
+RETRIEVALS_FILE = "retrieval-receipts.jsonl"
+APPLICATIONS_FILE = "application-receipts.jsonl"
+FEEDBACK_FILE = "feedback-receipts.jsonl"
+LOCK_FILE = "ledger.lock"
+
+#: The eight analysis dimensions. They are an observation lens, not a form and
+#: not a score; an Agent fills only the dimensions that genuinely explain a
+#: mechanism and marks the rest unknown.
+DIMENSIONS: Dict[str, Dict[str, Any]] = {
+    "D01": {"name": "topic and market", "elements": (
+        "hot_topic", "reader_pain", "target_audience", "information_gap", "timeliness")},
+    "D02": {"name": "hook design", "elements": (
+        "counterintuitive", "number_impact", "suspense", "emotion_entry", "value_promise")},
+    "D03": {"name": "writing style", "elements": (
+        "colloquial", "personal_signature", "emotional_intensity", "humor_irony",
+        "expertise_plainness")},
+    "D04": {"name": "content structure", "elements": (
+        "paragraphs_layout", "narrative_order", "information_density", "argument_logic",
+        "ending_design")},
+    "D05": {"name": "writing angle", "elements": (
+        "technical_mechanism", "business_value", "personal_experience", "critique_reflection",
+        "life_social_observation")},
+    "D06": {"name": "psychology and spread", "elements": (
+        "identity", "emotional_resonance", "practical_value", "cognitive_conflict",
+        "share_motive")},
+    "D07": {"name": "content format", "elements": (
+        "text_only", "image_text", "video", "long_thread", "external_link")},
+    "D08": {"name": "environment and feedback", "elements": (
+        "author_influence", "posting_time", "exposure_engagement", "comment_demand",
+        "deviation_from_baseline")},
+}
+
+#: Evidence semantics. They are claims about evidence, not a scoring meter:
+#:
+#: * ``external_observed`` - the mechanism was seen in an external case.
+#: * ``hypothesis``        - proposed for the owner's account, not yet used.
+#: * ``applied``           - used in an own original draft, not published.
+#: * ``published``         - an own original post carrying it is published; no
+#:   data verdict yet.
+#: * ``self_supported``    - several comparable own posts' same-age data
+#:   descriptively support it (initial support, not proof).
+#: * ``insufficient``      - the evidence cannot support the claim.
+#: * ``paused``            - suspended by the owner; never auto-revived.
+EVIDENCE_STAGES = ("external_observed", "hypothesis", "applied", "published",
+                   "self_supported", "insufficient", "paused")
+#: A brand-new experience cannot already have been applied or published.
+CREATION_STAGES = ("external_observed", "hypothesis", "insufficient")
+#: An anti-pattern is research material; it is never a positive recommendation.
+ANTI_PATTERN_STAGES = ("external_observed", "hypothesis", "insufficient", "paused")
+
+#: Derived classification of the evidence behind a mechanism. This is a reading
+#: aid, not a score. Applicability (topic, audience, language, purpose) is
+#: always judged first; the grade only orders candidates whose applicability is
+#: similar. It is deliberately not a global first sort key, so a mature but
+#: unrelated experience can never displace a highly relevant hypothesis.
+EVIDENCE_GRADE = {
+    "self_supported": "mature_own_data",
+    "published": "own_published_pending_data",
+    "applied": "own_applied_unpublished",
+    "external_observed": "external_observation_only",
+    "hypothesis": "exploratory_hypothesis",
+    "insufficient": "insufficient",
+    "paused": "paused",
+}
+#: Secondary ranking among equally applicable experiences. Applicability comes
+#: first; this only breaks ties and is never the primary key.
+EVIDENCE_RANK = {
+    "self_supported": 4,
+    "published": 3,
+    "applied": 2,
+    "external_observed": 1,
+    "hypothesis": 0,
+    "insufficient": -1,
+    "paused": -2,
+}
+#: A hypothesis is allowed as an exploratory writing mechanism, never as a
+#: mature rule. This limit travels with every hypothesis row, digest entry and
+#: application receipt, so the Agent cannot present a guess as own-data support.
+HYPOTHESIS_LIMIT = (
+    "Exploratory mechanism: not yet supported by the owner's own data; treat "
+    "this application as an unverified experiment; it does not guarantee reach "
+    "or engagement; do not present it as a mature writing rule.")
+
+SOURCE_KINDS = ("third_party_post", "own_post_comment", "own_reply", "peer_post",
+                "screenshot_batch", "search_result")
+CHANNELS = ("search", "lists", "hotspot", "timeline", "relationship", "own_post",
+            "editorial_inbox", "other")
+APPLIES_KEYS = ("audience", "topics", "languages", "purposes")
+LANGUAGES = ("zh", "en", "mixed", "any")
+
+FEEDBACK_WINDOWS = ("T+24H", "T+72H", "T+7D")
+#: The accepted observation age for each window, matching the existing
+#: ``scripts/x_learning_loop.py`` contract. Reused, not re-invented.
+FEEDBACK_AGE_HOURS = {"T+24H": (18, 36), "T+72H": (60, 84), "T+7D": (144, 192)}
+PUBLISHED_STATES = {"published", "verified_published", "reported_published"}
+ORIGINAL_MODES = {"original", "original_post", "post", "source_analysis",
+                  "workflow_artifact", "general_interest"}
+
+_STATUS_URL = re.compile(r"^https://(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/\d+$")
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,79}$")
+_CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+#: Accepted as input and immediately hashed, never written to disk.
+_INPUT_ONLY_KEYS = {"source_text"}
+#: Never accepted at all: a raw copy or an identity does not belong in the ledger.
+_FORBIDDEN_KEYS = {"raw_text", "text", "handle", "author_handle", "copy"}
+#: An application names a draft; it never carries the draft's wording.
+_FORBIDDEN_APPLICATION_KEYS = {"draft_text", "draft_copy", "raw_text", "text", "copy"}
+
+
+class LedgerBlocked(Exception):
+    """The ledger cannot act, and this is the named reason."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(f"[{code}] {detail}")
+        self.code = code
+        self.detail = detail
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _normalize(text: str) -> str:
+    return " ".join(str(text or "").split()).strip().lower()
+
+
+def _write_atomic(path: Path, content: str) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(content, encoding="utf-8", newline="\n")
+    temporary.replace(path)
+
+
+def _append_jsonl(path: Path, record: Dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+@contextlib.contextmanager
+def _ledger_lock(directory: Path, timeout: float = 15.0):
+    """One writer at a time across processes, using an OS file lock.
+
+    Windows uses ``msvcrt.locking``; POSIX uses ``fcntl.flock``. Both are
+    stdlib. The lock is executable protection, not advice to the operator; a
+    second writer waits and then fails with ``LEDGER_BUSY`` instead of losing
+    an update. The lock file itself contains one byte and no record.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    handle = (directory / LOCK_FILE).open("a+b")
+    try:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b"\0")
+            handle.flush()
+        handle.seek(0)
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise LedgerBlocked(
+                        "LEDGER_BUSY",
+                        f"another writer holds {directory / LOCK_FILE}; "
+                        "retry after it finishes")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            try:
+                handle.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+    finally:
+        handle.close()
+
+
+def resolve_directory(directory: Path) -> Path:
+    """Resolve the data directory and refuse public repository locations."""
+    resolved = Path(directory).expanduser().resolve()
+    root = _repo_root()
+    try:
+        relative = resolved.relative_to(root)
+    except ValueError:
+        return resolved
+    if not relative.parts or relative.parts[0] != ".local":
+        raise LedgerBlocked(
+            "PRIVATE_LOCATION_REQUIRED",
+            f"{resolved} is inside the repository; use .local/ or a directory outside it")
+    return resolved
+
+
+def init(directory: Path) -> Dict[str, Any]:
+    """Create the ledger files once; never overwrite existing records."""
+    directory = resolve_directory(directory)
+    with _ledger_lock(directory):
+        created, preserved = [], []
+        for name in (CASES_FILE, EXPERIENCES_FILE, RETRIEVALS_FILE, APPLICATIONS_FILE,
+                     FEEDBACK_FILE):
+            path = directory / name
+            if path.exists():
+                preserved.append(name)
+                continue
+            content = "" if name.endswith(".jsonl") else json.dumps(
+                {"schema": LEDGER_SCHEMA, "experiences": []}, ensure_ascii=False, indent=2) + "\n"
+            _write_atomic(path, content)
+            created.append(name)
+        digest_path = directory / DIGEST_FILE
+        if digest_path.exists():
+            preserved.append(DIGEST_FILE)
+        else:
+            _write_atomic(digest_path, _digest_text([]))
+            created.append(DIGEST_FILE)
+    return {"schema": STATUS_SCHEMA, "status": "READY", "directory": str(directory),
+            "created": created, "existing_preserved": preserved,
+            "single_writer": True, "lock_file": LOCK_FILE}
+
+
+def _load_experiences(directory: Path) -> Dict[str, Any]:
+    path = directory / EXPERIENCES_FILE
+    if not path.is_file():
+        raise LedgerBlocked("LEDGER_MISSING", f"{path} does not exist; run init first")
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or document.get("schema") != LEDGER_SCHEMA:
+        raise LedgerBlocked("LEDGER_SCHEMA", f"{path} is not {LEDGER_SCHEMA}")
+    experiences = document.get("experiences")
+    if not isinstance(experiences, list):
+        raise LedgerBlocked("LEDGER_SCHEMA", f"{path} has no experiences list")
+    return document
+
+
+def _save_experiences(directory: Path, document: Dict[str, Any]) -> None:
+    _write_atomic(directory / EXPERIENCES_FILE,
+                  json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
+    if not path.is_file():
+        raise LedgerBlocked("LEDGER_MISSING", f"{path} does not exist; run init first")
+    records = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise LedgerBlocked("RECORD_CORRUPT",
+                                f"{path.name} line {number} is not valid JSON: {exc}")
+        if not isinstance(record, dict):
+            raise LedgerBlocked("RECORD_CORRUPT", f"{path.name} line {number} is not an object")
+        records.append(record)
+    return records
+
+
+def _load_cases(directory: Path) -> List[Dict[str, Any]]:
+    return _read_jsonl(directory / CASES_FILE)
+
+
+def _load_retrievals(directory: Path) -> List[Dict[str, Any]]:
+    return _read_jsonl(directory / RETRIEVALS_FILE)
+
+
+def _load_applications(directory: Path) -> List[Dict[str, Any]]:
+    return _read_jsonl(directory / APPLICATIONS_FILE)
+
+
+def _load_feedback(directory: Path) -> List[Dict[str, Any]]:
+    return _read_jsonl(directory / FEEDBACK_FILE)
+
+
+def _validate_case(payload: Dict[str, Any]) -> Dict[str, Any]:
+    if payload.get("schema") not in (None, CASE_SCHEMA):
+        raise LedgerBlocked("CASE_SCHEMA", f"schema must be {CASE_SCHEMA}")
+    for key in ("observed_at", "channel", "source_kind", "language", "topic",
+                "mechanism", "dimensions"):
+        if not str(payload.get(key) or "").strip():
+            raise LedgerBlocked("CASE_FIELD", f"missing required field: {key}")
+    if payload["channel"] not in CHANNELS:
+        raise LedgerBlocked("CASE_FIELD", f"channel must be one of {', '.join(CHANNELS)}")
+    if payload["source_kind"] not in SOURCE_KINDS:
+        raise LedgerBlocked("CASE_FIELD",
+                            f"source_kind must be one of {', '.join(SOURCE_KINDS)}")
+    if payload["language"] not in LANGUAGES:
+        raise LedgerBlocked("CASE_FIELD", f"language must be one of {', '.join(LANGUAGES)}")
+    dimensions = payload["dimensions"]
+    if not isinstance(dimensions, dict) or set(dimensions) != set(DIMENSIONS):
+        raise LedgerBlocked("CASE_DIMENSIONS",
+                            "dimensions must contain exactly " + ", ".join(DIMENSIONS))
+    labels_total = 0
+    for name, value in dimensions.items():
+        if not isinstance(value, dict):
+            raise LedgerBlocked("CASE_DIMENSIONS", f"{name} must be an object")
+        labels = value.get("labels", [])
+        unknown = value.get("unknown", False)
+        if not isinstance(labels, list) or len(labels) > 6:
+            raise LedgerBlocked("CASE_DIMENSIONS", f"{name}.labels must be a list of <=6 items")
+        if not isinstance(unknown, bool):
+            raise LedgerBlocked("CASE_DIMENSIONS", f"{name}.unknown must be true or false")
+        if not labels and not unknown:
+            raise LedgerBlocked("CASE_DIMENSIONS",
+                                f"{name} needs at least one label or unknown=true")
+        for label in labels:
+            if not isinstance(label, str) or not _normalize(label) or len(label) > 40:
+                raise LedgerBlocked("CASE_DIMENSIONS",
+                                    f"{name} has an empty, non-string or oversized label")
+        note = value.get("note", "")
+        if note and (not isinstance(note, str) or len(note) > 300):
+            raise LedgerBlocked("CASE_DIMENSIONS", f"{name}.note must be a short string")
+        labels_total += len(labels)
+    if not labels_total:
+        raise LedgerBlocked("CASE_DIMENSIONS", "every dimension is unknown; nothing to learn")
+    if len(str(payload["mechanism"])) > 500:
+        raise LedgerBlocked("CASE_FIELD", "mechanism must be <=500 characters")
+    for key in _FORBIDDEN_KEYS:
+        if key in payload:
+            raise LedgerBlocked("CASE_PRIVACY", f"{key} is not stored; pass source_text only")
+    if not str(payload.get("source_text") or "").strip():
+        raise LedgerBlocked("CASE_FIELD", "source_text is required to deduplicate the case")
+    url = str(payload.get("source_url") or "").strip()
+    if url and not url.startswith("https://"):
+        raise LedgerBlocked("CASE_FIELD", "source_url must be https")
+    performance = payload.get("relative_performance") or {"state": "unknown"}
+    if not isinstance(performance, dict) or performance.get("state") not in (
+            "unknown", "exploratory", "baseline_available"):
+        raise LedgerBlocked("CASE_FIELD",
+                            "relative_performance.state must be unknown, exploratory or baseline_available")
+    return payload
+
+
+def record_case(directory: Path, payload: Dict[str, Any], *, reviewer: str,
+                confirmed: bool) -> Dict[str, Any]:
+    """Record one observed case after dropping its raw text."""
+    directory = resolve_directory(directory)
+    if not confirmed:
+        raise LedgerBlocked("CONFIRM_REQUIRED", "recording a case needs explicit confirmation")
+    if not _normalize(reviewer):
+        raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer is required")
+    _validate_case(payload)
+    source_text = str(payload["source_text"])
+    fingerprint = _sha256(_normalize(source_text))
+    observed_at = str(payload["observed_at"]).strip()
+    day = observed_at[:10]
+    case_id = "XC-" + _sha256(fingerprint + day)[:12]
+    with _ledger_lock(directory):
+        existing = {case["case_id"]: case for case in _load_cases(directory)}
+        if case_id in existing:
+            return {"schema": STATUS_SCHEMA, "status": "DUPLICATE", "case_id": case_id,
+                    "detail": "same post already recorded for this observation day",
+                    "raw_text_stored": False}
+        record = {
+            "schema": CASE_SCHEMA,
+            "case_id": case_id,
+            "observed_at": observed_at,
+            "channel": payload["channel"],
+            "source_kind": payload["source_kind"],
+            "language": payload["language"],
+            "topic": _normalize(payload["topic"]).replace(" ", "-"),
+            "source_url": str(payload.get("source_url") or "").strip() or None,
+            "source_sha256": fingerprint,
+            "relative_performance": payload.get("relative_performance") or {"state": "unknown"},
+            "dimensions": {name: {
+                "labels": [str(label).strip() for label in value.get("labels", [])],
+                "unknown": bool(value.get("unknown", False)),
+                "note": str(value.get("note", "")).strip(),
+            } for name, value in payload["dimensions"].items()},
+            "mechanism": str(payload["mechanism"]).strip(),
+            "transfer": str(payload.get("transfer") or "").strip(),
+            "anti_pattern": bool(payload.get("anti_pattern", False)),
+            "rights_note": str(payload.get("rights_note") or "unknown").strip(),
+            "reviewer": reviewer.strip(),
+            "recorded_at": _now(),
+        }
+        _append_jsonl(directory / CASES_FILE, record)
+    return {"schema": STATUS_SCHEMA, "status": "RECORDED", "case_id": case_id,
+            "unknown_dimensions": [name for name, value in record["dimensions"].items()
+                                   if value["unknown"]],
+            "raw_text_stored": False}
+
+
+def _validate_experience(payload: Dict[str, Any], cases: Dict[str, Dict[str, Any]]) -> str:
+    """Validate the shared experience fields. Stage legality is decided later.
+
+    Creation and merge have different stage rules, so the caller checks those
+    against whether the record already exists.
+    """
+    if payload.get("schema") not in (None, EXPERIENCE_SCHEMA):
+        raise LedgerBlocked("EXPERIENCE_SCHEMA", f"schema must be {EXPERIENCE_SCHEMA}")
+    key = _normalize(payload.get("mechanism_key") or "")
+    if not _SLUG.match(key):
+        raise LedgerBlocked("EXPERIENCE_FIELD",
+                            "mechanism_key must be a lowercase slug (a-z 0-9 . _ : -)")
+    for field in ("statement", "transfer", "boundary"):
+        value = payload.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise LedgerBlocked("EXPERIENCE_FIELD", f"missing required field: {field}")
+        if len(value) > 800:
+            raise LedgerBlocked("EXPERIENCE_FIELD", f"{field} must be <=800 characters")
+    applies = payload.get("applies_to")
+    if not isinstance(applies, dict) or set(applies) != set(APPLIES_KEYS):
+        raise LedgerBlocked("EXPERIENCE_FIELD", "applies_to must contain " + ", ".join(APPLIES_KEYS))
+    for name, values in applies.items():
+        if not isinstance(values, list) or not values:
+            raise LedgerBlocked("EXPERIENCE_FIELD", f"applies_to.{name} must be a non-empty list")
+        if any(not isinstance(item, str) or not _normalize(item) or len(item) > 60
+               for item in values):
+            raise LedgerBlocked("EXPERIENCE_FIELD", f"applies_to.{name} has an invalid item")
+        if name == "languages" and any(item not in LANGUAGES for item in values):
+            raise LedgerBlocked("EXPERIENCE_FIELD",
+                                f"applies_to.languages must use {', '.join(LANGUAGES)}")
+    stage = payload.get("evidence_stage")
+    if stage not in EVIDENCE_STAGES:
+        raise LedgerBlocked("EXPERIENCE_FIELD",
+                            f"evidence_stage must be one of {', '.join(EVIDENCE_STAGES)}")
+    anti_pattern = payload.get("anti_pattern", False)
+    if not isinstance(anti_pattern, bool):
+        raise LedgerBlocked("EXPERIENCE_FIELD", "anti_pattern must be true or false")
+    if anti_pattern:
+        if stage not in ANTI_PATTERN_STAGES:
+            raise LedgerBlocked(
+                "EXPERIENCE_FIELD",
+                "an anti-pattern is research material, not a positive mechanism; "
+                f"its stage must be one of {', '.join(ANTI_PATTERN_STAGES)}")
+        if not str(payload.get("risk_note") or "").strip():
+            raise LedgerBlocked("EXPERIENCE_FIELD",
+                                "an anti-pattern needs risk_note: what a writer must avoid")
+    selected = payload.get("case_ids") or []
+    if not isinstance(selected, list) or any(not isinstance(item, str) for item in selected):
+        raise LedgerBlocked("EXPERIENCE_FIELD", "case_ids must be a list of case IDs")
+    unknown = sorted(set(selected) - set(cases))
+    if unknown:
+        raise LedgerBlocked("EXPERIENCE_FIELD", "unknown case IDs: " + ", ".join(unknown))
+    if stage == "external_observed" and not selected:
+        raise LedgerBlocked("EXPERIENCE_FIELD",
+                            "external_observed needs at least one observed case")
+    if selected and not anti_pattern and all(cases[item].get("anti_pattern") for item in selected):
+        raise LedgerBlocked(
+            "CASE_KIND_CONFLICT",
+            "every referenced case is an anti-pattern; record it as anti_pattern=true "
+            "with a risk_note instead of a positive mechanism")
+    return key
+
+
+def _experience_id(key: str) -> str:
+    return "XE-" + _sha256(key)[:8]
+
+
+def _experience_digest(experience: Dict[str, Any]) -> str:
+    material = {name: experience.get(name) for name in (
+        "experience_id", "mechanism_key", "statement", "applies_to", "transfer",
+        "boundary", "evidence_stage", "case_ids", "publications", "anti_pattern",
+        "risk_note")}
+    return _sha256(json.dumps(material, ensure_ascii=False, sort_keys=True))
+
+
+def record_experience(directory: Path, payload: Dict[str, Any], *, reviewer: str,
+                      confirmed: bool) -> Dict[str, Any]:
+    """Create or merge one writing experience; repeats never add a new rule.
+
+    A merge never changes ``evidence_stage``. Pausing is an owner decision, and
+    a paused experience must not come back because another case was merged.
+    """
+    directory = resolve_directory(directory)
+    if not confirmed:
+        raise LedgerBlocked("CONFIRM_REQUIRED", "recording an experience needs explicit confirmation")
+    if not _normalize(reviewer):
+        raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer is required")
+    with _ledger_lock(directory):
+        cases = {case["case_id"]: case for case in _load_cases(directory)}
+        key = _validate_experience(payload, cases)
+        document = _load_experiences(directory)
+        experiences = document["experiences"]
+        ident = _experience_id(key)
+        existing = next((item for item in experiences if item["experience_id"] == ident), None)
+        at = _now()
+        if existing is None:
+            if payload["evidence_stage"] not in CREATION_STAGES:
+                raise LedgerBlocked(
+                    "STAGE_NOT_DERIVABLE",
+                    f"a new experience cannot claim {payload['evidence_stage']!r}; start at "
+                    f"{' / '.join(CREATION_STAGES)} and earn the stage through a recorded "
+                    "application, a linked publication and same-age data")
+            record = {
+                "schema": EXPERIENCE_SCHEMA,
+                "experience_id": ident,
+                "mechanism_key": key,
+                "statement": payload["statement"].strip(),
+                "applies_to": {name: [_normalize(item).replace(" ", "-")
+                                      for item in payload["applies_to"][name]]
+                               for name in APPLIES_KEYS},
+                "transfer": payload["transfer"].strip(),
+                "boundary": payload["boundary"].strip(),
+                "evidence_stage": payload["evidence_stage"],
+                "case_ids": sorted(set(payload.get("case_ids") or [])),
+                "publications": [],
+                "anti_pattern": bool(payload.get("anti_pattern", False)),
+                "risk_note": str(payload.get("risk_note") or "").strip(),
+                "note": str(payload.get("note") or "").strip(),
+                "created_at": at,
+                "updated_at": at,
+                "history": [{"at": at, "action": "created", "reviewer": reviewer.strip(),
+                             "note": str(payload.get("note") or "").strip(),
+                             "evidence_stage": payload["evidence_stage"]}],
+            }
+            experiences.append(record)
+            _save_experiences(directory, document)
+            _write_atomic(directory / DIGEST_FILE, _digest_text(experiences))
+            return {"schema": STATUS_SCHEMA, "status": "CREATED", "experience_id": ident,
+                    "mechanism_key": key, "evidence_stage": payload["evidence_stage"]}
+        if bool(existing.get("anti_pattern", False)) != bool(payload.get("anti_pattern", False)):
+            raise LedgerBlocked(
+                "EXPERIENCE_KIND_CONFLICT",
+                "a positive experience and an anti-pattern are separate records; "
+                "use a different mechanism_key")
+        changed: List[str] = []
+        merged_cases = sorted(set(existing["case_ids"]) | set(payload.get("case_ids") or []))
+        if merged_cases != existing["case_ids"]:
+            existing["case_ids"] = merged_cases
+            changed.append("case_ids")
+        normalized_applies = {name: [_normalize(item).replace(" ", "-")
+                                     for item in payload["applies_to"][name]]
+                              for name in APPLIES_KEYS}
+        if normalized_applies != existing.get("applies_to"):
+            existing["applies_to"] = normalized_applies
+            changed.append("applies_to")
+        for field in ("statement", "transfer", "boundary", "risk_note"):
+            incoming = str(payload.get(field) or "").strip()
+            if incoming and incoming != str(existing.get(field) or "").strip():
+                existing[field] = incoming
+                changed.append(field)
+        stage_note = None
+        if payload["evidence_stage"] != existing["evidence_stage"]:
+            # Never a stage change through merge; say so instead of pretending.
+            stage_note = ("merge does not change evidence_stage; "
+                          f"requested {payload['evidence_stage']}, kept "
+                          f"{existing['evidence_stage']}; use set-stage")
+        existing["updated_at"] = at
+        history = {"at": at, "action": "merged", "reviewer": reviewer.strip(),
+                   "note": str(payload.get("note") or "").strip(), "changed": changed}
+        if stage_note:
+            history["stage_update_refused"] = stage_note
+        existing.setdefault("history", []).append(history)
+        _save_experiences(directory, document)
+        _write_atomic(directory / DIGEST_FILE, _digest_text(experiences))
+    result = {"schema": STATUS_SCHEMA, "status": "MERGED", "experience_id": ident,
+              "mechanism_key": key, "changed": changed, "case_count": len(merged_cases),
+              "evidence_stage": existing["evidence_stage"],
+              "stage_unchanged": True}
+    if stage_note:
+        result["stage_update_refused"] = stage_note
+    return result
+
+
+def _application_records(directory: Path, experience_id: str) -> List[Dict[str, Any]]:
+    return [item for item in _load_applications(directory)
+            if item.get("experience_id") == experience_id]
+
+
+def _latest_feedback(directory: Path, experience_id: str) -> Optional[Dict[str, Any]]:
+    receipts = [item for item in _load_feedback(directory)
+                if item.get("experience_id") == experience_id]
+    return receipts[-1] if receipts else None
+
+
+def _self_supported_refusal(directory: Path, experience: Dict[str, Any]) -> Optional[str]:
+    """Why ``self_supported`` is not yet earned, or ``None`` when it is.
+
+    A URL that merely looks right is not evidence of publication, ownership,
+    application or effect. The stage needs several own posts and real same-age
+    observations wired through the existing CSV contract.
+    """
+    publications = experience.get("publications") or []
+    if len(publications) < 2:
+        return ("self_supported needs at least two own published posts; "
+                f"this experience has {len(publications)}")
+    applications = {item.get("application_id") for item in
+                    _application_records(directory, experience["experience_id"])}
+    for publication in publications:
+        if publication.get("application_id") not in applications:
+            return ("each publication must be bound to a recorded application; "
+                    f"{publication.get('content_id')} is not")
+    receipt = _latest_feedback(directory, experience["experience_id"])
+    if receipt is None:
+        return ("no same-age feedback receipt exists; run 'feedback' against the "
+                "existing metric CSVs before claiming own-data support")
+    if receipt.get("data_state") != "COMPARABLE" or int(
+            receipt.get("comparable_series") or 0) < 2:
+        return ("the feedback receipt does not contain two comparable own posts with "
+                f"same-age data ({receipt.get('data_state')}, "
+                f"{receipt.get('comparable_series')} comparable)")
+    return None
+
+
+def _ensure_stage_allowed(directory: Path, experience: Dict[str, Any], stage: str) -> None:
+    if stage not in EVIDENCE_STAGES:
+        raise LedgerBlocked("EXPERIENCE_FIELD",
+                            f"evidence_stage must be one of {', '.join(EVIDENCE_STAGES)}")
+    if experience.get("anti_pattern") and stage not in ANTI_PATTERN_STAGES:
+        raise LedgerBlocked("EXPERIENCE_FIELD",
+                            "an anti-pattern cannot claim an applied/published/supported stage")
+    if stage == "applied":
+        if experience["evidence_stage"] == "insufficient":
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "an insufficient experience cannot become applied; collect evidence and "
+                "raise it to hypothesis first")
+        if not _application_records(directory, experience["experience_id"]):
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "applied needs a recorded application receipt naming the draft")
+    elif stage == "published":
+        if not experience.get("publications"):
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "published needs at least one linked own post and its application receipt")
+    elif stage == "self_supported":
+        refusal = _self_supported_refusal(directory, experience)
+        if refusal:
+            raise LedgerBlocked("EVIDENCE_INSUFFICIENT", refusal)
+
+
+def set_stage(directory: Path, experience_id: str, stage: str, *, note: str,
+              reviewer: str, confirmed: bool) -> Dict[str, Any]:
+    """Move an experience between evidence stages, keeping its history.
+
+    This is the only path that raises a stage. ``record_experience`` merges never
+    do, and a paused experience is revived only by this explicit call.
+    """
+    directory = resolve_directory(directory)
+    if not confirmed:
+        raise LedgerBlocked("CONFIRM_REQUIRED", "changing an evidence stage needs confirmation")
+    if not _normalize(reviewer) or not _normalize(note):
+        raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer and a reason are required")
+    with _ledger_lock(directory):
+        document = _load_experiences(directory)
+        experience = next((item for item in document["experiences"]
+                           if item["experience_id"] == experience_id), None)
+        if experience is None:
+            raise LedgerBlocked("EXPERIENCE_MISSING", experience_id)
+        _ensure_stage_allowed(directory, experience, stage)
+        previous = experience["evidence_stage"]
+        if previous == stage:
+            return {"schema": STATUS_SCHEMA, "status": "UNCHANGED",
+                    "experience_id": experience_id, "evidence_stage": stage}
+        experience["evidence_stage"] = stage
+        experience["updated_at"] = _now()
+        experience.setdefault("history", []).append(
+            {"at": experience["updated_at"], "action": "stage", "reviewer": reviewer.strip(),
+             "note": note.strip(), "from": previous, "to": stage})
+        _save_experiences(directory, document)
+        _write_atomic(directory / DIGEST_FILE, _digest_text(document["experiences"]))
+    return {"schema": STATUS_SCHEMA, "status": "STAGE_UPDATED", "experience_id": experience_id,
+            "from": previous, "to": stage}
+
+
+def link_publication(directory: Path, experience_id: str, *, content_id: str,
+                     status_url: str, experiment_variable: str, reviewer: str,
+                     confirmed: bool, ownership_attested: bool = False,
+                     mechanism_applied_attested: bool = False) -> Dict[str, Any]:
+    """Attach one real published post to the mechanism it tested.
+
+    A status URL proves the string's shape and nothing else. The reviewer must
+    attest that it is the owner's own post and that the post actually applied
+    this mechanism; the receipt records that attestation rather than turning a
+    URL into a machine claim. The post must also be bound to an existing
+    application receipt, so "published" cannot be reached without "applied".
+    """
+    directory = resolve_directory(directory)
+    if not confirmed:
+        raise LedgerBlocked("CONFIRM_REQUIRED", "linking a publication needs confirmation")
+    if not _normalize(reviewer) or not _normalize(content_id):
+        raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer and content_id are required")
+    if not (ownership_attested and mechanism_applied_attested):
+        raise LedgerBlocked(
+            "ATTESTATION_REQUIRED",
+            "confirm ownership_attested and mechanism_applied_attested: a well-formed "
+            "URL does not prove the post is yours or that it used this mechanism")
+    url = str(status_url or "").strip()
+    if not _STATUS_URL.match(url):
+        raise LedgerBlocked("URL_NOT_STATUS",
+                            "a real https://x.com/<handle>/status/<digits> URL is required")
+    variable = str(experiment_variable or "").strip()
+    if not _normalize(variable):
+        raise LedgerBlocked("EXPERIMENT_REQUIRED",
+                            "record the one mechanism/variable this post tested")
+    with _ledger_lock(directory):
+        document = _load_experiences(directory)
+        experience = next((item for item in document["experiences"]
+                           if item["experience_id"] == experience_id), None)
+        if experience is None:
+            raise LedgerBlocked("EXPERIENCE_MISSING", experience_id)
+        if experience["evidence_stage"] == "paused":
+            raise LedgerBlocked("EXPERIENCE_PAUSED",
+                                "a paused experience cannot be linked as a live publication")
+        if experience.get("anti_pattern"):
+            raise LedgerBlocked("ANTI_PATTERN_NOT_APPLICABLE",
+                                "an anti-pattern is not a positive mechanism to publish")
+        applications = [item for item in _application_records(directory, experience_id)
+                        if item.get("content_id") == content_id]
+        if not applications:
+            raise LedgerBlocked(
+                "APPLICATION_REQUIRED",
+                "link-publication needs a record-application receipt for this content_id; "
+                "published cannot be claimed without applied")
+        if any(item.get("content_id") == content_id
+               for item in experience.get("publications", [])):
+            return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
+                    "experience_id": experience_id, "content_id": content_id}
+        at = _now()
+        previous_stage = experience["evidence_stage"]
+        experience.setdefault("publications", []).append(
+            {"content_id": content_id.strip(), "status_url": url,
+             "experiment_variable": variable,
+             "application_id": applications[-1]["application_id"],
+             "ownership": "attested_by_reviewer",
+             "mechanism_application": "attested_by_reviewer",
+             "linked_at": at, "reviewer": reviewer.strip()})
+        experience["updated_at"] = at
+        history = [{"at": at, "action": "publication", "reviewer": reviewer.strip(),
+                    "note": content_id.strip(),
+                    "application_id": applications[-1]["application_id"]}]
+        if previous_stage not in ("published", "self_supported"):
+            experience["evidence_stage"] = "published"
+            history.append({"at": at, "action": "stage", "reviewer": reviewer.strip(),
+                            "note": "publication linked; data not yet evaluated",
+                            "from": previous_stage, "to": "published"})
+        experience.setdefault("history", []).extend(history)
+        _save_experiences(directory, document)
+        _write_atomic(directory / DIGEST_FILE, _digest_text(document["experiences"]))
+    return {"schema": STATUS_SCHEMA, "status": "LINKED", "experience_id": experience_id,
+            "content_id": content_id.strip(),
+            "publication_count": len(experience["publications"]),
+            "evidence_stage": experience["evidence_stage"],
+            "url_proof": "format_and_reviewer_attestation_only",
+            "data_verdict": "NOT_EVALUATED"}
+
+
+def _matches(values: Iterable[str], wanted: str) -> bool:
+    return any(value == "any" or value == wanted for value in values if value)
+
+
+def _score(experience: Dict[str, Any], query: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    """Judge applicability, or return ``None`` for an explicit conflict.
+
+    Applicability is decided from topic, audience, language and purpose only.
+    The evidence grade is a *separate, secondary* dimension: it never decides
+    whether an experience is relevant, and it is never a global first sort key,
+    so a mature but unrelated experience cannot displace a highly relevant
+    hypothesis. Language is a hard conflict; topic is a soft conflict that must
+    be explained as a transfer. A language-only or purpose-only match is never
+    enough.
+    """
+    applies = experience["applies_to"]
+    matched: List[str] = []
+    applicability = 0
+    if query["language"]:
+        if not _matches(applies["languages"], query["language"]):
+            return None
+        applicability += 1
+        matched.append("language")
+    topic_hit = bool(query["topic"]) and _matches(applies["topics"], query["topic"])
+    audience_hit = bool(query["audience"]) and _matches(applies["audience"], query["audience"])
+    purpose_hit = bool(query["purpose"]) and _matches(applies["purposes"], query["purpose"])
+    if topic_hit:
+        applicability += 3
+        matched.append("topic")
+    if audience_hit:
+        applicability += 2
+        matched.append("audience")
+    if purpose_hit:
+        applicability += 2
+        matched.append("purpose")
+    if query["audience"] and not audience_hit:
+        applicability -= 1
+    if query["purpose"] and not purpose_hit:
+        applicability -= 1
+    # Eligibility: a topic match stands alone; otherwise both audience and
+    # purpose must fit. Language alone never makes an unrelated mechanism fit.
+    eligible = topic_hit or (audience_hit and purpose_hit)
+    if not eligible:
+        return None
+    transfer_required = bool(query["topic"]) and not topic_hit
+    if transfer_required:
+        applicability -= 1
+    reason = []
+    if matched:
+        reason.append("matched " + ", ".join(matched))
+    if transfer_required:
+        reason.append("topic is a cross-topic transfer; state how the mechanism "
+                      "moves to this subject")
+    if query["audience"] and not audience_hit:
+        reason.append("audience differs; justify the transfer or prefer another experience")
+    if query["purpose"] and not purpose_hit:
+        reason.append("purpose differs; treat this as a secondary idea")
+    stage = experience["evidence_stage"]
+    return {"applicability": applicability,
+            "evidence_rank": EVIDENCE_RANK[stage],
+            "evidence_grade": EVIDENCE_GRADE[stage],
+            "matched": matched,
+            "transfer_required": transfer_required,
+            "fit_reason": "; ".join(reason) or "matched the supplied scope"}
+
+
+def search(directory: Path, *, topic: str = "", audience: str = "", language: str = "",
+           purpose: str = "", limit: int = 3, include_paused: bool = False,
+           include_anti_pattern: bool = False) -> Dict[str, Any]:
+    """Return the most relevant positive experiences, or an honest NO_MATCH.
+
+    Anti-patterns never enter the normal creative recommendation list. Ask for
+    them explicitly when the task is risk identification; the receipt then
+    labels every row ``RISK_IDENTIFICATION_ONLY``.
+    """
+    directory = resolve_directory(directory)
+    query = {name: _normalize(value).replace(" ", "-")
+             for name, value in (("topic", topic), ("audience", audience),
+                                 ("language", language), ("purpose", purpose))}
+    if not any(query.values()):
+        raise LedgerBlocked("QUERY_REQUIRED", "give at least one of topic, audience, language, purpose")
+    with _ledger_lock(directory):
+        document = _load_experiences(directory)
+        results = []
+        withheld = {"paused": 0, "anti_pattern": 0, "insufficient": 0,
+                    "scope_conflict": 0}
+        for experience in document["experiences"]:
+            anti = bool(experience.get("anti_pattern"))
+            if anti and not include_anti_pattern:
+                withheld["anti_pattern"] += 1
+                continue
+            if experience["evidence_stage"] == "paused" and not include_paused:
+                withheld["paused"] += 1
+                continue
+            if experience["evidence_stage"] == "insufficient":
+                withheld["insufficient"] += 1
+                continue
+            scored = _score(experience, query)
+            if scored is None:
+                withheld["scope_conflict"] += 1
+                continue
+            stage = experience["evidence_stage"]
+            exploratory = stage == "hypothesis"
+            if anti:
+                use = "RISK_IDENTIFICATION_ONLY"
+            elif stage == "paused":
+                use = "HISTORICAL_RESEARCH_ONLY"
+            elif exploratory:
+                use = "EXPLORATORY_MECHANISM"
+            else:
+                use = "POSITIVE_MECHANISM"
+            results.append({
+                "experience_id": experience["experience_id"],
+                "mechanism_key": experience["mechanism_key"],
+                "statement": experience["statement"],
+                "transfer": experience["transfer"],
+                "boundary": experience["boundary"],
+                "evidence_stage": stage,
+                "evidence_grade": scored["evidence_grade"],
+                "candidate_only": exploratory,
+                "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
+                "applies_to": experience["applies_to"],
+                "publications": len(experience.get("publications") or []),
+                "anti_pattern": anti,
+                "use": use,
+                "risk_note": experience.get("risk_note") or None,
+                "matched_on": scored["matched"],
+                "transfer_required": scored["transfer_required"],
+                "fit_reason": scored["fit_reason"],
+                "applicability": scored["applicability"],
+                "evidence_rank": scored["evidence_rank"],
+            })
+        # Applicability first; the evidence grade only orders candidates whose
+        # applicability is equal. This is the contract the owner set: a mature
+        # but less relevant experience must never outrank a highly relevant
+        # exploratory hypothesis.
+        results.sort(key=lambda item: (-item["applicability"], -item["evidence_rank"],
+                                       item["experience_id"]))
+        selected = results[:max(1, min(int(limit), 10))]
+        status = "MATCH" if selected else "NO_MATCH"
+        at = _now()
+        ledger_digest = _sha256((directory / EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        retrieval_id = "XR-" + _sha256(json.dumps(
+            [at, query, [item["experience_id"] for item in selected], ledger_digest],
+            sort_keys=True))[:12]
+        receipt = {
+            "schema": RETRIEVAL_SCHEMA,
+            "retrieval_id": retrieval_id,
+            "at": at,
+            "query": {name: value for name, value in query.items() if value},
+            "status": status,
+            "returned": [item["experience_id"] for item in selected],
+            "returned_grades": {item["experience_id"]: item["evidence_grade"]
+                                for item in selected},
+            "withheld": withheld,
+            "risk_view": bool(include_anti_pattern),
+            "ledger_sha256": ledger_digest,
+        }
+        _append_jsonl(directory / RETRIEVALS_FILE, receipt)
+    notes = []
+    if status == "NO_MATCH":
+        notes.append("No stored positive experience matches; draft from verified input "
+                     "without inventing a lesson.")
+    else:
+        notes.append("Apply at most one primary mechanism and state which one, why it "
+                     "fits, and how it becomes the owner's own content.")
+        if any(item["candidate_only"] for item in selected):
+            notes.append("An EXPLORATORY_MECHANISM is a hypothesis, not own-data support; "
+                         "treat this application as an unverified experiment and never "
+                         "present it as a mature writing rule.")
+        if any(item["use"] == "HISTORICAL_RESEARCH_ONLY" for item in selected):
+            notes.append("A paused experience is returned for historical review or risk "
+                         "identification only; it is never a positive recommendation.")
+    return {"schema": STATUS_SCHEMA, "status": status, "retrieval_id": retrieval_id,
+            "query": receipt["query"], "experiences": selected, "withheld": withheld,
+            "note": " ".join(notes)}
+
+
+def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: str,
+                       confirmed: bool) -> Dict[str, Any]:
+    """Record that one original draft actually used a retrieved experience.
+
+    The receipt is the verifiable link between retrieval and creation. It must
+    name the retrieval that returned the experience, the draft, the experience
+    version, where the draft changed, and why the mechanism fit. It is a
+    program record only: an independent Agent's semantic judgement stays
+    ``NOT_RUN`` until a separate top-level session is observed.
+    """
+    directory = resolve_directory(directory)
+    if not confirmed:
+        raise LedgerBlocked("CONFIRM_REQUIRED", "recording an application needs confirmation")
+    if not _normalize(reviewer):
+        raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer is required")
+    if payload.get("schema") not in (None, APPLICATION_SCHEMA):
+        raise LedgerBlocked("APPLICATION_SCHEMA", f"schema must be {APPLICATION_SCHEMA}")
+    for key in _FORBIDDEN_APPLICATION_KEYS:
+        if key in payload:
+            raise LedgerBlocked("APPLICATION_PRIVACY",
+                                f"{key} is not stored; cite a content_id or draft_id only")
+    experience_id = str(payload.get("experience_id") or "").strip()
+    retrieval_id = str(payload.get("retrieval_id") or "").strip()
+    applied_note = str(payload.get("applied_note") or "").strip()
+    location = str(payload.get("application_location") or "").strip()
+    structure = str(payload.get("structure_change") or "").strip()
+    fit_reason = str(payload.get("fit_reason") or "").strip()
+    boundary_check = str(payload.get("boundary_check") or "").strip()
+    content_id = str(payload.get("content_id") or "").strip()
+    draft_id = str(payload.get("draft_id") or "").strip()
+    if not experience_id:
+        raise LedgerBlocked("APPLICATION_FIELD", "experience_id is required")
+    if not retrieval_id:
+        raise LedgerBlocked("APPLICATION_FIELD",
+                            "retrieval_id is required: an application must name the search "
+                            "that returned the experience")
+    if not (content_id or draft_id):
+        raise LedgerBlocked("DRAFT_REQUIRED",
+                            "content_id or draft_id is required; without a real draft this "
+                            "is not a semantic application")
+    if not applied_note or len(applied_note) > 600:
+        raise LedgerBlocked("APPLICATION_FIELD",
+                            "applied_note must say how the draft used the experience (<=600 chars)")
+    if not location or len(location) > 200:
+        raise LedgerBlocked("APPLICATION_FIELD",
+                            "application_location must name where the draft changed (<=200 chars)")
+    if len(structure) > 400:
+        raise LedgerBlocked("APPLICATION_FIELD", "structure_change must be <=400 characters")
+    if not fit_reason or len(fit_reason) > 400:
+        raise LedgerBlocked("APPLICATION_FIELD",
+                            "fit_reason must explain why the experience fits (<=400 chars)")
+    if not boundary_check or len(boundary_check) > 400:
+        raise LedgerBlocked(
+            "APPLICATION_FIELD",
+            "boundary_check must state how the experience's boundary and counter-evidence "
+            "were considered before applying it (<=400 chars); the semantic judgement is "
+            "the Agent's, the program only requires that it was made")
+    with _ledger_lock(directory):
+        retrievals = _load_retrievals(directory)
+        retrieval = next((item for item in retrievals
+                          if item.get("retrieval_id") == retrieval_id), None)
+        if retrieval is None:
+            raise LedgerBlocked("RETRIEVAL_NOT_FOUND", retrieval_id)
+        if experience_id not in (retrieval.get("returned") or []):
+            raise LedgerBlocked(
+                "EXPERIENCE_NOT_RETRIEVED",
+                f"{experience_id} was not returned by {retrieval_id}; apply only what the "
+                "search actually returned")
+        query = payload.get("query") or retrieval.get("query") or {}
+        if not isinstance(query, dict):
+            raise LedgerBlocked("APPLICATION_FIELD", "query must be an object")
+        normalized_query = {name: _normalize(query.get(name)).replace(" ", "-")
+                            for name in ("topic", "audience", "language", "purpose")}
+        supplied = {name: value for name, value in normalized_query.items() if value}
+        if supplied and supplied != retrieval.get("query"):
+            raise LedgerBlocked(
+                "QUERY_MISMATCH",
+                "the application query must match the recorded retrieval; run search again "
+                "with the real brief")
+        document = _load_experiences(directory)
+        experience = next((item for item in document["experiences"]
+                           if item["experience_id"] == experience_id), None)
+        if experience is None:
+            raise LedgerBlocked("EXPERIENCE_MISSING", experience_id)
+        if experience["evidence_stage"] == "paused":
+            raise LedgerBlocked("EXPERIENCE_PAUSED",
+                                "a paused experience cannot be applied as a live mechanism")
+        if experience["evidence_stage"] == "insufficient":
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "an insufficient experience is not a validated mechanism to apply; "
+                "keep it as a hypothesis until the evidence improves")
+        if experience.get("anti_pattern"):
+            raise LedgerBlocked("ANTI_PATTERN_NOT_APPLICABLE",
+                                "an anti-pattern is used to avoid a mechanism, not to apply it")
+        stage_at_application = experience["evidence_stage"]
+        exploratory = stage_at_application == "hypothesis"
+        if exploratory:
+            # ``is not True`` rejects a JSON string "false", "no", "0" or any
+            # other truthy non-boolean; only an explicit boolean true is an
+            # acknowledgement.
+            if payload.get("exploratory_acknowledged") is not True:
+                raise LedgerBlocked(
+                    "EXPLORATORY_ACK_REQUIRED",
+                    "a hypothesis is an unverified experiment: set exploratory_acknowledged "
+                    "to the boolean true (not a string) and do not present it as a mature "
+                    "writing rule")
+        key = (experience_id, content_id or draft_id)
+        if any((item.get("experience_id"), item.get("content_id") or item.get("draft_id")) == key
+               for item in _load_applications(directory)):
+            return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
+                    "experience_id": experience_id, "content_id": content_id or None,
+                    "draft_id": draft_id or None}
+        at = _now()
+        ident = "XA-" + _sha256(experience_id + "|" + (content_id or draft_id) + "|" + at)[:12]
+        digest = _experience_digest(experience)
+        receipt = {
+            "schema": APPLICATION_SCHEMA,
+            "application_id": ident,
+            "retrieval_id": retrieval_id,
+            "experience_id": experience_id,
+            "mechanism_key": experience["mechanism_key"],
+            "experience_sha256": digest,
+            "experience_updated_at": experience.get("updated_at"),
+            # The evidence state *at application time*, frozen into the receipt.
+            # Later upgrades, pauses or edits never rewrite this; ``verify``
+            # reports the current snapshot separately.
+            "evidence_stage_at_application": stage_at_application,
+            "evidence_grade_at_application": EVIDENCE_GRADE[stage_at_application],
+            "exploratory_at_application": exploratory,
+            "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
+            "content_id": content_id or None,
+            "draft_id": draft_id or None,
+            "purpose": (payload.get("purpose") or None),
+            "application_location": location,
+            "structure_change": structure or None,
+            "applied_note": applied_note,
+            "fit_reason": fit_reason,
+            "boundary_check": boundary_check,
+            "query": retrieval.get("query") or {},
+            "reviewer": reviewer.strip(),
+            "at": at,
+            "receipt_kind": "PROGRAM_RECORD",
+            "semantic_acceptance": "NOT_RUN",
+        }
+        _append_jsonl(directory / APPLICATIONS_FILE, receipt)
+    return {"schema": STATUS_SCHEMA, "status": "APPLIED", "application_id": ident,
+            "experience_id": experience_id, "content_id": content_id or None,
+            "draft_id": draft_id or None, "retrieval_id": retrieval_id,
+            "experience_sha256": digest,
+            "evidence_stage_at_application": stage_at_application,
+            "exploratory_at_application": exploratory,
+            "usage_limit": HYPOTHESIS_LIMIT if exploratory else None,
+            "semantic_acceptance": "NOT_RUN"}
+
+
+def _read_posts(data_dir: Path) -> List[Dict[str, str]]:
+    import csv
+    path = data_dir / "posts.csv"
+    if not path.is_file():
+        raise LedgerBlocked("METRICS_MISSING", f"{path} does not exist")
+    required = {"content_id", "mode", "status", "x_post_url", "account_handle",
+                "post_published_at"}
+    with path.open("r", newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        fields = set(reader.fieldnames or [])
+        if not required.issubset(fields):
+            raise LedgerBlocked("METRICS_COLUMNS",
+                                f"posts.csv lacks {sorted(required - fields)}")
+        return [row for row in reader]
+
+
+def _parse_time(value: Any):
+    from contentops.publish import metric_windows
+    return metric_windows.parse_timestamp(value)
+
+
+def _window_observation(content_id: str, published_at: str,
+                        snapshots: List[Dict[str, Any]], window: str) -> Dict[str, Any]:
+    """One content id's same-age observation, using the existing window audit."""
+    from contentops.publish import metric_windows
+    try:
+        audit = metric_windows.audit_content(content_id, published_at, snapshots)
+    except metric_windows.WindowAuditError as exc:
+        raise LedgerBlocked(exc.code, f"content {content_id!r}: {exc.detail}")
+    entry = audit["windows"][window]
+    result = {"content_id": content_id, "window": window, "status": entry["status"],
+              "impressions": entry.get("impressions"), "observed_at": entry.get("observed_at"),
+              "metric_definition_version": None, "age_hours": None}
+    if entry["status"] != metric_windows.OBSERVED:
+        return result
+    published = metric_windows.parse_timestamp(published_at)
+    observed = metric_windows.parse_timestamp(entry["observed_at"])
+    result["age_hours"] = round((observed - published).total_seconds() / 3600, 2)
+    match = None
+    for row in snapshots:
+        if str(row.get("content_id") or "").strip() != content_id:
+            continue
+        if str(row.get("age_window") or "").strip().upper() != window:
+            continue
+        try:
+            if metric_windows.parse_timestamp(row.get("observed_at")) != observed:
+                continue
+        except metric_windows.WindowAuditError:
+            continue
+        match = row
+        break
+    result["metric_definition_version"] = (
+        str(match.get("metric_definition_version") or "").strip() if match else None)
+    low, high = FEEDBACK_AGE_HOURS[window]
+    if not low <= result["age_hours"] <= high:
+        result["status"] = "AGE_INCOMPARABLE"
+    if entry.get("impressions_missing"):
+        result["status"] = "DATA_MISSING"
+    return result
+
+
+def feedback(directory: Path, *, data_dir: Path, window: str = "T+24H",
+             experience_id: str = "", reviewer: str = "") -> Dict[str, Any]:
+    """Join experience -> application -> publication -> same-age metrics.
+
+    This is a read-only adapter over the existing ``posts.csv`` and
+    ``x-metric-snapshots.csv`` contracts; it copies no metric table. It writes
+    one derived feedback receipt and never changes a stage. A suggestion to
+    continue, adjust or pause is descriptive and needs the owner's confirmation.
+    """
+    directory = resolve_directory(directory)
+    metrics_dir = resolve_directory(data_dir)
+    if window not in FEEDBACK_WINDOWS:
+        raise LedgerBlocked("WINDOW_INVALID", f"window must be one of {', '.join(FEEDBACK_WINDOWS)}")
+    posts = _read_posts(metrics_dir)
+    from contentops.publish import metric_windows
+    try:
+        snapshots = metric_windows.read_snapshots_csv(metrics_dir / "x-metric-snapshots.csv")
+    except metric_windows.WindowAuditError as exc:
+        raise LedgerBlocked(exc.code, exc.detail)
+    post_index: Dict[str, Optional[Dict[str, str]]] = {}
+    for row in posts:
+        key = str(row.get("content_id") or "").strip()
+        if not key:
+            continue
+        post_index[key] = None if key in post_index else row
+    own = {}
+    for row in posts:
+        if (row.get("status") or "").strip().lower() not in PUBLISHED_STATES:
+            continue
+        url = str(row.get("x_post_url") or "").strip()
+        if not _STATUS_URL.match(url):
+            continue
+        if not str(row.get("post_published_at") or "").strip():
+            continue
+        own[(row.get("content_id"), url)] = row
+    all_receipts = []
+    with _ledger_lock(directory):
+        document = _load_experiences(directory)
+        applications = _load_applications(directory)
+        experiences = [item for item in document["experiences"]
+                       if not experience_id or item["experience_id"] == experience_id]
+        if experience_id and not experiences:
+            raise LedgerBlocked("EXPERIENCE_MISSING", experience_id)
+        for experience in experiences:
+            ident = experience["experience_id"]
+            applied = [item for item in applications if item.get("experience_id") == ident]
+            applied_ids = {item.get("content_id") for item in applied if item.get("content_id")}
+            publications = {item.get("content_id"): item
+                            for item in experience.get("publications") or []}
+            entries = []
+            states = set()
+            series = []
+            for content_id in sorted(applied_ids | set(publications)):
+                publication = publications.get(content_id)
+                post = post_index.get(content_id)
+                entry = {"content_id": content_id, "state": None, "impressions": None,
+                         "observed_at": None, "metric_definition_version": None,
+                         "age_hours": None}
+                if post is None:
+                    entry["state"] = "CONTENT_ID_MISSING"
+                elif (post.get("status") or "").strip().lower() not in PUBLISHED_STATES:
+                    entry["state"] = "NOT_PUBLISHED"
+                elif publication is None:
+                    entry["state"] = "PUBLICATION_NOT_LINKED"
+                elif str(post.get("x_post_url") or "").strip() != str(
+                        publication.get("status_url") or "").strip():
+                    entry["state"] = "URL_MISMATCH"
+                elif (post.get("content_id"), post.get("x_post_url")) not in own:
+                    entry["state"] = "UNVERIFIABLE_POST"
+                else:
+                    observed = _window_observation(
+                        content_id, str(post.get("post_published_at") or ""), snapshots, window)
+                    entry.update({name: observed[name] for name in (
+                        "status", "impressions", "observed_at",
+                        "metric_definition_version", "age_hours")})
+                    entry["state"] = observed["status"]
+                    if observed["status"] == "OBSERVED":
+                        series.append(entry)
+                states.add(entry["state"])
+                entries.append(entry)
+            definitions = {item["metric_definition_version"] for item in series
+                           if item["metric_definition_version"]}
+            if len(definitions) > 1:
+                data_state = "DEFINITION_INCOMPARABLE"
+            elif len(series) >= 2:
+                data_state = "COMPARABLE"
+            elif ({"DATA_MISSING", "AGE_INCOMPARABLE", "DUE_MISSING"} & states):
+                data_state = "DATA_MISSING"
+            elif "URL_MISMATCH" in states or "CONTENT_ID_MISSING" in states:
+                data_state = "LINK_MISMATCH"
+            elif series:
+                data_state = "INSUFFICIENT_SERIES"
+            else:
+                data_state = "NOT_PUBLISHED"
+            baseline_values = []
+            for (content_id, url), row in own.items():
+                if content_id in applied_ids:
+                    continue
+                if not _CONTENT_ID.match(str(content_id or "")):
+                    continue
+                if (row.get("mode") or "").strip().lower() not in ORIGINAL_MODES:
+                    continue
+                observed = _window_observation(
+                    content_id, str(row.get("post_published_at") or ""), snapshots, window)
+                if observed["status"] == "OBSERVED" and observed["impressions"] is not None:
+                    baseline_values.append(observed["impressions"])
+            baseline_samples = len(baseline_values)
+            if data_state != "COMPARABLE":
+                verdict = "INSUFFICIENT_DATA"
+            elif baseline_samples < 2:
+                verdict = "INSUFFICIENT_BASELINE"
+            else:
+                import statistics
+                baseline_median = statistics.median(baseline_values)
+                own_median = statistics.median(item["impressions"] for item in series)
+                if baseline_median > 0 and own_median >= baseline_median * 1.2:
+                    verdict = "CONTINUE_OBSERVE"
+                elif baseline_median > 0 and own_median <= baseline_median * 0.8:
+                    verdict = "ADJUST_OR_PAUSE_SUGGESTED"
+                else:
+                    verdict = "INCONCLUSIVE_SIGNAL"
+            at = _now()
+            feedback_id = "XF-" + _sha256(ident + "|" + window + "|" + at)[:12]
+            receipt = {
+                "schema": FEEDBACK_SCHEMA,
+                "feedback_id": feedback_id,
+                "at": at,
+                "experience_id": ident,
+                "window": window,
+                "data_state": data_state,
+                "comparable_series": len(series),
+                "baseline_samples": baseline_samples,
+                "metric_definitions": sorted(definitions),
+                "entries": entries,
+                "verdict": verdict,
+                "proposed_action": (
+                    "Continue observing; do not change the experience from one window."
+                    if verdict == "CONTINUE_OBSERVE" else
+                    "Review the boundary or the writing approach with the owner."
+                    if verdict == "ADJUST_OR_PAUSE_SUGGESTED" else
+                    "Run no permanent change; collect comparable same-age observations."
+                    if verdict in ("INSUFFICIENT_DATA", "INSUFFICIENT_BASELINE") else
+                    "Signal is mixed; keep observing without a permanent change."),
+                "owner_confirmation_required": True,
+                "production_status": "NOT_AUTHORIZED",
+                "attribution": "DESCRIPTIVE_ONLY",
+                "source": "USER_SUPPLIED_LOCAL_CSV_UNVERIFIED",
+                "reviewer": reviewer.strip() or None,
+                "network_used": False,
+                "metrics_copied": False,
+            }
+            _append_jsonl(directory / FEEDBACK_FILE, receipt)
+            all_receipts.append({"feedback_id": feedback_id, "experience_id": ident,
+                                 "window": window, "data_state": data_state,
+                                 "comparable_series": len(series),
+                                 "baseline_samples": baseline_samples, "verdict": verdict,
+                                 "proposed_action": receipt["proposed_action"],
+                                 "owner_confirmation_required": True,
+                                 "entries": entries})
+    return {"schema": STATUS_SCHEMA, "status": "FEEDBACK_RECORDED",
+            "window": window, "experience_count": len(experiences),
+            "receipts": all_receipts, "metrics_copied": False,
+            "owner_confirmation_required": True}
+
+
+def _digest_text(experiences: List[Dict[str, Any]]) -> str:
+    lines = [
+        "# X writing experience digest (local, private)",
+        "",
+        "> Generated from the local ledger. No third-party full text, handle or raw",
+        "> metric dump is stored here. A stage is a claim about evidence, not reach.",
+        "",
+        "Read this before an original draft. Apply at most one primary mechanism and",
+        "state which experience was used and why it fits.",
+        "",
+    ]
+    positive = [item for item in experiences if not item.get("anti_pattern")]
+    anti = [item for item in experiences if item.get("anti_pattern")]
+    if not experiences:
+        return "\n".join(lines + ["No experience recorded yet.", ""]) + "\n"
+    order = {stage: index for index, stage in enumerate(EVIDENCE_STAGES)}
+
+    def render(experience: Dict[str, Any]) -> List[str]:
+        applies = experience["applies_to"]
+        stage = experience["evidence_stage"]
+        grade = EVIDENCE_GRADE[stage]
+        rows = [
+            f"## {experience['experience_id']} — {experience['mechanism_key']}",
+            "",
+            f"- Stage: `{stage}` ({grade}); cases: {len(experience['case_ids'])}; "
+            f"publications: {len(experience.get('publications') or [])}",
+            f"- Applies to: topics={', '.join(applies['topics'])}; "
+            f"audience={', '.join(applies['audience'])}; "
+            f"languages={', '.join(applies['languages'])}; "
+            f"purposes={', '.join(applies['purposes'])}",
+            f"- Mechanism: {experience['statement']}",
+            f"- Transfer: {experience['transfer']}",
+            f"- Boundary / counter-evidence: {experience['boundary']}",
+        ]
+        if stage == "hypothesis":
+            rows.append(f"- Usage limit: {HYPOTHESIS_LIMIT}")
+        elif stage == "paused":
+            rows.append("- Historical review only: paused; never apply as a positive mechanism.")
+        elif stage == "insufficient":
+            rows.append("- Not recommended: insufficient evidence; keep as research only.")
+        if experience.get("anti_pattern"):
+            rows.append(f"- Risk to avoid: {experience.get('risk_note') or 'unspecified'}")
+        rows.append("")
+        return rows
+
+    for experience in sorted(positive, key=lambda item: (
+            order.get(item["evidence_stage"], 99), item["experience_id"])):
+        lines += render(experience)
+    if anti:
+        lines += ["## Anti-patterns — risk identification only, never recommendations", ""]
+        for experience in sorted(anti, key=lambda item: item["experience_id"]):
+            lines += render(experience)
+    return "\n".join(lines) + "\n"
+
+
+def digest(directory: Path) -> Dict[str, Any]:
+    """Regenerate the human/Agent-readable digest from the JSON ledger."""
+    directory = resolve_directory(directory)
+    with _ledger_lock(directory):
+        document = _load_experiences(directory)
+        _write_atomic(directory / DIGEST_FILE, _digest_text(document["experiences"]))
+    return {"schema": STATUS_SCHEMA, "status": "READY",
+            "path": str(directory / DIGEST_FILE),
+            "experience_count": len(document["experiences"])}
+
+
+def verify(directory: Path) -> Dict[str, Any]:
+    """Read the ledger back from disk and report what is actually stored."""
+    directory = resolve_directory(directory)
+    document = _load_experiences(directory)
+    cases = _load_cases(directory)
+    applications = _load_applications(directory)
+    retrievals = _load_retrievals(directory)
+    feedbacks = _load_feedback(directory)
+    case_ids = {case["case_id"] for case in cases}
+    experience_ids = {experience["experience_id"] for experience in document["experiences"]}
+    retrieval_ids = {item.get("retrieval_id") for item in retrievals}
+    application_ids = {item.get("application_id") for item in applications}
+    problems: List[str] = []
+    stale_snapshots = 0
+    legacy_stage_unknown = 0
+    seen_keys = set()
+    seen_cases = set()
+    publication_urls = 0
+    for case in cases:
+        if case.get("case_id") in seen_cases:
+            problems.append("duplicate case_id: " + str(case.get("case_id")))
+        seen_cases.add(case.get("case_id"))
+    for experience in document["experiences"]:
+        if experience["mechanism_key"] in seen_keys:
+            problems.append("duplicate mechanism_key: " + experience["mechanism_key"])
+        seen_keys.add(experience["mechanism_key"])
+        missing = sorted(set(experience["case_ids"]) - case_ids)
+        if missing:
+            problems.append(f"{experience['experience_id']} references missing cases: "
+                            + ", ".join(missing))
+        if experience.get("anti_pattern") and not experience.get("risk_note"):
+            problems.append(f"{experience['experience_id']} is an anti-pattern without risk_note")
+        for publication in experience.get("publications") or []:
+            if _STATUS_URL.match(str(publication.get("status_url") or "")):
+                publication_urls += 1
+            if publication.get("application_id") not in application_ids:
+                problems.append(
+                    f"{experience['experience_id']} publication "
+                    f"{publication.get('content_id')} has no application receipt")
+        if experience["evidence_stage"] == "self_supported":
+            refusal = _self_supported_refusal(directory, experience)
+            if refusal:
+                problems.append(f"{experience['experience_id']} claims self_supported: {refusal}")
+    for case in cases:
+        for key in _FORBIDDEN_KEYS | _INPUT_ONLY_KEYS:
+            if key in case:
+                problems.append(f"{case['case_id']} stores forbidden field {key}")
+    for application in applications:
+        if application.get("experience_id") not in experience_ids:
+            problems.append(f"{application.get('application_id')} references missing experience: "
+                            + str(application.get("experience_id")))
+        if application.get("retrieval_id") not in retrieval_ids:
+            problems.append(f"{application.get('application_id')} has no retrieval receipt")
+        else:
+            retrieval = next(item for item in retrievals
+                             if item.get("retrieval_id") == application.get("retrieval_id"))
+            if application.get("experience_id") not in (retrieval.get("returned") or []):
+                problems.append(
+                    f"{application.get('application_id')} applies an experience its retrieval "
+                    "did not return")
+        experience = next((item for item in document["experiences"]
+                           if item["experience_id"] == application.get("experience_id")), None)
+        if not application.get("evidence_stage_at_application"):
+            # A historical receipt written before the stage was recorded. It is
+            # reported as unknown, never back-filled with the current stage.
+            legacy_stage_unknown += 1
+        if experience is not None and application.get("experience_sha256"):
+            if application["experience_sha256"] != _experience_digest(experience):
+                stale_snapshots += 1
+    for receipt in feedbacks:
+        if receipt.get("experience_id") not in experience_ids:
+            problems.append(f"{receipt.get('feedback_id')} references missing experience: "
+                            + str(receipt.get("experience_id")))
+    digest_path = directory / DIGEST_FILE
+    if not digest_path.is_file():
+        problems.append("experience-digest.md is missing")
+    else:
+        expected = _digest_text(document["experiences"])
+        if digest_path.read_text(encoding="utf-8") != expected:
+            problems.append("experience-digest.md is stale; run 'digest'")
+    interrupted = sorted(path.name for path in directory.glob("*.tmp"))
+    if interrupted:
+        problems.append("interrupted write left temporary files: " + ", ".join(interrupted))
+    files = {}
+    for name in (CASES_FILE, EXPERIENCES_FILE, DIGEST_FILE, APPLICATIONS_FILE,
+                 FEEDBACK_FILE):
+        path = directory / name
+        files[name] = _sha256(path.read_text(encoding="utf-8")) if path.exists() else None
+    return {
+        "schema": STATUS_SCHEMA,
+        "status": "VERIFIED" if not problems else "PROBLEMS",
+        "directory": str(directory),
+        "case_count": len(cases),
+        "experience_count": len(document["experiences"]),
+        "application_count": len(applications),
+        "feedback_count": len(feedbacks),
+        "evidence_stages": {stage: sum(1 for item in document["experiences"]
+                                       if item["evidence_stage"] == stage)
+                            for stage in EVIDENCE_STAGES},
+        "anti_pattern_count": sum(1 for item in document["experiences"]
+                                  if item.get("anti_pattern")),
+        "publications_with_status_url": publication_urls,
+        "stale_application_snapshots": stale_snapshots,
+        "applications_missing_evidence_stage": legacy_stage_unknown,
+        "single_writer": True,
+        "lock_file": LOCK_FILE,
+        "raw_text_stored": False,
+        "files": files,
+        "problems": problems,
+    }

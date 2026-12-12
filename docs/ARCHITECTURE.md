@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-13 — repaired `src/contentops/x/` (private writing-experience ledger, PR #264); unrelated facts unchanged.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
 > Last verified: 2026-12-11 (P0 security branch). `media/` now also owns `paid_lease.py`: one durable cross-process reservation per billable MiniMax request (H3, Speech, Image, native T2A), with an OS lock and non-expiring RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS state; the H3 HTTP transport refuses `create_task` without a RUNNING lease. Bundle consumption now requires `status: approved`.
@@ -217,7 +218,8 @@ src/contentops/
 ├── media/                ← contracts, billing, providers, manifest, validation,
 │                           transform, QC canonicalization, rights gate, media-use
 ├── skills/               ← authorization, execution gate, grant source
-└── golden/               ← Golden identity, evidence locks, review, A/B variants
+├── golden/               ← Golden identity, evidence locks, review, A/B variants
+└── x/                    ← Private X writing-experience ledger (offline, no platform action)
 
 runtime/
 ├── easel-pins.json               ← canonical Easel pin registry (the lock is derived)
