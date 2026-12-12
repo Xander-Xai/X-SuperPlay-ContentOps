@@ -179,12 +179,14 @@ class PlanTest(unittest.TestCase):
         plan = route.plan_execution(task(), selection(), route.probe(environment={}))
         self.assertEqual(plan["action"], "CREATE_HANDOFF")
 
-    def test_minimax_plans_through_the_existing_entry_point(self):
+    def test_minimax_plans_through_the_gated_execution_entry(self):
         plan = route.plan_execution(
             task(), selection(provider=route.MINIMAX),
             route.probe(environment={"MINIMAX_SUBSCRIPTION_KEY": "present"}))
         self.assertEqual(plan["action"], "PROVIDER_CALL")
-        self.assertEqual(plan["entry"], "python scripts/generate_image.py")
+        self.assertIn("--execute", plan["entry"])
+        self.assertIn("image_task.py", plan["entry"])
+        self.assertIn("--task", plan["legacy_entry"])
         self.assertEqual(plan["cost"], "UNKNOWN")
 
     def test_codex_without_a_host_tool_is_unavailable(self):

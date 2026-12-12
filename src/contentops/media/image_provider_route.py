@@ -41,8 +41,8 @@ A hand-produced file is never marked as a provider call and never as published.
 What this module does not do
 ----------------------------
 It does not call MiniMax, does not start a process, does not open a browser, and
-does not touch a credential value. It plans, records and refuses. The actual
-MiniMax call stays in its existing entry point, with its own billing guard.
+never returns, prints or stores a credential value. The actual MiniMax call
+happens in :mod:`contentops.media.image_execution`, behind this gate.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from contentops.media import image_qc
 from contentops.media.image_container import ImageContainerError, sniff_image_file
@@ -66,8 +66,10 @@ __all__ = [
     "TaskFormatError",
     "import_result",
     "load_selection",
+    "names_an_assistant",
     "new_handoff",
     "new_selection",
+    "official_credential_resolver",
     "plan_execution",
     "probe",
     "read_handoff",
@@ -151,13 +153,20 @@ def _names_an_assistant(value: str) -> bool:
     return any(marker in text for marker in _ASSISTANT_SUBSTRINGS)
 
 
+def names_an_assistant(value: str) -> bool:
+    """Public view of the rule: an assistant name may not authorise anything."""
+    return _names_an_assistant(value)
+
+
 # ---------------------------------------------------------------------------
 # availability, without spending anything
 # ---------------------------------------------------------------------------
 
 
 def probe(*, environment: Optional[Mapping[str, str]] = None,
-          host_tools: Optional[Mapping[str, str]] = None) -> Dict[str, Dict[str, Any]]:
+          host_tools: Optional[Mapping[str, str]] = None,
+          credential_resolver: Optional[Callable[[], bool]] = None
+          ) -> Dict[str, Dict[str, Any]]:
     """Report what each provider *could* do here, without generating anything.
 
     ``host_tools`` is how the host declares a native tool it actually exposes.
@@ -165,13 +174,23 @@ def probe(*, environment: Optional[Mapping[str, str]] = None,
     and guessing that "a Skill is installed" means "a tool is callable" is
     exactly the mistake that produced a broken Codex expectation before.
 
-    A probe never costs money and never reads a credential value — only whether
-    the variable is present.
+    ``credential_resolver`` is how a caller adds the official CLI's own config
+    file to the environment check. Keep it out of the default so a probe with an
+    explicit ``environment`` describes exactly that mapping; a caller that wants
+    the real host path passes :func:`official_credential_resolver`.
+
+    A probe never costs money and never returns or prints a credential value —
+    only whether one is present.
     """
     environment = dict(environment or {})
     host_tools = dict(host_tools or {})
     minimax_key = any(environment.get(name) for name in
                       ("MINIMAX_SUBSCRIPTION_KEY", "MINIMAX_API_KEY"))
+    if not minimax_key and credential_resolver is not None:
+        try:
+            minimax_key = bool(credential_resolver())
+        except Exception:  # noqa: BLE001 - availability must never raise
+            minimax_key = False
     report: Dict[str, Dict[str, Any]] = {
         MINIMAX: {
             "state": "NEEDS_AUTHORIZATION" if minimax_key else "NOT_CONFIGURED",
@@ -240,16 +259,40 @@ def probe(*, environment: Optional[Mapping[str, str]] = None,
 # ---------------------------------------------------------------------------
 
 
+def official_credential_resolver() -> bool:
+    """Whether the official CLI's own config supplies a MiniMax credential.
+
+    The ops entry resolves a key from an environment variable *or* the CLI config
+    file, so a probe that only looks at the environment under-reports a provider
+    that would in fact run. This asks the same resolver and returns a boolean;
+    the credential value is never returned or printed.
+    """
+    from contentops.media.credentials import resolve_credential
+
+    try:
+        resolve_credential()
+    except Exception:  # noqa: BLE001 - absence is a boolean answer here
+        return False
+    return True
+
+
 def new_selection(*, task_id: str, provider: str, image_count: int,
                   authorized_by: str, authorized_at: str,
                   max_rounds: int = DEFAULT_MAX_ROUNDS,
                   cash_budget: Optional[float] = None,
                   currency: Optional[str] = None,
-                  scope: str = "") -> Dict[str, Any]:
+                  scope: str = "",
+                  content_sha256: str = "",
+                  acknowledge_unknown_cost: bool = False) -> Dict[str, Any]:
     """Build the record of a person's choice for ONE task.
 
     The caller is expected to have asked. This function does not ask and does not
     authorise by itself — it is the shape of the answer that will be checked.
+
+    ``content_sha256`` binds the choice to the task content that was approved, so
+    a later edit to the prompts or the picture list cancels the choice instead of
+    silently reusing it. ``acknowledge_unknown_cost`` is the person saying they
+    understand a cash budget cannot cap a provider whose price is unobservable.
     """
     return {
         "schema": SELECTION_SCHEMA,
@@ -257,10 +300,13 @@ def new_selection(*, task_id: str, provider: str, image_count: int,
         "provider": str(provider or "").strip(),
         "image_count": image_count,
         "rounds_used": 0,
+        "images_delivered": 0,
         "max_rounds": max_rounds,
         "cash_budget": cash_budget,
         "currency": currency,
         "scope": str(scope or "").strip(),
+        "content_sha256": str(content_sha256 or "").strip().lower(),
+        "acknowledge_unknown_cost": bool(acknowledge_unknown_cost),
         "authorized_by": str(authorized_by or "").strip(),
         "authorized_at": str(authorized_at or "").strip(),
         "note": (
@@ -315,6 +361,13 @@ def validate_selection(selection: Mapping[str, Any]) -> List[str]:
         problems.append(f"SELECTION_BUDGET_INVALID: cash_budget is {budget!r}")
     if budget is not None and not str(selection.get("currency") or "").strip():
         problems.append("SELECTION_BUDGET_INVALID: a cash budget needs a currency")
+    delivered = selection.get("images_delivered", 0)
+    if not isinstance(delivered, int) or isinstance(delivered, bool) or delivered < 0:
+        problems.append(f"SELECTION_COUNT_INVALID: images_delivered is {delivered!r}")
+    content_sha = str(selection.get("content_sha256") or "").strip()
+    if content_sha and not re.fullmatch(r"[0-9a-f]{64}", content_sha.lower()):
+        problems.append("SELECTION_CONTENT_INVALID: content_sha256 is not a sha256 "
+                        "digest")
     authorized_by = str(selection.get("authorized_by") or "").strip()
     if not authorized_by:
         problems.append("SELECTION_NOT_AUTHORIZED: authorized_by is empty; the gate "
@@ -399,6 +452,17 @@ def plan_execution(task: Mapping[str, Any], selection: Optional[Mapping[str, Any
 
     capabilities = capabilities or probe()
 
+    if selection is None and not needs_generative:
+        return {
+            "action": "DETERMINISTIC_ONLY",
+            "task_id": task_id,
+            "requested_images": requested_count,
+            "note": (
+                "this task declares it needs no generative picture, so there is "
+                "nothing to authorize; a chart rendered from HTML costs no quota"
+            ),
+        }
+
     if selection is None:
         return {
             "action": "ASK_OWNER",
@@ -473,7 +537,8 @@ def plan_execution(task: Mapping[str, Any], selection: Optional[Mapping[str, Any
         "task_id": task_id,
         "provider": provider,
         "requested_images": requested_count,
-        "entry": "python scripts/generate_image.py",
+        "entry": "python scripts/image_task.py <project> --task <id> --execute",
+        "legacy_entry": "python scripts/generate_image.py --project <project> --task <id>",
         "cost": capabilities.get(provider, {}).get("cost", "UNKNOWN"),
         "note": (
             "the existing MiniMax entry point keeps its own billing guard, cache "
@@ -500,7 +565,8 @@ def new_handoff(task: Mapping[str, Any], selection: Mapping[str, Any],
             f"a manual handoff needs provider {CHATGPT_WEB_MANUAL!r}; the recorded "
             f"choice is {provider!r}")
     task_id = str(task.get("task_id") or "").strip()
-    require_selection(selection, task_id=task_id)
+    require_selection(selection, task_id=task_id,
+                      image_count=len(task.get("images") or []))
 
     images = []
     for index, entry in enumerate(task.get("images") or [], start=1):
@@ -584,7 +650,7 @@ def import_result(handoff: Mapping[str, Any], *, image_id: str, file_path: Path,
       refused, and a slot that already has a file cannot be filled twice;
     - **no promotion** — the result is ``generated=True``,
       ``evidence_capable=False``, ``production_ready=False`` and
-      ``human_review=PENDING``. A person still looks at it.
+      ``human_review=PENDING_FOUNDER_REVIEW``. A person still looks at it.
     """
     project = Path(project)
     status = str(handoff.get("status") or "")

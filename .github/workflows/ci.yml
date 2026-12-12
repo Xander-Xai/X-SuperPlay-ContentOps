@@ -161,8 +161,9 @@ jobs:
         run: python tests/test_long_image.py
 
       # X long-form: the Longer Post / Article record, its refusals and the
-      # manual package. The fixtures are a claim ledger and a PNG IHDR header in
-      # a temp project, so no Pillow decode, no network and no provider call.
+      # manual package. The fixtures are a claim ledger, two source documents and
+      # a complete PNG in a temp project, so no Pillow decode, no network and no
+      # provider call.
       - name: Run X long-form tests
         run: python tests/test_x_longform.py
 
@@ -171,6 +172,12 @@ jobs:
       # here calls a provider or reads a credential value.
       - name: Run image provider route tests
         run: python tests/test_image_provider_route.py
+
+      # The execution half of the same gate: a spy factory proves a refused task
+      # never constructs the provider, and the round, lease and unknown-outcome
+      # rules are exercised without a network call or a credential.
+      - name: Run image execution tests
+        run: python tests/test_image_execution.py
 
       # Eight-gate end-to-end: drives the real runtime workflow when it is
       # present and reports SKIP when it is not. .runtime/ is gitignored, so on

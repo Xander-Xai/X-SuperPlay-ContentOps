@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Choose an image provider for one task, or refuse to generate anything.
+"""Choose an image provider for one task, run it once, or refuse.
 
-This is the operator surface for :mod:`contentops.media.image_provider_route`.
-It exists so a coding agent has one command to run *before* it asks the owner a
-question, and so the answer is a file rather than a memory of a conversation.
+This is the operator surface for :mod:`contentops.media.image_provider_route` and
+the only surface that executes a choice. It exists so a coding agent has one
+command to run *before* it asks the owner a question, and so the answer is a file
+rather than a memory of a conversation.
 
-Nothing here generates an image. ``--probe`` and ``--plan`` cost nothing;
-``--select`` records a person's choice; ``--handoff`` and ``--import`` carry the
-manual ChatGPT-web path, where a person makes the picture.
+``--probe`` and ``--plan`` cost nothing; ``--select`` records a person's choice;
+``--handoff`` and ``--import`` carry the manual ChatGPT-web path, where a person
+makes the picture; ``--execute`` runs the chosen provider once, inside the
+approved round and picture budget, under a lease.
 
 Usage
 -----
@@ -20,6 +22,7 @@ python scripts/image_task.py projects/x-growth-en --task cover-01 --select \
 python scripts/image_task.py projects/x-growth-en --task cover-01 --handoff
 python scripts/image_task.py projects/x-growth-en --task cover-01 \
     --import --image cover --file assets/image-imports/cover.png
+python scripts/image_task.py projects/x-growth-en --task cover-01 --execute
 ```
 
 Exit codes: ``0`` ok, ``1`` refused, ``2`` unusable input.
@@ -38,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
+from contentops.media import image_execution  # noqa: E402
 from contentops.media import image_provider_route as route  # noqa: E402
 
 SELECTION_FILE = "selection.json"
@@ -86,7 +90,8 @@ def _selection(project: Path, task_id: str) -> Optional[Dict[str, Any]]:
 
 def _capabilities(args: argparse.Namespace) -> Dict[str, Dict[str, Any]]:
     host_tools = {name: "declared" for name in (args.host_tool or [])}
-    return route.probe(host_tools=host_tools)
+    return route.probe(host_tools=host_tools,
+                       credential_resolver=route.official_credential_resolver)
 
 
 def action_probe(args: argparse.Namespace) -> Dict[str, Any]:
@@ -106,6 +111,21 @@ def action_select(args: argparse.Namespace) -> Dict[str, Any]:
         raise route.TaskFormatError("--select needs --provider")
     if args.images is None:
         raise route.TaskFormatError("--select needs --images (how many pictures)")
+    project = Path(args.project)
+    base = task_dir(project, args.task)
+
+    # A selection that lands while another run holds the lease would silently
+    # authorise different work under the same task id. Refuse instead.
+    if image_execution.read_lease(project, args.task) is not None:
+        raise image_execution.ExecutionBusy(
+            f"task {args.task!r} is leased by another run; finish or resolve that "
+            "run before recording a new choice")
+
+    content_sha = ""
+    task_path = base / TASK_FILE
+    if task_path.is_file():
+        content_sha = image_execution.task_digest(_read_json(task_path))
+
     selection = route.new_selection(
         task_id=args.task,
         provider=args.provider,
@@ -116,16 +136,28 @@ def action_select(args: argparse.Namespace) -> Dict[str, Any]:
         cash_budget=args.cash_budget,
         currency=args.currency,
         scope=args.scope or "",
+        content_sha256=content_sha,
+        acknowledge_unknown_cost=bool(args.acknowledge_unknown_cost),
     )
     problems = route.validate_selection(selection)
     if problems:
         # Do not write a selection that cannot be used: a rejected approval file
         # sitting on disk is worse than none, because the next run would read it.
         raise route.ProviderSelectionRequired("; ".join(problems))
-    path = task_dir(Path(args.project), args.task) / SELECTION_FILE
+    if args.cash_budget is not None and not args.acknowledge_unknown_cost:
+        cost = _capabilities(args).get(args.provider, {}).get("cost")
+        if str(cost) == "UNKNOWN":
+            raise route.ProviderSelectionRequired(
+                "SELECTION_BUDGET_UNMEASURABLE: this provider's price is unobservable "
+                "from here, so a cash budget cannot cap it. Add "
+                "--acknowledge-unknown-cost to record that the owner understands, or "
+                "drop --cash-budget; a budget that cannot be enforced must not look "
+                "like one that is")
+    path = base / SELECTION_FILE
     _write_json(path, selection)
     return {"action": "select", "task_id": args.task, "provider": selection["provider"],
             "image_count": selection["image_count"], "path": str(path),
+            "content_sha256": selection.get("content_sha256") or None,
             "note": "one task, one choice; a new provider or more pictures needs a "
                     "new answer"}
 
@@ -137,8 +169,18 @@ def action_handoff(args: argparse.Namespace) -> Dict[str, Any]:
     if selection is None:
         raise route.ProviderSelectionRequired(
             "no recorded choice for this task; run --select first")
-    handoff = route.new_handoff(task, selection, created_at=_now())
     path = task_dir(project, args.task) / HANDOFF_FILE
+    if path.is_file():
+        existing = route.read_handoff(path)
+        imported = [entry for entry in existing.get("images") or []
+                    if isinstance(entry, dict) and entry.get("imported")]
+        if imported:
+            # Rebuilding the handoff would silently drop files a person already
+            # produced and imported. Resume the existing task instead.
+            raise route.TaskFormatError(
+                f"{path} already holds {len(imported)} imported file(s); rebuilding "
+                "it would discard them. Continue with --import or start a new task")
+    handoff = route.new_handoff(task, selection, created_at=_now())
     _write_json(path, handoff)
     return {"action": "handoff", "task_id": args.task, "status": handoff["status"],
             "images": [entry["id"] for entry in handoff["images"]],
@@ -169,30 +211,78 @@ def action_import(args: argparse.Namespace) -> Dict[str, Any]:
             "note": receipt["note"]}
 
 
+def action_execute(args: argparse.Namespace) -> Dict[str, Any]:
+    project = Path(args.project)
+    result = image_execution.execute_task(
+        project, args.task,
+        out_dir=Path(args.out_dir) if args.out_dir else None,
+    )
+    return {"action": "execute", "task_id": args.task, **result}
+
+
+def action_resolve_unknown(args: argparse.Namespace) -> Dict[str, Any]:
+    if not args.decision:
+        raise route.TaskFormatError("--resolve-unknown needs --decision")
+    return image_execution.resolve_unknown(
+        Path(args.project), args.task,
+        decision=args.decision,
+        note=args.note or "",
+        resolved_by=args.authorized_by or "",
+    )
+
+
+def action_break_lease(args: argparse.Namespace) -> Dict[str, Any]:
+    project = Path(args.project)
+    lease = image_execution.read_lease(project, args.task)
+    if lease is None:
+        raise route.TaskFormatError(f"task {args.task!r} holds no lease")
+    if not str(args.note or "").strip():
+        raise route.TaskFormatError(
+            "--break-lease needs --note saying why the holding run is gone")
+    image_execution.release_lease(project, args.task)
+    return {"action": "break-lease", "task_id": args.task, "released": lease,
+            "note": str(args.note).strip(),
+            "warning": "clearing a live run's lease can cause a second provider call; "
+                       "only do this when the recorded pid is no longer running"}
+
+
 def action_status(args: argparse.Namespace) -> Dict[str, Any]:
     project = Path(args.project)
     base = task_dir(project, args.task)
+    selection = _selection(project, args.task)
+    execution = image_execution.load_state(project, args.task)
+    lease = image_execution.read_lease(project, args.task)
     handoff_path = base / HANDOFF_FILE
-    if not handoff_path.is_file():
-        raise route.TaskFormatError(f"{handoff_path} does not exist")
-    handoff = route.read_handoff(handoff_path)
+    handoff = route.read_handoff(handoff_path) if handoff_path.is_file() else None
+    if selection is None and handoff is None and not (base / TASK_FILE).is_file():
+        raise route.TaskFormatError(
+            f"{base} holds neither a task, a selection nor a handoff")
     return {
         "action": "status",
-        "task_id": handoff["task_id"],
-        "status": handoff["status"],
-        "provider": handoff["provider"],
+        "task_id": args.task,
+        "provider": (selection or {}).get("provider") or (handoff or {}).get("provider"),
+        "selection": {
+            "provider": (selection or {}).get("provider"),
+            "image_count": (selection or {}).get("image_count"),
+            "rounds_used": (selection or {}).get("rounds_used"),
+            "max_rounds": (selection or {}).get("max_rounds"),
+            "images_delivered": (selection or {}).get("images_delivered"),
+        } if selection else None,
+        "handoff_status": (handoff or {}).get("status"),
+        "execution_status": execution.get("status"),
+        "lease": lease,
         "images": [
             {"id": entry.get("id"),
              "imported": bool(entry.get("imported")),
              "sha256": (entry.get("imported") or {}).get("sha256")}
-            for entry in handoff.get("images") or []
+            for entry in ((handoff or {}).get("images") or [])
         ],
     }
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Choose an image provider for one task. Generates nothing.")
+        description="Choose, run or inspect one image task. Never publishes.")
     parser.add_argument("project", help="project directory, e.g. projects/x-growth-en")
     parser.add_argument("--task", required=True, help="image task id")
     actions = parser.add_mutually_exclusive_group(required=True)
@@ -206,15 +296,31 @@ def build_parser() -> argparse.ArgumentParser:
                          help="create the manual generation task")
     actions.add_argument("--import", action="store_true",
                          help="attach a hand-produced file to the task")
+    actions.add_argument("--execute", action="store_true",
+                         help="run the chosen provider once, within the approved budget")
+    actions.add_argument("--resolve-unknown", action="store_true",
+                         help="a person records what happened to an unknown attempt")
+    actions.add_argument("--break-lease", action="store_true",
+                         help="clear a lease whose process is gone (needs --note)")
     actions.add_argument("--status", action="store_true", help="show task state")
     parser.add_argument("--provider", choices=route.PROVIDERS)
     parser.add_argument("--images", type=int, help="how many pictures are approved")
     parser.add_argument("--authorized-by", default="",
-                        help="the person who chose; an assistant may not fill this")
+                        help="the person who chose or resolved; an assistant may not "
+                             "fill this")
     parser.add_argument("--at", default="", help="when the choice was made (ISO-8601)")
     parser.add_argument("--max-rounds", type=int, default=route.DEFAULT_MAX_ROUNDS)
     parser.add_argument("--cash-budget", type=float, default=None)
     parser.add_argument("--currency", default=None)
+    parser.add_argument("--acknowledge-unknown-cost", action="store_true",
+                        help="the owner understands a cash budget cannot cap a "
+                             "provider whose price is unobservable")
+    parser.add_argument("--decision", choices=("ACCEPT_MISSING", "CONFIRM_DELIVERED"),
+                        help="what happened to an unknown attempt")
+    parser.add_argument("--note", default="", help="why (required for --resolve-unknown "
+                                                   "and --break-lease)")
+    parser.add_argument("--out-dir", default=None,
+                        help="where the provider writes working files")
     parser.add_argument("--scope", default="", help="what the choice covers")
     parser.add_argument("--host-tool", action="append", default=[],
                         help="a native host tool this session actually exposes "
@@ -235,6 +341,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         "select": action_select,
         "handoff": action_handoff,
         "import": action_import,
+        "execute": action_execute,
+        "resolve_unknown": action_resolve_unknown,
+        "break_lease": action_break_lease,
         "status": action_status,
     }
     key = next((name for name in handlers if getattr(args, name)), None)
@@ -244,8 +353,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         result = handlers[key](args)
     except (route.TaskFormatError, route.ProviderSelectionRequired,
-            route.ProviderUnavailable) as exc:
-        label = "REFUSED" if isinstance(exc, route.ProviderSelectionRequired) else "BLOCKED"
+            route.ProviderUnavailable, image_execution.ExecutionStateError) as exc:
+        label = "REFUSED" if isinstance(exc, (route.ProviderSelectionRequired,
+                                              image_execution.ExecutionStateError)) \
+            else "BLOCKED"
         print(f"[image_task] {label}: {exc}", file=sys.stderr)
         return 1
 
