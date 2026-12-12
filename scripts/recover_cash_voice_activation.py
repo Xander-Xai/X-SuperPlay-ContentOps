@@ -461,10 +461,11 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
             "result_sha256": digest,
             "result_name": raw.name,
         }
-    elif prior and raw.is_file() and raw.stat().st_size > 0:
+    elif raw.is_file() and raw.stat().st_size > 0:
         raise PaidLeaseBlocked(
-            f"a paid audio file {raw.name} exists while lease state is {prior.get('status')}; "
-            "inspect it and use `python scripts/paid_lease.py claim` with a recorded operator "
+            f"a paid audio file {raw.name} already exists"
+            + (f" while lease state is {prior.get('status')}" if prior else " with no lease state")
+            + "; inspect it and use `python scripts/paid_lease.py claim` with a recorded operator "
             "decision rather than sending another request"
         )
 
