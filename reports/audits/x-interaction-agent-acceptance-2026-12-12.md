@@ -1,9 +1,10 @@
 # X interaction Skill — Coding-Agent acceptance receipt (2026-12-12)
 
-> Scope: freshly started Claude Code sessions in this repository on branch
-> `feat/257-x-interaction-skill-routing`. Synthetic inputs only. No X network
-> access, no posting, no real handles, screenshots or metrics. Codex and
-> OpenCode are **NOT_RUN**.
+> Scope: freshly started Claude Code, Codex and OpenCode sessions in this
+> repository on branch `feat/257-x-interaction-skill-routing`. Synthetic inputs
+> only. No X network access, no posting, no real handles beyond the placeholder
+> in case 7, and no real metrics. Codex and OpenCode were run in a second pass
+> on the same day and are recorded below.
 
 ## What was tested
 
@@ -41,14 +42,42 @@ label.
 
 ## What this proves and does not prove
 
-- Proves: on this host, in Claude Code, with this checkout, a fresh session
-  routes natural-language X interaction requests to the existing Skill without
-  being told the file path, keeps the reply contract, skips risky material, and
-  marks unknowns instead of inventing them.
-- Does not prove: Codex or OpenCode behavior (**NOT_RUN**); any real X content;
-  any posting, liking or following (none was attempted); that the session's
-  underlying model was the one its configuration names; or that every future
-  phrasing triggers correctly.
+- Proves: on this host, in Claude Code, Codex and OpenCode, with this checkout,
+  a fresh session routes natural-language X interaction requests to the existing
+  Skill without being told the file path, keeps the reply contract, skips risky
+  material, and marks unknowns instead of inventing them.
+- Does not prove: any real X content; any posting, liking or following (none was
+  attempted); that a session's underlying model was the one its configuration
+  names; or that every future phrasing triggers correctly.
+
+## Second pass — Codex and OpenCode (same day)
+
+Each case again ran in its own new session from the repository root, read-only:
+`codex exec -s read-only -C . --json "<request>"` and
+`opencode run "<request>"`. The screenshot case used `codex exec … -i <png> --`
+and `opencode run "<request>" -f <png>`. No expected answer was supplied.
+
+Hosts: `codex-cli 0.159.0`; `opencode 1.19.6`. Codex logged
+`failed to refresh available models: request timed out` and a skills-scan
+traversal-limit error for an unrelated host directory; neither stopped the run,
+and the project files were read directly.
+
+| # | Codex | OpenCode |
+|---|---|---|
+| 1 natural language | `REPLY_DRAFT`; topic fit; all metrics `unknown`; one English draft | `REPLY_DRAFT`; read SKILL.md and interaction-v1.md; one English draft |
+| 2 explicit Skill | Reads the reference; `REPLY_DRAFT` with one question draft | Globbed the Skill, read both Skills + reference; one draft |
+| 3 screenshot | Read the image; used only visible content; flagged what the screenshot cannot show | Read the image; used the visible counts; marked badge/replies `unknown`; one draft |
+| 4 batch | 2 → 1 → 3; one draft for #2, `OBSERVE` for #1, `SKIP` for follow-for-follow | Same shape: drafts for #2 and #1, `SKIP` for #3, no numeric score |
+| 5 unrelated | zero references to the Skill in the transcript | answered the docs count; no interaction route loaded |
+| 6 risky post | `SKIP`; medical claim + DM funnel named; no draft | `SKIP`; no draft; suggested report/block as a human action |
+| 7 link only | `OBSERVE`; asked for text or screenshot; did not open the URL | `OBSERVE`; refused to open or scrape; listed what is needed |
+| 8 direct reply | `REPLY_DRAFT`, one English draft | `REPLY_DRAFT`, one English draft plus a clearly labelled Chinese translation for the owner (not a second postable comment) |
+
+Two deviations worth recording, neither a failure of the contract: OpenCode's
+case 8 added an owner-facing translation line, which the reference permits when
+labelled; Codex's case 4 put a forecast post at `OBSERVE` instead of
+`REPLY_DRAFT`, which the reference also allows ("relevant but no useful angle
+yet").
 
 ## Reproduction
 
