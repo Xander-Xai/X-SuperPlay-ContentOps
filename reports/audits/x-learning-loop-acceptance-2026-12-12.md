@@ -1,7 +1,7 @@
 # X writing-experience loop — repaired acceptance matrix (2026-12-13)
 
-> Issue: #262 · Branch: `fix/262-learning-loop-repair` (updates PR #264) ·
-> Base: `origin/main` @ `82be61e` (#261/#263 merged)
+> Issue: #262 · Branch: `feat/262-x-learning-loop` (repair commits; updates PR #264) ·
+> Base: `origin/main` @ `21a8fbc` (#267 docs sync on top of #261/#263)
 > Previous round: PR #264 @ `6b783df` (kept, not discarded)
 > Authority: the original Issue #262 execution contract, including its A01–A20
 > scenarios, restored below verbatim. The 67 code tests are child evidence, not a
@@ -72,8 +72,9 @@ restores the original acceptance authority. No second system was added.
 
 ## 3. Integration with the latest `main`
 
-`origin/main` @ `82be61e` (#263; #261 below it) was merged into the previous PR
-head `6b783df` before any repair. Conflicts were limited to the branch registry;
+`origin/main` @ `21a8fbc` (#267 docs sync, #263 and #261 below it) was merged
+into the previous PR head `6b783df` before the repair, then re-synced after #267
+landed. Conflicts were limited to the branch registry;
 the two Skill files and Interaction V1 reference auto-merged and both sides were
 kept:
 
@@ -86,7 +87,7 @@ kept:
 - Branch registry keeps the #261 and #263 entries (now `merged`) and registers
   this repair branch against PR #264.
 
-Actual file diff against `82be61e` (commit `874112b`, before the report and date
+Actual file diff against `21a8fbc` (commit `874112b`, before the report and date
 fixes):
 
 ```text
