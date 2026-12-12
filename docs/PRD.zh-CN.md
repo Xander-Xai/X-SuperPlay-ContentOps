@@ -7,7 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-12 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，核对 #204/#205 的 ASR 与字幕拆分：只更改实现分层，不新增正式成片、平台发布或人工审批能力。
@@ -138,6 +138,8 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 | FR-11 | 通过固定版本校验器渲染图文卡片与公众号文章 HTML | **已实现（离线）** —— `render_cards.py`、`render_article.py`；回执恒为 `production_ready: false` |
 | FR-12 | 打包各平台交付集，但不发布 | **已实现** —— `video_deliver.py`、`platform_delivery.py`、`graphic_deliver.py`；0 条交付回执、0 个已记录 URL |
 | FR-13 | 所有生产者之前的唯一受门禁生产入口 | **已实现** —— `make_content.py` + `production_gates.py`（8 个 VIDEO / 6 个 GRAPHIC_TEXT 门禁） |
+| FR-14 | 在不放宽短帖契约的前提下校验并交付 X 原生长文（Longer Post / Article） | **已实现（离线，2026-12-12）** —— `x_formats.py` 格式目录、`contentops.x-longform/v1` 门禁（含事实账本冻结摘要）、`x_longform_package.py` 写出 `AWAITING_MANUAL_PUBLISH`；长文平台上限为本地预算并标注 `NOT_CONFIRMED` |
+| FR-15 | 生成式图片的唯一 Provider 中立入口，且强制逐任务人工选择 | **已实现（离线，2026-12-12）** —— `image_provider_route.py` 覆盖 MiniMax / Codex 原生 / ChatGPT 网页端人工 / 不使用生成式；无默认值、不跨任务继承、不自动回退；人工交接在回导时恢复同一任务，含指纹、重复拒绝与 QC |
 
 ## 9. 非功能需求
 

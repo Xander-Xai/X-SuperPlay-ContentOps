@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-12 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，复核 #204/#205 M5 ASR / 字幕拆分，原诊断命令及回执路径未变；离线测试不代表实际调用转写或生产渲染。
@@ -327,6 +327,34 @@ python scripts\gzh_runtime.py status
 SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会
 带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
 `publish_authorized` 恒为 false。
+
+## 5.9 X 长文与统一生图门禁
+
+```powershell
+# X 长文：Longer Post 或 Article。校验、交付包、登记真实 URL。
+python scripts\x_longform.py projects\x-growth-en --formats
+python scripts\x_longform.py projects\x-growth-en --new --id <content-id> --format article --mode source_analysis --original-input notes\<file>.md --declared-by <人名>
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --check
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --package
+
+# 生图：探测、登记本任务的人工选择、人工交接、回导。
+python scripts\image_task.py projects\x-growth-en --task <task-id> --probe
+python scripts\image_task.py projects\x-growth-en --task <task-id> --plan
+python scripts\image_task.py projects\x-growth-en --task <task-id> --select --provider chatgpt_web_manual --images <n> --authorized-by <人名> --at <ISO-8601>
+python scripts\image_task.py projects\x-growth-en --task <task-id> --handoff
+python scripts\image_task.py projects\x-growth-en --task <task-id> --import --image <id> --file assets\image-imports\<file>.png
+```
+
+`x_longform.py --check` 只要还有拒绝条件就以 `1` 退出，`--package` 拒绝未达
+`READY` 的记录。交付包写入 `receipts/x-longform-package.json`，状态为
+`AWAITING_MANUAL_PUBLISH`，`production_ready: false`、`publish_authorized: false`；
+粘贴发布是人做的事，`--mark-published --url` 只登记人提供的真实链接。
+
+`image_task.py --probe` 不花任何额度，只报告本机各 Provider 的真实状态。没有
+选择文件时 `--plan` 返回 `ASK_OWNER`；Provider 不可用时 `--plan`/`--handoff`
+直接拒绝，而不是换用另一个 Provider。`--import` 在 `receipts/` 写回执，导入文件
+恒为 `generated: true`、`evidence_capable: false`、`production_ready: false`、
+`human_review: PENDING_FOUNDER_REVIEW`。
 
 ## 6. 开发门控
 

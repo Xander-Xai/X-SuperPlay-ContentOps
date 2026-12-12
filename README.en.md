@@ -4,7 +4,7 @@
 
 [简体中文](README.md) | English
 
-> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
+> Last verified: 2026-12-12, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published. 2026-12-12 adds the X long-form record and the unified image-provider gate (offline; no provider called, nothing published)
 > 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` (2026-12-08 11:45 +08:00, PR #236). This pass re-checked the test-suite count, CI step count, pinned engine, gate counts, skill declarations and platform registry. No media was re-rendered and nothing was published.
 > 最后验证：2026-12-08，`main` @ `7afd0c9d`。
@@ -43,6 +43,7 @@ The table describes the `main` baseline. Code existence, historical renders and 
 | Card and article rendering (`render_cards.py`, `render_article.py`) | `main` | Implemented: cards → PNG with a density audit; article HTML validated and preview-wrapped by the pinned Easel skills; a PASS is not an approval |
 | media-use adapter (HyperFrames) | `main` | Implemented; local-only, zero network/paid calls. Needs a host runtime lock — a clean checkout is `BLOCKED / MISSING_RUNTIME` by design |
 | MiniMax media | `main` | Speech, image and H3 video implemented; verified subsets are listed in CURRENT-STATE; `PENDING_FOUNDER_REVIEW` |
+| X long form and the image-provider gate | `main` | Implemented (offline, 2026-12-12): a Longer Post or Article uses a separate `contentops.x-longform/v1` record with a frozen-fact digest, and the short-post 280/3 contract is unchanged; every generative picture needs one recorded per-task human choice (MiniMax / Codex native / ChatGPT web manual / no generative) with no automatic fallback. No provider was called and nothing was published |
 | Skill routing / execution authorization | `main` | Implemented; `runtime/skill-registry.json` declares four capabilities: `media-use`, `x-superplay-huashu-motion`, `contentops-production-gates`, `contentops-remotion-clips`. The router never authorizes execution; every resolution carries `execution_authorized: false` |
 | Content router, account DNA, workflow gates | `main` | Implemented through PRs #114 and #118; 15 hotspot sources registered (one native search + fourteen list-only), both account DNAs open to all of them (#157). Hotspot and user-topic routes produce briefs; approval and copy review remain gated |
 | Video delivery (`video_deliver.py`) | `main` | Implemented: `plan` / `pack` / `status` build per-platform packs and thumbnails; `dispatch` needs an operator grant. An uploader exit 0 is recorded as `UPLOADER_EXIT_0`, never as publication |
