@@ -70,6 +70,11 @@ not recorded. All input was synthetic; no real handle, post text or metric.
 | apply in creation | `record-application --application application.json --confirm` | `APPLIED`, `XA-074e2394ae63` |
 | new process, read back | `verify` | `VERIFIED`, case 1 / experience 1 / application 1, `problems: []` |
 
+The eight-dimension labels and the mechanism sentence in `case.json` were
+authored by **this same Coding-Agent session** from the synthetic text. That is a
+same-session semantic check of the callable contract, **not** an independent
+top-level Agent acceptance. A20 remains `BLOCKED_RUNTIME` for that reason.
+
 Privacy checks on the stored files:
 
 - `grep -rl "Synthetic TEST_ONLY post" <ledger>` → not found.
