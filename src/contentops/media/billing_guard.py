@@ -204,11 +204,29 @@ def _num(value: Any) -> Optional[float]:
         return None
 
 
-def summarise_quota(payload: Dict[str, Any]) -> Optional[QuotaSnapshot]:
+def summarise_quota(
+    payload: Dict[str, Any], *, model: Optional[str] = None
+) -> Optional[QuotaSnapshot]:
     rows = payload.get("model_remains") or []
     if not rows:
         return None
-    row = rows[0]
+    if model is None:
+        # Backward compatible: callers that did not name a model keep the old
+        # first-row behaviour. Callers that will bill a specific model should
+        # always pass ``model`` so the right row is read.
+        row = rows[0]
+    else:
+        matches = [candidate for candidate in rows if candidate.get("model_name") == model]
+        if len(matches) == 1:
+            row = matches[0]
+        elif not matches and len(rows) == 1:
+            # A single "general" bucket is reported for every model.
+            row = rows[0]
+        else:
+            # Multiple rows and no unique row for the requested model: refusing
+            # is the only safe answer. Reading another model's numbers would be
+            # a fail-open -- an exhausted model could look healthy.
+            return None
     interval = _num(row.get("current_interval_remaining_percent"))
     weekly = _num(row.get("current_weekly_remaining_percent"))
     return QuotaSnapshot(
@@ -267,14 +285,18 @@ class BillingGuard:
         except Exception as exc:  # noqa: BLE001 - any failure is a hard block
             return {"error": type(exc).__name__}
 
-    def read_quota(self) -> Optional[QuotaSnapshot]:
+    def read_quota(self, model: Optional[str] = None) -> Optional[QuotaSnapshot]:
         try:
             payload = self._get_json(self._base_url + REMAINS_PATH, self._credential)
         except Exception:  # noqa: BLE001
             return None
-        return summarise_quota(payload if isinstance(payload, dict) else {})
+        return summarise_quota(
+            payload if isinstance(payload, dict) else {}, model=model
+        )
 
-    def evaluate(self, modality: str = "speech") -> GuardResult:
+    def evaluate(
+        self, modality: str = "speech", model: Optional[str] = None
+    ) -> GuardResult:
         """Return the verdict for one modality. Never raises for a billing reason."""
         reasons: List[str] = []
         observed: List[str] = []
@@ -337,7 +359,7 @@ class BillingGuard:
                         f"consumed by a {credential_class} request"
                     )
 
-        quota = self.read_quota()
+        quota = self.read_quota(model=model)
         if quota is None:
             reasons.append("included plan usage could not be read")
         else:
@@ -369,7 +391,9 @@ class BillingGuard:
             quota=quota,
         )
 
-    def authorize(self, modality: str = "speech") -> GuardResult:
+    def authorize(
+        self, modality: str = "speech", model: Optional[str] = None
+    ) -> GuardResult:
         """Return the complete authorisation decision, raising when unsafe.
 
         This is the **pre-generation** verdict and it is the one that must be
@@ -384,16 +408,18 @@ class BillingGuard:
         """
         from .contract import BillingBlocked
 
-        result = self.evaluate(modality=modality)
+        result = self.evaluate(modality=modality, model=model)
         if not result.safe:
             raise BillingBlocked(result.verdict, result.reasons)
         return result
 
-    def require_safe(self, modality: str = "speech") -> QuotaSnapshot:
+    def require_safe(
+        self, modality: str = "speech", model: Optional[str] = None
+    ) -> QuotaSnapshot:
         """Authorise and return only the quota snapshot.
 
         Kept for callers that just need the "before" value. Prefer
         :meth:`authorize` when the verdict itself must be recorded, because the
         verdict is the evidence.
         """
-        return self.authorize(modality=modality).quota  # type: ignore[return-value]
+        return self.authorize(modality=modality, model=model).quota  # type: ignore[return-value]

@@ -10,6 +10,8 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-12，X 日常运营 M1：`status` 新增 `queue`/`candidates` 汇总与 `missing_inputs`；`discover` 离线运行热点路由；草稿绑定 `ContentIntent`；回复建议与长文 `NOT_SUPPORTED`；工作台渲染只读 X 面板。
+> 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
@@ -182,7 +184,8 @@ content_bundle:
 ```
 
 M5 会在 sources 阶段之前写 `receipts/bundle-handoff-video.json`。来源映射缺失或
-不匹配会阻断运行；`PLANNED` 平台只记录交付阻断，不阻断视频生产。
+不匹配会阻断运行；handoff 记录到任何阻断（例如 `PLANNED` 平台 → `PLATFORM_PLACEHOLDER`）时，
+会在任何媒体生产之前以 `M5Blocked` 阻断运行，而不是生产出无法交付的媒体。
 
 每个 handoff 都记录 Bundle 的逻辑路径、作用域与 SHA-256，两条线的构建步骤都会
 重新核对：Bundle 已变更时以 `BUNDLE_CHANGED` 拒绝，未记录 Bundle 时以
@@ -328,6 +331,37 @@ SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不�
 带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
 `publish_authorized` 恒为 false。
 
+## 5.10 MiniMax 付费请求状态与恢复
+
+每个 MiniMax 计费请求都把持久租约写入机器级状态目录：Windows 为 `D:/Data/ContentOps/billing`；POSIX 为 `$XDG_STATE_HOME/contentops/billing`（默认 `~/.local/state/contentops/billing`）。`CONTENTOPS_BILLING_STATE_DIR` 可以覆盖，但同一账号的所有进程/worktree 必须使用同一个目录。请求键包含非秘密账号作用域及请求指纹的 SHA-256。OS advisory lock 只协调同一机器、同一 OS 用户；它不是跨机器或跨用户的分布式锁。不要在机器间复制状态，也不要为了重试直接删除状态文件。
+
+进程退出会释放锁，但租约状态会保留：
+
+- `RESERVED`：本地预留已创建，尚未进入传输层；若没有矛盾的 attempt 证据，同一请求可重新进入。
+- `RUNNING`：请求可能已发送，结果未知。运行 `python scripts/paid_lease.py status --key <key>`；若 `active: yes`，说明仍有进程持锁，不得接管。孤儿状态仍保持阻断，直到恢复已有任务或基于证据对账。
+- `DEFINITELY_NOT_SUBMITTED`：有正面本地证据证明本次请求未发出，或操作员用记录的证据对未知请求完成了人工对账。CLI 非零退出**不能**证明未提交。
+- `AMBIGUOUS`：请求可能已到 Provider 或已计费；禁止自动重发。只有租约处于 `RUNNING` 且私有任务记录已验证时才能恢复 H3 任务；`AMBIGUOUS` 的 H3 记录只能通过 `claim`（产物已在盘上）或有证据的人工对账解除。
+- `SUCCEEDED`：已记录结果摘要；原生 T2A 还绑定了 WAV 文件名和摘要。状态是机器级而产物按输出根存放，因此在另一个 worktree 写入的记录会报告“绑定文件不在本输出目录”，而不是直接复用。缺失或不匹配时阻断，不静默重生成。仅部分 Provider 支持 `--force` 作为明确的第二次付费生成。
+
+恢复控制台（只有带 `--confirm` 的命令会修改持久租约状态）：
+
+```powershell
+python scripts\paid_lease.py list
+python scripts\paid_lease.py orphans
+python scripts\paid_lease.py status --key <64位十六进制请求键>
+python scripts\paid_lease.py orphan --key <key> --operator <姓名> --reason "进程已退出" --confirm
+python scripts\paid_lease.py claim --key <key> --artifact <已持久化音频.wav> --operator <姓名> --reason "已核验付费产物" --confirm
+python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "查询 Provider 任务" --evidence "无匹配请求；余额快照未变化" --evidence-source "Provider 控制台，2026-12-12" --confirm
+# 仅当 RUNNING 记录没有 task reference、且恢复记录无法指向可用任务时：
+python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "任务不可恢复" --evidence "..." --evidence-source "..." --running-without-task-ref --confirm
+```
+
+`orphan` 仅在互斥锁已释放、且 RUNNING 记录没有 task reference 时，将其转为 `AMBIGUOUS`；它不会授权新的 create。活跃进程持锁时不能接管。有 task reference 的 RUNNING 必须由 Provider 集成恢复原任务（H3 会继续同一个任务，绝不创建替代任务）。`claim` 把现存文件的实际 SHA-256 绑定到 RUNNING/AMBIGUOUS 请求；操作前必须检查文件及其来源，且带 task reference 的 RUNNING 必须恢复原任务而不是被 claim。`reconcile` 必须记录操作员、理由、证据本身以及证据来源；单纯声称没有计费会被拒绝。它会把状态记为 `DEFINITELY_NOT_SUBMITTED`，但这仍是人工判断，不代表协议层 exactly-once 证明。若 Provider 无法提供可信证据，就让请求继续阻断。
+
+Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；在原子 rename 之后、写成功状态之前崩溃，可用 `claim` 恢复 `activation-raw.wav`；已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。若崩溃发生在写文件与 rename 之间，会留下 `activation-raw.wav.partial`，脚本不会忽略它：确认它是完整的 RIFF/WAVE 文件后，改名为 `activation-raw.wav`，记录其 SHA-256（此时没有更早的摘要可比对），再对它执行 `paid_lease.py claim`；若是截断片段，先核对 Provider 账号再决定是否重发。恢复命令本身不会调用 Provider。H3 先写恢复标记、再写私有任务记录、最后绑定 task reference；重启后继续同一任务，命名了标记或引用的 RUNNING 记录不能用 `orphan` 丢弃；若该记录已无法指向可用任务，用 `paid_lease.py reconcile --running-without-task-ref` 并附证据解除。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
+
+机器级共享仍要求同一 OS 用户及一致的 `CONTENTOPS_BILLING_STATE_DIR` 配置。不同机器或不同 OS 用户互不协调，不应并发使用同一账号/请求。
+
 ## 6. 开发门控
 
 ```bash
@@ -360,6 +394,31 @@ V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `f
 `*.mp4`，因此不依赖文件名。人工上传后执行
 `python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
 登记；工具退出码不是发布，URL 才是。
+
+## 6.10 X 日常运营
+
+`scripts/x_daily.py` 在同一套 X 把关之上回答“今天状态如何、下一件事是什么”，从不发布，也不调用 X API。
+
+```bash
+# 当日状态：额度、草稿判定、声称已发布但无 URL 的行、到期的 T+24H/T+72H/T+7D 窗口，以及唯一的下一步动作。
+python scripts/x_daily.py status --project projects/x-growth-en
+
+# 给单条记录评级；把 READY 的记录打成人工粘贴/上传包。
+python scripts/x_daily.py review --id 20261030-001
+python scripts/x_daily.py package --id 20261030-001
+
+# 真人发布后记录真实状态 URL（委托 scripts/x_post.py --mark-published；非 x.com 状态 URL 会先被拒绝）。
+python scripts/x_daily.py publish --id 20261030-001 \
+    --url https://x.com/<handle>/status/<digits> --reviewer <name>
+
+# 追加一次观测快照。未观测的指标直接省略；留空必须给 --missing-reason，0 表示观测到的零。
+python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
+    --source x_analytics --impressions 1200 --likes 12
+```
+
+任意命令加 `--json` 输出完整回执。`status` 还返回 `queue` 汇总（待处理草稿、待登记发布 URL、待采指标、候选数）与 `missing_inputs`，逐条说明真正缺失的输入。`discover` 在给定 `--editorial-dir` 时组合本地选题规划器；否则离线运行按账号限定的热点路由：只生成计划并读取本地缓存，不联网，没有可用来源时如实返回空列表并附 `missing_inputs`。
+
+同一组服务函数也供本地工作台使用：`python scripts/editorial_workspace.py --x-project projects/x-growth-en` 渲染只读的 X 日常面板（加 `--x-review-id <id>` 查看单条复核）。UI 按错误码显示服务拒绝，绝不显示虚假成功。服务层还可把草稿绑定到 `ContentIntent`（`start_topic`/`draft_post`；换主题不能复用旧审批），并返回回复草稿建议（`draft_reply`），它不会写入 `posts/` 或 `posts.csv`；账号 DNA 未声明长文格式时返回 `NOT_SUPPORTED`。
 
 ## 7. Easel 上游监控
 

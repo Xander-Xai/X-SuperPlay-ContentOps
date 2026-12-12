@@ -22,7 +22,7 @@ BUNDLE = {
     "record_type": "content_bundle",
     "bundle_id": "CB-20261102-002",
     "created_at": "2026-11-02T00:00:00Z",
-    "status": "draft",
+    "status": "approved",
     "source": {
         "source_id": "SRC-20261102-002",
         "source_refs": ["repo://X-SuperPlay-ContentOps#bundle-test"],
@@ -249,6 +249,50 @@ def test_an_unchanged_bundle_keeps_no_revocation_marker():
         )
     assert "review_revoked_reason" not in review
     assert review["bundle_sha256"] == same
+
+
+def test_planned_video_platform_blocks_before_production():
+    """A handoff that records a blocker must stop M5, not silently proceed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        try:
+            m5_production.stage_bundle(project, {
+                "id": "bundle-video",
+                "content_bundle": {
+                    "path": "bundle.json",
+                    "account": "explorer",
+                    "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                    "platform": "bilibili",  # PLANNED in config/registry/platforms.json
+                },
+            })
+        except m5_production.M5Blocked as exc:
+            assert "PLATFORM_PLACEHOLDER" in str(exc), str(exc)
+        else:
+            raise AssertionError("a PLANNED video platform must block M5 production")
+        assert not (project / "receipts" / "bundle-handoff-video.json").exists(), \
+            "a blocked handoff must not be written as a valid receipt"
+
+
+def test_draft_or_archived_bundle_cannot_be_consumed():
+    for status in ("draft", "archived"):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(Path(tmp))
+            bundle = dict(BUNDLE, status=status)
+            (project / "bundle.json").write_text(json.dumps(bundle), encoding="utf-8")
+            try:
+                m5_production.stage_bundle(project, {
+                    "id": "bundle-video",
+                    "content_bundle": {
+                        "path": "bundle.json",
+                        "account": "explorer",
+                        "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"},
+                    },
+                })
+            except m5_production.M5Blocked as exc:
+                assert "BUNDLE_NOT_APPROVED" in str(exc), str(exc)
+            else:
+                raise AssertionError(f"a {status} Bundle was consumed")
+            assert not (project / "receipts" / "bundle-handoff-video.json").exists()
 
 
 TESTS = [value for name, value in sorted(globals().items())

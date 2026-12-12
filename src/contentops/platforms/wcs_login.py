@@ -130,6 +130,7 @@ def _deliver(context, ids, output_path) -> None:
     sys.path.insert(0, str(ROOT / "scripts"))
     import json as _json
     from contentops.platforms import multichannel as mc
+    from contentops.platforms import delivery_gate
     from contentops.platforms.wcs_bridge import OUT_DIR
 
     package_file = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
@@ -149,6 +150,18 @@ def _deliver(context, ids, output_path) -> None:
                 break
         if not adapter:
             results.append({"platform_id": pid, "status": "no_bridge_channel", "ok": False})
+            continue
+        # Gate BEFORE writing an article or calling the browser bridge. Delivery
+        # consumes the validation result; it must not reach run_cli when refused.
+        gate = delivery_gate.authorize_delivery(
+            pid,
+            blockers=list(getattr(draft, "blockers", []) or []),
+            publish_authorized_claim=bool(package.get("publish_authorized")),
+            mode="draft",
+        )
+        if not gate.allowed:
+            results.append({"platform_id": pid, "status": "refused_by_gate", "ok": False,
+                            "reason": "; ".join(gate.reasons), "gate": gate.to_dict()})
             continue
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         article = OUT_DIR / f"{pid}.md"

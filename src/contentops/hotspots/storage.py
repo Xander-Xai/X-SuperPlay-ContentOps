@@ -40,6 +40,10 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence
 
 SCHEMA_VERSION = 2
 
+#: The only states a brand-new run may be created in. These are the two route
+#: entrances; every later state must be reached through the state machine.
+ENTRY_STATES = ("INPUT_REQUIRED", "SEARCH_PLAN_READY")
+
 #: Where the router's runtime state lives, relative to the repository root.
 DEFAULT_HOME = Path(".local") / "content-router"
 
@@ -184,9 +188,42 @@ class RouterStore:
 
     # -- runs ---------------------------------------------------------------
 
+    def _check_state_transition(self, run_id: str, state: str, *,
+                                allow_create: bool) -> None:
+        """Refuse a state write the routing state machine does not allow.
+
+        The guard lives at the write boundary, so no caller — present or future
+        — can move a run with a direct ``save_run``/``update_run_state`` call.
+        :mod:`contentops.routing.models` owns the transitions; this method only
+        enforces them.
+        """
+        with self.session() as connection:
+            row = connection.execute("SELECT state FROM runs WHERE run_id=?",
+                                     (run_id,)).fetchone()
+        if row is None:
+            if not allow_create:
+                raise StorageError(f"no run {run_id!r} to update")
+            if state not in ENTRY_STATES:
+                raise StorageError(
+                    f"a run cannot be created in state {state!r}; a new run starts "
+                    f"in one of {list(ENTRY_STATES)}")
+            return
+        current = str(row["state"])
+        if current == state:
+            return
+        # Imported lazily: contentops.routing imports this module, so a
+        # module-level import would form a cycle at package load time.
+        from contentops.routing.models import RoutingError, assert_transition
+        try:
+            assert_transition(current, state)
+        except RoutingError as exc:
+            raise StorageError(
+                f"illegal run transition {current!r} -> {state!r}: {exc.detail}") from None
+
     def save_run(self, run_id: str, *, account_id: str, profile_version: str,
                  route_mode: str, state: str, plan: Optional[Dict[str, Any]] = None,
                  intent: Optional[Dict[str, Any]] = None) -> None:
+        self._check_state_transition(run_id, state, allow_create=True)
         stamp = _now()
         with self.session() as connection:
             connection.execute(
@@ -203,6 +240,7 @@ class RouterStore:
                  json.dumps(intent, ensure_ascii=False) if intent is not None else None))
 
     def update_run_state(self, run_id: str, state: str) -> None:
+        self._check_state_transition(run_id, state, allow_create=False)
         with self.session() as connection:
             connection.execute("UPDATE runs SET state=?, updated_at=? WHERE run_id=?",
                                (state, _now(), run_id))
