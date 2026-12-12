@@ -512,6 +512,14 @@
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
       "expires": "2027-01-09"
+    },
+    {
+      "name": "feat/264-x-longform-and-image-provider",
+      "pr": 266,
+      "created": "2026-12-12",
+      "purpose": "X native long form (contentops.x-longform/v1) and the unified generative-image provider gate with a manual ChatGPT-web handoff; offline only, no provider call and no publication",
+      "status": "active",
+      "expires": "2027-01-11"
     }
   ]
 }
