@@ -159,4 +159,6 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 | "看看我最近发的帖子表现怎么样" | 本手册 §1–§3：先 `init`，再 `x_learning_loop.py analyze --account <真实handle或已确认slug> --window T+24H`，读 `learning/latest.md`。 |
 | "下一轮该试什么" | 读现有 Learning Brief + 周报模板，只选 **一个** 变量；由本人决定 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。 |
 
+单条帖子的“为什么表现好”拆解属于互动/案例分析（Growth Operator + Interaction V1 §A），不是经验沉淀；只有你明确要求把结论保存下来、下次复用时，才走第一行的经验沉淀入口。
+
 边界不变：抓取、登录、自动发布、自动点赞/关注/DM 都不在授权内；外部 URL 只作参考；未提供数据时标 `unknown` 或 `REAL_WORLD_UNVERIFIED`，不把模拟结果说成真实效果。
