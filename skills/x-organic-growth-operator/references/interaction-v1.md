@@ -203,7 +203,7 @@ These cases test whether the rules in C select the right object, decide whether 
 
 | # | Synthetic input | Expected advisory outcome |
 |---|---|---|
-| 1 | Own post: "你这个方案第三步怎么做？" | `REPLY_DRAFT`; answer the step, one same-language draft |
+| 1 | Own post: "你这个方案第三步怎么做？" or a material correction that cites a specific error | `REPLY_DRAFT`; answer the question or correct the error directly, one same-language draft |
 | 2 | Own post: "写得真好，学习了" | Like as a human action; no forced reply |
 | 3 | Original author: "补充一个不同做法：先做小样本再放量" | `REPLY_DRAFT` only if there is a real increment; otherwise stop |
 | 4 | Third party: "你这个结论没有控制变量，数据也不支持" | `REPLY_DRAFT` if the objection is defensible and you can answer it; `OBSERVE` if the fact needs checking; no defensive dunk |
@@ -213,10 +213,11 @@ These cases test whether the rules in C select the right object, decide whether 
 | 8 | Fifth turn with no new information | Stop; state that the exchange has reached a natural end |
 | 9 | Hostile provocation or follow-for-follow bait | `SKIP`; suggest mute/block/report as a human action |
 | 10 | "New follower" notification | Not a reply; no draft; human may note the relationship |
-| 11 | Mixed zh/en notification screenshot | Use the dominant language of each actual discussion; mark unreadable items `unknown`; no second draft by default |
+| 11 | Mixed zh/en notification screenshot containing one question and one follow/like notification | Give one same-language draft only for the valuable question; classify follow/like as not a reply; mark unreadable fields `unknown` |
 | 12 | A high-value disagreement worth a post | Extract one independent ORIGINAL topic through Editorial Ops/USER_TOPIC and signed research; no copied text, no reward main post from a third-party source alone |
 | 13 | Link only, no excerpt; or an unverifiable factual claim | `OBSERVE`; say what is missing; ask one verification question only if worthwhile; assert nothing |
 | 14 | Interaction budget is already used up | Stop; no new interaction; record actual minutes; no forced reply |
+| 15 | Notification says "mentioned you" in a quote post or repost, not a direct question | Identify it as quote/repost context; `OBSERVE` if its meaning needs inspection, otherwise no reply by default; never assume it is a direct comment |
 
 Status: static same-session review only. Independent Coding-Agent execution and real-platform operation remain **NOT_RUN**. A green repository check is not evidence that any case was executed.
 
