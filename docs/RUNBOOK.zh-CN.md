@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-13 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-12，X 日常运营 M1：`status` 新增 `queue`/`candidates` 汇总与 `missing_inputs`；`discover` 离线运行热点路由；草稿绑定 `ContentIntent`；回复建议与长文 `NOT_SUPPORTED`；工作台渲染只读 X 面板。
 > 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
@@ -331,6 +332,45 @@ SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不�
 带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
 `publish_authorized` 恒为 false。
 
+## 5.9 X 长文与统一生图门禁
+
+```powershell
+# 前置研究：五份材料 + 具名人工签署。长文交付继承它；没有它 --package 直接拒绝。
+python scripts\preresearch.py init --project x-growth-en
+python scripts\preresearch.py check --project x-growth-en
+python scripts\preresearch.py approve --project x-growth-en --reviewer <人名> --opinion "<你读了什么>" --confirm
+
+# X 长文：Longer Post 或 Article。校验、交付包、登记真实 URL。
+python scripts\x_longform.py projects\x-growth-en --formats
+python scripts\x_longform.py projects\x-growth-en --new --id <content-id> --format article --mode source_analysis --original-input notes\<file>.md --declared-by <人名>
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --check
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --package
+
+# 生图：探测、登记本任务的人工选择、执行或人工交接。
+python scripts\image_task.py projects\x-growth-en --task <task-id> --probe
+python scripts\image_task.py projects\x-growth-en --task <task-id> --plan
+python scripts\image_task.py projects\x-growth-en --task <task-id> --select --provider chatgpt_web_manual --images <n> --authorized-by <人名> --at <ISO-8601>
+python scripts\image_task.py projects\x-growth-en --task <task-id> --handoff
+python scripts\image_task.py projects\x-growth-en --task <task-id> --import --image <id> --file assets\image-imports\<file>.png
+python scripts\image_task.py projects\x-growth-en --task <task-id> --execute
+```
+
+`x_longform.py --check` 同时给出记录判定与交付判定；交付判定（`AWAITING_RESEARCH`、
+`AWAITING_REVIEW`、`AWAITING_MEDIA`、`AWAITING_MANUAL_PUBLISH`）才是 `--package`
+要求的。它继承签署的前置研究（主题必须一致）、已核实的 `facts.artifacts`，以及
+`copy_sha256` 仍与正文和图片集合一致的审核。交付包写入
+`receipts/x-longform-package-<id>.json`，状态为 `AWAITING_MANUAL_PUBLISH`，
+`production_ready: false`、`publish_authorized: false`；粘贴发布是人做的事，
+`--mark-published --url` 只登记人提供的真实链接——它会校验 URL 的账号归属，并向
+`templates/posts.csv` 写入一行，让指标窗口能看到这篇长文。
+
+`image_task.py --probe` 不花任何额度，只报告本机各 Provider 的真实状态。没有
+选择文件时 `--plan` 返回 `ASK_OWNER`；Provider 不可用时 `--plan`/`--handoff`
+直接拒绝，而不是换用另一个 Provider。`--execute` 是唯一会花钱的路径：它在构造
+Provider 之前先占用轮次、持有按任务的租约，并把超时保留为 `UNKNOWN_OUTCOME`，
+直到有人运行 `--resolve-unknown`。`--import` 在 `receipts/` 写回执，导入文件
+恒为 `generated: true`、`evidence_capable: false`、`production_ready: false`、
+`human_review: PENDING_FOUNDER_REVIEW`。
 ## 5.10 MiniMax 付费请求状态与恢复
 
 每个 MiniMax 计费请求都把持久租约写入机器级状态目录：Windows 为 `D:/Data/ContentOps/billing`；POSIX 为 `$XDG_STATE_HOME/contentops/billing`（默认 `~/.local/state/contentops/billing`）。`CONTENTOPS_BILLING_STATE_DIR` 可以覆盖，但同一账号的所有进程/worktree 必须使用同一个目录。请求键包含非秘密账号作用域及请求指纹的 SHA-256。OS advisory lock 只协调同一机器、同一 OS 用户；它不是跨机器或跨用户的分布式锁。不要在机器间复制状态，也不要为了重试直接删除状态文件。

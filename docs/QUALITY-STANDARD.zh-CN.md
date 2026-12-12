@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-12-13，#215 已验收：Future Intelligence 单片 30–300 秒，实测 300 秒硬上限；2026-12-12 增补生图 Provider 门禁与人工产出图片规则。
 > 最后验证：2026-12-13——未新增评分项；失败或未知的付费请求不能被静默重建，成功状态只有在产物已持久化（原生 T2A）或任务引用完好（H3）时才会记录。
 > 最后验证：2026-12-12（整合分支）——未新增质量评分项；三项硬门行为收紧：被人审拒绝的派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe），错标文件不能通过；每个证据 beat 写自己的回执。
 > 最后验证：2026-12-11（P0 安全分支）——未新增质量评分项；防重复计费（P0-07）与仅消费 approved Bundle（V7）属于硬性生产门，不进入评分。
@@ -79,6 +80,24 @@ TEST_VIDEO_DURATION_POLICY:
 ## 人工审查门控
 
 发布前必须有人工审查。自动化检查通过 ≠ 可发布。
+
+## 生图 Provider 门禁与人工产出图片（2026-12-12）
+
+选择 Provider 不是质量决策，技术 QC 通过也不是批准。对每一张生成式或人工产出的
+图片适用以下五条规则：
+
+| 规则 | 原因 | 落点 |
+|---|---|---|
+| 没有本任务记录在案的选择，不得发起生成调用；也不得绕过唯一的派发路径 | 默认配置、上一任务的批准、代码实施授权，都不是本任务的答案 | `src/contentops/media/image_provider_route.py`（`require_selection`）；`src/contentops/media/image_execution.py`（`execute_task`），`scripts/generate_image.py` 与 `scripts/image_task.py --execute` 都经由它 |
+| 轮次在派发时占用，而不是仅作描述 | 崩溃不能退还一轮可能已经花掉的额度，派发前失败也不该计费 | `image_execution` 在构造 Provider 之前写入持久 attempt 记录，只有在没有创建 Provider 任务时才退还 |
+| 一个任务一个执行者；未知结果保持未知 | 两个进程可能重复付费，超时也可能已经产出无人计数的图 | `image_execution` 的 `O_EXCL` 租约与 `UNKNOWN_OUTCOME` 状态，只能由具名的人解除 |
+| 人工产出的文件恒为 `generated: true`、`evidence_capable: false`、`production_ready: false`、`human_review: PENDING_FOUNDER_REVIEW` | 它来自个人订阅而不是回执，且尚无人审阅 | `image_provider_route.import_result` |
+| 评审后替换文件会被拒绝，相同字节不能占用两个位置 | 否则被审阅的图与最终交付的图会静默分叉 | `import_result` 的重复与位置检查；`x_longform` 的摘要与重复文件检查 |
+
+生成式或人工产出的图片可以承担封面、示意图或插画角色，但绝不能承担 `data` 或
+`evidence` 角色：数据图必须是确定性的 HTML → PNG 渲染，证据图必须是真实截图。
+长文记录对应用 `MEDIA_GENERATED_CLAIM`、`MEDIA_DATA_NOT_DETERMINISTIC` 与
+`MEDIA_EVIDENCE_NOT_CAPTURE` 予以拒绝。
 
 ## 生成图片质量（M3，Issue #20）
 

@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-13 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
 > Last verified: 2026-12-11 (P0 security branch). `media/` now also owns `paid_lease.py`: one durable cross-process reservation per billable MiniMax request (H3, Speech, Image, native T2A), with an OS lock and non-expiring RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS state; the H3 HTTP transport refuses `create_task` without a RUNNING lease. Bundle consumption now requires `status: approved`.
@@ -281,6 +282,42 @@ All paths are logical (`project://`, `repo://`) and resolved at use. Absolute
 host paths are refused in committed manifests and receipts. QC receipts are
 canonicalized (`contentops.qc-canonical/v1`) with an explicit `currency` and
 `graded_target`.
+
+## X long form and the image-provider gate (2026-12-12)
+
+Two boundaries were added on top of the existing X editorial layer. Neither is a
+second orchestrator: the short-post gate, the media provider contract and the
+pinned Easel composer keep their authority.
+
+```
+src/contentops/publish/x_formats.py           ← the only format catalogue
+src/contentops/publish/x_longform.py          ← contentops.x-longform/v1 gate
+src/contentops/publish/x_longform_package.py  ← AWAITING_MANUAL_PUBLISH package
+scripts/x_longform.py                         ← operator CLI
+
+src/contentops/media/image_provider_route.py  ← per-task provider selection gate
+scripts/image_task.py                         ← probe | plan | select | handoff | import | status
+```
+
+`x_formats` describes *shape* only — which formats exist, which record schema owns
+each, whether a title or cover is required, and the local budget. It does not
+validate: `x_post` still grades a short post and a Thread under the account
+DNA's 280/3 contract, and `x_longform` grades a Longer Post or an Article.
+Reusing the short record for a long form would have meant relaxing the check that
+protects every short post, so long forms are a separate record type and their
+limits are local budgets whose `platform_confirmation` is `NOT_CONFIRMED`.
+
+`image_provider_route` is the single door for generative pictures. It probes what
+each provider actually is here, requires one recorded owner choice per task, and
+refuses rather than falling back when the chosen provider is unavailable.
+`image_execution` is the single dispatch path behind that door: it reserves the
+round at dispatch, holds an `O_EXCL` lease per task, refunds only a failure that
+provably never created a provider task, and leaves a timeout as
+`UNKNOWN_OUTCOME` for a named person to reconcile. `scripts/generate_image.py`
+and `scripts/image_task.py --execute` both call it, so the MiniMax billing guard,
+cache and one-attempt rule still run, but no longer behind a second entrance. The
+manual ChatGPT-web path is a first-class workflow — task, prompt pack, import
+directory, digest, duplicate refusal and resume — not a documented alternative.
 
 ## media-use Integration (Issue #57)
 

@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-13 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。
 > 最后验证：2026-12-11（P0 安全分支）。`media/` 新增 `paid_lease.py`：每个 MiniMax 计费请求（H3、Speech、Image、原生 T2A）一份跨进程持久化预留，OS 锁 + 不自动过期的 RESERVED/RUNNING/SUCCEEDED/DEFINITELY_NOT_SUBMITTED/AMBIGUOUS 状态；H3 HTTP transport 在没有 RUNNING 租约时拒绝 `create_task`。Bundle 消费现在要求 `status: approved`。
@@ -274,6 +275,36 @@ project.yaml source_refs
 所有路径都是逻辑路径（`project://`、`repo://`），在使用点解析。已提交的清单与凭证
 拒绝绝对主机路径。QC 凭证会规范化为 `contentops.qc-canonical/v1`，显式携带
 `currency` 与 `graded_target`。
+
+## X 长文与生图 Provider 门禁（2026-12-12）
+
+在既有 X 编辑层之上新增了两处边界。二者都不是第二套编排器：短帖门禁、媒体
+Provider 契约和固定的 Easel 合成器保持各自权威。
+
+```
+src/contentops/publish/x_formats.py           ← 唯一的格式目录
+src/contentops/publish/x_longform.py          ← contentops.x-longform/v1 门禁
+src/contentops/publish/x_longform_package.py  ← AWAITING_MANUAL_PUBLISH 交付包
+scripts/x_longform.py                         ← 运维 CLI
+
+src/contentops/media/image_provider_route.py  ← 按任务的一次性 Provider 选择门禁
+scripts/image_task.py                         ← probe | plan | select | handoff | import | status
+```
+
+`x_formats` 只描述**形态**：有哪些格式、各自属于哪个记录 schema、是否需要标题或
+封面、本地预算是多少。它不做校验：短帖与 Thread 仍由 `x_post` 按账号 DNA 的
+280/3 契约校验，Longer Post 与 Article 由 `x_longform` 校验。把长文塞进短帖记录
+就意味着放宽保护所有短帖的那道检查，因此长文是独立记录类型，其上限是本地预算，
+`platform_confirmation` 为 `NOT_CONFIRMED`。
+
+`image_provider_route` 是生成式图片的唯一入口。它探测各 Provider 在本机的真实
+状态，要求每个任务有一条记录在案的人工选择，并在所选 Provider 不可用时拒绝执行
+而不回退。`image_execution` 是这道门后的唯一派发路径：在派发时占用轮次、按任务
+持有 `O_EXCL` 租约、只在确实没有创建 Provider 任务时才退还，并把超时保留为
+`UNKNOWN_OUTCOME` 由具名的人对账。`scripts/generate_image.py` 与
+`scripts/image_task.py --execute` 都调用它，因此 MiniMax 的计费门、缓存与单次尝试
+规则照常执行，但不再有第二个入口。ChatGPT 网页端人工路径是一等流程——任务、
+提示词包、导入目录、指纹、重复导入拒绝与恢复——而不是文档里的替代说法。
 
 ## media-use 集成（Issue #57）
 

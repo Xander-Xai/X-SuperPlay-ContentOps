@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-13 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.
 > Last verified: 2026-12-12 (integration branch) — the ORIGINAL_POST/draft stage now binds a `ContentIntent` and refuses to reuse an approval for a changed topic; a reply draft is advisory and cannot be promoted; each evidence beat claims its own file and writes its own receipt. Stage order unchanged.
 > Last verified: 2026-12-11 (P0 security branch) — Bundle must be `approved` before the CONTENT_BUNDLE stage can hand off; billable provider stages now hold a durable paid-request lease. Stage order unchanged.
@@ -88,6 +89,15 @@ one's status.
 | `METRICS_COLLECTION` | delivery receipt | metric snapshot | ContentOps | `partial` | `scripts/wechat_metrics.py` (data cube), `scripts/bilibili_metrics.py` (public counters), offline X metric analysis; all operator-gated | metric receipts | no automatic collection; a missing metric is `NONE`, never zero |
 | `ANALYSIS` | metric snapshots | findings | ContentOps | `partial` | X organic-growth advisory (`x_organic_growth.py`), offline | advisory JSON | general analysis not implemented |
 | `LEARNING_FEEDBACK` | findings | next-cycle guidance | Strategy + human | `partial` | `scripts/x_learning_loop.py` (X) and `scripts/platform_learning_loop.py` (cross-platform, local-only); Strategy handoff document | local `learning/latest.json` / `learning/handoff.json` | operator-reviewed Topic routing exists; Strategy has no automatic writer, and no real cross-platform attribution proof |
+
+X long forms (2026-12-12) walk the same stages rather than adding one. A Longer
+Post or an Article enters at `DISCOVERY`/`RESEARCH` like any piece, passes the
+signed `PRECOPY_RESEARCH` gate, and is produced by the `x_longform` record gate
+(with a frozen claim-ledger digest) instead of a new stage. `PLATFORM_PACKAGING`
+gains `x_longform_package.py`, which stops at `AWAITING_MANUAL_PUBLISH`;
+`PUBLISH_HANDOFF` stays human-only through `x_longform.py --mark-published`. Any
+**generative** picture inside these stages passes the per-task provider gate in
+`image_provider_route.py` before it exists.
 
 ## Production profile vs medium
 

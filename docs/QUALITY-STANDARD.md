@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-13 — #215 accepted: Future Intelligence per-video 30–300 s with a measured 300 s hard ceiling; 2026-12-12 adds the image-provider gate and hand-produced image rules.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -142,6 +143,25 @@ by `tests/test_minimax_speech.py`. No provider request is made in CI.
 - Unauthorized material
 - Key claim without evidence
 
+
+## Image-provider gate and hand-produced images (2026-12-12)
+
+Choosing a provider is not a quality decision, and passing technical QC is not an
+approval. Five rules apply to every generative or hand-produced picture:
+
+| Rule | Why | Enforced in |
+|---|---|---|
+| No generative call without one recorded per-task choice, and no call that bypasses the one dispatch path | a default configuration, a previous task's approval and an implementation approval are all not this task's answer | `src/contentops/media/image_provider_route.py` (`require_selection`); `src/contentops/media/image_execution.py` (`execute_task`), which `scripts/generate_image.py` and `scripts/image_task.py --execute` both use |
+| A round is consumed at dispatch, not described | a crash must not refund a round it may have spent, and a failure before dispatch must not charge one | `image_execution` writes a durable attempt record before the provider is constructed and refunds only when no provider task was created |
+| One task, one runner; an unknown outcome stays unknown | two processes can pay twice, and a timeout may have produced a picture nobody counted | the `O_EXCL` lease and the `UNKNOWN_OUTCOME` state in `image_execution`, resolved only by a named person |
+| A hand-produced file is `generated: true`, `evidence_capable: false`, `production_ready: false`, `human_review: PENDING_FOUNDER_REVIEW` | it arrived from a person's subscription, not from a receipt, and nobody has looked at it yet | `image_provider_route.import_result` |
+| Replacing a file after review is refused, and identical bytes cannot fill two slots | otherwise the picture that was reviewed and the picture that ships diverge silently | `import_result` duplicate and slot checks; `x_longform` digest and duplicate-file checks |
+
+A generated or hand-produced picture may take a cover, diagram or illustration
+role. It may never take a `data` or `evidence` role: a data picture must be a
+deterministic HTML → PNG render, and an evidence picture must be a real capture.
+The long-form record refuses `MEDIA_GENERATED_CLAIM`,
+`MEDIA_DATA_NOT_DETERMINISTIC` and `MEDIA_EVIDENCE_NOT_CAPTURE` for exactly that.
 
 ## Generated Image Quality (M3, Issue #20)
 
