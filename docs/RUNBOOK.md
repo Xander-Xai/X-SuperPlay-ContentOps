@@ -4,7 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -509,6 +509,37 @@ validation → clean-room hygiene → SDK adapter self-test → the 10 gate chec
 and writes a status receipt. It never advances a gate and reports a blocked gate
 with its real error count. `gzh_runtime.py` stays `VERIFY_ONLY`:
 `execution_authorized` and `publish_authorized` are always false.
+
+## 5.9 X long form and the image-provider gate
+
+```powershell
+# X long form: Longer Post or Article. Grade, package, record the real URL.
+python scripts\x_longform.py projects\x-growth-en --formats
+python scripts\x_longform.py projects\x-growth-en --new --id <content-id> --format article --mode source_analysis --original-input notes\<file>.md --declared-by <person>
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --check
+python scripts\x_longform.py projects\x-growth-en --id <content-id> --package
+
+# Image provider: probe, record the owner's per-task choice, hand off, import.
+python scripts\image_task.py projects\x-growth-en --task <task-id> --probe
+python scripts\image_task.py projects\x-growth-en --task <task-id> --plan
+python scripts\image_task.py projects\x-growth-en --task <task-id> --select --provider chatgpt_web_manual --images <n> --authorized-by <person> --at <ISO-8601>
+python scripts\image_task.py projects\x-growth-en --task <task-id> --handoff
+python scripts\image_task.py projects\x-growth-en --task <task-id> --import --image <id> --file assets\image-imports\<file>.png
+```
+
+`x_longform.py --check` exits `1` while any refusal stands, and `--package`
+refuses a record that is not `READY`. The package is
+`receipts/x-longform-package.json` with `AWAITING_MANUAL_PUBLISH`,
+`production_ready: false` and `publish_authorized: false`; pasting it is a
+person's act, and `--mark-published --url` only records a URL the person
+supplied.
+
+`image_task.py --probe` costs nothing and reports what each provider actually is
+here. `--plan` returns `ASK_OWNER` until a selection file exists, and
+`--plan`/`--handoff` refuse a provider that is unavailable rather than switching
+to another one. `--import` writes a receipt under `receipts/` and keeps every
+imported file `generated: true`, `evidence_capable: false`,
+`production_ready: false`, `human_review: PENDING_FOUNDER_REVIEW`.
 
 ## 6. Run QC
 

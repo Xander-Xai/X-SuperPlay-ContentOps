@@ -3,7 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -150,6 +150,8 @@ Verified 2026-12-08 on `main` @ `7afd0c9d`:
 | FR-11 | Render graphic cards and GZH article HTML through a pinned validator | **implemented (offline)** — `render_cards.py`, `render_article.py`; receipts keep `production_ready: false` |
 | FR-12 | Pack per-platform delivery sets without publishing | **implemented** — `video_deliver.py`, `platform_delivery.py`, `graphic_deliver.py`; 0 delivery receipts, 0 recorded URLs |
 | FR-13 | One gated production entry in front of every producer | **implemented** — `make_content.py` + `production_gates.py` (8 VIDEO / 6 GRAPHIC_TEXT gates) |
+| FR-14 | Grade and package an X native long form (Longer Post / Article) without relaxing the short-post contract | **implemented (offline, 2026-12-12)** — `x_formats.py` catalogue, `contentops.x-longform/v1` gate with a frozen claim-ledger digest, `x_longform_package.py` writing `AWAITING_MANUAL_PUBLISH`; long-form platform limits are local budgets marked `NOT_CONFIRMED` |
+| FR-15 | One provider-neutral entry for generative images with a mandatory per-task human choice | **implemented (offline, 2026-12-12)** — `image_provider_route.py` across MiniMax / Codex native / ChatGPT-web manual / no-generative; no default, no carry-over, no automatic fallback; a manual handoff resumes on import with digest, duplicate refusal and QC |
 
 ## 9. Non-functional Requirements
 

@@ -60,6 +60,9 @@ injection or sensitive formats, not every possible attempt. If uncertain, stop.
 ## Confirmed interaction V1 (2026-12-10)
 For pasted X posts and manual discussion planning, apply [Interaction V1 reference](references/interaction-v1.md): verified audience priority (unknown stays unknown), mixed manual discovery, REPLY_DRAFT/OBSERVE/SKIP, one natural same-language draft by default, context-specific strategy, owner edits and manual decisions. Preserve safety and originality gates. The reference's one-draft default and skip/observe triage supersede older multi-draft or unconditional draft guidance unless explicitly requested; a pasted-text-only safe reply can be drafted without a URL, but source/own URLs are required for real observation/published records; no new source labels, quotas or automation. Use existing private weekly notes for new discovery channels and feedback; do not force these into historical B/C.
 
+## Content forms and image production (2026-12-12)
+For anything beyond a short post — a Longer Post, an Article, a Thread, multi-image cards, a Poll, a GIF or a short clip — read [content forms, image roles and the image-provider gate](references/content-forms-and-image-production.md) first. It keeps the dimensions apart (market topic vs editorial mode vs native form vs media type), states what is native versus an organising mechanism (a series is not a format; a quote post is not a media type), and owns the rule that any **generative** picture needs one recorded per-task owner choice before anything runs. Long-form writing itself is the copywriter's [long-form reference](../x-high-engagement-copywriter/references/long-form-writing.md).
+
 ## Workflow
 
 1. Bind every run to one explicit account, audience, language and permitted

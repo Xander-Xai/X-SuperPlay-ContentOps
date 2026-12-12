@@ -4,8 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
-> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
-> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
+> 最后验证：2026-12-12，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布；2026-12-12 增补 X 长文记录与统一生图门禁（离线，未调用 Provider、未发布）
+> Last verified: 2026-12-12, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published. 2026-12-12 adds the X long-form record and the unified image-provider gate (offline; no provider called, nothing published)
 > 最后验证：2026-12-08，`main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff`（2026-12-08 11:45 +08:00，PR #236）。本轮逐项核对了测试套件数、CI 步骤数、引擎固定版本、门禁数量、技能声明与平台注册表；未重新渲染任何媒体，也未执行发布。
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d`.
 
@@ -43,6 +43,7 @@ ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反�
 | 卡片与文章渲染（`render_cards.py`、`render_article.py`） | `main` | 已实现：卡片转 PNG 并跑密度审计，文章 HTML 经固定版本 Easel Skill 校验并生成预览；PASS 不等于批准 |
 | media-use 适配器（HyperFrames） | `main` | 已实现；仅本地、零联网/零付费。需要主机运行时锁——干净检出默认 `BLOCKED / MISSING_RUNTIME` |
 | MiniMax 媒体 | `main` | 语音、图片、H3 视频已实现；已验证子集见 CURRENT-STATE；`PENDING_FOUNDER_REVIEW` |
+| X 长文与统一生图门禁 | `main` | 已实现（离线，2026-12-12）：Longer Post / Article 使用独立的 `contentops.x-longform/v1` 记录并有冻结事实摘要，短帖 280/3 契约不变；生成式图片必须逐任务记录人工选择（MiniMax / Codex 原生 / ChatGPT 网页端人工 / 不使用生成式），不可自动回退。未调用任何 Provider，未发布任何内容 |
 | Skill 路由 / 执行授权 | `main` | 已实现；`runtime/skill-registry.json` 声明 4 项能力：`media-use`、`x-superplay-huashu-motion`、`contentops-production-gates`、`contentops-remotion-clips`。路由从不授予执行权，每次解析都带 `execution_authorized: false` |
 | 内容路由、账号 DNA、工作流门禁 | `main` | 已通过 PR #114、#118 合入；注册 15 个热点源（1 个原生搜索 + 14 个纯列表），两个账号 DNA 均已对全部源开放（#157）。热点与主动主题入口均可生成 Brief；审批与文案审核仍受门禁约束 |
 | 视频交付（`video_deliver.py`） | `main` | 已实现：`plan` / `pack` / `status` 生成各平台交付包与缩略图；`dispatch` 需运营授权。上传器 exit 0 只记 `UPLOADER_EXIT_0`，永不算发布 |

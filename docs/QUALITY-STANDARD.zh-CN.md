@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> 最后验证：2026-12-09，#215 已验收：Future Intelligence 单片 30–300 秒，实测 300 秒硬上限。
+> 最后验证：2026-12-12，#215 已验收：Future Intelligence 单片 30–300 秒，实测 300 秒硬上限；2026-12-12 增补生图 Provider 门禁与人工产出图片规则。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。
 
@@ -76,6 +76,22 @@ TEST_VIDEO_DURATION_POLICY:
 ## 人工审查门控
 
 发布前必须有人工审查。自动化检查通过 ≠ 可发布。
+
+## 生图 Provider 门禁与人工产出图片（2026-12-12）
+
+选择 Provider 不是质量决策，技术 QC 通过也不是批准。对每一张生成式或人工产出的
+图片适用以下三条规则：
+
+| 规则 | 原因 | 落点 |
+|---|---|---|
+| 没有本任务记录在案的选择，不得发起生成调用 | 默认配置、上一任务的批准、代码实施授权，都不是本任务的答案 | `src/contentops/media/image_provider_route.py`（`require_selection`） |
+| 人工产出的文件恒为 `generated: true`、`evidence_capable: false`、`production_ready: false`、`human_review: PENDING` | 它来自个人订阅而不是回执，且尚无人审阅 | `image_provider_route.import_result` |
+| 评审后替换文件会被拒绝，相同字节不能占用两个位置 | 否则被审阅的图与最终交付的图会静默分叉 | `import_result` 的重复与位置检查；`x_longform` 的摘要检查 |
+
+生成式或人工产出的图片可以承担封面、示意图或插画角色，但绝不能承担 `data` 或
+`evidence` 角色：数据图必须是确定性的 HTML → PNG 渲染，证据图必须是真实截图。
+长文记录对应用 `MEDIA_GENERATED_CLAIM`、`MEDIA_DATA_NOT_DETERMINISTIC` 与
+`MEDIA_EVIDENCE_NOT_CAPTURE` 予以拒绝。
 
 ## 生成图片质量（M3，Issue #20）
 

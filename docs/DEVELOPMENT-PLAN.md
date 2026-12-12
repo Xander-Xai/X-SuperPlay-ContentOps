@@ -5,7 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -102,6 +102,13 @@ its implementation exists.
 2. Rights clearance (Issues #51, #56) that keeps the GZH and XHS rows at
    `PLANNED`.
 3. M5 stage split (#140), guarded by the recorded characterization baseline.
+
+Landed 2026-12-12: X native long form (a separate `contentops.x-longform/v1`
+record for Longer Post and Article, with the 280/3 short-post gate untouched) and
+the provider-neutral generative-image gate with its manual ChatGPT-web handoff.
+Both are offline capabilities — no provider call and no publication — and their
+long-form limits stay local budgets marked `NOT_CONFIRMED` until a person
+confirms them in the editor.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

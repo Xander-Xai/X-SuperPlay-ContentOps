@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval).
+> Last verified: 2026-12-12, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; 2026-12-12 adds the X long-form record and the unified image-provider gate (offline)
 > Last verified: 2026-12-08, `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` (#233 docs-only merge; code facts unchanged since #236 `7afd0c9d`; PR #234/#235/#236; #236 fixes the general_interest original-post count in the local learning loop). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
@@ -40,6 +40,7 @@
 | Motion workflow (sample gate, handoff, spec) | implemented on `main` (PRs #122–#124); region picking from verifiable source anchors (#142) |
 | M5 E2E runs | three real-source runs on `main` (#117, #119), all `PENDING_FOUNDER_REVIEW` |
 | MiniMax speech, image, H3 video | implemented; verified subsets recorded below |
+| X long form and the unified image-provider gate | implemented (2026-12-12). `src/contentops/publish/x_formats.py` is the one format catalogue: a short post and a Thread keep `x_post`'s 280/3 authority, and a Longer Post or Article is a separate `contentops.x-longform/v1` record rather than a new `post_format` value. `x_longform.py` grades that record (title/cover/sections, one deliverable per media entry, a frozen claim-ledger digest that turns the record `FACTS_STALE` after the data changes, and unit/basis binding for every number); `x_longform_package.py` writes `receipts/x-longform-package.json` as `AWAITING_MANUAL_PUBLISH` with `production_ready: false`. `src/contentops/media/image_provider_route.py` gates every generative picture on one recorded per-task owner choice across MiniMax / Codex native / ChatGPT-web manual / no-generative, with no default, no carry-over between tasks and no automatic fallback; `scripts/image_task.py` runs probe → select → handoff → import. Long-form platform limits are local budgets with `platform_confirmation: NOT_CONFIRMED`. **No provider was called and nothing was published.** Suites: `tests/test_x_longform.py` (50) and `tests/test_image_provider_route.py` (37), both wired into CI |
 | Production ready | **false** for every track |
 | Publication count | **0** — no delivery package has a real platform URL |
 | Output root (products outside the checkout) | implemented (`src/contentops/paths.py`); `CONTENTOPS_OUTPUT_ROOT` selects `<root>/{workspace,deliverables,_tmp}` — the experiment sandbox, the reviewed products, and the scratch state. Unset, the three roots are exactly where they were, so CI and every committed receipt keep working. Rules: `docs/FILE-PLACEMENT-POLICY.md` |
@@ -49,6 +50,17 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-12 on `feat/264-x-longform-and-image-provider` (not merged)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` — still the newest merged default-branch commit; this snapshot verifies the candidate branch below, not a new `main` |
+| Candidate branch | `feat/264-x-longform-and-image-provider`, cut from `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` in a separate worktree so the pre-existing uncommitted work on `feat/257` was not touched |
+| Commits | `feat(x)` long-form record and package, `feat(media)` image-provider gate, `docs(x)` references + CI wiring + freshness |
+| Change | Adds `x_formats`, `x_longform`, `x_longform_package`, `image_provider_route`, two CLIs and two suites (50 + 37). The 280/3 short-post gate, the MiniMax provider and the pinned Easel composer are unchanged |
+| Boundary | **No provider was called and nothing was published.** Long-form platform limits are local budgets marked `NOT_CONFIRMED`; the X publication mode stays `MANUAL_ONLY` |
+| Not established | Live remote PR/issue state was not queried for this snapshot; the branch is not merged and no draft PR is claimed |
 
 ### Git — verified 2026-12-09 on `main` @ `3fc3117` (backlog closeout)
 

@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-12 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，核对 #204/#205：M5 的 ASR 与字幕实现移入 `workflow/m5_asr_stage.py` 和 `workflow/m5_subtitles_stage.py`，旧编排器继续提供兼容入口，证据、真人审核、发布授权均不变。
@@ -271,6 +271,33 @@ project.yaml source_refs
 所有路径都是逻辑路径（`project://`、`repo://`），在使用点解析。已提交的清单与凭证
 拒绝绝对主机路径。QC 凭证会规范化为 `contentops.qc-canonical/v1`，显式携带
 `currency` 与 `graded_target`。
+
+## X 长文与生图 Provider 门禁（2026-12-12）
+
+在既有 X 编辑层之上新增了两处边界。二者都不是第二套编排器：短帖门禁、媒体
+Provider 契约和固定的 Easel 合成器保持各自权威。
+
+```
+src/contentops/publish/x_formats.py           ← 唯一的格式目录
+src/contentops/publish/x_longform.py          ← contentops.x-longform/v1 门禁
+src/contentops/publish/x_longform_package.py  ← AWAITING_MANUAL_PUBLISH 交付包
+scripts/x_longform.py                         ← 运维 CLI
+
+src/contentops/media/image_provider_route.py  ← 按任务的一次性 Provider 选择门禁
+scripts/image_task.py                         ← probe | plan | select | handoff | import | status
+```
+
+`x_formats` 只描述**形态**：有哪些格式、各自属于哪个记录 schema、是否需要标题或
+封面、本地预算是多少。它不做校验：短帖与 Thread 仍由 `x_post` 按账号 DNA 的
+280/3 契约校验，Longer Post 与 Article 由 `x_longform` 校验。把长文塞进短帖记录
+就意味着放宽保护所有短帖的那道检查，因此长文是独立记录类型，其上限是本地预算，
+`platform_confirmation` 为 `NOT_CONFIRMED`。
+
+`image_provider_route` 是生成式图片的唯一入口。它探测各 Provider 在本机的真实
+状态，要求每个任务有一条记录在案的人工选择，并在所选 Provider 不可用时拒绝执行
+而不回退。它不调用 MiniMax：那仍在 `scripts/generate_image.py` 里由其自身的计费
+门负责。ChatGPT 网页端人工路径是一等流程——任务、提示词包、导入目录、指纹、
+重复导入拒绝与恢复——而不是文档里的替代说法。
 
 ## media-use 集成（Issue #57）
 
