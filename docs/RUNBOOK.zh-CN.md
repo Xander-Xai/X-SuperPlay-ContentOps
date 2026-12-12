@@ -352,11 +352,13 @@ python scripts\paid_lease.py status --key <64位十六进制请求键>
 python scripts\paid_lease.py orphan --key <key> --operator <姓名> --reason "进程已退出" --confirm
 python scripts\paid_lease.py claim --key <key> --artifact <已持久化音频.wav> --operator <姓名> --reason "已核验付费产物" --confirm
 python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "查询 Provider 任务" --evidence "无匹配请求；余额快照未变化" --evidence-source "Provider 控制台，2026-12-12" --confirm
+# 仅当 RUNNING 记录没有 task reference、且恢复记录无法指向可用任务时：
+python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "任务不可恢复" --evidence "..." --evidence-source "..." --running-without-task-ref --confirm
 ```
 
 `orphan` 仅在互斥锁已释放、且 RUNNING 记录没有 task reference 时，将其转为 `AMBIGUOUS`；它不会授权新的 create。活跃进程持锁时不能接管。有 task reference 的 RUNNING 必须由 Provider 集成恢复原任务（H3 会继续同一个任务，绝不创建替代任务）。`claim` 把现存文件的实际 SHA-256 绑定到 RUNNING/AMBIGUOUS 请求；操作前必须检查文件及其来源，且带 task reference 的 RUNNING 必须恢复原任务而不是被 claim。`reconcile` 必须记录操作员、理由、证据本身以及证据来源；单纯声称没有计费会被拒绝。它会把状态记为 `DEFINITELY_NOT_SUBMITTED`，但这仍是人工判断，不代表协议层 exactly-once 证明。若 Provider 无法提供可信证据，就让请求继续阻断。
 
-Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；若两步之间崩溃，可用 `claim` 恢复。已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。恢复命令本身不会调用 Provider。H3 的 task reference 与私有任务状态按可恢复顺序写入，重启后继续同一任务。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
+Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；在原子 rename 之后、写成功状态之前崩溃，可用 `claim` 恢复 `activation-raw.wav`；已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。若崩溃发生在写文件与 rename 之间，会留下 `activation-raw.wav.partial`，脚本不会忽略它：确认它是完整的 RIFF/WAVE 文件后，改名为 `activation-raw.wav`，记录其 SHA-256（此时没有更早的摘要可比对），再对它执行 `paid_lease.py claim`；若是截断片段，先核对 Provider 账号再决定是否重发。恢复命令本身不会调用 Provider。H3 先写恢复标记、再写私有任务记录、最后绑定 task reference；重启后继续同一任务，命名了标记或引用的 RUNNING 记录不能用 `orphan` 丢弃；若该记录已无法指向可用任务，用 `paid_lease.py reconcile --running-without-task-ref` 并附证据解除。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
 
 机器级共享仍要求同一 OS 用户及一致的 `CONTENTOPS_BILLING_STATE_DIR` 配置。不同机器或不同 OS 用户互不协调，不应并发使用同一账号/请求。
 

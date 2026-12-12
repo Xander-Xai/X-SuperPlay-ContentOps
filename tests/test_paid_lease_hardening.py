@@ -614,6 +614,33 @@ def test_reusing_a_succeeded_paid_artifact_sends_nothing_and_reports_no_metrics(
     print("[ok] 23. a SUCCEEDED artifact is reused without a call, a crash or fake metrics")
 
 
+@test
+def test_reconcile_cli_can_resolve_a_marked_running_record_only_with_the_explicit_flag():
+    from process_utils import hidden_run, python_executable
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        state = root / "state"
+        lease = _lease(root)
+        with lease:
+            lease.mark_running()
+            lease.record_recovery_artifact("0123456789abcdef.json")
+            key = lease.request_key
+        base = [python_executable(), str(ROOT / "scripts" / "paid_lease.py"), "--state-dir", str(state)]
+        common = ["reconcile", "--key", key, "--operator", "reviewer",
+                  "--reason", "task record does not describe a usable task",
+                  "--evidence", "task listing checked; no matching entry",
+                  "--evidence-source", "provider console 2026-12-12", "--confirm"]
+        refused = hidden_run(base + common, capture_output=True, text=True)
+        assert refused.returncode == 1, refused.stdout + refused.stderr
+        assert "running-without-task-ref" in (refused.stdout + refused.stderr)
+        accepted = hidden_run(base + common + ["--running-without-task-ref"], capture_output=True, text=True)
+        assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+        final = json.loads((state / f"{key}.json").read_text(encoding="utf-8"))
+        assert final["status"] == "DEFINITELY_NOT_SUBMITTED"
+        assert final["reconciled_from"] == "RUNNING"
+    print("[ok] 24. a marked RUNNING record has a reachable, evidence-gated CLI exit")
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     failures = 0

@@ -96,6 +96,15 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--evidence-source", help="where the evidence came from (required for reconcile)")
     parser.add_argument("--artifact", help="path to a persisted result file (for claim)")
     parser.add_argument("--confirm", action="store_true", help="required for orphan/claim/reconcile")
+    parser.add_argument(
+        "--running-without-task-ref",
+        action="store_true",
+        help=(
+            "allow reconcile to resolve an unlocked RUNNING record that has no task "
+            "reference (the state a crash between the task and its durable record leaves). "
+            "Still requires --operator, --reason, --evidence and --evidence-source"
+        ),
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
@@ -149,6 +158,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 state_dir=state_dir, request_key=args.key,
                 operator=args.operator or "", reason=args.reason or "",
                 evidence=args.evidence or "", evidence_source=args.evidence_source or "",
+                allow_running_without_task_ref=bool(args.running_without_task_ref),
             )
             _emit(payload, args.json)
             return EXIT_OK

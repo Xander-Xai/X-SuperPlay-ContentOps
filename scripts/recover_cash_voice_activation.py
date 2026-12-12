@@ -355,10 +355,12 @@ def _persist_paid_audio(destination: Path) -> Callable[[bytes], str]:
                 stream.flush()
                 os.fsync(stream.fileno())
         except BaseException:
-            # The write itself failed: there are no usable bytes, so nothing is
-            # lost by removing the fragment.
+            # Remove the fragment only when it is provably shorter than the
+            # provider's bytes. A complete file whose flush/fsync or close merely
+            # raised holds the only copy of a paid result and must survive.
             try:
-                temporary.unlink()
+                if temporary.stat().st_size < len(audio):
+                    temporary.unlink()
             except FileNotFoundError:
                 pass
             raise
@@ -464,9 +466,11 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
     partial = raw.with_name(raw.name + ".partial")
     if partial.is_file() and partial.stat().st_size > 0:
         raise PaidLeaseBlocked(
-            f"{partial.name} exists: a previous run persisted paid bytes but was killed "
-            "before the atomic rename. Inspect it before doing anything else; do not "
-            "delete it and re-send without checking the provider account"
+            f"{partial.name} exists ({partial.stat().st_size} bytes): a previous run wrote "
+            "paid bytes and was interrupted before the atomic rename. It may be a complete "
+            "WAV or a truncated fragment. If it is a complete RIFF/WAVE file, rename it to "
+            f"{raw.name}, record its SHA-256, and claim it; if it is truncated, check the "
+            "provider account before any new request. Do not delete it and re-send"
         )
 
     lease = _activation_lease(payload, payg)

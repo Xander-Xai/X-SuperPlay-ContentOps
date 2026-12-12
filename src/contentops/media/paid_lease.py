@@ -564,7 +564,9 @@ def mark_orphan_ambiguous(
         if payload.get("recovery_artifact"):
             raise PaidLeaseBlocked(
                 "this request recorded a provider recovery artifact; inspect it and resume "
-                "the existing task instead of discarding the record"
+                "the existing task. If that record does not describe a usable task, "
+                "`paid_lease.py reconcile --running-without-task-ref` with evidence is the "
+                "supported exit"
             )
         payload["status"] = AMBIGUOUS
         payload["orphaned_at"] = _now()
@@ -633,8 +635,9 @@ def reconcile_ambiguous_request(
         if status == RUNNING:
             if not allow_running_without_task_ref:
                 raise PaidLeaseBlocked(
-                    "this request is RUNNING; run the orphan step first, which converts an "
-                    "unowned RUNNING with no task reference to AMBIGUOUS, or resume its task"
+                    "this request is RUNNING; run the orphan step first, or pass "
+                    "--running-without-task-ref when it has no task reference and no usable "
+                    "recovery record -- either path still requires your evidence"
                 )
             if payload.get("task_ref_hash"):
                 raise PaidLeaseBlocked(
@@ -694,7 +697,7 @@ def claim_persisted_result(
             raise PaidLeaseBlocked(
                 "this RUNNING request names a provider recovery record "
                 f"({payload.get('recovery_artifact')!r}); inspect it and resume the existing "
-                "task, or reconcile the request with evidence"
+                "task, or reconcile the request with evidence and --running-without-task-ref"
             )
         payload["status"] = SUCCEEDED
         payload["result_sha256"] = result_sha256
