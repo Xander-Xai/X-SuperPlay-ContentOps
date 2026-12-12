@@ -1,6 +1,6 @@
 ---
 name: x-high-engagement-copywriter
-description: "Draft original, discussion-worthy Chinese/English X posts, quote posts, threads or short replies by learning mechanisms from audited user-pasted examples, then validate draft contracts and manually compare actual X metrics. Never publish, scrape, promise reach, or turn rumors into facts."
+description: "Draft original, discussion-worthy Chinese/English X posts, quote posts, threads, short replies, or a native Longer Post / X Article by learning mechanisms from audited user-pasted examples, then validate draft contracts and manually compare actual X metrics. Never publish, scrape, promise reach, or turn rumors into facts."
 ---
 
 # X High-Engagement Copywriter

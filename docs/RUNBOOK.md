@@ -513,33 +513,47 @@ with its real error count. `gzh_runtime.py` stays `VERIFY_ONLY`:
 ## 5.9 X long form and the image-provider gate
 
 ```powershell
+# Pre-copy research: five artifacts plus a named human signature. A long-form
+# delivery inherits this; without it --package refuses.
+python scripts\preresearch.py init --project x-growth-en
+python scripts\preresearch.py check --project x-growth-en
+python scripts\preresearch.py approve --project x-growth-en --reviewer <person> --opinion "<what you read>" --confirm
+
 # X long form: Longer Post or Article. Grade, package, record the real URL.
 python scripts\x_longform.py projects\x-growth-en --formats
 python scripts\x_longform.py projects\x-growth-en --new --id <content-id> --format article --mode source_analysis --original-input notes\<file>.md --declared-by <person>
 python scripts\x_longform.py projects\x-growth-en --id <content-id> --check
 python scripts\x_longform.py projects\x-growth-en --id <content-id> --package
 
-# Image provider: probe, record the owner's per-task choice, hand off, import.
+# Image provider: probe, record the owner's per-task choice, run or hand off.
 python scripts\image_task.py projects\x-growth-en --task <task-id> --probe
 python scripts\image_task.py projects\x-growth-en --task <task-id> --plan
 python scripts\image_task.py projects\x-growth-en --task <task-id> --select --provider chatgpt_web_manual --images <n> --authorized-by <person> --at <ISO-8601>
 python scripts\image_task.py projects\x-growth-en --task <task-id> --handoff
 python scripts\image_task.py projects\x-growth-en --task <task-id> --import --image <id> --file assets\image-imports\<file>.png
+python scripts\image_task.py projects\x-growth-en --task <task-id> --execute
 ```
 
-`x_longform.py --check` exits `1` while any refusal stands, and `--package`
-refuses a record that is not `READY`. The package is
-`receipts/x-longform-package.json` with `AWAITING_MANUAL_PUBLISH`,
+`x_longform.py --check` prints a record verdict and a delivery verdict; the
+delivery one (`AWAITING_RESEARCH`, `AWAITING_REVIEW`, `AWAITING_MEDIA`,
+`AWAITING_MANUAL_PUBLISH`) is what `--package` requires. It inherits the signed
+pre-copy research (topic must match), verified `facts.artifacts`, and a review
+whose `copy_sha256` still matches the prose and picture set. The package is
+`receipts/x-longform-package-<id>.json` with `AWAITING_MANUAL_PUBLISH`,
 `production_ready: false` and `publish_authorized: false`; pasting it is a
 person's act, and `--mark-published --url` only records a URL the person
-supplied.
+supplied — it checks the URL's handle and writes a row into
+`templates/posts.csv` so the metric windows can see the piece.
 
 `image_task.py --probe` costs nothing and reports what each provider actually is
 here. `--plan` returns `ASK_OWNER` until a selection file exists, and
 `--plan`/`--handoff` refuse a provider that is unavailable rather than switching
-to another one. `--import` writes a receipt under `receipts/` and keeps every
-imported file `generated: true`, `evidence_capable: false`,
-`production_ready: false`, `human_review: PENDING_FOUNDER_REVIEW`.
+to another one. `--execute` is the only path that spends: it reserves a round
+before the provider is constructed, holds a per-task lease, and leaves a timeout
+as `UNKNOWN_OUTCOME` until a person runs `--resolve-unknown`. `--import` writes a
+receipt under `receipts/` and keeps every imported file `generated: true`,
+`evidence_capable: false`, `production_ready: false`,
+`human_review: PENDING_FOUNDER_REVIEW`.
 
 ## 6. Run QC
 

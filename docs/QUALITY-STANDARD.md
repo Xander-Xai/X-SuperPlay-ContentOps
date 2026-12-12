@@ -143,13 +143,15 @@ by `tests/test_minimax_speech.py`. No provider request is made in CI.
 ## Image-provider gate and hand-produced images (2026-12-12)
 
 Choosing a provider is not a quality decision, and passing technical QC is not an
-approval. Three rules apply to every generative or hand-produced picture:
+approval. Five rules apply to every generative or hand-produced picture:
 
 | Rule | Why | Enforced in |
 |---|---|---|
-| No generative call without one recorded per-task choice | a default configuration, a previous task's approval and an implementation approval are all not this task's answer | `src/contentops/media/image_provider_route.py` (`require_selection`) |
-| A hand-produced file is `generated: true`, `evidence_capable: false`, `production_ready: false`, `human_review: PENDING` | it arrived from a person's subscription, not from a receipt, and nobody has looked at it yet | `image_provider_route.import_result` |
-| Replacing a file after review is refused, and identical bytes cannot fill two slots | otherwise the picture that was reviewed and the picture that ships diverge silently | `import_result` duplicate and slot checks; `x_longform` digest check |
+| No generative call without one recorded per-task choice, and no call that bypasses the one dispatch path | a default configuration, a previous task's approval and an implementation approval are all not this task's answer | `src/contentops/media/image_provider_route.py` (`require_selection`); `src/contentops/media/image_execution.py` (`execute_task`), which `scripts/generate_image.py` and `scripts/image_task.py --execute` both use |
+| A round is consumed at dispatch, not described | a crash must not refund a round it may have spent, and a failure before dispatch must not charge one | `image_execution` writes a durable attempt record before the provider is constructed and refunds only when no provider task was created |
+| One task, one runner; an unknown outcome stays unknown | two processes can pay twice, and a timeout may have produced a picture nobody counted | the `O_EXCL` lease and the `UNKNOWN_OUTCOME` state in `image_execution`, resolved only by a named person |
+| A hand-produced file is `generated: true`, `evidence_capable: false`, `production_ready: false`, `human_review: PENDING_FOUNDER_REVIEW` | it arrived from a person's subscription, not from a receipt, and nobody has looked at it yet | `image_provider_route.import_result` |
+| Replacing a file after review is refused, and identical bytes cannot fill two slots | otherwise the picture that was reviewed and the picture that ships diverge silently | `import_result` duplicate and slot checks; `x_longform` digest and duplicate-file checks |
 
 A generated or hand-produced picture may take a cover, diagram or illustration
 role. It may never take a `data` or `evidence` role: a data picture must be a

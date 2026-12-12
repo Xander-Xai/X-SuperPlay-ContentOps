@@ -66,8 +66,9 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 |---|---|---:|---|
 | Script smoke | `scripts/test_basic.py` | 10 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
-| X long-form (Longer Post / Article) record, refusals and manual package | `tests/test_x_longform.py` | 50 | yes |
+| X long-form (Longer Post / Article) record, refusals, delivery lifecycle and manual package | `tests/test_x_longform.py` | 70 | yes |
 | Unified image-provider gate, manual handoff and import/resume | `tests/test_image_provider_route.py` | 37 | yes |
+| Image execution: per-task choice, round budget, lease, unknown outcome (spy factory) | `tests/test_image_execution.py` | 16 | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 86 | yes |

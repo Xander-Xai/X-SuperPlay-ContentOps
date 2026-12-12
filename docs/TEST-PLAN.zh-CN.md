@@ -74,8 +74,9 @@ python tests/test_media_convergence.py
 |---|---|---:|---|
 | 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
-| X 长文（Longer Post / Article）记录、拒绝条件与人工交付包 | `tests/test_x_longform.py` | 50 | 是 |
+| X 长文（Longer Post / Article）记录、拒绝条件、交付生命周期与人工交付包 | `tests/test_x_longform.py` | 70 | 是 |
 | 统一生图 Provider 门禁、人工交接与回导恢复 | `tests/test_image_provider_route.py` | 37 | 是 |
+| 生图执行：任务选择、轮次预算、租约、未知结果（Spy 工厂） | `tests/test_image_execution.py` | 16 | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 86 | 是 |

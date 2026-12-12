@@ -166,6 +166,12 @@ piece and its pictures together before pasting:
 # what the formats are, and what is confirmed about them
 python scripts/x_longform.py projects/<slug> --formats
 
+# the signed pre-copy research this delivery inherits
+python scripts/preresearch.py init   --project <slug>
+python scripts/preresearch.py check  --project <slug>
+python scripts/preresearch.py approve --project <slug> \
+    --reviewer <person> --opinion "<what you read>" --confirm
+
 # scaffold, fill, grade, package
 python scripts/x_longform.py projects/<slug> --new --id 20261212-001 \
     --format article --language en --mode source_analysis \
@@ -178,9 +184,27 @@ python scripts/x_longform.py projects/<slug> --id 20261212-001 \
     --mark-published --url https://x.com/<handle>/status/<id>
 ```
 
-`--package` writes `receipts/x-longform-package.json` with
+`--check` prints two verdicts. The record verdict (`READY`, `MEDIA_MISSING`,
+`DRAFT`, `BLOCKED`) grades the record itself. The **delivery** verdict
+(`AWAITING_MANUAL_PUBLISH`, `AWAITING_RESEARCH`, `AWAITING_REVIEW`,
+`AWAITING_MEDIA`, `BLOCKED`) is what a package must pass, and it is the one that
+inherits the rest of the repository:
+
+- signed pre-copy research (`00_preresearch/` + `receipts/precopy-research.json`)
+  with a topic that matches this record — a stale or unrelated approval blocks;
+- `facts.artifacts` present, and the ledger's quotes verified against those real
+  source files, so a hand-written ledger with invented quotes cannot pass;
+- the review's `copy_sha256` equal to the current digest of the prose and the
+  picture set — edit a sentence or swap a picture and the review is no longer
+  current.
+
+`--package` writes `receipts/x-longform-package-<id>.json` with
 `status: AWAITING_MANUAL_PUBLISH`, `production_ready: false` and
-`publish_authorized: false`. There is no command here that posts.
+`publish_authorized: false`. `--mark-published` checks the URL's handle against
+the account and enters a row in the private `templates/posts.csv` the metric
+windows read; with no declared handle the row is
+`reported_published_url_pending`, never `published`. There is no command here
+that posts.
 
 ## 10. What this cannot tell you
 

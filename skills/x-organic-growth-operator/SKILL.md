@@ -1,6 +1,6 @@
 ---
 name: x-organic-growth-operator
-description: Use when planning organic X discussions, posts, manual engagement, metrics, or growth experiments from user-supplied evidence.
+description: Use when planning organic X discussions, posts, native long forms, manual engagement, metrics, growth experiments, or a generative-image channel decision, from user-supplied evidence.
 ---
 
 # X Organic Growth Operator

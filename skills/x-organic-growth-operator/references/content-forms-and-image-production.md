@@ -139,10 +139,15 @@ more legible hierarchy.
 Any task that needs a **generative** picture must pass one door. The coding agent
 asks; it never chooses.
 
-Before asking, run the free probe:
+Before asking, run the free probe. Declare a native host tool **only** when this
+session really exposes one; an installed Skill is not a callable tool, so leaving
+`--host-tool` out makes Codex ImageGen report `UNAVAILABLE`, which is the honest
+answer:
 
 ```bash
 python scripts/image_task.py projects/<slug> --task <task-id> --probe
+python scripts/image_task.py projects/<slug> --task <task-id> --probe \
+    --host-tool codex_imagegen        # only if the host truly exposes it
 ```
 
 Then ask, in one message, with the real probe result:
@@ -165,7 +170,8 @@ never written as `0` and never converted into a cash estimate.
 ### Rules the gate enforces in code
 
 - no recorded choice → no generation, whatever the default configuration says;
-- an approval names one `task_id`; it never carries to another task;
+- an approval names one `task_id` and the content of that task; editing the
+  prompts or the picture list cancels the choice;
 - a code-implementation approval and an approved copy are not image approvals;
 - the provider cannot be switched at retry time without a new answer;
 - unavailable provider → refusal plus the choice list, never a fallback to
@@ -173,6 +179,28 @@ never written as `0` and never converted into a cash estimate.
 - picture count and round budget are bounded by the recorded answer
   (default two rounds);
 - a deterministic data chart does not trigger this gate at all.
+
+### One execution path
+
+There is exactly one way a recorded choice becomes a provider call:
+
+```bash
+python scripts/image_task.py projects/<slug> --task <task-id> --execute
+```
+
+`scripts/generate_image.py --project <slug> --task <task-id>` is the same path
+with a MiniMax-shaped front end; it refuses a bare `--prompt`, because a prompt
+is not an owner's answer. `--health` is the only ungated mode and it generates
+nothing.
+
+At dispatch the round is written to disk before the provider is constructed, so
+a crash cannot quietly refund it. A failure that provably never created a
+provider task is the only case that refunds. Two runs of the same task cannot
+overlap: an `O_EXCL` lease refuses the second. A timeout or interrupt after
+dispatch leaves `UNKNOWN_OUTCOME`, and only a named person can clear it with
+`--resolve-unknown --decision ACCEPT_MISSING|CONFIRM_DELIVERED --note ... --authorized-by ...`.
+A cash budget against a provider whose price is unobservable is refused unless
+the owner records `--acknowledge-unknown-cost`.
 
 ### Recording the choice
 

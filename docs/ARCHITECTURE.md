@@ -305,11 +305,15 @@ limits are local budgets whose `platform_confirmation` is `NOT_CONFIRMED`.
 
 `image_provider_route` is the single door for generative pictures. It probes what
 each provider actually is here, requires one recorded owner choice per task, and
-refuses rather than falling back when the chosen provider is unavailable. It does
-not call MiniMax: that stays in `scripts/generate_image.py` with its own billing
-guard. The manual ChatGPT-web path is a first-class workflow — task, prompt pack,
-import directory, digest, duplicate refusal and resume — not a documented
-alternative.
+refuses rather than falling back when the chosen provider is unavailable.
+`image_execution` is the single dispatch path behind that door: it reserves the
+round at dispatch, holds an `O_EXCL` lease per task, refunds only a failure that
+provably never created a provider task, and leaves a timeout as
+`UNKNOWN_OUTCOME` for a named person to reconcile. `scripts/generate_image.py`
+and `scripts/image_task.py --execute` both call it, so the MiniMax billing guard,
+cache and one-attempt rule still run, but no longer behind a second entrance. The
+manual ChatGPT-web path is a first-class workflow — task, prompt pack, import
+directory, digest, duplicate refusal and resume — not a documented alternative.
 
 ## media-use Integration (Issue #57)
 

@@ -295,9 +295,12 @@ scripts/image_task.py                         ← probe | plan | select | handof
 
 `image_provider_route` 是生成式图片的唯一入口。它探测各 Provider 在本机的真实
 状态，要求每个任务有一条记录在案的人工选择，并在所选 Provider 不可用时拒绝执行
-而不回退。它不调用 MiniMax：那仍在 `scripts/generate_image.py` 里由其自身的计费
-门负责。ChatGPT 网页端人工路径是一等流程——任务、提示词包、导入目录、指纹、
-重复导入拒绝与恢复——而不是文档里的替代说法。
+而不回退。`image_execution` 是这道门后的唯一派发路径：在派发时占用轮次、按任务
+持有 `O_EXCL` 租约、只在确实没有创建 Provider 任务时才退还，并把超时保留为
+`UNKNOWN_OUTCOME` 由具名的人对账。`scripts/generate_image.py` 与
+`scripts/image_task.py --execute` 都调用它，因此 MiniMax 的计费门、缓存与单次尝试
+规则照常执行，但不再有第二个入口。ChatGPT 网页端人工路径是一等流程——任务、
+提示词包、导入目录、指纹、重复导入拒绝与恢复——而不是文档里的替代说法。
 
 ## media-use 集成（Issue #57）
 
