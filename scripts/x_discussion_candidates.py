@@ -3,6 +3,11 @@
 
 Reads only operator-entered CSV data. Never discovers posts, fetches an URL,
 posts replies, infers X algorithm weights, or creates automated X actions.
+
+This is a legacy, experiment-only ranker with its own 0-5 dimensions and a
+fixed formula. It is NOT the interaction screening authority: everyday
+interaction triage uses Interaction V1 section A1 (qualitative, no numeric
+score). Do not treat this rank as a reply gate or an X algorithm score.
 """
 from __future__ import annotations
 
