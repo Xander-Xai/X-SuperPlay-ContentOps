@@ -143,6 +143,11 @@ def render(markdown: str, *, title: str = "", images: Optional[Sequence[Dict[str
             flush_all()
             level = len(line) - len(line.lstrip("#"))
             text = line[level:].strip()
+            # The mother copy usually opens with "# <title>". A title block is
+            # also prepended below, so rendering that first H1 as well shipped
+            # the article title twice (once above the cover, once below it).
+            if level == 1 and title and not blocks and text.strip() == title.strip():
+                continue
             blocks.append(_heading(level, text))
             row = by_heading.get(text)
             if row is not None:

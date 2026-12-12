@@ -7,8 +7,10 @@
 > decision behind it is [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md).
 > A row is a statement about **this branch**, never about the portfolio.
 >
+> Last regenerated from the registry: 2026-12-13 — registry and graphic-platforms.yaml re-read for the six-platform diff; X and Xiaohongshu remain excluded.
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-13 — registry and graphic-platforms.yaml re-read for the six-platform diff; X and Xiaohongshu remain excluded.
 > Last verified: 2026-12-08 — re-checked the registry rows and corrected the
 > pinned Easel identity below; no registry row changed and no publication count
 > moved.

@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-12-13 — 对照六平台差异复核图文质量标准；阈值与人工门禁未变。
 > 最后验证：2026-12-09，#215 已验收：Future Intelligence 单片 30–300 秒，实测 300 秒硬上限。
 > 最后复核：2026-11-17，对照 `scripts/qc_video.py`、`scripts/qc_visual.py`
 > 与 `src/contentops/media/` 的媒体 QC 归一化逻辑。

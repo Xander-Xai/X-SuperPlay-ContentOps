@@ -13,8 +13,10 @@ translation_status: synced
 > [ADR-015](adr/ADR-015-platform-placeholders-and-content-bundle.md)。
 > 一行说的是**本分支**的事实，永远不是组合策略。
 >
+> 最后按注册表重生成：2026-12-13 — 已按六平台差异复核注册表与 graphic-platforms.yaml；X 与小红书仍排除。
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-13 — 已按六平台差异复核注册表与 graphic-platforms.yaml；X 与小红书仍排除。
 > 最后验证：2026-12-08——复核注册表行并修正下方 Easel 固定版本身份；
 > 没有注册表行变化，发布计数也没有变化。
 

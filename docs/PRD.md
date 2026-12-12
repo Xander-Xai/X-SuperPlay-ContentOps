@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-13 — three-track product goal updated for the six-platform graphic line; X native track and video-only Xiaohongshu clarified.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -40,23 +41,25 @@ Founder (Xander-Xai) — needs high-quality video from real work with minimum ma
 ## 5. Product Goal
 
 A content production system any Xander-Xai business repo can call to turn real work into
-traceable, platform-ready content — through **two production lines that share the
+traceable, platform-ready content — through **three production tracks that share the
 evidence and review machinery, then diverge into their own production flow**:
 
-| Line | Produces | Targets |
+| Track | Produces | Targets |
 |---|---|---|
-| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站 |
-| **Graphic** | Markdown / HTML, image set, preview | X, 小红书, 公众号, 知乎 |
+| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站; 小红书 video only |
+| **Graphic** | Markdown / HTML, image set, preview | 公众号, 知乎, CSDN, 掘金, 今日头条, 微博 |
+| **X-native** | short posts, image posts, replies | X (its own manual-only editorial pipeline) |
 
-Both lines share: account positioning, topic selection, `SourceArtifact` evidence,
+All three tracks share: account positioning, topic selection, `SourceArtifact` evidence,
 `ClaimLedger` claims, the rights check, and the same review principles. They diverge
 earlier than the render step — a video script and a graphic outline are already different
 objects, and a video needs voice, storyboard and composition while a post does not.
-Review principles are shared; **each line's artifact is approved separately**.
+Review principles are shared; **each track's artifact is approved separately**.
 
-Content form and delivery target are separate axes. 小红书 and X can carry video; B站 can
-carry graphic posts. Lines are split by **content form** for the first phase; platform
-adapters stay reusable across forms. Do not split the repository by platform.
+Content form and delivery target are separate axes. 小红书 is video-only in this phase;
+X keeps its own native track and is never part of the six-platform graphic batch; B站 can
+carry graphic posts. Platform adapters stay reusable across forms. Do not split the
+repository by platform.
 
 **Every platform delivery is manual.** The system stops at a reviewable delivery package
 and a receipt; a human publishes and a human records the URL. See §6.

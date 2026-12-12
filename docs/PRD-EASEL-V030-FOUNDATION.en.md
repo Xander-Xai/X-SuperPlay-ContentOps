@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-13 — graphic six-platform diff reviewed; engine pin, gates and foundation contracts unchanged.
 > Last verified: 2026-11-16 on `main`. Status: **Proposed** — awaiting Founder approval.
 > This is a **requirements document**, not a completion report. "Target / planned / not
 > executed / pending authorisation" always describe something that has not happened.

@@ -106,6 +106,14 @@ def test_the_title_is_rendered_once() -> None:
     assert body.count("唯一的标题") == 1
 
 
+def test_a_body_h1_matching_the_title_is_not_duplicated() -> None:
+    # The real mother copy starts with "# <title>". Rendering that H1 in
+    # addition to the prepended title block shipped the title twice.
+    html = _check("# 唯一的标题\n\n正文。\n", title="唯一的标题")
+    body = html.split("</head>", 1)[1]
+    assert body.count("唯一的标题") == 1
+
+
 def test_half_width_punctuation_is_the_authors_job_not_silently_fixed() -> None:
     # The renderer must not "fix" copy; it should stay quiet only because the
     # author wrote full-width punctuation. A half-width mark is flagged here so
