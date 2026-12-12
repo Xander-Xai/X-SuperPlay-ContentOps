@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
 > 最后验证：2026-12-11（P0 安全分支）。复核现有 H3/speech/image/native-TTS 套件中新增的 P0-07 租约测试，以及 M5 handoff 套件中的 approved Bundle 测试；未新增独立套件；其余事实未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
@@ -86,7 +87,7 @@ python tests/test_media_convergence.py
 | 原生 T2A 适配器 | `tests/test_minimax_native_tts.py` | 13 | 是 |
 | 主机绑定审计 | `tests/test_host_binding_audit.py` | 9 | 是 |
 | M3 图片 | `tests/test_minimax_image.py` | 85 | 是 |
-| M4 H3 视频 | `tests/test_minimax_h3.py` | 114 | 是 |
+| M4 H3 视频 | `tests/test_minimax_h3.py` | 116 | 是 |
 | M4.5 媒体收敛 | `tests/test_media_convergence.py` | 97 | 是 |
 | media-use 适配器 | `tests/test_media_use_adapter.py` | 56 | 是 |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | 是 |
@@ -124,7 +125,7 @@ python tests/test_media_convergence.py
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |
 | 交付门禁 | `tests/test_delivery_gate.py` | 7 | 是 |
-| 付费请求租约加固 | `tests/test_paid_lease_hardening.py` | 14 | 是 |
+| 付费请求租约加固 | `tests/test_paid_lease_hardening.py` | 24 | 是 |
 | X 日常运营 | `tests/test_x_daily.py` | 15 | 是 |
 | 视频平台 | `tests/test_video_platforms.py` | 30 | 是 |
 | 平台状态同步 | `tests/test_platform_status_sync.py` | 9 | 是 |

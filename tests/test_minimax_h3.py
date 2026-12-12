@@ -989,7 +989,7 @@ def test_a_resumed_task_that_fails_terminally_leaves_a_reconcilable_state():
         lease_state = json.loads(states[0].read_text(encoding="utf-8"))
         assert lease_state["status"] == "AMBIGUOUS", lease_state["status"]
         assert lease_state["task_ref_hash"], "the failure lost its task correlation"
-        assert not list((work / "private-video").glob("*.json")), (
+        assert not list((work / "task-state").glob("*.json")), (
             "the private record must be cleared only after the lease transition"
         )
         from contentops.media.paid_lease import reconcile_ambiguous_request
@@ -1001,6 +1001,44 @@ def test_a_resumed_task_that_fails_terminally_leaves_a_reconcilable_state():
         )
         assert reconciled["status"] == "DEFINITELY_NOT_SUBMITTED"
     print("[ok] 38b. a resumed terminal failure ends AMBIGUOUS and can be reconciled")
+
+
+def test_reconciling_a_terminal_h3_failure_lets_the_next_run_create_again():
+    """A reconciled identity must not loop forever on a stale terminal task."""
+    if not HAVE_MEDIA:
+        _skip("38c", "reconciled terminal failure re-enters create", "ffmpeg")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        first = FakeH3Transport(final_state="failed")
+        provider_a, _ = _provider(work, fake=first)
+        try:
+            _generate(provider_a, _request())
+        except Exception:
+            pass
+        assert first.create_count == 1
+        states = list((work / "billing-state").glob("*.json"))
+        assert len(states) == 1
+        assert json.loads(states[0].read_text(encoding="utf-8"))["status"] == "AMBIGUOUS"
+
+        from contentops.media.paid_lease import reconcile_ambiguous_request
+        reconcile_ambiguous_request(
+            state_dir=work / "billing-state", request_key=states[0].stem,
+            operator="reviewer", reason="terminal provider failure",
+            evidence="task polled to failed; nothing to resume",
+            evidence_source="provider task listing, test transport",
+        )
+
+        second = FakeH3Transport(final_state="failed")
+        provider_b, _ = _provider(work, fake=second)
+        try:
+            _generate(provider_b, _request())
+        except Exception:
+            pass
+        assert second.create_count == 1, (
+            "after a reconcile the stale terminal task must not block a new create"
+        )
+    print("[ok] 38c. a reconciled terminal failure re-enters create instead of looping")
 
 
 def test_a_running_task_cannot_enter_retry_validation():
@@ -3017,6 +3055,7 @@ TESTS = [
     test_repeated_download_failure_retries_the_same_url,
     test_restart_resumes_the_same_task_rather_than_creating_one,
     test_a_resumed_task_that_fails_terminally_leaves_a_reconcilable_state,
+    test_reconciling_a_terminal_h3_failure_lets_the_next_run_create_again,
     test_a_running_task_cannot_enter_retry_validation,
     test_unknown_provider_state_fails_closed_without_creating_another_task,
     test_terminal_failure_states_are_classified,

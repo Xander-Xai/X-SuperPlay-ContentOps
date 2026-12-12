@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
 > Last verified: 2026-12-11 (P0 security branch). Re-read the P0-07 lease tests added to the existing H3/speech/image/native-TTS suites and the approved-Bundle tests in the M5 handoff suite; no new suite was introduced; unrelated facts unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
@@ -78,7 +79,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Native T2A adapter | `tests/test_minimax_native_tts.py` | 13 | yes |
 | Host-binding audit | `tests/test_host_binding_audit.py` | 9 | yes |
 | M3 image | `tests/test_minimax_image.py` | 85 | yes |
-| M4 H3 video | `tests/test_minimax_h3.py` | 114 | yes |
+| M4 H3 video | `tests/test_minimax_h3.py` | 116 | yes |
 | M4.5 media convergence | `tests/test_media_convergence.py` | 97 | yes |
 | media-use adapter | `tests/test_media_use_adapter.py` | 56 | yes |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | yes |
@@ -113,7 +114,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |
 | Delivery gate | `tests/test_delivery_gate.py` | 7 | yes |
-| Paid-request lease hardening | `tests/test_paid_lease_hardening.py` | 14 | yes |
+| Paid-request lease hardening | `tests/test_paid_lease_hardening.py` | 24 | yes |
 | X daily ops | `tests/test_x_daily.py` | 15 | yes |
 | Video platforms | `tests/test_video_platforms.py` | 30 | yes |
 | Platform status sync | `tests/test_platform_status_sync.py` | 9 | yes |

@@ -1065,15 +1065,22 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
 
         poll = self._poll_to_terminal(transport, state)
         if not poll.is_success or not poll.download_url:
-            # Terminal failure of an existing task. Mark the lease first: once the
-            # private record is gone, a RUNNING lease with a task reference has no
-            # resume input and no supported way to be cleared.
-            paid_lease.mark_ambiguous(task_ref_hash=state.task_ref_hash)
+            # Terminal failure of an existing task. Mark the lease first when this
+            # run owns a RUNNING one: once the private record is gone, a RUNNING
+            # lease with a task reference has no resume input and no supported way
+            # to be cleared.
+            if paid_lease.status == "RUNNING":
+                paid_lease.mark_ambiguous(task_ref_hash=state.task_ref_hash)
+                self._clear_private_state(fingerprint)
+                raise RuntimeError(
+                    f"resuming the existing task reached terminal state "
+                    f"{poll.state!r}. No new task was created."
+                )
+            # The operator already reconciled this identity as not submitted, so
+            # the stale terminal task cannot be resumed and no transition is owed.
+            # Drop the record and let the caller proceed with the authorised create.
             self._clear_private_state(fingerprint)
-            raise RuntimeError(
-                f"resuming the existing task reached terminal state "
-                f"{poll.state!r}. No new task was created."
-            )
+            return None
 
         state.download_url = poll.download_url
         state.state = poll.state
@@ -1106,9 +1113,10 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             resumed=True,
         )
         # Record success while the task reference is still in hand, then clear the
-        # private record. Clearing first would leave a window where the artifact
-        # exists but the lease can never name what produced it.
-        paid_lease.mark_succeeded(outcome.asset.sha256, task_ref_hash=state.task_ref_hash)
+        # private record. A lease re-entered from DEFINITELY_NOT_SUBMITTED is
+        # RESERVED and has no success transition to make here.
+        if paid_lease.status == "RUNNING":
+            paid_lease.mark_succeeded(outcome.asset.sha256, task_ref_hash=state.task_ref_hash)
         self._clear_private_state(fingerprint)
         return outcome
 
