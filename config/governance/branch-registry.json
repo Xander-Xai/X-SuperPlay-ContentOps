@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-09T00:00:00+08:00",
+  "verified_at": "2026-12-12T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -528,6 +528,22 @@
       "purpose": "Host-invoked X interaction routing plus the secondary-interaction section C in the existing Interaction V1 reference; PR #263 stacked on #261; Codex/OpenCode invocation acceptance recorded in reports/audits/x-interaction-agent-acceptance-2026-12-12.md; E1 secondary-interaction acceptance independently run 2026-12-12 (Claude Code 15/15 PASS, Codex 1/15 PASS with 14 blocked by a host usage limit, OpenCode NOT_RUN, real-platform operation NOT_RUN); Refs #7 (issue #257 is the unrelated M1 daily-ops issue)",
       "status": "merged",
       "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/262-x-learning-loop-gaps",
+      "pr": 265,
+      "created": "2026-12-12",
+      "purpose": "Close unowned X learning-loop gaps: anchor /references/ ignore, report a slug-or-handle mismatch instead of a silent zero in x_learning_loop, align the weekly-review cadence and decision labels; no ledger, routing or permission change. Context: ledger is PR #264, routing is PR #263 (stacked on #261).",
+      "status": "active",
+      "expires": "2027-01-12"
+    },
+    {
+      "name": "fix/262-handle-dna-resolution",
+      "pr": 269,
+      "created": "2026-12-12",
+      "purpose": "Close the real-handle/DNA identity gap in x_learning_loop (a slug resolves only from a CONFIRMED DNA handle; exact matching, no fuzzy match or write-back) and route natural-language learning/metrics intents to existing assets; stacked on #265; no new ledger, engine, schema, quota or permission.",
+      "status": "active",
+      "expires": "2027-01-12"
     }
   ]
 }
