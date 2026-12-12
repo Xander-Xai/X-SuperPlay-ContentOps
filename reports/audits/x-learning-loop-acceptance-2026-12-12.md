@@ -90,11 +90,21 @@ python tests/test_x_experience_ledger.py
 
 python scripts/check_repo_policy.py     — All repository policy checks passed
 python scripts/check_docs.py            — All documentation checks passed
-python scripts/check_branch_registry.py --today 2026-12-12 — PASS (62 branches; 2 unrelated retire-due, report-only)
+python scripts/check_doc_freshness.py   — PASS (15 tracked docs, 7 exempt)
+python scripts/check_i18n.py            — All i18n consistency checks passed
+python tests/test_doc_sync.py           — 24 tests OK
+python scripts/check_governance_ledger.py — PASS (2026-12-12 @ 0979a9d, offline)
+python scripts/check_branch_registry.py --today 2026-12-12 — PASS (63 branches; 2 unrelated retire-due, report-only)
+python scripts/check_receipt_secrets.py — PASS (0 new)
 ```
 
-Not run in this round: `dev_check.py` full gate (to be run before opening the PR),
-GitHub CI (must be checked at the exact head), Codex/OpenCode execution,
+Final-head GitHub Actions at `3b59ace` (run 48976089183): Repo policy checks
+**pass**, Tests (ubuntu-latest) **pass**, Tests (windows-latest) **pass**. Green
+CI is still not runtime acceptance; the two blocks below stand.
+
+Not run in this round: `dev_check.py` full local gate (the `skill_references`
+step fails locally on host-store drift in three unrelated skills; the scan is
+skipped when the host store is absent, as in CI), Codex/OpenCode execution,
 real X access, real private-store compatibility.
 
 ## What is genuinely blocked
