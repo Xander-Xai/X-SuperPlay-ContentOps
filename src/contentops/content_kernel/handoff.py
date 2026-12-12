@@ -213,6 +213,17 @@ def build_handoff(
     host_capability: str = "UNVERIFIED",
 ) -> Dict[str, Any]:
     """Validate a Bundle and return a form-specific handoff record."""
+    if not isinstance(bundle, dict):
+        raise HandoffError("BUNDLE_INVALID", "bundle: document must be a mapping")
+    if bundle.get("status") != "approved":
+        # A draft or archived Bundle is not consumable. Checked before the
+        # structural rules so the caller sees the approval reason, not a generic
+        # invalid-record error, and so no structural detail can mask it.
+        raise HandoffError(
+            "BUNDLE_NOT_APPROVED",
+            f"bundle.status={bundle.get('status')!r}; only an approved Bundle may "
+            "be consumed by a production handoff",
+        )
     failures = validate_bundle(bundle)
     if failures:
         raise HandoffError("BUNDLE_INVALID", "; ".join(failures))

@@ -199,8 +199,29 @@ def sidecar_for(asset_path: Path) -> Path:
     return Path(asset_path).with_name(Path(asset_path).name + SIDECAR_SUFFIX)
 
 
-def write_sidecar(path: Path, payload: Dict[str, Any]) -> None:
+def write_sidecar(
+    path: Path, payload: Dict[str, Any], *, overwrite: bool = True
+) -> None:
+    """Write a receipt sidecar.
+
+    ``overwrite=False`` makes a sidecar that already holds *different* content a
+    hard refusal instead of a silent replacement. Callers that scope a receipt to
+    one beat pass it so a later beat can never clobber an earlier beat's record;
+    an identical rewrite is still allowed, so re-running the same step is
+    idempotent. The default preserves the provider behaviour, where a sidecar is
+    the immutable record for one asset and is written once.
+    """
     path = Path(path)
+    if not overwrite and path.is_file():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing = None
+        if existing == payload:
+            return
+        raise FileExistsError(
+            f"{path} already holds a different receipt; refusing to overwrite it"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

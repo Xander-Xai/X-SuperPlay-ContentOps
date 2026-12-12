@@ -514,6 +514,14 @@
       "expires": "2027-01-09"
     },
     {
+      "name": "integration/m1-p0-20261212",
+      "pr": 259,
+      "created": "2026-12-12",
+      "purpose": "VNext P0 security closeout (P0-07 paid-request lease, V1-V10) integrated with the M1 X daily-ops slice; PR #259; independent review completed; Owner acceptance pending",
+      "status": "active",
+      "expires": "2027-02-10"
+    },
+    {
       "name": "docs/x-interaction-selection-20261212",
       "pr": 261,
       "created": "2026-12-12",

@@ -6,9 +6,11 @@ Run: python tests/test_graphic_workflow.py
 from __future__ import annotations
 
 import base64
+import io
 import json
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +21,7 @@ from contentops.graphic import (  # noqa: E402
     build_package,
     write_package,
 )
+from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.workflow.contract import (  # noqa: E402
     GRAPHIC_CONTRACT_ID,
     load_workflow,
@@ -318,6 +321,268 @@ def test_an_unbound_handoff_is_refused_when_a_bundle_root_is_given():
         _raises("HANDOFF_UNBOUND",
                 lambda: build_package(project, _handoff(project), _input(project),
                                       bundle_root=project))
+
+
+def test_a_recorded_package_blocker_stops_delivery_before_any_external_write():
+    """A package blocker must be enforced at the delivery seam, not merely logged.
+
+    ``MultiChannelAdapter.pack`` only copies package blockers when a shared-copy
+    lineage exists, so a package built from a handoff (``PLATFORM_PLACEHOLDER``)
+    can otherwise reach the browser bridge with an empty per-platform blocker
+    list. The delivery runner must classify the recorded blockers and refuse
+    before Playwright, the CLI or an article file exists.
+    """
+    import types
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import graphic_deliver  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        package_file = tmp_path / "package.json"
+        package_file.write_text(json.dumps({
+            "bundle_id": "CB-1",
+            "bundle_sha256": "a" * 64,
+            "account": "explorer",
+            "images": [],
+            "blockers": ["PLATFORM_PLACEHOLDER"],
+            "publish_authorized": False,
+        }), encoding="utf-8")
+
+        class _Draft:
+            platform_id = "csdn"
+            blockers: list = []          # pack() dropped the package blocker
+            warnings: list = []
+            registry_row: dict = {}
+            native_format = "md"
+            body = "b"
+            title = "t"
+            title_hint = "t"
+            suggested_tags: list = []
+            digest = ""
+
+        class _Validation:
+            ok = True
+            blockers: list = []
+
+        started: list = []
+        writes: list = []
+        cli_calls: list = []
+
+        def _must_not_start(*_a, **_k):
+            started.append("playwright")
+            raise AssertionError("a recorded blocker must stop delivery before Playwright")
+
+        fake_api = types.ModuleType("playwright.sync_api")
+        fake_api.sync_playwright = _must_not_start
+
+        saved = {
+            "ids": graphic_deliver.mc.delivery_platform_ids,
+            "build": graphic_deliver.mc.build_all,
+            "cover": graphic_deliver._resolve_cover,
+            "adapter": graphic_deliver._bridge_adapter,
+            "prepare": graphic_deliver._prepare_article,
+            "run": graphic_deliver.run_cli,
+            "api": sys.modules.get("playwright.sync_api"),
+            "mod": sys.modules.get("playwright"),
+            "argv": list(sys.argv),
+        }
+        try:
+            graphic_deliver.mc.delivery_platform_ids = lambda *a, **k: ("csdn",)
+            graphic_deliver.mc.build_all = lambda *a, **k: [(_Draft(), _Validation(), {})]
+            graphic_deliver._resolve_cover = lambda *a, **k: None
+            graphic_deliver._bridge_adapter = lambda pid: "csdn"
+            graphic_deliver._prepare_article = (
+                lambda *a, **k: writes.append("article") or (tmp_path / "a.md"))
+            graphic_deliver.run_cli = (
+                lambda *a, **k: cli_calls.append("cli")
+                or {"stdout": "", "bridge_connected": False, "returncode": 1})
+            sys.modules["playwright"] = types.ModuleType("playwright")
+            sys.modules["playwright.sync_api"] = fake_api
+            sys.argv = ["graphic_deliver.py", "--package", str(package_file),
+                        "--platforms", "csdn", "--output", str(tmp_path / "out.json")]
+            with redirect_stdout(io.StringIO()):
+                rc = graphic_deliver.main()
+        finally:
+            graphic_deliver.mc.delivery_platform_ids = saved["ids"]
+            graphic_deliver.mc.build_all = saved["build"]
+            graphic_deliver._resolve_cover = saved["cover"]
+            graphic_deliver._bridge_adapter = saved["adapter"]
+            graphic_deliver._prepare_article = saved["prepare"]
+            graphic_deliver.run_cli = saved["run"]
+            if saved["api"] is None:
+                sys.modules.pop("playwright.sync_api", None)
+            else:
+                sys.modules["playwright.sync_api"] = saved["api"]
+            if saved["mod"] is None:
+                sys.modules.pop("playwright", None)
+            else:
+                sys.modules["playwright"] = saved["mod"]
+            sys.argv = saved["argv"]
+
+        assert started == [], started
+        assert writes == [], writes
+        assert cli_calls == [], cli_calls
+        assert rc == 1, rc
+        receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+        assert receipt["results"][0]["status"] == "refused_by_gate", receipt
+
+
+def test_blocker_permissions_are_not_one_flat_severity():
+    """Each blocker revokes only the permission it actually governs."""
+    placeholder = delivery_gate.blocker_permissions("PLATFORM_PLACEHOLDER")
+    host = delivery_gate.blocker_permissions("HOST_CAPABILITY_UNVERIFIED")
+    unknown = delivery_gate.blocker_permissions("SOMETHING_NEW")
+
+    # Structural checks and draft previews are how a human sees the defect.
+    for revoked in (placeholder, host, unknown):
+        assert delivery_gate.STRUCTURAL_CHECK not in revoked
+        assert delivery_gate.DRAFT_PREVIEW not in revoked
+
+    # A PLANNED platform blocks delivery/external write but not production.
+    assert delivery_gate.PLATFORM_DELIVERY in placeholder
+    assert delivery_gate.EXTERNAL_WRITE in placeholder
+    assert delivery_gate.FORMAL_PRODUCTION not in placeholder
+
+    # An unverified host blocks formal production only.
+    assert host == frozenset({delivery_gate.FORMAL_PRODUCTION})
+
+    # An unknown code fails closed instead of being ignored.
+    assert delivery_gate.FORMAL_PRODUCTION in unknown
+    assert delivery_gate.PLATFORM_DELIVERY in unknown
+    assert delivery_gate.EXTERNAL_WRITE in unknown
+
+
+def test_a_delivery_blocker_refuses_the_draft_boundary():
+    decision = delivery_gate.authorize_delivery(
+        "csdn", blockers=["PLATFORM_PLACEHOLDER"])
+    assert decision.outcome == delivery_gate.REFUSED, decision.to_dict()
+    assert "HARD_BLOCKERS" in decision.reasons[0]
+
+    shaped = delivery_gate.authorize_delivery(
+        "csdn", blockers=["TITLE_OVER_HARD:30>25"])
+    assert shaped.outcome == delivery_gate.REFUSED, shaped.to_dict()
+
+
+def test_a_production_only_blocker_still_permits_a_manual_draft():
+    decision = delivery_gate.authorize_delivery(
+        "csdn", blockers=["HOST_CAPABILITY_UNVERIFIED"])
+    assert decision.outcome == delivery_gate.DRAFT_ONLY, decision.to_dict()
+    assert decision.allowed is True
+    assert any("PRODUCTION_BLOCKED:HOST_CAPABILITY_UNVERIFIED" in condition
+               for condition in decision.required_conditions), decision.to_dict()
+
+
+def test_package_records_the_permission_each_blocker_controls():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        # The legitimate READY_FOR_MANUAL_PACKAGE contract is preserved.
+        assert package["status"] == "AWAITING_MANUAL_REVIEW"
+        permissions = package["blocker_permissions"]
+        assert "PLATFORM_PLACEHOLDER" in permissions.get(
+            delivery_gate.PLATFORM_DELIVERY, [])
+        assert "HOST_CAPABILITY_UNVERIFIED" in permissions.get(
+            delivery_gate.FORMAL_PRODUCTION, [])
+
+
+def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
+    """The mirror of the negative test: only delivery-scoped blockers refuse."""
+    import types
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import graphic_deliver  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        package_file = tmp_path / "package.json"
+        package_file.write_text(json.dumps({
+            "bundle_id": "CB-1",
+            "bundle_sha256": "a" * 64,
+            "account": "explorer",
+            "images": [],
+            "blockers": ["HOST_CAPABILITY_UNVERIFIED"],
+            "publish_authorized": False,
+        }), encoding="utf-8")
+
+        class _Draft:
+            platform_id = "csdn"
+            blockers: list = []
+            warnings: list = []
+            registry_row: dict = {}
+            native_format = "md"
+            body = "b"
+            title = "t"
+            title_hint = "t"
+            suggested_tags: list = []
+            digest = ""
+
+        class _Validation:
+            ok = True
+            blockers: list = []
+
+        cli_calls: list = []
+
+        class _Sync:
+            def __enter__(self):
+                return object()
+
+            def __exit__(self, *_exc):
+                return False
+
+        fake_api = types.ModuleType("playwright.sync_api")
+        fake_api.sync_playwright = lambda: _Sync()
+
+        saved = {
+            "ids": graphic_deliver.mc.delivery_platform_ids,
+            "build": graphic_deliver.mc.build_all,
+            "cover": graphic_deliver._resolve_cover,
+            "adapter": graphic_deliver._bridge_adapter,
+            "prepare": graphic_deliver._prepare_article,
+            "run": graphic_deliver.run_cli,
+            "api": sys.modules.get("playwright.sync_api"),
+            "mod": sys.modules.get("playwright"),
+            "argv": list(sys.argv),
+        }
+        try:
+            graphic_deliver.mc.delivery_platform_ids = lambda *a, **k: ("csdn",)
+            graphic_deliver.mc.build_all = lambda *a, **k: [(_Draft(), _Validation(), {})]
+            graphic_deliver._resolve_cover = lambda *a, **k: None
+            graphic_deliver._bridge_adapter = lambda pid: "csdn"
+            graphic_deliver._prepare_article = lambda *a, **k: tmp_path / "a.md"
+            graphic_deliver.run_cli = lambda *a, **k: (
+                cli_calls.append("cli") or {
+                    "stdout": "✓ csdn\nhttps://example.invalid/draft/1\n同步完成\n",
+                    "bridge_connected": True, "returncode": 0})
+            sys.modules["playwright"] = types.ModuleType("playwright")
+            sys.modules["playwright.sync_api"] = fake_api
+            sys.argv = ["graphic_deliver.py", "--package", str(package_file),
+                        "--platforms", "csdn", "--attach",
+                        "--output", str(tmp_path / "out.json")]
+            with redirect_stdout(io.StringIO()):
+                rc = graphic_deliver.main()
+        finally:
+            graphic_deliver.mc.delivery_platform_ids = saved["ids"]
+            graphic_deliver.mc.build_all = saved["build"]
+            graphic_deliver._resolve_cover = saved["cover"]
+            graphic_deliver._bridge_adapter = saved["adapter"]
+            graphic_deliver._prepare_article = saved["prepare"]
+            graphic_deliver.run_cli = saved["run"]
+            if saved["api"] is None:
+                sys.modules.pop("playwright.sync_api", None)
+            else:
+                sys.modules["playwright.sync_api"] = saved["api"]
+            if saved["mod"] is None:
+                sys.modules.pop("playwright", None)
+            else:
+                sys.modules["playwright"] = saved["mod"]
+            sys.argv = saved["argv"]
+
+        assert cli_calls == ["cli"], cli_calls
+        assert rc == 0, rc
+        receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+        assert receipt["delivered"] == 1, receipt
+        assert receipt["published"] is False, receipt
 
 
 TESTS = [value for name, value in sorted(globals().items())

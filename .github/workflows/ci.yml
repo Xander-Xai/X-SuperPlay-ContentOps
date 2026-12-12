@@ -228,6 +228,14 @@ jobs:
       - name: Run M3 image regression tests
         run: python tests/test_minimax_image.py
 
+      # P0-07: the cross-process paid-request reservation attacked directly.
+      # Offline and free: it asserts that an unknown outcome stays AMBIGUOUS,
+      # that force/restart/lock-timeout/cache deletion cannot bypass it, that two
+      # worktrees share one reservation for the same identity, and that only a
+      # named human reconciliation can resolve it.
+      - name: Run paid-request lease hardening tests
+        run: python tests/test_paid_lease_hardening.py
+
       # M4 and M4.5 were merged without these two being wired in, so a green CI run
       # was not evidence that 205 tests passed. A suite that is not executed cannot
       # report a pass, and the gap was invisible precisely because CI looked healthy.
@@ -665,6 +673,9 @@ jobs:
 
       - name: Run X post gate regression tests
         run: python tests/test_x_post.py
+
+      - name: Run X daily-ops regression tests
+        run: python tests/test_x_daily.py
 
       - name: Run X contract-handoff regression tests
         run: python tests/test_x_contract_handoff.py

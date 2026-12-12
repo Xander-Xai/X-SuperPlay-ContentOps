@@ -2297,8 +2297,236 @@ def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
             raise AssertionError("an explicit backend must reject a stale motion receipt")
 
 
+def test_a_declared_bookend_decision_must_be_confirmed():
+    """A rejected or undecided bookend is a failed decision, not a skipped one."""
+    profile = {"enabled": True, "provider": "minimax-h3"}
+    assert m5_production.require_bookend_decision({}, provider=None) is None
+    assert m5_production.require_bookend_decision(
+        profile, provider="minimax-h3", confirmed=True,
+        confirmation={"decision": "CONFIRMED"}) is None
+    for decision in ("DECLINED", "NOT_CONFIRMED"):
+        try:
+            m5_production.require_bookend_decision(
+                profile, provider="minimax-h3", confirmed=False,
+                confirmation={"decision": decision})
+        except m5_production.M5Blocked as exc:
+            assert decision in str(exc), exc
+        else:
+            raise AssertionError(f"{decision} must fail closed")
+
+
+def test_produce_refuses_an_undecided_bookend_before_building():
+    """The run stops at the decision; it never renders around it."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: bookend-decision\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        (project / "receipts").mkdir()
+        (project / "receipts" / "production-intent.json").write_text(json.dumps({
+            "schema": "contentops.production-intent/v1",
+            "account_slug": "x-superplay-future-intelligence",
+            "avatar_intro": "yes", "avatar_outro": "no",
+            "avatar_quota_budget": "7pp", "motion_backend": "none",
+        }), encoding="utf-8")
+        with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}), \
+                mock.patch.object(produce_video, "_input_digest", return_value="d" * 64), \
+                mock.patch.object(produce_video, "_reusable", return_value=None), \
+                mock.patch.object(produce_video.m5_production, "build") as build, \
+                mock.patch.object(produce_video.sys.stdin, "isatty", return_value=False):
+            try:
+                produce_video.produce(project)
+            except m5_production.M5Blocked as exc:
+                assert "bookend" in str(exc).lower(), exc
+            else:
+                raise AssertionError("an undecided bookend decision must fail closed")
+        build.assert_not_called()
+
+
+def test_a_recorded_no_bookend_decision_is_honoured_not_failed():
+    """A signed no/no is an opt-out; account DNA must not force bookends."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: bookend-opt-out\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        (project / "receipts").mkdir()
+        (project / "receipts" / "production-intent.json").write_text(json.dumps({
+            "schema": "contentops.production-intent/v1",
+            "account_slug": "x-superplay-future-intelligence",
+            "avatar_intro": "no", "avatar_outro": "no",
+            "avatar_quota_budget": None, "motion_backend": "none",
+        }), encoding="utf-8")
+        with mock.patch.object(produce_video, "_guard_checkout", return_value={}), \
+                mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}), \
+                mock.patch.object(produce_video, "_input_digest", return_value="d" * 64), \
+                mock.patch.object(produce_video, "_reusable", return_value=None), \
+                mock.patch.object(produce_video.m5_production, "build",
+                                  return_value={"stages": {},
+                                                "human_review": "PENDING_FOUNDER_REVIEW"}) as build, \
+                mock.patch.object(produce_video.sys.stdin, "isatty", return_value=False):
+            try:
+                produce_video.produce(project)
+            except m5_production.M5Blocked:
+                pass  # no render artifacts in this fixture
+        assert build.call_count == 1
+        assert "avatar_provider" not in build.call_args.kwargs
+        assert build.call_args.kwargs["avatar_use_decision"] is False
+
+
+def test_explicit_motion_none_is_persisted_and_not_overridden_by_dna():
+    import production_gates as gates
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("id: motion-none\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "motion_backend": "none"}
+        gates.apply_project_config(project, intent)
+        text = (project / "project.yaml").read_text(encoding="utf-8")
+        assert "backend: none" in text, text
+        gates.apply_project_config(project, intent)
+        assert (project / "project.yaml").read_text(encoding="utf-8") == text
+
+
+def test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna():
+    for payload in ({"motion": "none"}, {"motion": {"backend": "none"}}):
+        with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+            project = Path(tmp)
+            (project / "project.yaml").write_text(
+                "id: motion-none\n"
+                "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+            config = {"account_slug": "x-superplay-future-intelligence", **payload}
+            with mock.patch.object(m5_production, "hidden_run") as run:
+                result = m5_production.stage_motion(
+                    project, config,
+                    {"lines": [{"id": "P-01", "asset_id": "A1"}]},
+                    require_copy_review=False,
+                    narration={"lines": [{"line_id": "P-01", "duration": 3.0}]})
+            assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+            run.assert_not_called()
+            saved = json.loads(
+                (project / "receipts" / "motion-stage.json").read_text(encoding="utf-8"))
+            assert saved["state"] == "NOT_CONFIGURED"
+
+
+def test_production_intent_motion_none_disables_dna_motion():
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: motion-none\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        (project / "receipts").mkdir()
+        (project / "receipts" / "production-intent.json").write_text(json.dumps({
+            "schema": "contentops.production-intent/v1",
+            "account_slug": "x-superplay-future-intelligence",
+            "motion_backend": "none"}), encoding="utf-8")
+        with mock.patch.object(m5_production, "hidden_run") as run:
+            result = m5_production.stage_motion(
+                project, {"account_slug": "x-superplay-future-intelligence"},
+                {"lines": [{"id": "P-01", "asset_id": "A1"}]},
+                require_copy_review=False,
+                narration={"lines": [{"line_id": "P-01", "duration": 3.0}]})
+        assert result == {"state": "NOT_CONFIGURED", "shots": 0}, result
+        run.assert_not_called()
+
+
+def test_runtime_readiness_checks_the_effective_motion_backend():
+    """Preflight inspects the motion that will actually run, not the intent."""
+    import production_gates as gates
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        for rel, body in (("script/script.json", "{}"),
+                          ("sources/assets.json", "{}"),
+                          ("script/claims.json", "{}")):
+            path = project / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "narration": "sapi"}
+        (project / "project.yaml").write_text(
+            "id: dna-motion\n"
+            "account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
+                mock.patch.object(gates, "_env_has", return_value=True):
+            readiness = gates.runtime_readiness(project, intent, ROOT)
+        assert not readiness["ok"], readiness
+        assert any("Huashu motion runtime" in problem
+                   for problem in readiness["problems"]), readiness
+        # An explicit motion:none is authoritative and needs no motion runtime.
+        (project / "project.yaml").write_text(
+            "id: dna-motion\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: none\n", encoding="utf-8")
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
+                mock.patch.object(gates, "_env_has", return_value=True):
+            readiness = gates.runtime_readiness(project, intent, ROOT)
+        assert readiness["ok"], readiness
+
+
+def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
+    import production_gates as gates
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("id: motion-conflict\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "motion_backend": "huashu-motion"}
+        try:
+            gates.apply_project_config(project, intent)
+        except gates.GateError as exc:
+            assert exc.code == "MOTION_DNA_CONFLICT", exc.code
+        else:
+            raise AssertionError("account DNA must own the motion backend")
+
+
+def test_a_hand_written_huashu_backend_must_match_dna():
+    import production_gates as gates
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text(
+            "id: dna-swap\n"
+            "account_slug: x-superplay-future-intelligence\n"
+            "motion:\n  backend: huashu-motion\n", encoding="utf-8")
+        intent = {"account_slug": "x-superplay-future-intelligence",
+                  "motion_backend": "huashu-motion"}
+        result = gates._dna_has(project, intent, ROOT)
+        assert not result["ok"], result
+        assert any("does not match account DNA" in problem
+                   for problem in result["problems"]), result
+
+
+def test_produce_video_cli_requires_strict_for_a_production_run():
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("id: strict-boundary\n", encoding="utf-8")
+        with mock.patch.object(produce_video, "produce") as run, \
+                mock.patch.object(sys, "argv", [
+                    "produce_video.py", "--project", str(project), "--mode", "AUTO"]):
+            code = produce_video.main()
+        assert code == 4, code
+        run.assert_not_called()
+        # A diagnostic preview is the documented exemption and still resolves.
+        expected = {"state": "QC_PASSED", "project": "strict-boundary"}
+        with mock.patch.object(produce_video, "produce", return_value=expected) as run, \
+                mock.patch.object(sys, "argv", [
+                    "produce_video.py", "--project", str(project),
+                    "--mode", "AUTO", "--diagnostic"]):
+            assert produce_video.main() == 0
+        assert run.call_count == 1
+
+
 def main() -> int:
     tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
+             test_a_declared_bookend_decision_must_be_confirmed,
+             test_produce_refuses_an_undecided_bookend_before_building,
+             test_a_recorded_no_bookend_decision_is_honoured_not_failed,
+             test_explicit_motion_none_is_persisted_and_not_overridden_by_dna,
+             test_stage_motion_honors_explicit_none_and_never_autoplans_from_dna,
+             test_production_intent_motion_none_disables_dna_motion,
+             test_runtime_readiness_checks_the_effective_motion_backend,
+             test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused,
+             test_a_hand_written_huashu_backend_must_match_dna,
+             test_produce_video_cli_requires_strict_for_a_production_run,
              test_huashu_preflight_auto_and_review_allow_local_preview_without_grant,
              test_huashu_local_effect_policy_does_not_authorize_paid_or_publish_effects,
              test_huashu_auto_local_render_runs_repeated_shots_without_grant,

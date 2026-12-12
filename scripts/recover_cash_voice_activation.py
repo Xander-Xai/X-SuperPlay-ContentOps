@@ -46,7 +46,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -86,6 +86,10 @@ from contentops.media.minimax_native_tts import (  # noqa: E402
     normalize_host,
     send_t2a_once,
 )
+from contentops.media.paid_lease import (  # noqa: E402
+    PaidLeaseBlocked,
+    describe_request,
+)
 from contentops.media.minimax_speech import (  # noqa: E402,F401
     MiniMaxMPlanProvider,
     receipt_to_dict,
@@ -103,6 +107,27 @@ def _work_dir() -> Path:
     from contentops.paths import tmp_root
 
     return tmp_root() / "m34-cash-recovery"
+
+
+def _activation_lease(payload, credential):
+    """A durable, request-identity-bound reservation for the one T2A call."""
+    from contentops.media.paid_lease import PaidRequestLease
+
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    work = _work_dir()
+    return PaidRequestLease(
+        provider="minimax",
+        modality="speech",
+        model=MODEL,
+        account_scope=f"{credential.credential_class}:{credential.source}",
+        fingerprint=fingerprint,
+        work_dir=work,
+        # P0-07: use the same machine-wide, account-scoped reservation every other
+        # billable call uses. Omitting state_dir keeps two worktrees from each
+        # sending the identical paid request.
+    )
 RECEIPT = (
     ROOT
     / "projects/easel-enhanced-golden/receipts"
@@ -299,6 +324,55 @@ def _safe(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in payload.items() if "key" not in k or k.endswith("fingerprint")}
 
 
+def _classify_lease_block(exc: PaidLeaseBlocked) -> str:
+    """Name the prior state a block describes, as precisely as the message allows."""
+    text = str(exc)
+    if text.startswith("PAID_REQUEST_BUSY"):
+        return "ACTIVE_PROCESS"
+    if "SUCCEEDED" in text:
+        return "SUCCEEDED_ARTIFACT_UNAVAILABLE"
+    if "AMBIGUOUS" in text:
+        return "AMBIGUOUS"
+    if "RUNNING" in text:
+        return "RUNNING"
+    return "UNKNOWN"
+
+
+def _persist_paid_audio(destination: Path) -> Callable[[bytes], str]:
+    """Durably write the paid bytes, then hand back the artifact's file name.
+
+    Runs inside the paid-request lease, before the success record is written, so
+    a crash immediately afterwards leaves a file a recovery can verify and claim
+    instead of audio that existed only in a dead process.
+    """
+    def persist(audio: bytes) -> str:
+        if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+            raise ValueError("provider audio is not a complete RIFF/WAVE payload")
+        temporary = destination.with_name(destination.name + ".partial")
+        try:
+            with temporary.open("wb") as stream:
+                stream.write(audio)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            # Remove the fragment only when it is provably shorter than the
+            # provider's bytes. A complete file whose flush/fsync or close merely
+            # raised holds the only copy of a paid result and must survive.
+            try:
+                if temporary.stat().st_size < len(audio):
+                    temporary.unlink()
+            except FileNotFoundError:
+                pass
+            raise
+        # Everything below can only fail on the rename, and at this point the
+        # .partial holds the only copy of a paid result. It is kept, not removed:
+        # a failed rename on Windows (a reader holding the destination open) must
+        # not destroy the bytes.
+        os.replace(temporary, destination)
+        return destination.name
+    return persist
+
+
 def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str, Any]:
     """One native HTTP T2A call for the activation. One request; no retry.
 
@@ -383,35 +457,90 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
     _work_dir().mkdir(parents=True, exist_ok=True)
     raw = _work_dir() / "activation-raw.wav"
     normalised = _work_dir() / "activation-normalised.wav"
+    # Only empty leftovers are cleared. A non-empty file is paid audio from an
+    # earlier run: the lease (or a recovery claim) decides what happens to it,
+    # never a blind delete on startup.
     for stale in (raw, normalised):
-        if stale.exists():
+        if stale.exists() and stale.stat().st_size == 0:
             stale.unlink()
-
-    try:
-        result = send_t2a_once(
-            payload=payload,
-            credential=payg.key,
-            base_url=base_url,
-            timeout_s=600,
+    partial = raw.with_name(raw.name + ".partial")
+    if partial.is_file() and partial.stat().st_size > 0:
+        raise PaidLeaseBlocked(
+            f"{partial.name} exists ({partial.stat().st_size} bytes): a previous run wrote "
+            "paid bytes and was interrupted before the atomic rename. It may be a complete "
+            "WAV or a truncated fragment. If it is a complete RIFF/WAVE file, rename it to "
+            f"{raw.name}, record its SHA-256, and claim it; if it is truncated, check the "
+            "provider account before any new request. Do not delete it and re-send"
         )
-    except NativeTtsRefusal as refusal:
-        # A request WAS transmitted -- the transport was entered and answered,
-        # or failed after the request left this process. Either way this is not
-        # "free": the single-use authorisation is consumed here, before the
-        # refusal is re-raised, so no code path can treat a failed attempt as
-        # an unspent one.
+
+    lease = _activation_lease(payload, payg)
+    prior = None
+    if lease.state_path.is_file():
+        prior = describe_request(lease.state_dir, lease.request_key)
+    reused_paid_artifact = False
+    result = None
+    if prior and prior.get("status") == "SUCCEEDED":
+        if not raw.is_file():
+            raise PaidLeaseBlocked(
+                "a SUCCEEDED lease for this request exists, but its bound audio file is "
+                f"not present at {raw.name} in this run's output directory. The state is "
+                "machine-wide while artifacts are per output root, so another worktree may "
+                "hold the file. Locate it and use `python scripts/paid_lease.py claim` "
+                "from that checkout; no new request was sent"
+            )
+        digest = hashlib.sha256(raw.read_bytes()).hexdigest()
+        if digest != prior.get("result_sha256"):
+            raise PaidLeaseBlocked(
+                "the prior request is SUCCEEDED but its audio digest does not match; "
+                "refusing to claim cache reuse or create again"
+            )
+        reused_paid_artifact = True
+        receipt["request_transmitted"] = False
+        receipt["prior_request_transmitted"] = True
+        receipt["provider_response"] = {
+            "recovered_from_paid_lease": True,
+            "usage_metrics_available": False,
+            "result_sha256": digest,
+            "result_name": raw.name,
+        }
+    elif raw.is_file() and raw.stat().st_size > 0:
+        raise PaidLeaseBlocked(
+            f"a paid audio file {raw.name} already exists"
+            + (f" while lease state is {prior.get('status')}" if prior else " with no lease state")
+            + "; inspect it and use `python scripts/paid_lease.py claim` with a recorded operator "
+            "decision rather than sending another request"
+        )
+
+    if not reused_paid_artifact:
+        try:
+            result = send_t2a_once(
+                payload=payload,
+                credential=payg.key,
+                base_url=base_url,
+                timeout_s=600,
+                lease=lease,
+                persist=_persist_paid_audio(raw),
+            )
+        except NativeTtsRefusal as refusal:
+            # Only this invocation transmitted. Historical lease state is not
+            # interpreted as a new provider operation or consumed authorization.
+            receipt["request_transmitted"] = True
+            _write_private_provider_response(
+                str(receipt.get("attempt_id", "")), host=base_url, refusal=refusal
+            )
+            raise
         receipt["request_transmitted"] = True
         _write_private_provider_response(
-            str(receipt.get("attempt_id", "")), host=base_url, refusal=refusal
+            str(receipt.get("attempt_id", "")), host=base_url, result=result
         )
-        raise
 
-    receipt["request_transmitted"] = True
-    _write_private_provider_response(
-        str(receipt.get("attempt_id", "")), host=base_url, result=result
-    )
-
-    raw.write_bytes(result.audio_bytes)
+    if not raw.is_file() or raw.stat().st_size == 0:
+        # The lease would not have recorded SUCCEEDED without the persist step,
+        # so reaching here means the artifact was removed after it was written.
+        raise RuntimeError(
+            f"the paid audio file {raw.name} is missing after a recorded success; "
+            "the lease now reports SUCCEEDED, so inspect the file before any re-run"
+        )
     hidden_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw),
          "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
@@ -439,7 +568,8 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
         "lexicon_applied": True,
         "spoken_text_sha256": hashlib.sha256(cli_text.encode()).hexdigest(),
     }
-    receipt["provider_response"] = result.public_summary()
+    if not reused_paid_artifact:
+        receipt["provider_response"] = result.public_summary()
     return {
         "provider_receipt": {
             "provider": "minimax",
@@ -453,11 +583,18 @@ def _activate_once(*, base_url: str, payg, receipt: Dict[str, Any]) -> Dict[str,
             "credential_source": payg.source,
             "model": MODEL,
             "voice_id_hash": VOICE_ID_HASH,
-            "trace_id": result.trace_id,
-            "http_status": result.http_status,
-            "provider_status_code": result.status_code,
-            "usage_characters": result.usage_characters,
-            "usage_voice_count": result.usage_voice_count,
+            "trace_id": result.trace_id if result is not None else None,
+            "http_status": result.http_status if result is not None else None,
+            "provider_status_code": result.status_code if result is not None else None,
+            "usage_characters": result.usage_characters if result is not None else None,
+            "usage_voice_count": result.usage_voice_count if result is not None else None,
+            "recovered_from_paid_lease": reused_paid_artifact,
+            "provider_metrics_note": (
+                None
+                if result is not None
+                else "reused an artifact from an earlier paid request; this run made no "
+                     "provider call and has no usage metrics of its own"
+            ),
             "lexicon": "default_zh_lexicon",
             "loudnorm_target": "I=-16:TP=-1.5:LRA=11",
             "technical_qc": technical,
@@ -714,6 +851,23 @@ def main() -> int:
               f"{status['provider_status_code']}: {status['provider_status_msg']}")
         if status.get("trace_id"):
             print(f"  trace_id: {status['trace_id']}")
+    except PaidLeaseBlocked as exc:
+        # This process sent nothing, but the durable record it is blocked by may
+        # describe a request that was transmitted, succeeded, or is still running
+        # in another process. Report which, never a flat "before transmission".
+        prior_outcome = _classify_lease_block(exc)
+        receipt["this_attempt_sent"] = False
+        receipt["prior_outcome"] = prior_outcome
+        receipt["failure_tail"] = str(exc)[-400:]
+        status = {
+            "status_code": None,
+            "message": " ".join(str(exc).split())[:300],
+            "transmitted": None,
+            "prior_outcome": prior_outcome,
+        }
+        print(f"  BLOCKED (prior outcome {prior_outcome}; this run sent nothing):")
+        print(f"    {status['message']}")
+        print("    inspect: python scripts/paid_lease.py status --key <request-key>")
     except Exception as exc:  # noqa: BLE001 - reported, never retried
         text = str(exc)
         transmitted = bool(receipt.get("request_transmitted"))
@@ -850,6 +1004,24 @@ def main() -> int:
         registry["exposed_key_exception_consumed"] = True
         registry["exposed_key_exception_consumed_at"] = _now()
         registry["exposed_key_exception_consumed_by"] = attempt_id
+    elif receipt.get("prior_request_transmitted"):
+        # No call left this process, but the artifact being reused was paid for
+        # by an earlier request. The exception is consumed, not still available.
+        registry["exposed_key_exception_consumed"] = True
+        registry["exposed_key_exception_consumed_at"] = _now()
+        registry["exposed_key_exception_consumed_by"] = attempt_id
+        registry.setdefault("reused_paid_artifact_attempts", []).append({
+            "attempt_id": attempt_id,
+            "at": _now(),
+            "reason": "reused an artifact whose request was already transmitted",
+            "charged_cny": "0.00",
+            "charge_note": "this run spent nothing; the charge belongs to the earlier attempt",
+        })
+        receipt["note_on_consumption"] = (
+            "no provider request was transmitted by this run, but it reused an artifact "
+            "from a paid request, so the single-use exception stays consumed."
+        )
+        print("  reused a paid artifact; authorisation remains CONSUMED")
     else:
         registry.setdefault("locally_blocked_attempts", []).append({
             "attempt_id": attempt_id,
