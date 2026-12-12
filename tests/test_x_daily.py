@@ -433,6 +433,121 @@ def test_workspace_and_cli_share_the_service_and_error_codes():
         assert "ACCOUNT_DNA_MISSING" in error_page
 
 
+# ------------------------------------- AC-M1-01/02/07: recovery and real inputs
+
+
+def test_missing_snapshots_csv_is_named_not_silently_empty():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        (project / "templates" / "x-metric-snapshots.csv").unlink()
+        _write_posts_csv(project, [{
+            "content_id": "20261001-001",
+            "status": "published",
+            "x_post_url": "https://x.com/superplay_en/status/1234567890",
+            "post_published_at": "2026-10-01T00:00:00Z",
+        }])
+        state = x_daily.today_status(repo, project)
+        assert "SNAPSHOTS_CSV_MISSING" in _codes(state["missing_inputs"]), \
+            state["missing_inputs"]
+        assert state["metrics"]["snapshot_problem"]["code"] == "SNAPSHOTS_CSV_MISSING"
+        assert state["next_action"]["action"] == "ingest_metrics"
+        assert "--source" in state["next_action"]["command"], state["next_action"]
+        assert "METRIC_SOURCE" in state["next_action"]["missing_inputs"]
+
+
+def test_next_action_covers_unreadable_and_image_missing_drafts():
+    base = {"pending_publish_url": [], "metrics": {"due_missing": []},
+            "discovery": {"available": False}, "project": "p"}
+    unreadable = dict(base, drafts={"UNREADABLE": ["20261211-999"]})
+    action = x_daily._next_action(unreadable)
+    assert action["action"] == "repair_record", action
+    assert action["content_id"] == "20261211-999"
+    assert "READABLE_POST_RECORD" in action["missing_inputs"]
+
+    image = dict(base, drafts={"IMAGE_MISSING": ["20261211-998"]})
+    action = x_daily._next_action(image)
+    assert action["action"] == "review_post", action
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        (project / "posts").mkdir(parents=True, exist_ok=True)
+        (project / "posts" / "20261211-999.json").write_text("not json",
+                                                             encoding="utf-8")
+        state = x_daily.today_status(repo, project)
+        assert "20261211-999" in state["queue"]["pending_drafts"], state["queue"]
+        assert state["next_action"]["action"] == "repair_record", state["next_action"]
+
+
+def test_next_action_commands_go_through_the_service():
+    base = {"drafts": {}, "metrics": {"due_missing": []},
+            "discovery": {"available": False}, "project": "p"}
+    publish = x_daily._next_action(dict(
+        base, pending_publish_url=[{"content_id": "x"}]))
+    assert "x_daily.py publish" in publish["command"], publish
+    assert "--reviewer" in publish["command"], publish
+    start = x_daily._next_action(dict(base, pending_publish_url=[]))
+    assert start["action"] == "start_topic"
+    assert "x_daily.py draft" in start["command"], start
+    assert "TOPIC" in start["missing_inputs"]
+
+
+def test_draft_cli_creates_an_intent_bound_record():
+    import contextlib
+    import importlib.util
+    import io
+
+    spec = importlib.util.spec_from_file_location(
+        "_x_daily_cli_under_test", ROOT / "scripts" / "x_daily.py")
+    cli = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(cli)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["draft", "--root", str(repo), "--project", str(project),
+                             "--topic", "Why local-first tools win", "--json"])
+        assert code == 0, out.getvalue()
+        posts = list((project / "posts").glob("*.json"))
+        assert len(posts) == 1, posts
+        post = json.loads(posts[0].read_text(encoding="utf-8"))
+        assert post["intent"]["topic"] == "Why local-first tools win"
+        assert post["intent"]["digest"], post["intent"]
+
+
+def test_reply_first_person_claim_requires_named_evidence():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        _raises("REPLY_CLAIM_UNVERIFIED",
+                lambda: x_daily.draft_reply(repo, project,
+                                            "I tested it and it works"))
+        _raises("REPLY_CLAIM_UNVERIFIED",
+                lambda: x_daily.draft_reply(repo, project, "我实测了，确实更快"))
+        result = x_daily.draft_reply(
+            repo, project, "I tested it and it works",
+            evidence="ran 3 trials on 2026-12-13; 3/3 passed")
+        assert result["advisory"] is True
+        assert result["promoted_to_post"] is False
+
+
+def test_default_trendradar_db_reads_the_newest_local_day():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "repo"
+        repo.mkdir()
+        assert x_daily.default_trendradar_db(repo) is None
+        news = repo / ".runtime" / "trendradar" / "v6.11.0" / "output" / "news"
+        news.mkdir(parents=True)
+        (news / "2026-12-01.db").write_bytes(b"")
+        (news / "2026-12-02.db").write_bytes(b"")
+        resolved = x_daily.default_trendradar_db(repo)
+        assert resolved is not None and resolved.endswith("2026-12-02.db"), resolved
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

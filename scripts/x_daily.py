@@ -96,8 +96,8 @@ def _build_metrics(args: argparse.Namespace) -> Dict[str, Any]:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("status", "review", "package", "publish",
-                                            "metrics", "discover"))
+    parser.add_argument("command", choices=("status", "discover", "draft", "reply",
+                                            "review", "package", "publish", "metrics"))
     parser.add_argument("--root", help="repository root (defaults to this checkout)")
     parser.add_argument("--project", help="X project directory")
     parser.add_argument("--id", dest="content_id", help="content id, e.g. 20261030-001")
@@ -106,6 +106,18 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--reviewer", help="who confirmed the publication")
     parser.add_argument("--opinion", help="their note, recorded verbatim")
     parser.add_argument("--editorial-dir", help="a directory scripts/editorial_ops can plan")
+    parser.add_argument("--trendradar-db",
+                        help="a local TrendRadar day file or deployment directory "
+                             "(defaults to TRENDRADAR_DB_PATH or .runtime/trendradar)")
+    parser.add_argument("--topic", help="the user's own topic for a new draft")
+    parser.add_argument("--candidate-id", help="the discovered candidate a draft came from")
+    parser.add_argument("--angle", help="the one content angle for the topic")
+    parser.add_argument("--post-format", default="text", help="text, image or thread")
+    parser.add_argument("--language", help="post language (defaults to the account)")
+    parser.add_argument("--text", help="the operator's own advisory reply text")
+    parser.add_argument("--source-text", help="the post a reply answers")
+    parser.add_argument("--evidence",
+                        help="the observation backing a first-person claim in a reply")
     parser.add_argument("--age-window", help="T+2H, T+24H, T+72H or T+7D")
     parser.add_argument("--source", help="where the observed numbers came from")
     parser.add_argument("--observed-at", help="ISO-8601 observation time (defaults to now)")
@@ -125,11 +137,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "status":
             result = x_daily.today_status(
                 root, project,
-                editorial_dir=Path(args.editorial_dir) if args.editorial_dir else None)
+                editorial_dir=Path(args.editorial_dir) if args.editorial_dir else None,
+                trendradar_db=args.trendradar_db or x_daily.default_trendradar_db(root))
             if args.json:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             else:
                 _print_status(result)
+            return EXIT_PASS
+        if args.command == "draft":
+            started = x_daily.start_topic(
+                root, project, args.topic,
+                route_mode="HOTSPOT_DISCOVERY" if args.candidate_id else "USER_TOPIC",
+                candidate_id=args.candidate_id, content_angle=args.angle)
+            result = x_daily.draft_post(
+                root, project, started["intent"],
+                post_format=args.post_format or "text",
+                language=args.language or "en")
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return EXIT_PASS
+        if args.command == "reply":
+            result = x_daily.draft_reply(
+                root, project, args.text, source_text=args.source_text or "",
+                language=args.language, evidence=args.evidence or "")
+            print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS
         if args.command == "review":
             result = x_daily.review_post(root, project, args.content_id)
@@ -161,7 +191,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command == "discover":
             directory = Path(args.editorial_dir) if args.editorial_dir else None
             project = Path(args.project) if args.project else None
-            result = x_daily._discovery(root, directory, project=project)
+            result = x_daily._discovery(
+                root, directory, project=project,
+                trendradar_db=args.trendradar_db or x_daily.default_trendradar_db(root))
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS if result.get("available") else EXIT_REFUSED
     except x_daily.XDailyError as exc:
