@@ -106,7 +106,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Source quality | `tests/test_source_quality.py` | 21 | yes |
 | Account route | `tests/test_account_route.py` | 12 | yes |
 | X organic growth and copywriter contract | `tests/test_x_organic_growth.py` | unittest (47 test methods; includes 11 copywriter checks) | yes (latest main) |
-| X local learning loop | `tests/test_x_learning_loop.py` | 9 | yes (latest main) |
+| X local learning loop | `tests/test_x_learning_loop.py` | 36 | yes (latest main) |
 | X discussion candidate ranking | `tests/test_x_discussion_candidates.py` | 10 | yes (latest main) |
 | Cross-platform local learning loop | `tests/test_platform_learning_loop.py` | 12 | yes (latest main) |
 | Brief → M5 bridge | `tests/test_brief_to_m5.py` | 13 | yes |

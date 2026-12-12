@@ -6,7 +6,7 @@
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
-**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘分析必须用真实 handle（`--account <真实handle>`）；用 slug 分析会静默丢弃全部真实帖。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
+**当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置、授权与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`，这是实际运营数据的匹配键。复盘分析可直接用真实 handle；也可传入已登记 DNA 的 slug，但只有该 DNA 的 `publication.handle_status=CONFIRMED` 且 `publication.handle` 非空时，工具才把 slug 解析为该真实 handle 再匹配。未确认时显式警告、不猜测、不自动改写历史数据；同一 handle 映射到多个 DNA 时直接拒绝。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 **原创边界**：奖励主线默认需要本人实质原创输入（草稿、笔记、提纲或口述转写）；AI 只做检索、核查、选题/结构建议、数据分析和编辑反馈。缺本人输入时只输出研究/核查简报与问题，不产出完整可发主帖。人审评分、手动发布与真实 URL 都不是原创证明；普通非奖励写作须标 `originality.purpose=general_writing`，不得当作奖励合格。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
 
@@ -81,15 +81,15 @@ T+72H 接受 60–84h、T+7D 接受 144–192h；重复同窗快照需要人工�
 
 ## 3. 先探索，再严格 B/C 比较
 
-探索性查看，不会宣布哪组更好（原创复盘与 S1 首轮观察用真实 handle）：
+探索性查看，不会宣布哪组更好（原创复盘与 S1 首轮观察用真实 handle；已登记且 `handle_status=CONFIRMED` 的 slug 也可）：
 
     python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <真实handle> --window T+24H
 
 正式两组对照，**必须指定四个范围**：
 
-    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account> --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
+    python scripts/x_learning_loop.py analyze --data-dir "<PRIVATE_ROOT>\x-growth-en\templates" --account <已登记DNA的account或真实handle> --window T+24H --compare --experiment-id CEXP-20261113-001 --topic-cluster ai_agent --language en --definition native_v1
 
-受控 `--compare` 要求 `--account` 在 `config/accounts/<account>.json` 有已登记 DNA，且 posts.csv 的 `account_handle` 与之一致；当前只登记了内部 slug `x-superplay-english`，严格 B/C 对照需先把真实 handle 与 DNA 登记对齐。S1 原创复盘（不带 `--compare`）不受此限制，直接用真实 handle。
+受控 `--compare` 要求 `--account` 能解析到一个已登记 X DNA：传 slug 时，该 DNA 必须已有 `publication.handle` 且 `handle_status=CONFIRMED`；传真实 handle 时，必须恰好映射到一个已登记 DNA。匹配使用解析后的真实 handle，而不是 slug。`publication.handle` 尚为 `UNKNOWN` 时，受控对照会明确拒绝而不是静默匹配零行；S1 原创复盘（不带 `--compare`）仍可直接用真实 handle。
 
 工具只对同账号、实验 ID、语言、主题簇、同龄观察窗、原生指标定义、
 organic 的**已发布回复**进行 B/C 描述性对照。
@@ -146,7 +146,7 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 ## 互动 V1：非历史来源的人工观察（2026-12-10）
 
-[统一执行参考](../skills/x-organic-growth-operator/references/interaction-v1.md)。灵感/时间线历史 A/B/C 比较契约不变；搜索、Lists、热点、真实关系与自帖回复等新场景可在现有私有周报记录实际渠道，绝不把新渠道伪装成 timeline_ai 或新增 A/B/C 枚举。已发回复沿用 posts.csv 的真实 own/source URL、时间、模式和 notes，原生同龄快照仍用既有指标表；新渠道 experiment_variable 留空 source（可保留真实非来源备注），脚本 `_source` 不识别则 `untagged_posts`，不进入受控分析，不表示实际零结果。手工用既有快照和周报按组描述，记组内全部筛选/跳过/发送工时、去重真实往返、正曝光且有原生点击的逐帖比率中位数及缺失；账号 Q/净粉单独。不得从该探索性观察自动走正式 B/C route；经本人同意可走独立 USER_TOPIC 正常研究门禁。无需为了本专项解决既有真实handle/DNA正式比较限制或添加新数据结构。二次互动（自帖评论、作者/第三方回复、多轮与通知）按同一参考 §C 判断；同一讨论多轮只计一次有效交流，回复曝光不计合格首页曝光，净粉不归因单条回复。
+[统一执行参考](../skills/x-organic-growth-operator/references/interaction-v1.md)。灵感/时间线历史 A/B/C 比较契约不变；搜索、Lists、热点、真实关系与自帖回复等新场景可在现有私有周报记录实际渠道，绝不把新渠道伪装成 timeline_ai 或新增 A/B/C 枚举。已发回复沿用 posts.csv 的真实 own/source URL、时间、模式和 notes，原生同龄快照仍用既有指标表；新渠道 experiment_variable 留空 source（可保留真实非来源备注），脚本 `_source` 不识别则 `untagged_posts`，不进入受控分析，不表示实际零结果。手工用既有快照和周报按组描述，记组内全部筛选/跳过/发送工时、去重真实往返、正曝光且有原生点击的逐帖比率中位数及缺失；账号 Q/净粉单独。不得从该探索性观察自动走正式 B/C route；经本人同意可走独立 USER_TOPIC 正常研究门禁。真实 handle/DNA 的正式比较限制不再需要绕开：受控比较会把已确认的 slug 解析为真实 handle（见 §3），本专项仍不添加新数据结构。二次互动（自帖评论、作者/第三方回复、多轮与通知）按同一参考 §C 判断；同一讨论多轮只计一次有效交流，回复曝光不计合格首页曝光，净粉不归因单条回复。
 
 ## 写作经验台账的存储权威（2026-12-13）
 
@@ -169,3 +169,18 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 | 周度人工复盘与决定 | 私有周报 | 人工叙述，不是规则引擎 |
 
 现有 `posts.csv` 与三张指标表记录**发布了什么、观察到了什么**，但没有字段表达可迁移机制、证据阶段、草稿前的检索、以及草稿使用的经验版本。要表达这些关系，要么扩展公开表，要么保留一个只引用 ID 的私有台账；后者改动更小，且不复制指标表、发布索引或需求台账。真实私有目录兼容性仍为 `BLOCKED_STORAGE_VALIDATION`：不得读取或探测此前被拒绝的私有路径，`--confirm` 只是单次动作确认，不是真实私有写入的长期授权。所有写入持有 `ledger.lock`，两个 Coding Agent 并行不会丢失更新。
+
+## 7. 自然语言入口（2026-12-12，不新增命令）
+
+日常可以直接说需求；Agent 按下表复用本手册已有命令与私有周报，不新建引擎、评分或关键词库：
+
+| 你可以说 | 使用的既有入口 |
+|---|---|
+| "把这个案例里可迁移的经验沉淀下来" | Copywriter 的 creator case-learning 参考 + Interaction V1 §C7；经验留在私有周报；私有经验台账（PR #264）可用时，用其 `record-case` / `record-experience`。未提供案例时先要帖子或截图，不编造。 |
+| "写这条原创前，有没有相关经验可以参考" | Copywriter 的 Learning 段与 creator case-learning 参考；只召回本人已验证材料；`NO_MATCH` 是合法结果。台账可用时先 `search`，再 `record-application`。 |
+| "看看我最近发的帖子表现怎么样" | 本手册 §1–§3：先 `init`，再 `x_learning_loop.py analyze --account <真实handle或已确认slug> --window T+24H`，读 `learning/latest.md`。 |
+| "下一轮该试什么" | 读现有 Learning Brief + 周报模板，只选 **一个** 变量；由本人决定 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。 |
+
+单条帖子的“为什么表现好”拆解属于互动/案例分析（Growth Operator + Interaction V1 §A），不是经验沉淀；只有你明确要求把结论保存下来、下次复用时，才走第一行的经验沉淀入口。
+
+边界不变：抓取、登录、自动发布、自动点赞/关注/DM 都不在授权内；外部 URL 只作参考；未提供数据时标 `unknown` 或 `REAL_WORLD_UNVERIFIED`，不把模拟结果说成真实效果。

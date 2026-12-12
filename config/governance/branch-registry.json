@@ -560,6 +560,14 @@
       "purpose": "Private X writing-experience ledger, repaired 2026-12-13: evidence stages earned through application/publication/same-age data, retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, storage authority, feedback over existing CSVs, cross-process write lock; original A01-A20 restored; Owner dual-session acceptance BLOCKED_RUNTIME",
       "status": "active",
       "expires": "2027-01-12"
+    },
+    {
+      "name": "fix/262-handle-dna-resolution",
+      "pr": 269,
+      "created": "2026-12-12",
+      "purpose": "Close the real-handle/DNA identity gap in x_learning_loop (a slug resolves only from a CONFIRMED DNA handle; exact matching, no fuzzy match or write-back) and route natural-language learning/metrics intents to existing assets; stacked on #265; no new ledger, engine, schema, quota or permission.",
+      "status": "active",
+      "expires": "2027-01-12"
     }
   ]
 }

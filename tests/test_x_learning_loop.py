@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "src"))
 from x_learning_loop import analyze, initialize, FILES, CONTEXT_FILE  # noqa: E402
+from contentops.x import runtime  # noqa: E402
 
 
 def append(path, **fields):
@@ -360,6 +363,157 @@ class XLocalLearningTests(unittest.TestCase):
         self.assertEqual(group["sample_count"], 2)
         self.assertEqual(group["profile_clicks_missing"], 1)
         self.assertEqual(group["profile_clicks_per_1000_impressions"], 0)
+
+    # -- slug <-> real handle identity contract -----------------------------
+
+    def _accounts(self, *, handle=None, status="UNKNOWN", extra=None):
+        directory = Path(self.tmp.name) / "accounts"
+        directory.mkdir(exist_ok=True)
+        document = {"schema": "contentops.x-account/v1",
+                    "slug": "x-superplay-english", "platforms": ["x"],
+                    "allowed_languages": ["en", "zh"],
+                    "publication": {"handle": handle, "handle_status": status}}
+        (directory / "x-superplay-english.json").write_text(
+            json.dumps(document), encoding="utf-8")
+        for name, payload in (extra or {}).items():
+            (directory / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+        return directory
+
+    def test_resolver_maps_slug_to_confirmed_handle_and_back(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        by_slug = runtime.resolve_analysis_identity("x-superplay-english", accounts_dir=accounts)
+        self.assertEqual(by_slug["state"], "RESOLVED")
+        self.assertEqual(by_slug["kind"], "slug")
+        self.assertEqual(by_slug["handle"], "realhandle")
+        by_handle = runtime.resolve_analysis_identity("@RealHandle", accounts_dir=accounts)
+        self.assertEqual(by_handle["state"], "RESOLVED")
+        self.assertEqual(by_handle["kind"], "handle")
+        self.assertEqual(by_handle["slug"], "x-superplay-english")
+        self.assertEqual(runtime.resolve_analysis_identity("real", accounts_dir=accounts)["state"],
+                         "UNKNOWN_IDENTITY")
+
+    def test_slug_resolves_to_confirmed_handle_and_matches_real_rows(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["identity"]["state"], "RESOLVED")
+        self.assertEqual(result["account_slug"], "x-superplay-english")
+        self.assertEqual(result["analysis_key"], "realhandle")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 1)
+        self.assertEqual(result["input_coverage"]["eligible_posts"], 1)
+        self.assertFalse(any("real X handle" in warning for warning in result["warnings"]))
+
+    def test_real_handle_input_matches_through_the_registered_slug(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        result = analyze(self.data, "@RealHandle", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["identity"]["slug"], "x-superplay-english")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 1)
+        self.assertEqual(result["input_coverage"]["eligible_posts"], 1)
+
+    def test_unconfirmed_slug_never_adopts_a_handle_or_rewrites_data(self):
+        accounts = self._accounts(handle=None, status="UNKNOWN")
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        before = (self.data / FILES[0]).read_bytes()
+        result = analyze(self.data, "x-superplay-english", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["identity"]["state"], "SLUG_WITHOUT_CONFIRMED_HANDLE")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 0)
+        self.assertIn("real X handle", result["warnings"][0])
+        self.assertIn("RealHandle", result["warnings"][0])
+        self.assertEqual((self.data / FILES[0]).read_bytes(), before)
+
+    def test_unregistered_handle_is_a_named_warning_not_authority(self):
+        accounts = self._accounts(handle=None, status="UNKNOWN")
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        result = analyze(self.data, "SomeOtherHandle", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["identity"]["state"], "UNKNOWN_IDENTITY")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 0)
+        self.assertTrue(any("no registered DNA confirms handle" in warning
+                            for warning in result["warnings"]))
+
+    def test_conflicting_handle_mapping_is_refused(self):
+        accounts = self._accounts(
+            handle="RealHandle", status="CONFIRMED",
+            extra={"x-other": {"schema": "contentops.x-account/v1", "slug": "x-other",
+                               "platforms": ["x"],
+                               "publication": {"handle": "RealHandle",
+                                               "handle_status": "CONFIRMED"}}})
+        with self.assertRaisesRegex(ValueError, "more than one registered DNA"):
+            analyze(self.data, "RealHandle", "T+24H", accounts_dir=accounts)
+
+    def test_controlled_compare_requires_a_registered_identity(self):
+        accounts = self._accounts(handle=None, status="UNKNOWN")
+        with self.assertRaisesRegex(ValueError, "registered X account DNA"):
+            analyze(self.data, "UnregisteredHandle", "T+24H", compare=True,
+                    experiment_id="CEXP-20261113-001", topic_cluster="ai_agent",
+                    language="en", definition="native_v1", accounts_dir=accounts)
+
+    def test_controlled_compare_matches_by_confirmed_handle(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        for i in range(1, 6):
+            cid, url = self._post(i, "inspiration_ai", account="RealHandle")
+            self._context(cid, url)
+            self._metric(cid, url)
+        for i in range(6, 11):
+            cid, url = self._post(i, "timeline_ai", account="RealHandle")
+            self._context(cid, url)
+            self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H",
+                         experiment_id="CEXP-20261113-001", topic_cluster="ai_agent",
+                         language="en", definition="native_v1", compare=True,
+                         accounts_dir=accounts)
+        self.assertEqual(result["status"], "DESCRIPTIVE_ONLY")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 10)
+
+    def test_cross_account_rows_are_excluded_and_counted(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        cid, url = self._post(2, "inspiration_ai", account="OtherHandle")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["input_coverage"]["posts_read"], 2)
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 1)
+        self.assertEqual(result["input_coverage"]["eligible_posts"], 1)
+
+    def test_confirmed_identity_drives_account_context(self):
+        accounts = self._accounts(handle="RealHandle", status="CONFIRMED")
+        append(self.data / FILES[2], snapshot_id="s1", account_handle="RealHandle",
+               observed_at="2026-11-13T05:03:00+08:00",
+               observation_source="native_manual_screenshot",
+               account_impressions="2711", account_profile_visits="67")
+        result = analyze(self.data, "x-superplay-english", "T+24H", accounts_dir=accounts)
+        self.assertEqual(result["account_context"]["account_impressions"], 2711)
+
+    # -- original-content diagnosis composition -----------------------------
+
+    def test_exploratory_original_chooses_its_variable_humanly(self):
+        cid, url = self._post(1, "original", mode="original")
+        self._context(cid, url, minutes="10", quality="3")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        self.assertIsNone(result["next_experiment"]["primary_variable"])
+        self.assertIn("weekly review", result["next_experiment"]["recommendation"])
+        group = next(g for g in result["groups"] if g["source"] == "original")
+        self.assertEqual(group["quality_per_founder_hour"], 18)
+
+    def test_controlled_comparison_keeps_the_discovery_variable(self):
+        for i in range(1, 6):
+            cid, url = self._post(i, "inspiration_ai")
+            self._context(cid, url)
+            self._metric(cid, url)
+        for i in range(6, 11):
+            cid, url = self._post(i, "timeline_ai")
+            self._context(cid, url)
+            self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H",
+                         experiment_id="CEXP-20261113-001", topic_cluster="ai_agent",
+                         language="en", definition="native_v1", compare=True)
+        self.assertEqual(result["next_experiment"]["primary_variable"], "discovery_source")
 
 
 if __name__ == "__main__":
