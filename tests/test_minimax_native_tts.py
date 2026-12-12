@@ -16,6 +16,7 @@ fixed:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ from contentops.media.minimax_native_tts import (  # noqa: E402
     REFUSAL_NETWORK,
     REFUSAL_NON_JSON,
     REFUSAL_PROVIDER_STATUS,
+    REFUSAL_RESULT_NOT_PERSISTED,
     REFUSAL_SCHEMA_CHANGED,
     T2A_PATH,
     NativeTtsRefusal,
@@ -99,7 +101,7 @@ class FakeTransport:
             }
         )
         responder = self.responders.pop(0)
-        if isinstance(responder, Exception):
+        if isinstance(responder, BaseException):
             raise responder
         return responder
 
@@ -242,12 +244,26 @@ def test_a_foreign_base_url_is_refused_before_the_transport_is_touched():
 
 @test
 def test_one_request_produces_fully_parsed_audio_and_usage_fields():
-    audio_hex = (b"RIFF" + b"\x00" * 60).hex()
+    audio_hex = (b"RIFF" + b"\x00\x00\x00\x00" + b"WAVE" + b"\x00" * 52).hex()
     transport = FakeTransport([(200, _ok_envelope(audio_hex))])
+    persisted = []
+
+    def persist(audio: bytes) -> str:
+        persisted.append(audio)
+        assert _lease_ref.status == "RUNNING"
+        return "activation-raw.wav"
+
+    _lease_ref = _lease()
     result = send_t2a_once(
-        payload=_payload(), credential=SECRET, transport=transport, lease=_lease()
+        payload=_payload(), credential=SECRET, transport=transport,
+        lease=_lease_ref, persist=persist,
     )
     assert len(transport.calls) == 1, "exactly one request, ever"
+    assert persisted == [bytes.fromhex(audio_hex)]
+    assert _lease_ref.status == "SUCCEEDED"
+    state = json.loads((_lease_ref._state_dir / f"{_lease_ref.request_key}.json").read_text())
+    assert state["result_name"] == "activation-raw.wav"
+    assert state["result_sha256"] == hashlib.sha256(persisted[0]).hexdigest()
     call = transport.calls[0]
     assert call["url"] == MINIMAX_CN_HOST + T2A_PATH
     assert call["headers"]["Authorization"] == "Bearer " + SECRET
@@ -410,6 +426,39 @@ def test_missing_credential_or_malformed_payload_never_reaches_the_transport():
     print("[ok] 13. invalid inputs are refused before the transport")
 
 
+@test
+def test_keyboard_interrupt_marks_ambiguous_and_is_not_swallowed():
+    transport = FakeTransport([KeyboardInterrupt()])
+    lease = _lease()
+    try:
+        send_t2a_once(payload=_payload(), credential=SECRET, transport=transport, lease=lease)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("Ctrl+C must propagate")
+    assert len(transport.calls) == 1
+    assert lease.status == "AMBIGUOUS"
+    print("[ok] 14. KeyboardInterrupt propagates while the durable state becomes AMBIGUOUS")
+
+
+@test
+def test_persist_failure_is_ambiguous_not_succeeded_and_never_retries():
+    transport = FakeTransport([(200, _ok_envelope((b"RIFF" + b"WAVE" + b"\x00" * 56).hex()))])
+    lease = _lease()
+    def fail_persist(_audio: bytes) -> str:
+        raise OSError("disk full")
+    try:
+        send_t2a_once(
+            payload=_payload(), credential=SECRET, transport=transport,
+            lease=lease, persist=fail_persist,
+        )
+    except NativeTtsRefusal as exc:
+        assert exc.code == REFUSAL_RESULT_NOT_PERSISTED
+    else:
+        raise AssertionError("a failed persist cannot be reported as success")
+    assert len(transport.calls) == 1
+    assert lease.status == "AMBIGUOUS"
+    print("[ok] 15. provider success plus local persistence failure stays AMBIGUOUS")
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     failures = 0

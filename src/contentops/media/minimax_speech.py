@@ -454,7 +454,7 @@ class MiniMaxMPlanProvider(MediaProvider):
                 lease.mark_running()
                 try:
                     result = hidden_run(command, env=self._require_child_env(), timeout=600)
-                except Exception as exc:  # noqa: BLE001 - outcome of the call is unknown
+                except BaseException as exc:  # noqa: BLE001 - includes Ctrl+C; outcome remains unknown
                     lease.mark_ambiguous()
                     attempt_record.mark_failed(
                         "cli_interrupted", type(exc).__name__

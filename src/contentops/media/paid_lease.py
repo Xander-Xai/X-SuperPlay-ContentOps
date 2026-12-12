@@ -50,9 +50,10 @@ import hashlib
 import json
 import os
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 
 RESERVED = "RESERVED"
@@ -194,8 +195,21 @@ class PaidRequestLease:
                     "result_sha256": None,
                 }
             elif state["status"] == RUNNING:
-                if not self._resume_task_ref_hash or state.get("task_ref_hash") != self._resume_task_ref_hash:
+                resume_hash = self._resume_task_ref_hash
+                recorded_hash = state.get("task_ref_hash")
+                if not resume_hash or (recorded_hash and recorded_hash != resume_hash):
                     raise PaidLeaseBlocked("paid request is RUNNING without matching recoverable task state")
+                if not re.fullmatch(r"sha256:[a-f0-9]{32}", resume_hash):
+                    raise PaidLeaseBlocked("recovery task reference hash is invalid")
+                # The provider task reference is first written to the private
+                # recovery record and then bound here. If the process died in
+                # that narrow gap, a caller that has independently verified its
+                # private state can complete the missing binding without a new
+                # create. A recorded but different hash always refuses.
+                if not recorded_hash:
+                    state["task_ref_hash"] = resume_hash
+                    state["updated_at"] = _now()
+                    _atomic_write(self._state_path, state)
                 self._state = state
                 return self
             elif state["status"] in {AMBIGUOUS, SUCCEEDED}:
@@ -293,15 +307,50 @@ class PaidRequestLease:
             raise PaidLeaseBlocked("only a reserved request may enter RUNNING")
         self._save(RUNNING, task_ref_hash=task_ref_hash)
 
-    def mark_succeeded(self, result_sha256: str, *, task_ref_hash: Optional[str] = None) -> None:
+    def mark_succeeded(
+        self,
+        result_sha256: str,
+        *,
+        task_ref_hash: Optional[str] = None,
+        result_name: Optional[str] = None,
+    ) -> None:
         if not re.fullmatch(r"[a-f0-9]{64}", result_sha256):
             raise ValueError("result_sha256 must be a lowercase SHA-256 digest")
         if self._state is None or self._state["status"] != RUNNING:
             raise PaidLeaseBlocked("only a running request may enter SUCCEEDED")
-        fields = {"result_sha256": result_sha256}
+        fields: Dict[str, Any] = {"result_sha256": result_sha256}
         if task_ref_hash is not None:
             fields["task_ref_hash"] = task_ref_hash
+        if result_name is not None:
+            fields["result_name"] = _safe_result_name(result_name)
         self._save(SUCCEEDED, **fields)
+
+    def claim_succeeded(
+        self,
+        result_sha256: str,
+        *,
+        result_name: str,
+        operator: str,
+        reason: str,
+    ) -> None:
+        """Bind an artifact already on disk to this request as ``SUCCEEDED``.
+
+        This is the recovery half of the success ordering: the provider answered
+        and the bytes were persisted, but the process died before the success
+        record was written. The caller must have re-read the file and verified
+        ``result_sha256`` itself; this only records the binding, so a claim can
+        never invent an artifact that is not there.
+        """
+        payload = claim_persisted_result(
+            state_dir=self._state_dir,
+            request_key=self.request_key,
+            result_sha256=result_sha256,
+            result_name=result_name,
+            operator=operator,
+            reason=reason,
+        )
+        if self._state is not None:
+            self._state.update(payload)
 
     def mark_definitely_not_submitted(self) -> None:
         if self._state is None or self._state["status"] not in {RESERVED, RUNNING}:
@@ -313,73 +362,67 @@ class PaidRequestLease:
             raise PaidLeaseBlocked("only a running request may become ambiguous")
         self._save(AMBIGUOUS, task_ref_hash=task_ref_hash)
 
+    def mark_persisted_contract(
+        self,
+        *,
+        result_name: str,
+        operator: str,
+        reason: str,
+    ) -> None:
+        """Record that this attempt's result is durable before success is written.
 
-def reconcile_ambiguous_request(
-    *,
-    state_dir: Path,
-    request_key: str,
-    reason: str,
-) -> Dict[str, Any]:
-    """Explicitly reconcile an ``AMBIGUOUS`` reservation as not submitted.
+        Kept as an explicit, auditable step so a crash between "the bytes are on
+        disk" and "the success record is written" leaves a state a recovery can
+        recognise instead of an unexplained ``RUNNING``.
+        """
+        if self._state is None or self._state["status"] != RUNNING:
+            raise PaidLeaseBlocked("only a running request may record a persisted result")
+        if not str(operator or "").strip() or not str(reason or "").strip():
+            raise PaidLeaseBlocked("recording a persisted result requires a named operator and reason")
+        self._save(
+            RUNNING,
+            persisted_name=_safe_result_name(result_name),
+            persisted_by=operator.strip()[:200],
+            persisted_reason=reason.strip()[:500],
+            persisted_at=_now(),
+        )
 
-    This is the only supported way to make an unknown-billing identity
-    re-issuable. It is deliberately standalone: :meth:`PaidRequestLease.__enter__`
-    refuses an ``AMBIGUOUS`` state, so a caller cannot "reconcile" merely by
-    opening the lease again. It takes the OS lock, requires a named reason and
-    records ``reconciled_from``/``reconcile_reason``/``reconciled_at`` so the
-    transition is auditable.
 
-    ``force`` is *not* a path to this function: an already-``SUCCEEDED`` request
-    may be regenerated with explicit force intent, but an unknown (``AMBIGUOUS``)
-    request needs a human to check the provider account and name the reason.
-    """
-    if not re.fullmatch(r"[a-f0-9]{64}", request_key or ""):
-        raise PaidLeaseBlocked("request_key must be a lowercase SHA-256 digest")
-    if not isinstance(reason, str) or not reason.strip():
-        raise PaidLeaseBlocked("reconciliation requires a named reason")
+def _safe_result_name(value: str) -> str:
+    """A basename that cannot leak a host path into a shared state record."""
+    name = Path(str(value)).name
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:120]
+    if not name or name in {".", ".."}:
+        raise ValueError("result_name must be a plain file name")
+    return name
 
-    state_dir = Path(state_dir).expanduser()
-    state_path = state_dir / f"{request_key}.json"
-    lock_path = state_dir / f"{request_key}.lock"
-    state_dir.mkdir(parents=True, exist_ok=True)
+
+@contextmanager
+def _request_lock(state_dir: Path, request_key: str) -> Iterator[int]:
+    """Take the same OS lock a live :class:`PaidRequestLease` holds."""
+    base = Path(state_dir).expanduser()
+    base.mkdir(parents=True, exist_ok=True)
+    lock_path = base / f"{request_key}.lock"
     descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        try:
-            if os.fstat(descriptor).st_size == 0:
-                os.write(descriptor, b"0")
-                os.fsync(descriptor)
-            os.lseek(descriptor, 0, os.SEEK_SET)
-            if os.name == "nt":
-                import msvcrt
-                msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise PaidLeaseBlocked(
-                "PAID_REQUEST_BUSY: cannot reconcile while another process owns this request"
-            ) from None
-        try:
-            payload = json.loads(state_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            raise PaidLeaseBlocked("billing state is missing or unreadable; nothing to reconcile") from None
-        if (
-            not isinstance(payload, dict)
-            or payload.get("schema") != "contentops.paid-request-lease/v1"
-            or payload.get("request_key") != request_key
-        ):
-            raise PaidLeaseBlocked("billing state does not match the request key")
-        if payload.get("status") != AMBIGUOUS:
-            raise PaidLeaseBlocked(
-                f"only an ambiguous request may be reconciled; status is {payload.get('status')!r}"
-            )
-        payload["status"] = DEFINITELY_NOT_SUBMITTED
-        payload["reconciled_from"] = AMBIGUOUS
-        payload["reconcile_reason"] = reason.strip()[:500]
-        payload["reconciled_at"] = _now()
-        payload["updated_at"] = _now()
-        _atomic_write(state_path, payload)
-        return payload
+        if os.fstat(descriptor).st_size == 0:
+            os.write(descriptor, b"0")
+            os.fsync(descriptor)
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(descriptor)
+        raise PaidLeaseBlocked("PAID_REQUEST_BUSY: another process owns this request") from None
+    except Exception:
+        os.close(descriptor)
+        raise
+    try:
+        yield descriptor
     finally:
         try:
             os.lseek(descriptor, 0, os.SEEK_SET)
@@ -391,4 +434,246 @@ def reconcile_ambiguous_request(
                 fcntl.flock(descriptor, fcntl.LOCK_UN)
         except OSError:
             pass
+        finally:
+            os.close(descriptor)
+
+
+def _lock_is_held(state_dir: Path, request_key: str) -> bool:
+    """True when some process currently owns this request's OS lock."""
+    lock_path = Path(state_dir).expanduser() / f"{request_key}.lock"
+    if not lock_path.exists():
+        return False
+    try:
+        descriptor = os.open(lock_path, os.O_RDWR)
+    except OSError:
+        return True
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+    finally:
         os.close(descriptor)
+
+
+def _load_state_record(state_dir: Path, request_key: str) -> Dict[str, Any]:
+    if not re.fullmatch(r"[a-f0-9]{64}", request_key or ""):
+        raise PaidLeaseBlocked("request_key must be a lowercase SHA-256 digest")
+    state_path = Path(state_dir).expanduser() / f"{request_key}.json"
+    try:
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise PaidLeaseBlocked("no billing state for this request key") from None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise PaidLeaseBlocked("billing state is missing or unreadable") from None
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") != "contentops.paid-request-lease/v1"
+        or payload.get("request_key") != request_key
+    ):
+        raise PaidLeaseBlocked("billing state does not match the request key")
+    return payload
+
+
+def describe_request(state_dir: Path, request_key: str) -> Dict[str, Any]:
+    """Sanitised, read-only view of one reservation.
+
+    Returns no credential, task id or host path -- only the state, the attempt
+    count, whether a recoverable task reference exists, and whether a live
+    process currently owns the lock.
+    """
+    payload = _load_state_record(state_dir, request_key)
+    return {
+        "request_key": request_key,
+        "provider": payload.get("provider"),
+        "modality": payload.get("modality"),
+        "model": payload.get("model"),
+        "account_scope_sha256_12": str(payload.get("account_scope_sha256") or "")[:12] or None,
+        "status": payload.get("status"),
+        "attempts": payload.get("attempts"),
+        "has_task_ref": bool(payload.get("task_ref_hash")),
+        "result_sha256": payload.get("result_sha256"),
+        "result_name": payload.get("result_name"),
+        "persisted_name": payload.get("persisted_name"),
+        "created_at": payload.get("created_at"),
+        "updated_at": payload.get("updated_at"),
+        "reconciled_from": payload.get("reconciled_from"),
+        "active": _lock_is_held(state_dir, request_key),
+    }
+
+
+def list_requests(state_dir: Path) -> List[Dict[str, Any]]:
+    base = Path(state_dir).expanduser()
+    if not base.is_dir():
+        return []
+    described: List[Dict[str, Any]] = []
+    for path in sorted(base.glob("*.json")):
+        key = path.stem
+        if not re.fullmatch(r"[a-f0-9]{64}", key):
+            continue
+        try:
+            described.append(describe_request(base, key))
+        except PaidLeaseBlocked:
+            described.append({"request_key": key, "status": "UNREADABLE", "active": False})
+    return described
+
+
+def orphan_requests(state_dir: Path) -> List[Dict[str, Any]]:
+    """``RUNNING`` records that no live process holds.
+
+    An orphan proves only that no process owns the lock any more. It stays
+    blocked until a named operator either resumes a task it can prove or turns
+    it into ``AMBIGUOUS`` and reconciles with evidence.
+    """
+    return [item for item in list_requests(state_dir)
+            if item.get("status") == RUNNING and not item.get("active")]
+
+
+def mark_orphan_ambiguous(
+    *,
+    state_dir: Path,
+    request_key: str,
+    operator: str,
+    reason: str,
+) -> Dict[str, Any]:
+    """Turn an orphan ``RUNNING`` with no task reference into ``AMBIGUOUS``."""
+    if not str(operator or "").strip() or not str(reason or "").strip():
+        raise PaidLeaseBlocked("orphaning a running request requires a named operator and reason")
+    state_path = Path(state_dir).expanduser() / f"{request_key}.json"
+    with _request_lock(state_dir, request_key):
+        payload = _load_state_record(state_dir, request_key)
+        if payload.get("status") != RUNNING:
+            raise PaidLeaseBlocked(
+                f"only a running request may be orphaned; status is {payload.get('status')!r}"
+            )
+        if payload.get("task_ref_hash"):
+            raise PaidLeaseBlocked(
+                "this request has a recoverable task reference; resume that task instead of discarding it"
+            )
+        payload["status"] = AMBIGUOUS
+        payload["orphaned_at"] = _now()
+        payload["orphaned_by"] = operator.strip()[:200]
+        payload["orphan_reason"] = reason.strip()[:500]
+        payload["updated_at"] = _now()
+        _atomic_write(state_path, payload)
+        return payload
+
+
+def reconcile_ambiguous_request(
+    *,
+    state_dir: Path,
+    request_key: str,
+    operator: str,
+    reason: str,
+    evidence: str,
+    allow_running_without_task_ref: bool = False,
+) -> Dict[str, Any]:
+    """Explicitly reconcile an unknown-billing reservation as not submitted.
+
+    This is the only supported way to make an unknown-billing identity
+    re-issuable. It is deliberately standalone: :meth:`PaidRequestLease.__enter__`
+    refuses ``AMBIGUOUS`` and an unrecoverable ``RUNNING``, so a caller cannot
+    "reconcile" merely by opening the lease again.
+
+    Three things are mandatory, because a single sentence is not evidence:
+
+    * a named ``operator``;
+    * a ``reason`` describing the decision;
+    * ``evidence`` naming what was checked and where (for example the provider
+      console entry, a support answer, or the absence of a task in a listing
+      the operator actually opened).
+
+    ``RUNNING`` is accepted only with ``allow_running_without_task_ref`` and only
+    when the record has no task reference. A ``RUNNING`` record *with* a task
+    reference must be resumed through it, never reconciled away.
+
+    ``force`` is *not* a path to this function: an already-``SUCCEEDED`` request
+    may be regenerated with explicit force intent, but an unknown request needs
+    a human to check the provider account and name the reason.
+    """
+    if not re.fullmatch(r"[a-f0-9]{64}", request_key or ""):
+        raise PaidLeaseBlocked("request_key must be a lowercase SHA-256 digest")
+    if not isinstance(operator, str) or not operator.strip():
+        raise PaidLeaseBlocked("reconciliation requires a named operator")
+    if not isinstance(reason, str) or not reason.strip():
+        raise PaidLeaseBlocked("reconciliation requires a named reason")
+    if not isinstance(evidence, str) or len(evidence.strip()) < 12:
+        raise PaidLeaseBlocked(
+            "reconciliation requires recorded evidence (what was checked, and where); "
+            "a bare assertion that nothing was billed is not enough"
+        )
+
+    state_path = Path(state_dir).expanduser() / f"{request_key}.json"
+    with _request_lock(state_dir, request_key):
+        payload = _load_state_record(state_dir, request_key)
+        status = payload.get("status")
+        if status == RUNNING:
+            if not allow_running_without_task_ref:
+                raise PaidLeaseBlocked(
+                    "this request is RUNNING; run the orphan step first, which converts an "
+                    "unowned RUNNING with no task reference to AMBIGUOUS, or resume its task"
+                )
+            if payload.get("task_ref_hash"):
+                raise PaidLeaseBlocked(
+                    "this RUNNING request has a recoverable task reference; resume that task, "
+                    "do not reconcile it away"
+                )
+        elif status != AMBIGUOUS:
+            raise PaidLeaseBlocked(
+                f"only an ambiguous request may be reconciled; status is {status!r}"
+            )
+        payload["status"] = DEFINITELY_NOT_SUBMITTED
+        payload["reconciled_from"] = status
+        payload["reconciled_by"] = operator.strip()[:200]
+        payload["reconcile_reason"] = reason.strip()[:500]
+        payload["reconcile_evidence"] = evidence.strip()[:1000]
+        payload["reconciled_at"] = _now()
+        payload["updated_at"] = _now()
+        _atomic_write(state_path, payload)
+        return payload
+
+
+def claim_persisted_result(
+    *,
+    state_dir: Path,
+    request_key: str,
+    result_sha256: str,
+    result_name: str,
+    operator: str,
+    reason: str,
+) -> Dict[str, Any]:
+    """Record an artifact that is already on disk as this request's result.
+
+    The operator supplies the digest of a file they can see; this function does
+    not read or trust a path. It only refuses to invent anything: a state that
+    is not ``RUNNING`` or ``AMBIGUOUS`` cannot be claimed, and a claim always
+    carries who claimed it and why.
+    """
+    if not re.fullmatch(r"[a-f0-9]{64}", result_sha256 or ""):
+        raise PaidLeaseBlocked("result_sha256 must be a lowercase SHA-256 digest")
+    if not str(operator or "").strip() or not str(reason or "").strip():
+        raise PaidLeaseBlocked("claiming a persisted result requires a named operator and reason")
+    state_path = Path(state_dir).expanduser() / f"{request_key}.json"
+    with _request_lock(state_dir, request_key):
+        payload = _load_state_record(state_dir, request_key)
+        if payload.get("status") not in {RUNNING, AMBIGUOUS}:
+            raise PaidLeaseBlocked(
+                f"only a running or ambiguous request may claim a persisted result; "
+                f"status is {payload.get('status')!r}"
+            )
+        payload["status"] = SUCCEEDED
+        payload["result_sha256"] = result_sha256
+        payload["result_name"] = _safe_result_name(result_name)
+        payload["claimed_by"] = operator.strip()[:200]
+        payload["claim_reason"] = reason.strip()[:500]
+        payload["claimed_at"] = _now()
+        payload["updated_at"] = _now()
+        _atomic_write(state_path, payload)
+        return payload

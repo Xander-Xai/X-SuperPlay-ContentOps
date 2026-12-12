@@ -145,6 +145,7 @@ REFUSAL_HTTP_ERROR = "HTTP_ERROR"
 REFUSAL_NON_JSON = "NON_JSON_RESPONSE"
 REFUSAL_PROVIDER_STATUS = "PROVIDER_STATUS"
 REFUSAL_SCHEMA_CHANGED = "SCHEMA_CHANGED"
+REFUSAL_RESULT_NOT_PERSISTED = "RESULT_NOT_PERSISTED"
 
 
 def normalize_host(url: str) -> str:
@@ -398,8 +399,17 @@ def send_t2a_once(
     transport: Optional[Transport] = None,
     timeout_s: float = 600.0,
     clock: Optional[Callable[[], float]] = None,
+    persist: Optional[Callable[[bytes], str]] = None,
 ) -> NativeTtsResult:
-    """Send exactly one T2A request under a cross-process durable lease."""
+    """Send exactly one T2A request under a cross-process durable lease.
+
+    ``persist`` is called with the decoded audio **inside** the lease, before the
+    success record is written, and must return the durable artifact's file name.
+    A caller that persists the paid bytes in this hole gets a state machine that
+    cannot record success for audio nobody kept; a caller that omits it accepts
+    that a crash between the provider answering and its own write leaves the
+    request ``AMBIGUOUS`` rather than silently ``SUCCEEDED``.
+    """
     with lease:
         return _send_t2a_once_locked(
             payload=payload,
@@ -409,6 +419,7 @@ def send_t2a_once(
             transport=transport,
             timeout_s=timeout_s,
             clock=clock,
+            persist=persist,
         )
 
 
@@ -421,6 +432,7 @@ def _send_t2a_once_locked(
     transport: Optional[Transport] = None,
     timeout_s: float = 600.0,
     clock: Optional[Callable[[], float]] = None,
+    persist: Optional[Callable[[bytes], str]] = None,
 ) -> NativeTtsResult:
     """Send exactly one ``POST /v1/t2a_v2`` and parse the answer completely.
 
@@ -468,8 +480,10 @@ def _send_t2a_once_locked(
     lease.mark_running()
     try:
         http_status, response_body = send(url, headers, body, float(timeout_s))
-    except Exception as exc:  # noqa: BLE001 - any transport failure, never retried
+    except BaseException as exc:  # noqa: BLE001 - includes Ctrl+C; request outcome is unknown
         lease.mark_ambiguous()
+        if not isinstance(exc, Exception):
+            raise
         # ``type(exc)`` only: a transport exception message can contain the
         # URL, and for some libraries parts of the request; it never contains
         # the header, and neither will this refusal.
@@ -570,7 +584,40 @@ def _send_t2a_once_locked(
     extra_info = dict(extra_info)
     extra_info["_elapsed_ms"] = elapsed_ms
 
-    lease.mark_succeeded(hashlib.sha256(audio_bytes).hexdigest())
+    # Persist first, then record success. A provider that already answered is a
+    # charge whether or not this process survives the next line, so the lease
+    # must not claim SUCCEEDED for bytes that exist only in memory.
+    result_name: Optional[str] = None
+    if persist is not None:
+        try:
+            result_name = persist(audio_bytes)
+        except BaseException as exc:  # noqa: BLE001 - includes Ctrl+C during local persistence
+            lease.mark_ambiguous()
+            if not isinstance(exc, Exception):
+                raise
+            raise NativeTtsRefusal(
+                REFUSAL_RESULT_NOT_PERSISTED,
+                "the provider returned audio and may have billed this request, but the "
+                f"result could not be persisted locally ({type(exc).__name__}); the bytes "
+                "are not recoverable from this process. The request is AMBIGUOUS, not "
+                "successful and not free.",
+                http_status=http_status,
+                trace_id=trace_id,
+            ) from exc
+        if not isinstance(result_name, str) or not result_name.strip():
+            lease.mark_ambiguous()
+            raise NativeTtsRefusal(
+                REFUSAL_RESULT_NOT_PERSISTED,
+                "the persistence callback returned no artifact name; the paid audio cannot "
+                "be bound to a durable file, so the request stays AMBIGUOUS.",
+                http_status=http_status,
+                trace_id=trace_id,
+            )
+    digest = hashlib.sha256(audio_bytes).hexdigest()
+    if result_name is None:
+        lease.mark_succeeded(digest)
+    else:
+        lease.mark_succeeded(digest, result_name=result_name)
     return NativeTtsResult(
         http_status=http_status,
         trace_id=trace_id,

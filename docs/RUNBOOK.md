@@ -4,6 +4,10 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
+> native T2A success ordering and the H3 task-reference writes; §8.1 now documents
+> the real machine-wide state directory, the `scripts/paid_lease.py` console and
+> what each provider can actually recover.
 > Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
 > Last verified: 2026-12-11 (P0 security branch). Documented the paid-request lease commands and the approved-Bundle consumption rule; re-read the P0-01..P0-07 diffs; unrelated commands unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
@@ -602,27 +606,36 @@ If `qc_video.py` returns `FAIL`:
 - Common causes: duration out of range, aspect ratio wrong, audio missing,
   script/storyboard missing, real-source ratio < 70%
 
-### 8.1 Paid request is AMBIGUOUS (MiniMax)
+### 8.1 Paid request state and recovery (MiniMax)
 
-Every billable MiniMax call (H3 video, Speech, Image, native T2A) holds a
-`PaidRequestLease` under `<work_dir>/billing-state/` (override with
-`CONTENTOPS_BILLING_STATE_DIR`; account scope with
-`CONTENTOPS_MINIMAX_ACCOUNT_SCOPE`). The OS lock is released when a process
-exits, but the durable state is not:
+Every billable MiniMax request stores one durable reservation in the machine-wide state directory: `D:/Data/ContentOps/billing` on Windows, or `$XDG_STATE_HOME/contentops/billing` (default `~/.local/state/contentops/billing`) on POSIX. `CONTENTOPS_BILLING_STATE_DIR` can override it, but every process/worktree for the same account must use the same directory. The request key includes a SHA-256 of the non-secret account scope and request fingerprint. The lock is an OS advisory lock and coordinates one machine/OS user only; it is not a cross-machine or cross-user distributed lock. Do not copy state between machines or delete a state file to unblock a request.
 
-| State | Meaning | What to do |
+The lock is released when the process exits; the reservation remains:
+
+| State | Meaning | Safe action |
 |---|---|---|
-| `RESERVED` | reserved, request not yet sent | safe to re-enter |
-| `RUNNING` | create was started | a restart with matching private task state resumes it; otherwise reconcile manually |
-| `DEFINITELY_NOT_SUBMITTED` | the provider refused / the CLI answered non-zero | a deliberate retry with changed input is allowed |
-| `AMBIGUOUS` | timeout, disconnect or crash; the provider may have received it | **do not re-run**; find the provider task id or reconcile with the provider |
-| `SUCCEEDED` | a result exists | reuse the cache; `force=True/--force` is the only explicit regeneration |
+| `RESERVED` | Local reservation exists; the transport has not been entered | The same request may re-enter if no attempt evidence contradicts it. |
+| `RUNNING` | Request may have been sent; the outcome is unknown | Check `python scripts/paid_lease.py status --key <key>`. If `active: yes`, do not take over. If orphaned, use `orphans`; keep it blocked until task recovery or evidence-backed reconciliation. |
+| `DEFINITELY_NOT_SUBMITTED` | Positive local evidence proves this attempt was not sent, or an operator reconciled an unknown request with recorded evidence | A deliberate request may proceed. A CLI non-zero exit is **not** proof of non-submission. |
+| `AMBIGUOUS` | Request may have reached the provider or been charged | Never re-create automatically. Resume a known H3 task where possible; otherwise consult the provider record and use evidence-backed reconciliation. |
+| `SUCCEEDED` | Result digest is recorded; for native T2A the raw audio file name and digest are bound | Verify/reuse the exact artifact. Missing or mismatched output is blocked, not silently regenerated. `--force` is an explicit second paid generation only for supported providers. |
 
-`AMBIGUOUS` and `RUNNING` without matching task state fail closed with
-`PaidLeaseBlocked`; no automatic retry and no attempt-1 rerun is possible. The
-raw H3 HTTP transport's `create_task` also refuses without a RUNNING lease, so
-calling it directly does not bypass the reservation.
+Recovery console (read-only unless `--confirm` is supplied):
 
+```powershell
+python scripts\paid_lease.py list
+python scripts\paid_lease.py orphans
+python scripts\paid_lease.py status --key <64-hex-request-key>
+python scripts\paid_lease.py orphan --key <key> --operator <name> --reason "process exited" --confirm
+python scripts\paid_lease.py claim --key <key> --artifact <persisted-audio.wav> --operator <name> --reason "verified paid artifact" --confirm
+python scripts\paid_lease.py reconcile --key <key> --operator <name> --reason "provider task lookup" --evidence "provider console checked; no matching request; balance snapshot unchanged" --confirm
+```
+
+`orphan` only changes an unlocked `RUNNING` record with no task reference to `AMBIGUOUS`; it never authorizes a new create. A live process owns the lock and cannot be taken over. A RUNNING request with a task reference must be resumed by the provider integration (H3 resumes the same task; it never creates a replacement). `claim` binds an existing local file's actual SHA-256 to a RUNNING/AMBIGUOUS request; inspect the file and its provenance first. `reconcile` requires a named operator, reason, and evidence of what was checked and where; a bare assertion is rejected. It records the outcome as `DEFINITELY_NOT_SUBMITTED`, but this is an operator judgment, not protocol-level exactly-once proof. If the provider cannot provide trustworthy evidence, leave the request blocked.
+
+Speech, Image and Native TTS have no provider task id to resume. A hard process kill can leave them RUNNING; a caught `KeyboardInterrupt` becomes AMBIGUOUS. Native TTS persists its paid WAV before recording SUCCEEDED. A crash after the WAV write but before success can be recovered with `claim`; an existing SUCCEEDED WAV is reused only when its digest matches. No recovery command calls a provider. H3's task reference and private task record are written in recoverable order; restart resumes the same task. All providers remain at-most-one automatic create per request identity, not a claim of exactly-once provider execution.
+
+Machine-wide state still depends on one OS user and consistent `CONTENTOPS_BILLING_STATE_DIR` configuration. Separate machines/users are not coordinated and must not run the same account/request concurrently.
 ## 9. Test suite
 
 ```powershell

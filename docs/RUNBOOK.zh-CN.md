@@ -331,22 +331,34 @@ SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不�
 带上真实错误数上报。`gzh_runtime.py` 保持 `VERIFY_ONLY`：`execution_authorized` 与
 `publish_authorized` 恒为 false。
 
-## 5.10 付费请求租约（MiniMax）
+## 5.10 MiniMax 付费请求状态与恢复
 
-H3 视频、Speech、Image 与原生 T2A 的每次计费请求都持有
-`PaidRequestLease`，状态存放在 `<work_dir>/billing-state/`（可用
-`CONTENTOPS_BILLING_STATE_DIR` 覆盖；账号作用域用
-`CONTENTOPS_MINIMAX_ACCOUNT_SCOPE`）。进程退出会释放 OS 锁，但不会清除持久状态：
+每个 MiniMax 计费请求都把持久租约写入机器级状态目录：Windows 为 `D:/Data/ContentOps/billing`；POSIX 为 `$XDG_STATE_HOME/contentops/billing`（默认 `~/.local/state/contentops/billing`）。`CONTENTOPS_BILLING_STATE_DIR` 可以覆盖，但同一账号的所有进程/worktree 必须使用同一个目录。请求键包含非秘密账号作用域及请求指纹的 SHA-256。OS advisory lock 只协调同一机器、同一 OS 用户；它不是跨机器或跨用户的分布式锁。不要在机器间复制状态，也不要为了重试直接删除状态文件。
 
-- `RESERVED`：已预留、尚未发送，可重新进入。
-- `RUNNING`：create 已开始；有匹配的私有 task 状态时可恢复，否则需人工对账。
-- `DEFINITELY_NOT_SUBMITTED`：Provider 明确拒绝或 CLI 非零退出，未计费；可带变更输入重试。
-- `AMBIGUOUS`：超时、断连或崩溃，Provider 可能已收到；**不得重跑**，先找 task id 或与 Provider 对账。
-- `SUCCEEDED`：已有结果；复用缓存，只有显式 `force` 才重新生成。
+进程退出会释放锁，但租约状态会保留：
 
-`AMBIGUOUS` 以及缺少匹配 task 状态的 `RUNNING` 都会以 `PaidLeaseBlocked`
-失败关闭，不能自动重试或用 attempt=1 绕过；底层 H3 HTTP `create_task`
-在租约非 RUNNING 时直接拒绝发送。
+- `RESERVED`：本地预留已创建，尚未进入传输层；若没有矛盾的 attempt 证据，同一请求可重新进入。
+- `RUNNING`：请求可能已发送，结果未知。运行 `python scripts/paid_lease.py status --key <key>`；若 `active: yes`，说明仍有进程持锁，不得接管。孤儿状态仍保持阻断，直到恢复已有任务或基于证据对账。
+- `DEFINITELY_NOT_SUBMITTED`：有正面本地证据证明本次请求未发出，或操作员用记录的证据对未知请求完成了人工对账。CLI 非零退出**不能**证明未提交。
+- `AMBIGUOUS`：请求可能已到 Provider 或已计费；禁止自动重发。能恢复时优先恢复已有 H3 任务，否则查 Provider 记录并进行有证据的人工对账。
+- `SUCCEEDED`：已记录结果摘要；原生 T2A 还绑定了 WAV 文件名和摘要。只能复用摘要匹配的原产物；缺失或不匹配时阻断，不静默重生成。仅部分 Provider 支持 `--force` 作为明确的第二次付费生成。
+
+恢复控制台（只有带 `--confirm` 的命令会修改持久租约状态）：
+
+```powershell
+python scripts\paid_lease.py list
+python scripts\paid_lease.py orphans
+python scripts\paid_lease.py status --key <64位十六进制请求键>
+python scripts\paid_lease.py orphan --key <key> --operator <姓名> --reason "进程已退出" --confirm
+python scripts\paid_lease.py claim --key <key> --artifact <已持久化音频.wav> --operator <姓名> --reason "已核验付费产物" --confirm
+python scripts\paid_lease.py reconcile --key <key> --operator <姓名> --reason "查询 Provider 任务" --evidence "已查看 Provider 控制台；无匹配请求；余额快照未变化" --confirm
+```
+
+`orphan` 仅在互斥锁已释放、且 RUNNING 记录没有 task reference 时，将其转为 `AMBIGUOUS`；它不会授权新的 create。活跃进程持锁时不能接管。有 task reference 的 RUNNING 必须由 Provider 集成恢复原任务（H3 会继续同一个任务，绝不创建替代任务）。`claim` 把现存文件的实际 SHA-256 绑定到 RUNNING/AMBIGUOUS 请求；操作前必须检查文件及其来源。`reconcile` 必须记录操作员、理由及“检查了什么、在哪里检查”的证据；单纯声称没有计费会被拒绝。它会把状态记为 `DEFINITELY_NOT_SUBMITTED`，但这仍是人工判断，不代表协议层 exactly-once 证明。若 Provider 无法提供可信证据，就让请求继续阻断。
+
+Speech、Image 和 Native TTS 没有 Provider task ID 可恢复。硬杀进程可能留下 RUNNING；捕获到的 `KeyboardInterrupt` 会转为 AMBIGUOUS。Native TTS 会先持久化付费 WAV，再写 SUCCEEDED；若两步之间崩溃，可用 `claim` 恢复。已有 SUCCEEDED WAV 只有在摘要匹配时才会复用。恢复命令本身不会调用 Provider。H3 的 task reference 与私有任务状态按可恢复顺序写入，重启后继续同一任务。所有 Provider 都只保证同一请求键不会被系统自动重复 create，不声称 Provider 协议提供 exactly-once。
+
+机器级共享仍要求同一 OS 用户及一致的 `CONTENTOPS_BILLING_STATE_DIR` 配置。不同机器或不同 OS 用户互不协调，不应并发使用同一账号/请求。
 
 ## 6. 开发门控
 

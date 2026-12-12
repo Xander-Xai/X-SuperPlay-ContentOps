@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -38,7 +39,12 @@ from contentops.media.paid_lease import (  # noqa: E402
     SUCCEEDED,
     PaidLeaseBlocked,
     PaidRequestLease,
+    claim_persisted_result,
     default_billing_state_dir,
+    describe_request,
+    list_requests,
+    mark_orphan_ambiguous,
+    orphan_requests,
     reconcile_ambiguous_request,
 )
 
@@ -226,22 +232,26 @@ def test_reconcile_requires_ambiguous_and_a_named_reason():
             lease.mark_running()
             lease.mark_ambiguous()
             key = lease.request_key
-        # No reason: refused.
+        # A reason without evidence is not a reconciliation.
         try:
             reconcile_ambiguous_request(
-                state_dir=root / "state", request_key=key, reason="   "
+                state_dir=root / "state", request_key=key,
+                operator="reviewer", reason="checked provider: no task billed",
+                evidence="no charge",
             )
         except PaidLeaseBlocked as exc:
-            assert "named reason" in str(exc)
+            assert "recorded evidence" in str(exc)
         else:
-            raise AssertionError("an unnamed reconciliation was accepted")
-        # A named reason reconciles, and the transition is auditable.
+            raise AssertionError("a bare assertion was accepted as evidence")
         payload = reconcile_ambiguous_request(
-            state_dir=root / "state", request_key=key, reason="checked provider: no task billed"
+            state_dir=root / "state", request_key=key,
+            operator="reviewer", reason="checked provider: no task billed",
+            evidence="provider console opened; no matching request listed; balance snapshot unchanged",
         )
         assert payload["status"] == DEFINITELY_NOT_SUBMITTED
         assert payload["reconciled_from"] == AMBIGUOUS
         assert "checked provider" in payload["reconcile_reason"]
+        assert "provider console" in payload["reconcile_evidence"]
         assert payload["reconciled_at"]
         # Now the identical request may be reserved again.
         with _lease(root) as again:
@@ -259,7 +269,9 @@ def test_reconcile_refuses_a_succeeded_request():
             key = lease.request_key
         try:
             reconcile_ambiguous_request(
-                state_dir=root / "state", request_key=key, reason="pretend it never billed"
+                state_dir=root / "state", request_key=key,
+                operator="reviewer", reason="pretend it never billed",
+                evidence="provider account check was not actually done",
             )
         except PaidLeaseBlocked as exc:
             assert "ambiguous" in str(exc)
@@ -315,6 +327,183 @@ def test_lease_defaults_to_the_machine_wide_state_dir():
     print("[ok] 14. a lease constructed without an explicit state dir is machine-wide")
 
 
+@test
+def test_orphan_requires_releasing_live_process_lock_and_becomes_ambiguous():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        lease = _lease(root)
+        with lease:
+            lease.mark_running()
+            _expect_blocked(
+                lambda: mark_orphan_ambiguous(
+                    state_dir=root / "state", request_key=lease.request_key,
+                    operator="reviewer", reason="process is still alive",
+                ),
+                "BUSY",
+            )
+            assert lease.status == RUNNING
+            key = lease.request_key
+        assert len(orphan_requests(root / "state")) == 1
+        payload = mark_orphan_ambiguous(
+            state_dir=root / "state", request_key=key,
+            operator="reviewer", reason="child process exited; no task reference exists",
+        )
+        assert payload["status"] == AMBIGUOUS
+        assert payload["orphaned_by"] == "reviewer"
+        _expect_blocked(lambda: _lease(root).__enter__(), "already AMBIGUOUS")
+    print("[ok] 15. orphan RUNNING requires an unlocked lease and remains AMBIGUOUS")
+
+
+@test
+def test_named_reconciliation_requires_evidence_and_never_releases_live_run():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        lease = _lease(root)
+        with lease:
+            lease.mark_running()
+            key = lease.request_key
+            _expect_blocked(
+                lambda: reconcile_ambiguous_request(
+                    state_dir=root / "state", request_key=key, operator="reviewer",
+                    reason="looked fine", evidence="provider console opened; task lookup pending", allow_running_without_task_ref=True,
+                ),
+                "BUSY",
+            )
+        _expect_blocked(
+            lambda: reconcile_ambiguous_request(
+                state_dir=root / "state", request_key=key, operator="reviewer",
+                reason="looked fine", evidence="provider console opened; task lookup pending",
+            ),
+            "orphan step first",
+        )
+        mark_orphan_ambiguous(
+            state_dir=root / "state", request_key=key,
+            operator="reviewer", reason="process exited during test",
+        )
+        _expect_blocked(
+            lambda: reconcile_ambiguous_request(
+                state_dir=root / "state", request_key=key, operator="reviewer",
+                reason="checked balance", evidence="short",
+            ),
+            "recorded evidence",
+        )
+        result = reconcile_ambiguous_request(
+            state_dir=root / "state", request_key=key, operator="reviewer",
+            reason="provider console checked", evidence="opened provider console; no matching task listed; balance snapshot unchanged",
+        )
+        assert result["status"] == DEFINITELY_NOT_SUBMITTED
+        assert result["reconciled_from"] == AMBIGUOUS
+        assert "provider console" in result["reconcile_evidence"]
+    print("[ok] 16. reconciliation is locked, evidence-bound and records its operator")
+
+
+@test
+def test_cli_status_and_orphans_are_real_executable_commands():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        with _lease(root) as lease:
+            lease.mark_running()
+            key = lease.request_key
+            state_dir = root / "state"
+        from process_utils import hidden_run, python_executable
+        base = [python_executable(), str(ROOT / "scripts" / "paid_lease.py"), "--state-dir", str(state_dir)]
+        status = hidden_run(base + ["status", "--key", key, "--json"], capture_output=True, text=True)
+        assert status.returncode == 0, status.stderr
+        assert json.loads(status.stdout)["active"] is False
+        orphans = hidden_run(base + ["orphans", "--json"], capture_output=True, text=True)
+        assert orphans.returncode == 0, orphans.stderr
+        assert json.loads(orphans.stdout)[0]["request_key"] == key
+    print("[ok] 17. the supported status and orphan CLI commands run in a subprocess")
+
+
+@test
+def test_claim_persisted_result_binds_verified_artifact_digest_without_provider_call():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        artifact = root / "paid.wav"
+        artifact.write_bytes(b"mock-wav-payload")
+        digest = __import__("hashlib").sha256(artifact.read_bytes()).hexdigest()
+        with _lease(root) as lease:
+            lease.mark_running()
+            key = lease.request_key
+        claimed = claim_persisted_result(
+            state_dir=root / "state", request_key=key,
+            result_sha256=digest, result_name=artifact.name,
+            operator="reviewer", reason="read and hashed the existing paid artifact",
+        )
+        assert claimed["status"] == SUCCEEDED
+        assert claimed["result_sha256"] == digest
+        assert describe_request(root / "state", key)["result_name"] == "paid.wav"
+    print("[ok] 18. persisted result claim binds the exact local artifact digest")
+
+
+@test
+def test_requests_with_task_reference_cannot_be_orphaned_or_reconciled_away():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        lease = _lease(root)
+        task_ref = "sha256:" + "3" * 32
+        with lease:
+            lease.mark_running()
+            lease.record_task_ref(task_ref)
+            key = lease.request_key
+        _expect_blocked(
+            lambda: mark_orphan_ambiguous(
+                state_dir=root / "state", request_key=key,
+                operator="reviewer", reason="skip task resumption",
+            ),
+            "resume that task",
+        )
+    print("[ok] 19. a task-linked RUNNING request cannot be discarded as orphan")
+
+
+@test
+def test_active_request_report_does_not_offer_orphan_recovery():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        with _lease(root) as lease:
+            lease.mark_running()
+            report = describe_request(root / "state", lease.request_key)
+            assert report["active"] is True
+            assert report["status"] == RUNNING
+            assert orphan_requests(root / "state") == []
+    print("[ok] 20. a live lock excludes an active request from the orphan list")
+@test
+def test_real_child_process_exit_leaves_orphan_then_recovery_cli_marks_ambiguous():
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        state_dir = root / "state"
+        work_dir = root / "work"
+        child = r'''import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from contentops.media.paid_lease import PaidRequestLease
+lease=PaidRequestLease(provider="minimax",modality="speech",model="speech-2.8-hd",account_scope="acct-A",fingerprint="%s",work_dir=Path(sys.argv[2]),state_dir=Path(sys.argv[3]))
+lease.__enter__()
+lease.mark_running()
+Path(sys.argv[4]).write_text("transport_called",encoding="utf-8")
+os._exit(23)
+''' % FP_A
+        marker = root / "sent.marker"
+        from process_utils import hidden_run, python_executable
+        proc = hidden_run(
+            [python_executable(), "-c", child, str(ROOT / "src"), str(work_dir), str(state_dir), str(marker)],
+            capture_output=True, text=True,
+        )
+        assert proc.returncode == 23, proc.stderr
+        assert marker.read_text(encoding="utf-8") == "transport_called"
+        rows = orphan_requests(state_dir)
+        assert len(rows) == 1 and rows[0]["status"] == RUNNING
+        key = rows[0]["request_key"]
+        _expect_blocked(lambda: _lease(root).__enter__(), "RUNNING without matching")
+        mark_orphan_ambiguous(
+            state_dir=state_dir, request_key=key,
+            operator="test-operator", reason="child exited after transport spy marker",
+        )
+        state = json.loads((state_dir / f"{key}.json").read_text(encoding="utf-8"))
+        assert state["status"] == AMBIGUOUS
+        _expect_blocked(lambda: _lease(root).__enter__(), "already AMBIGUOUS")
+    print("[ok] 21. a real child-process exit after send marker is recoverable without re-create")
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     failures = 0

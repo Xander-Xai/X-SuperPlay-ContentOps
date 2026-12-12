@@ -700,13 +700,13 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
         self.create_count += 1
 
         task_hash = hash_task_id(task_id)
-        paid_lease.record_task_ref(task_hash)
         attempt_record.task_created = True
         attempt_record.task_ref_hash = task_hash
         attempt_record.write(self._work_dir, forbid_values=[task_id])
 
-        # 9. Persist the raw task id privately, BEFORE the first poll, so a crash
-        #    here cannot lose the only handle on a task we already paid for.
+        # 9. Persist the raw task id privately, BEFORE binding the hash to the
+        #    machine-wide lease. A crash after this write can recover the task;
+        #    on restart __enter__ verifies and completes the missing lease binding.
         state = VideoAttemptState(
             fingerprint=fingerprint,
             task_id=task_id,
@@ -721,6 +721,7 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             quota_before=_snapshot_to_dict(quota_before),
         )
         self._write_private_state(state)
+        paid_lease.record_task_ref(task_hash)
 
         # 10. Poll THAT task to a terminal state.
         try:
@@ -981,10 +982,19 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
     def _write_private_state(self, state: VideoAttemptState) -> Path:
         target = self._private_state_path(state.fingerprint)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps(state.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        temporary = target.with_name(target.name + f".{os.getpid()}.tmp")
+        blob = json.dumps(state.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        try:
+            with temporary.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(blob)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, target)
+        finally:
+            try:
+                temporary.unlink()
+            except FileNotFoundError:
+                pass
         return target
 
     def _read_private_state(self, fingerprint: str) -> Optional[VideoAttemptState]:
