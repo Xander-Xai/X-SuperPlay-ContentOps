@@ -696,6 +696,10 @@ jobs:
       - name: Run X discussion candidate ranking tests
         run: python tests/test_x_discussion_candidates.py
 
+      # Writing-experience ledger: raw text is hashed, never stored; temp dirs only.
+      - name: Run X experience ledger tests
+        run: python tests/test_x_experience_ledger.py
+
       # Cross-platform local-only Strategy snapshot alignment; synthetic CSV.
       - name: Run cross-platform local learning loop tests
         run: python tests/test_platform_learning_loop.py
