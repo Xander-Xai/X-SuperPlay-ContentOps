@@ -884,18 +884,24 @@ class ExperienceLedgerTests(unittest.TestCase):
         self.assertGreater(first["applicability"], lower["applicability"])
 
     def test_retrieval_breaks_applicability_ties_by_evidence_grade(self):
+        # The hypothesis id (XE-0a716c92) sorts BEFORE the mature id
+        # (XE-1b1b1404). The only thing that puts the mature row first is the
+        # evidence_rank tie-breaker: drop it from search()'s sort and this test
+        # fails. That keeps the T04-02 tie-break genuinely guarded.
         a_case = self.add_case()
         b_case = self.add_case(text="A second full-scope case.")
-        self.add_experience([a_case], mechanism_key="d02:mature-tie")
-        hyp = self.add_experience([b_case], mechanism_key="d02:hypothesis-tie",
+        mature = self.add_experience([a_case], mechanism_key="d02:mature-tie")["experience_id"]
+        hyp = self.add_experience([b_case], mechanism_key="d02:hyp-tie-6",
                                   evidence_stage="hypothesis")["experience_id"]
+        self.assertLess(hyp, mature)
         result = self.retrieve()
         self.assertEqual(len(result["experiences"]), 2)
+        self.assertEqual(result["experiences"][0]["experience_id"], mature)
         self.assertEqual(result["experiences"][1]["experience_id"], hyp)
-        self.assertEqual(result["experiences"][0]["evidence_grade"],
-                         "external_observation_only")
         self.assertEqual(result["experiences"][0]["applicability"],
                          result["experiences"][1]["applicability"])
+        self.assertGreater(result["experiences"][0]["evidence_rank"],
+                           result["experiences"][1]["evidence_rank"])
 
     def test_paused_experience_is_historical_only_never_positive(self):
         case_id = self.add_case()
@@ -926,6 +932,10 @@ class ExperienceLedgerTests(unittest.TestCase):
         retrieval_id = self.retrieve()["retrieval_id"]
         with self.assertRaises(experience.LedgerBlocked) as raised:
             self.apply(ident, retrieval_id)
+        self.assertEqual(raised.exception.code, "EXPLORATORY_ACK_REQUIRED")
+        # A JSON string is not a boolean acknowledgement.
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id, exploratory_acknowledged="false")
         self.assertEqual(raised.exception.code, "EXPLORATORY_ACK_REQUIRED")
         applied = self.apply(ident, retrieval_id, exploratory_acknowledged=True)
         self.assertEqual(applied["status"], "APPLIED")

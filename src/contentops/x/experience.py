@@ -1085,11 +1085,16 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
                                 "an anti-pattern is used to avoid a mechanism, not to apply it")
         stage_at_application = experience["evidence_stage"]
         exploratory = stage_at_application == "hypothesis"
-        if exploratory and not bool(payload.get("exploratory_acknowledged", False)):
-            raise LedgerBlocked(
-                "EXPLORATORY_ACK_REQUIRED",
-                "a hypothesis is an unverified experiment: set exploratory_acknowledged and "
-                "do not present it as a mature writing rule")
+        if exploratory:
+            # ``is not True`` rejects a JSON string "false", "no", "0" or any
+            # other truthy non-boolean; only an explicit boolean true is an
+            # acknowledgement.
+            if payload.get("exploratory_acknowledged") is not True:
+                raise LedgerBlocked(
+                    "EXPLORATORY_ACK_REQUIRED",
+                    "a hypothesis is an unverified experiment: set exploratory_acknowledged "
+                    "to the boolean true (not a string) and do not present it as a mature "
+                    "writing rule")
         key = (experience_id, content_id or draft_id)
         if any((item.get("experience_id"), item.get("content_id") or item.get("draft_id")) == key
                for item in _load_applications(directory)):
