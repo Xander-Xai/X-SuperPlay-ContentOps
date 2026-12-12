@@ -72,7 +72,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     root = Path(args.root).resolve() if args.root else ROOT
     project = Path(args.project)
     if not project.is_absolute():
-        project = ROOT / project
+        project = root / project
     try:
         state = graphic_studio.status(root, project)
     except Exception as exc:  # noqa: BLE001 - a CLI reports, it does not hide
