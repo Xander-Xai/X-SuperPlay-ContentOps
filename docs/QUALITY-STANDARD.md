@@ -2,7 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
-> Last verified: 2026-12-09 — #215 accepted: Future Intelligence per-video 30–300 s with a measured 300 s hard ceiling.
+> Last verified: 2026-12-12 — #215 accepted: Future Intelligence per-video 30–300 s with a measured 300 s hard ceiling; 2026-12-12 adds the image-provider gate and hand-produced image rules.
 > Last reviewed: 2026-11-17 against `scripts/qc_video.py`, `scripts/qc_visual.py`
 > and the media QC canonicalization in `src/contentops/media/`.
 
@@ -139,6 +139,23 @@ by `tests/test_minimax_speech.py`. No provider request is made in CI.
 - Unauthorized material
 - Key claim without evidence
 
+
+## Image-provider gate and hand-produced images (2026-12-12)
+
+Choosing a provider is not a quality decision, and passing technical QC is not an
+approval. Three rules apply to every generative or hand-produced picture:
+
+| Rule | Why | Enforced in |
+|---|---|---|
+| No generative call without one recorded per-task choice | a default configuration, a previous task's approval and an implementation approval are all not this task's answer | `src/contentops/media/image_provider_route.py` (`require_selection`) |
+| A hand-produced file is `generated: true`, `evidence_capable: false`, `production_ready: false`, `human_review: PENDING` | it arrived from a person's subscription, not from a receipt, and nobody has looked at it yet | `image_provider_route.import_result` |
+| Replacing a file after review is refused, and identical bytes cannot fill two slots | otherwise the picture that was reviewed and the picture that ships diverge silently | `import_result` duplicate and slot checks; `x_longform` digest check |
+
+A generated or hand-produced picture may take a cover, diagram or illustration
+role. It may never take a `data` or `evidence` role: a data picture must be a
+deterministic HTML → PNG render, and an evidence picture must be a real capture.
+The long-form record refuses `MEDIA_GENERATED_CLAIM`,
+`MEDIA_DATA_NOT_DETERMINISTIC` and `MEDIA_EVIDENCE_NOT_CAPTURE` for exactly that.
 
 ## Generated Image Quality (M3, Issue #20)
 

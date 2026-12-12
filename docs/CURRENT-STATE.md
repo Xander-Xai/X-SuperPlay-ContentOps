@@ -51,6 +51,17 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
+### Git — verified 2026-12-12 on `feat/264-x-longform-and-image-provider` (not merged)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` — still the newest merged default-branch commit; this snapshot verifies the candidate branch below, not a new `main` |
+| Candidate branch | `feat/264-x-longform-and-image-provider`, cut from `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` in a separate worktree so the pre-existing uncommitted work on `feat/257` was not touched |
+| Commits | `feat(x)` long-form record and package, `feat(media)` image-provider gate, `docs(x)` references + CI wiring + freshness |
+| Change | Adds `x_formats`, `x_longform`, `x_longform_package`, `image_provider_route`, two CLIs and two suites (50 + 37). The 280/3 short-post gate, the MiniMax provider and the pinned Easel composer are unchanged |
+| Boundary | **No provider was called and nothing was published.** Long-form platform limits are local budgets marked `NOT_CONFIRMED`; the X publication mode stays `MANUAL_ONLY` |
+| Not established | Live remote PR/issue state was not queried for this snapshot; the branch is not merged and no draft PR is claimed |
+
 ### Git — verified 2026-12-09 on `main` @ `3fc3117` (backlog closeout)
 
 | Property | Verified value |

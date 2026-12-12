@@ -55,6 +55,17 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
+### Git — 2026-12-12 于 `feat/264-x-longform-and-image-provider` 验证（未合并）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` —— 仍是默认分支最新合并提交；本快照验证的是下方候选分支，而非新的 `main` |
+| 候选分支 | `feat/264-x-longform-and-image-provider`，从 `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` 切出，位于独立 worktree，未触碰 `feat/257` 上原有的未提交改动 |
+| 提交 | `feat(x)` 长文记录与交付包、`feat(media)` 生图 Provider 门禁、`docs(x)` 参考文档 + CI 接线 + 时效 |
+| 变更 | 新增 `x_formats`、`x_longform`、`x_longform_package`、`image_provider_route`、两个 CLI 与两个测试套件（50 + 37）。短帖 280/3 门禁、MiniMax Provider 与固定 Easel 合成器均未改动 |
+| 边界 | **未调用任何 Provider，未发布任何内容。** 长文平台上限为标注 `NOT_CONFIRMED` 的本地预算；X 发布模式仍为 `MANUAL_ONLY` |
+| 未建立 | 本快照未查询远端 PR/Issue 实时状态；分支未合并，也不声称存在草稿 PR |
+
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）
 
 | 属性 | 已验证值 |
