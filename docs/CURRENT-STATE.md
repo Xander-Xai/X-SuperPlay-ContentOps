@@ -6,6 +6,13 @@
 >
 
 > Last verified: 2026-12-13, `main` @ `82be61e` (#261 and #263 merged after the long-form branch was cut). The X long-form record, the unified image-provider gate and its execution path are branch changes, not on `main` yet; nothing was published and no provider was called.
+> Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
+> Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
+
+> Last verified: 2026-12-11, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` — this round verified the P0 security branch against that main baseline; no media, publication or paid call was made.
+
+> Last verified: 2026-12-11 (P0 security branch `fix/p0-security-20261211`, not `main`): P0-01..P0-07 implemented and locally verified. `video_deliver dispatch` exits non-zero on execution failure; M5 `stage_bundle` fails closed on any VIDEO handoff blocker and a Bundle must be `approved` before consumption; graphic delivery runners authorize before any network/browser action; the video uploader re-verifies the delivery grant at the consumer; BillingGuard reads the requested model's quota row; and a durable, cross-process `PaidRequestLease` now guards MiniMax H3, Speech, Image and the native T2A adapter. Lease states are RESERVED / RUNNING / SUCCEEDED / DEFINITELY_NOT_SUBMITTED / AMBIGUOUS; an ambiguous create is never retried automatically, and the low-level H3 HTTP `create_task` refuses without a RUNNING lease. No real paid call was made. Local suites: H3 114, speech 88, image 85, native TTS 13. `production_ready` remains false everywhere.
+
 > Last verified: 2026-12-08, `main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787` (#233 docs-only merge; code facts unchanged since #236 `7afd0c9d`; PR #234/#235/#236; #236 fixes the general_interest original-post count in the local learning loop). X V2.0-R1 is now the current rule on `main`: experimental cadence (2/day target, initial 0-3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate (owner input required; review/URL are not originality proof), v2 post schema (a v1 file stays loadable as legacy evidence, but nothing is packaged without the originality block), legacy image-record inference, legacy status-alias normalization. Merged, not deployed; no publication or account action.
 > Last verified: 2026-11-27, branch feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`; ops_brief briefing, editorial quick-create/score, copy_quality, DNA-driven opening/closing, pinned-source contain fix (PR #230).
 > Last verified: 2026-11-26, GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`; #221/#222 merged, #220/#223 candidates pending acceptance.
@@ -61,6 +68,29 @@
 | Change | Adds `x_formats`, `x_longform` (record gate **and** delivery gate: signed pre-copy research, verified ledger artifacts, review digest), `x_longform_package`, `image_provider_route`, `image_execution` (the one dispatch path, with a round budget, a lease and unknown-outcome reconciliation), `x_posts_table`, three CLIs and three suites (70 + 37 + 16). The 280/3 short-post gate, the MiniMax provider internals and the pinned Easel composer are unchanged |
 | Boundary | **No provider was called and nothing was published.** Long-form platform limits are local budgets marked `NOT_CONFIRMED`; the X publication mode stays `MANUAL_ONLY`. MiniMax availability here is `NOT_CONFIGURED` (no credential present), so no execution round could run even if selected |
 | Not established | No live provider call, no real X Article editor pass, no publication. The shared skill store still reports pre-existing reference drift that is independent of this branch |
+### Git — verified 2026-12-13 (paid-request recovery)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `34772ad` on `integration/m1-p0-20261212`; required checks green on that head |
+| Change scope | paid-request recovery only: lease introspection/orphan/claim/reconcile, native T2A persist-before-success, H3 marker and transition ordering. No paid call, render, publication or account action |
+| Note | Offline internal consistency only; this row does not query GitHub |
+
+### Git — verified 2026-12-12 on `main` @ `0979a9d` (integration branch ahead)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` — unchanged since 2026-12-11 (#248 merged) |
+| Worktree under verification | `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2`, 19 commits ahead of `main` |
+| Safety | No real paid provider call, media render, publication or account action in this round |
+
+### Git — verified 2026-12-11 on `main` @ `0979a9d` (P0 security branch baseline)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` — #248 merged |
+| Worktree under verification | `fix/p0-security-20261211` @ `a79b8eb9d4ceffae1df636efb104e141469e1dc2`, 5 commits ahead of `main` |
+| Safety | No real paid provider call, media render, publication or account action in this round |
 
 ### Git — verified 2026-12-09 on `main` @ `3fc3117` (backlog closeout)
 

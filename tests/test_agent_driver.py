@@ -14,6 +14,8 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -679,6 +681,47 @@ def test_a_human_step_is_never_runnable_regardless_of_forged_receipts():
         _receipt_file(project, "human-review")  # forged; HUMAN check still wins
         _raises("HUMAN_REQUIRED",
                 lambda: driver.run_step(project, "human-review", root=ROOT, execute=True))
+
+
+def test_the_video_production_step_forces_strict_copy_review():
+    """The Agent driver is a production boundary: it may not run AUTO."""
+    plan = driver.build_plan(VIDEO_PROJECT, ROOT)
+    produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
+    argv = list(produce["argv"])
+    assert "--mode" in argv, argv
+    assert argv[argv.index("--mode") + 1] == "STRICT", argv
+
+
+def test_a_production_step_without_strict_mode_is_refused():
+    """Even a tampered plan fails closed: STRICT is not optional in production."""
+    loose = driver.Step(
+        id="produce-video", label="produce",
+        argv=("python", "scripts/produce_video.py", "--project", "p"),
+        receipts=(), authority=driver.AUTHORITY_PRODUCE)
+    _raises("STRICT_REQUIRED", lambda: driver._assert_allowed(loose))
+    strict = driver.Step(
+        id="produce-video", label="produce",
+        argv=("python", "scripts/produce_video.py", "--project", "p",
+              "--mode", "STRICT"),
+        receipts=(), authority=driver.AUTHORITY_PRODUCE)
+    driver._assert_allowed(strict)  # does not raise
+
+
+def test_a_failed_strict_production_receipt_does_not_advance_the_plan():
+    """A non-zero STRICT refusal leaves the step unready and next_step stalled."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = _make_video_project(Path(tmp))
+        fake = SimpleNamespace(returncode=4, stdout="", stderr="STRICT_REQUIRED")
+        with mock.patch.object(driver, "_runner",
+                               return_value=lambda *args, **kwargs: fake):
+            receipt = driver.run_step(project, "produce-video", root=ROOT,
+                                      execute=True)
+        assert receipt["status"] == "FAILED"
+        assert receipt["returncode"] != 0
+        plan = driver.build_plan(project, ROOT)
+        produce = next(step for step in plan["steps"] if step["id"] == "produce-video")
+        assert produce["ready"] is False
+        assert driver.next_step(plan)["id"] == "produce-video"
 
 
 TESTS = [value for name, value in sorted(globals().items())

@@ -98,8 +98,12 @@ def validate_bundle(document: Any) -> List[str]:
         failures.append(f"bundle.bundle_id must match CB-YYYYMMDD-NNN, got {bundle_id!r}")
 
     status = document.get("status")
-    if status not in ("draft", "approved", "archived"):
-        failures.append(f"bundle.status={status!r} is not draft/approved/archived")
+    if status != "approved":
+        # A draft or archived Bundle is not consumable. Accepting those statuses
+        # here let any caller that skipped the handoff seam consume unapproved
+        # material; only a human-approved Bundle may enter production.
+        failures.append(
+            f"bundle.status={status!r} is not approved; only an approved Bundle may be consumed")
 
     source = document.get("source")
     if not isinstance(source, dict):

@@ -26,6 +26,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -475,6 +476,20 @@ class MultiChannelAdapter:
             errors.append("AUTHORIZATION_ALREADY_CONSUMED")
         if authorization.get("publish_mode") != "MANUAL_ONLY":
             errors.append("AUTHORIZATION_MODE_NOT_IMPLEMENTED")
+        # A consumer must not accept an authority it was merely handed: an
+        # already-expired record, or one wider than a draft, is not authority.
+        expires_raw = str(authorization.get("expires_at") or "").strip()
+        try:
+            expires = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+        except ValueError:
+            errors.append("AUTHORIZATION_EXPIRY_INVALID")
+        else:
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            if expires <= datetime.now(timezone.utc):
+                errors.append("AUTHORIZATION_EXPIRED")
+        if authorization.get("scope") != "draft_only":
+            errors.append("AUTHORIZATION_SCOPE_NOT_DRAFT")
         return not errors, errors
 
     def publish(self, draft: PlatformDraft, authorization: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -105,6 +105,7 @@ class FakeH3Transport:
         resolution: str,
         ratio: Optional[str],
         extra: Optional[Dict[str, Any]] = None,
+        lease: Any = None,
     ) -> str:
         if self.fail_create:
             raise FakeH3TransportError("fake: create refused by configuration")

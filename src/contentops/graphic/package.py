@@ -22,6 +22,7 @@ from contentops.content_kernel.handoff import (
     verify_bundle_unchanged,
 )
 from contentops.media.rights_gate import RightsError, validate_request_rights
+from contentops.platforms.delivery_gate import classify_blockers
 from contentops.publish.x_image import UndecodableImage, image_facts
 from contentops.workflow.contract import (
     GRAPHIC_CONTRACT_ID,
@@ -245,7 +246,10 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
             "required": True,
             "disclosure_review_status": "pending",
         },
+        # A blocker is not one flat severity: record which permission each one
+        # revokes so a downstream consumer can enforce the right scope.
         "blockers": sorted(set(blockers)),
+        "blocker_permissions": classify_blockers(sorted(set(blockers))),
         "status": "AWAITING_MANUAL_REVIEW",
         "human_review": "NOT_STARTED",
         "production_ready": False,
@@ -326,6 +330,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         "overall": "PASS" if all(check["ok"] for check in checks) else "FAIL",
         "checks": checks,
         "blockers": package.get("blockers") or [],
+        "blocker_permissions": package.get("blocker_permissions") or {},
         "human_review": package.get("human_review"),
     })
     _write_json(project / _artifact(document, "delivery"), {

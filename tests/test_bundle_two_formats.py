@@ -36,7 +36,7 @@ def _bundle() -> dict:
         "record_type": "content_bundle",
         "bundle_id": "CB-20261102-001",
         "created_at": "2026-11-02T00:00:00Z",
-        "status": "draft",
+        "status": "approved",
         "source": {
             "source_id": "SRC-20261102-001",
             "source_refs": ["repo://X-SuperPlay-ContentOps#test"],
@@ -244,6 +244,24 @@ def test_handoff_writes_only_inside_the_project_receipts():
         saved = json.loads(target.read_text(encoding="utf-8"))
         assert saved["bundle_id"] == "CB-20261102-001"
         assert saved["publish_authorized"] is False
+
+
+def test_validate_bundle_accepts_an_approved_record():
+    from contentops.content_kernel import validate_bundle
+
+    assert validate_bundle(_bundle()) == []
+
+
+def test_validate_bundle_refuses_a_draft_or_archived_record():
+    """Only an approved Bundle may be consumed; the structural check is not enough."""
+    from contentops.content_kernel import validate_bundle
+
+    for status in ("draft", "archived"):
+        bundle = _bundle()
+        bundle["status"] = status
+        failures = validate_bundle(bundle)
+        assert any("status" in failure and "approved" in failure for failure in failures), \
+            (status, failures)
 
 
 TESTS = [value for name, value in sorted(globals().items())

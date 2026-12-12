@@ -135,6 +135,7 @@ class H3Transport:
         resolution: str,
         ratio: Optional[str],
         extra: Optional[Dict[str, Any]] = None,
+        lease: Any = None,
     ) -> str:
         """Create one generation task and return its raw ``task_id``.
 
@@ -318,8 +319,17 @@ class HttpH3Transport(H3Transport):
         resolution: str,
         ratio: Optional[str],
         extra: Optional[Dict[str, Any]] = None,
+        lease: Any = None,
     ) -> str:
         """Create exactly one task. Never retried by this method."""
+        if lease is None or getattr(lease, "status", None) != "RUNNING":
+            # No request is sent: a direct caller must hold the same durable
+            # reservation the provider does, so the low-level entry cannot be
+            # used to bypass duplicate-billing protection.
+            raise TransportError(
+                "create_task requires a held PaidRequestLease in RUNNING state; "
+                "refusing to send before the durable reservation exists"
+            )
         payload: Dict[str, Any] = {
             "model": model,
             "content": content,

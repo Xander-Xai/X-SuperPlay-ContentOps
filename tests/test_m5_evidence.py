@@ -16,7 +16,9 @@ Everything here is offline: no ffmpeg, no network, no provider.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -36,10 +38,51 @@ from contentops.evidence import (  # noqa: E402
     SourceArtifactError,
     build_artifacts,
 )
+from contentops.media.asset_execution import (  # noqa: E402
+    OUTCOME_MISSING_REAL_ASSET,
+    OUTCOME_NEEDS_CAPTURE,
+    OUTCOME_OK,
+    AssetExecutionRouter,
+    ExecutionContext,
+)
+from contentops.media.asset_planner import AssetPlanner, PlanRequest  # noqa: E402
+from contentops.media.fingerprint import sha256_file  # noqa: E402
+from contentops.media.image_contract import AssetKind, EvidenceUse  # noqa: E402
+from contentops.media.media_envelope import (  # noqa: E402
+    MediaAssetEnvelope,
+    MediaModality,
+)
+from contentops.media.media_validation import (  # noqa: E402
+    IMPORT_SCHEMA,
+    validate_media_asset,
+)
 import assemble_easel  # noqa: E402
 import m5_production  # noqa: E402
 
 WORKROOT = ROOT / ".verify-tmp" / "m5-tests"
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+MP4_MAGIC = b"\x00\x00\x00\x18ftypmp42"
+
+
+def _png_bytes(marker: bytes) -> bytes:
+    return PNG_MAGIC + marker
+
+
+def _write_import_receipt(asset: Path) -> dict:
+    receipt = {
+        "schema": IMPORT_SCHEMA,
+        "record_type": "media_import",
+        "output_sha256": hashlib.sha256(asset.read_bytes()).hexdigest(),
+        "fingerprint": "f" * 64,
+        "generated": False,
+        "evidence_capable": False,
+        "production_ready": False,
+        "human_review": "PENDING_FOUNDER_REVIEW",
+    }
+    asset.with_name(asset.name + ".receipt.json").write_text(
+        json.dumps(receipt), encoding="utf-8")
+    return receipt
 
 
 def test_workbench_composer_requires_a_verified_overlay():
@@ -702,6 +745,148 @@ def test_stage_assets_rejects_duplicate_ids_and_untrusted_permission() -> None:
     assert "permission UNKNOWN" in receipt["problems"][0]
 
 
+# --- media type identification (V9) -----------------------------------------
+
+
+def test_a_screen_recording_is_classified_as_video_not_a_still() -> None:
+    if not shutil.which("ffmpeg"):
+        print("[skip] a screen recording is classified as video (needs ffmpeg)")
+        return
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        recording = project / "sources" / "recordings" / "demo.mp4"
+        recording.parent.mkdir(parents=True)
+        hidden_run(
+            ["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", "lavfi",
+             "-i", "testsrc=size=160x284:rate=12:duration=1", str(recording)],
+            timeout=120,
+        )
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(
+            AssetPlanner(options=[AssetKind.SCREEN_RECORDING]))
+        planned = router.plan_for(
+            PlanRequest(beat_id="b1", role="demo", requires_evidence=True))
+        result = router.execute(planned, context)
+        assert result.outcome == OUTCOME_OK, result.reasons
+        assert result.envelope.modality == MediaModality.VIDEO, (
+            "a screen recording must not be classified as a still image; got "
+            f"{result.envelope.modality}")
+        assert result.envelope.asset_kind == AssetKind.SCREEN_RECORDING
+        assert validate_media_asset(result.envelope).approved, (
+            validate_media_asset(result.envelope).failures)
+    print("[ok] a screen recording is classified as video, not a still image")
+
+
+def test_a_file_that_is_not_an_image_is_refused_by_the_real_executor() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        # A .png name over MP4 bytes: the suffix lies, the bytes do not.
+        lying = project / "sources" / "screenshots" / "capture.png"
+        lying.parent.mkdir(parents=True)
+        lying.write_bytes(MP4_MAGIC + b"\x00" * 32)
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        planned = router.plan_for(
+            PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True))
+        result = router.execute(planned, context)
+        assert result.outcome != OUTCOME_OK, result.outcome
+        assert result.envelope is None
+        assert "image" in " ".join(result.reasons).lower(), result.reasons
+    print("[ok] a file whose bytes are not an image is refused, not relabelled")
+
+
+def test_media_validation_refuses_a_wrong_container_for_its_modality() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        good = work / "good.png"
+        good.write_bytes(_png_bytes(b"image"))
+        _write_import_receipt(good)
+        good_envelope = MediaAssetEnvelope(
+            asset_id="good", modality=MediaModality.IMAGE, path=str(good),
+            receipt_ref="good.png.receipt.json", fingerprint="f" * 64,
+            asset_kind=AssetKind.SCREENSHOT, generated=False,
+            evidence_capable=False, evidence_use=EvidenceUse.VISUAL_SUPPORT,
+        )
+        assert validate_media_asset(good_envelope).approved
+
+        bad = work / "bad.png"
+        bad.write_bytes(MP4_MAGIC + b"\x00" * 32)
+        _write_import_receipt(bad)
+        bad_envelope = MediaAssetEnvelope(
+            asset_id="bad", modality=MediaModality.IMAGE, path=str(bad),
+            receipt_ref="bad.png.receipt.json", fingerprint="f" * 64,
+            asset_kind=AssetKind.SCREENSHOT, generated=False,
+            evidence_capable=False, evidence_use=EvidenceUse.VISUAL_SUPPORT,
+        )
+        result = validate_media_asset(bad_envelope)
+        assert not result.approved, "an MP4 was validated as a still image"
+        assert any("image" in failure.lower() for failure in result.failures), (
+            result.failures)
+    print("[ok] media validation refuses a container that is not the declared modality")
+
+
+# --- per-beat material binding (V10) ----------------------------------------
+
+
+def test_each_evidence_beat_binds_its_own_material_and_receipt() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        (shots / "a.png").write_bytes(_png_bytes(b"AAA"))
+        (shots / "b.png").write_bytes(_png_bytes(b"BBB"))
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        results = router.execute_all([
+            PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True),
+            PlanRequest(beat_id="b2", role="screenshot", requires_evidence=True),
+        ], context)
+
+        assert all(result.outcome == OUTCOME_OK for result in results), (
+            [result.reasons for result in results])
+        paths = [result.envelope.path for result in results]
+        assert len(set(paths)) == 2, f"beats share one file: {paths}"
+        refs = [result.envelope.receipt_ref for result in results]
+        assert len(set(refs)) == 2, f"beats share one receipt: {refs}"
+        for result in results:
+            asset = Path(result.envelope.path)
+            receipt = json.loads(
+                (asset.parent / result.envelope.receipt_ref).read_text(encoding="utf-8"))
+            assert receipt["beat_id"] == result.beat_id, (
+                f"{result.beat_id} was overwritten by {receipt['beat_id']}")
+            assert receipt["output_sha256"] == sha256_file(asset)
+            assert validate_media_asset(result.envelope).approved, (
+                validate_media_asset(result.envelope).failures)
+    print("[ok] each evidence beat binds its own material and its own receipt")
+
+
+def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        project = Path(temporary) / "proj"
+        shots = project / "sources" / "screenshots"
+        shots.mkdir(parents=True)
+        (shots / "only.png").write_bytes(_png_bytes(b"only"))
+        context = ExecutionContext(project_dir=project, repo_root=project)
+        router = AssetExecutionRouter(AssetPlanner(options=[AssetKind.SCREENSHOT]))
+        results = router.execute_all([
+            PlanRequest(beat_id="b1", role="screenshot", requires_evidence=True),
+            PlanRequest(beat_id="b2", role="screenshot", requires_evidence=True),
+        ], context)
+
+        assert results[0].outcome == OUTCOME_OK, results[0].reasons
+        assert results[1].outcome in {
+            OUTCOME_MISSING_REAL_ASSET, OUTCOME_NEEDS_CAPTURE}, results[1].outcome
+        assert results[1].envelope is None
+        first = Path(results[0].envelope.path)
+        receipt = json.loads(
+            (first.parent / results[0].envelope.receipt_ref).read_text(encoding="utf-8"))
+        assert receipt["beat_id"] == "b1", (
+            "the second beat overwrote the first beat's receipt")
+    print("[ok] a second evidence beat does not reuse the only available file")
+
+
 TESTS = [
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
@@ -734,6 +919,11 @@ TESTS = [
     test_stage_subtitles_refuses_poor_coverage,
     test_ass_timestamps_are_centiseconds_and_match_the_srt,
     test_storyboard_timeline_covers_the_pauses_between_lines,
+    test_a_screen_recording_is_classified_as_video_not_a_still,
+    test_a_file_that_is_not_an_image_is_refused_by_the_real_executor,
+    test_media_validation_refuses_a_wrong_container_for_its_modality,
+    test_each_evidence_beat_binds_its_own_material_and_receipt,
+    test_a_second_evidence_beat_never_reuses_the_only_file,
 ]
 
 

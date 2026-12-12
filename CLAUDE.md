@@ -23,6 +23,10 @@ Then read, in order:
 
 Then read the relevant GitHub Issue and PR.
 
+## X interaction routing
+
+When the user supplies an X post, screenshot, link context, search-result excerpt, candidate batch, or replies/notifications they received, and asks to judge, screen, rank or reply, load `skills/x-organic-growth-operator/SKILL.md` and `skills/x-organic-growth-operator/references/interaction-v1.md`, then follow their intent routing (single post, screenshot/batch screening, received-reply triage, reply drafting). Output `REPLY_DRAFT` / `OBSERVE` / `SKIP`; one natural same-language draft only for `REPLY_DRAFT`; keep ordinary single-post answers concise and show reasoning only for explicit screening or batches; mark unseen data `unknown`. Received replies, own-post comments, multi-turn threads and notifications follow Interaction V1 §C: identify the scenario first, give one advisory action per item, and suggest like/follow/block only as human actions. `skills/x-high-engagement-copywriter/SKILL.md` writes only the selected reply. A supplied URL is a reference, not permission to open X. Unrelated tasks must not use this route. Full contract: `AGENTS.md` §"X interaction entry".
+
 ## Commands
 
 Windows-first repo; all commands run from the repository root with the system Python (no virtualenv required).
