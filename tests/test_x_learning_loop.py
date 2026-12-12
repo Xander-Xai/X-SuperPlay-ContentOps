@@ -65,6 +65,28 @@ class XLocalLearningTests(unittest.TestCase):
         self.assertEqual(group["profile_clicks_missing"], 1)
         self.assertEqual(result["status"], "EXPLORATORY_ONLY")
 
+    def test_unmatched_handle_is_a_loud_diagnostic_not_a_silent_zero(self):
+        # The real handle lives in posts.csv.account_handle; the internal slug is
+        # not an analysis key. Passing the slug must say so instead of returning
+        # an empty report that reads like a real zero.
+        cid, url = self._post(1, "inspiration_ai", account="RealHandle")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        self.assertEqual(result["input_coverage"]["posts_read"], 1)
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 0)
+        self.assertEqual(result["input_coverage"]["eligible_posts"], 0)
+        self.assertTrue(result["warnings"])
+        self.assertIn("real X handle", result["warnings"][0])
+        self.assertIn("RealHandle", result["warnings"][0])
+
+    def test_matched_handle_has_no_handle_warning(self):
+        cid, url = self._post(1, "inspiration_ai")
+        self._metric(cid, url)
+        result = analyze(self.data, "x-superplay-english", "T+24H")
+        self.assertEqual(result["input_coverage"]["posts_for_account"], 1)
+        self.assertEqual(result["input_coverage"]["eligible_posts"], 1)
+        self.assertFalse(any("real X handle" in warning for warning in result["warnings"]))
+
     def test_compare_requires_scope_and_not_just_aggregate(self):
         with self.assertRaisesRegex(ValueError, "requires valid"):
             analyze(self.data, "x-superplay-english", "T+24H", compare=True)

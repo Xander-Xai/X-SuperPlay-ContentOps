@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-09T00:00:00+08:00",
+  "verified_at": "2026-12-12T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -512,6 +512,14 @@
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
       "expires": "2027-01-09"
+    },
+    {
+      "name": "fix/262-x-learning-loop-gaps",
+      "pr": 265,
+      "created": "2026-12-12",
+      "purpose": "Close unowned X learning-loop gaps: anchor /references/ ignore, report a slug-or-handle mismatch instead of a silent zero in x_learning_loop, align the weekly-review cadence and decision labels; no ledger, routing or permission change. Context: ledger is PR #264, routing is PR #263 (stacked on #261).",
+      "status": "active",
+      "expires": "2027-01-12"
     }
   ]
 }

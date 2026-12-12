@@ -193,9 +193,11 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
                            ("account_handle", "observed_at", "observation_source"))
     eligible = {}
     skipped = defaultdict(int)
+    account_rows = 0
     for post in posts:
         if post["account_handle"] != account:
             continue
+        account_rows += 1
         group = _source(post)
         if controlled:
             key = (post.get("content_id"), post.get("x_post_url"))
@@ -310,6 +312,24 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
                       "; review source, topic matching and time cost; do not infer causal lift.")
     else:
         suggestion = "Hold the source-allocation decision; collect matched B/C observations with complete profile clicks."
+    # The internal account slug is not an analysis key: `posts.csv.account_handle`
+    # carries the real X username, and comparing the slug to it matches nothing.
+    # That used to look like an empty but successful report, so it now reports the
+    # coverage it actually saw and says why nothing matched.
+    eligible_posts = sum(1 for group in eligible.values() if group)
+    warnings = []
+    if posts and account_rows == 0:
+        handles = sorted({str(post.get("account_handle") or "").strip()
+                          for post in posts if str(post.get("account_handle") or "").strip()})
+        warnings.append(
+            "no post matched --account " + repr(account) +
+            ": the analysis key must be the real X handle written to posts.csv.account_handle; "
+            "the internal slug (for example x-superplay-english) is not an analysis key"
+            + (" (handles present: " + ", ".join(handles) + ")" if handles else ""))
+    elif account_rows and not eligible_posts:
+        warnings.append(
+            "account rows matched but no post was eligible: check published status, "
+            "the real status URL, post_published_at and the discovery-source tag")
     input_digest = hashlib.sha256()
     for filename in (*FILES, CONTEXT_FILE):
         input_digest.update((data_dir / filename).read_bytes() if (data_dir / filename).exists() else b"")
@@ -317,6 +337,10 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
         "schema": "contentops.local-learning-brief/v1",
         "input_sha256": input_digest.hexdigest(),
         "status": status, "account": account, "platform": "x", "window": window,
+        "input_coverage": {"posts_read": len(posts),
+                           "posts_for_account": account_rows,
+                           "eligible_posts": eligible_posts},
+        "warnings": warnings,
         "scope": {"experiment_id": experiment_id, "topic_cluster": topic_cluster,
                   "language": language, "metric_definition_version": definition},
         "comparison_controlled": controlled,
