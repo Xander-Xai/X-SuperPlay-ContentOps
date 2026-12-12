@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-13 — re-checked the #259 delivery-gate and approved-bundle facts when integrating `main` into PR #264; no registry row or publication count moved.
 > Last verified: 2026-12-12 — `src/contentops/platforms/delivery_gate.py` now
 > classifies each blocker by the permission it revokes: delivery refuses only when a
 > blocker revokes `PLATFORM_DELIVERY`/`EXTERNAL_WRITE`, a production-only blocker

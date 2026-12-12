@@ -15,6 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-13——在将 `main` 并入 PR #264 时复核了 #259 的交付门与 approved Bundle 事实；注册表行与发布计数未变。
 > 最后验证：2026-12-12——`src/contentops/platforms/delivery_gate.py` 现在按 blocker
 > 撤销的权限分级：仅当 blocker 撤销 `PLATFORM_DELIVERY`/`EXTERNAL_WRITE` 时交付才拒绝，
 > 仅影响生产的 blocker 记为 `required_conditions`，未知代码失败关闭；
