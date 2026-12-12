@@ -552,6 +552,14 @@
       "purpose": "Superseded registry closeout for #263: both of its items are already on main via #267; stays OPEN pending Owner approval to close the superseded record; do not force-merge",
       "status": "active",
       "expires": "2027-02-12"
+    },
+    {
+      "name": "fix/7-x-interaction-final-closeout",
+      "pr": 272,
+      "created": "2026-12-13",
+      "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14; strict superset of #270/#271 pending the Owner's merge-order decision",
+      "status": "active",
+      "expires": "2027-02-13"
     }
   ]
 }
