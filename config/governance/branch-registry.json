@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-12T00:00:00+08:00",
+  "verified_at": "2026-12-13T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -530,10 +530,10 @@
       "expires": "2027-01-11"
     },
     {
-      "name": "fix/262-learning-loop-repair",
+      "name": "feat/262-x-learning-loop",
       "pr": 264,
       "created": "2026-12-12",
-      "purpose": "Repairs F01-F09 on the private X writing-experience ledger: evidence-stage semantics, retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, original A01-A20 restoration, storage authority, same-age feedback, concurrent-write safety; updates PR #264",
+      "purpose": "Private X writing-experience ledger, repaired 2026-12-13: evidence stages earned through application/publication/same-age data, retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, storage authority, feedback over existing CSVs, cross-process write lock; original A01-A20 restored; Owner dual-session acceptance BLOCKED_RUNTIME",
       "status": "active",
       "expires": "2027-01-11"
     }

@@ -1054,7 +1054,10 @@ def _window_observation(content_id: str, published_at: str,
                         snapshots: List[Dict[str, Any]], window: str) -> Dict[str, Any]:
     """One content id's same-age observation, using the existing window audit."""
     from contentops.publish import metric_windows
-    audit = metric_windows.audit_content(content_id, published_at, snapshots)
+    try:
+        audit = metric_windows.audit_content(content_id, published_at, snapshots)
+    except metric_windows.WindowAuditError as exc:
+        raise LedgerBlocked(exc.code, f"content {content_id!r}: {exc.detail}")
     entry = audit["windows"][window]
     result = {"content_id": content_id, "window": window, "status": entry["status"],
               "impressions": entry.get("impressions"), "observed_at": entry.get("observed_at"),
@@ -1102,7 +1105,10 @@ def feedback(directory: Path, *, data_dir: Path, window: str = "T+24H",
         raise LedgerBlocked("WINDOW_INVALID", f"window must be one of {', '.join(FEEDBACK_WINDOWS)}")
     posts = _read_posts(metrics_dir)
     from contentops.publish import metric_windows
-    snapshots = metric_windows.read_snapshots_csv(metrics_dir / "x-metric-snapshots.csv")
+    try:
+        snapshots = metric_windows.read_snapshots_csv(metrics_dir / "x-metric-snapshots.csv")
+    except metric_windows.WindowAuditError as exc:
+        raise LedgerBlocked(exc.code, exc.detail)
     post_index: Dict[str, Optional[Dict[str, str]]] = {}
     for row in posts:
         key = str(row.get("content_id") or "").strip()
