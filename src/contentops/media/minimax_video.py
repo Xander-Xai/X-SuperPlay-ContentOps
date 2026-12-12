@@ -720,9 +720,14 @@ class MiniMaxMPlanVideoProvider(VideoProvider):
             test_objective=test_objective,
             quota_before=_snapshot_to_dict(quota_before),
         )
-        self._write_private_state(state)
+        # Mark the recovery record on the lease BEFORE writing it. The task is
+        # already paid for at this point, so the marker must not be the thing a
+        # crash can skip: if the private write never happens, the marker still
+        # tells an operator that a recovery record was expected, and `orphan`
+        # refuses to discard the request.
         private_name = self._private_state_path(fingerprint).name
         paid_lease.record_recovery_artifact(private_name)
+        self._write_private_state(state)
         paid_lease.record_task_ref(task_hash)
 
         # 10. Poll THAT task to a terminal state.

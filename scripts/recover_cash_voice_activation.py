@@ -354,15 +354,19 @@ def _persist_paid_audio(destination: Path) -> Callable[[bytes], str]:
                 stream.write(audio)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, destination)
         except BaseException:
-            # A half-written .partial is not evidence of anything; the bytes are
-            # lost either way, and leaving it behind invites a second paid create.
+            # The write itself failed: there are no usable bytes, so nothing is
+            # lost by removing the fragment.
             try:
                 temporary.unlink()
             except FileNotFoundError:
                 pass
             raise
+        # Everything below can only fail on the rename, and at this point the
+        # .partial holds the only copy of a paid result. It is kept, not removed:
+        # a failed rename on Windows (a reader holding the destination open) must
+        # not destroy the bytes.
+        os.replace(temporary, destination)
         return destination.name
     return persist
 

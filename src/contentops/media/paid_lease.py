@@ -690,6 +690,12 @@ def claim_persisted_result(
                 "this RUNNING request has a recoverable provider task reference; resume "
                 "and download that task instead of binding a different file as its result"
             )
+        if payload.get("status") == RUNNING and payload.get("recovery_artifact"):
+            raise PaidLeaseBlocked(
+                "this RUNNING request names a provider recovery record "
+                f"({payload.get('recovery_artifact')!r}); inspect it and resume the existing "
+                "task, or reconcile the request with evidence"
+            )
         payload["status"] = SUCCEEDED
         payload["result_sha256"] = result_sha256
         payload["result_name"] = _safe_result_name(result_name)
