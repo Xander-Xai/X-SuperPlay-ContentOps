@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-12 —— 新增私有 X 写作经验台账命令（PR #264）；本文其余事实未变。
+> 最后验证：2026-12-13 —— 修复私有 X 写作经验台账契约（PR #264：证据阶段、绑定检索的应用回执、反面案例隔离、同龄数据反馈、写入锁）；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，复核 #204/#205 M5 ASR / 字幕拆分，原诊断命令及回执路径未变；离线测试不代表实际调用转写或生产渲染。
@@ -382,12 +382,19 @@ python scripts/x_experience_ledger.py record-case --data-dir "<PRIVATE_ROOT>/x-l
 python scripts/x_experience_ledger.py record-experience --data-dir "<PRIVATE_ROOT>/x-learning" --experience experience.json --reviewer Founder --confirm
 python scripts/x_experience_ledger.py search --data-dir "<PRIVATE_ROOT>/x-learning" --topic agent-tools --audience developers --language en --purpose reach
 python scripts/x_experience_ledger.py record-application --data-dir "<PRIVATE_ROOT>/x-learning" --application application.json --reviewer Founder --confirm
+python scripts/x_experience_ledger.py link-publication --data-dir "<PRIVATE_ROOT>/x-learning" --experience-id XE-xxxxxxxx --content-id 20261213-001 --status-url "https://x.com/<handle>/status/<digits>" --experiment-variable cw:D02:contrast --reviewer Founder --ownership-attested --mechanism-applied-attested --confirm
+python scripts/x_experience_ledger.py feedback --data-dir "<PRIVATE_ROOT>/x-learning" --metrics-dir "<PRIVATE_ROOT>/x-growth-en/templates" --window T+24H
 python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>/x-learning"
 ```
 
-第三方原文只保存哈希后丢弃；重复案例或重复应用只报告、不重写；`verify`
-重新读取账本并报告悬空引用。无网络、无平台操作。真实私有存储尚未验证；
-见 `reports/audits/` 中的 A01–A20 矩阵。
+第三方原文只保存哈希后丢弃；重复案例或重复应用只报告、不重写。`search`
+返回 `retrieval_id`；有效的 `record-application` 必须引用它和实际草稿。
+`link-publication` 要求已有应用回执，并由人工显式确认所有权与机制应用；
+仅格式正确的 URL 只证明字符串格式。`feedback` 读取既有 `posts.csv` 与
+`x-metric-snapshots.csv`，只写派生回执，不改变阶段。`verify` 报告摘要过期、
+写入中断和悬空引用。所有写入持有 `ledger.lock`，多个 Coding Agent 并行
+不会丢失更新。无网络、无平台操作。真实私有存储尚未验证；见
+`reports/audits/` 中的 A01–A20 矩阵。
 
 ## 9. media-use 素材（可选）
 

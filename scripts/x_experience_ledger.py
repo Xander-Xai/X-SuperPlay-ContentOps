@@ -3,7 +3,9 @@
 
 Offline only. It reads and writes JSON in an operator-supplied private
 directory, performs no network call and no platform action, and never
-publishes. See ``src/contentops/x/experience.py`` for the contract.
+publishes. ``feedback`` joins the ledger to the existing ``posts.csv`` and
+``x-metric-snapshots.csv`` contract; it copies no metric table.
+See ``src/contentops/x/experience.py`` for the contract.
 """
 
 from __future__ import annotations
@@ -56,6 +58,10 @@ def main(argv=None):
     link.add_argument("--status-url", required=True)
     link.add_argument("--experiment-variable", required=True)
     link.add_argument("--reviewer", required=True)
+    link.add_argument("--ownership-attested", action="store_true",
+                      help="the reviewer confirms this status URL is the owner's own post")
+    link.add_argument("--mechanism-applied-attested", action="store_true",
+                      help="the reviewer confirms the post actually applied this mechanism")
     link.add_argument("--confirm", action="store_true")
 
     stage = commands.add_parser("set-stage", help="change and record the evidence stage")
@@ -74,6 +80,8 @@ def main(argv=None):
     search.add_argument("--purpose", default="")
     search.add_argument("--limit", type=int, default=3)
     search.add_argument("--include-paused", action="store_true")
+    search.add_argument("--include-anti-pattern", action="store_true",
+                        help="risk view only; anti-patterns are never positive advice")
 
     application = commands.add_parser(
         "record-application", help="record that an original draft used a retrieved experience")
@@ -84,6 +92,15 @@ def main(argv=None):
 
     digest = commands.add_parser("digest", help="regenerate the markdown digest")
     digest.add_argument("--data-dir", type=Path, default=DEFAULT)
+
+    feedback = commands.add_parser(
+        "feedback", help="join experiences to the existing same-age metric CSVs")
+    feedback.add_argument("--data-dir", type=Path, default=DEFAULT)
+    feedback.add_argument("--metrics-dir", type=Path, required=True,
+                          help="directory holding posts.csv and x-metric-snapshots.csv")
+    feedback.add_argument("--window", default="T+24H", choices=("T+24H", "T+72H", "T+7D"))
+    feedback.add_argument("--experience-id", default="")
+    feedback.add_argument("--reviewer", default="")
 
     verify = commands.add_parser("verify", help="read the ledger back and report")
     verify.add_argument("--data-dir", type=Path, default=DEFAULT)
@@ -103,7 +120,9 @@ def main(argv=None):
             result = experience.link_publication(
                 args.data_dir, args.experience_id, content_id=args.content_id,
                 status_url=args.status_url, experiment_variable=args.experiment_variable,
-                reviewer=args.reviewer, confirmed=args.confirm)
+                reviewer=args.reviewer, confirmed=args.confirm,
+                ownership_attested=args.ownership_attested,
+                mechanism_applied_attested=args.mechanism_applied_attested)
         elif args.command == "set-stage":
             result = experience.set_stage(
                 args.data_dir, args.experience_id, args.stage, note=args.note,
@@ -112,7 +131,12 @@ def main(argv=None):
             result = experience.search(
                 args.data_dir, topic=args.topic, audience=args.audience,
                 language=args.language, purpose=args.purpose, limit=args.limit,
-                include_paused=args.include_paused)
+                include_paused=args.include_paused,
+                include_anti_pattern=args.include_anti_pattern)
+        elif args.command == "feedback":
+            result = experience.feedback(
+                args.data_dir, data_dir=args.metrics_dir, window=args.window,
+                experience_id=args.experience_id, reviewer=args.reviewer)
         elif args.command == "record-application":
             result = experience.record_application(
                 args.data_dir, _payload(args.application), reviewer=args.reviewer,

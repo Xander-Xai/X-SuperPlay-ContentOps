@@ -142,41 +142,74 @@ python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learni
 - The supplied text is hashed and dropped; only the digest is stored.
 - Recording the same post on the same day is a `DUPLICATE`, not a second case.
 - Recording an existing `mechanism_key` is a `MERGED` update, not a new rule.
-- `search` writes a local retrieval receipt, including an honest `NO_MATCH`.
-- `record-application` writes the receipt proving which experience a draft used;
-  the same `content_id` and experience is a `DUPLICATE`.
-- `verify` reads the ledger back from disk and reports counts plus dangling
-  case, experience or application references. It never repairs them.
+  A merge can revise the statement, scope, transfer or boundary with history,
+  but it never changes the evidence stage.
+- `search` writes a local retrieval receipt with a `retrieval_id`, including an
+  honest `NO_MATCH`. Positive and risk views are separate: anti-patterns are
+  returned only with `--include-anti-pattern` and are labelled
+  `RISK_IDENTIFICATION_ONLY`.
+- `record-application` must name the `retrieval_id` that returned the
+  experience, the draft, the experience version, where the draft changed and why
+  it fit. It is a program receipt (`semantic_acceptance: NOT_RUN`), not proof
+  that an independent Agent applied the idea well.
+- `feedback` reads the existing `posts.csv` and `x-metric-snapshots.csv`, writes
+  one derived receipt and copies no metric table. It never changes a stage.
+- `verify` reads the ledger back from disk and reports counts, a stale digest,
+  interrupted writes and dangling case/experience/application/publication
+  references. It never repairs them.
+- Every write takes one cross-process lock (`ledger.lock`). Two Coding Agents
+  can work at once without losing an update.
 
 Evidence stages, in plain terms:
 
 | Stage | Means |
 |---|---|
 | `external_observed` | Seen in someone else's material; at least one case recorded |
-| `hypothesis` | A testable guess, possibly without a full case |
-| `self_supported` | Your own published post used it — a real status URL is required |
-| `insufficient` | Too little data to keep or drop |
-| `paused` | Contradicted or failed; kept with its history, excluded from retrieval |
+| `hypothesis` | A testable guess for this account, not yet used |
+| `applied` | Used in an own original draft; an application receipt names it |
+| `published` | An own post carrying it is published and linked; no data verdict |
+| `self_supported` | Two or more comparable own posts' same-age data descriptively support it |
+| `insufficient` | Too little data to keep or drop; excluded from recommendations |
+| `paused` | Contradicted or failed; kept with history, excluded until explicitly revived |
 
-A stage is a claim about evidence, not about reach. One own post does not prove
-a mechanism; it only makes it eligible to stay in use.
+Stage rules that the code enforces:
+
+- A new experience can start only at `external_observed`, `hypothesis` or
+  `insufficient`. `applied`, `published` and `self_supported` are earned.
+- `link-publication` requires an application receipt for the same `content_id`
+  and an explicit reviewer attestation of ownership and mechanism use. A
+  status URL that merely matches the format proves only the string's shape.
+- `self_supported` needs at least two linked publications and a `feedback`
+  receipt with at least two comparable same-age observations. A single viral
+  post never qualifies.
+- Only `set-stage` raises a stage. A paused experience is revived only by that
+  explicit call, never by another merge.
+
+A stage is a claim about evidence, not about reach.
 
 ## 6. Applying experience to an original draft
 
 Before drafting an original post, retrieve rather than remember:
 
-1. Run `search` with the actual topic, audience, language and purpose.
-2. Choose at most one primary mechanism; one secondary is allowed only if it
+1. Run `search` with the actual topic, audience, language and purpose. Keep its
+   `retrieval_id`; it is the only thing that makes a later application receipt
+   verifiable.
+2. Read the returned scope honestly. A topic mismatch is a cross-topic
+   transfer, allowed only with a stated reason; an explicit language conflict
+   excludes the record, and a purpose-only or language-only match is not
+   applicability.
+3. Choose at most one primary mechanism; one secondary is allowed only if it
    does not blur the single variable under test.
-3. Say which `experience_id` you used, why it fits, and how you transferred it
+4. Say which `experience_id` you used, why it fits, and how you transferred it
    into the owner's own material.
-4. After drafting, write the application receipt with `record-application`:
-   the experience, the draft/content ID, the retrieval query and one sentence on
-   how the draft used it. This is the evidence that retrieval reached creation.
-5. `NO_MATCH` is a valid answer: draft from verified input without inventing a
+5. After drafting, write the application receipt with `record-application`:
+   the retrieval ID, experience ID, content or draft ID, the experience version,
+   where the draft changed, and why it fit. This is the evidence that retrieval
+   reached creation; it is not an independent semantic acceptance.
+6. `NO_MATCH` is a valid answer: draft from verified input without inventing a
    lesson, say that no stored experience applied, and write no application
    receipt.
-6. Never copy the source's distinctive wording, and never invent personal
+7. Never copy the source's distinctive wording, and never invent personal
    experience to make a mechanism fit.
 
 The rewards mainline is unchanged: without the owner's substantial original
@@ -189,14 +222,22 @@ After the owner publishes manually:
 
 1. `link-publication` binds the experience to the real `content_id` and
    `https://x.com/<handle>/status/<digits>` URL, plus the one variable tested.
+   It requires an application receipt for that `content_id` and two explicit
+   reviewer attestations: the post is the owner's, and it actually used this
+   mechanism. The URL is not machine-verified.
 2. Same-age snapshots (T+24H / T+72H, T+7D if needed) stay in the existing
    metric CSVs. Do not duplicate them in the ledger.
-3. Revise the stage with `set-stage` and a written reason: keep, adjust,
-   pause, or `insufficient`.
-4. Missing data leaves the stage as it was and the conclusion explicit —
+3. Run `feedback` for the window. It verifies the content ID and URL against
+   `posts.csv`, checks the observation age and metric definition, and returns
+   `COMPARABLE`, `DATA_MISSING`, `LINK_MISMATCH` or `DEFINITION_INCOMPARABLE`
+   plus a descriptive verdict. It never changes the stage.
+4. Revise the stage with `set-stage` and a written reason: keep, adjust,
+   pause, or `insufficient`. `self_supported` is refused until two comparable
+   own posts exist.
+5. Missing data leaves the stage as it was and the conclusion explicit —
    `INSUFFICIENT_DATA` is a real outcome.
-5. One post never changes the account DNA, the Strategy SOP or a permanent
-   rule. Permanent changes need repeated evidence and human review.
+6. One post never changes the account DNA, the Strategy SOP or a permanent
+   rule. Permanent changes need repeated evidence and human confirmation.
 
 ## 8. Safety and negative cases
 
@@ -211,7 +252,40 @@ After the owner publishes manually:
 - Never auto-post, like, follow or DM. The agent records and drafts; the owner
   acts.
 
-## 9. Status
+## 9. Storage authority: what owns which fact
+
+The ledger is a small private adapter, not a second operations system. Each fact
+has exactly one owner:
+
+| Fact | Authoritative owner | Ledger relationship |
+|---|---|---|
+| A case observation and its provenance digest | `learning-cases.jsonl` (L1) | owns it; raw text is not stored |
+| A reusable writing mechanism and its evidence stage | `writing-experiences.json` (L2) | owns it; merge-by-`mechanism_key` |
+| The human/Agent-readable summary | `experience-digest.md` | **derived only**; regenerate, never edit as truth |
+| Which search returned what | `retrieval-receipts.jsonl` | audit record, not experience |
+| Which draft used which experience version | `application-receipts.jsonl` | audit record, not experience |
+| What the same-age data showed | `feedback-receipts.jsonl` | derived audit; the CSV stays authoritative |
+| Which post was published, when, and its URL | `posts.csv` (existing) | only `content_id` + status URL are referenced |
+| Same-age impressions and interactions | `x-metric-snapshots.csv` (existing) | read in place; never copied |
+| Account-level followers, Q, profile visits | `x-account-snapshots.csv` (existing) | never attributed to a single post |
+| Experiment scope, language, topic, founder minutes | `x-experiment-context.csv` (existing) | read in place |
+| Peer/author baseline research | Editorial Peers / Peer Patterns | research input, not own experience |
+| Real reader questions and demand | Editorial Inbox | demand record, not experience |
+| Weekly human narrative and decisions | private weekly report | human narrative, not a rules engine |
+
+Why the existing public contracts are not enough: `posts.csv` and the metric
+CSVs record **what was published and observed**, but they have no field for a
+transferable mechanism, an evidence stage, a retrieval that preceded a draft,
+or the version of an experience a draft used. Those relations cannot be
+expressed without either widening a public table or keeping a private,
+ID-referencing ledger. The ledger is the smaller change and stores no metric
+table, no publication index and no user-demand ledger of its own.
+
+Real private-directory compatibility remains `BLOCKED_STORAGE_VALIDATION`. This
+reference does not authorize reading or probing a previously denied private
+path, and `--confirm` is a per-action confirmation, not blanket permission.
+
+## 10. Status
 
 This reference defines behavior; it does not prove execution. Static review and
 CI are not a fresh-session run. Real case extraction, ledger write-back and

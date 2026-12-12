@@ -14,6 +14,7 @@ from contentops.x import experience  # noqa: E402
 from process_utils import hidden_run, python_executable  # noqa: E402
 
 DIMENSIONS = ("D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08")
+SCRIPT = str(ROOT / "scripts" / "x_experience_ledger.py")
 
 
 def dimensions(*, known=("D02",), unknown=()):
@@ -63,15 +64,17 @@ def experience_payload(case_ids, **overrides):
     return payload
 
 
-def application_payload(experience_id, **overrides):
+def application_payload(experience_id, retrieval_id, **overrides):
     payload = {
         "schema": "contentops.x-experience-application/v1",
         "experience_id": experience_id,
+        "retrieval_id": retrieval_id,
         "content_id": "20261212-002",
         "purpose": "reach",
+        "application_location": "opening line and the first two paragraphs",
+        "structure_change": "Moved the failure evidence before the fix and cut the generic preamble.",
         "applied_note": "Used the failure-first opening on the owner's own incident.",
-        "query": {"topic": "agent-tools", "audience": "developers",
-                  "language": "zh", "purpose": "reach"},
+        "fit_reason": "The owner has a concrete verified failure in the same agent-tools scope.",
     }
     payload.update(overrides)
     return payload
@@ -84,6 +87,8 @@ class ExperienceLedgerTests(unittest.TestCase):
         self.data = Path(self.tmp.name) / "private" / "x-learning"
         experience.init(self.data)
 
+    # -- helpers ------------------------------------------------------------
+
     def add_case(self, **overrides):
         result = experience.record_case(self.data, case_payload(**overrides),
                                         reviewer="Founder", confirmed=True)
@@ -94,6 +99,33 @@ class ExperienceLedgerTests(unittest.TestCase):
             self.data, experience_payload(case_ids, **overrides),
             reviewer="Founder", confirmed=True)
 
+    def retrieve(self, **query):
+        query = query or {"topic": "agent-tools", "audience": "developers",
+                          "language": "zh", "purpose": "reach"}
+        return experience.search(self.data, **query)
+
+    def apply(self, ident, retrieval_id, **overrides):
+        return experience.record_application(
+            self.data, application_payload(ident, retrieval_id, **overrides),
+            reviewer="Founder", confirmed=True)
+
+    def publish(self, ident, content_id="20261212-002", url=None, **overrides):
+        url = url or {"20261212-002": "https://x.com/me/status/1111111111"}.get(
+            content_id, "https://x.com/me/status/3333333333")
+        return experience.link_publication(
+            self.data, ident, content_id=content_id, status_url=url,
+            experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True,
+            ownership_attested=True, mechanism_applied_attested=True, **overrides)
+
+    def published_experience(self):
+        """One experience, one application, one linked publication."""
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        self.publish(ident)
+        return ident
+
     # -- init and private placement ---------------------------------------
 
     def test_init_is_idempotent_and_preserves_existing_records(self):
@@ -102,6 +134,7 @@ class ExperienceLedgerTests(unittest.TestCase):
         result = experience.init(self.data)
         self.assertIn(experience.CASES_FILE, result["existing_preserved"])
         self.assertEqual(path.read_text(encoding="utf-8"), '{"kept": true}\n')
+        self.assertTrue(result["single_writer"])
 
     def test_repository_paths_outside_local_are_refused(self):
         with self.assertRaises(experience.LedgerBlocked) as raised:
@@ -172,26 +205,43 @@ class ExperienceLedgerTests(unittest.TestCase):
         first_case = self.add_case()
         second_case = self.add_case(text="Another post, same mechanism at work.")
         created = self.add_experience([first_case])
-        merged = self.add_experience([second_case], statement="Rewritten statement")
+        merged = self.add_experience([second_case], statement="Rewritten statement",
+                                     applies_to={"audience": ["developers"],
+                                                 "topics": ["agent-tools", "dev-tools"],
+                                                 "languages": ["zh", "en"],
+                                                 "purposes": ["reach"]})
         self.assertEqual(created["status"], "CREATED")
         self.assertEqual(merged["status"], "MERGED")
         document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
         self.assertEqual(len(document["experiences"]), 1)
         stored = document["experiences"][0]
-        self.assertEqual(stored["statement"], "Lead with the concrete failure before the fix.")
+        self.assertEqual(stored["statement"], "Rewritten statement")
         self.assertEqual(sorted(stored["case_ids"]), sorted([first_case, second_case]))
+        self.assertIn("applies_to", merged["changed"])
         self.assertEqual([item["action"] for item in stored["history"]], ["created", "merged"])
+
+    def test_merge_never_changes_the_evidence_stage(self):
+        ident = self.published_experience()
+        extra_case = self.add_case(text="A later case repeating the same mechanism.")
+        merged = self.add_experience([extra_case], evidence_stage="external_observed")
+        self.assertEqual(merged["status"], "MERGED")
+        self.assertEqual(merged["evidence_stage"], "published")
+        self.assertTrue(merged["stage_unchanged"])
+        self.assertIn("stage_update_refused", merged)
 
     def test_external_observation_requires_a_case(self):
         payload = experience_payload([], evidence_stage="external_observed")
         with self.assertRaisesRegex(experience.LedgerBlocked, "at least one observed case"):
             experience.record_experience(self.data, payload, reviewer="Founder", confirmed=True)
 
-    def test_self_supported_needs_a_real_publication(self):
+    def test_a_new_experience_cannot_claim_applied_or_supported(self):
         case_id = self.add_case()
-        payload = experience_payload([case_id], evidence_stage="self_supported")
-        with self.assertRaisesRegex(experience.LedgerBlocked, "published status URL"):
-            experience.record_experience(self.data, payload, reviewer="Founder", confirmed=True)
+        for stage in ("applied", "published", "self_supported"):
+            with self.assertRaises(experience.LedgerBlocked) as raised:
+                experience.record_experience(
+                    self.data, experience_payload([case_id], evidence_stage=stage),
+                    reviewer="Founder", confirmed=True)
+            self.assertEqual(raised.exception.code, "STAGE_NOT_DERIVABLE")
 
     def test_unknown_case_reference_is_refused(self):
         with self.assertRaisesRegex(experience.LedgerBlocked, "unknown case IDs"):
@@ -204,46 +254,126 @@ class ExperienceLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(experience.LedgerBlocked, "applies_to must contain"):
             experience.record_experience(self.data, payload, reviewer="Founder", confirmed=True)
 
-    # -- L4 publication link and evidence stage ----------------------------
+    # -- F01 evidence-stage semantics -------------------------------------
 
-    def test_publication_requires_a_status_url(self):
-        case_id = self.add_case()
-        created = self.add_experience([case_id])
-        with self.assertRaises(experience.LedgerBlocked) as raised:
-            experience.link_publication(
-                self.data, created["experience_id"], content_id="20261212-001",
-                status_url="https://x.com/superplay/status/not-digits",
-                experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True)
-        self.assertEqual(raised.exception.code, "URL_NOT_STATUS")
-
-    def test_publication_link_unlocks_self_supported_and_keeps_history(self):
-        case_id = self.add_case()
-        created = self.add_experience([case_id])
-        ident = created["experience_id"]
-        linked = experience.link_publication(
-            self.data, ident, content_id="20261212-001",
-            status_url="https://x.com/superplay/status/1234567890",
-            experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True)
-        self.assertEqual(linked["status"], "LINKED")
-        duplicate = experience.link_publication(
-            self.data, ident, content_id="20261212-001",
-            status_url="https://x.com/superplay/status/1234567890",
-            experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True)
-        self.assertEqual(duplicate["status"], "DUPLICATE")
-        staged = experience.set_stage(self.data, ident, "self_supported",
-                                      note="one own post used the hook", reviewer="Founder",
-                                      confirmed=True)
-        self.assertEqual(staged["to"], "self_supported")
-        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
-        actions = [item["action"] for item in document["experiences"][0]["history"]]
-        self.assertEqual(actions, ["created", "publication", "stage"])
-
-    def test_stage_cannot_jump_without_a_publication(self):
+    def test_format_only_url_cannot_unlock_self_supported(self):
         case_id = self.add_case()
         ident = self.add_experience([case_id])["experience_id"]
-        with self.assertRaisesRegex(experience.LedgerBlocked, "published status URL"):
-            experience.set_stage(self.data, ident, "self_supported", note="trust me",
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        published = self.publish(ident, url="https://x.com/someoneelse/status/9999999999")
+        self.assertEqual(published["status"], "LINKED")
+        self.assertEqual(published["evidence_stage"], "published")
+        self.assertEqual(published["url_proof"], "format_and_reviewer_attestation_only")
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.set_stage(self.data, ident, "self_supported",
+                                 note="the URL looks real", reviewer="Founder", confirmed=True)
+        self.assertEqual(raised.exception.code, "EVIDENCE_INSUFFICIENT")
+        self.assertIn("two own published posts", raised.exception.detail)
+
+    def test_publication_link_requires_an_application_receipt(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.publish(ident)
+        self.assertEqual(raised.exception.code, "APPLICATION_REQUIRED")
+
+    def test_publication_link_requires_reviewer_attestation(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.link_publication(
+                self.data, ident, content_id="20261212-002",
+                status_url="https://x.com/superplay/status/1234567890",
+                experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True)
+        self.assertEqual(raised.exception.code, "ATTESTATION_REQUIRED")
+
+    def test_publication_requires_a_status_url_shape(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.publish(ident, url="https://x.com/superplay/status/not-digits")
+        self.assertEqual(raised.exception.code, "URL_NOT_STATUS")
+
+    def test_applied_stage_needs_an_application_receipt(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.set_stage(self.data, ident, "applied", note="used it",
                                  reviewer="Founder", confirmed=True)
+        self.assertEqual(raised.exception.code, "EVIDENCE_INSUFFICIENT")
+
+    def test_applied_then_published_keeps_history(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        applied = experience.set_stage(self.data, ident, "applied",
+                                       note="used in the owner draft", reviewer="Founder",
+                                       confirmed=True)
+        self.assertEqual(applied["to"], "applied")
+        linked = self.publish(ident)
+        self.assertEqual(linked["evidence_stage"], "published")
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        actions = [item["action"] for item in document["experiences"][0]["history"]]
+        self.assertEqual(actions, ["created", "stage", "publication", "stage"])
+
+    def test_single_high_exposure_cannot_support_the_mechanism(self):
+        """A lone 100k-impression post is not a comparable series."""
+        ident = self.published_experience()
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("20261212-002", 100_000)])
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        receipt = result["receipts"][0]
+        self.assertEqual(receipt["comparable_series"], 1)
+        self.assertEqual(receipt["verdict"], "INSUFFICIENT_DATA")
+        with self.assertRaises(experience.LedgerBlocked):
+            experience.set_stage(self.data, ident, "self_supported",
+                                 note="it went viral", reviewer="Founder", confirmed=True)
+
+    def test_published_with_missing_data_cannot_be_self_supported(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        self.publish(ident, content_id="c-one", url="https://x.com/me/status/1111111111")
+        self.apply(ident, retrieval_id, content_id="c-two")
+        self.publish(ident, content_id="c-two", url="https://x.com/me/status/2222222222")
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("c-one", 1000), ("c-two", 1200)],
+                            include_snapshots=False)
+        feedback = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        self.assertEqual(feedback["receipts"][0]["data_state"], "DATA_MISSING")
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.set_stage(self.data, ident, "self_supported",
+                                 note="two posts exist", reviewer="Founder", confirmed=True)
+        self.assertIn("comparable own posts", raised.exception.detail)
+
+    def test_self_supported_is_earned_by_two_comparable_posts(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        self.publish(ident, content_id="c-one", url="https://x.com/me/status/1111111111")
+        self.apply(ident, retrieval_id, content_id="c-two")
+        self.publish(ident, content_id="c-two", url="https://x.com/me/status/2222222222")
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("c-one", 1200), ("c-two", 1500)],
+                            baseline=[500, 600, 700])
+        feedback = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        self.assertEqual(feedback["receipts"][0]["data_state"], "COMPARABLE")
+        self.assertEqual(feedback["receipts"][0]["verdict"], "CONTINUE_OBSERVE")
+        self.assertTrue(feedback["owner_confirmation_required"])
+        staged = experience.set_stage(self.data, ident, "self_supported",
+                                      note="two comparable posts observed at T+24H",
+                                      reviewer="Founder", confirmed=True)
+        self.assertEqual(staged["to"], "self_supported")
+
+    # -- L4 pause and merge safety -----------------------------------------
 
     def test_pausing_and_insufficient_are_recorded_not_deleted(self):
         case_id = self.add_case()
@@ -257,19 +387,229 @@ class ExperienceLedgerTests(unittest.TestCase):
         included = experience.search(self.data, topic="agent-tools", include_paused=True)
         self.assertEqual(included["status"], "MATCH")
 
+    def test_merge_does_not_revive_a_paused_experience(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        experience.set_stage(self.data, ident, "paused", note="bad boundary",
+                             reviewer="Founder", confirmed=True)
+        later = self.add_case(text="A new case for the paused mechanism.")
+        merged = self.add_experience([later], evidence_stage="external_observed")
+        self.assertEqual(merged["status"], "MERGED")
+        self.assertEqual(merged["evidence_stage"], "paused")
+        self.assertIn("stage_update_refused", merged)
+        self.assertEqual(experience.search(self.data, topic="agent-tools")["status"],
+                         "NO_MATCH")
+
+    # -- F02 retrieval-bound application receipts ---------------------------
+
+    def test_application_requires_a_real_retrieval(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, "XR-doesnotexist")
+        self.assertEqual(raised.exception.code, "RETRIEVAL_NOT_FOUND")
+
+    def test_application_must_use_an_experience_the_search_returned(self):
+        first = self.add_case()
+        second = self.add_case(text="A different case with a different mechanism.",
+                               topic="cooking")
+        wanted = self.add_experience([first])["experience_id"]
+        other = self.add_experience([second], mechanism_key="d04:cooking-order",
+                                    applies_to={"audience": ["designers"],
+                                                "topics": ["cooking"],
+                                                "languages": ["zh"],
+                                                "purposes": ["reach"]})["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.assertEqual(self.retrieve()["experiences"][0]["experience_id"], wanted)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(other, retrieval_id)
+        self.assertEqual(raised.exception.code, "EXPERIENCE_NOT_RETRIEVED")
+
+    def test_application_needs_a_draft_location_and_fit_reason(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id, content_id="", draft_id="")
+        self.assertEqual(raised.exception.code, "DRAFT_REQUIRED")
+        with self.assertRaisesRegex(experience.LedgerBlocked, "application_location"):
+            self.apply(ident, retrieval_id, application_location="")
+        with self.assertRaisesRegex(experience.LedgerBlocked, "fit_reason"):
+            self.apply(ident, retrieval_id, fit_reason="")
+        with self.assertRaisesRegex(experience.LedgerBlocked, "applied_note"):
+            self.apply(ident, retrieval_id, applied_note="")
+
+    def test_application_query_must_match_the_retrieval(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id, query={"topic": "cooking"})
+        self.assertEqual(raised.exception.code, "QUERY_MISMATCH")
+
+    def test_application_binds_the_experience_version(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        applied = self.apply(ident, retrieval_id)
+        stored = json.loads((self.data / experience.APPLICATIONS_FILE).read_text(
+            encoding="utf-8").splitlines()[0])
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(stored["experience_sha256"],
+                         experience._experience_digest(document["experiences"][0]))
+        self.assertEqual(stored["application_id"], applied["application_id"])
+        self.assertEqual(stored["receipt_kind"], "PROGRAM_RECORD")
+        self.assertEqual(stored["semantic_acceptance"], "NOT_RUN")
+        self.assertEqual(applied["semantic_acceptance"], "NOT_RUN")
+
+    def test_application_rejects_a_paused_experience(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        experience.set_stage(self.data, ident, "paused", note="boundary failed",
+                             reviewer="Founder", confirmed=True)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id)
+        self.assertEqual(raised.exception.code, "EXPERIENCE_PAUSED")
+
+    def test_same_content_and_experience_is_a_duplicate_application(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        first = self.apply(ident, retrieval_id)
+        second = self.apply(ident, retrieval_id)
+        self.assertEqual(first["status"], "APPLIED")
+        self.assertEqual(second["status"], "DUPLICATE")
+
+    def test_application_records_and_counts_in_verify(self):
+        ident = self.published_experience()
+        result = experience.verify(self.data)
+        self.assertEqual(result["status"], "VERIFIED")
+        self.assertEqual(result["application_count"], 1)
+        receipts = (self.data / experience.APPLICATIONS_FILE).read_text(
+            encoding="utf-8").splitlines()
+        stored = json.loads(receipts[0])
+        self.assertEqual(stored["experience_id"], ident)
+        self.assertIn("failure-first", stored["applied_note"].lower())
+
+    # -- F03 anti-pattern isolation ----------------------------------------
+
+    def test_all_anti_pattern_cases_cannot_become_a_positive_mechanism(self):
+        case_id = self.add_case(text="Engagement bait with a fabricated number.",
+                                anti_pattern=True)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.add_experience([case_id])
+        self.assertEqual(raised.exception.code, "CASE_KIND_CONFLICT")
+
+    def test_anti_pattern_needs_a_risk_note_and_a_research_stage(self):
+        case_id = self.add_case(text="Bait with a fabricated benchmark.", anti_pattern=True)
+        with self.assertRaisesRegex(experience.LedgerBlocked, "risk_note"):
+            self.add_experience([case_id], anti_pattern=True,
+                                mechanism_key="d02:fabricated-benchmark")
+        with self.assertRaises(experience.LedgerBlocked):
+            self.add_experience([case_id], anti_pattern=True, risk_note="Do not fabricate data.",
+                                mechanism_key="d02:fabricated-benchmark",
+                                evidence_stage="self_supported")
+
+    def test_anti_pattern_never_enters_normal_recommendations(self):
+        case_id = self.add_case(text="Bait with a fabricated benchmark.", anti_pattern=True)
+        ident = self.add_experience(
+            [case_id], anti_pattern=True, risk_note="Never fabricate a benchmark.",
+            mechanism_key="d02:fabricated-benchmark")["experience_id"]
+        normal = experience.search(self.data, topic="agent-tools", audience="developers",
+                                   language="zh", purpose="reach")
+        self.assertEqual(normal["status"], "NO_MATCH")
+        self.assertEqual(normal["withheld"]["anti_pattern"], 1)
+        risk = experience.search(self.data, topic="agent-tools", audience="developers",
+                                 language="zh", purpose="reach", include_anti_pattern=True)
+        self.assertEqual(risk["status"], "MATCH")
+        self.assertEqual(risk["experiences"][0]["experience_id"], ident)
+        self.assertEqual(risk["experiences"][0]["use"], "RISK_IDENTIFICATION_ONLY")
+        self.assertTrue(risk["experiences"][0]["anti_pattern"])
+        self.assertIn("Never fabricate", risk["experiences"][0]["risk_note"])
+        digest = (self.data / experience.DIGEST_FILE).read_text(encoding="utf-8")
+        self.assertIn("risk identification only", digest.lower())
+
+    def test_anti_pattern_cannot_be_applied_or_published(self):
+        case_id = self.add_case(text="Bait with a fabricated benchmark.", anti_pattern=True)
+        ident = self.add_experience(
+            [case_id], anti_pattern=True, risk_note="Never fabricate a benchmark.",
+            mechanism_key="d02:fabricated-benchmark")["experience_id"]
+        risk = experience.search(self.data, topic="agent-tools", audience="developers",
+                                 language="zh", purpose="reach", include_anti_pattern=True)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, risk["retrieval_id"])
+        self.assertEqual(raised.exception.code, "ANTI_PATTERN_NOT_APPLICABLE")
+
+    # -- F04 retrieval applicability ---------------------------------------
+
+    def test_language_only_match_is_not_applicability(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        result = experience.search(self.data, language="zh")
+        self.assertEqual(result["status"], "NO_MATCH")
+
+    def test_purpose_only_match_is_not_applicability(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        result = experience.search(self.data, purpose="reach")
+        self.assertEqual(result["status"], "NO_MATCH")
+
+    def test_explicit_language_conflict_is_excluded(self):
+        case_id = self.add_case()
+        self.add_experience([case_id], applies_to={"audience": ["developers"],
+                                                   "topics": ["agent-tools"],
+                                                   "languages": ["zh"], "purposes": ["reach"]})
+        result = experience.search(self.data, topic="agent-tools", language="en")
+        self.assertEqual(result["status"], "NO_MATCH")
+
+    def test_cross_topic_transfer_is_allowed_but_flagged(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        result = experience.search(self.data, topic="hiring", audience="developers",
+                                   language="zh", purpose="reach")
+        self.assertEqual(result["status"], "MATCH")
+        entry = result["experiences"][0]
+        self.assertTrue(entry["transfer_required"])
+        self.assertIn("cross-topic", entry["fit_reason"])
+
+    def test_audience_conflict_downgrades_without_hiding_a_topic_match(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        result = experience.search(self.data, topic="agent-tools", audience="designers",
+                                   language="zh", purpose="reach")
+        self.assertEqual(result["status"], "MATCH")
+        self.assertIn("audience differs", result["experiences"][0]["fit_reason"])
+
+    def test_scope_revision_is_kept_in_history(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        merged = self.add_experience([case_id], applies_to={
+            "audience": ["developers", "technical-founders"], "topics": ["agent-tools"],
+            "languages": ["zh", "en"], "purposes": ["reach", "trust"]},
+            boundary="Fails when the failure has no verified owner incident.")
+        self.assertIn("applies_to", merged["changed"])
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        history = document["experiences"][0]["history"][-1]
+        self.assertIn("applies_to", history["changed"])
+        result = experience.search(self.data, topic="agent-tools", audience="technical-founders",
+                                   language="zh", purpose="trust")
+        self.assertEqual(result["status"], "MATCH")
+
     # -- retrieval ----------------------------------------------------------
 
     def test_search_matches_and_writes_a_retrieval_receipt(self):
         case_id = self.add_case()
         ident = self.add_experience([case_id])["experience_id"]
-        result = experience.search(self.data, topic="agent-tools", audience="developers",
-                                   language="zh", purpose="reach")
+        result = self.retrieve()
         self.assertEqual(result["status"], "MATCH")
         self.assertEqual(result["experiences"][0]["experience_id"], ident)
-        self.assertEqual(set(result["experiences"][0]["matched_on"]), {"topic", "audience",
-                                                                      "language", "purpose"})
+        self.assertEqual(set(result["experiences"][0]["matched_on"]),
+                         {"topic", "audience", "language", "purpose"})
         receipts = (self.data / experience.RETRIEVALS_FILE).read_text(encoding="utf-8").splitlines()
-        self.assertEqual(json.loads(receipts[0])["returned"], [ident])
+        stored = json.loads(receipts[0])
+        self.assertEqual(stored["returned"], [ident])
+        self.assertEqual(stored["retrieval_id"], result["retrieval_id"])
 
     def test_no_match_is_honest_and_still_receipted(self):
         case_id = self.add_case()
@@ -284,13 +624,6 @@ class ExperienceLedgerTests(unittest.TestCase):
         with self.assertRaises(experience.LedgerBlocked) as raised:
             experience.search(self.data)
         self.assertEqual(raised.exception.code, "QUERY_REQUIRED")
-
-    def test_language_mismatch_does_not_match(self):
-        case_id = self.add_case()
-        self.add_experience([case_id])
-        result = experience.search(self.data, language="mixed")
-        # "zh"/"en" do not claim a mixed-language post; no other field matches.
-        self.assertEqual(result["status"], "NO_MATCH")
 
     # -- digest and read-back ----------------------------------------------
 
@@ -311,6 +644,7 @@ class ExperienceLedgerTests(unittest.TestCase):
         self.assertEqual(result["case_count"], 1)
         self.assertEqual(result["experience_count"], 1)
         self.assertFalse(result["raw_text_stored"])
+        self.assertTrue(result["single_writer"])
 
     def test_verify_flags_a_dangling_case_reference(self):
         case_id = self.add_case()
@@ -321,111 +655,243 @@ class ExperienceLedgerTests(unittest.TestCase):
             json.dumps(document, ensure_ascii=False), encoding="utf-8")
         result = experience.verify(self.data)
         self.assertEqual(result["status"], "PROBLEMS")
-        self.assertIn("missing cases", result["problems"][0])
+        self.assertTrue(any("missing cases" in item for item in result["problems"]))
 
-    def test_a_fresh_process_reads_back_the_persisted_ledger(self):
+    def test_verify_flags_an_orphan_publication(self):
+        ident = self.published_experience()
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        document["experiences"][0]["publications"][0]["application_id"] = "XA-ghost"
+        (self.data / experience.EXPERIENCES_FILE).write_text(
+            json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        experience.digest(self.data)
+        result = experience.verify(self.data)
+        self.assertEqual(result["status"], "PROBLEMS")
+        self.assertTrue(any("no application receipt" in item for item in result["problems"]),
+                        result["problems"])
+
+    def test_verify_flags_a_stale_digest_and_an_interrupted_write(self):
+        case_id = self.add_case()
+        self.add_experience([case_id])
+        (self.data / experience.DIGEST_FILE).write_text("stale\n", encoding="utf-8")
+        (self.data / "writing-experiences.json.tmp").write_text("partial", encoding="utf-8")
+        result = experience.verify(self.data)
+        self.assertEqual(result["status"], "PROBLEMS")
+        self.assertTrue(any("stale" in item for item in result["problems"]))
+        self.assertTrue(any("interrupted write" in item for item in result["problems"]))
+
+    def test_fresh_process_reads_back_the_persisted_ledger(self):
         case_id = self.add_case()
         ident = self.add_experience([case_id])["experience_id"]
-        run = hidden_run([python_executable(),
-                          str(ROOT / "scripts" / "x_experience_ledger.py"),
-                          "verify", "--data-dir", str(self.data)])
+        run = hidden_run([python_executable(), SCRIPT, "verify", "--data-dir", str(self.data)])
         self.assertEqual(run.returncode, 0, run.stderr)
         payload = json.loads(run.stdout)
         self.assertEqual(payload["status"], "VERIFIED")
         self.assertEqual(payload["experience_count"], 1)
-        search = hidden_run([python_executable(),
-                             str(ROOT / "scripts" / "x_experience_ledger.py"),
-                             "search", "--data-dir", str(self.data),
-                             "--topic", "agent-tools"])
+        search = hidden_run([python_executable(), SCRIPT, "search", "--data-dir",
+                             str(self.data), "--topic", "agent-tools"])
         self.assertEqual(search.returncode, 0, search.stderr)
         self.assertEqual(json.loads(search.stdout)["experiences"][0]["experience_id"], ident)
 
     def test_cli_blocks_an_in_repository_directory(self):
-        run = hidden_run([python_executable(),
-                          str(ROOT / "scripts" / "x_experience_ledger.py"),
-                          "init", "--data-dir", str(ROOT / "projects" / "x-growth-en" / "l")])
+        run = hidden_run([python_executable(), SCRIPT, "init", "--data-dir",
+                          str(ROOT / "projects" / "x-growth-en" / "l")])
         self.assertEqual(run.returncode, 4)
         self.assertIn("PRIVATE_LOCATION_REQUIRED", run.stderr)
 
-    # -- creation-stage application receipts --------------------------------
+    # -- F07 same-age feedback ---------------------------------------------
 
-    def test_application_requires_an_existing_experience(self):
+    def test_feedback_reports_missing_data_without_inventing_values(self):
+        ident = self.published_experience()
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("20261212-002", 1000)],
+                            baseline=[500, 600, 700], include_snapshots=False)
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        receipt = result["receipts"][0]
+        self.assertEqual(receipt["data_state"], "DATA_MISSING")
+        self.assertEqual(receipt["verdict"], "INSUFFICIENT_DATA")
+        self.assertTrue(receipt["baseline_samples"] == 3)
+        self.assertFalse(result["metrics_copied"])
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(document["experiences"][0]["evidence_stage"], "published")
+
+    def test_feedback_flags_a_content_id_or_url_mismatch(self):
+        ident = self.published_experience()
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("20261212-002", 1000)],
+                            baseline=[500, 600, 700], override_url="https://x.com/me/status/7777777777")
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        self.assertEqual(result["receipts"][0]["data_state"], "LINK_MISMATCH")
+        self.assertEqual(result["receipts"][0]["entries"][0]["state"], "URL_MISMATCH")
+
+    def test_feedback_flags_an_incomparable_age_window(self):
+        ident = self.published_experience()
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("20261212-002", 1000)],
+                            baseline=[500, 600, 700], observed_hours=48)
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        self.assertEqual(result["receipts"][0]["data_state"], "DATA_MISSING")
+        self.assertEqual(result["receipts"][0]["entries"][0]["state"], "AGE_INCOMPARABLE")
+
+    def test_feedback_flags_mixed_metric_definitions(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        self.publish(ident, content_id="c-one", url="https://x.com/me/status/1111111111")
+        self.apply(ident, retrieval_id, content_id="c-two")
+        self.publish(ident, content_id="c-two", url="https://x.com/me/status/2222222222")
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("c-one", 1000), ("c-two", 1200)],
+                            baseline=[500, 600, 700], definitions=("native_v1", "native_v2"))
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        self.assertEqual(result["receipts"][0]["data_state"], "DEFINITION_INCOMPARABLE")
+
+    def test_feedback_suggests_adjustment_when_data_does_not_support(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        self.publish(ident, content_id="c-one", url="https://x.com/me/status/1111111111")
+        self.apply(ident, retrieval_id, content_id="c-two")
+        self.publish(ident, content_id="c-two", url="https://x.com/me/status/2222222222")
+        metrics = Path(self.tmp.name) / "metrics"
+        self._write_metrics(metrics, targets=[("c-one", 100), ("c-two", 120)],
+                            baseline=[1000, 1200, 1500])
+        result = experience.feedback(self.data, data_dir=metrics, window="T+24H")
+        receipt = result["receipts"][0]
+        self.assertEqual(receipt["verdict"], "ADJUST_OR_PAUSE_SUGGESTED")
+        self.assertIn("Review the boundary", receipt["proposed_action"])
+        self.assertTrue(result["owner_confirmation_required"])
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(document["experiences"][0]["evidence_stage"], "published")
+
+    def test_feedback_rejects_a_public_metrics_directory(self):
         with self.assertRaises(experience.LedgerBlocked) as raised:
-            experience.record_application(self.data, application_payload("XE-missing"),
-                                          reviewer="Founder", confirmed=True)
-        self.assertEqual(raised.exception.code, "EXPERIENCE_MISSING")
+            experience.feedback(self.data, data_dir=ROOT / "projects" / "x-growth-en")
+        self.assertEqual(raised.exception.code, "PRIVATE_LOCATION_REQUIRED")
 
-    def test_application_needs_a_query_and_an_applied_note(self):
-        case_id = self.add_case()
-        ident = self.add_experience([case_id])["experience_id"]
-        with self.assertRaisesRegex(experience.LedgerBlocked, "query needs"):
-            experience.record_application(
-                self.data, application_payload(ident, query={}),
-                reviewer="Founder", confirmed=True)
-        with self.assertRaisesRegex(experience.LedgerBlocked, "applied_note"):
-            experience.record_application(
-                self.data, application_payload(ident, applied_note=""),
-                reviewer="Founder", confirmed=True)
+    # -- F08 concurrent writers --------------------------------------------
 
-    def test_application_records_and_counts_in_verify(self):
+    def test_two_processes_recording_different_experiences_do_not_lose_writes(self):
         case_id = self.add_case()
-        ident = self.add_experience([case_id])["experience_id"]
-        applied = experience.record_application(
-            self.data, application_payload(ident), reviewer="Founder", confirmed=True)
-        self.assertEqual(applied["status"], "APPLIED")
-        self.assertEqual(applied["experience_id"], ident)
-        result = experience.verify(self.data)
-        self.assertEqual(result["status"], "VERIFIED")
-        self.assertEqual(result["application_count"], 1)
-        receipts = (self.data / experience.APPLICATIONS_FILE).read_text(encoding="utf-8").splitlines()
-        stored = json.loads(receipts[0])
-        self.assertEqual(stored["experience_id"], ident)
-        self.assertIn("failure-first", stored["applied_note"].lower())
-
-    def test_same_content_and_experience_is_a_duplicate_application(self):
-        case_id = self.add_case()
-        ident = self.add_experience([case_id])["experience_id"]
-        first = experience.record_application(
-            self.data, application_payload(ident), reviewer="Founder", confirmed=True)
-        second = experience.record_application(
-            self.data, application_payload(ident), reviewer="Founder", confirmed=True)
-        self.assertEqual(first["status"], "APPLIED")
-        self.assertEqual(second["status"], "DUPLICATE")
-
-    def test_verify_flags_an_application_to_a_missing_experience(self):
-        case_id = self.add_case()
-        self.add_experience([case_id])
-        (self.data / experience.APPLICATIONS_FILE).write_text(
-            json.dumps({"application_id": "XA-ghost", "experience_id": "XE-missing"}) + "\n",
+        worker = Path(self.tmp.name) / "worker-distinct.py"
+        worker.write_text(
+            "import sys\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from contentops.x import experience\n"
+            "data, case_id, label = Path(sys.argv[4]), sys.argv[2], sys.argv[3]\n"
+            "base = dict(statement='s', transfer='t', boundary='b',\n"
+            "    applies_to={'audience': ['developers'], 'topics': ['agent-tools'],\n"
+            "                'languages': ['zh'], 'purposes': ['reach']},\n"
+            "    evidence_stage='hypothesis', case_ids=[case_id], note='n')\n"
+            "for i in range(5):\n"
+            "    payload = dict(base)\n"
+            "    payload['mechanism_key'] = 'd0%d:key-%s' % (i, label)\n"
+            "    print(experience.record_experience(data, payload,\n"
+            "          reviewer='Founder', confirmed=True)['status'])\n",
             encoding="utf-8")
-        result = experience.verify(self.data)
-        self.assertEqual(result["status"], "PROBLEMS")
-        self.assertIn("missing experience", result["problems"][0])
+        runs = [hidden_run([python_executable(), str(worker), str(ROOT / "src"), case_id,
+                            label, str(self.data)]) for label in ("a", "b")]
+        for run in runs:
+            self.assertEqual(run.returncode, 0, run.stderr)
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(len(document["experiences"]), 10)
+        self.assertEqual(experience.verify(self.data)["status"], "VERIFIED")
 
-    def test_case_to_application_round_trip_across_fresh_processes(self):
-        case_id = self.add_case()
-        ident = self.add_experience([case_id])["experience_id"]
-        script = str(ROOT / "scripts" / "x_experience_ledger.py")
-        search = hidden_run([python_executable(), script, "search",
-                             "--data-dir", str(self.data), "--topic", "agent-tools",
-                             "--audience", "developers", "--purpose", "reach"])
-        self.assertEqual(search.returncode, 0, search.stderr)
-        self.assertEqual(json.loads(search.stdout)["experiences"][0]["experience_id"], ident)
-        application_file = Path(self.tmp.name) / "application.json"
-        application_file.write_text(json.dumps(application_payload(ident)),
-                                    encoding="utf-8")
-        applied = hidden_run([python_executable(), script, "record-application",
-                              "--data-dir", str(self.data),
-                              "--application", str(application_file),
-                              "--reviewer", "Founder", "--confirm"])
-        self.assertEqual(applied.returncode, 0, applied.stderr)
-        self.assertEqual(json.loads(applied.stdout)["status"], "APPLIED")
-        verify = hidden_run([python_executable(), script, "verify",
-                             "--data-dir", str(self.data)])
-        self.assertEqual(verify.returncode, 0, verify.stderr)
-        payload = json.loads(verify.stdout)
-        self.assertEqual(payload["status"], "VERIFIED")
-        self.assertEqual(payload["application_count"], 1)
+    def test_two_processes_merging_one_experience_keep_every_case(self):
+        cases = [self.add_case(text=f"Case number {index} about the same mechanism.")
+                 for index in range(10)]
+        first = self.add_experience([cases[0]])["experience_id"]
+        worker = Path(self.tmp.name) / "worker-merge.py"
+        worker.write_text(
+            "import sys\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from contentops.x import experience\n"
+            "batch, data = sys.argv[2].split(','), Path(sys.argv[3])\n"
+            "base = dict(mechanism_key='d02:failure-first-hook',\n"
+            "    statement='Lead with the failure.', transfer='t', boundary='b',\n"
+            "    applies_to={'audience': ['developers'], 'topics': ['agent-tools'],\n"
+            "                'languages': ['zh'], 'purposes': ['reach']},\n"
+            "    evidence_stage='external_observed', note='n')\n"
+            "for case in batch:\n"
+            "    payload = dict(base)\n"
+            "    payload['case_ids'] = [case]\n"
+            "    print(experience.record_experience(data, payload,\n"
+            "          reviewer='Founder', confirmed=True)['status'])\n",
+            encoding="utf-8")
+        batches = [",".join(cases[1:6]), ",".join(cases[6:])]
+        runs = [hidden_run([python_executable(), str(worker), str(ROOT / "src"), batch,
+                            str(self.data)]) for batch in batches]
+        for run in runs:
+            self.assertEqual(run.returncode, 0, run.stderr)
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(len(document["experiences"]), 1)
+        self.assertEqual(document["experiences"][0]["experience_id"], first)
+        self.assertEqual(sorted(document["experiences"][0]["case_ids"]), sorted(cases))
+        self.assertEqual(experience.verify(self.data)["status"], "VERIFIED")
+
+    # -- test fixtures ------------------------------------------------------
+
+    def _write_metrics(self, directory: Path, *, targets, baseline=None,
+                       include_snapshots=True, observed_hours=24,
+                       override_url=None, definitions=None):
+        """Write the existing CSV contracts with synthetic rows in a temp dir."""
+        import csv
+        directory.mkdir(parents=True, exist_ok=True)
+        posts = directory / "posts.csv"
+        snapshots = directory / "x-metric-snapshots.csv"
+        post_rows = []
+        snapshot_rows = []
+        definitions = list(definitions or ())
+        published = "2026-12-01T00:00:00+00:00"
+        for index, (content_id, impressions) in enumerate(targets):
+            url = (override_url if override_url and index == 0
+                   else {"c-one": "https://x.com/me/status/1111111111",
+                         "c-two": "https://x.com/me/status/2222222222"}.get(
+                             content_id, f"https://x.com/me/status/{1111111111 + index}"))
+            post_rows.append({
+                "content_id": content_id, "mode": "original", "status": "published",
+                "x_post_url": url, "account_handle": "me", "post_published_at": published,
+            })
+            if include_snapshots:
+                snapshot_rows.append({
+                    "content_id": content_id, "x_post_url": url,
+                    "observed_at": f"2026-12-{2 if observed_hours <= 24 else 3:02d}T00:00:00+00:00",
+                    "age_window": "T+24H", "metric_source": "native_manual",
+                    "metric_definition_version": (definitions[index] if index < len(definitions)
+                                                  else "native_v1"),
+                    "data_access": "available", "organic_paid": "organic",
+                    "impressions": str(impressions), "engagements": "10",
+                    "qualified_signal_count": "1",
+                })
+        for index, impressions in enumerate(baseline or []):
+            content_id = f"base-{index}"
+            url = f"https://x.com/me/status/{9000000000 + index}"
+            post_rows.append({
+                "content_id": content_id, "mode": "original", "status": "published",
+                "x_post_url": url, "account_handle": "me", "post_published_at": published,
+            })
+            snapshot_rows.append({
+                "content_id": content_id, "x_post_url": url,
+                "observed_at": "2026-12-02T00:00:00+00:00", "age_window": "T+24H",
+                "metric_source": "native_manual", "metric_definition_version": "native_v1",
+                "data_access": "available", "organic_paid": "organic",
+                "impressions": str(impressions), "engagements": "10",
+                "qualified_signal_count": "1",
+            })
+        with posts.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(post_rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(post_rows)
+        with snapshots.open("w", newline="", encoding="utf-8") as handle:
+            fields = ("content_id", "x_post_url", "observed_at", "age_window",
+                      "metric_source", "metric_definition_version", "data_access",
+                      "organic_paid", "impressions", "engagements", "qualified_signal_count")
+            writer = csv.DictWriter(handle, fieldnames=list(fields))
+            writer.writeheader()
+            writer.writerows(snapshot_rows)
 
 
 class ExperienceContractTests(unittest.TestCase):
@@ -454,11 +920,11 @@ class ExperienceContractTests(unittest.TestCase):
         self.assertIn("record-application", copywriter)
 
     def test_cli_exposes_the_contract_commands(self):
-        run = hidden_run([python_executable(),
-                          str(ROOT / "scripts" / "x_experience_ledger.py"), "--help"])
+        run = hidden_run([python_executable(), SCRIPT, "--help"])
         self.assertEqual(run.returncode, 0, run.stderr)
         for command in ("init", "record-case", "record-experience", "record-application",
-                        "search", "link-publication", "set-stage", "verify"):
+                        "search", "link-publication", "set-stage", "feedback", "digest",
+                        "verify"):
             self.assertIn(command, run.stdout)
 
 

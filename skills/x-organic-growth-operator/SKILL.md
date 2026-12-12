@@ -87,7 +87,11 @@ and, only with an explicit human confirmation, record the case and any merged
 experience in the operator's private ledger via `scripts/x_experience_ledger.py`.
 Store no raw third-party text, handle or unverified metric; mark unseen
 dimensions `unknown`; record harmful high-engagement material only as an
-`anti_pattern`. If nothing reusable is visible, skip sinking. This route never
+`anti_pattern` with a risk note, never as positive advice, and keep it out of
+the normal recommendation list. A mechanism earns `applied`/`published`/
+`self_supported` only through a recorded application, a linked publication and
+same-age feedback; never upgrade it from one URL. If nothing reusable is
+visible, skip sinking. This route never
 posts, fetches, scrapes or adds a numeric rubric.
 
 ## Workflow
