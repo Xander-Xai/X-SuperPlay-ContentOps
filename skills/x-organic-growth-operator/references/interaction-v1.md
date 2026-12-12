@@ -11,6 +11,72 @@ For every pasted post (text enough for a safe preliminary draft; source URL/meta
 - SKIP: spam/reciprocity bait, repeated or irrelevant comment, manipulation, harmful or unverifiable claim with no safe contribution, privacy/rights risk. No quota; no reply by default.
 These are advisory choices, not new pipeline statuses. Bare text may support a conditional reply, not a verified badge. Do not ask unnecessary questions if harmless reply possible.
 
+### A1. Manual candidate screening / 人工帖子筛选操作卡 (2026-12-12)
+
+This elaborates section A for a human scanning X search results or a supplied screenshot. It is qualitative triage, not a new score, quota, experiment, or algorithm claim. Prioritize genuine reader needs and own-post questions; account relevance and a meaningful contribution take precedence over popularity or badge status. Use only visible/supplied observations; unknown stays unknown.
+
+| Dimension / 维度 | What to inspect / 判断方法 |
+|---|---|
+| Audience fit / 受众匹配 | Does the author or actual discussion audience plausibly care about the account's AI, work, business, culture or everyday-life content? Keyword match alone is insufficient; inspect thread/profile when useful. |
+| Incremental value / 评论增量 | Can the owner add a specific fact, useful solution, real experience, counterexample, question, humor or sincere connection? Read existing replies for duplication. No meaningful contribution: observe or skip regardless of views. |
+| Recency / 时效性 | Read visible post age and recent replies, topical relevance and whether the conversation is still alive. Older posts can be worthwhile; fresh posts have uncertain reach. No fixed early-reply window or time cutoff. |
+| Reach opportunity / 曝光机会 | Visible source-post views show accumulated attention only, not unique people, future traffic, own-reply views or qualified Home Timeline Q. Likes/reposts are supporting attention signals, not a proxy for reader fit or guaranteed distribution. |
+| Reply competition / 评论竞争 | Inspect reply count AND content: duplication, meaningful threads, unanswered questions, author responses. Few visible replies with many views can be an exploration candidate, not proof of low competition or better ranking; many replies may still contain unmet needs. No hard views/replies ratio. |
+| Badge / 蓝标 | Relevant active blue-check readers/creators are preferred, never a hard gate. Inspect actual UI; unknown if not visible. Badge alone is not identity proof, audience qualification or evidence of Q. Non-badged genuine readers remain eligible. |
+| Author activity and relationship / 作者活跃与关系 | Look for substantive recent replies or an existing conversation; genuine continuation or own-post questions can outrank viral opportunities. Never infer activity from a badge or follower count alone. |
+
+Safety, truth, privacy, rights and anti-spam boundaries override every dimension. Do not assume visibility of unseen media or thread context.
+
+**Relative importance and conflicts / 指标权重与冲突取舍 (qualitative, not numeric):**
+
+- Essential (极高): audience fit and incremental value. These determine whether an external candidate is worth engaging with in the first place; a genuine reader question is a valid relevance/value case.
+- Opportunity signals (高): recency, observed reach, and reply competition. Use these to prioritize among otherwise relevant, useful candidates, not as eligibility gates. Likes/reposts are supporting signals only.
+- Preference and relationship signals (中高): badge and author participation. Prefer relevant active blue-check readers/creators when other conditions are comparable; an existing genuine relationship or unanswered own-post question can outrank a viral post. No badge is required.
+- For similarly relevant, safe and useful external opportunities, a high-view post with relatively few visible replies is a priority **to inspect** for a distinct contribution and active discussion, not an automatic reply. A fresh low-view post with a genuine need is also worth trying; a crowded high-view post needs a distinctive angle. If the candidate is irrelevant or offers no real contribution, skip/observe even if viral. If author activity, badge or audience fit cannot be seen, do not invent them. Do not create numeric weights, hard thresholds, view/reply ratios, or estimates of future reach.
+
+**中文记忆顺序：** 先看「受众、增量」，再看「时间、曝光、评论」，最后结合「蓝标、作者活跃度与关系」；真实问题和已有真实交流优先，安全边界始终优先。
+
+**10-second first pass / 十秒初筛:** (1) Is the audience relevant or is this a genuine question worth answering? (2) Can I contribute something new or sincerely useful? (3) Is there a plausible ongoing discussion or attention opportunity? (4) Is there someone worth engaging with (including existing readers, regardless of badge)? This is a flexible quick check, not a timer requirement or a four-point score. If irrelevant, duplicative, manipulative or unsafe, SKIP; if relevant but value/evidence/context is unresolved, OBSERVE and inspect only what matters. When a safe, meaningful contribution is available, REPLY_DRAFT even if metrics or badge are unknown. A low-reach genuine question need not satisfy a popularity test. Never force a draft to meet a count.
+
+| Quick-check result / 四问结果 | Decision / 执行 |
+|---|---|
+| Audience irrelevant, or proposed contribution clearly repetitive, empty, manipulative or unsafe | SKIP. Do not let high views or a badge override this. |
+| Audience or contribution uncertain; relevant but no useful angle yet; necessary evidence/context missing | OBSERVE. Inspect the specific gap only if worthwhile; no obligatory draft. |
+| Audience and contribution clear, and discussion/attention or relationship opportunity exists | REPLY_DRAFT if safe. |
+| Audience and contribution clear, but both discussion/attention and relationship opportunities are explicitly absent | Usually OBSERVE for external acquisition; still REPLY_DRAFT for a concrete useful reader question or genuine helpful contribution when worth the time. |
+| Audience and contribution clear; opportunity/relationship signals merely unknown | A safe REPLY_DRAFT is permitted; do not confuse unknown with absent or require a badge, URL or statistics for advisory drafting. |
+
+**Search surfaces / 搜索入口:** Top (热门) is useful for discovering posts with visible attention, but ranking and future reach are unknown; Latest (最新) or date-filtered search is useful for discovering fresh questions and discussions, with uncertain future attention. Also use own notifications, Following, For You, private Lists, Inspiration and relevant trends. Use topic and language filters as helpful, not strict account coverage rules. Neither Top nor Latest is universally superior. Use both opportunistically: Top to inspect already-visible attention and existing discussions (may miss their early stage); Latest to discover fresh discussions, often with less accumulated reply competition but no guaranteed early advantage or future views. Switch according to available useful candidates and time, not a mandatory daily split. Compare only with the existing private observation process in D, if selected as the sole primary experiment. No new source tags or separate experiment.
+
+**Illustrative decisions (synthetic; no platform outcome claimed):**
+
+| Candidate | Advisory decision |
+|---|---|
+| Relevant AI/learning discussion, older same-day post, many visible views and relatively few visible replies, distinct safe contribution | REPLY_DRAFT if context supports it; first check whether the angle is already covered and whether the discussion is active. No promise of reply reach. |
+| Fresh, low-view relevant post with a concrete unanswered question | REPLY_DRAFT if useful; unknown future reach is not a reason to reject. |
+| Popular relevant post with many substantive replies | REPLY_DRAFT only with a distinct contribution; otherwise OBSERVE. |
+| High-view unrelated topic or reciprocal engagement bait | SKIP regardless of badge or view count. |
+| Own-post genuine question, low views, no badge or unknown badge | Prioritize a useful REPLY_DRAFT. |
+| Screenshot lacks the evidence needed for a material factual assertion | OBSERVE or make only a safe conditional contribution that does not assert the missing fact. |
+
+**Worked screenshot-style example / 截图式完整分析示例 (entirely synthetic, not the Owner's screenshot):** a fictional relevant AI/personal-learning post is shown as 10 hours old, with 620K views, 760 likes, 70 reposts, 19 replies and a visible blue check. The suggested angle is to distinguish a persuasive AI self-assessment from behavior changes tested in reality. This example deliberately uses invented illustrative counts, no real handle, screenshot, URL, copied post or real metrics.
+
+| Dimension | Preliminary judgment and evidence |
+|---|---|
+| Audience fit | High tentative fit from topic; actual readers not yet inspected. |
+| Incremental value | Promising distinct practical angle; check existing replies for duplication. |
+| Recency | Same-day but not fresh; actual discussion activity unknown. No fixed 10-hour rule. |
+| Reach opportunity | High observed source attention in this example; likes/reposts support observed attention, future and own-reply exposure unknown. |
+| Reply competition | Few displayed replies relative to views warrant inspection, not proof of low competition, ranking or actual visibility. |
+| Badge | Visible blue check only; identity and qualified audience not established. |
+| Author activity / relationship | Unknown until thread/profile inspection; do not infer it from heat or badge. |
+
+Preliminary outcome: REPLY_DRAFT candidate with a safe distinct angle, not a proven growth opportunity. Check discussion context, recent activity and duplicate replies before sending. If the angle is already covered and nothing useful remains, OBSERVE or SKIP; if safe and useful, provide one natural same-language reply and leave manual publication to the Owner. Example advisory copy (not a real reply or tested result): “AI 的评价再深刻，也需要现实验证。能不能把它指出的一个问题变成具体行动，并观察结果，比评价有多刺耳更重要。” Do not claim to have read an unseen linked article.
+
+**Keep three measurement layers separate / 三层数据口径:** at screening, observe the SOURCE post's age, views, likes, reposts, replies and context (qualitative signals only). After manual reply, observe YOUR actual reply's native impressions, profile clicks if available, and substantive two-way exchange using existing age-aligned records. At account level, observe net follows, Creator Studio Q90 and eligibility separately; no attribution of account changes to an individual reply and no counting reply impressions as application Q. If data are missing, record unknown rather than zero; no fabricated precision. See D for definitions, recording and stop conditions. No source screenshot, real handle, third-party text or real metrics in public Git.
+
+For an explicit screening request, briefly give REPLY_DRAFT / OBSERVE / SKIP, the main reason and any consequential unknown or next check; offer the single same-language draft when appropriate. For an ordinary pasted-post reply request, preserve the existing default of just one natural draft or a brief observe/skip note (B). Do not output a mandatory table or ask for unavailable statistics.
+
 ## B. Strategy and natural language (existing Copywriter)
 Choose one primary strategy, not eight drafts:
 - information: one relevant verified fact or missing detail.

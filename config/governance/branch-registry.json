@@ -512,6 +512,14 @@
       "purpose": "Anonymized creator case-learning reference and existing skill links; disposition on landing via PR #247",
       "status": "merged",
       "expires": "2027-01-09"
+    },
+    {
+      "name": "docs/x-interaction-selection-20261212",
+      "pr": 261,
+      "created": "2026-12-12",
+      "purpose": "Manual X interaction candidate-screening clarification in existing Interaction V1 reference; PR #261",
+      "status": "active",
+      "expires": "2027-01-11"
     }
   ]
 }
