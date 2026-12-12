@@ -4,6 +4,11 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-13 (M1 acceptance gaps). Added `draft` and `reply` to the
+> daily CLI; `discover` now reads a local TrendRadar day file and rejects stale
+> local data by name; a missing/corrupt metric snapshots CSV is a named input and
+> the suggested ingest command names its `--source`. No publish, provider call or
+> network source in the daily path.
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
 > machine-wide billing state directory below are unchanged. This entry records the
@@ -566,6 +571,21 @@ calls the X API.
 # URL, owed T+24H/T+72H/T+7D windows, and one next action.
 python scripts/x_daily.py status --project projects/x-growth-en
 
+# Start a topic and scaffold a draft bound to its ContentIntent, through the
+# same service (no direct scripts/x_post.py --new).
+python scripts/x_daily.py draft --project projects/x-growth-en \
+    --topic "Why local-first tools win"
+
+# One advisory reply draft. A first-person test claim needs --evidence;
+# otherwise it is refused REPLY_CLAIM_UNVERIFIED.
+python scripts/x_daily.py reply --project projects/x-growth-en \
+    --text "..." --evidence "ran 3 trials on 2026-12-13; 3/3 passed"
+
+# Offline discovery reads a local TrendRadar day file (--trendradar-db,
+# TRENDRADAR_DB_PATH, or the newest .runtime/trendradar day). Stale local data
+# is rejected by name; no network source is contacted.
+python scripts/x_daily.py discover --project projects/e2e-p2-1024-blocked
+
 # Grade one record; package a READY one for a person to paste and attach.
 python scripts/x_daily.py review --id 20261030-001
 python scripts/x_daily.py package --id 20261030-001
@@ -583,11 +603,12 @@ python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
 
 `--json` prints the full receipt for any command. `status` also returns a
 `queue` summary (pending drafts, pending publish URLs, pending metrics,
-candidates) and `missing_inputs` naming exactly what is absent. `discover`
+candidates) and `missing_inputs` naming exactly what is absent, including a
+missing or unreadable `templates/x-metric-snapshots.csv`. `discover`
 composes the local editorial planner when `--editorial-dir` is given, and
 otherwise runs the account-scoped hotspot router offline: it builds the plan and
-reads only a local cache, never the network, returning an honest empty list plus
-`missing_inputs` when no source is available.
+reads only a local TrendRadar cache, never the network, returning an honest
+empty list plus `missing_inputs` when no source is available.
 
 The same service functions back the local workbench:
 `python scripts/editorial_workspace.py --x-project projects/x-growth-en` renders
