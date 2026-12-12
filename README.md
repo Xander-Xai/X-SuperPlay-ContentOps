@@ -124,6 +124,7 @@ python scripts\qc_video.py projects\my-video
 - 规则：X V2.0-R1 已并入 `main`（#234/#235，修正 #236）——实验节奏（2 条/日目标、起始 0–3 区间、Owner 可调）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁。
 - 真实运营数据：只保存在仓外私有目录，不复制进本仓；本仓只有模板与不含真实指标的结构。
 - 执行边界：不调用 X 发布 API、不自动采集指标；发布由人完成并登记真实 URL。本仓不声称任何发布量、奖励或收入。
+- 互动筛选：日常把原帖文本、截图、搜索结果或收到的回复直接交给 Agent，按 [Interaction V1](skills/x-organic-growth-operator/references/interaction-v1.md) 与 [Growth Operator](skills/x-organic-growth-operator/SKILL.md)、[Copywriter](skills/x-high-engagement-copywriter/SKILL.md) 输出 `REPLY_DRAFT` / `OBSERVE` / `SKIP`；默认一条同语言草稿，发布仍是人工。
 
 ## 7. 视频与图文生产入口
 

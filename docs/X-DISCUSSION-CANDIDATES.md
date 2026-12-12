@@ -30,6 +30,8 @@
   incremental_value 新信息、evidence_quality 证据质量、discussion_potential 讨论空间、
   duplication_risk 重复风险、compliance_risk 规则风险。
 
+**这里的七项 0–5 评分是历史 A/B/C 实验的 CSV 数据契约，只服务该实验与既有排序脚本；日常互动使用 [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) §A1 的定性七维（受众匹配、评论增量、时效、曝光机会、评论竞争、蓝标、作者活跃与关系），由 Agent 自主判断，不要求 Owner 为每条日常回复打分，评分也不是回复门槛。**
+
 输入示例（合成评分，非实际账号数据）：
 AI 工具故障讨论可评 topic_relevance=5、audience_fit=5、incremental_value=4、
 evidence_quality=4、discussion_potential=4、duplication_risk=1、compliance_risk=1。
@@ -45,13 +47,13 @@ evidence_quality=4、discussion_potential=4、duplication_risk=1、compliance_ri
     .local/x-growth-en/candidates-ranked.csv
 
 REVIEW_CANDIDATE 只允许下一步人工看稿。SKIP 会附原因，包括
-无来源链接、未亲自见过、缺评分、受众不匹配、重复或高风险。
+无来源链接、未亲自见过、缺评分（仅历史实验排序）、受众不匹配、重复或高风险。
 评分公式以受众吻合与增量为主，热度最多加 1 分，作者活跃最多加 0.5 分；
 没有算法权重解释，也不是自动评论、自动抓热搜。
 
 仅筛选高分候选，不把排名当成必须发送配额。人工检查完整上下文后，
 可用 skills/x-organic-growth-operator 讨论规划、skills/x-high-engagement-copywriter
-写两种不同的自然回复方向。最终发布必须人工进行。没有合格候选就停止。
+按 Interaction V1 给一条自然回复草稿（必要时另给明确标注的参考翻译，不是第二条可发布评论）。最终发布必须人工进行。没有合格候选就停止。
 
 ## 与真实运营数据闭环的衔接
 

@@ -199,31 +199,26 @@ Five skills are installed in the shared store for the X•超玩1024 workflow:
 - `x-superplay-design-direction`
 
 They are **not declared capabilities**, and the router does not treat them as
-runnable. Their bodies reference the account-aware content-router layer:
+runnable. Their bodies reference the account-aware content-router layer, which
+merged on `main` through PRs #114/#118 and exists in this checkout:
 
-| Referenced code | Exists on this branch? | Exists on `feat/content-router` (PR #49)? |
-|---|---|---|
-| `scripts/workflow_gate.py` | **yes** (slice S1) | yes |
-| `src/contentops/workflow/{contract,gate}.py` | **yes** (S1) | yes |
-| `src/contentops/workflow/validators.py` | **partial** (S1 seam → S2 wires the `assets` validator) | yes |
-| `src/contentops/workflow/sources.py` | **yes** (slice S2) | yes |
-| `src/contentops/workflow/capture_plan.py` | no (S3, with account config) | yes |
-| `scripts/recording_plan.py` | no (S3 — needs account config) | yes |
-| `scripts/workflow_docs.py` | no (S3/S4 — imports S3/S4 trees) | yes |
-| `src/contentops/workflow/{audience,duration}.py` | no | yes |
-| `scripts/design_router.py` | no | **no** |
+| Referenced code | Exists on this branch / `main`? |
+|---|---|
+| `scripts/workflow_gate.py` | yes |
+| `src/contentops/workflow/{contract,gate}.py` | yes |
+| `src/contentops/workflow/validators.py` | yes |
+| `src/contentops/workflow/sources.py` | yes |
+| `src/contentops/workflow/capture_plan.py` | yes |
+| `scripts/recording_plan.py` | yes |
+| `scripts/workflow_docs.py` | yes |
+| `src/contentops/workflow/{audience,duration}.py` | yes |
+| `scripts/design_router.py` | yes |
 
-The deterministic gate (`workflow_gate.py` + the contract/gate core) landed in
-**slice S1**; the source-candidate contract and its validators landed in
-**slice S2**. The capture plan, `recording_plan.py` and `workflow_docs.py` — and
-the account configuration they read — are **S3**: `recording_plan.py` needs
-`config/accounts/<slug>.json`, which carries business strategy and stays off the
-public repository until that exposure is reviewed. `design_router.py` is
-referenced by `x-superplay-design-direction` and does not exist on any branch
-inspected on 2026-11-01, so that skill needs an edit as well as a merge.
-
-A declaration may be added only after the code it points at exists on the
-integration branch. Declaring a pointer to an unmerged branch would make
+The five skills stay undeclared because they also name paths this checkout does
+not carry, not because the router is unmerged. The authoritative record of those
+paths is `runtime/content-skill-status.json`; this section does not duplicate the
+list. A declaration may be added only after the skill's recorded references match
+the code that exists. Declaring a pointer to missing code would make
 `RESOLVABLE` a false statement, which is the failure this registry exists to
 prevent. Until then the skills are discovery-visible and resolution-blocked.
 
@@ -238,9 +233,9 @@ that has landed, or a skill marked merged whose code is missing.
 | Track | Status | Why |
 |---|---|---|
 | VIDEO (Easel) | discovery-only until a catalog root exists on the host | no vendor content in the public repository |
-| Content production (`x-superplay-*`) | discovered in the shared store, **not declared** | their code lives on the unmerged `feat/content-router` branch; `design_router.py` is absent there too |
+| Content production (`x-superplay-*`) | discovered in the shared store, **not declared** | the content router merged on `main` (PRs #114/#118); the five content skills stay undeclared here, and `runtime/content-skill-status.json` records the paths this checkout does not carry |
 | GZH | BLOCKED | vendored third-party track, rights unverified, not redistributed |
-| X | BLOCKED | platform track is unmerged (`feat/47-x-platform-track`, PR #50) |
+| X | INTEGRATED (MANUAL_ONLY) | X_EDITORIAL handoff exists on `main` (#127); no X API or automated publishing |
 | XHS | BLOCKED | migration is unmerged and under rights review; no catalog root |
 
 ## Boundary
@@ -252,8 +247,9 @@ separate, reviewed decision.
 
 ## Host-invoked operational Skills (not registry capabilities)
 
-Some repository Skills are invoked by a Coding Agent through its host Skill
-loader (Claude Code, Codex, OpenCode), not through this adapter registry.
+Some repository Skills are invoked by a Coding Agent through a host Skill
+loader where one is registered, or by reading the Skill file when the host does
+not register repository Skills (Claude Code, Codex, OpenCode), not through this adapter registry.
 `x-organic-growth-operator` and `x-high-engagement-copywriter` are the X
 interaction pair: the Operator owns the seven-dimension screening and
 `REPLY_DRAFT` / `OBSERVE` / `SKIP` decision, and the Copywriter drafts the
