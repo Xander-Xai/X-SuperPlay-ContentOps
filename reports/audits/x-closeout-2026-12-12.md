@@ -183,7 +183,10 @@ Current state (`origin/main` @ `21a8fbc`, after #267):
   check. It was **not** deleted here.
 - Green CI on each old head is not acceptance of the combined candidate. After
   rebasing, run `dev_check.py` and confirm CI has exactly one step each for the
-  ledger, long-form and image-provider suites.
+  ledger, long-form and image-provider suites. This branch's own required
+  checks passed at `1eae6c4` (runs 48999452402 and 48999457171: Tests
+  ubuntu/windows and Repo policy all `pass`), but that is one branch, not the
+  combined #264+#265+#266+#269 candidate.
 
 **Result: DONE (report), no merge performed.** Combined-candidate acceptance
 remains open until the rebases happen.
