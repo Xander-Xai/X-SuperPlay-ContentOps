@@ -9,12 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-12 — `src/contentops/platforms/delivery_gate.py` now
-> classifies each blocker by the permission it revokes: delivery refuses only when a
-> blocker revokes `PLATFORM_DELIVERY`/`EXTERNAL_WRITE`, a production-only blocker
-> becomes a recorded `required_conditions`, and an unknown code fails closed;
-> `content_kernel.handoff` checks `bundle.status == approved` before the structural
-> rules. No registry row changed and no publication count moved.
+> Last verified: 2026-12-13 — `#259` merged `integration/m1-p0-20261212`; re-read the mapped diff and the facts below are unchanged: `src/contentops/platforms/delivery_gate.py` classifies each blocker by the permission it revokes (delivery refuses only for `PLATFORM_DELIVERY`/`EXTERNAL_WRITE`, a production-only blocker becomes a recorded `required_conditions`, an unknown code fails closed); `content_kernel.handoff` checks `bundle.status == approved` before the structural rules. No registry row changed and no publication count moved.
 > Last verified: 2026-12-11 (P0 security branch) — every graphic delivery path now
 > authorizes before any network/browser action, and the video uploader re-verifies
 > the bound, unexpired delivery grant at the consumer. No registry row changed and
