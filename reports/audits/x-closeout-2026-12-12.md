@@ -1,9 +1,9 @@
 # X learning-loop closeout — 2026-12-12
 
 > Scope: the T01–T08 founder directive. Read-only audits plus the deterministic
-> fixes that were unowned. Branch: `fix/262-handle-dna-resolution` (stacked on
-> PR #265, `origin/main` @ `82be61e` merged in). This report is evidence for a
-> review, not a merge approval.
+> fixes that were unowned. Branch: `fix/262-handle-dna-resolution` (PR #269,
+> stacked on PR #265, `origin/main` @ `82be61e` merged in). This report is
+> evidence for a review, not a merge approval.
 >
 > Status vocabulary: `DONE`, `TEST_PASS`, `MERGED`, `SELF_REPORTED_ONLY`,
 > `PARTIAL`, `NOT_RUN`, `BLOCKED`, `REAL_WORLD_UNVERIFIED`. Green CI is not
@@ -161,8 +161,8 @@ Current state (`origin/main` @ `82be61e`):
   rewrite the same freshness lines and feature rows. #264 and #266 also collide
   in both X `SKILL.md` files at the same insertion anchor.
 - Recommended order: **#264 → #265 → #266**, with #266 last. Each later merge
-  rebases and resolves the shared doc lines once. This branch stacks on #265;
-  do not merge it before #265.
+  rebases and resolves the shared doc lines once. This branch (PR #269) stacks
+  on #265; do not merge it before #265.
 - The branch registry on main is stale: #261/#263 are recorded `active` after
   merging, and #264/#265/#266 have no entries. This branch corrects #261/#263
   to `merged`; the #264/#265/#266 entries belong to their own PRs.
