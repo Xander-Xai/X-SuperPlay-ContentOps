@@ -15,6 +15,7 @@ translation_status: synced
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
 > 最后验证：2026-12-11（P0 安全分支）。复核现有 H3/speech/image/native-TTS 套件中新增的 P0-07 租约测试，以及 M5 handoff 套件中的 approved Bundle 测试；未新增独立套件；其余事实未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-13 —— 已复核私有 X 写作经验台账修复（PR #264）；测试覆盖 F01–F08 回归；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，已核对 #205 字幕行为回归及 #206 分镜抽取对应的 CI 已注册测试套件；没有新增独立测试套件，也没有改变素材证据或人工审核边界。
@@ -77,6 +78,7 @@ python tests/test_media_convergence.py
 |---|---|---:|---|
 | 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
+| X 写作经验台账（私有、合成临时目录） | `tests/test_x_experience_ledger.py` | 69 | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
@@ -111,6 +113,7 @@ python tests/test_media_convergence.py
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
 | 账号路线 | `tests/test_account_route.py` | 12 | 是 |
 | X 有机增长与文案契约 | `tests/test_x_organic_growth.py` | unittest（47 个测试方法，含 11 项文案检查） | 是（最新 main） |
+| X 写作经验台账 | `tests/test_x_experience_ledger.py` | 69 | 是（分支 PR #264） |
 | X 本地学习闭环 | `tests/test_x_learning_loop.py` | 9 | 是（最新 main） |
 | X 讨论候选排序 | `tests/test_x_discussion_candidates.py` | 10 | 是（最新 main） |
 | 跨平台本地学习闭环 | `tests/test_platform_learning_loop.py` | 12 | 是（最新 main） |

@@ -9,6 +9,7 @@
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
 > Last verified: 2026-12-11 (P0 security branch). Re-read the P0-07 lease tests added to the existing H3/speech/image/native-TTS suites and the approved-Bundle tests in the M5 handoff suite; no new suite was introduced; unrelated facts unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-13 — repaired the private X writing-experience ledger change (PR #264); the suite now covers F01–F08 regressions; unrelated facts unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
@@ -69,6 +70,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 |---|---|---:|---|
 | Script smoke | `scripts/test_basic.py` | 10 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
+| X writing-experience ledger (private, synthetic temp dirs) | `tests/test_x_experience_ledger.py` | 69 | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |

@@ -147,3 +147,25 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 ## 互动 V1：非历史来源的人工观察（2026-12-10）
 
 [统一执行参考](../skills/x-organic-growth-operator/references/interaction-v1.md)。灵感/时间线历史 A/B/C 比较契约不变；搜索、Lists、热点、真实关系与自帖回复等新场景可在现有私有周报记录实际渠道，绝不把新渠道伪装成 timeline_ai 或新增 A/B/C 枚举。已发回复沿用 posts.csv 的真实 own/source URL、时间、模式和 notes，原生同龄快照仍用既有指标表；新渠道 experiment_variable 留空 source（可保留真实非来源备注），脚本 `_source` 不识别则 `untagged_posts`，不进入受控分析，不表示实际零结果。手工用既有快照和周报按组描述，记组内全部筛选/跳过/发送工时、去重真实往返、正曝光且有原生点击的逐帖比率中位数及缺失；账号 Q/净粉单独。不得从该探索性观察自动走正式 B/C route；经本人同意可走独立 USER_TOPIC 正常研究门禁。无需为了本专项解决既有真实handle/DNA正式比较限制或添加新数据结构。二次互动（自帖评论、作者/第三方回复、多轮与通知）按同一参考 §C 判断；同一讨论多轮只计一次有效交流，回复曝光不计合格首页曝光，净粉不归因单条回复。
+
+## 写作经验台账的存储权威（2026-12-13）
+
+写作经验台账（`scripts/x_experience_ledger.py` + `src/contentops/x/experience.py`）是私有目录中的最小适配层，不替代任何既有台账。每个事实只有一个权威归属：
+
+| 事实 | 权威归属 | 台账关系 |
+|---|---|---|
+| 案例观察与来源摘要 | `learning-cases.jsonl` | 权威；只存哈希，不存第三方原文 |
+| 可复用写作机制与证据阶段 | `writing-experiences.json` | 权威；按 `mechanism_key` 合并 |
+| 给人/Agent 阅读的摘要 | `experience-digest.md` | **仅派生**；重新生成，不得当作事实源 |
+| 哪次检索返回了什么 | `retrieval-receipts.jsonl` | 审计记录，不是经验 |
+| 哪份草稿用了哪个经验版本 | `application-receipts.jsonl` | 审计记录，不是经验 |
+| 同龄数据说明了什么 | `feedback-receipts.jsonl` | 派生审计；指标仍以 CSV 为准 |
+| 真实发布、时间与 URL | `posts.csv`（既有） | 只引用 `content_id` 与 status URL，不复制 |
+| 同龄曝光与互动 | `x-metric-snapshots.csv`（既有） | 原地读取，不复制 |
+| 账号级粉丝、Q、主页访问 | `x-account-snapshots.csv`（既有） | 不归因到单篇 |
+| 实验范围、语言、主题、工时 | `x-experiment-context.csv`（既有） | 原地读取 |
+| 同行作者基线研究 | Editorial Peers / Peer Patterns | 研究输入，不是自己的经验 |
+| 真实读者需求 | Editorial Inbox | 需求记录，不是经验 |
+| 周度人工复盘与决定 | 私有周报 | 人工叙述，不是规则引擎 |
+
+现有 `posts.csv` 与三张指标表记录**发布了什么、观察到了什么**，但没有字段表达可迁移机制、证据阶段、草稿前的检索、以及草稿使用的经验版本。要表达这些关系，要么扩展公开表，要么保留一个只引用 ID 的私有台账；后者改动更小，且不复制指标表、发布索引或需求台账。真实私有目录兼容性仍为 `BLOCKED_STORAGE_VALIDATION`：不得读取或探测此前被拒绝的私有路径，`--confirm` 只是单次动作确认，不是真实私有写入的长期授权。所有写入持有 `ledger.lock`，两个 Coding Agent 并行不会丢失更新。
