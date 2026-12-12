@@ -227,3 +227,5 @@ Case 1 ran via `claude -p`; cases 2–8 ran in fresh independent sessions on the
 | DAILY_USE_READINESS | PASS | paste a post/screenshot/replies and ask; the route loads by file read and stays MANUAL_ONLY |
 
 **Freeze: FREEZE_READY_WITH_LIMITATIONS.** Remaining limits are real operation, the full Codex/OpenCode §E1 matrix, and the unmerged independent learning PRs. They are not defects to fake.
+
+**Delivery state.** This remediation is PR #272 (`fix/7-x-interaction-final-closeout`, draft) on base `659f453`, and the branch is registered in `config/governance/branch-registry.json`. It is a strict superset of #270 and #271; the merge order and the closure of #268/#270/#271 are Owner decisions, not taken here. All three required checks pass on the PR.
