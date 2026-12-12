@@ -194,3 +194,7 @@ content-router 层：
 ## 边界
 
 `--doctor` 报告结构、许可证、权限声明与越界路径。它不清理权利，不授予权限，也不授权执行。Issue #57 保持开启，直到执行授权成为一个独立的、经审查的决定。
+
+## 由宿主调用的操作型 Skill（非注册表能力）
+
+部分仓库 Skill 由 Coding Agent 通过其宿主 Skill 加载器（Claude Code、Codex、OpenCode）调用，而不是通过本适配器注册表。`x-organic-growth-operator` 与 `x-high-engagement-copywriter` 是 X 互动组合：Operator 负责七维筛选与 `REPLY_DRAFT` / `OBSERVE` / `SKIP` 决策，Copywriter 只撰写被选中的回复。它们有意不出现在 `runtime/skill-registry.json` 中：注册它们会把宿主 Skill 发现与适配器能力解析混为一谈，并暗示存在一条并不存在的执行路径。其触发契约声明在 [AGENTS.md](../AGENTS.md) 与各自的 `SKILL.md` 中；提供的 URL 不授权抓取 X，也不执行任何 X 动作。
