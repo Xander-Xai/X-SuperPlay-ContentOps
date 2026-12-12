@@ -54,7 +54,7 @@
 
 | Property | Verified value |
 |---|---|
-| Base | `main` @ `0979a9d` (#248 interaction-growth docs merged) |
+| Default branch | `main` @ `0979a9d` (branch base; this branch is not merged) |
 | Branch change | private X writing-experience ledger: eight-dimension case contract, case/experience dedupe, evidence stages, publication links, retrieval receipts and creation-stage application receipts; 38 tests wired into CI |
 | Boundary | **Not on `main`.** Private directory only (`.local/` or outside the repo); no network, no platform action, no real private store touched. Real-store compatibility and independent top-level Agent acceptance remain BLOCKED |
 
