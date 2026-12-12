@@ -200,6 +200,34 @@ def _write(path: Path, data: bytes = b"fake-media-bytes") -> Path:
     return path
 
 
+def _real_png() -> bytes:
+    """A real 1x1 PNG.
+
+    V9 content validation sniffs image bytes, so a placeholder string is
+    correctly refused; a gate test that expects a pending decision needs real
+    media.
+    """
+    import base64
+
+    return base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    )
+
+
+def _real_wav() -> bytes:
+    """A short, valid mono WAV so ffprobe can read the audio fixture."""
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(16000)
+        handle.writeframes(b"\x00\x00" * 1600)
+    return buffer.getvalue()
+
+
 def _record(path: str, kind: str = "image", record_id: str = "img_001") -> Dict[str, Any]:
     return {
         "id": record_id,
@@ -529,15 +557,15 @@ def test_every_import_gates_to_pending_human_review_not_ready():
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)
         project = _project(tmp)
-        _write(project / "assets" / "pic.png")
-        _write(project / "assets" / "sfx" / "chime.mp3")
+        _write(project / "assets" / "pic.png", _real_png())
+        _write(project / "assets" / "sfx" / "chime.wav", _real_wav())
         adapter = MediaUseAdapter(skill_dir=tmp / "absent", timeout=5)
         imported = [
             adapter.import_record(
                 _record("assets/pic.png"), project_dir=project, kind="image", license="L"
             ),
             adapter.import_record(
-                _record("assets/sfx/chime.mp3", kind="sfx"),
+                _record("assets/sfx/chime.wav", kind="sfx"),
                 project_dir=project,
                 kind="sfx",
                 license="L",

@@ -31,7 +31,7 @@ def _valid() -> dict:
         "record_type": "content_bundle",
         "bundle_id": "CB-20261101-001",
         "created_at": "2026-11-01T09:00:00+08:00",
-        "status": "draft",
+        "status": "approved",
         "source": {
             "source_id": "SRC-20261101-001",
             "source_refs": ["repo://X-SuperPlay-ContentOps"],

@@ -2,6 +2,8 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
+> Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
 > Last verified: 2026-12-09 — #215 accepted: Future Intelligence per-video 30–300 s with a measured 300 s hard ceiling.
 > Last reviewed: 2026-11-17 against `scripts/qc_video.py`, `scripts/qc_visual.py`
 > and the media QC canonicalization in `src/contentops/media/`.

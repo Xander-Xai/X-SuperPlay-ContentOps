@@ -4,6 +4,12 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
+> native T2A success ordering and the H3 task-reference writes; §8.1 now documents
+> the real machine-wide state directory, the `scripts/paid_lease.py` console and
+> what each provider can actually recover.
+> Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
+> Last verified: 2026-12-11 (P0 security branch). Documented the paid-request lease commands and the approved-Bundle consumption rule; re-read the P0-01..P0-07 diffs; unrelated commands unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -347,8 +353,10 @@ content_bundle:
 ```
 
 The M5 run writes `receipts/bundle-handoff-video.json` before the sources stage.
-A missing/mismatched source map blocks the run; a `PLANNED` platform records a
-delivery blocker but does not block video production.
+A missing/mismatched source map blocks the run. A handoff that records any
+blocker (for example a `PLANNED` platform -> `PLATFORM_PLACEHOLDER`) also blocks
+the run with `M5Blocked` before any media work, instead of producing video that
+cannot be handed off.
 
 Every handoff records the Bundle's logical path, scope and SHA-256, and both
 line builders re-check it: a handoff whose Bundle changed is refused with
@@ -543,6 +551,49 @@ creator UI yourself and run
 `video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
 does not depend on the file name. A tool exit is not a publication; the URL is.
 
+## 7.1 X daily operations
+
+`scripts/x_daily.py` answers "where does today stand, and what is the one next
+action" over the same gate the X track already uses. It never publishes and never
+calls the X API.
+
+```bash
+# The day's state: budget, draft verdicts, rows claiming publication without a
+# URL, owed T+24H/T+72H/T+7D windows, and one next action.
+python scripts/x_daily.py status --project projects/x-growth-en
+
+# Grade one record; package a READY one for a person to paste and attach.
+python scripts/x_daily.py review --id 20261030-001
+python scripts/x_daily.py package --id 20261030-001
+
+# Record the real status URL after a person published it (delegates to
+# scripts/x_post.py --mark-published; a non-x.com status URL is refused first).
+python scripts/x_daily.py publish --id 20261030-001 \
+    --url https://x.com/<handle>/status/<digits> --reviewer <name>
+
+# Append an observed snapshot. Omit a metric if unobserved; a blank needs
+# --missing-reason, and 0 means an observed zero.
+python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
+    --source x_analytics --impressions 1200 --likes 12
+```
+
+`--json` prints the full receipt for any command. `status` also returns a
+`queue` summary (pending drafts, pending publish URLs, pending metrics,
+candidates) and `missing_inputs` naming exactly what is absent. `discover`
+composes the local editorial planner when `--editorial-dir` is given, and
+otherwise runs the account-scoped hotspot router offline: it builds the plan and
+reads only a local cache, never the network, returning an honest empty list plus
+`missing_inputs` when no source is available.
+
+The same service functions back the local workbench:
+`python scripts/editorial_workspace.py --x-project projects/x-growth-en` renders
+the read-only X daily panel (add `--x-review-id <id>` for one review). The UI
+shows a service refusal by its code and never a fake success. The service layer
+also binds a draft to a `ContentIntent` (`start_topic`/`draft_post`; a changed
+topic cannot reuse an old approval) and returns a reply advisory (`draft_reply`)
+that is never written to `posts/` or `posts.csv`; long-form returns
+`NOT_SUPPORTED` when the account DNA declares no such format.
+
 ## 8. Failure handling
 
 If `run_v1.py` returns `BLOCKED`:
@@ -555,6 +606,38 @@ If `qc_video.py` returns `FAIL`:
 - Common causes: duration out of range, aspect ratio wrong, audio missing,
   script/storyboard missing, real-source ratio < 70%
 
+### 8.1 Paid request state and recovery (MiniMax)
+
+Every billable MiniMax request stores one durable reservation in the machine-wide state directory: `D:/Data/ContentOps/billing` on Windows, or `$XDG_STATE_HOME/contentops/billing` (default `~/.local/state/contentops/billing`) on POSIX. `CONTENTOPS_BILLING_STATE_DIR` can override it, but every process/worktree for the same account must use the same directory. The request key includes a SHA-256 of the non-secret account scope and request fingerprint. The lock is an OS advisory lock and coordinates one machine/OS user only; it is not a cross-machine or cross-user distributed lock. Do not copy state between machines or delete a state file to unblock a request.
+
+The lock is released when the process exits; the reservation remains:
+
+| State | Meaning | Safe action |
+|---|---|---|
+| `RESERVED` | Local reservation exists; the transport has not been entered | The same request may re-enter if no attempt evidence contradicts it. |
+| `RUNNING` | Request may have been sent; the outcome is unknown | Check `python scripts/paid_lease.py status --key <key>`. If `active: yes`, do not take over. If orphaned, use `orphans`; keep it blocked until task recovery or evidence-backed reconciliation. |
+| `DEFINITELY_NOT_SUBMITTED` | Positive local evidence proves this attempt was not sent, or an operator reconciled an unknown request with recorded evidence | A deliberate request may proceed. A CLI non-zero exit is **not** proof of non-submission. |
+| `AMBIGUOUS` | Request may have reached the provider or been charged | Never re-create automatically. H3 resume is only available while the lease is `RUNNING` with a verified private task record; an `AMBIGUOUS` H3 record is cleared by `claim` when the artifact is on disk, or by evidence-backed reconciliation after a provider check. |
+| `SUCCEEDED` | Result digest is recorded; for native T2A the raw audio file name and digest are bound | Verify/reuse the exact artifact. State is machine-wide while artifacts are per output root, so a record written by another worktree reports a missing bound file instead of reusing it. Missing or mismatched output is blocked, not silently regenerated. `--force` is an explicit second paid generation only for supported providers. |
+
+Recovery console (read-only unless `--confirm` is supplied):
+
+```powershell
+python scripts\paid_lease.py list
+python scripts\paid_lease.py orphans
+python scripts\paid_lease.py status --key <64-hex-request-key>
+python scripts\paid_lease.py orphan --key <key> --operator <name> --reason "process exited" --confirm
+python scripts\paid_lease.py claim --key <key> --artifact <persisted-audio.wav> --operator <name> --reason "verified paid artifact" --confirm
+python scripts\paid_lease.py reconcile --key <key> --operator <name> --reason "provider task lookup" --evidence "no matching request listed; balance snapshot unchanged" --evidence-source "provider console, 2026-12-12" --confirm
+# only for an unlocked RUNNING record with no task reference and no usable recovery record:
+python scripts\paid_lease.py reconcile --key <key> --operator <name> --reason "task not recoverable" --evidence "..." --evidence-source "..." --running-without-task-ref --confirm
+```
+
+`orphan` only changes an unlocked `RUNNING` record with no task reference to `AMBIGUOUS`; it never authorizes a new create. A live process owns the lock and cannot be taken over. A RUNNING request with a task reference must be resumed by the provider integration (H3 resumes the same task; it never creates a replacement). `claim` binds an existing local file's actual SHA-256 to a RUNNING/AMBIGUOUS request; inspect the file and its provenance first, and a task-linked RUNNING must be resumed rather than claimed. `reconcile` requires a named operator, a reason, the evidence itself, and where that evidence came from; a bare assertion is rejected. It records the outcome as `DEFINITELY_NOT_SUBMITTED`, but this is an operator judgment, not protocol-level exactly-once proof. If the provider cannot provide trustworthy evidence, leave the request blocked.
+
+Speech, Image and Native TTS have no provider task id to resume. A hard process kill can leave them RUNNING; a caught `KeyboardInterrupt` becomes AMBIGUOUS. Native TTS persists its paid WAV before recording SUCCEEDED. A crash after the atomic rename but before success is recovered with `claim` on `activation-raw.wav`; an existing SUCCEEDED WAV is reused only when its digest matches. A crash between the file write and the rename leaves `activation-raw.wav.partial`, which the script refuses to ignore: confirm it is a complete RIFF/WAVE file, rename it to `activation-raw.wav`, record its SHA-256 (there is no earlier digest to compare against), and only then run `paid_lease.py claim` on it. If it is truncated, check the provider account before any new request. No recovery command calls a provider. H3 writes the recovery marker before the private task record and the task reference after it; a restart resumes the same task, and a RUNNING record that names either cannot be discarded with `orphan`. All providers remain at-most-one automatic create per request identity, not a claim of exactly-once provider execution.
+
+Machine-wide state still depends on one OS user and consistent `CONTENTOPS_BILLING_STATE_DIR` configuration. Separate machines/users are not coordinated and must not run the same account/request concurrently.
 ## 9. Test suite
 
 ```powershell

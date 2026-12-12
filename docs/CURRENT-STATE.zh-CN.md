@@ -11,7 +11,12 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 建议 descope，待 Owner 批准）。
+> 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（自 2026-12-11 未变），`integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` 领先其上：M1 X 日常运营切片已落地——`src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` 提供 `status`/`review`/`package`/`publish`/`metrics`/`discover`，`today_status` 返回队列、候选与缺失输入，发现环节以网络全部禁用为前提复用既有离线热点栈，`draft_post` 绑定 `ContentIntent` 并拒绝为改过的主题复用旧审批，`draft_reply` 仅作建议，长文为 `NOT_SUPPORTED`；`scripts/editorial_workspace.py --x-project` 只读渲染同一状态。P0 其余守卫也已落地：`routing/router.py` 在写入时强制迁移表，并拒绝与自身路由矛盾的已存状态；`copy_review` 要求 schema、具名审阅人、书面意见与 `reviewed_at`，`routing.handoff` 要求非空具名真人；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级（未知代码失败关闭），且仅 `approved` Bundle 能通过 handoff 接缝；被拒派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe）；每个证据 beat 写自己的回执；`produce_video`/`m5_production` 对未确认 bookend 失败关闭、尊重 `motion:none`、生产默认 `STRICT`。新增套件：`test_x_daily.py`、`test_paid_lease_hardening.py`。未发生真实付费调用、媒体渲染、发布或账号动作；所有轨道 `production_ready` 仍为 false。
+
+> 最后验证：2026-12-11，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— 本轮以该 main 为基线核验 P0 安全分支；未发生真实付费调用、媒体渲染或发布。
+
+> 最后验证：2026-12-11（P0 安全分支 `fix/p0-security-20261211`，非 `main`）：P0-01..P0-07 已实现并本地验证。`video_deliver dispatch` 执行失败时返回非零；M5 `stage_bundle` 对任何 VIDEO handoff blocker 失败关闭，且 Bundle 必须为 `approved` 才可消费；图文交付 runner 在任何网络/浏览器动作前先授权；视频上传端在消费者侧重新校验交付授权；BillingGuard 读取所请求模型的额度行；跨进程持久化 `PaidRequestLease` 现在覆盖 MiniMax H3、Speech、Image 与原生 T2A 适配器。租约状态为 RESERVED / RUNNING / SUCCEEDED / DEFINITELY_NOT_SUBMITTED / AMBIGUOUS；AMBIGUOUS 创建不会自动重试，底层 H3 HTTP `create_task` 没有 RUNNING 租约时拒绝发送。未发生真实付费调用。本地套件：H3 114、speech 88、image 85、native TTS 13。所有轨道 `production_ready` 仍为 false。
+
 > 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
@@ -53,6 +58,22 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-12 于 `main` @ `0979a9d` 验证（整合分支领先）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— 自 2026-12-11 未变（#248 已合并） |
+| 核验工作区 | `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2`，领先 `main` 19 个提交 |
+| 安全边界 | 本轮无真实付费 Provider 调用、媒体渲染、发布或账号操作 |
+
+### Git — 2026-12-11 于 `main` @ `0979a9d` 验证（P0 安全分支基线）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— #248 已合并 |
+| 核验工作区 | `fix/p0-security-20261211` @ `a79b8eb9d4ceffae1df636efb104e141469e1dc2`，领先 `main` 5 个提交 |
+| 安全边界 | 本轮无真实付费 Provider 调用、媒体渲染、发布或账号操作 |
 
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）
 

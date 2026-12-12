@@ -203,11 +203,27 @@ def status(project: Path) -> Dict[str, Any]:
                 "copy_sha256": fingerprint, "asset_drift": drift,
                 "remedy": _remedy(project),
                 "detail": "no receipts/script-review.json"}
-    if record.get("status") not in STATUSES:
+    if not isinstance(record, dict) or record.get("status") not in STATUSES:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
                 "copy_sha256": fingerprint, "asset_drift": drift,
                 "remedy": _remedy(project),
-                "detail": f"unrecognised status {record.get('status')!r}"}
+                "detail": f"unrecognised review record {record!r}"[:300]}
+    # A decision is only a decision if a person made it. The record has to be
+    # the current schema and name the reviewer, the opinion and the time; a
+    # matching hash alone is not an approval.
+    reviewer = record.get("reviewer")
+    opinion = record.get("opinion")
+    reviewed_at = record.get("reviewed_at")
+    if (record.get("schema") != SCHEMA
+            or not isinstance(reviewer, str) or not reviewer.strip()
+            or not isinstance(opinion, str) or not opinion.strip()
+            or not isinstance(reviewed_at, str) or not reviewed_at.strip()):
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "INVALID_RECORD",
+                "copy_sha256": fingerprint, "asset_drift": drift,
+                "remedy": _remedy(project),
+                "detail": "the review record is not a current copy-review/v1 record "
+                          "bound to a named reviewer, a written opinion and a "
+                          "review time"}
     if record.get("copy_sha256") != fingerprint:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "reviewed_sha256": record.get("copy_sha256"),

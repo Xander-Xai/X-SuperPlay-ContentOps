@@ -21,14 +21,18 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+for candidate in (ROOT / "src", ROOT / "scripts"):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
 
+import design_router  # noqa: E402
 from contentops.hotspots.adapters import FetchResult, FixtureAdapter  # noqa: E402
 from contentops.hotspots.storage import RouterStore  # noqa: E402
 from contentops.routing import hotspot_route  # noqa: E402
@@ -57,6 +61,16 @@ def _expect(code: str, fn):
         assert exc.code == code, f"expected {code}, got {exc.code}: {exc.detail}"
         return
     raise AssertionError(f"expected RoutingError {code}, nothing was raised")
+
+
+def _expect_workflow(code: str, fn):
+    from contentops.workflow.contract import WorkflowError
+    try:
+        fn()
+    except WorkflowError as exc:
+        assert exc.code == code, f"expected {code}, got {exc.code}: {exc.detail}"
+        return
+    raise AssertionError(f"expected WorkflowError {code}, nothing was raised")
 
 
 def _sandbox(tmp: str, slugs=(ACCOUNT_EXPLORE, ACCOUNT_BUILD)) -> Path:
@@ -1070,6 +1084,24 @@ def test_a_project_whose_brief_changed_after_approval_is_refused():
         assert verdict["reason"] == "APPROVAL_STALE"
 
 
+def test_a_brief_whose_approval_names_no_human_is_refused():
+    """The approval block is outside the content digest, so a tampered
+    identity does not move the digest; the gate must still refuse it."""
+    from contentops.routing import handoff
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _sandbox(tmp)
+        router = _router(root, adapters=_fixture_adapter())
+        _approved_run(router, ACCOUNT_BUILD, slug="handoff-no-reviewer")
+        project = root / "projects" / "handoff-no-reviewer"
+        path = project / "00_brief" / "brief.json"
+        package = json.loads(path.read_text(encoding="utf-8"))
+        package["intent"]["route_context"]["detail"]["approval"]["reviewer"] = "   "
+        path.write_text(json.dumps(package, ensure_ascii=False), encoding="utf-8")
+        verdict = handoff.check(handoff.read_brief(project))
+        assert verdict["ok"] is False, verdict
+        assert verdict["reason"] == "APPROVAL_UNBOUND", verdict
+
+
 def test_changing_the_source_scope_invalidates_a_brief_approval():
     from contentops.routing import handoff
     with tempfile.TemporaryDirectory() as tmp:
@@ -1205,6 +1237,152 @@ def test_a_scheduled_run_that_finds_nothing_still_writes_a_receipt():
         assert record["status"] == "DEGRADED"
         assert record["database"]["chosen"] is None
         assert record["accounts"] == []
+
+
+def _design_account():
+    return {"account_id": "x-1",
+            "profile": {"audience_segment": "operator", "language": "zh-CN"}}
+
+
+def _approved_router_brief(router, account):
+    run = router.start(account, "USER_TOPIC",
+                       UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+    router.approve(account, run.run_id, reviewer="Founder", confirmed=True)
+    brief = router.read_brief(run.run_id)
+    # The forecast verdict and the audience outcome are not part of the content
+    # digest; set them so these tests are about the approval identity, not the
+    # forecast or the topic-to-audience mapping.
+    brief["forecast_verdict"] = "FEASIBLE"
+    brief["intent"]["desired_outcome"] = "understand"
+    return brief
+
+
+def test_design_router_uses_the_handoff_approval_gate():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        brief = _approved_router_brief(router, ACCOUNT_BUILD)
+        plan = design_router.build_design(
+            brief=brief, account=_design_account(), platform="douyin",
+            target_sec=40, line_count=7)
+        assert plan["schema"] == design_router.SCHEMA
+        assert plan["production_ready"] is False
+
+
+def test_design_router_refuses_a_router_automation_approval():
+    """The old check read intent['approved_by'], which a router brief never
+    carries, so an automation approval reached the design stage."""
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        brief = _approved_router_brief(router, ACCOUNT_BUILD)
+        approval = brief["intent"]["route_context"]["detail"]["approval"]
+        approval["actor_kind"] = "automation"
+        approval["reviewer"] = "Acceptance"
+        _expect_workflow(
+            "BRIEF_AUTOMATION_APPROVAL",
+            lambda: design_router.build_design(
+                brief=brief, account=_design_account(), platform="douyin",
+                target_sec=40, line_count=7))
+
+
+def test_design_router_refuses_an_approval_without_a_named_human():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        brief = _approved_router_brief(router, ACCOUNT_BUILD)
+        brief["intent"]["route_context"]["detail"]["approval"]["reviewer"] = "  "
+        _expect_workflow(
+            "BRIEF_NOT_APPROVED",
+            lambda: design_router.build_design(
+                brief=brief, account=_design_account(), platform="douyin",
+                target_sec=40, line_count=7))
+
+
+# ---------------------------------------------------------------------------
+# the state machine: no illegal jumps, no blindly trusted recovery
+# ---------------------------------------------------------------------------
+
+
+def _recorded_states(router, run_id):
+    return [event["state"] for event in router.store.list_events(run_id)]
+
+
+def _force_run_state(router, run_id, state):
+    """Write a state directly, bypassing the store's transition guard.
+
+    A corrupt or hand-edited database is exactly what the recovery path must
+    not trust, so the test has to produce one without the guard refusing it.
+    """
+    connection = sqlite3.connect(str(router.store.db_path))
+    try:
+        connection.execute("UPDATE runs SET state=? WHERE run_id=?", (state, run_id))
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _assert_every_recorded_hop_is_legal(states):
+    for previous, target in zip(states, states[1:]):
+        assert can_transition(previous, target), (
+            f"the router recorded an illegal transition {previous} -> {target} "
+            f"in {states}")
+
+
+def test_every_recorded_state_transition_is_legal_on_the_topic_route():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+        router.approve(ACCOUNT_BUILD, run.run_id, reviewer="Founder", confirmed=True)
+        states = _recorded_states(router, run.run_id)
+        assert states[0] == "INPUT_REQUIRED"
+        assert states[-1] == APPROVED_FOR_PRODUCTION
+        _assert_every_recorded_hop_is_legal(states)
+
+
+def test_every_recorded_state_transition_is_legal_on_the_hotspot_route():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
+        candidate = run.detail["candidates"][0]["candidate_id"]
+        router.select(ACCOUNT_EXPLORE, run.run_id, candidate, selected_by="Founder")
+        router.approve(ACCOUNT_EXPLORE, run.run_id, reviewer="Founder", confirmed=True)
+        states = _recorded_states(router, run.run_id)
+        assert states[-1] == APPROVED_FOR_PRODUCTION
+        _assert_every_recorded_hop_is_legal(states)
+
+
+def test_resuming_an_off_profile_run_does_not_rewind_it():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        waiting = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
+                               UserTopicInput(topic="今天的菜价"))
+        assert waiting.state == OUT_OF_PROFILE_REVIEW_REQUIRED
+        router.resume(ACCOUNT_EXPLORE, waiting.run_id, accept_off_profile=True,
+                      override_note="创始人自己的副业")
+        assert router.store.get_run(waiting.run_id)["state"] == \
+            AWAITING_HUMAN_APPROVAL
+        states = _recorded_states(router, waiting.run_id)
+        # The waiting state may only move forward. A second INPUT_REQUIRED
+        # after OUT_OF_PROFILE_REVIEW_REQUIRED is the illegal rewind.
+        assert states.count("INPUT_REQUIRED") == 1, states
+        _assert_every_recorded_hop_is_legal(states)
+
+
+def test_a_corrupt_stored_state_is_refused_on_resume():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_BUILD, "USER_TOPIC",
+                           UserTopicInput(topic="LangGraph 的状态管理怎么设计"))
+        _force_run_state(router, run.run_id, "NOT_A_STATE")
+        _expect("INVALID_STATE", lambda: router.resume(ACCOUNT_BUILD, run.run_id))
+
+
+def test_a_recovered_state_that_contradicts_the_route_is_refused():
+    with tempfile.TemporaryDirectory() as tmp:
+        router = _router(_sandbox(tmp), adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY")
+        # A hot-list run can never be waiting on a user-supplied topic.
+        _force_run_state(router, run.run_id, "INPUT_REQUIRED")
+        _expect("INVALID_STATE", lambda: router.resume(ACCOUNT_EXPLORE, run.run_id))
 
 
 def main() -> int:

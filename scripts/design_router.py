@@ -32,8 +32,40 @@ from contentops.workflow.contract import WorkflowError  # noqa: E402
 from contentops.workflow.copy_strategy import choose_strategy, validate_strategy  # noqa: E402
 from contentops.workflow.duration import plan_duration, validate_duration  # noqa: E402
 from contentops.workflow.platform import constraints_for, validate_target  # noqa: E402
+from contentops.routing import handoff  # noqa: E402
 
 SCHEMA = "contentops.design-plan/v1"
+
+#: Markers a legacy brief may use to declare that its approval was automated.
+_AUTOMATION_MARKERS = ("automation", "acceptance", "router-e2e")
+
+
+def _require_human_approval(brief: Dict[str, Any], intent: Dict[str, Any]) -> None:
+    """Refuse a brief that no person has approved for production.
+
+    A router brief carries its approval in ``route_context.detail.approval``;
+    :func:`contentops.routing.handoff.check` is the authority for the named
+    reviewer, the exact content digest and the automation exclusion. Legacy
+    briefs that predate that block keep the historical ``approved_by`` guard.
+    """
+    approval = ((intent.get("route_context") or {}).get("detail") or {}).get("approval")
+    if brief.get("schema") == "contentops.content-brief/v1" or isinstance(approval, dict):
+        verdict = handoff.check(brief)
+        if not verdict["ok"]:
+            code = ("BRIEF_AUTOMATION_APPROVAL"
+                    if verdict.get("reason") == "AUTOMATION_APPROVAL"
+                    else "BRIEF_NOT_APPROVED")
+            raise WorkflowError(code, verdict.get("detail", "the brief is not approved"))
+        return
+    if intent.get("approval_status") not in ("approved", "human_approved"):
+        raise WorkflowError(
+            "BRIEF_NOT_APPROVED",
+            "the brief is not human-approved; an automation approval cannot be designed for production",
+        )
+    approved_by = str(intent.get("approved_by") or "").strip().lower()
+    if approved_by in _AUTOMATION_MARKERS:
+        raise WorkflowError("BRIEF_AUTOMATION_APPROVAL",
+                            "an automation approval is not a human approval")
 
 
 def _load(path: Path) -> Dict[str, Any]:
@@ -49,14 +81,7 @@ def _load(path: Path) -> Dict[str, Any]:
 def build_design(*, brief: Dict[str, Any], account: Dict[str, Any], platform: str,
                  target_sec: float, line_count: int) -> Dict[str, Any]:
     intent = brief.get("intent") if isinstance(brief.get("intent"), dict) else {}
-    if intent.get("approval_status") not in ("approved", "human_approved"):
-        raise WorkflowError(
-            "BRIEF_NOT_APPROVED",
-            "the brief is not human-approved; an automation approval cannot be designed for production",
-        )
-    approved_by = str(intent.get("approved_by") or "").strip().lower()
-    if approved_by in ("automation", "acceptance", "router-e2e"):
-        raise WorkflowError("BRIEF_AUTOMATION_APPROVAL", "an automation approval is not a human approval")
+    _require_human_approval(brief, intent)
 
     audience = validate_audience(plan_audience(account, brief))
     route = brief.get("route") if isinstance(brief.get("route"), dict) else {}

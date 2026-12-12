@@ -63,6 +63,10 @@ class SharedCopyTests(unittest.TestCase):
                            reviewed_at="2026-11-26T00:00:00Z")
         bundle = json.loads((ROOT / "projects/bundle-dual-line/bundle.json").read_text(encoding="utf-8"))
         bundle["source"]["topic_thesis"] = TOPIC
+        # V7/P0-06: a Bundle is only consumable once a human has approved it. The
+        # tracked sample predates that rule, so the fixture is marked approved here
+        # rather than editing the historical artifact.
+        bundle["status"] = "approved"
         self.bundle = self.root / "bundle.json"
         write(self.bundle, bundle)
         for project, fmt, platform in ((self.source, VIDEO, "bilibili"), (self.graphic, GRAPHIC_TEXT, "wechat_article")):

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,7 @@ __all__ = [
     "load_grant",
     "record_publication",
     "resolve_category",
+    "verify_delivery_grant",
 ]
 
 ELIGIBLE = "ELIGIBLE_TO_EXECUTE"
@@ -114,6 +116,49 @@ def load_grant(path: Path | None) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return payload if isinstance(payload, dict) else {}
+
+
+def verify_delivery_grant(grant: dict[str, Any], *, video_sha256: str,
+                          now: datetime | None = None) -> tuple[bool, list[str]]:
+    """Verify that an execution grant is a real, unexpired, artifact-bound approval.
+
+    A grant file is a *claim*: whoever passes ``--grant`` can write any JSON. The
+    consumer must verify the parts it owns — a named issuer, an expiry still in
+    the future, and a digest that matches the exact video being handed over — and
+    refuse to run the uploader when any of those is missing or wrong. A grant that
+    asks to publish, or that is scoped wider than a draft, is refused too.
+    """
+    if not isinstance(grant, dict) or not grant:
+        return False, ["GRANT_MISSING"]
+    reasons: list[str] = []
+    if not str(grant.get("issuer") or "").strip():
+        reasons.append("GRANT_ISSUER_MISSING")
+    if not video_sha256:
+        reasons.append("PACKAGE_DIGEST_MISSING")
+    if str(grant.get("video_sha256") or "").strip() != video_sha256:
+        reasons.append("GRANT_DIGEST_MISMATCH")
+    scope = grant.get("scope")
+    if scope is not None and str(scope) != "draft_only":
+        reasons.append("GRANT_SCOPE_NOT_DRAFT")
+    if grant.get("publish_authorized") is True:
+        reasons.append("GRANT_CLAIMS_PUBLISH_AUTHORITY")
+    expires_raw = str(grant.get("expires_at") or "").strip()
+    if not expires_raw:
+        reasons.append("GRANT_EXPIRY_MISSING")
+    else:
+        try:
+            expires = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+        except ValueError:
+            reasons.append("GRANT_EXPIRY_INVALID")
+        else:
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            moment = now or datetime.now(timezone.utc)
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            if expires <= moment:
+                reasons.append("GRANT_EXPIRED")
+    return (not reasons), reasons
 
 
 def _grant_for(grant: dict[str, Any], platform_id: str) -> dict[str, Any]:

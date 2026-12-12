@@ -3,6 +3,8 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops slice realizes the manual-only X track operations (status, review, package, URL recording, offline metrics) without adding publication or automatic metric collection; the remaining P0 guards (router transitions and named-human/input-hash approval binding, file-verified media type, per-beat evidence, bookend/motion, STRICT production) close the V1–V10 requirements without changing product scope.
+> Last verified: 2026-12-11 (P0 security branch) — requirements unchanged; P0-02/P0-07 close V7 approval gating and V11 duplicate-billing exposure without changing product scope.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).

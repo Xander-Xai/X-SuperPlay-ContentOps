@@ -5,6 +5,8 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
+> Last verified: 2026-12-11 (P0 security branch). Re-read the P0-07 lease tests added to the existing H3/speech/image/native-TTS suites and the approved-Bundle tests in the M5 handoff suite; no new suite was introduced; unrelated facts unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
@@ -68,7 +70,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
-| M2 speech | `tests/test_minimax_speech.py` | 86 | yes |
+| M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
 | M2.2 voucher activation | `tests/test_voucher_activation.py` | 9 | yes |
@@ -76,7 +78,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Native T2A adapter | `tests/test_minimax_native_tts.py` | 13 | yes |
 | Host-binding audit | `tests/test_host_binding_audit.py` | 9 | yes |
 | M3 image | `tests/test_minimax_image.py` | 85 | yes |
-| M4 H3 video | `tests/test_minimax_h3.py` | 108 | yes |
+| M4 H3 video | `tests/test_minimax_h3.py` | 114 | yes |
 | M4.5 media convergence | `tests/test_media_convergence.py` | 97 | yes |
 | media-use adapter | `tests/test_media_use_adapter.py` | 56 | yes |
 | M4.6 enhanced golden | `tests/test_enhanced_golden.py` | 18 | yes |
@@ -111,6 +113,8 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |
 | Delivery gate | `tests/test_delivery_gate.py` | 7 | yes |
+| Paid-request lease hardening | `tests/test_paid_lease_hardening.py` | 14 | yes |
+| X daily ops | `tests/test_x_daily.py` | 15 | yes |
 | Video platforms | `tests/test_video_platforms.py` | 30 | yes |
 | Platform status sync | `tests/test_platform_status_sync.py` | 9 | yes |
 | Workflow contract | `tests/test_workflow_contract.py` | 8 | yes |
@@ -158,8 +162,9 @@ The CI workflow also runs policy, docs, i18n, whitespace, subprocess and receipt
 
 The inventory above is a floor, not a complete enumeration. At `origin/main`
 `7afd0c9d` on 2026-12-08 there are 133 tracked suites and 133 named Python CI
-steps. `git ls-files 'tests/test_*.py'` is authoritative for the current
-checkout; a suite that is not named in CI never runs.
+steps. On the `integration/m1-p0-20261212` branch on 2026-12-12 there are 137
+tracked suites and 137 named Python CI steps. `git ls-files 'tests/test_*.py'` is
+authoritative for the current checkout; a suite that is not named in CI never runs.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

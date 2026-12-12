@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 
 from contentops.media.fingerprint import sha256_file
+from contentops.media.image_container import ImageContainerError, sniff_image_file
 from contentops.media.image_contract import (
     AssetKind,
     EvidenceUse,
@@ -83,6 +84,7 @@ from contentops.media.media_envelope import (
     MediaModality,
 )
 from contentops.media.media_paths import is_logical_path, resolve_media_path
+from contentops.media.transport import HAVE_FFPROBE, ffprobe_json
 
 __all__ = [
     "ImageValidationAdapter",
@@ -191,6 +193,12 @@ class MediaValidationAdapter(Protocol):
     #: Visual ``AssetKind`` for provider-generated assets, or ``None`` for speech.
     registry_kind: Optional[str]
 
+    #: The concrete media kind the bytes must actually be: ``image``, ``video``,
+    #: ``audio``, or ``None`` where the modality has no container to verify
+    #: (speech). Used to refuse a file whose real type contradicts the envelope,
+    #: e.g. a screen recording wearing an image envelope.
+    media_kind: Optional[str]
+
     def check_technical(self, envelope: MediaAssetEnvelope, receipt: Dict[str, Any]) -> Tuple[bool, List[str], Dict[str, Any]]:
         """Run the modality's own technical QC.
 
@@ -270,6 +278,7 @@ class SpeechValidationAdapter:
     digest_fields: Tuple[str, ...] = ("normalized_sha256", "raw_sha256")
     carries_provenance_flags: bool = False
     registry_kind: Optional[str] = None
+    media_kind: Optional[str] = None
 
     def check_technical(self, envelope: MediaAssetEnvelope, receipt: Dict[str, Any]) -> Tuple[bool, List[str], Dict[str, Any]]:
         passed, failures, detail, _ = _technical_or_not_applicable(
@@ -297,6 +306,7 @@ class ImageValidationAdapter:
     digest_fields: Tuple[str, ...] = ("output_sha256",)
     carries_provenance_flags: bool = True
     registry_kind: Optional[str] = AssetKind.GENERATED_IMAGE
+    media_kind: Optional[str] = "image"
 
     def check_technical(self, envelope: MediaAssetEnvelope, receipt: Dict[str, Any]) -> Tuple[bool, List[str], Dict[str, Any]]:
         passed, failures, detail, _ = _technical_or_not_applicable(
@@ -316,10 +326,17 @@ class VideoValidationAdapter:
     """
 
     modality: str = MediaModality.VIDEO
-    accepted_schemas: Tuple[str, ...] = ("contentops.video-receipt/v1",)
+    #: A provider generation uses the video receipt; a real screen recording was
+    #: produced by no provider, so it carries the import schema. Both are valid
+    #: for VIDEO, and ``generated`` must agree with which one was claimed.
+    accepted_schemas: Tuple[str, ...] = (
+        "contentops.video-receipt/v1",
+        "contentops.media-import/v1",
+    )
     digest_fields: Tuple[str, ...] = ("output_sha256",)
     carries_provenance_flags: bool = True
     registry_kind: Optional[str] = AssetKind.GENERATED_VIDEO
+    media_kind: Optional[str] = "video"
 
     def check_technical(self, envelope: MediaAssetEnvelope, receipt: Dict[str, Any]) -> Tuple[bool, List[str], Dict[str, Any]]:
         passed, failures, detail, _ = _technical_or_not_applicable(
@@ -348,6 +365,7 @@ class AudioValidationAdapter:
     digest_fields: Tuple[str, ...] = ("output_sha256",)
     carries_provenance_flags: bool = True
     registry_kind: Optional[str] = None
+    media_kind: Optional[str] = "audio"
 
     def check_technical(self, envelope: MediaAssetEnvelope, receipt: Dict[str, Any]) -> Tuple[bool, List[str], Dict[str, Any]]:
         passed, failures, detail, _ = _technical_or_not_applicable(
@@ -391,6 +409,94 @@ def _default_repo_root() -> Path:
     silent wrong-file read — and callers that know their root always pass it.
     """
     return Path(__file__).resolve().parents[3]
+
+
+#: ``ffprobe`` reports a still image through an image demuxer, e.g. ``png_pipe``.
+#: A PNG also appears as a single "video" stream, so the format family is what
+#: distinguishes a still from a real moving picture.
+_IMAGE_PIPE_MARKERS = (
+    "png_pipe", "jpeg_pipe", "webp_pipe", "bmp_pipe", "gif", "image2",
+)
+
+
+def _is_image_pipe(format_name: str) -> bool:
+    return any(marker in format_name for marker in _IMAGE_PIPE_MARKERS)
+
+
+def _check_file_media_kind(
+    path: Path,
+    adapter: MediaValidationAdapter,
+    failures: List[str],
+    notes: List[str],
+) -> None:
+    """Refuse a file whose bytes contradict the modality the envelope declares.
+
+    The envelope's modality is a claim about the file, and a name is not
+    evidence. A screen recording registered as an image, or a still registered
+    as video, would otherwise pass every receipt check and be composed as the
+    wrong thing. This is verified from content: the image sniffer for stills and
+    ``ffprobe`` for audio/video. Speech has no container and is skipped.
+
+    Unverifiable is not the same as wrong: when ``ffprobe`` is unavailable the
+    check records a note rather than inventing a verdict, because a missing tool
+    must not block every video asset.
+    """
+    expected = getattr(adapter, "media_kind", None)
+    if not expected or not path.is_file():
+        return
+
+    if expected == "image":
+        try:
+            sniff_image_file(path)
+        except ImageContainerError as exc:
+            failures.append(
+                f"the envelope declares image media but {path.name!r} is not a "
+                f"supported image container: {exc} A screen recording or other "
+                f"non-image file must not be classified as a still image."
+            )
+        return
+
+    if not HAVE_FFPROBE:
+        notes.append(
+            f"ffprobe is unavailable, so {path.name!r} could not be verified as "
+            f"{expected} media"
+        )
+        return
+    try:
+        payload = ffprobe_json(path)
+    except RuntimeError as exc:
+        failures.append(
+            f"the envelope declares {expected} media but {path.name!r} could not "
+            f"be read as {expected}: {exc}"
+        )
+        return
+
+    streams = payload.get("streams") or []
+    format_name = str(
+        (payload.get("format") or {}).get("format_name") or ""
+    ).lower()
+    has_video = any(s.get("codec_type") == "video" for s in streams)
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
+    image_pipe = _is_image_pipe(format_name)
+
+    if expected == "video":
+        if image_pipe or not has_video:
+            failures.append(
+                f"the envelope declares video media but {path.name!r} is a still "
+                f"image with no moving-picture stream; a still must not be "
+                f"classified as video."
+            )
+    elif expected == "audio":
+        if not has_audio:
+            failures.append(
+                f"the envelope declares audio media but {path.name!r} contains no "
+                f"audio stream."
+            )
+        elif has_video and not image_pipe:
+            failures.append(
+                f"the envelope declares audio media but {path.name!r} also "
+                f"carries a video stream; it is not audio-only."
+            )
 
 
 def validate_media_asset(
@@ -456,6 +562,11 @@ def validate_media_asset(
         asset_path = Path(envelope.path)
     if envelope.path.strip() and not asset_path.is_file():
         failures.append(f"asset file does not exist: {asset_path}")
+
+    # -- the bytes must be the media kind the envelope claims -----------------
+    # Done at the adapter boundary so the common validator stays free of
+    # modality branches: each adapter declares the one concrete kind it serves.
+    _check_file_media_kind(asset_path, resolved, failures, notes)
 
     receipt: Dict[str, Any] = {}
 

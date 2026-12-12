@@ -67,11 +67,14 @@ provably broken by the CLI transport.
 from __future__ import annotations
 
 import json
+import hashlib
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from contentops.media.paid_lease import PaidRequestLease
 
 __all__ = [
     "DOCUMENTED_CN_HOSTS",
@@ -142,6 +145,7 @@ REFUSAL_HTTP_ERROR = "HTTP_ERROR"
 REFUSAL_NON_JSON = "NON_JSON_RESPONSE"
 REFUSAL_PROVIDER_STATUS = "PROVIDER_STATUS"
 REFUSAL_SCHEMA_CHANGED = "SCHEMA_CHANGED"
+REFUSAL_RESULT_NOT_PERSISTED = "RESULT_NOT_PERSISTED"
 
 
 def normalize_host(url: str) -> str:
@@ -390,10 +394,45 @@ def send_t2a_once(
     *,
     payload: Dict[str, Any],
     credential: str,
+    lease: PaidRequestLease,
     base_url: str = MINIMAX_CN_HOST,
     transport: Optional[Transport] = None,
     timeout_s: float = 600.0,
     clock: Optional[Callable[[], float]] = None,
+    persist: Optional[Callable[[bytes], str]] = None,
+) -> NativeTtsResult:
+    """Send exactly one T2A request under a cross-process durable lease.
+
+    ``persist`` is called with the decoded audio **inside** the lease, before the
+    success record is written, and must return the durable artifact's file name.
+    A caller that persists the paid bytes in this hole gets a state machine that
+    cannot record success for audio nobody kept; a caller that omits it accepts
+    that a crash between the provider answering and its own write leaves the
+    request ``AMBIGUOUS`` rather than silently ``SUCCEEDED``.
+    """
+    with lease:
+        return _send_t2a_once_locked(
+            payload=payload,
+            credential=credential,
+            lease=lease,
+            base_url=base_url,
+            transport=transport,
+            timeout_s=timeout_s,
+            clock=clock,
+            persist=persist,
+        )
+
+
+def _send_t2a_once_locked(
+    *,
+    payload: Dict[str, Any],
+    credential: str,
+    lease: PaidRequestLease,
+    base_url: str = MINIMAX_CN_HOST,
+    transport: Optional[Transport] = None,
+    timeout_s: float = 600.0,
+    clock: Optional[Callable[[], float]] = None,
+    persist: Optional[Callable[[bytes], str]] = None,
 ) -> NativeTtsResult:
     """Send exactly one ``POST /v1/t2a_v2`` and parse the answer completely.
 
@@ -438,9 +477,13 @@ def send_t2a_once(
 
     send = transport or _urllib_transport
     t0 = (clock or time.monotonic)()
+    lease.mark_running()
     try:
         http_status, response_body = send(url, headers, body, float(timeout_s))
-    except Exception as exc:  # noqa: BLE001 - any transport failure, never retried
+    except BaseException as exc:  # noqa: BLE001 - includes Ctrl+C; request outcome is unknown
+        lease.mark_ambiguous()
+        if not isinstance(exc, Exception):
+            raise
         # ``type(exc)`` only: a transport exception message can contain the
         # URL, and for some libraries parts of the request; it never contains
         # the header, and neither will this refusal.
@@ -455,6 +498,7 @@ def send_t2a_once(
     try:
         envelope = json.loads(response_body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
+        lease.mark_ambiguous()
         text_preview = response_body[:400].decode("utf-8", errors="replace")
         raise NativeTtsRefusal(
             REFUSAL_NON_JSON,
@@ -465,6 +509,7 @@ def send_t2a_once(
             response_text=text_preview,
         )
     if not isinstance(envelope, dict):
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             f"provider answered HTTP {http_status} with a JSON value that is not "
@@ -477,6 +522,9 @@ def send_t2a_once(
     provider_msg = str(base.get("status_msg") or "")
     trace_id = str(envelope.get("trace_id") or "")
     if provider_code is None and http_status >= 400:
+        # The request was sent and the provider answered with an error we cannot
+        # fully parse; the outcome is unknown, not a proven non-submission.
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_HTTP_ERROR,
             f"provider answered HTTP {http_status} without a base_resp envelope",
@@ -487,6 +535,7 @@ def send_t2a_once(
     try:
         provider_code_int = int(provider_code)
     except (TypeError, ValueError):
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             f"base_resp.status_code={provider_code!r} is not an integer; the "
@@ -495,6 +544,10 @@ def send_t2a_once(
             raw=envelope,
         )
     if provider_code_int != 0:
+        # The request was sent. A non-zero business status is a refusal, but it
+        # does not prove the provider created no billable task, so the honest
+        # state is AMBIGUOUS; re-issuing needs named reconciliation.
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_PROVIDER_STATUS,
             f"provider refused with base_resp.status_code={provider_code_int} "
@@ -508,8 +561,15 @@ def send_t2a_once(
 
     data = envelope.get("data") or {}
     audio_hex = data.get("audio") if isinstance(data, dict) else None
-    audio_bytes = decode_hex_audio(audio_hex)
+    try:
+        audio_bytes = decode_hex_audio(audio_hex)
+    except NativeTtsRefusal:
+        # A success envelope we cannot decode is an unknown outcome, not a
+        # failure: the provider may already have billed this request.
+        lease.mark_ambiguous()
+        raise
     if len(audio_bytes) == 0:
+        lease.mark_ambiguous()
         raise NativeTtsRefusal(
             REFUSAL_SCHEMA_CHANGED,
             "provider reported success but returned zero audio bytes",
@@ -524,6 +584,40 @@ def send_t2a_once(
     extra_info = dict(extra_info)
     extra_info["_elapsed_ms"] = elapsed_ms
 
+    # Persist first, then record success. A provider that already answered is a
+    # charge whether or not this process survives the next line, so the lease
+    # must not claim SUCCEEDED for bytes that exist only in memory.
+    result_name: Optional[str] = None
+    if persist is not None:
+        try:
+            result_name = persist(audio_bytes)
+        except BaseException as exc:  # noqa: BLE001 - includes Ctrl+C during local persistence
+            lease.mark_ambiguous()
+            if not isinstance(exc, Exception):
+                raise
+            raise NativeTtsRefusal(
+                REFUSAL_RESULT_NOT_PERSISTED,
+                "the provider returned audio and may have billed this request, but the "
+                f"result could not be persisted locally ({type(exc).__name__}); the bytes "
+                "are not recoverable from this process. The request is AMBIGUOUS, not "
+                "successful and not free.",
+                http_status=http_status,
+                trace_id=trace_id,
+            ) from exc
+        if not isinstance(result_name, str) or not result_name.strip():
+            lease.mark_ambiguous()
+            raise NativeTtsRefusal(
+                REFUSAL_RESULT_NOT_PERSISTED,
+                "the persistence callback returned no artifact name; the paid audio cannot "
+                "be bound to a durable file, so the request stays AMBIGUOUS.",
+                http_status=http_status,
+                trace_id=trace_id,
+            )
+    digest = hashlib.sha256(audio_bytes).hexdigest()
+    if result_name is None:
+        lease.mark_succeeded(digest)
+    else:
+        lease.mark_succeeded(digest, result_name=result_name)
     return NativeTtsResult(
         http_status=http_status,
         trace_id=trace_id,

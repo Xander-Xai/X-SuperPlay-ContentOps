@@ -125,6 +125,60 @@ def _project_yaml_value(project: Path, key: str) -> Optional[str]:
     return match.group(1).strip().strip('"\'') if match else None
 
 
+#: Tokens that explicitly disable motion. Shared by the gate and M5.
+MOTION_DISABLED = frozenset({"none", "off", "disabled", "static"})
+
+
+def _project_motion_backend(project: Path) -> Optional[str]:
+    """The motion backend written in project.yaml, or None when unset."""
+    try:
+        import yaml
+
+        data = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return None
+    motion = data.get("motion") if isinstance(data, dict) else None
+    if isinstance(motion, str):
+        return motion.strip() or None
+    if isinstance(motion, dict):
+        return str(motion.get("backend") or "").strip() or None
+    return None
+
+
+def _account_motion_backend(slug: Optional[str], root: Path = ROOT) -> Optional[str]:
+    if not slug:
+        return None
+    payload = _read_json(root / "config" / "accounts" / f"{slug}.json") or {}
+    visual = payload.get("visual") if isinstance(payload, dict) else None
+    motion = visual.get("motion") if isinstance(visual, dict) else None
+    profile = motion.get("motion_profile") if isinstance(motion, dict) else None
+    if isinstance(profile, dict):
+        return str(profile.get("backend") or "").strip() or None
+    return None
+
+
+def _effective_motion_backend(project: Path, intent: Dict[str, Any],
+                              root: Path = ROOT) -> Optional[str]:
+    """The backend the run will actually use, resolving explicit none first.
+
+    project.yaml is the materialised form of the signed intent; either saying
+    ``none`` disables motion. Otherwise an explicit project backend wins, then
+    account DNA, then the intent. This is what preflight must inspect.
+    """
+    project_backend = _project_motion_backend(project)
+    if project_backend and project_backend.lower() in MOTION_DISABLED:
+        return "none"
+    intent_backend = str(intent.get("motion_backend") or "").strip().lower()
+    if intent_backend in MOTION_DISABLED:
+        return "none"
+    if project_backend:
+        return project_backend
+    dna_backend = _account_motion_backend(intent.get("account_slug"), root)
+    if dna_backend:
+        return dna_backend
+    return intent_backend or None
+
+
 def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     """Idempotently write the blocks that silently default to degraded paths.
 
@@ -152,8 +206,26 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
     if not current:
         additions.append(f"account_slug: {slug}")
 
-    motion = str(intent.get("motion_backend") or "none")
-    if motion != "none" and not re.search(r"^motion\s*:", original, re.MULTILINE):
+    motion = str(intent.get("motion_backend") or "none").strip()
+    if motion != "none":
+        dna_backend = _account_motion_backend(intent.get("account_slug"))
+        if dna_backend:
+            from contentops.media.animation_backend import (
+                HUASHU_BACKENDS,
+                normalize_backend,
+            )
+
+            requested = normalize_backend(motion)
+            declared = normalize_backend(dna_backend)
+            if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
+                    and requested != declared):
+                raise GateError(
+                    "MOTION_DNA_CONFLICT",
+                    f"intent motion backend {motion!r} does not match account DNA "
+                    f"{dna_backend!r}; account DNA is the authority")
+    if not re.search(r"^motion\s*:", original, re.MULTILINE):
+        # Persist the decision even when it is "none"; otherwise M5 would fall
+        # back to account DNA and silently re-enable motion.
         additions.append(f"motion:\n  backend: {motion}")
 
     if not additions:
@@ -369,11 +441,15 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         problems.append("an account-bound run forces the ASR backcheck, which requires "
                         "SILICONFLOW_API_KEY (not configured)")
 
-    if str(intent.get("motion_backend") or "none") != "none":
+    motion_backend = _effective_motion_backend(project, intent, root)
+    if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "
                             "(written by brief_to_m5; absent here)")
-        if not _motion_runtime_present(root):
+        from contentops.media.animation_backend import HUASHU_BACKENDS, normalize_backend
+
+        if (normalize_backend(motion_backend) in HUASHU_BACKENDS
+                and not _motion_runtime_present(root)):
             problems.append("the Huashu motion runtime is not discoverable on this host")
 
     if intent.get("bgm_policy") == "local-asset":
@@ -644,6 +720,20 @@ def _dna_has(project: Path, intent: Dict[str, Any], root: Path) -> Dict[str, Any
         problems.append("account DNA has no narration provider_hint for voice clone")
     if intent.get("motion_backend") != "none" and not hints["motion_backend"]:
         problems.append("account DNA has no motion_profile.backend")
+    # No ad-hoc engine swap: a Huashu backend written by hand must be the one
+    # the account DNA declares. Clip backends are a separate renderer family
+    # and are not constrained here.
+    project_backend = _project_motion_backend(project)
+    if project_backend and hints["motion_backend"]:
+        from contentops.media.animation_backend import HUASHU_BACKENDS, normalize_backend
+
+        requested = normalize_backend(project_backend)
+        declared = normalize_backend(hints["motion_backend"])
+        if (requested in HUASHU_BACKENDS and declared in HUASHU_BACKENDS
+                and requested != declared):
+            problems.append(
+                f"project.yaml motion backend {project_backend!r} does not match "
+                f"account DNA {hints['motion_backend']!r}")
     return {"ok": not problems, "hints": hints, "problems": problems}
 
 

@@ -31,6 +31,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -67,6 +68,7 @@ from contentops.media.h3_prompt import (  # noqa: E402
     ShotPlan,
     format_duration,
 )
+from contentops.media.h3_transport import TransportError  # noqa: E402
 from contentops.media.image_contract import (  # noqa: E402
     AssetKind,
     AssetRegistry,
@@ -199,6 +201,8 @@ def _provider(work, *, fake=None, guard=None, credential=None, **kwargs):
         transport_credential=credential if credential is not None else _resolved(),
         poll_interval_s=0,
         max_polls=kwargs.pop("max_polls", 6),
+        account_scope="test-subscription-account",
+        billing_state_dir=Path(work) / "billing-state",
         **kwargs,
     )
     return provider, fake
@@ -1072,6 +1076,8 @@ def _failed_record(work: Path, *, seed_note: str = "first") -> Path:
     provider = MiniMaxMPlanVideoProvider(
         guard=_guard(), work_dir=work, transport=failing,
         transport_credential=_resolved(), poll_interval_s=0, max_polls=3,
+        account_scope="test-subscription-account",
+        billing_state_dir=Path(work) / "billing-state",
     )
     try:
         _generate(provider, _request())
@@ -2767,7 +2773,164 @@ def test_private_task_state_is_never_tracked_and_policy_rejects_it():
     print("[ok] 108. task-state is gitignored and repo policy rejects it if tracked")
 
 
+def test_paid_request_lease_preserves_ambiguous_create_across_restart():
+    from contentops.media.paid_lease import PaidLeaseBlocked, PaidRequestLease
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        identity = {
+            "state_dir": root / "billing",
+            "work_dir": root / "project",
+            "provider": "minimax",
+            "modality": "video",
+            "model": "MiniMax-H3",
+            "account_scope": "subscription-main",
+            "fingerprint": "a" * 64,
+        }
+        with PaidRequestLease(**identity) as lease:
+            lease.mark_running()
+            lease.mark_ambiguous()
+        try:
+            with PaidRequestLease(**identity):
+                raise AssertionError("an ambiguous paid request was allowed to repeat")
+        except PaidLeaseBlocked as exc:
+            assert "AMBIGUOUS" in str(exc)
+
+
+def test_paid_request_lease_scopes_independent_inputs():
+    from contentops.media.paid_lease import PaidRequestLease
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        base = {
+            "state_dir": root / "billing",
+            "work_dir": root / "project",
+            "provider": "minimax",
+            "modality": "video",
+            "model": "MiniMax-H3",
+            "account_scope": "subscription-main",
+            "fingerprint": "a" * 64,
+        }
+        keys = set()
+        for changes in (
+            {},
+            {"fingerprint": "b" * 64},
+            {"model": "MiniMax-H3-Max"},
+            {"account_scope": "subscription-secondary"},
+            {"modality": "image"},
+        ):
+            with PaidRequestLease(**{**base, **changes}) as lease:
+                keys.add(lease.request_key)
+                lease.mark_definitely_not_submitted()
+        assert len(keys) == 5
+
+
+def test_paid_request_lease_is_exclusive_across_processes():
+    from process_utils import hidden_popen
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        root = Path(tmp)
+        state = root / "billing"
+        ready = root / "held.flag"
+        child = (
+            "import sys,time\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from contentops.media.paid_lease import PaidRequestLease\n"
+            "with PaidRequestLease(provider='minimax', modality='video', model='MiniMax-H3',"
+            " account_scope='acct', fingerprint='c'*64, work_dir=Path(sys.argv[3]), state_dir=Path(sys.argv[2])):\n"
+            "    Path(sys.argv[4]).write_text('held')\n"
+            "    time.sleep(3)\n"
+        )
+        proc = hidden_popen([sys.executable, "-c", child, str(ROOT / "src"), str(state),
+                             str(root / "project"), str(ready)])
+        try:
+            deadline = time.time() + 15
+            while not ready.exists() and time.time() < deadline:
+                time.sleep(0.05)
+            assert ready.exists(), "the holder process never acquired the lock"
+            from contentops.media.paid_lease import PaidLeaseBlocked, PaidRequestLease
+            try:
+                with PaidRequestLease(provider="minimax", modality="video", model="MiniMax-H3",
+                                      account_scope="acct", fingerprint="c" * 64,
+                                      work_dir=root / "project", state_dir=state):
+                    raise AssertionError("two processes held the same paid request")
+            except PaidLeaseBlocked as exc:
+                assert "PAID_REQUEST_BUSY" in str(exc)
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+
+
+def test_paid_request_lease_fails_closed_on_corrupt_state():
+    from contentops.media.paid_lease import PaidLeaseBlocked, PaidRequestLease
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        state = root / "billing"
+        state.mkdir()
+        lease = PaidRequestLease(provider="minimax", modality="video", model="MiniMax-H3",
+                                 account_scope="acct", fingerprint="d" * 64,
+                                 work_dir=root / "project", state_dir=state)
+        (state / f"{lease.request_key}.json").write_text("{not json", encoding="utf-8")
+        try:
+            with lease:
+                raise AssertionError("corrupt billing state was accepted")
+        except PaidLeaseBlocked as exc:
+            assert "corrupt" in str(exc)
+
+
+def test_create_timeout_is_ambiguous_and_never_repeated():
+    from contentops.media.paid_lease import PaidLeaseBlocked
+
+    class TimingOutCreate(FakeH3Transport):
+        def create_task(self, **kwargs):
+            self.create_count += 1
+            raise TransportError("read timed out after the request was sent")
+
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        fake = TimingOutCreate()
+        provider, _ = _provider(work, fake=fake)
+        try:
+            _generate(provider, _request())
+        except Exception:
+            pass
+        assert fake.create_count == 1
+        again = FakeH3Transport()
+        provider2, _ = _provider(work, fake=again)
+        try:
+            _generate(provider2, _request())
+        except PaidLeaseBlocked as exc:
+            assert "AMBIGUOUS" in str(exc)
+        else:
+            raise AssertionError("an ambiguous create was repeated")
+        assert again.create_count == 0
+
+
+def test_the_low_level_http_entry_refuses_without_a_running_lease():
+    from contentops.media.h3_transport import HttpH3Transport
+
+    transport = HttpH3Transport(credential=SUBSCRIPTION_KEY, base_url="https://example.invalid")
+    try:
+        transport.create_task(
+            model="MiniMax-H3", content=[{"type": "text", "text": "x"}],
+            duration_s=4, resolution="768P", ratio="9:16",
+        )
+    except TransportError as exc:
+        assert "PaidRequestLease" in str(exc)
+    else:
+        raise AssertionError("the low-level transport created a task without a lease")
+    assert transport.create_count == 0
+
+
 TESTS = [
+    test_the_low_level_http_entry_refuses_without_a_running_lease,
+    test_paid_request_lease_is_exclusive_across_processes,
+    test_paid_request_lease_fails_closed_on_corrupt_state,
+    test_create_timeout_is_ambiguous_and_never_repeated,
+    test_paid_request_lease_preserves_ambiguous_create_across_restart,
+    test_paid_request_lease_scopes_independent_inputs,
     test_prompt_skill_provenance_is_recorded,
     test_base_modes_use_the_three_core_fields_in_official_order,
     test_ref2va_uses_the_six_sections_in_official_order,

@@ -4,6 +4,8 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
+> Last verified: 2026-12-11 (P0 security branch). Billable requests are now guarded by a cross-process durable lease (H3/Speech/Image/T2A); AMBIGUOUS is never retried; a Bundle must be `approved` before consumption; graphic/video delivery authorizes before any side effect. No real paid call, publication or media render.
 > Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
 > 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
 > Last verified: 2026-12-08 on `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` (2026-12-08 11:45 +08:00, PR #236). This pass re-checked the test-suite count, CI step count, pinned engine, gate counts, skill declarations and platform registry. No media was re-rendered and nothing was published.
@@ -55,7 +57,7 @@ The table describes the `main` baseline. Code existence, historical renders and 
 | Tests | `main` | 2026-12-09: 135 suites under `tests/test_*.py`, each wired into CI as a named step; the authoritative count is `git ls-files 'tests/test_*.py' \| wc -l`. Complete local gate: `python scripts/dev_check.py` |
 | Production ready | — | **No** — no track is `PRODUCTION_ACCEPTED` |
 
-**In progress, not yet on `main`:** the multi-engine router (`EngineRouter` + `config/engine_registry.json` + account-DNA `render.engine_policy`) and its template/token work live on the unmerged `refactor/p0-dna-multi-engine` branch and are **not** part of the `main` capability described here. Open PRs and issues live on GitHub; this README does not freeze live counts.
+**In progress, not yet on `main`:** the multi-engine router (`EngineRouter` + `config/engine_registry.json` + account-DNA `render.engine_policy`) and its template/token work live on the unmerged `refactor/p0-dna-multi-engine` branch and are **not** part of the `main` capability described here. The `integration/m1-p0-20261212` branch additionally carries the M1 X daily-ops console (`scripts/x_daily.py`, `MANUAL_ONLY`: read-only status, review, package, URL recording and offline metrics; never publishes) and the P0 security closeout, likewise not yet on `main`. Open PRs and issues live on GitHub; this README does not freeze live counts.
 
 ## 4. High-level architecture
 
