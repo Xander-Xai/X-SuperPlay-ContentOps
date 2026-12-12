@@ -60,7 +60,7 @@ restores the original acceptance authority. No second system was added.
 
 | ID | Defect | Status | Evidence (real) |
 |---|---|---|---|
-| F01 | URL format wrongly treated as evidence; no applied/published distinction | **FIXED** (TEST_PASS) | Seven stages; creation restricted to three; `link_publication` needs an application + two attestations; `self_supported` refused with 0/1 publication, missing data, or no comparable series. Tests: `test_format_only_url_cannot_unlock_self_supported`, `test_publication_link_requires_an_application_receipt`, `test_publication_link_requires_reviewer_attestation`, `test_single_high_exposure_cannot_support_the_mechanism`, `test_published_with_missing_data_cannot_be_self_supported`, `test_self_supported_is_earned_by_two_comparable_posts`, `test_a_new_experience_cannot_claim_applied_or_supported` |
+| F01 | URL format wrongly treated as evidence; no applied/published distinction | **FIXED** (TEST_PASS) | Seven stages; creation restricted to three; `link_publication` needs an application + two attestations; `self_supported` refused with 0/1 publication, missing data, or no comparable series; `insufficient` can never be applied or promoted to `applied`. Tests: `test_format_only_url_cannot_unlock_self_supported`, `test_publication_link_requires_an_application_receipt`, `test_publication_link_requires_reviewer_attestation`, `test_single_high_exposure_cannot_support_the_mechanism`, `test_published_with_missing_data_cannot_be_self_supported`, `test_self_supported_is_earned_by_two_comparable_posts`, `test_a_new_experience_cannot_claim_applied_or_supported`, `test_application_rejects_an_insufficient_experience`, `test_insufficient_cannot_jump_to_applied` |
 | F02 | Application receipt not bound to retrieval or a real draft | **FIXED** (TEST_PASS) | `retrieval_id` required and checked against the receipt's `returned` list; draft required; experience digest + update time stored; location/fit reason required; paused/anti rejected. Tests: `test_application_requires_a_real_retrieval`, `test_application_must_use_an_experience_the_search_returned`, `test_application_needs_a_draft_location_and_fit_reason`, `test_application_query_must_match_the_retrieval`, `test_application_binds_the_experience_version`, `test_application_rejects_a_paused_experience` |
 | F03 | Anti-pattern could become positive advice | **FIXED** (TEST_PASS) | `anti_pattern` required with `risk_note`; all-anti cases cannot create a positive mechanism; normal search withholds; risk view labels; application/publication refused; digest separated. Tests: `test_all_anti_pattern_cases_cannot_become_a_positive_mechanism`, `test_anti_pattern_never_enters_normal_recommendations`, `test_anti_pattern_cannot_be_applied_or_published` |
 | F04 | Language-only match, wrong scope, paused revival, no revision history | **FIXED** (TEST_PASS) | Hard language conflict; eligibility needs topic or audience+purpose; cross-topic flagged; audience conflict downgraded; merge cannot change stage; scope revisions recorded. Tests: `test_language_only_match_is_not_applicability`, `test_purpose_only_match_is_not_applicability`, `test_explicit_language_conflict_is_excluded`, `test_cross_topic_transfer_is_allowed_but_flagged`, `test_audience_conflict_downgrades_without_hiding_a_topic_match`, `test_merge_does_not_revive_a_paused_experience`, `test_scope_revision_is_kept_in_history` |
@@ -170,10 +170,10 @@ One owner per fact; the full table is in
 
 ```text
 python tests/test_x_experience_ledger.py
-  Ran 67 tests in ~1.9s — OK
+  Ran 69 tests in ~1.9s — OK
 ```
 
-The 67 tests include the 38 from the previous round (still valid) and the F01–F08
+The 69 tests include the 38 from the previous round (still valid) and the F01–F08
 regressions above. New negative cases cover: format-only URL, another handle's
 URL shape, no application, applied-not-published, published-with-missing-data,
 single high exposure, unreturned experience, missing draft, paused/anti
@@ -263,7 +263,7 @@ A subagent, a new Python process or a static file check is **not** acceptance.
 ## 9. Merge conclusion
 
 **Engineering repair: complete for the P0 defects F01–F08.** The original
-A01–A20 authority is restored, the suite is green at 67 tests, the synthetic
+A01–A20 authority is restored, the suite is green at 69 tests, the synthetic
 loop writes and reads back correctly, and the latest `main` is integrated.
 
 **Merge condition: not yet satisfied.** Three Owner-only facts remain:
@@ -272,5 +272,11 @@ compatibility check (or an explicit waiver), and a green CI run on the final
 pushed SHA. Until then this branch is *ready for Owner acceptance*, not ready to
 merge. Nothing here authorizes a merge, a publication or a real private-data
 write.
+
+Coordination: #265 (learning-loop gaps), #266 (long-form/image provider gate) and
+#269 (handle/DNA resolution, stacked on #265) are separate branches and are not
+merged here. If they land before #264, the shared-doc and branch-registry
+conflicts must be re-resolved and this suite re-run; this repair neither
+supersedes nor blocks them.
 
 Refs #262 · PR #264 (draft).

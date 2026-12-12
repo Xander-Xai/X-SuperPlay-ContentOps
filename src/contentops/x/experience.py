@@ -634,6 +634,11 @@ def _ensure_stage_allowed(directory: Path, experience: Dict[str, Any], stage: st
         raise LedgerBlocked("EXPERIENCE_FIELD",
                             "an anti-pattern cannot claim an applied/published/supported stage")
     if stage == "applied":
+        if experience["evidence_stage"] == "insufficient":
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "an insufficient experience cannot become applied; collect evidence and "
+                "raise it to hypothesis first")
         if not _application_records(directory, experience["experience_id"]):
             raise LedgerBlocked(
                 "EVIDENCE_INSUFFICIENT",
@@ -988,6 +993,11 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
         if experience["evidence_stage"] == "paused":
             raise LedgerBlocked("EXPERIENCE_PAUSED",
                                 "a paused experience cannot be applied as a live mechanism")
+        if experience["evidence_stage"] == "insufficient":
+            raise LedgerBlocked(
+                "EVIDENCE_INSUFFICIENT",
+                "an insufficient experience is not a validated mechanism to apply; "
+                "keep it as a hypothesis until the evidence improves")
         if experience.get("anti_pattern"):
             raise LedgerBlocked("ANTI_PATTERN_NOT_APPLICABLE",
                                 "an anti-pattern is used to avoid a mechanism, not to apply it")

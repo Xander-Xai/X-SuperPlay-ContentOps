@@ -55,7 +55,7 @@
 | Property | Verified value |
 |---|---|
 | Default branch | `main` @ `21a8fbc` (branch base; this branch is not merged) |
-| Branch change | private X writing-experience ledger, repaired: evidence stages earned in order (`external_observed` → `hypothesis` → `applied` → `published` → `self_supported`), retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, same-age feedback over the existing CSVs, cross-process write lock; 67 tests wired into CI |
+| Branch change | private X writing-experience ledger, repaired: evidence stages earned in order (`external_observed` → `hypothesis` → `applied` → `published` → `self_supported`), retrieval-bound application receipts, anti-pattern isolation, transfer-aware retrieval, same-age feedback over the existing CSVs, cross-process write lock; 69 tests wired into CI |
 | Boundary | **Not on `main`.** Private directory only (`.local/` or outside the repo); no network, no platform action, no real private store touched. Real-store compatibility and independent top-level Agent acceptance remain BLOCKED |
 
 ### Git — verified 2026-12-09 on `main` @ `3fc3117` (backlog closeout)

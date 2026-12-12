@@ -66,7 +66,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 |---|---|---:|---|
 | Script smoke | `scripts/test_basic.py` | 10 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
-| X writing-experience ledger (private, synthetic temp dirs) | `tests/test_x_experience_ledger.py` | 67 | yes |
+| X writing-experience ledger (private, synthetic temp dirs) | `tests/test_x_experience_ledger.py` | 69 | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 86 | yes |

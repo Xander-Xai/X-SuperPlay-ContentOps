@@ -59,7 +59,7 @@ translation_status: synced
 | 属性 | 已验证值 |
 |---|---|
 | 默认分支 | `main` @ `21a8fbc`（分支基线；本分支未合并） |
-| 分支改动 | 私有 X 写作经验台账修复：证据阶段按顺序获得（`external_observed` → `hypothesis` → `applied` → `published` → `self_supported`）、绑定检索的应用回执、反面案例隔离、可迁移检索、基于既有 CSV 的同龄反馈、跨进程写入锁；67 项测试接入 CI |
+| 分支改动 | 私有 X 写作经验台账修复：证据阶段按顺序获得（`external_observed` → `hypothesis` → `applied` → `published` → `self_supported`）、绑定检索的应用回执、反面案例隔离、可迁移检索、基于既有 CSV 的同龄反馈、跨进程写入锁；69 项测试接入 CI |
 | 边界 | **未合入 `main`**。仅私有目录（`.local/` 或仓库之外）；无网络、无平台操作、未触碰真实私有存储。真实存储兼容性与独立顶层 Agent 验收仍为 BLOCKED |
 
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）

@@ -472,6 +472,28 @@ class ExperienceLedgerTests(unittest.TestCase):
             self.apply(ident, retrieval_id)
         self.assertEqual(raised.exception.code, "EXPERIENCE_PAUSED")
 
+    def test_application_rejects_an_insufficient_experience(self):
+        """Insufficient evidence is not a validated mechanism to apply."""
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        experience.set_stage(self.data, ident, "insufficient",
+                             note="one weak observation is not enough", reviewer="Founder",
+                             confirmed=True)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.apply(ident, retrieval_id)
+        self.assertEqual(raised.exception.code, "EVIDENCE_INSUFFICIENT")
+        self.assertEqual(experience.search(self.data, topic="agent-tools")["status"],
+                         "NO_MATCH")
+
+    def test_insufficient_cannot_jump_to_applied(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id], evidence_stage="insufficient")["experience_id"]
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.set_stage(self.data, ident, "applied", note="trying it anyway",
+                                 reviewer="Founder", confirmed=True)
+        self.assertEqual(raised.exception.code, "EVIDENCE_INSUFFICIENT")
+
     def test_same_content_and_experience_is_a_duplicate_application(self):
         case_id = self.add_case()
         ident = self.add_experience([case_id])["experience_id"]
