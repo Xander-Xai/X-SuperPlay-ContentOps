@@ -13,6 +13,7 @@
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-13 — repaired the private X writing-experience ledger contract (PR #264: evidence stages, retrieval-bound applications, anti-pattern isolation, same-age feedback, write lock); unrelated facts unchanged.
 > Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-12 — behavioural diff reviewed: x_learning_loop now reports input_coverage and a slug/handle warning instead of a silent zero; no eligibility, scope or other fact in this document changed.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
 > Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
 > Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).

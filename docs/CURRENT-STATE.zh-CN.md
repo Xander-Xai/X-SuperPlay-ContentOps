@@ -20,6 +20,7 @@ translation_status: synced
 
 > 最后验证：2026-12-13，`main` @ `21a8fbc`（#261/#263 已合并；分支 PR #264 修复私有 X 写作经验台账，未合入 `main`）。
 > 最后验证：2026-12-12，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 建议 descope，待 Owner 批准；2026-12-12 增补 X 长文记录与统一生图门禁（离线）
+> 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（只读拉取；本分支增补 x_learning_loop 的 input_coverage / slug-handle 诊断与周报周期对齐；未发布）。
 > 最后验证：2026-12-08，`main` @ `a6f2458dab64dfe9d80c9707c9853bd084829787`（#233 纯文档合并；代码事实自 #236 `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` 未变；PR #234/#235/#236；#236 修正本地学习回路中 general_interest 原创帖计数）。X V2.0-R1 现为 `main` 当前规则：实验节奏（2 条目标、起始 0–3 区间、Owner 可调整）、默认 text、短帖审核仅限 general_interest、奖励主线原创门禁（需本人输入；人审/URL 不是原创证明）、v2 帖子 schema（v1 文件仍可读取作历史证据，但缺少 originality 块时不可打包）、旧图片记录推断、旧状态别名归一。已合并，未部署；未发布、未操作账号。
 > 最后验证：2026-11-27，分支 feat/production-hardening @ `2c7df65939156825f3760dc0d668dd23532295d4`；ops_brief 简报、editorial quick-create/score、copy_quality、DNA 开场收束、pinned source contain 修复（PR #230）。
 > 最后验证：2026-11-26，GitHub main @ `3e25d0346061bd4d5fde720bda7e8dc86d641a4e`；#221/#222 已合并，#220/#223 候选待验收。
@@ -103,6 +104,13 @@ translation_status: synced
 | 变更 | 新增 `x_formats`、`x_longform`、`x_longform_package`、`image_provider_route`、两个 CLI 与两个测试套件（50 + 37）。短帖 280/3 门禁、MiniMax Provider 与固定 Easel 合成器均未改动 |
 | 边界 | **未调用任何 Provider，未发布任何内容。** 长文平台上限为标注 `NOT_CONFIRMED` 的本地预算；X 发布模式仍为 `MANUAL_ONLY` |
 | 未建立 | 本快照未查询远端 PR/Issue 实时状态；分支未合并，也不声称存在草稿 PR |
+
+### Git — 2026-12-12 于 `main` @ `0979a9d` 验证（只读拉取）
+
+| 属性 | 已验证值 |
+|---|---|
+| 默认分支 | `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` —— #247 #248 已合并；本分支（未合并）增补 X 学习回路诊断 |
+| 安全边界 | 仅只读拉取；本轮不声称真实素材、Founder 审核、版权或发布已完成 |
 
 ### Git — 2026-12-09 于 `main` @ `3fc3117` 验证（存量收口）
 
