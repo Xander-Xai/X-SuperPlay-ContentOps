@@ -9,7 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-12 —— 新增 `src/contentops/x/`（私有写作经验台账，PR #264）；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，核对 #204/#205：M5 的 ASR 与字幕实现移入 `workflow/m5_asr_stage.py` 和 `workflow/m5_subtitles_stage.py`，旧编排器继续提供兼容入口，证据、真人审核、发布授权均不变。
@@ -210,7 +210,8 @@ src/contentops/
 ├── media/                ← 合约、计费、供应商、清单、校验、
 │                           变换、QC 规范化、权利门禁、media-use
 ├── skills/               ← 授权、执行门禁、授权来源
-└── golden/               ← Golden 身份、证据锁、评审、A/B 变体
+├── golden/               ← Golden 身份、证据锁、评审、A/B 变体
+└── x/                    ← 私有 X 写作经验台账（离线，无平台操作）
 
 runtime/
 ├── easel.lock.json               ← 规范 Easel 固定版本

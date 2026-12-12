@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
+> 最后验证：2026-12-12 —— 新增私有 X 写作经验台账命令（PR #264）；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
 > 最后验证：2026-11-26，#219 共享文案与离线图文入口核对；#219 已合并到 `main`（12f9065d）。
 > 最后验证：2026-11-21，复核 #204/#205 M5 ASR / 字幕拆分，原诊断命令及回执路径未变；离线测试不代表实际调用转写或生产渲染。
@@ -372,6 +372,22 @@ python scripts/check_easel_upstream.py
 ```bash
 python scripts/check_i18n.py
 ```
+
+## 6.2 X 写作经验台账（私有、离线）
+
+```bash
+# 仅私有目录：仓库内 .local/，或仓库之外的任意路径。
+python scripts/x_experience_ledger.py init --data-dir "<PRIVATE_ROOT>/x-learning"
+python scripts/x_experience_ledger.py record-case --data-dir "<PRIVATE_ROOT>/x-learning" --case case.json --reviewer Founder --confirm
+python scripts/x_experience_ledger.py record-experience --data-dir "<PRIVATE_ROOT>/x-learning" --experience experience.json --reviewer Founder --confirm
+python scripts/x_experience_ledger.py search --data-dir "<PRIVATE_ROOT>/x-learning" --topic agent-tools --audience developers --language en --purpose reach
+python scripts/x_experience_ledger.py record-application --data-dir "<PRIVATE_ROOT>/x-learning" --application application.json --reviewer Founder --confirm
+python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>/x-learning"
+```
+
+第三方原文只保存哈希后丢弃；重复案例或重复应用只报告、不重写；`verify`
+重新读取账本并报告悬空引用。无网络、无平台操作。真实私有存储尚未验证；
+见 `reports/audits/` 中的 A01–A20 矩阵。
 
 ## 9. media-use 素材（可选）
 
