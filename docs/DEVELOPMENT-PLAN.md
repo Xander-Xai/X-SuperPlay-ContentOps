@@ -5,7 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
-> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-13 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops vertical slice is delivered (read-only daily status/queue/candidates/missing inputs, advisory reply, long-form `NOT_SUPPORTED`) and the remaining P0-01..P0-07 guards are complete; milestone scope and ordering unchanged.
 > Last verified: 2026-12-11 (P0 security branch) — re-read the P0-01..P0-07 diffs; milestone scope and ordering unchanged; no unrelated facts changed.

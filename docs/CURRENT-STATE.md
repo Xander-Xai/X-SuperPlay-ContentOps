@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-13, `main` @ `82be61e` (#261 and #263 merged after the long-form branch was cut). The X long-form record, the unified image-provider gate and its execution path are branch changes, not on `main` yet; nothing was published and no provider was called.
+> Last verified: 2026-12-13, `main` @ `659f453` (#259, #261, #263 and #267 merged; this branch has merged them, so it is not behind). The X long-form record, the unified image-provider gate and its execution path are branch changes, not on `main` yet; nothing was published and no provider was called.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
 > Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
 
@@ -58,11 +58,11 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
-### Git — verified 2026-12-12 on `feat/264-x-longform-and-image-provider` (not merged)
+### Git — verified 2026-12-13 on `feat/264-x-longform-and-image-provider` (not merged)
 
 | Property | Verified value |
 |---|---|
-| Default branch | `main` @ `82be61e` — #261 and #263 merged after this branch was cut; the branch below is rebased onto it, and nothing here is on `main` |
+| Default branch | `main` @ `659f453` — #259, #261, #263 and #267 merged; this branch has merged them, and nothing here is on `main` |
 | Candidate branch | `feat/264-x-longform-and-image-provider`, originally cut from `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` in a separate worktree so the pre-existing uncommitted work on `feat/257` was not touched |
 | Commits | `feat(x)` long-form record and package, `feat(media)` image-provider gate and its execution path, `docs(x)` references + CI wiring + freshness |
 | Change | Adds `x_formats`, `x_longform` (record gate **and** delivery gate: signed pre-copy research, verified ledger artifacts, review digest), `x_longform_package`, `image_provider_route`, `image_execution` (the one dispatch path, with a round budget, a lease and unknown-outcome reconciliation), `x_posts_table`, three CLIs and three suites (70 + 37 + 16). The 280/3 short-post gate, the MiniMax provider internals and the pinned Easel composer are unchanged |

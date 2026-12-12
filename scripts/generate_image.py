@@ -52,6 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", help="project directory that owns the task")
     parser.add_argument("--task", help="image task id under <project>/image-tasks/")
+    # The diagnostic flags stay so a bad canvas can be refused locally, with a
+    # machine-readable verdict, before any provider is considered. They never
+    # authorise a generation on their own.
+    parser.add_argument("--prompt", default="", help="diagnostic only; never authorises a call")
+    parser.add_argument("--width", type=int, default=None)
+    parser.add_argument("--height", type=int, default=None)
     parser.add_argument("--out-dir", default=None,
                         help="where the provider writes its working files")
     parser.add_argument(
@@ -67,17 +73,45 @@ def _blocked(status: str, reasons, code: int = 1) -> int:
     return code
 
 
+def _health_payload() -> dict:
+    from pathlib import Path as _Path
+
+    from contentops.media.minimax_image import MiniMaxMPlanImageProvider
+
+    capabilities = route.probe(credential_resolver=route.official_credential_resolver)
+    # ``capabilities()`` reports configured limits, not a live provider. Building
+    # the object with no guard keeps health from needing a credential just to say
+    # that a generated image is not evidence; nothing here calls a provider.
+    provider_capabilities = MiniMaxMPlanImageProvider(
+        guard=None, work_dir=_Path("."), cli=None).capabilities()
+    return {
+        "health": {"minimax": capabilities[route.MINIMAX]},
+        "capabilities": {**provider_capabilities, "gate": capabilities},
+        "generated": False,
+    }
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.health:
-        capabilities = route.probe(credential_resolver=route.official_credential_resolver)
-        print(json.dumps({
-            "health": {"minimax": capabilities[route.MINIMAX]},
-            "capabilities": capabilities,
-            "generated": False,
-        }, indent=2, ensure_ascii=False))
+        print(json.dumps(_health_payload(), indent=2, ensure_ascii=False))
         return 0
+
+    if args.width and args.height:
+        from contentops.media.image_fingerprint import validate_dimensions
+
+        try:
+            validate_dimensions(args.width, args.height)
+        except DimensionRejected as exc:
+            print(json.dumps({
+                "status": "BLOCKED",
+                "verdict": "DIMENSIONS_REJECTED_LOCALLY",
+                "reasons": [str(exc)],
+                "generated": False,
+                "provider_call": False,
+            }, indent=2, ensure_ascii=False))
+            return 2
 
     if not args.project or not args.task:
         return _blocked("BLOCKED", [

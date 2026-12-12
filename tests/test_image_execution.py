@@ -263,8 +263,8 @@ class GenerateImageCliTest(Base):
         import generate_image
 
         self.assertEqual(generate_image.main([]), 2)
-        with self.assertRaises(SystemExit):
-            generate_image.main(["--prompt", "a cover", "--out-dir", "x"])
+        self.assertEqual(
+            generate_image.main(["--prompt", "a cover", "--out-dir", "x"]), 2)
 
     def test_the_legacy_cli_health_path_generates_nothing(self):
         import generate_image

@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-13，`main` @ `82be61e`（长文分支切出后，#261 与 #263 已合并）。X 长文记录、统一生图门禁及其执行链路均为分支改动，尚未进入 `main`；未调用任何 Provider，未发布任何内容。
+> 最后验证：2026-12-13，`main` @ `659f453`（#259/#261/#263/#267 已合并；本分支已并入这些提交，因此不落后）。X 长文记录、统一生图门禁及其执行链路均为分支改动，尚未进入 `main`；未调用任何 Provider，未发布任何内容。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
 > 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（自 2026-12-11 未变），`integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` 领先其上：M1 X 日常运营切片已落地——`src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` 提供 `status`/`review`/`package`/`publish`/`metrics`/`discover`，`today_status` 返回队列、候选与缺失输入，发现环节以网络全部禁用为前提复用既有离线热点栈，`draft_post` 绑定 `ContentIntent` 并拒绝为改过的主题复用旧审批，`draft_reply` 仅作建议，长文为 `NOT_SUPPORTED`；`scripts/editorial_workspace.py --x-project` 只读渲染同一状态。P0 其余守卫也已落地：`routing/router.py` 在写入时强制迁移表，并拒绝与自身路由矛盾的已存状态；`copy_review` 要求 schema、具名审阅人、书面意见与 `reviewed_at`，`routing.handoff` 要求非空具名真人；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级（未知代码失败关闭），且仅 `approved` Bundle 能通过 handoff 接缝；被拒派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe）；每个证据 beat 写自己的回执；`produce_video`/`m5_production` 对未确认 bookend 失败关闭、尊重 `motion:none`、生产默认 `STRICT`。新增套件：`test_x_daily.py`、`test_paid_lease_hardening.py`。未发生真实付费调用、媒体渲染、发布或账号动作；所有轨道 `production_ready` 仍为 false。
 
@@ -62,11 +62,11 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
-### Git — 2026-12-12 于 `feat/264-x-longform-and-image-provider` 验证（未合并）
+### Git — 2026-12-13 于 `feat/264-x-longform-and-image-provider` 验证（未合并）
 
 | 属性 | 已验证值 |
 |---|---|
-| 默认分支 | `main` @ `82be61e` —— 本分支切出后 #261 与 #263 已合并；下方分支已基于该提交变基，本页内容均未进入 `main` |
+| 默认分支 | `main` @ `659f453` —— #259/#261/#263/#267 已合并；本分支已并入这些提交，本页内容均未进入 `main` |
 | 候选分支 | `feat/264-x-longform-and-image-provider`，最初从 `origin/main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` 切出，位于独立 worktree，未触碰 `feat/257` 上原有的未提交改动 |
 | 提交 | `feat(x)` 长文记录与交付包、`feat(media)` 生图门禁及其执行链路、`docs(x)` 参考文档 + CI 接线 + 时效 |
 | 变更 | 新增 `x_formats`、`x_longform`（记录门禁**与**交付门禁：签署的前置研究、已核实的账本来源、审核摘要）、`x_longform_package`、`image_provider_route`、`image_execution`（唯一派发路径，含轮次预算、租约与未知结果对账）、`x_posts_table`、三个 CLI 与三个测试套件（70 + 37 + 16）。短帖 280/3 门禁、MiniMax Provider 内部实现与固定 Easel 合成器均未改动 |

@@ -4,7 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-12 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
+> Last verified: 2026-12-13 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
 > native T2A success ordering and the H3 task-reference writes; §8.1 now documents
 > the real machine-wide state directory, the `scripts/paid_lease.py` console and
