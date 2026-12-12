@@ -133,11 +133,18 @@ modified here (another session owns that PR).
 
 ## T05 — independent-run acceptance evidence
 
-- **PR #263** (`MERGED`, `82be61e`): the acceptance receipt is prose. The
-  report records host versions but no commit SHA; no stream-json/transcript,
-  prompt fixture, or captured output is committed. The merged PR body says
-  Codex/OpenCode `NOT_RUN`, while the receipt describes a second pass —
-  an internal contradiction. Status: `SELF_REPORTED_ONLY`, not `RUNTIME_PASS`.
+- **PR #263** (`MERGED`, `82be61e`; status corrected by #267, `21a8fbc`):
+  - §F invocation routing: the receipt records host versions but no commit SHA;
+    no stream-json/transcript, prompt fixture or captured output is committed.
+    Status: `SELF_REPORTED_ONLY`, not `RUNTIME_PASS`.
+  - §E1 secondary-interaction: an independent Coding-Agent run is now recorded
+    in `interaction-v1.md` — **Claude Code 15/15 PASS**, **Codex 1/15 PASS with
+    14 `BLOCKED_USAGE_LIMIT` (NOT_RUN)**, **OpenCode NOT_RUN**, real-platform
+    operation **NOT_RUN**. Prompts, transcripts and hashes stay private; the
+    public repo carries the summary only. Status: `RUNTIME_PASS` for the
+    synthetic §E1 cases, with private artifacts; not real X content.
+  - The earlier contradiction (merged PR body said Codex/OpenCode `NOT_RUN`
+    while the receipt described a second pass) was narrowed by #267.
 - **PR #264**: 38 tests and their CI runs are verifiable by SHA; A01–A19 are
   mostly `TEST_PASS`. A20 stays `BLOCKED_RUNTIME`; A11 is
   `TEST_PASS (contract) / NOT_RUN (semantic)`; the E2E transcript is prose only;
@@ -147,14 +154,14 @@ modified here (another session owns that PR).
   process-level evidence. They do not count as independent top-level host
   acceptance.
 
-**Result: PARTIAL / NOT_RUN for the missing artifacts.** No self-report was
-upgraded.
+**Result: §F PARTIAL; §E1 synthetic RUNTIME_PASS (private artifacts); A20
+BLOCKED_RUNTIME.** No self-report without an artifact was upgraded.
 
 ## T06 — dependency and merge readiness
 
-Current state (`origin/main` @ `82be61e`):
+Current state (`origin/main` @ `21a8fbc`, after #267):
 
-- #261 and #263 are **MERGED**. #264, #265 and #266 are open drafts, each
+- #261, #263 and #267 are **MERGED**. #264, #265 and #266 are open drafts, each
   `CONFLICTING` against main in exactly one file:
   `config/governance/branch-registry.json`.
 - Pairwise, the three branches conflict in 16–18 shared docs because they
