@@ -15,6 +15,10 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
+> `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
+> 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
+> squash 合并提交的 2026-12-13 日期，行为本身未变。
 > 最后验证：2026-12-12——`src/contentops/platforms/delivery_gate.py` 现在按 blocker
 > 撤销的权限分级：仅当 blocker 撤销 `PLATFORM_DELIVERY`/`EXTERNAL_WRITE` 时交付才拒绝，
 > 仅影响生产的 blocker 记为 `required_conditions`，未知代码失败关闭；
