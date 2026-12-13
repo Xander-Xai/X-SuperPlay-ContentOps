@@ -10,6 +10,10 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-13（M1 验收缺口）。日常 CLI 新增 `draft` 与 `reply`；`discover`
+> 现在读取本地 TrendRadar 日文件并按时效拒绝过期数据；指标快照 CSV 缺失/损坏会成为
+> 具名缺失输入，建议的录入命令会点名所需 `--source`。日常路径不发布、不调 Provider、
+> 不接触网络来源。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
 > 记录 squash 合并提交的 2026-12-13 日期，行为本身未变。
@@ -406,6 +410,18 @@ V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `f
 # 当日状态：额度、草稿判定、声称已发布但无 URL 的行、到期的 T+24H/T+72H/T+7D 窗口，以及唯一的下一步动作。
 python scripts/x_daily.py status --project projects/x-growth-en
 
+# 开始一个主题并生成绑定 ContentIntent 的草稿，走同一套服务（不直接调用 scripts/x_post.py --new）。
+python scripts/x_daily.py draft --project projects/x-growth-en \
+    --topic "为什么本地优先工具会赢"
+
+# 一条建议性回复草稿。第一人称实测结论必须给 --evidence，否则以 REPLY_CLAIM_UNVERIFIED 拒绝。
+python scripts/x_daily.py reply --project projects/x-growth-en \
+    --text "..." --evidence "2026-12-13 跑了 3 次，3/3 通过"
+
+# 离线发现读取本地 TrendRadar 日文件（--trendradar-db、TRENDRADAR_DB_PATH，或 .runtime/trendradar 最新一天）。
+# 过期本地数据按名称拒绝；不接触任何网络来源。
+python scripts/x_daily.py discover --project projects/e2e-p2-1024-blocked
+
 # 给单条记录评级；把 READY 的记录打成人工粘贴/上传包。
 python scripts/x_daily.py review --id 20261030-001
 python scripts/x_daily.py package --id 20261030-001
@@ -419,7 +435,7 @@ python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
     --source x_analytics --impressions 1200 --likes 12
 ```
 
-任意命令加 `--json` 输出完整回执。`status` 还返回 `queue` 汇总（待处理草稿、待登记发布 URL、待采指标、候选数）与 `missing_inputs`，逐条说明真正缺失的输入。`discover` 在给定 `--editorial-dir` 时组合本地选题规划器；否则离线运行按账号限定的热点路由：只生成计划并读取本地缓存，不联网，没有可用来源时如实返回空列表并附 `missing_inputs`。
+任意命令加 `--json` 输出完整回执。`status` 还返回 `queue` 汇总（待处理草稿、待登记发布 URL、待采指标、候选数）与 `missing_inputs`，逐条说明真正缺失的输入，包括缺失或不可读的 `templates/x-metric-snapshots.csv`。`discover` 在给定 `--editorial-dir` 时组合本地选题规划器；否则离线运行按账号限定的热点路由：只生成计划并读取本地 TrendRadar 缓存，不联网，没有可用来源时如实返回空列表并附 `missing_inputs`。
 
 同一组服务函数也供本地工作台使用：`python scripts/editorial_workspace.py --x-project projects/x-growth-en` 渲染只读的 X 日常面板（加 `--x-review-id <id>` 查看单条复核）。UI 按错误码显示服务拒绝，绝不显示虚假成功。服务层还可把草稿绑定到 `ContentIntent`（`start_topic`/`draft_post`；换主题不能复用旧审批），并返回回复草稿建议（`draft_reply`），它不会写入 `posts/` 或 `posts.csv`；账号 DNA 未声明长文格式时返回 `NOT_SUPPORTED`。
 

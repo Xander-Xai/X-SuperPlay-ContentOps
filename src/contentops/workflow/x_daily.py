@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -253,10 +255,16 @@ def _pending_metrics(repo_root: Optional[Path], project: Path,
     """Which published content still owes a T+24H/T+72H/T+7D observation."""
     rows = _read_posts_csv(project)
     snapshot_path = Path(project) / "templates" / "x-metric-snapshots.csv"
+    snapshot_problem: Optional[Dict[str, str]] = None
     try:
         snapshots = metric_windows.read_snapshots_csv(snapshot_path)
-    except metric_windows.WindowAuditError:
+    except metric_windows.WindowAuditError as exc:
         snapshots = []
+        snapshot_problem = {
+            "code": ("SNAPSHOTS_CSV_MISSING" if not snapshot_path.is_file()
+                     else "SNAPSHOTS_CSV_UNREADABLE"),
+            "detail": f"{snapshot_path}: {exc}",
+        }
     audits: List[Dict[str, Any]] = []
     published_at_missing: List[str] = []
     for row in rows:
@@ -288,6 +296,7 @@ def _pending_metrics(repo_root: Optional[Path], project: Path,
         "due_missing": due,
         "published_at_missing": published_at_missing,
         "audits": audits,
+        "snapshot_problem": snapshot_problem,
     }
 
 
@@ -305,8 +314,10 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
             "why": "a row claims publication without a verifiable status URL",
             "content_id": item["content_id"],
             "command": (
-                f"python scripts/x_post.py {state['project']} --mark-published "
-                f"--id {item['content_id']} --url <https://x.com/<handle>/status/<digits>>"),
+                f"python scripts/x_daily.py publish --project {state['project']} "
+                f"--id {item['content_id']} "
+                "--url <https://x.com/<handle>/status/<digits>> --reviewer <name>"),
+            "missing_inputs": ["REAL_STATUS_URL", "REVIEWER_NAME"],
         }
     ready = state["drafts"].get("READY") or []
     if ready:
@@ -319,14 +330,27 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
         }
     blocked = state["drafts"].get("BLOCKED") or []
     draft = state["drafts"].get("DRAFT") or []
-    if draft or blocked:
-        target = (draft or blocked)[0]
+    image_missing = state["drafts"].get("IMAGE_MISSING") or []
+    reviewable = draft + blocked + image_missing
+    if reviewable:
+        target = reviewable[0]
         return {
             "action": "review_post",
             "why": "a draft still has open editorial or format findings",
             "content_id": target,
             "command": f"python scripts/x_daily.py review --project {state['project']} "
                        f"--id {target}",
+        }
+    unreadable = state["drafts"].get("UNREADABLE") or []
+    if unreadable:
+        target = unreadable[0]
+        return {
+            "action": "repair_record",
+            "why": "a record cannot be parsed; repair it before review or packaging",
+            "content_id": target,
+            "command": f"python scripts/x_daily.py review --project {state['project']} "
+                       f"--id {target}",
+            "missing_inputs": ["READABLE_POST_RECORD"],
         }
     if state["metrics"]["due_missing"]:
         item = state["metrics"]["due_missing"][0]
@@ -335,7 +359,9 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
             "why": f"{item['window']} closed with no observation recorded",
             "content_id": item["content_id"],
             "command": f"python scripts/x_daily.py metrics --project {state['project']} "
-                       f"--id {item['content_id']} --age-window {item['window']}",
+                       f"--id {item['content_id']} --age-window {item['window']} "
+                       "--source <where observed>",
+            "missing_inputs": ["METRIC_SOURCE"],
         }
     if state["discovery"]["available"]:
         return {"action": "discover", "why": "no drafts or owed metrics; find a topic",
@@ -343,8 +369,9 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "action": "start_topic",
         "why": "nothing in flight; start a subject",
-        "command": f"python scripts/x_post.py {state['project']} --new --id <new-id> "
+        "command": f"python scripts/x_daily.py draft --project {state['project']} "
                    "--topic <topic>",
+        "missing_inputs": ["TOPIC"],
     }
 
 
@@ -399,6 +426,23 @@ def _offline_adapters(plan: Dict[str, Any], *, trendradar_db: Optional[str] = No
             "the daily path never contacts a network source; only a local cache "
             "or an injected offline adapter is read")
     return adapters
+
+
+def default_trendradar_db(repo_root: Optional[Path] = None) -> Optional[str]:
+    """Resolve a local TrendRadar deployment without touching the network.
+
+    Order: ``TRENDRADAR_DB_PATH``, then the newest day file under
+    ``.runtime/trendradar/*/output/news/``. A missing deployment returns None so
+    discovery names it instead of pretending there are no topics.
+    """
+    configured = os.environ.get("TRENDRADAR_DB_PATH", "").strip()
+    if configured:
+        return configured
+    base = _root(repo_root) / ".runtime" / "trendradar"
+    if not base.is_dir():
+        return None
+    candidates = sorted(base.glob("*/output/news/*.db"))
+    return str(candidates[-1]) if candidates else None
 
 
 def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
@@ -510,10 +554,18 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                 "detail": "no local source cache is configured and the daily path "
                           "does not use the network, so no candidate can be produced"})
         else:
-            result["missing_inputs"].append({
-                "code": "NO_CANDIDATES",
-                "detail": "the local sources returned no item matching the account's "
-                          "declared terms"})
+            rejected = (collection.to_dict().get("rejected_by_reason") or {})
+            if rejected and set(rejected) == {"STALE_SOURCE"}:
+                result["missing_inputs"].append({
+                    "code": "LOCAL_SOURCE_STALE",
+                    "detail": "the local TrendRadar day is older than the account's "
+                              "freshness window; refresh the local crawl (this path "
+                              "never uses the network)"})
+            else:
+                result["missing_inputs"].append({
+                    "code": "NO_CANDIDATES",
+                    "detail": "the local sources returned no item matching the "
+                              "account's declared terms"})
     return result
 
 
@@ -584,7 +636,8 @@ def _missing_inputs(project: Path, account: Dict[str, Any],
 
 def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                  *, as_of: Optional[datetime] = None,
-                 editorial_dir: Optional[Path] = None) -> Dict[str, Any]:
+                 editorial_dir: Optional[Path] = None,
+                 trendradar_db: Optional[str] = None) -> Dict[str, Any]:
     """Aggregate the day: budget, drafts, owed URLs, owed metrics, one next action."""
     root = _root(repo_root)
     project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
@@ -598,7 +651,7 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     pending_urls = _pending_publish_urls(root, project_path, account)
     metrics = _pending_metrics(root, project_path, moment)
     discovery = _discovery(root, editorial_dir, project=project_path,
-                           account=account)
+                           account=account, trendradar_db=trendradar_db)
     try:
         display = project_path.resolve().relative_to(root).as_posix()
     except ValueError:
@@ -628,6 +681,9 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
         "domains": list(discovery.get("domains") or []),
     }
     state["missing_inputs"] = _missing_inputs(project_path, account, discovery)
+    snapshot_problem = metrics.get("snapshot_problem")
+    if snapshot_problem:
+        state["missing_inputs"].append(snapshot_problem)
     state["next_action"] = _next_action(state)
     return state
 
@@ -872,9 +928,17 @@ def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
     }
 
 
+#: A first-person result claim ("I tested/measured/ran …") is evidence-bearing;
+#: an advisory reply may carry it only when the operator names the observation.
+_FIRST_PERSON_CLAIM = re.compile(
+    r"(我(?:测试|实测|测过|跑过|跑分)|i (?:tested|measured|benchmarked|ran)\b)",
+    re.IGNORECASE)
+
+
 def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                 reply_text: Optional[str] = None, *, source_text: str = "",
-                language: Optional[str] = None) -> Dict[str, Any]:
+                language: Optional[str] = None,
+                evidence: str = "") -> Dict[str, Any]:
     """Return one advisory reply draft. It is never a post and never published.
 
     The operator supplies the one draft; this path does not generate copy and
@@ -901,6 +965,11 @@ def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None
     if length > limit:
         raise XDailyError("REPLY_TOO_LONG",
                           f"the reply weighs {length} characters; the budget is {limit}")
+    if _FIRST_PERSON_CLAIM.search(text) and not str(evidence or "").strip():
+        raise XDailyError(
+            "REPLY_CLAIM_UNVERIFIED",
+            "the reply states a first-person test result but names no evidence; "
+            "pass --evidence with the observation, or remove the claim")
     return {
         "schema": REPLY_SCHEMA,
         "advisory": True,
