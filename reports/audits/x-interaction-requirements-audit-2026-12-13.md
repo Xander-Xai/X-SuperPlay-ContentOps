@@ -47,7 +47,7 @@ Verdicts: PASS / PARTIAL / FAIL / NOT_RUN / BLOCKED. "Fixed" means corrected by 
 | R20 | PR/Issue/Registry/CI closeout consistency | PARTIAL | `config/governance/branch-registry.json`; GitHub | a | #261/#263 merged+green; **#268 fully superseded → close**; #249/#259/#266/#269 open (adjacent). Registry stale/unregistered rows (§9). No remote changes made | No |
 | R21 | Stop conditions, freeze after acceptance, real effect NOT_RUN | PASS | this audit | — | Freeze core design; real X operation NOT_RUN | No |
 
-**Aggregate:** 13 PASS, 8 PARTIAL, 0 FAIL, 0 BLOCKED. No requirement blocks daily use. The fixable in-repo gaps were corrected here; R13 (native discovery) and R16 (unmerged learning-loop PRs) are capability/merge boundaries recorded honestly, not defects to fake. R04's residual is a pre-existing legacy ranker, now explicitly scoped out of the interaction route.
+**Aggregate (post-fix on this branch, tallied from the verdict column):** 16 PASS, 5 PARTIAL, 0 FAIL, 0 BLOCKED. The five still-PARTIAL ids are R04, R13, R16, R19 and R20. No requirement blocks daily use. The fixable in-repo gaps were corrected here; R13 (native discovery) and R16 (unmerged learning-loop PRs) are capability/merge boundaries recorded honestly, not defects to fake. R04's residual is a pre-existing legacy ranker, now explicitly scoped out of the interaction route.
 
 ## 4. Anti-drift audit (D1–D5)
 
@@ -145,7 +145,7 @@ The full 15-case §E1 suite is **not** independently re-proven on Codex/OpenCode
 
 | Status | Verdict | Basis |
 |---|---|---|
-| REQUIREMENT_COVERAGE | PASS | 21/21 traced; 14 PASS, 7 PARTIAL, 0 FAIL/BLOCKED |
+| REQUIREMENT_COVERAGE | PASS | 21/21 traced; 16 PASS, 5 PARTIAL (R04/R13/R16/R19/R20), 0 FAIL/BLOCKED |
 | RULE_CONSISTENCY | PASS | core authority single; stale rows corrected |
 | INITIAL_INTERACTION_ROUTING | PASS | fresh sessions, 3 hosts |
 | SINGLE_POST_TRIAGE | PASS | fresh sessions |
@@ -191,14 +191,26 @@ Scope: the Owner's bounded-remediation brief, based on `origin/main` = `659f453`
 
 **Base unblock.** #259 merged `integration/m1-p0-20261212` and left three Tier-1 docs verified against 2026-12-12, so the post-merge push run was red on `check_doc_freshness` / `test_doc_sync`. This round re-read the mapped diff and resynced those three docs and their mirrors to 2026-12-13; the underlying facts were already correct. PR #270 makes the same fix; whichever of the two lands first makes the other's copy a no-op after rebase.
 
-### 14.2 T07 incremental traceability (the 13 PARTIAL ids)
-**Limitation:** the R01–R110 final traceability matrix was produced in a prior conversation and is not a tracked file in this checkout. The 13 PARTIAL ids below are carried from the brief; their requirement text is not reproduced or guessed. The fixes are recorded by subsystem in 14.1. No row is upgraded to PASS without real behaviour evidence; a rule that exists but has not run against real X data stays PARTIAL.
+### 14.2 T07 acceptance matrix (the 13 PARTIAL ids)
+The R01–R110 final traceability matrix was produced in a prior conversation and is not a tracked file in this checkout, so each of the 13 ids below is now assessed individually against the reconciled tree. Every row cites the real implementation (path:line, re-read in this PR) and the evidence level actually reached — (a) doc/rule, (b) discoverable, (c) file read, (d) fresh-session behaviour, (e) real operation. No row is upgraded to PASS on the strength of a rule alone; a behaviour that has not been exercised against fresh-session or real data stays PARTIAL. Machine-checked governance rows (R105–R108) may be PASS because the check behind them actually ran.
 
-| ID | Original | This round | Status | Blocks daily use? |
-|---|---|---|---|---|
-| R24, R26, R70, R71, R73, R76, R77, R81, R105, R106, R107, R108, R110 | PARTIAL | no row-specific re-scope (matrix not in repo); the entry, one-draft, budget/scoring, evidence and governance fixes in 14.1 are the available remediation | PARTIAL | No |
+| ID | Requirement (Owner text) | Original | Implementation (file:line, verified) | Evidence reached | Latest | Blocks closeout? |
+|---|---|---|---|---|---|---|
+| R24 | 识别值得长期交流的同行、潜在读者及目标用户 | PARTIAL | `interaction-v1.md:158` §C6, `:128` §C3, `:6` §A; `SKILL.md:72`; `AGENTS.md:44`; `CLAUDE.md:28` | a/b/c + fresh-session §14.3 case 4 (peers/potential readers only); “目标用户/target users” has no distinct identification output; real data NOT_RUN | PARTIAL | No |
+| R26 | 识别真实合作或商业需求，但不得夸大为已确认商业机会或收入 | PARTIAL | `interaction-v1.md:117` §C2, `:158/:160` §C6; `SKILL.md:34-43`; DNA `business.not_claimed` (`config/accounts/x-superplay-english.json:319-324`) | a/c + §14.3 case 8 supports the “no income exaggeration” half; identifying a genuine commercial need unexercised; real commercial signal NOT_RUN | PARTIAL | No |
+| R70 | 识别潜在长期读者 | PARTIAL | `interaction-v1.md:158` §C6 (literal “potential long-term readers”), `:6`, `:128`; `SKILL.md:72` | a/b/c + case 4 adjacent; no isolated “potential long-term readers” output; real data NOT_RUN | PARTIAL | No |
+| R71 | 识别优质同行和信息来源 | PARTIAL | `interaction-v1.md:158` §C6 (“good peers and information sources”), `:6`, `:128`; `SKILL.md:72` | a/b/c + case 4 exercised peers only; “information sources” identification unexercised; real data NOT_RUN | PARTIAL | No |
+| R73 | 提取高价值观点、反面证据及可学习的表达 | PARTIAL | `interaction-v1.md:158` §C6, `:113` §C2; `SKILL.md:62/69`; `creator-growth-patterns-2026-12-10.md:12` CG03 | a/c + overlapping §14.3 case 1; the three elements not separately exercised; Codex/OpenCode not re-run; real extraction NOT_RUN | PARTIAL | No |
+| R76 | 原创选题复用 Editorial Ops、USER_TOPIC 和已有研究门禁 | PARTIAL | `SKILL.md:69`; `interaction-v1.md:158/160/218`; `AGENTS.md:44/211`; `docs/EDITORIAL-OPS.md:22-27/87-93/188-198`; `scripts/editorial_ops.py:504/518-554`; `scripts/content_route.py:127-151`; `src/contentops/routing/user_topic_route.py:1-32`; `preresearch.py:1-25` | wiring + synthetic tests (a/c) + §14.3 case 1 topic-extraction (d); end-to-end interaction→Editorial Ops→USER_TOPIC→signed research gate NOT_RUN; real data NOT_RUN | PARTIAL | No |
+| R77 | 潜在商业需求复用现有 OPC 能力，并遵循证据及授权边界 | PARTIAL | `scripts/editorial_feedback.py:147-174` (lead: consent+named reviewer+confirm+evidence_ref+SHA256, paid_demand/business_progress forced false), `:105-140` (ack); `docs/EDITORIAL-OPS.md:52-61/101-103`; `tests/test_editorial_feedback.py` | code + synthetic tests (a/c); no real OPC signal routed; receiving side is external/unmerged; real NOT_RUN | PARTIAL | No |
+| R81 | 具备发现帖子、主动评论、收到回复、价值判断、继续或结束、反馈提取、原创优化和实际复盘的完整闭环 | PARTIAL | `interaction-v1.md` §A:5-6, §B:80-90, §C1:96-107, §C2:109-120, §C4:137-146, §C6:157-160, §C7:162-174, §D:192-193; `SKILL.md:62-72/244`; `docs/X-LOCAL-LEARNING-LOOP.md:139-147/153-165`; `scripts/x_learning_loop.py:158/304` | all 8 loop stages present (a/c); fresh-session behaviour on Claude Code (d, §14.3); real end-to-end operation (e) NOT_RUN; mechanism completeness judged separately from operation | PARTIAL | No |
+| R105 | 分支治理登记与 PR 实际状态一致 | PARTIAL | `config/governance/branch-registry.json` (#268 closed, #270 merged da0055b8, #271 merged 7741ba0e with entry added, #272 landing-disposition merged; feat/257 E1 honesty restored); `scripts/check_branch_registry.py` | `check_branch_registry` PASS; live gh states match each entry; #272 “merged” is its landing disposition per the registry policy (realized when this PR squash-merges) | PASS | No |
+| R106 | 中英文文档镜像和入口引用保持一致 | PARTIAL | `scripts/check_i18n.py` TIER1; `docs/INDEX.md:36` / `INDEX.zh-CN.md`; `README.md` / `README.en.md`; `docs/SKILL-REGISTRY.md` / `.zh-CN.md`; `AGENTS.md:40-44`, `CLAUDE.md:26-28` | `check_i18n` PASS (pairs/headers/switch-links/status/no-C0) + `check_docs` PASS; Interaction V1 entry present in INDEX and README in both languages; SKILL-REGISTRY EN/zh consistent | PASS | No |
+| R107 | CI、静态验收、独立 Agent 行为验收、真实运营验收分别记录 | PARTIAL | §14.3 (fresh-session), §14.4 + §T08 (static + real operation), `reports/audits/x-interaction-agent-acceptance-2026-12-12.md` | four classes recorded separately: CI (3 required checks) / static (dev_check) / independent-agent behaviour (§14.3 + 2026-12-12 receipt) / real operation NOT_RUN; final-HEAD CI re-confirmed at the T03 merge gate | PASS | No |
+| R108 | 验收状态与原始执行证据一致，不将未执行标记为通过 | PARTIAL | this audit §3/§11 (aggregates now match the verdict column, 16 PASS / 5 PARTIAL), §14.2 (per-id matrix), D4 (§4) | aggregates reconciled to the true 16 PASS / 5 PARTIAL tally; per-id matrix now present; E1 honestly downgraded to private-run/no-receipt; real operation NOT_RUN; no unexecuted item is marked PASS | PASS | No |
+| R110 | 达到停止条件后冻结功能建设，转入真实运营 | PARTIAL | this audit §14.4 (Freeze: FREEZE_READY_WITH_LIMITATIONS); `docs/X-LOCAL-LEARNING-LOOP.md:127-137` | feature freeze recorded and no new skill/DB/scoring/ledger added; stop condition (this merge) met at landing; “转入真实运营” remains NOT_RUN as an accepted limitation | PARTIAL | No |
 
-Real operation is still NOT_RUN; the daily entry is usable from a fresh session (14.3).
+**Aggregate for the 13 ids:** 4 PASS (R105–R108, each machine- or record-verified), 9 PARTIAL, 0 FAIL, 0 blocking. Real X operation is NOT_RUN everywhere; the full Codex/OpenCode §E1 matrix was not re-run; the independent learning loop (#262/#264/#269) is out of scope. These are declared limitations under FREEZE_READY_WITH_LIMITATIONS, not defects to fake.
 
 ### 14.3 Fresh-session acceptance (2026-12-13, Claude Code 2.1.296)
 | # | Case | Result |
@@ -228,4 +240,4 @@ Case 1 ran via `claude -p`; cases 2–8 ran in fresh independent sessions on the
 
 **Freeze: FREEZE_READY_WITH_LIMITATIONS.** Remaining limits are real operation, the full Codex/OpenCode §E1 matrix, and the unmerged independent learning PRs. They are not defects to fake.
 
-**Delivery state.** This remediation is PR #272 (`fix/7-x-interaction-final-closeout`, draft) on base `659f453`, and the branch is registered in `config/governance/branch-registry.json`. It is a strict superset of #270 and #271; the merge order and the closure of #268/#270/#271 are Owner decisions, not taken here. All three required checks pass on the PR.
+**Delivery state.** This remediation is PR #272 (`fix/7-x-interaction-final-closeout`), reconciled on top of the now-current `main`. #270 is merged (`da0055b8`), #271 is merged (`7741ba0e`), and #268 was closed as superseded; #272 therefore carries both merged changes and adds the T00–T08 remediation plus this 13-id acceptance matrix. It is registered in `config/governance/branch-registry.json` with its landing disposition, and it is the final delivery PR for the closeout. The required checks are re-confirmed on the reconciled HEAD before the squash merge (T03).
