@@ -4,6 +4,10 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
+> and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
+> machine-wide billing state directory below are unchanged. This entry records the
+> squash commit's 2026-12-13 date, not a new change in behaviour.
 > Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
 > native T2A success ordering and the H3 task-reference writes; §8.1 now documents
 > the real machine-wide state directory, the `scripts/paid_lease.py` console and
