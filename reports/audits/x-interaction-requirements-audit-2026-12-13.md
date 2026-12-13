@@ -172,3 +172,42 @@ The agent auto-loads `x-organic-growth-operator` + Interaction V1 (by file read;
 A separate agent that did not perform the fixes reviewed the diff and independently re-verified the four highest-stakes findings. Verdict: **APPROVE_WITH_NOTES**; all four claims CONFIRMED (E1 has no receipt; #268 fully superseded; native Skill registration absent in all three hosts; #269 unmerged so main lacks handle resolution). It required two corrections before merge, both applied: (1) the §E1 edit had removed the honest caveat while keeping the unverifiable claim — corrected by downgrading the status to "private run, no in-repo receipt" (Part 2 §1 above); (2) the `docs/INDEX.zh-CN.md` mirror was missing the new bullet — added. It also noted the reviewer itself observed the worktree changing mid-review, independently corroborating the D5 parallel-workspace risk recorded in §4.
 
 **Final bounded closeout (2026-12-13).** Two further reconciliations were applied without changing any requirement verdict: (1) the aggregate statistics in §3 and §11 were corrected to a baseline-vs-post-fix split, because the earlier single-line totals (13/8 and 14/7) did not match the 21 traced rows; (2) the `config/governance/branch-registry.json` entry for `feat/257-*` still called the E1 run "independently run … Claude Code 15/15 PASS", so it was reworded to the same "private run, no in-repo receipt, not independently re-verifiable" basis used in §E1 of Interaction V1. No file now presents E1 as an independently re-verifiable fact while another downgrades it. Native Skill discovery is likewise stated the same way across `SKILL-REGISTRY` (EN/zh), `INDEX` (EN/zh), the acceptance receipt and §8: only the file-read fallback is proven, never a native registration or slash-command shortcut.
+
+## 14. Merge closeout receipt (2026-12-13)
+
+> Appended, not rewritten. The audit baseline (§1, `origin/main` = **21a8fbc**) and every historical verdict in §3–§13 keep their original date and evidence level. This section records only how the fix branch was reconciled with the remote at the closeout instant.
+
+### 14.1 Remote state at closeout
+
+| Item | Verified state |
+|---|---|
+| `origin/main` | **`da0055b87ff614e254ed4a17af1e8a34b040ffea`** — PR #270 squash-merged 2026-12-13T04:54:20Z |
+| PR #259 | **MERGED** at `659f453b8fabcdeea95e84c047a8febb365ec0f2` (2026-12-12T19:39:15Z) |
+| PR #270 | **MERGED** at `da0055b87ff614e254ed4a17af1e8a34b040ffea` (2026-12-13T04:54:20Z) |
+| PR #268 | **CLOSED** (not merged), as recommended by §9 |
+| PR #271 | Fix branch head before closeout `edb2e323e08e8daa9739db6c3fe80848ea14166e`; latest `main` merged into it as **`f0b7147bd4aff4c695a2ca3e5cb244d5ccc33ab6`** with no conflict |
+
+### 14.2 Verification on the reconciled candidate
+
+Run in an isolated detached worktree at `f0b7147b` (the primary checkout and other agents' worktrees were not modified):
+
+| Gate | Result |
+|---|---|
+| `python scripts/dev_check.py` | **ALL CHECKS PASSED** |
+| `check_doc_freshness` | PASS — 15 tracked docs, 7 exempt, verified at 2026-12-13 |
+| `check_i18n`, `check_docs`, `check_repo_policy`, `check_subprocess_policy` | PASS |
+| `check_branch_registry --today 2026-12-13` | PASS — 66 branches, 1 persistent, 12 retire-due (report-only) |
+| `check_governance_ledger` | PASS — offline internal consistency only; live GitHub not verified |
+| `check_skill_references` | **exit 0** — 5 skills checked; two `REFERENCE_REMOVED` warnings for `x-superplay-copy-orchestrator` (`scripts/copy_strategy.py`, `src/contentops/quality/script_rhythm.py`). The 7 `x-superplay-*` failures recorded in §8 did **not** reproduce against the current host shared skill store. |
+| `scripts/test_basic.py` | PASS |
+| `tests/test_x_discussion_candidates.py` | PASS — 11/11 |
+
+The requirement verdict is unchanged: **16 PASS / 5 PARTIAL / 0 FAIL / 0 BLOCKED**, with the same five PARTIAL ids (R04, R13, R16, R19, R20).
+
+### 14.3 Parallel-branch observation (not merged here)
+
+`origin/fix/7-x-interaction-final-closeout` (PR #272) exists and declares itself a strict superset of #270 and #271, with a broader T00–T08 scope and a different **13-PARTIAL** accounting. It was inspected read-only and **not modified or merged**. This closeout merged #271 on the Owner's explicit instruction and accepted the five PARTIALs recorded in §3; it did not adopt #272's expanded scope. A future Owner decision is still required for #272 (merge, rebase or close as contained).
+
+### 14.4 Boundary
+
+MANUAL_ONLY. No real X operation, posting, liking, following, scraping or metric collection was performed. `production_ready=false` everywhere. The historical audit baseline remains `21a8fbc`; only this receipt is new.
