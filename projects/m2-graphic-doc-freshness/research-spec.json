@@ -1,0 +1,35 @@
+{
+  "topic": "squash 合并为什么会让文档保鲜门禁三项必检同时变红",
+  "thesis": "check_doc_freshness 用提交日期和文档里的「Last verified」断言做比较：只要 squash 提交日期晚于文档检查点，PR head 上三项必检全绿也可能在合并后同一天变红，除非对应的映射文档先重读事实再更新检查点。",
+  "account": "thinktank",
+  "strategy_account": "X超玩•未来智能",
+  "role": "Build",
+  "narrative_angle": "一个按日期而不是按意图判断的门禁，以及它要求你先读代码而不是先改日期。",
+  "cta_intent": "reproduce",
+  "production_lane": "baseline",
+  "execution_profile_hint": "default",
+  "platforms": ["x", "wechat_article"],
+  "sources": [
+    {"ref": "repo://scripts/check_doc_freshness.py", "permission": "CREATED_BY_OWNER", "proof_level": "direct"},
+    {"ref": "repo://config/docs/doc-freshness.json", "permission": "CREATED_BY_OWNER", "proof_level": "direct"},
+    {"ref": "repo://docs/DOC-SYNC.md", "permission": "CREATED_BY_OWNER", "proof_level": "documented"},
+    {"ref": "repo://docs/CURRENT-STATE.md", "permission": "CREATED_BY_OWNER", "proof_level": "documented"}
+  ],
+  "claims": [
+    {"claim_id": "CLM-20261213-101", "source_ref": "repo://scripts/check_doc_freshness.py"},
+    {"claim_id": "CLM-20261213-102", "source_ref": "repo://docs/CURRENT-STATE.md"}
+  ],
+  "asset_requirements": [
+    {
+      "requirement_id": "AR-001",
+      "claim_refs": ["CLM-20261213-102"],
+      "capability": "real_capture",
+      "evidence_role": "direct_evidence",
+      "required": true,
+      "account_scope": ["thinktank"],
+      "platform_scope": [],
+      "acceptance": "一张真实的终端截图：main 上三项必检同时变红，紧邻修复它的 PR 的绿。",
+      "fallback_capabilities": []
+    }
+  ]
+}
