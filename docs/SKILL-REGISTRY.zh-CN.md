@@ -186,9 +186,9 @@ content-router 层：
 | 轨道 | 状态 | 原因 |
 |---|---|---|
 | VIDEO（Easel） | 仅发现，直到本机存在目录根 | 公开仓库不含 vendor 内容 |
-| 内容生产（`x-superplay-*`） | 共享库中可发现，**未声明** | 代码在未合并的 `feat/content-router` 分支；`design_router.py` 在那里也不存在 |
+| 内容生产（`x-superplay-*`） | 共享库中可发现，**未声明** | 内容路由已合并到 `main`（PR #114/#118）；五个内容 Skill 仍未在此声明，`runtime/content-skill-status.json` 记录本检出不携带的路径 |
 | GZH | BLOCKED | vendor 的第三方轨，权利未验证，不再分发 |
-| X | BLOCKED | 平台轨未合并（`feat/47-x-platform-track`，PR #50） |
+| X | INTEGRATED（MANUAL_ONLY） | X_EDITORIAL 人工交接已在 `main`（#127）；无 X API，不自动发布 |
 | XHS | BLOCKED | 迁移未合并且处于权利审查中；无目录根 |
 
 ## 边界
@@ -197,4 +197,4 @@ content-router 层：
 
 ## 由宿主调用的操作型 Skill（非注册表能力）
 
-部分仓库 Skill 由 Coding Agent 通过其宿主 Skill 加载器（Claude Code、Codex、OpenCode）调用，而不是通过本适配器注册表。`x-organic-growth-operator` 与 `x-high-engagement-copywriter` 是 X 互动组合：Operator 负责七维筛选与 `REPLY_DRAFT` / `OBSERVE` / `SKIP` 决策，Copywriter 只撰写被选中的回复。它们有意不出现在 `runtime/skill-registry.json` 中：注册它们会把宿主 Skill 发现与适配器能力解析混为一谈，并暗示存在一条并不存在的执行路径。其触发契约声明在 [AGENTS.md](../AGENTS.md) 与各自的 `SKILL.md` 中；提供的 URL 不授权抓取 X，也不执行任何 X 动作。
+部分仓库 Skill 由 Coding Agent 通过已注册的宿主 Skill 加载器调用，或在宿主未注册仓库 Skill 时直接读取 Skill 文件（Claude Code、Codex、OpenCode），而不是通过本适配器注册表。`x-organic-growth-operator` 与 `x-high-engagement-copywriter` 是 X 互动组合：Operator 负责七维筛选与 `REPLY_DRAFT` / `OBSERVE` / `SKIP` 决策，Copywriter 只撰写被选中的回复。它们有意不出现在 `runtime/skill-registry.json` 中：注册它们会把宿主 Skill 发现与适配器能力解析混为一谈，并暗示存在一条并不存在的执行路径。其触发契约声明在 [AGENTS.md](../AGENTS.md) 与各自的 `SKILL.md` 中；提供的 URL 不授权抓取 X，也不执行任何 X 动作。

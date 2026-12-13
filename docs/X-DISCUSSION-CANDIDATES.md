@@ -51,7 +51,7 @@ REVIEW_CANDIDATE 只允许下一步人工看稿。SKIP 会附原因，包括
 
 仅筛选高分候选，不把排名当成必须发送配额。人工检查完整上下文后，
 可用 skills/x-organic-growth-operator 讨论规划、skills/x-high-engagement-copywriter
-写两种不同的自然回复方向。最终发布必须人工进行。没有合格候选就停止。
+按 Interaction V1 给一条自然回复草稿（必要时另给明确标注的参考翻译，不是第二条可发布评论）。最终发布必须人工进行。没有合格候选就停止。
 
 ## 与真实运营数据闭环的衔接
 

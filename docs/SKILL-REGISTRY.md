@@ -238,9 +238,9 @@ that has landed, or a skill marked merged whose code is missing.
 | Track | Status | Why |
 |---|---|---|
 | VIDEO (Easel) | discovery-only until a catalog root exists on the host | no vendor content in the public repository |
-| Content production (`x-superplay-*`) | discovered in the shared store, **not declared** | their code lives on the unmerged `feat/content-router` branch; `design_router.py` is absent there too |
+| Content production (`x-superplay-*`) | discovered in the shared store, **not declared** | the content router merged on `main` (PRs #114/#118); the five content skills stay undeclared here, and `runtime/content-skill-status.json` records the paths this checkout does not carry |
 | GZH | BLOCKED | vendored third-party track, rights unverified, not redistributed |
-| X | BLOCKED | platform track is unmerged (`feat/47-x-platform-track`, PR #50) |
+| X | INTEGRATED (MANUAL_ONLY) | X_EDITORIAL handoff exists on `main` (#127); no X API or automated publishing |
 | XHS | BLOCKED | migration is unmerged and under rights review; no catalog root |
 
 ## Boundary
@@ -252,8 +252,9 @@ separate, reviewed decision.
 
 ## Host-invoked operational Skills (not registry capabilities)
 
-Some repository Skills are invoked by a Coding Agent through its host Skill
-loader (Claude Code, Codex, OpenCode), not through this adapter registry.
+Some repository Skills are invoked by a Coding Agent through a host Skill
+loader where one is registered, or by reading the Skill file when the host does
+not register repository Skills (Claude Code, Codex, OpenCode), not through this adapter registry.
 `x-organic-growth-operator` and `x-high-engagement-copywriter` are the X
 interaction pair: the Operator owns the seven-dimension screening and
 `REPLY_DRAFT` / `OBSERVE` / `SKIP` decision, and the Copywriter drafts the
