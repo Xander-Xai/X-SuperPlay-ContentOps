@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
 > Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
 
@@ -55,6 +56,15 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-13 on `main` @ `659f453` (PR #259 merged)
+
+| Property | Verified value |
+|---|---|
+| Default branch | `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` — PR #259 squash-merged 2026-12-12T19:39:15Z; tree identical to the reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` |
+| Required checks | Reviewed head `efc8621`: `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks` all SUCCESS. Post-merge run `49017428555` on `main`: all three FAILED on one doc-freshness date drift, fixed by PR #270 |
+| Runtime entry points | `scripts/paid_lease.py list` reports the AMBIGUOUS lease; `scripts/x_daily.py status --project projects/x-growth-en` returns MANUAL_ONLY with `publish_authorized=false`. No paid call, publication or account action |
+| Note | Offline internal consistency only; this row does not query GitHub |
 
 ### Git — verified 2026-12-13 (paid-request recovery)
 

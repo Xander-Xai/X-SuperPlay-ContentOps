@@ -4,7 +4,14 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-13 (`#259` merged the integration branch). Re-read the mapped `scripts/` diff; the paid-request recovery facts below are unchanged: `paid_lease.py`, the native T2A success ordering and the H3 task-reference writes; §8.1 still documents the real machine-wide state directory, the `scripts/paid_lease.py` console and what each provider can actually recover.
+> Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
+> and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
+> machine-wide billing state directory below are unchanged. This entry records the
+> squash commit's 2026-12-13 date, not a new change in behaviour.
+> Last verified: 2026-12-12 (paid-request recovery). Re-read `paid_lease.py`, the
+> native T2A success ordering and the H3 task-reference writes; §8.1 now documents
+> the real machine-wide state directory, the `scripts/paid_lease.py` console and
+> what each provider can actually recover.
 > Last verified: 2026-12-12. X daily-ops M1: `status` now returns a `queue`/`candidates` summary and `missing_inputs`; `discover` runs the offline hotspot router; drafts bind to `ContentIntent`; reply advisories and long-form `NOT_SUPPORTED`; the workbench renders the read-only X panel.
 > Last verified: 2026-12-11 (P0 security branch). Documented the paid-request lease commands and the approved-Bundle consumption rule; re-read the P0-01..P0-07 diffs; unrelated commands unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.

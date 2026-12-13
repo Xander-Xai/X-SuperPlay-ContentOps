@@ -517,7 +517,7 @@
       "name": "integration/m1-p0-20261212",
       "pr": 259,
       "created": "2026-12-12",
-      "purpose": "VNext P0 security closeout (P0-07 paid-request lease, V1-V10) integrated with the M1 X daily-ops slice; merged via PR #259",
+      "purpose": "VNext P0 security closeout (P0-07 paid-request lease, V1-V10) integrated with the M1 X daily-ops slice; PR #259 merged as 659f453b8fabcdeea95e84c047a8febb365ec0f2 on 2026-12-12T19:39:15Z; reviewed head efc8621 tree-identical; three required checks green on that head; the post-merge doc-freshness date drift is fixed by PR #270; real-Provider verification, human content review and real publication remain NOT_RUN",
       "status": "merged",
       "expires": "2027-02-10"
     },
@@ -549,16 +549,24 @@
       "name": "chore/263-registry-closeout",
       "pr": 268,
       "created": "2026-12-12",
-      "purpose": "Superseded registry closeout for #263: both of its items are already on main via #267; stays OPEN pending Owner approval to close the superseded record; do not force-merge",
-      "status": "active",
+      "purpose": "Superseded registry closeout for #263: both of its items are already on main via #267; closed as superseded on 2026-12-12 (no merge, branch left intact)",
+      "status": "closed",
       "expires": "2027-02-12"
+    },
+    {
+      "name": "fix/251-doc-freshness-post-merge",
+      "pr": 270,
+      "created": "2026-12-13",
+      "purpose": "Re-verify the three Tier-1 docs whose 2026-12-12 checkpoint became stale when PR #259 squash-merged as a 2026-12-13 commit; records the merged main SHA and fixes the post-merge CI date drift; no code change; merged via PR #270 as da0055b8",
+      "status": "merged",
+      "expires": "2027-02-11"
     },
     {
       "name": "fix/7-x-interaction-final-closeout",
       "pr": 272,
       "created": "2026-12-13",
-      "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14; strict superset of #270/#271 pending the Owner's merge-order decision",
-      "status": "active",
+      "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14 and the 13-id acceptance matrix; superset of #270/#271 (both superseded); closes the X interaction closeout",
+      "status": "merged",
       "expires": "2027-02-13"
     }
   ]

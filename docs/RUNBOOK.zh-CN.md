@@ -10,7 +10,10 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-13（`#259` 已合并整合分支）。复核映射的 `scripts/` 差异后，下列事实未变：X 日常运营 M1 的 `status`/`discover`/`ContentIntent`；`paid_lease.py` 与付费请求恢复规则；`reply advisories` 与长文 `NOT_SUPPORTED`；工作台只读 X 面板。
+> 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
+> 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
+> 记录 squash 合并提交的 2026-12-13 日期，行为本身未变。
+> 最后验证：2026-12-12，X 日常运营 M1：`status` 新增 `queue`/`candidates` 汇总与 `missing_inputs`；`discover` 离线运行热点路由；草稿绑定 `ContentIntent`；回复建议与长文 `NOT_SUPPORTED`；工作台渲染只读 X 面板。
 > 最后验证：2026-12-11（P0 安全分支）。补充付费请求租约与 approved Bundle 消费规则；复核 P0-01..P0-07 差异；其余命令未变。
 > 最后验证：2026-12-09 —— 已复核本次改动的行为差异；本文其余事实未变。
 > 最后验证：2026-12-08，复核 X V2.0-R1 变更（实验节奏、默认 text、短帖审核范围、状态兼容）；本文档其他事实未变。
