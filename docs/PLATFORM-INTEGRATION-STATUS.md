@@ -9,6 +9,11 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
+> `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
+> approved-Bundle gate are as described below. The registry still has 9 rows, one
+> `INTEGRATED` (`x`) and eight `PLANNED`; no publication count moved. This entry
+> records the squash commit's 2026-12-13 date, not a new change in behaviour.
 > Last verified: 2026-12-12 — `src/contentops/platforms/delivery_gate.py` now
 > classifies each blocker by the permission it revokes: delivery refuses only when a
 > blocker revokes `PLATFORM_DELIVERY`/`EXTERNAL_WRITE`, a production-only blocker
