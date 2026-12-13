@@ -10,14 +10,18 @@ Run: python tests/test_bundle_draft.py
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import bundle_draft  # noqa: E402
 
 from contentops.content_kernel import (  # noqa: E402
     DraftError,
@@ -164,25 +168,25 @@ def test_cli_create_then_check_then_refuse_overwrite():
         project = Path(tmp) / "projects" / "graphic-demo"
         spec_path = Path(tmp) / "research.json"
         spec_path.write_text(json.dumps(_spec(), ensure_ascii=False), encoding="utf-8")
-        script = ROOT / "scripts" / "bundle_draft.py"
-        command = [sys.executable, str(script), "create", "--project", str(project),
-                   "--spec", str(spec_path), "--created-at", CREATED_AT, "--json"]
-        first = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
-        assert first.returncode == 0, first.stderr
+        command = ["create", "--project", str(project), "--spec", str(spec_path),
+                   "--created-at", CREATED_AT]
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            assert bundle_draft.main(command) == 0
         assert (project / "bundle.json").is_file()
         assert (project / "bundle-review.md").is_file()
         written = load_bundle(project / "bundle.json")
         assert written["status"] == "draft"
+        assert validate_bundle(written, require_approved=False) == []
+        assert validate_bundle(written)  # still refused for consumption
 
-        check = subprocess.run([sys.executable, str(script), "check", "--project", str(project),
-                                "--json"], capture_output=True, text=True, encoding="utf-8")
-        assert check.returncode == 0, check.stderr
-        report = json.loads(check.stdout)
-        assert report["structural_ok"] is True
-        assert report["consumable"] is False
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            assert bundle_draft.main(["check", "--project", str(project)]) == 0
 
-        second = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
-        assert second.returncode == 4, second.returncode
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            assert bundle_draft.main(command) == 4  # refuse to overwrite an existing draft
 
 
 def main() -> int:
