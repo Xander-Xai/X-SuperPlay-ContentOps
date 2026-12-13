@@ -124,6 +124,7 @@ python scripts\qc_video.py projects\my-video
 - Rules: X V2.0-R1 is on `main` (#234/#235, corrected by #236) — experimental cadence (2/day target, initial 0–3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate.
 - Real operating data lives only in a private directory outside this repository; the repository carries templates and structure without real metrics.
 - Execution boundary: no X publishing API, no automatic metric collection; publishing is a human action that records the real URL. This repository claims no publication volume, rewards or revenue.
+- Interaction triage: hand the agent a post, screenshot, search result or received replies; [Interaction V1](skills/x-organic-growth-operator/references/interaction-v1.md) plus the [Growth Operator](skills/x-organic-growth-operator/SKILL.md) and [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) return `REPLY_DRAFT` / `OBSERVE` / `SKIP`; one same-language draft by default, and publishing stays manual.
 
 ## 7. Video and graphic production entry points
 

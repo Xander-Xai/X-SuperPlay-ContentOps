@@ -199,31 +199,26 @@ Five skills are installed in the shared store for the X•超玩1024 workflow:
 - `x-superplay-design-direction`
 
 They are **not declared capabilities**, and the router does not treat them as
-runnable. Their bodies reference the account-aware content-router layer:
+runnable. Their bodies reference the account-aware content-router layer, which
+merged on `main` through PRs #114/#118 and exists in this checkout:
 
-| Referenced code | Exists on this branch? | Exists on `feat/content-router` (PR #49)? |
-|---|---|---|
-| `scripts/workflow_gate.py` | **yes** (slice S1) | yes |
-| `src/contentops/workflow/{contract,gate}.py` | **yes** (S1) | yes |
-| `src/contentops/workflow/validators.py` | **partial** (S1 seam → S2 wires the `assets` validator) | yes |
-| `src/contentops/workflow/sources.py` | **yes** (slice S2) | yes |
-| `src/contentops/workflow/capture_plan.py` | no (S3, with account config) | yes |
-| `scripts/recording_plan.py` | no (S3 — needs account config) | yes |
-| `scripts/workflow_docs.py` | no (S3/S4 — imports S3/S4 trees) | yes |
-| `src/contentops/workflow/{audience,duration}.py` | no | yes |
-| `scripts/design_router.py` | no | **no** |
+| Referenced code | Exists on this branch / `main`? |
+|---|---|
+| `scripts/workflow_gate.py` | yes |
+| `src/contentops/workflow/{contract,gate}.py` | yes |
+| `src/contentops/workflow/validators.py` | yes |
+| `src/contentops/workflow/sources.py` | yes |
+| `src/contentops/workflow/capture_plan.py` | yes |
+| `scripts/recording_plan.py` | yes |
+| `scripts/workflow_docs.py` | yes |
+| `src/contentops/workflow/{audience,duration}.py` | yes |
+| `scripts/design_router.py` | yes |
 
-The deterministic gate (`workflow_gate.py` + the contract/gate core) landed in
-**slice S1**; the source-candidate contract and its validators landed in
-**slice S2**. The capture plan, `recording_plan.py` and `workflow_docs.py` — and
-the account configuration they read — are **S3**: `recording_plan.py` needs
-`config/accounts/<slug>.json`, which carries business strategy and stays off the
-public repository until that exposure is reviewed. `design_router.py` is
-referenced by `x-superplay-design-direction` and does not exist on any branch
-inspected on 2026-11-01, so that skill needs an edit as well as a merge.
-
-A declaration may be added only after the code it points at exists on the
-integration branch. Declaring a pointer to an unmerged branch would make
+The five skills stay undeclared because they also name paths this checkout does
+not carry, not because the router is unmerged. The authoritative record of those
+paths is `runtime/content-skill-status.json`; this section does not duplicate the
+list. A declaration may be added only after the skill's recorded references match
+the code that exists. Declaring a pointer to missing code would make
 `RESOLVABLE` a false statement, which is the failure this registry exists to
 prevent. Until then the skills are discovery-visible and resolution-blocked.
 

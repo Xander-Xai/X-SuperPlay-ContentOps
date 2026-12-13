@@ -73,6 +73,10 @@ SNAPSHOT_METRIC_COLUMNS = (
     "profile_clicks", "link_clicks", "attributed_follows", "qualified_signal_count",
 )
 
+#: ``attributed_follows`` is an operator-observed per-post count, not a causal
+#: claim: no field proves that one reply caused a follow. Account-level follows
+#: stay in ``x-account-snapshots.csv`` and are never attributed to a single post.
+
 #: The account table's counted columns.
 ACCOUNT_COUNT_COLUMNS = (
     "followers_count", "following_count", "account_profile_visits",

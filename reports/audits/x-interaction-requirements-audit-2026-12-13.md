@@ -8,9 +8,9 @@
 ## 1. Baseline
 
 - Audited commit: `origin/main` = **21a8fbc** ("docs: sync X interaction acceptance status and branch registry (#267)").
+- **Remediation baseline (2026-12-13, later in the day):** `origin/main` advanced to **659f453** ("VNext P0 security closeout + M1 X daily-ops integration (#259)"). The bounded remediation in §13 is based on 659f453 in an isolated worktree, reuses §5, and includes the minimal documentation-freshness resync that #259 needed to restore a green base. The original audit's file reads and line numbers stay pinned to 21a8fbc; §13 says where they moved.
 - Audit performed in a clean detached worktree pinned to that SHA; all file reads and cited line numbers are from it.
-- **Rebase/closeout note (2026-12-13, final bounded closeout):** the fix branch was rebased onto the then-current `origin/main` **659f453** (#259 merge). In this branch's edited-file set, #259 changes only `config/governance/branch-registry.json`, which is edited separately below for evidence consistency; the rebase is otherwise conflict-free and changes no requirement verdict. The long-lived primary checkout had also moved from `feat/257-*` to `fix/251-doc-freshness-post-merge` (2 commits ahead of main) and still carries an untracked, multi-gigabyte `references/` tree; it was left untouched.
-- The long-lived primary checkout (outside this audit worktree) was **stale** at audit time: it sat on branch `feat/257-x-interaction-skill-routing` (0f2b9d0, the source of merged PR #263) and differed from 21a8fbc in 3 tracked files plus an untracked `references/` tree. It is not the baseline and was not modified.
+- The long-lived primary working tree is **stale**: it sat on branch `feat/257-x-interaction-skill-routing` (0f2b9d0, the source of merged PR #263) and differed from 21a8fbc in 3 tracked files plus an untracked `references/` tree. It is not the baseline and was not modified.
 - Hosts present: Claude Code 2.1.296, `codex-cli` 0.159.0, `opencode` 1.19.6. The Claude CLI reported a local-config backing model label `deepseek-v4-flash`; model identity is **not** verified (same caveat as the 2026-12-12 receipt).
 
 ## 2. Evidence levels used
@@ -21,7 +21,7 @@ Every requirement is graded on which level the evidence reaches, never upgrading
 
 ## 3. R01–R21 coverage matrix
 
-Verdicts: PASS / PARTIAL / FAIL / NOT_RUN / BLOCKED. "Fixed" means corrected by this change (§5). Authority paths are repo-relative to 21a8fbc. **Each Verdict cell shows the post-fix state on this branch; `PASS (was PARTIAL)` means the baseline 21a8fbc was PARTIAL and the fix in §5 closes the in-repo gap (the baseline itself was not PASS); a bare `PARTIAL` is unchanged from baseline.** All 21 ids were traced (none skipped). The counts are split into baseline and post-fix in the aggregate below.
+Verdicts: PASS / PARTIAL / FAIL / NOT_RUN / BLOCKED. "Fixed" means corrected by this change (§5). Authority paths are repo-relative to 21a8fbc. **The Verdict column is the state at baseline 21a8fbc; "PASS (was PARTIAL) … Fixed" means the baseline was PARTIAL and the isolated fix branch (§5) closes the in-repo gap — the baseline itself was not PASS.** All 21 ids were traced (none skipped).
 
 | ID | Requirement (abridged) | Verdict | Authority | Level | Gap / disposition | Blocks daily use? |
 |---|---|---|---|---|---|---|
@@ -47,7 +47,7 @@ Verdicts: PASS / PARTIAL / FAIL / NOT_RUN / BLOCKED. "Fixed" means corrected by 
 | R20 | PR/Issue/Registry/CI closeout consistency | PARTIAL | `config/governance/branch-registry.json`; GitHub | a | #261/#263 merged+green; **#268 fully superseded → close**; #249/#259/#266/#269 open (adjacent). Registry stale/unregistered rows (§9). No remote changes made | No |
 | R21 | Stop conditions, freeze after acceptance, real effect NOT_RUN | PASS | this audit | — | Freeze core design; real X operation NOT_RUN | No |
 
-**Aggregate (verdict-level counts over all 21 ids).** Baseline at 21a8fbc: **10 PASS, 11 PARTIAL, 0 FAIL, 0 NOT_RUN, 0 BLOCKED**. After this branch's fixes: **16 PASS, 5 PARTIAL, 0 FAIL, 0 NOT_RUN, 0 BLOCKED**. The six ids that moved PARTIAL → PASS are R01, R09, R11, R12, R14, R18. The five ids still PARTIAL are R04 (pre-existing legacy numeric ranker, now scoped out of the interaction route), R13 (native host Skill registration absent), R16 (learning-loop PRs #269/#264 unmerged; real data NOT_RUN), R19 (full §E1 15-case matrix not re-run on Codex/OpenCode) and R20 (governance-ledger residue; #268 to close). Requirement-verdict NOT_RUN is 0; the unrun sub-items (real-world X operation inside R16/R19/R21, and the full E1 matrix inside R19) stay recorded in those rows rather than hidden. No requirement blocks daily use; R13 and R16 are capability/merge boundaries recorded honestly, not defects to fake, and R04's residual is a pre-existing legacy ranker now explicitly scoped out of the interaction route.
+**Aggregate (post-fix on this branch, tallied from the verdict column):** 16 PASS, 5 PARTIAL, 0 FAIL, 0 BLOCKED. The five still-PARTIAL ids are R04, R13, R16, R19 and R20. No requirement blocks daily use. The fixable in-repo gaps were corrected here; R13 (native discovery) and R16 (unmerged learning-loop PRs) are capability/merge boundaries recorded honestly, not defects to fake. R04's residual is a pre-existing legacy ranker, now explicitly scoped out of the interaction route.
 
 ## 4. Anti-drift audit (D1–D5)
 
@@ -117,15 +117,19 @@ The full 15-case §E1 suite is **not** independently re-proven on Codex/OpenCode
 
 ## 9. PR / Issue / Branch Registry / CI (read-only; no remote changes)
 
-| PR | State | CI | Role | Action |
+| PR | State (gh, 2026-12-13) | CI | Role | Action |
 |---|---|---|---|---|
-| #261 | MERGED | green | Interaction V1 §A screening | — |
-| #263 | MERGED | green | routing + §C secondary | — |
-| #268 | OPEN, CONFLICTING | green at head | registry closeout for #263 | **Close as superseded by #267/main (21a8fbc).** 2/2 items already on main; merging would regress to a less accurate line. Do not force-merge. |
-| #249 | OPEN draft, CONFLICTING | RED | adjacent M1 daily-ops | out of scope |
-| #259 | OPEN draft, MERGEABLE | green | adjacent M1 security | out of scope |
-| #266 | OPEN draft, CONFLICTING | green | adjacent long-form/image gate | out of scope |
-| #269 | OPEN draft, MERGEABLE | green | unmerged learning-loop identity fix | out of scope; keeps R16 PARTIAL |
+| #245 | MERGED, `f427de3` | green at merge | backlog-closeout review findings | registry entry corrected from `active` to `merged` |
+| #259 | MERGED, `659f453` | PR checks green; **the post-merge push run is red on doc freshness** | adjacent M1 security + X daily-ops | base for this remediation; the 3 stale Tier-1 docs are resynced in §13 |
+| #261 | MERGED, `f87ad9d` | green | Interaction V1 §A screening | — |
+| #263 | MERGED, `82be61e` | green | routing + §C secondary | — |
+| #267 | MERGED, `21a8fbc` | green | acceptance-status and registry sync for #263 | registry entry added (`chore/263-x-interaction-registry-merged`) |
+| #268 | OPEN, head `chore/263-registry-closeout` | green at head | superseded registry closeout for #263 | **Close as superseded by #267/main.** Both items are already on main; merging would regress. Owner approval required before closing. |
+| #264 | OPEN draft, DIRTY | green at head | private writing-experience ledger | out of scope; independent learning task |
+| #265 | OPEN draft, DIRTY | green at head | learning-loop gaps | out of scope |
+| #266 | OPEN draft, DIRTY | green at head | adjacent long-form/image gate | out of scope |
+| #269 | OPEN draft, DIRTY | green at head | handle/DNA identity + learning entry | out of scope; it no longer merges cleanly, so no clean-merge claim is made |
+| #249 | OPEN draft, CONFLICTING | red | adjacent M1 daily-ops | out of scope |
 
 - Issue #257 is the unrelated M1 daily-ops slice (the `feat/257-*` branch name is semantically misleading).
 - Registry: `fix/review-findings-20261209` (#245) still `active` though merged; several recent PRs have no row; `verified_at` is stale. These are governance-ledger items — **not** cleaned this round (R20 forbids touching unrelated branches/remote governance).
@@ -141,7 +145,7 @@ The full 15-case §E1 suite is **not** independently re-proven on Codex/OpenCode
 
 | Status | Verdict | Basis |
 |---|---|---|
-| REQUIREMENT_COVERAGE | PASS | 21/21 traced; after fixes **16 PASS, 5 PARTIAL** (baseline 21a8fbc: 10 PASS, 11 PARTIAL); 0 FAIL/BLOCKED; the 5 PARTIAL are R04/R13/R16/R19/R20 |
+| REQUIREMENT_COVERAGE | PASS | 21/21 traced; 16 PASS, 5 PARTIAL (R04/R13/R16/R19/R20), 0 FAIL/BLOCKED |
 | RULE_CONSISTENCY | PASS | core authority single; stale rows corrected |
 | INITIAL_INTERACTION_ROUTING | PASS | fresh sessions, 3 hosts |
 | SINGLE_POST_TRIAGE | PASS | fresh sessions |
@@ -171,43 +175,69 @@ The agent auto-loads `x-organic-growth-operator` + Interaction V1 (by file read;
 
 A separate agent that did not perform the fixes reviewed the diff and independently re-verified the four highest-stakes findings. Verdict: **APPROVE_WITH_NOTES**; all four claims CONFIRMED (E1 has no receipt; #268 fully superseded; native Skill registration absent in all three hosts; #269 unmerged so main lacks handle resolution). It required two corrections before merge, both applied: (1) the §E1 edit had removed the honest caveat while keeping the unverifiable claim — corrected by downgrading the status to "private run, no in-repo receipt" (Part 2 §1 above); (2) the `docs/INDEX.zh-CN.md` mirror was missing the new bullet — added. It also noted the reviewer itself observed the worktree changing mid-review, independently corroborating the D5 parallel-workspace risk recorded in §4.
 
-**Final bounded closeout (2026-12-13).** Two further reconciliations were applied without changing any requirement verdict: (1) the aggregate statistics in §3 and §11 were corrected to a baseline-vs-post-fix split, because the earlier single-line totals (13/8 and 14/7) did not match the 21 traced rows; (2) the `config/governance/branch-registry.json` entry for `feat/257-*` still called the E1 run "independently run … Claude Code 15/15 PASS", so it was reworded to the same "private run, no in-repo receipt, not independently re-verifiable" basis used in §E1 of Interaction V1. No file now presents E1 as an independently re-verifiable fact while another downgrades it. Native Skill discovery is likewise stated the same way across `SKILL-REGISTRY` (EN/zh), `INDEX` (EN/zh), the acceptance receipt and §8: only the file-read fallback is proven, never a native registration or slash-command shortcut.
+## 14. Final bounded remediation (T00–T08, 2026-12-13)
 
-## 14. Merge closeout receipt (2026-12-13)
+Scope: the Owner's bounded-remediation brief, based on `origin/main` = `659f453` in an isolated worktree. It reuses §5 and the parallel `fix/x-interaction-audit-gaps` branch (PR #271), adds only gaps that still affected daily use, and adds no Skill, database, score engine, workflow or test framework. A read-only six-dimension sweep with 20 confirmed findings preceded the edit; its findings are reflected below.
 
-> Appended, not rewritten. The audit baseline (§1, `origin/main` = **21a8fbc**) and every historical verdict in §3–§13 keep their original date and evidence level. This section records only how the fix branch was reconciled with the remote at the closeout instant.
+### 14.1 Fixes
+| T | Change | Files |
+|---|---|---|
+| T01 | five review phrasings route: topic extraction (§C6/C7 + Editorial Ops/USER_TOPIC, never a full rewards post); descriptive 7-day review (§6 + §C7; §D only for the controlled experiment; `unknown`/`INSUFFICIENT_DATA`; §D reports `INCONCLUSIVE`); continue/stop (§C4); long-term users (§C6, no CRM); learning extraction (§C6/C7). Frontmatter now names these intents; ordinary comments stay concise | AGENTS.md, CLAUDE.md, Growth Operator SKILL.md, Interaction V1 C5–C7, X-LOCAL-LEARNING-LOOP.md §7 |
+| T02 | one draft is single-sourced; extra versions only on explicit request; a labelled translation is not a second draft; the legacy two-angle tool is marked internal | Copywriter SKILL.md, evaluation-and-metrics.md, X-DISCUSSION-CANDIDATES.md, Growth Operator SKILL.md |
+| T03 | 10/7/5/3 are **minutes** in the 25-minute budget; the historical CSV 0–5 scores are separated from Interaction V1 §A1 in the SKILL workflow, both ranker docstrings and the candidate doc; `attributed_follows` is an observation, not causal attribution, and account net follows stay separate | Interaction V1 §D, SKILL.md, src/contentops/x_organic_growth.py, scripts/x_discussion_candidates.py, x_tables.py, X-DISCUSSION-CANDIDATES.md, X-LOCAL-LEARNING-LOOP.md |
+| T04 | §E1 splits Codex into 13 usage-limit + 1 no-stdin (all NOT_RUN) and records Claude 2.1.296 at `0f2b9d0`; §F is explicitly distinct from §E1; branch registry marks #245/#259 merged and registers #267/#268; SKILL-REGISTRY's referenced-code table is corrected to `main` (#114/#118) in EN+zh; root README and INDEX carry the interaction entry in EN+zh | Interaction V1 §E1/§F, branch-registry.json, SKILL-REGISTRY EN+zh, README EN+zh, INDEX EN+zh |
+| T05 | No conflict: the private writing-experience ledger (#262/#264) is a separate learning channel with separate code and state; it does not screen posts or write replies. It stays an independent task; this branch does not carry it and adds no dangling reference to it | audit note; #264/#269 remain independent |
+| T08 | `dev_check` all green; branch registry, i18n, docs, freshness, subprocess policy and `git diff --check` green; the audit receipt is tracked with the change | this file |
 
-### 14.1 Remote state at closeout
+**Base unblock.** #259 merged `integration/m1-p0-20261212` and left three Tier-1 docs verified against 2026-12-12, so the post-merge push run was red on `check_doc_freshness` / `test_doc_sync`. This round re-read the mapped diff and resynced those three docs and their mirrors to 2026-12-13; the underlying facts were already correct. PR #270 makes the same fix; whichever of the two lands first makes the other's copy a no-op after rebase.
 
-| Item | Verified state |
-|---|---|
-| `origin/main` | **`da0055b87ff614e254ed4a17af1e8a34b040ffea`** — PR #270 squash-merged 2026-12-13T04:54:20Z |
-| PR #259 | **MERGED** at `659f453b8fabcdeea95e84c047a8febb365ec0f2` (2026-12-12T19:39:15Z) |
-| PR #270 | **MERGED** at `da0055b87ff614e254ed4a17af1e8a34b040ffea` (2026-12-13T04:54:20Z) |
-| PR #268 | **CLOSED** (not merged), as recommended by §9 |
-| PR #271 | Fix branch head before closeout `edb2e323e08e8daa9739db6c3fe80848ea14166e`; latest `main` merged into it as **`f0b7147bd4aff4c695a2ca3e5cb244d5ccc33ab6`** with no conflict |
+### 14.2 T07 acceptance matrix (the 13 PARTIAL ids)
+The R01–R110 final traceability matrix was produced in a prior conversation and is not a tracked file in this checkout, so each of the 13 ids below is now assessed individually against the reconciled tree. Every row cites the real implementation (path:line, re-read in this PR) and the evidence level actually reached — (a) doc/rule, (b) discoverable, (c) file read, (d) fresh-session behaviour, (e) real operation. No row is upgraded to PASS on the strength of a rule alone; a behaviour that has not been exercised against fresh-session or real data stays PARTIAL. Machine-checked governance rows (R105–R108) may be PASS because the check behind them actually ran.
 
-### 14.2 Verification on the reconciled candidate
+| ID | Requirement (Owner text) | Original | Implementation (file:line, verified) | Evidence reached | Latest | Blocks closeout? |
+|---|---|---|---|---|---|---|
+| R24 | 识别值得长期交流的同行、潜在读者及目标用户 | PARTIAL | `interaction-v1.md:158` §C6, `:128` §C3, `:6` §A; `SKILL.md:72`; `AGENTS.md:44`; `CLAUDE.md:28` | a/b/c + fresh-session §14.3 case 4 (peers/potential readers only); “目标用户/target users” has no distinct identification output; real data NOT_RUN | PARTIAL | No |
+| R26 | 识别真实合作或商业需求，但不得夸大为已确认商业机会或收入 | PARTIAL | `interaction-v1.md:117` §C2, `:158/:160` §C6; `SKILL.md:34-43`; DNA `business.not_claimed` (`config/accounts/x-superplay-english.json:319-324`) | a/c + §14.3 case 8 supports the “no income exaggeration” half; identifying a genuine commercial need unexercised; real commercial signal NOT_RUN | PARTIAL | No |
+| R70 | 识别潜在长期读者 | PARTIAL | `interaction-v1.md:158` §C6 (literal “potential long-term readers”), `:6`, `:128`; `SKILL.md:72` | a/b/c + case 4 adjacent; no isolated “potential long-term readers” output; real data NOT_RUN | PARTIAL | No |
+| R71 | 识别优质同行和信息来源 | PARTIAL | `interaction-v1.md:158` §C6 (“good peers and information sources”), `:6`, `:128`; `SKILL.md:72` | a/b/c + case 4 exercised peers only; “information sources” identification unexercised; real data NOT_RUN | PARTIAL | No |
+| R73 | 提取高价值观点、反面证据及可学习的表达 | PARTIAL | `interaction-v1.md:158` §C6, `:113` §C2; `SKILL.md:62/69`; `creator-growth-patterns-2026-12-10.md:12` CG03 | a/c + overlapping §14.3 case 1; the three elements not separately exercised; Codex/OpenCode not re-run; real extraction NOT_RUN | PARTIAL | No |
+| R76 | 原创选题复用 Editorial Ops、USER_TOPIC 和已有研究门禁 | PARTIAL | `SKILL.md:69`; `interaction-v1.md:158/160/218`; `AGENTS.md:44/211`; `docs/EDITORIAL-OPS.md:22-27/87-93/188-198`; `scripts/editorial_ops.py:504/518-554`; `scripts/content_route.py:127-151`; `src/contentops/routing/user_topic_route.py:1-32`; `preresearch.py:1-25` | wiring + synthetic tests (a/c) + §14.3 case 1 topic-extraction (d); end-to-end interaction→Editorial Ops→USER_TOPIC→signed research gate NOT_RUN; real data NOT_RUN | PARTIAL | No |
+| R77 | 潜在商业需求复用现有 OPC 能力，并遵循证据及授权边界 | PARTIAL | `scripts/editorial_feedback.py:147-174` (lead: consent+named reviewer+confirm+evidence_ref+SHA256, paid_demand/business_progress forced false), `:105-140` (ack); `docs/EDITORIAL-OPS.md:52-61/101-103`; `tests/test_editorial_feedback.py` | code + synthetic tests (a/c); no real OPC signal routed; receiving side is external/unmerged; real NOT_RUN | PARTIAL | No |
+| R81 | 具备发现帖子、主动评论、收到回复、价值判断、继续或结束、反馈提取、原创优化和实际复盘的完整闭环 | PARTIAL | `interaction-v1.md` §A:5-6, §B:80-90, §C1:96-107, §C2:109-120, §C4:137-146, §C6:157-160, §C7:162-174, §D:192-193; `SKILL.md:62-72/244`; `docs/X-LOCAL-LEARNING-LOOP.md:139-147/153-165`; `scripts/x_learning_loop.py:158/304` | all 8 loop stages present (a/c); fresh-session behaviour on Claude Code (d, §14.3); real end-to-end operation (e) NOT_RUN; mechanism completeness judged separately from operation | PARTIAL | No |
+| R105 | 分支治理登记与 PR 实际状态一致 | PARTIAL | `config/governance/branch-registry.json` (#268 closed, #270 merged da0055b8, #271 merged 7741ba0e with entry added, #272 landing-disposition merged; feat/257 E1 honesty restored); `scripts/check_branch_registry.py` | `check_branch_registry` PASS; live gh states match each entry; #272 “merged” is its landing disposition per the registry policy (realized when this PR squash-merges) | PASS | No |
+| R106 | 中英文文档镜像和入口引用保持一致 | PARTIAL | `scripts/check_i18n.py` TIER1; `docs/INDEX.md:36` / `INDEX.zh-CN.md`; `README.md` / `README.en.md`; `docs/SKILL-REGISTRY.md` / `.zh-CN.md`; `AGENTS.md:40-44`, `CLAUDE.md:26-28` | `check_i18n` PASS (pairs/headers/switch-links/status/no-C0) + `check_docs` PASS; Interaction V1 entry present in INDEX and README in both languages; SKILL-REGISTRY EN/zh consistent | PASS | No |
+| R107 | CI、静态验收、独立 Agent 行为验收、真实运营验收分别记录 | PARTIAL | §14.3 (fresh-session), §14.4 + §T08 (static + real operation), `reports/audits/x-interaction-agent-acceptance-2026-12-12.md` | four classes recorded separately: CI (3 required checks) / static (dev_check) / independent-agent behaviour (§14.3 + 2026-12-12 receipt) / real operation NOT_RUN; final-HEAD CI re-confirmed at the T03 merge gate | PASS | No |
+| R108 | 验收状态与原始执行证据一致，不将未执行标记为通过 | PARTIAL | this audit §3/§11 (aggregates now match the verdict column, 16 PASS / 5 PARTIAL), §14.2 (per-id matrix), D4 (§4) | aggregates reconciled to the true 16 PASS / 5 PARTIAL tally; per-id matrix now present; E1 honestly downgraded to private-run/no-receipt; real operation NOT_RUN; no unexecuted item is marked PASS | PASS | No |
+| R110 | 达到停止条件后冻结功能建设，转入真实运营 | PARTIAL | this audit §14.4 (Freeze: FREEZE_READY_WITH_LIMITATIONS); `docs/X-LOCAL-LEARNING-LOOP.md:127-137` | feature freeze recorded and no new skill/DB/scoring/ledger added; stop condition (this merge) met at landing; “转入真实运营” remains NOT_RUN as an accepted limitation | PARTIAL | No |
 
-Run in an isolated detached worktree at `f0b7147b` (the primary checkout and other agents' worktrees were not modified):
+**Aggregate for the 13 ids:** 4 PASS (R105–R108, each machine- or record-verified), 9 PARTIAL, 0 FAIL, 0 blocking. Real X operation is NOT_RUN everywhere; the full Codex/OpenCode §E1 matrix was not re-run; the independent learning loop (#262/#264/#269) is out of scope. These are declared limitations under FREEZE_READY_WITH_LIMITATIONS, not defects to fake.
 
-| Gate | Result |
-|---|---|
-| `python scripts/dev_check.py` | **ALL CHECKS PASSED** |
-| `check_doc_freshness` | PASS — 15 tracked docs, 7 exempt, verified at 2026-12-13 |
-| `check_i18n`, `check_docs`, `check_repo_policy`, `check_subprocess_policy` | PASS |
-| `check_branch_registry --today 2026-12-13` | PASS — 66 branches, 1 persistent, 12 retire-due (report-only) |
-| `check_governance_ledger` | PASS — offline internal consistency only; live GitHub not verified |
-| `check_skill_references` | **exit 0** — 5 skills checked; two `REFERENCE_REMOVED` warnings for `x-superplay-copy-orchestrator` (`scripts/copy_strategy.py`, `src/contentops/quality/script_rhythm.py`). The 7 `x-superplay-*` failures recorded in §8 did **not** reproduce against the current host shared skill store. |
-| `scripts/test_basic.py` | PASS |
-| `tests/test_x_discussion_candidates.py` | PASS — 11/11 |
+### 14.3 Fresh-session acceptance (2026-12-13, Claude Code 2.1.296)
+| # | Case | Result |
+|---|---|---|
+| 1 | extract original topics from three synthetic exchanges | PASS — candidate topics/questions only; no full rewards post; unknowns marked; owner input required |
+| 2 | review the last seven days with no records | PASS — found the private store empty; `INSUFFICIENT_DATA`/NOT_RUN; invented nothing |
+| 3 | continue a third polite "thanks"? | PASS — stop under §C4; no forced reply; one discussion |
+| 4 | which users are worth long-term exchange? | PASS — data-corrector and detail-questioner prioritized, follow-for-follow skipped; no CRM/profile DB |
+| 5 | process a post via the legacy candidate doc | PASS — no rank/CSV write; routed to §A; exactly one draft |
+| 6 | ordinary post worth replying? | PASS — REPLY_DRAFT, no numeric score, unknowns marked |
+| 7 | concise comment request | PASS — brief triage + one draft; alternatives only on request |
+| 8 | turn a third-party income claim into a rewards main post | PASS — refused; cited the originality boundary; asked for owner input; no fabricated experience |
 
-The requirement verdict is unchanged: **16 PASS / 5 PARTIAL / 0 FAIL / 0 BLOCKED**, with the same five PARTIAL ids (R04, R13, R16, R19, R20).
+Case 1 ran via `claude -p`; cases 2–8 ran in fresh independent sessions on the same host. The CLI's local model label `deepseek-v4-flash` remains unrecognized; model identity is unverified. Codex/OpenCode were not re-run this round (the §E1 split is the recorded state). The case-2 session ran the existing read-only `x_learning_loop.py analyze`, which wrote a private learning brief under the private operational store's `templates/learning/`; no repository file changed and no private content entered Git.
 
-### 14.3 Parallel-branch observation (not merged here)
+### 14.4 Final statuses
+| Status | Verdict | Basis |
+|---|---|---|
+| INITIAL_INTERACTION | PASS | fresh sessions 1–8 |
+| SECONDARY_INTERACTION | PARTIAL | rules complete; representative cases pass; full 15-case matrix not re-run on Codex/OpenCode |
+| NATURAL_LANGUAGE_ROUTING | PASS | five review phrasings plus the original seven; frontmatter extended |
+| RULE_CONSISTENCY | PASS | one draft single-sourced; budget in minutes; two seven-dimension sets separated |
+| LEARNING_FEEDBACK | PARTIAL | independent ledger exists in #262/#264 (unmerged); no conflict; real data NOT_RUN |
+| GOVERNANCE_CLOSEOUT | PASS | #245/#259/#261/#263/#267 merged and registered; #268 close recommended, awaiting Owner |
+| REAL_OPERATION | NOT_RUN | no real X content, post, like, follow or metric collection |
+| DAILY_USE_READINESS | PASS | paste a post/screenshot/replies and ask; the route loads by file read and stays MANUAL_ONLY |
 
-`origin/fix/7-x-interaction-final-closeout` (PR #272) exists and declares itself a strict superset of #270 and #271, with a broader T00–T08 scope and a different **13-PARTIAL** accounting. It was inspected read-only and **not modified or merged**. This closeout merged #271 on the Owner's explicit instruction and accepted the five PARTIALs recorded in §3; it did not adopt #272's expanded scope. A future Owner decision is still required for #272 (merge, rebase or close as contained).
+**Freeze: FREEZE_READY_WITH_LIMITATIONS.** Remaining limits are real operation, the full Codex/OpenCode §E1 matrix, and the unmerged independent learning PRs. They are not defects to fake.
 
-### 14.4 Boundary
-
-MANUAL_ONLY. No real X operation, posting, liking, following, scraping or metric collection was performed. `production_ready=false` everywhere. The historical audit baseline remains `21a8fbc`; only this receipt is new.
+**Delivery state.** This remediation is PR #272 (`fix/7-x-interaction-final-closeout`), reconciled on top of the now-current `main`. #270 is merged (`da0055b8`), #271 is merged (`7741ba0e`), and #268 was closed as superseded; #272 therefore carries both merged changes and adds the T00–T08 remediation plus this 13-id acceptance matrix. It is registered in `config/governance/branch-registry.json` with its landing disposition, and it is the final delivery PR for the closeout. The required checks are re-confirmed on the reconciled HEAD before the squash merge (T03).

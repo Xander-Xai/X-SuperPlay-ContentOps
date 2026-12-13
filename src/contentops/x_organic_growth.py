@@ -1,6 +1,11 @@
 """Offline, advisory helpers for X organic-growth planning.
 
 This module neither connects to X nor approves or executes a platform action.
+
+The 0-5 seven-dimension fixed formula here is a legacy Inspiration/Timeline
+experiment fixture, not the Interaction V1 section A1 screening route and not a
+reply gate. Everyday X interaction triage uses the qualitative dimensions and
+REPLY_DRAFT / OBSERVE / SKIP in Interaction V1.
 """
 from __future__ import annotations
 
