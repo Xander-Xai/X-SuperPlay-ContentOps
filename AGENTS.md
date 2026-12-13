@@ -11,6 +11,8 @@ Any work must answer: does this help produce a truthful, gate-passing deliverabl
 
 If not → don't do it now.
 
+For topic selection, briefs, copy and editorial review, apply the [canonical audience value principles in Strategy V3](https://github.com/Xander-Xai/X-SuperPlay-Strategy/blob/main/01-Strategy/AI-Content-Driven-Entrepreneurship-Strategy-V3.md#受众价值原则) (upstream change: [Strategy PR #51](https://github.com/Xander-Xai/X-SuperPlay-Strategy/pull/51); merge this consumer change only after that PR lands). In the existing editorial step, identify the intended audience and at least one concrete benefit; revise or skip a topic without one. Use existing briefs and reviews, not a new score, schema, gate, quota or workflow. The upstream strategy owns the definitions; existing account DNA, X SOP, originality, evidence, rights, human-review and publication boundaries remain unchanged. This applies to all content tracks and does not authorize any platform action.
+
 ## 1. Core Rules (by priority)
 
 1. **Production output > pretty architecture.** A working, gate-passing deliverable on any track (video, graphic deck, X package) beats ten design docs.
