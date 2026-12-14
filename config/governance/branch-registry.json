@@ -576,6 +576,14 @@
       "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14 and the 13-id acceptance matrix; reconciles on top of the already-merged #270/#271 (it carries both) and closes the X interaction closeout",
       "status": "merged",
       "expires": "2027-02-13"
+    },
+    {
+      "name": "docs/x-creator-case-learning-20261214",
+      "pr": 278,
+      "created": "2026-12-14",
+      "purpose": "Anonymized supplemental creator case: hook promise delivery and manual follow-up hypotheses; no runtime or rule changes; PR #278 draft",
+      "status": "draft",
+      "expires": "2027-01-13"
     }
   ]
 }
