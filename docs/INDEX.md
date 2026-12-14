@@ -33,6 +33,8 @@
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — the single X operations manual (V2.0-R1, 2026-12-07): local metrics import, human review, no new quota or publish permission
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — local human-scored inspiration/timeline candidates; no X network access
+- [X-DAILY-OPS-REQUIREMENTS-MATRIX.md](X-DAILY-OPS-REQUIREMENTS-MATRIX.md) — 2026-12-14 R01–R12 / G01–G04 traceability: evidence level, owner, gaps and real-platform boundary; not a new policy authority
+- [X-DAILY-OPS-ACCEPTANCE-2026-12-14.md](X-DAILY-OPS-ACCEPTANCE-2026-12-14.md) — reproducible engineering acceptance, source grades, experiment protocol and host/NOT_RUN evidence
 - [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) — authoritative X interaction triage (REPLY_DRAFT / OBSERVE / SKIP, one-draft default, MANUAL_ONLY); host-loaded Skills live in [skills/x-organic-growth-operator/](../skills/x-organic-growth-operator/SKILL.md) and [skills/x-high-engagement-copywriter/](../skills/x-high-engagement-copywriter/SKILL.md)
 - [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — cross-platform local feedback loop (local-only pilot; no real metrics imported)
 - [METRICS-REVIEW.md](METRICS-REVIEW.md) — manual post-publication metrics import; no login, scraping or estimation
