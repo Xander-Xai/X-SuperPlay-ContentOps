@@ -576,6 +576,14 @@
       "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14 and the 13-id acceptance matrix; reconciles on top of the already-merged #270/#271 (it carries both) and closes the X interaction closeout",
       "status": "merged",
       "expires": "2027-02-13"
+    },
+    {
+      "name": "docs/251-x-interaction-reconciliation-20261215",
+      "pr": 280,
+      "created": "2026-12-15",
+      "purpose": "Draft documentation-only PR: B0 X interaction requirement reconciliation and B1 audit snapshot at main 19f93bf6, 14-module R/L/B/O matrix, historical numbering domains, Draft #279 review, related PR/Issue relation map and batch progress entry; no rule, code or runtime change",
+      "status": "open",
+      "expires": "2027-01-14"
     }
   ]
 }

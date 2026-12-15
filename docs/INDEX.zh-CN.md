@@ -149,3 +149,6 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [../reports/audits/github-governance-closeout-2026-11-04.md](../reports/audits/github-governance-closeout-2026-11-04.md) — 零积压收尾：许可、descope 轨道、归档分支与最终验证（2026-11-04）
 - [../reports/audits/rights-audit-2026-11-04.md](../reports/audits/rights-audit-2026-11-04.md) — GZH/XHS 许可矩阵与公开 receipt 暴露；仍需决策（2026-11-04）
 - [../reports/audits/workbench-usage-feedback-2026-12-13.md](../reports/audits/workbench-usage-feedback-2026-12-13.md) — Dev-Workbench 消费方反馈（WB-F07–WB-F11）：合并门禁生效、审查证据衔接、审批层体验、崩溃/持久化审查项、恢复路径验收（2026-12-13）
+- [../reports/audits/x-interaction-requirements-reconciliation-2026-12-15.md](../reports/audits/x-interaction-requirements-reconciliation-2026-12-15.md) — X 互动需求对账与 B1 审计：14 模块 R/L/B/O 矩阵、历史编号域、#279 Draft 复核与分批进度入口（2026-12-15）
+- [../reports/audits/x-interaction-requirements-audit-2026-12-13.md](../reports/audits/x-interaction-requirements-audit-2026-12-13.md) — 历史 X 互动审计：R01–R21 追踪、防漂移与 13 项验收矩阵（2026-12-13）
+- [../reports/audits/x-interaction-agent-acceptance-2026-12-12.md](../reports/audits/x-interaction-agent-acceptance-2026-12-12.md) — X 互动路由的新会话 Coding-Agent 验收回执（2026-12-12）
