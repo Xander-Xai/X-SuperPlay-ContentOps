@@ -12,7 +12,7 @@ Baseline: `origin/main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`; independen
 - X operations/manual records/7-day review: `docs/X-LOCAL-LEARNING-LOOP.md`; editorial intake: `docs/EDITORIAL-OPS.md`; research gate: `docs/PRECOPY-RESEARCH.md`.
 - Host entry: `AGENTS.md` §"X interaction entry", `CLAUDE.md` §"X interaction routing", `skills/x-organic-growth-operator/SKILL.md` §"X interaction intent routing". These host Skills are **not** registered in `runtime/skill-registry.json`, by design.
 
-## Requirement matrix
+## Requirement matrix (historical before 2026-12-15 reconciliation)
 
 | ID | User-observable behavior | Existing capability / evidence | Gap and limit | Change in this round | Engineering verification / result | Real platform validation | Status |
 |---|---|---|---|---|---|---|---|
@@ -38,6 +38,29 @@ Baseline: `origin/main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`; independen
 | G03 | No relevant regression in existing features and tests | Existing local test results in acceptance record | PASS for executed relevant tests; fresh-host routing remains NOT_RUN |
 | G04 | Distinguish engineering validation from real platform operation | Acceptance separates RULE/TEST/HOST/REAL | PASS as reporting practice; real platform NOT_RUN |
 
-## Fresh-host natural-language verification
+## 2026-12-15 evidence reconciliation (exact head `64fd801e`)
+
+Status vocabulary below follows the current request: **已实现且有证据**, **部分实现**, **未实现**, **未验证**, **不适用**. "已实现且有证据" means engineering evidence at the stated tier only; it never means a real platform result.
+
+| ID | 2026-12-15 status | Reconciled evidence and limit |
+|---|---|---|
+| R01 | 已实现且有证据（规则/离线测试） | Suggested skippable order in `X-LOCAL-LEARNING-LOOP.md` §0; fresh isolated-host answers C6/S6 gave the order and 25-minute budget. Real day effect 未验证. |
+| R02 | 已实现且有证据（规则） | §0 five-stage SOP names human inputs and skip conditions. Real-day execution 未验证. |
+| R03 | 已实现且有证据（规则） | §0 qualitative scene table; no new hard-coded state machine. Real scenes 未验证. |
+| R04 | 已实现且有证据（规则/离线测试） | Interaction V1 §C and `test_x_organic_growth.py` 48/48, `test_x_daily.py` 15/15. Real comments UNKNOWN. |
+| R05 | 部分实现（工程闭环可复现；真实链路未验证） | Synthetic chain executed under a temp directory: `editorial_inbox.py init/add/report/promote`, `editorial_ops.py init/quick-create/plan/search`, `x_learning_loop.py init/analyze`. Existing IDs, topics, source URLs and dates link the steps; a synthetic `preresearch.py init/check` probe failed closed with `INCOMPLETE`; owner view/public scope/research signature/content approval/real publication/observed feedback were not performed. See acceptance appendix §2026-12-15. |
+| R06 | 已实现且有证据（规则/代码投影） | One adjustable ~25-minute interaction budget; `5/10/7/3` and `10/7/5/3` are two views, not additive. Observed human minutes 未验证. |
+| R07 | 部分实现（现有字段+人工关联） | `editorial_inbox.py report` and `editorial_ops.py search` returned the synthetic topic/signal/plan records; `search` does not index inbox rows, so owner notes and original feedback are found manually by date/topic/source/ID. No new ledger/schema; private content not copied. |
+| R08 | 已实现且有证据（规则/离线测试） | Five-layer mapping in §9; `test_x_growth_metrics.py` 27/27 and `test_x_learning_loop.py` 22/22 from the prior local gate. Real metric values UNKNOWN. |
+| R09 | 部分实现（人工实验规范可演示；真实实验未验证） | Synthetic weekly-note protocol: A/B 7+7 days, one shared ~25-minute budget, manual T+1H note, T+24H existing CSV/analyzer, sample/coverage/confounders, `INCONCLUSIVE` as human interpretation; tool returned `INSUFFICIENT_DATA` and rejected `T+1H`. No route/publish/fabricated status URL. |
+| R10 | 已实现且有证据（规则） | §9 reuses 7-day human review and existing learning reports; no automatic strategy mutation. Real 7/14/30-day outcomes 未验证. |
+| R11 | 已实现且有证据（官方页面经网页工具核验） | 2026-12-15 independent auditor retrieved both exact official pages with the web tool; direct fetches previously returned 403. See the source register for access method, historical limitations and official advice/policy distinction. Neither page proves pre-post algorithmic warm-up. |
+| R12 | 已实现且有证据（隔离宿主回答） | Supplied report at the exact SHA: 14 isolated cases answered correctly, 2 with tool-event evidence and 12 answer-only; unrelated task did not trigger X route; URLs were references; no platform action. Real default host NOT_RUN and prior failures retained. |
+| G01 | 已实现且有证据（本次工程范围） | Existing docs/fields/commands reused; no new database, ledger, workflow or script. Inaccessible private systems not exhaustively checked. |
+| G02 | 部分实现（门禁保留，端到端未验证） | Existing review, research, publication and rights gates unchanged; synthetic chain stopped before approval/publication. Real end-to-end gate path 未验证. |
+| G03 | 已实现且有证据（本次执行的检查） | `python scripts/dev_check.py --quick` ALL CHECKS PASSED at the unchanged baseline; the full `python scripts/dev_check.py` gate is recorded after the doc edits. Fresh-host tool traces remain partial. |
+| G04 | 已实现且有证据（报告口径） | RULE / CODE / TEST / HOST / REAL tiers and 已实现/部分实现/未验证 labels are kept separate; no engineering result is reported as a platform or business outcome. |
+
+## Fresh-host natural-language verification (historical; see 2026-12-15 reconciliation and acceptance appendix)
 
 The prior 2026-12-12 receipt (`reports/audits/x-interaction-agent-acceptance-2026-12-12.md`) covers eight interaction cases on three hosts. It does **not** prove the six new daily-ops phrasings. Fresh-session runs for this round are recorded in the acceptance document when actually executed; otherwise the status is `NOT_RUN`. Static tables and CI results are never presented as host Skill activation.
