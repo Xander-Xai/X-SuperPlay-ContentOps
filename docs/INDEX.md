@@ -139,6 +139,9 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 - [../reports/audits/github-governance-closeout-2026-11-04.md](../reports/audits/github-governance-closeout-2026-11-04.md) — zero-backlog closeout: license, descoped tracks, archived branches and final verification (2026-11-04)
 - [../reports/audits/rights-audit-2026-11-04.md](../reports/audits/rights-audit-2026-11-04.md) — GZH/XHS license matrices and public receipt exposure; decisions still required (2026-11-04)
 - [../reports/audits/workbench-usage-feedback-2026-12-13.md](../reports/audits/workbench-usage-feedback-2026-12-13.md) — Dev-Workbench consumer feedback (WB-F07–WB-F11): merge gate held, review-evidence linkage, approval-layer UX, crash/persistence review cells, recovery-path AC (2026-12-13)
+- [../reports/audits/x-interaction-requirements-reconciliation-2026-12-15.md](../reports/audits/x-interaction-requirements-reconciliation-2026-12-15.md) — X interaction requirement reconciliation and B1 audit: 14-module R/L/B/O matrix, historical numbering domains, Draft #279 review, batch progress entry (2026-12-15)
+- [../reports/audits/x-interaction-requirements-audit-2026-12-13.md](../reports/audits/x-interaction-requirements-audit-2026-12-13.md) — historical X interaction audit: R01–R21 traceability, anti-drift pass and 13-id acceptance matrix (2026-12-13)
+- [../reports/audits/x-interaction-agent-acceptance-2026-12-12.md](../reports/audits/x-interaction-agent-acceptance-2026-12-12.md) — fresh-session Coding-Agent acceptance receipt for X interaction routing (2026-12-12)
 
 ## Fact Priority
 
