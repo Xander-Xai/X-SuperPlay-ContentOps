@@ -244,6 +244,85 @@ A separately supplied local verification report describes Claude Code CLI 2.1.29
 
 The subsequent rule changes explicitly route asset/review requests and prohibit path disclosure and unrequested memory updates. They are textual safeguards only, not verified enforcement; both clean and default-host behavior must be independently retested at the new exact head with preserved tool events and a non-sensitive, isolated canary. Do not inspect, alter or delete protected memory during such a test. Until then, new-head host privacy and routing are NOT_RUN. No real X activity or business outcome was verified.
 
+## 2026-12-15 head `900e2b8a`: closed reproduction and R10 experience record
+
+This section supersedes the earlier temporary-directory-only appendix. It is synthesized from a fresh empty directory; no result below depends on files from the previous round. All materials are explicitly fictional. Commands run from the PR worktree root with system Python and `PYTHONPATH=src`. No X URL was opened, no account touched, no route/publish/approval command executed.
+
+### Self-contained R05/R07 replay
+
+Set `T=D:/Temp/AI-Agents/claude/pr279-r05-r07-r10-20261215` and start with a fresh empty `T`. Write `$T/source-note.md` with these fictional inputs: source `https://example.org/synthetic-discussion/2001`, observed `2026-12-01T09:00:00+08:00`, topic `synthetic_reply_habit`, owner view that a solo operator wants a repeatable habit, observed feedback `UNKNOWN`, candidate `synthetic-reply-habit`, public scope `NOT_CONFIRMED`, later-content reference blank, reviewer alias `synthetic-operator`. The generated IDs below are then copied back into the note.
+
+```bash
+cd D:/Projects/_worktrees/contentops-x-daily-independent
+export PYTHONPATH=src
+T=D:/Temp/AI-Agents/claude/pr279-r05-r07-r10-20261215
+
+python scripts/editorial_inbox.py --data-dir "$T/data" init
+python scripts/editorial_inbox.py --data-dir "$T/data" add \
+  --account x-superplay-english --platform x --topic synthetic_reply_habit \
+  --category question --source-url https://example.org/synthetic-discussion/2001 \
+  --observed-at 2026-12-01T09:00:00+08:00 \
+  --observation "SYNTHETIC: how can a solo operator keep a sustainable reply habit?" \
+  --reviewer synthetic-operator --confirm
+python scripts/editorial_inbox.py --data-dir "$T/data" report
+# Copy feedback_id from this output into source-note.md.
+python scripts/editorial_inbox.py --data-dir "$T/data" promote \
+  --feedback-id <feedback_id-from-add> --reviewer synthetic-operator --confirm
+# Copy signal_id from this output into source-note.md.
+python scripts/editorial_ops.py --data-dir "$T/data" init
+python scripts/editorial_ops.py --data-dir "$T/data" quick-create \
+  --topic synthetic-reply-habit --account x-superplay-english --platform x \
+  --format text --source-url https://example.org/synthetic-discussion/2001 \
+  --angle "sustainable reply habit" --hook "What is sustainable?" \
+  --reviewer synthetic-operator
+```
+
+Actual outputs from the fresh run:
+
+| Step | Actual output |
+|---|---|
+| `init` | `INITIALIZED`, `production_ready=false`, `publish_authorized=false` |
+| `add` | `RECORDED`, `feedback_id=fb-2de4dd1f02af6b00dcf50d1a` |
+| first `report` | `ADVISORY_ONLY`, topic `synthetic_reply_habit`, state `READY_FOR_REVIEW`, `unique_source_urls=1` |
+| `promote` | `LINKED`, `signal_id=feedback-b9c96aa9e8819f72de5558db` |
+| `quick-create` | topic `synthetic-reply-habit`, six scores `-1` / `NEEDS_SCORING`, `signal_added=true`, `publish_authorized=false` |
+
+Retrieval was exercised after filling the IDs back into the note:
+
+```bash
+python scripts/editorial_inbox.py --data-dir "$T/data" report
+python scripts/editorial_ops.py --data-dir "$T/data" search --query fb-2de4dd1f02af6b00dcf50d1a
+python scripts/editorial_ops.py --data-dir "$T/data" search --query feedback-b9c96aa9e8819f72de5558db
+python scripts/editorial_ops.py --data-dir "$T/data" search --query synthetic-discussion/2001
+python scripts/editorial_ops.py --data-dir "$T/data" search --query synthetic-reply-habit
+```
+
+Actual retrieval results:
+
+- `editorial_inbox.py report` found the feedback row by topic/account/platform and returned the stored `feedback_id`, source URL, observed time and `LINKED` state.
+- `search --query fb-2de4dd1f02af6b00dcf50d1a` returned **0** matches: `editorial_ops.py search` does not index `audience-inbox.csv`. This is the real boundary, not a failure to hide.
+- `search --query feedback-b9c96aa9e8819f72de5558db` returned the `signals.csv` row with source URL, observed time and observation.
+- `search --query synthetic-discussion/2001` returned the promoted `signals.csv` row and the quick-create source signal.
+- `search --query synthetic-reply-habit` returned the candidate `topics.csv` row.
+- Owner view, date-to-source reasoning, public-scope confirmation and the later-content reference remain in the private weekly note and are maintained manually by date, source URL and the recorded IDs. No semantic index was added.
+
+Chain state after this run: source note → actual feedback_id → actual signal_id → candidate topic. Public scope is `NOT_CONFIRMED`; USER_TOPIC, signed research, content approval, status URL, publication and observed feedback are all blank / NOT_RUN. SHA-256 of the fresh artifacts: `source-note.md` `f864dd4a0ed79012e94272cb9d274979ee6d48d88cdc6a1872ded16a541ace14`; `audience-inbox.csv` `f92ed859de9114b1070f424983d7e659a5719310c224d62c0bd38f4f26d03c34`; `signals.csv` `9449e3ca27f4b1974a65a4dc811a26929fea951912caa2b55de60db69777cf45`; `topics.csv` `617fcd58fd8dc2544a5dcf703c8721045c3bcb0dce18083a8979e03c3e5c431f`.
+
+### R10 strategy-experience record using the existing weekly review
+
+No new schema is needed. The existing `projects/x-growth-en/templates/x-rewards-weekly-review.md` already has sections **V2.0-R1 附加人工观察**, **决策（本周只重点变一个因素）**, and a "下周可测假设、观察窗口、停止/回滚条件" line. For a real run, the operator copies that template into the controlled private data directory and fills one HYPOTHESIS row there; the public repository receives no private record.
+
+Synthetic, desensitized example for the same `T/source-note.md`:
+
+- 建议/经验：when a visible discussion has no substantive increment, end the interaction early rather than forcing a reply.
+- 来源与支持证据：synthetic source URL ending `/2001`, `feedback_id=fb-2de4dd1f02af6b00dcf50d1a`, signal `feedback-b9c96aa9e8819f72de5558db`; support is an owner view only, no observed outcome.
+- 适用账号/受众/场景：solo operator, X daily interaction, synthetic audience; not generalized to other accounts or rewards eligibility.
+- 验证状态及缺失：`HYPOTHESIS / NOT_RUN`; real minutes, real discussion, matched comparison, counter-evidence and business result all missing / `unknown`.
+- 复查触发：after seven real operating days, or immediately on platform warning, spam tendency, fatigue, work displacement or repeated low-value discussion.
+- 决策人与选项：Owner decides `CONTINUE / ADJUST / PAUSE / INCONCLUSIVE`; the entry does not edit account DNA, create a rule, or automatically change strategy.
+
+Operation: copy the weekly-review template to the private data directory, fill the V2.0-R1 observation line with the source/IDs above, fill the decision section with `HYPOTHESIS`, missing evidence, review trigger and Owner decision, then keep the artifact private. `x_daily.py status` and `x_learning_loop.py analyze` may be referenced for real data, but no such command or decision was run here. Unverified experience stays a hypothesis; it cannot become a mandatory rule without Owner review.
+
 ## Independent continuation audit — 2026-12-15
 
 The independent auditor verified that the six synthetic files named in the appendix exist and that their SHA-256 values match the recorded values. The notes show a manual candidate and illustrative experiment, not a signed research receipt, publication, observed platform feedback, or a completed real 14-day trial. The source-note placeholder says the feedback ID is to be added later; the record therefore does not itself establish a complete bidirectional link. Reuse and end-to-end linkage remain partially verified; the tools and fields were not replayed during this independent hash check. The appendix includes illustrative command fragments and references to a temporary directory; it is not a fully self-contained copy-paste reproduction script.
