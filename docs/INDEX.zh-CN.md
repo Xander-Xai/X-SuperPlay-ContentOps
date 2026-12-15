@@ -41,6 +41,8 @@ translation_status: synced
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — X 本地运营唯一执行手册（V2.0-R1，2026-12-07）：本地指标导入、人工复核，不创设新配额或发布权限
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — 本地人工打分的热帖/灵感候选；不访问 X 网络
+- [X-DAILY-OPS-REQUIREMENTS-MATRIX.md](X-DAILY-OPS-REQUIREMENTS-MATRIX.md) — 2026-12-14 R01–R12 / G01–G04 追踪矩阵：证据等级、责任人、缺口和真实平台边界；不是新的规则权威
+- [X-DAILY-OPS-ACCEPTANCE-2026-12-14.md](X-DAILY-OPS-ACCEPTANCE-2026-12-14.md) — 可复现的工程验收、来源分级、实验规范与宿主/NOT_RUN 证据
 - [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) — X 互动的权威筛选参考（REPLY_DRAFT / OBSERVE / SKIP、默认一条草稿、MANUAL_ONLY）；由宿主加载的 Skill 位于 [skills/x-organic-growth-operator/](../skills/x-organic-growth-operator/SKILL.md) 与 [skills/x-high-engagement-copywriter/](../skills/x-high-engagement-copywriter/SKILL.md)
 - [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — 跨平台本地反馈闭环（仅本地试点；未导入真实指标）
 - [METRICS-REVIEW.md](METRICS-REVIEW.md) — 发布后人工导入指标；不登录、不抓取、不估算

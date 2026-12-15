@@ -6,6 +6,21 @@
 → 本工具的指标结果与人工批准。
 本手册不创设额外回复配额、发布权限或评分标准。
 
+## 0. 每日建议顺序、场景与人手材料（2026-12-14）
+
+以下是**可跳过的建议顺序**，不是状态机、不是发帖门槛，也不是已证实的算法预热机制：
+**轻量主动互动 → 原创发帖 → 评论区维护 → 机会型互动 → 复盘**。当天只有高价值原创时可以跳过前置互动；没有值得互动的对象时应提前结束。账号 DNA 的 `experiment_targets` 是数字权威：互动约 25 分钟/天，全部人工时间 ≤120 分钟/天；原创创作单独计入总人工时间。建议阶段分配：发帖前互动 5 分钟、发帖后评论区维护 10 分钟、日间机会型互动 7 分钟、回访与复盘 3 分钟，合计 25 分钟。原有 10/7/5/3 是按发现筛选、自帖维护、关系维护和记录分类的另一种互动预算视角。两种分法均可调整、跳过或提前结束，是同一预算而非两个可相加的额度，也无需同时精确满足；探索、筛选、草拟、编辑、发送与记录只计一次真实人工分钟。
+
+| 阶段 | 人需要提供 | 可产生的结果 | 无价值时如何跳过 |
+|---|---|---|---|
+| 发帖前：轻量互动 | 已看到的公开帖子/截图/文本，或可用手动入口 | 判断 `REPLY_DRAFT` / `OBSERVE` / `SKIP`，最多一条草稿、真实人工分钟 | 无相关对象或无可贡献增量：`SKIP` 或 `OBSERVE`，不给发送义务 |
+| 发帖时：原创 | 本人实质原创输入（草稿、笔记、提纲或口述转写）、来源/权限与公开范围 | 绑定真实 USER_TOPIC 与 ContentIntent 的待审稿 | 缺本人输入或公开范围未确认：只给研究/核查简报与问题，不产出可发主帖 |
+| 发帖后：评论区维护 | 本人帖下可见评论或本人手工导出 | 按 Interaction V1 §C 区分真实问题、建设性反方、商机与重复无增量 | 感谢/简单同意可由人工点赞，不强制回复；自然结束即停止 |
+| 日间：机会型互动 | 新热点、重点账号动态、商业线索或已备好的原创时间条件 | 定性取舍，仍按互动预算与既有原创门禁 | 无价值讨论/风险/疲劳/工作挤占：跳过或提前停止 |
+| 回访复盘 | 真实 status URL、同年龄指标、私有工时与周报记录 | 描述性 7 天复盘、单一变量候选、停止或继续的人工决定 | 数据缺失标 `unknown` 或 `INSUFFICIENT_DATA`，不以 0 代替或编造效果 |
+
+场景判断**按现有权威定性取舍**，不是硬编码优先级：热点须核实来源与时效；商业线索须有具体问题和同意边界，不能由浏览/点赞推断付费需求；高质量评论先答真实问题；重点账号动态看真实关系与增量；已备好的原创可独立走正常门禁；选题不足就停止或走 USER_TOPIC；无价值讨论直接跳过。正式原创必须继续经过选题、来源/Bundle、签名研究、人工复核与真实 URL 登记，不能由互动入口绕开（见本文 §8 与 [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md)）。
+
 **当前唯一 X 账号**使用旧兼容slug `x-superplay-english`，实际DNA是 `language:multi`（允许zh/en）、`MANUAL_ONLY`。**身份分工**：`account_slug=x-superplay-english` 只是内部账号标识（用于账号 DNA、配置与工具默认值）；真实 X 用户名由 `x_post.py --mark-published` 从真实 status URL 提取并写入 `posts.csv.account_handle`。复盘分析必须用真实 handle（`--account <真实handle>`）；用 slug 分析会静默丢弃全部真实帖。**同一账号**采用 V2.0-R1 实验基线：约每日 2 条原创（起始 0–3 区间，可跳过）、约 25 分钟高价值互动（起始参考 5–15 次，当前配置参考上限 20；Owner 可调整，非 X 官方阈值），全部人工时间 ≤120 分钟/天；不设固定中英比例。除 120 分钟预算外，所有数字都可经 `experiment_targets` 调整。逐条记录语言、原帖和自己帖子URL、实际工时。旧 V1.4 的 A40+B40+C80=160 回复、中文20+英文4=24 原创、以及更早的 4/day、28/week 均只作历史，不是当前目标。
 **原创边界**：奖励主线默认需要本人实质原创输入（草稿、笔记、提纲或口述转写）；AI 只做检索、核查、选题/结构建议、数据分析和编辑反馈。缺本人输入时只输出研究/核查简报与问题，不产出完整可发主帖。人审评分、手动发布与真实 URL 都不是原创证明；普通非奖励写作须标 `originality.purpose=general_writing`，不得当作奖励合格。
 未登记为 X 平台的账号不能进入 X 路由。真人复核、发布、取数。
@@ -156,10 +171,55 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 | 你说 | 走什么 | 边界 |
 |---|---|---|
+| “今天怎么运营 X” | 本手册 §0 建议顺序 + §6 复盘；Interaction V1 §A/§C | 说明今天可用输入与缺口；无可互动对象可跳过前置互动；不是自动配额或算法预热 |
+| “先发帖还是互动” / “验证顺序” | §0 建议顺序 + §10 人工顺序实验规范 | 只给可调整建议/实验方案；不是硬编码状态机，不冒充既有 B/C 发现来源实验 |
+| “找互动机会” | Interaction V1 §A/§A1 手动发现与筛选（Notifications、Top/Latest、Lists、Following/For You/Explore） | 需要用户提供可见帖子/截图/搜索摘要；URL 只是参考，不自动打开或抓取 |
+| “看评论区” | Interaction V1 §C（自帖评论、作者/第三方回复、多轮、通知） | 需要可见评论/手工导出；点赞/关注通知不是评论；不可见内容标 `unknown` |
+| “帮我复盘最近七天” / “帮我复盘最近七天的互动效果” | 普通描述性复盘：§C7 + 本手册 §6 + 私有 posts / x-metric-snapshots / 周报；§D 仅用于受控单变量实验 | 只基于实际记录；缺失数据标 `unknown` 或 `INSUFFICIENT_DATA`；受控 §D 复盘报 `INCONCLUSIVE`，不编造数量、效果或归因 |
 | “从这些交流中帮我提取原创选题” | Interaction V1 §C6/§C7 + 现有 Editorial Ops / USER_TOPIC | 只给候选选题、角度与核查问题；第三方原帖不能单独变成完整奖励主帖，仍需本人实质输入与既有研究/文案门禁 |
-| “帮我复盘最近七天的互动效果” | 普通描述性复盘：§C7 + 本手册 §6 + 私有 posts / x-metric-snapshots / 周报；§D 仅用于受控单变量实验 | 只基于实际记录；缺失数据标 `unknown` 或 `INSUFFICIENT_DATA`；受控 §D 复盘报 `INCONCLUSIVE`，不编造数量、效果或归因 |
 | “这段对话还有必要继续吗” | §C4 | 无新增量、重复、对方已收尾、成本过高或存在风险就停止；没有固定回复轮数 |
 | “帮我判断哪些用户值得长期交流” | §C6 | 只作定性关系判断；不新增 CRM、用户画像系统或关系数据库 |
 | “这些讨论有哪些值得学习的观点、表达或真实用户需求” | §C6/§C7 | 复用私有周报与已有学习反馈；第三方原文、handle、截图和私信不进公开 Git |
+
+## 8. 互动 → 原创 → 真实反馈 → 学习：手工可追溯路径（2026-12-14）
+
+本节把已有入口串起来，不新增状态、指标账本或自动检索。记录时区分：草稿、具体环节已审批（研究签名与内容审核分别核实）、人工发布且登记真实 status URL、已有真实反馈（可为定性评论或可用指标）。这些是描述，不是新的统一状态枚举；研究签名不等于内容或发布批准。**草稿不能推断已发布；高互动不能推断业务价值或因果。**
+
+| 步骤 | 现有入口/字段/位置 | 人必须提供 | 边界 |
+|---|---|---|---|
+| 1. 原始讨论来源 | 用户提供的帖子文本/截图/手工导出；Interaction V1 §A/C；私有周报或 `<PRIVATE_ROOT>/x-growth-en/` | 可见来源、真实观察时间、可公开范围 | URL 不自动访问；未见内容 `unknown`；第三方原文/handle/私信不进公开库 |
+| 2. 本人观点 | Interaction V1 §C6/§C7；Owner 的草稿/笔记/提纲/口述转写 | 本人实质原创输入 | 没有本人输入只出研究/核查简报与问题，不出完整奖励主帖 |
+| 3. 观察到的反馈 | 本文 §1–§3 的 posts.csv、x-metric-snapshots.csv、x-experiment-context.csv；反馈收件箱 `scripts/editorial_inbox.py add/report` | 真实 status URL、原发布时间、可得原生指标、脱敏观察 | 缺值留空/`unknown`，不填 0；浏览、点赞、关注不能单向归因给一条互动 |
+| 4. 候选选题 | `editorial_inbox.py promote`（question/pain/request/criticism 才行）、`editorial_ops.py plan/handoff`；`x_learning_loop.py route` 仅在 `DESCRIPTIVE_ONLY` + 人决定 CONTINUE/ADJUST 时 | 选择或跳过、公开范围确认、具名 reviewer 与 `--confirm` | 一个 URL 可能同一人重复，不能当作独立需求；反馈不是付费需求；handoff 只生成既有 route 的 argv |
+| 5. USER_TOPIC / Bundle / 签名研究 | `scripts/content_route.py start --mode topic`；`docs/PRECOPY-RESEARCH.md` 的五件Artifact与指纹回执 | 真实 USER_TOPIC、来源/Bundle、具名研究签名 | 编辑 Artifact 会使批准 `STALE`；没有 force；更换主题不能复用批准 |
+| 6. 正式内容 | X 编辑门、`x_post.py` / `x_daily.py draft_post` → `review_post` → `package_post` | 人工复核意见、原创证明、图片/ALT（若选 image） | `MANUAL_ONLY`；包不等于发布；`publish_authorized=false` |
+| 7. 人手工发布登记 | `x_post.py --mark-published` / `x_daily.py record_publish`，真实 `https://x.com/<handle>/status/<digits>` URL | 真人发帖、真实 URL、traceable handle | URL 语法不证明账号所有权；审核状态和 URL 不能证明本人原创 |
+| 8. 可获得的真实反馈与学习 | `x_daily.py ingest_metrics`；`x_learning_loop.py analyze/route`；每周周报与 `editorial_*` 既有复盘 | 同年龄原生快照、实际人工分钟、具名决定 | 严格 B/C 受真实 handle/DNA 对齐限制；缺数据 `INSUFFICIENT_DATA`；不自动改 DNA 或策略 |
+
+**可用操作与局限**：在已授权的本地资料中，`python scripts/editorial_ops.py search --data-dir <目录> --query <主题>` 可查找其支持的候选；`python scripts/editorial_inbox.py --data-dir <目录> report` 汇总反馈，人工用主题、来源和既有 ID 核对关联，不能假定 report 支持按 URL 搜索。`x_learning_loop.py analyze` 生成报告，历史回执可用 report_id 在已有私有 history 中查找；`x_daily.py status` 显示队列及待补指标。没有跨私有笔记的结构化语义检索；`notes`/`experiment_variable` 只能保存有限文本。字段不支持时，在已批准的私有周报记下来源引用、本人观点、真实反馈、后续内容 ID/URL 和可公开范围，并按日期、主题或引用人工查找；不把原文、身份、截图或客户信息复制进公开仓库。这是人工关联，不能冒称自动索引。
+
+## 9. 五层评估与日/周/月复盘（2026-12-14）
+
+| 层 | 实际可用数据与单位 | 时间窗与可比条件 | 缺失/隐私边界 |
+|---|---|---|---|
+| 曝光 | posts / x-metric-snapshots 的 `impressions`；来源帖的可见浏览只用于筛选 | X 原生同年龄窗 T+24H/T+72H/T+7D；严格比较还要同账号、实验 ID、语言、主题簇、定义、organic | 看不到留空/`unknown`；来源帖浏览不是自己的回复曝光或合格首页 Q；公开计数不区分付费 |
+| 兴趣 | `profile_clicks`、`likes/reposts/replies/bookmarks`、链接点击；有效问答数需人工编码 | 同帖同龄；逐帖点击/千次曝光中位数要正曝光样本 | 点赞不是读者或需求；`qualified_signal_count` 为空不等于 0；回复曝光不计奖励资格 Q |
+| 关系 | 同一讨论有无真实往返、重点读者/同行、私有 List 与周报定性记录 | 按讨论去重；多轮只算一次 | 不建 CRM/用户画像库；蓝 V 与粉丝数只是辅助；关注不自动变成长期关系 |
+| 需求 | `editorial_inbox` 的 question/pain/request/criticism 分类、来源 URL、人工脱敏观察 | 同账号/平台/主题，按 URL 去重；N 条 URL 不等于 N 个人 | 赞美只观察；同意边界与原始证据留在私有位置；咨询不等于付费需求 |
+| 商业价值 | `editorial_feedback.lead` 的匿名 OPC 交接回执、协议/付款须真人另行确认 | 需要明确同意、真实联系人证据与单独审批 | 匿名 handoff 不是已成交；客户信息、私信、报价不进公开库；不自动外联 |
+
+`metric_windows.py` 只审计 T+24H / T+72H / T+7D；`x_learning_loop.py` 的严格 `--compare` 仅接受既有 B/C 发现来源组与 ≥5/组样本。`src/contentops/publish/x_tables.py` 另有 T+2H 可记录值，但没有对应的审计窗；不能把它当作 T+1H 支持。
+
+日常用 `x_daily.py status` 只处理可见的真实待办；每 7 天按本文 §6 做描述性人审（真实发布/候选数、制作工时、去重往返、主页兴趣、风险），由 Owner 决定 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。月度可在同一私有周报/学习回执上汇总，不另设自动策略调整。经验、宿主 Skill 示例和 CI 只能证明工程规则；未经验证的经验保持 `HYPOTHESIS`，正式策略变更仍按现有治理与审批走。
+
+策略经验也复用同一份私有周报，不新建规则账本：在 `x-rewards-weekly-review.md` 的「V2.0-R1 附加人工观察」写建议/经验、来源与证据、适用账号/受众/场景、验证状态和缺失；在「决策（本周只重点变一个因素）」写复查触发（建议 7 个真实运营日，或平台警告、垃圾互动倾向、疲劳、工作挤占等立即触发），并由具名 Owner 写 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。未验证内容保持 `HYPOTHESIS / NOT_RUN`，不得自动变成强制规则或修改账号 DNA。`x-daily-ops` 验收记录中有一个完全虚构、脱敏的填写示例；公开仓库不保存真实周报。
+
+## 10. 顺序对照实验规范（2026-12-14；人工描述性，不新增主实验）
+
+这是新的**发帖顺序**问题，不是既有 B/C 发现来源实验，不能把搜索/Lists/热点伪装成 `timeline_ai` 或 `inspiration_ai`。开始前把下面内容写入**已有私有周报**（不新建 CSV、枚举、定时任务或主账本）：账号与真实 handle、A/B 的 ISO 起止日（建议各 7 个连续日，共 14 天，可调整）、每组安排、内容数量/发布时间/评论区维护的匹配条件、主要观察指标、缺失规则与停止条件。A = 当天先做轻量主动互动再发帖；B = 先发帖再做互动。互动统一从同一个约 25 分钟预算支出，原创创作仍只计入总人工时间。一次只做这一个主实验；现有 B/C 发现来源实验必须先完成或暂停。
+
+**记录窗口**：系统目前**不支持 T+1H**：`metric_windows.WINDOWS` 只有 T+24H/T+72H/T+7D，`x_learning_loop.py` 的 `--window` 也没有 T+1H。T+1H 只能用私有周报做人工记录：实际观察 ISO 时间、来源（`x_analytics` 手工导出等）、当时可得指标、覆盖率（有多少已发内容填了这一项）和干扰因素；绝不把私有笔记伪造为脚本输出。T+24H 可按既有 `x-metric-snapshots.csv` 的 18–36h 容差、同 `content_id`+真实 URL、同 `metric_definition_version` 手工导入并用 `x_daily.py metrics` / `x_learning_loop.py analyze` 查看。记录实际观察时间而非计划时间，未知指标留空/`unknown`。
+
+**判断与停止**：到 14 天或双方各满 7 个连续块后，按同账号、同语言、同主题范围、同指标定义和同年龄窗做描述性对照；同时报告样本数、覆盖率、缺失和干扰（时间、热点、样本、账号变化）。有可解释的实践差异只供 Owner 参考；差异不明显就选择更省力、可持续的方式；数据不足标 `INCONCLUSIVE` 并停止，或由 Owner 决定是否另开验证。不宣称平台算法因果规律。平台警告、垃圾互动倾向、疲劳、工作挤占或既有时间/质量停止条件出现时立即提前停止；不允许补模拟数据、自动互动或绕过风控。
 
 普通单帖或单条评论请求保持简短：一条决策与一条草稿（必要时一句 `OBSERVE` / `SKIP` 原因），不强制输出七维表、学习或关系分析。所有动作仍是 `MANUAL_ONLY`：不发布、不点赞、不关注、不私信、不抓取。
