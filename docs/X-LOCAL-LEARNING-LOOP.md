@@ -74,6 +74,8 @@ data_access=available 或 partial、metric_source=native_manual 等；
 impressions、profile_clicks 看不到就留空。T+24H 接受 18–36h、
 T+72H 接受 60–84h、T+7D 接受 144–192h；重复同窗快照需要人工消歧。
 
+`attributed_follows` 只是平台或人工观察到的逐帖计数，属于关联观察，不是因果归因；它不能证明某条回复导致了关注。账号净粉 `platform_reported_net_follows` 继续单独在账号表统计，任何逐帖字段都不得替代或分摊账号净粉。
+
 **强制区别**：discovery_source 只表示你如何发现这个话题，
 不表示 X 官方认为你的回复曝光来自灵感/时间线渠道。
 账号净增粉和 Creator Studio 合格首页曝光 Q 是账号级单独口径，
@@ -147,3 +149,17 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 ## 互动 V1：非历史来源的人工观察（2026-12-10）
 
 [统一执行参考](../skills/x-organic-growth-operator/references/interaction-v1.md)。灵感/时间线历史 A/B/C 比较契约不变；搜索、Lists、热点、真实关系与自帖回复等新场景可在现有私有周报记录实际渠道，绝不把新渠道伪装成 timeline_ai 或新增 A/B/C 枚举。已发回复沿用 posts.csv 的真实 own/source URL、时间、模式和 notes，原生同龄快照仍用既有指标表；新渠道 experiment_variable 留空 source（可保留真实非来源备注），脚本 `_source` 不识别则 `untagged_posts`，不进入受控分析，不表示实际零结果。手工用既有快照和周报按组描述，记组内全部筛选/跳过/发送工时、去重真实往返、正曝光且有原生点击的逐帖比率中位数及缺失；账号 Q/净粉单独。不得从该探索性观察自动走正式 B/C route；经本人同意可走独立 USER_TOPIC 正常研究门禁。无需为了本专项解决既有真实handle/DNA正式比较限制或添加新数据结构。二次互动（自帖评论、作者/第三方回复、多轮与通知）按同一参考 §C 判断；同一讨论多轮只计一次有效交流，回复曝光不计合格首页曝光，净粉不归因单条回复。
+
+## 7. 自然语言互动入口（2026-12-13）
+
+日常不需要记规则名或文件路径，直接说需求即可。触发契约以 [AGENTS.md](../AGENTS.md) §X interaction entry、[CLAUDE.md](../CLAUDE.md) 与 [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) 为准；本表只是日常用法映射，不构成第二套规则。
+
+| 你说 | 走什么 | 边界 |
+|---|---|---|
+| “从这些交流中帮我提取原创选题” | Interaction V1 §C6/§C7 + 现有 Editorial Ops / USER_TOPIC | 只给候选选题、角度与核查问题；第三方原帖不能单独变成完整奖励主帖，仍需本人实质输入与既有研究/文案门禁 |
+| “帮我复盘最近七天的互动效果” | 普通描述性复盘：§C7 + 本手册 §6 + 私有 posts / x-metric-snapshots / 周报；§D 仅用于受控单变量实验 | 只基于实际记录；缺失数据标 `unknown` 或 `INSUFFICIENT_DATA`；受控 §D 复盘报 `INCONCLUSIVE`，不编造数量、效果或归因 |
+| “这段对话还有必要继续吗” | §C4 | 无新增量、重复、对方已收尾、成本过高或存在风险就停止；没有固定回复轮数 |
+| “帮我判断哪些用户值得长期交流” | §C6 | 只作定性关系判断；不新增 CRM、用户画像系统或关系数据库 |
+| “这些讨论有哪些值得学习的观点、表达或真实用户需求” | §C6/§C7 | 复用私有周报与已有学习反馈；第三方原文、handle、截图和私信不进公开 Git |
+
+普通单帖或单条评论请求保持简短：一条决策与一条草稿（必要时一句 `OBSERVE` / `SKIP` 原因），不强制输出七维表、学习或关系分析。所有动作仍是 `MANUAL_ONLY`：不发布、不点赞、不关注、不私信、不抓取。

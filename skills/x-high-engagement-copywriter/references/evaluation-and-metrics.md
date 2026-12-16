@@ -16,7 +16,7 @@
 | Rhythm and readable language | 10 | clear, concise, accurate native language |
 | **Total** | **100** | ≥80 suggests **human editorial review**, never publication, verified reach or revenue |
 
-Editorially grade two different variants for one topic without inventing a winning variant. If an explicit audience, evidence or angle is missing, mark assumptions rather than silently filling with a fake first-person anecdote.
+Editorially grade two meaningfully different variants of one topic only when the user explicitly asks for an A/B comparison; otherwise grade the single requested output, and a reply stays one draft unless the user asks for alternatives (Interaction V1 §B). Do not invent a winning variant. If an explicit audience, evidence or angle is missing, mark assumptions rather than silently filling with a fake first-person anecdote.
 
 ## 2. The claims boundary
 
