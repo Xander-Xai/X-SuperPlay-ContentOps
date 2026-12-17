@@ -60,3 +60,5 @@ REAL EXECUTION RECEIPT
 | OPC-Easel research | `archive/opc-easel-research/opc-easel-contentops-research.md` | Historical research, not current architecture |
 
 All archived files carry a `status: superseded` YAML header.
+
+- [X writing-experience evidence](x-writing-experience-evidence-2026-12-12.md): research inputs, not personal operating results.

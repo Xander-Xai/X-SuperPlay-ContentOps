@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-13T04:30:00+08:00",
+  "verified_at": "2026-12-17T11:12:18+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -576,6 +576,14 @@
       "purpose": "Final bounded remediation and freeze for the X interaction system (T00-T08): five review phrasings, one-draft single-source, budget in minutes, evidence and registry corrections, audit receipt section 14 and the 13-id acceptance matrix; reconciles on top of the already-merged #270/#271 (it carries both) and closes the X interaction closeout",
       "status": "merged",
       "expires": "2027-02-13"
+    },
+    {
+      "name": "fix/262-x-local-closeout-1424416",
+      "pr": 281,
+      "created": "2026-12-17",
+      "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
+      "status": "active",
+      "expires": "2027-01-16"
     }
   ]
 }

@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
 > Last verified: 2026-12-11 (P0 security branch). Re-read the P0-07 lease tests added to the existing H3/speech/image/native-TTS suites and the approved-Bundle tests in the M5 handoff suite; no new suite was introduced; unrelated facts unchanged.
@@ -100,7 +101,8 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Source quality | `tests/test_source_quality.py` | 21 | yes |
 | Account route | `tests/test_account_route.py` | 12 | yes |
 | X organic growth and copywriter contract | `tests/test_x_organic_growth.py` | unittest (47 test methods; includes 11 copywriter checks) | yes (latest main) |
-| X local learning loop | `tests/test_x_learning_loop.py` | 9 | yes (latest main) |
+| X local learning loop | `tests/test_x_learning_loop.py` | unittest, with confirmed/unknown/conflicting identity | yes |
+| X private writing experience | `tests/test_x_experience_ledger.py` | unittest, with offline feedback and format boundaries | wired in the candidate |
 | X discussion candidate ranking | `tests/test_x_discussion_candidates.py` | 10 | yes (latest main) |
 | Cross-platform local learning loop | `tests/test_platform_learning_loop.py` | 12 | yes (latest main) |
 | Brief → M5 bridge | `tests/test_brief_to_m5.py` | 13 | yes |
