@@ -287,6 +287,27 @@ def cmd_run(args) -> int:
     return 0 if result.get("state") == "QC_PASSED" else 1
 
 
+def cmd_adapt(args) -> int:
+    """Start or resume an explicitly chosen GRAPHIC_TEXT platform draft."""
+    from contentops.workflow import x_daily
+
+    try:
+        project = _project(args.project)
+        result = x_daily.draft_long_form(
+            ROOT, project, args.topic, post_format=args.x_format,
+            content_id=args.content_id, language=args.language,
+            purpose=args.purpose, original_input=args.original_input,
+            declared_by=args.declared_by,
+        )
+    except (gates.GateError, x_daily.XDailyError) as exc:
+        print(json.dumps({"state": "BLOCKED", "code": exc.code,
+                          "reason": str(exc)}, ensure_ascii=False, indent=2))
+        return BLOCKED_EXIT
+    print(json.dumps({"production_line": "GRAPHIC_TEXT", "platform": args.platform,
+                      **result}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -325,6 +346,19 @@ def build_parser():
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
     run.add_argument("--lane", choices=("L1", "L2", "L3"), help="enforce optional editorial cost scope before production")
     run.set_defaults(func=cmd_run)
+
+    adapt = sub.add_parser("adapt", help="start an explicit native graphic platform draft, never produce or publish")
+    common(adapt)
+    adapt.add_argument("--platform", choices=("x",), required=True)
+    adapt.add_argument("--x-format", choices=("article", "longer_post"), required=True)
+    adapt.add_argument("--topic", required=True)
+    adapt.add_argument("--content-id")
+    adapt.add_argument("--language", choices=("zh", "en"), default="en")
+    adapt.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
+                       default="rewards_mainline")
+    adapt.add_argument("--original-input", default="")
+    adapt.add_argument("--declared-by", default="")
+    adapt.set_defaults(func=cmd_adapt)
     return parser
 
 

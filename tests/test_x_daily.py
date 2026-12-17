@@ -27,6 +27,7 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "tests"):
 
 from contentops.publish import AWAITING, metric_windows, x_tables  # noqa: E402
 from contentops.workflow import x_daily  # noqa: E402
+from process_utils import hidden_run  # noqa: E402
 
 #: The canonical valid record and its project live in the gate's own suite; reuse
 #: them so "READY" means exactly what the gate means by it.
@@ -381,7 +382,7 @@ def test_reply_advisory_is_not_a_post_and_cannot_be_promoted():
         _raises("INTENT_REQUIRED", lambda: x_daily.draft_post(repo, project, advisory))
 
 
-def test_thread_path_is_exercised_and_long_form_is_not_supported():
+def test_thread_path_still_uses_the_short_post_gate():
     with tempfile.TemporaryDirectory() as tmp:
         repo = _repo(tmp)
         project = repo / "projects" / "x-growth-en"
@@ -403,8 +404,85 @@ def test_thread_path_is_exercised_and_long_form_is_not_supported():
                 lambda: x_daily.draft_post(repo, project, context["intent"],
                                            content_id="20261211-005",
                                            parts=["a", " "]))
-        _raises("NOT_SUPPORTED",
-                lambda: x_daily.draft_long_form(repo, project, "a long article"))
+
+def test_longform_daily_entry_refuses_guessing_and_resumes_original_record():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        topic = "计费单位如何影响成本"
+        cid = "20261218-001"
+        _raises("LONGFORM_FORMAT_REQUIRED",
+                lambda: x_daily.draft_long_form(repo, project, topic))
+        _raises("CONTENT_ID_INVALID",
+                lambda: x_daily.draft_long_form(repo, project, topic,
+                                                post_format="article",
+                                                content_id="../elsewhere"))
+        assert not (project / "longform").exists()
+        result = x_daily.draft_long_form(
+            repo, project, topic, post_format="article", language="zh", content_id=cid,
+            purpose="general_writing")
+        assert result["intent"]["topic"] == topic
+        assert result["intent"]["approval_status"] == "pending"
+        assert result["delivery_verdict"] == "AWAITING_RESEARCH"
+        assert result["platform_confirmation"] == "NOT_CONFIRMED"
+        assert result["production_ready"] is False and result["publish_authorized"] is False
+        path = project / "longform" / f"{cid}.json"
+        before = path.read_bytes()
+        record = json.loads(before)
+        assert record["format"] == "article" and record["body"] == {"sections": []}
+        assert record["review"] is None and not (project / "receipts").exists()
+        resumed = x_daily.draft_long_form(
+            repo, project, topic, post_format="article", language="zh", content_id=cid,
+            purpose="general_writing")
+        assert resumed["resumed"] is True and path.read_bytes() == before
+        _raises("LONGFORM_SCOPE_CHANGED",
+                lambda: x_daily.draft_long_form(repo, project, topic + "（修改）",
+                                                post_format="article", language="zh",
+                                                content_id=cid, purpose="general_writing"))
+        _raises("LONGFORM_SCOPE_CHANGED",
+                lambda: x_daily.draft_long_form(repo, project, topic,
+                                                post_format="longer_post", language="zh",
+                                                content_id=cid, purpose="general_writing"))
+        _raises("CONTENT_ID_IN_USE",
+                lambda: x_daily.draft_post(repo, project, result["intent"], content_id=cid))
+        assert x_daily.review_post(repo, project, cid)["delivery_verdict"] == "AWAITING_RESEARCH"
+        _raises("PACKAGE_REFUSED", lambda: x_daily.package_post(repo, project, cid))
+        assert not (project / "receipts").exists() and path.read_bytes() == before
+        # An attached graphics handoff is not a waiver of the approved-Bundle gate.
+        (project / "receipts").mkdir()
+        handoff = project / "receipts" / "bundle-handoff-graphic_text.json"
+        handoff.write_text("{}", encoding="utf-8")
+        _raises("GRAPHIC_BUNDLE_BLOCKED", lambda: x_daily.package_post(repo, project, cid))
+        assert not list((project / "receipts").glob("x-longform-package-*"))
+        _raises("LONGFORM_REPORT_USES_NATIVE_GATE",
+                lambda: x_daily.record_publish(repo, project, cid,
+                                               "https://x.com/test/status/123"))
+
+
+def test_x_daily_cli_runs_both_native_formats_without_publishing():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        cli = [sys.executable, str(ROOT / "scripts" / "x_daily.py")]
+        common = ["--root", str(repo), "--project", str(project), "--json"]
+
+        def run(command, *args):
+            completed = hidden_run([*cli, command, *common, *args], cwd=str(ROOT))
+            return completed.returncode, json.loads(completed.stdout)
+
+        for i, fmt in enumerate(("article", "longer_post"), start=1):
+            cid = f"20261218-{i:03d}"
+            flags = ["--id", cid, "--topic", "Check the billing claim", "--format", fmt]
+            rc, first = run("longform", *flags)
+            assert rc == 0 and first["format"] == fmt and first["resumed"] is False
+            rc, second = run("longform", *flags)
+            assert rc == 0 and second["resumed"] is True
+            rc, review = run("review", "--id", cid)
+            assert rc == 0 and review["delivery_verdict"] == "AWAITING_RESEARCH"
+            rc, refused = run("package", "--id", cid)
+            assert rc == 1 and refused["error"] == "PACKAGE_REFUSED"
+        assert not list((project / "posts").glob("*.json"))
+        assert not x_daily._read_posts_csv(project)
 
 
 # --------------------------------------------- AC-M1-07: UI shares the service
@@ -425,6 +503,14 @@ def test_workspace_and_cli_share_the_service_and_error_codes():
         assert "MANUAL_ONLY" in page
         assert "package_post" in page
         assert editorial_workspace.revision(directory) == before
+
+        started = x_daily.draft_long_form(
+            repo, project, "native format", post_format="article")
+        long_view = editorial_workspace.render(
+            directory, "fixture", x_repo_root=repo, x_project=project,
+            x_review_id=started["content_id"])
+        assert "AWAITING_RESEARCH" in long_view
+        assert "Longer Post" in long_view and "X Article" in long_view
 
         # A service refusal is rendered by its code, never as a success state.
         (repo / "config" / "accounts" / "x-superplay-english.json").unlink()

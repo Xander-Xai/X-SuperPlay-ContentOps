@@ -10,6 +10,7 @@ Usage
 -----
     python scripts/x_daily.py status
     python scripts/x_daily.py status --project projects/x-growth-en --json
+    python scripts/x_daily.py longform --format article --topic "A reader's real question"
     python scripts/x_daily.py review --id 20261030-001
     python scripts/x_daily.py package --id 20261030-001
     python scripts/x_daily.py publish --id 20261030-001 \
@@ -34,6 +35,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.publish.x_formats import LONG_FORM_FORMATS  # noqa: E402
 from contentops.workflow import x_daily  # noqa: E402
 
 EXIT_PASS, EXIT_REFUSED, EXIT_MISUSE = 0, 1, 2
@@ -49,6 +51,8 @@ def _print_status(state: Dict[str, Any]) -> None:
           f"cap {budget.get('max_original_posts_per_day')}")
     counts = ", ".join(f"{name} {len(ids)}" for name, ids in sorted(state["drafts"].items()))
     print(f"  drafts    : {counts or 'none'}")
+    formats = ", ".join(fmt["label"] for fmt in state["longform_formats"])
+    print(f"  long form : {formats} (local preparation; editor confirmation separate)")
     queue = state.get("queue") or {}
     print(f"  queue     : {len(queue.get('pending_drafts') or [])} pending draft(s), "
           f"{len(queue.get('pending_publish_urls') or [])} pending URL(s), "
@@ -70,6 +74,8 @@ def _print_status(state: Dict[str, Any]) -> None:
 def _print_review(review: Dict[str, Any]) -> None:
     print(f"{review['content_id']}  {review['verdict']}  ({review['post_schema']}, "
           f"{review['post_status']})")
+    if review.get("delivery_verdict"):
+        print(f"  delivery: {review['delivery_verdict']}")
     if not review["issues"]:
         print("  no open findings")
     for issue in review["issues"]:
@@ -77,8 +83,11 @@ def _print_review(review: Dict[str, Any]) -> None:
 
 
 def _print_package(package: Dict[str, Any]) -> None:
-    inner = package["package"]
     print(f"{package['content_id']}  {package['status']}  (manual publish)")
+    if package.get("format") in LONG_FORM_FORMATS:
+        print(f"  receipt: {package['receipt']}")
+        return
+    inner = package["package"]
     for part in inner.get("parts") or []:
         print(f"  [{part.get('length')}] {part.get('text')}")
     print(f"  receipt: {inner.get('receipt')}")
@@ -96,12 +105,19 @@ def _build_metrics(args: argparse.Namespace) -> Dict[str, Any]:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("status", "review", "package", "publish",
+    parser.add_argument("command", choices=("status", "longform", "review", "package", "publish",
                                             "metrics", "discover"))
     parser.add_argument("--root", help="repository root (defaults to this checkout)")
     parser.add_argument("--project", help="X project directory")
     parser.add_argument("--id", dest="content_id", help="content id, e.g. 20261030-001")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--format", dest="post_format", choices=LONG_FORM_FORMATS)
+    parser.add_argument("--topic", help="the owner-selected topic for a new long form")
+    parser.add_argument("--language", choices=("en", "zh"), default="en")
+    parser.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
+                        default="rewards_mainline")
+    parser.add_argument("--original-input", default="", help="owner artifact reference")
+    parser.add_argument("--declared-by", default="", help="who declared the owner artifact")
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
     parser.add_argument("--reviewer", help="who confirmed the publication")
     parser.add_argument("--opinion", help="their note, recorded verbatim")
@@ -130,6 +146,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             else:
                 _print_status(result)
+            return EXIT_PASS
+        if args.command == "longform":
+            result = x_daily.draft_long_form(
+                root, project, args.topic, post_format=args.post_format,
+                content_id=args.content_id, language=args.language, purpose=args.purpose,
+                original_input=args.original_input, declared_by=args.declared_by)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(f"{result['content_id']}  {result['format']}  "
+                      f"({result['delivery_verdict']})")
+                print(result["next"])
             return EXIT_PASS
         if args.command == "review":
             result = x_daily.review_post(root, project, args.content_id)

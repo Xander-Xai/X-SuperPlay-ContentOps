@@ -15,6 +15,7 @@ every number comes from the existing modules:
 - ``scripts/x_post.py``              the one authority for scaffolding and for
                                      recording a publication (invoked as a command,
                                      not re-implemented here)
+- ``scripts/x_longform.py``          native long-form scaffold, review and package
 - ``scripts/editorial_ops.py``       the existing discovery planner, when a
                                      workspace exists
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,10 +45,12 @@ from contentops.publish import (
     valid_status_url,
     validate_post,
 )
-from contentops.publish import metric_windows, x_editorial, x_tables
+from contentops.publish import metric_windows, x_editorial, x_formats, x_tables
 from contentops.publish.x_text import contains_han, parts_lengths
 from contentops.x import runtime as x_runtime
 from contentops.canonical import digest
+from contentops.content_kernel import GRAPHIC_TEXT, handoff_filename
+from contentops.workflow import shared_copy
 from contentops.hotspots.adapters import FetchResult
 from contentops.routing import hotspot_route
 from contentops.routing.account_profile import load_profile
@@ -73,6 +77,7 @@ METRIC_SCHEMA = "contentops.x-daily-metric/v1"
 TOPIC_SCHEMA = "contentops.x-daily-topic/v1"
 DRAFT_SCHEMA = "contentops.x-daily-draft/v1"
 REPLY_SCHEMA = "contentops.x-daily-reply-advisory/v1"
+LONGFORM_SCHEMA = "contentops.x-daily-longform/v1"
 
 #: The account DNA schema the offline router resolves. The X editorial account
 #: uses ``contentops.x-account/v1``, which carries no discovery block; discovery
@@ -143,6 +148,8 @@ def load_account(repo_root: Optional[Path], project: Path) -> Dict[str, Any]:
     if not slug:
         raise XDailyError("ACCOUNT_SLUG_MISSING",
                           f"{Path(project) / 'project.yaml'} declares no account_slug")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", slug):
+        raise XDailyError("ACCOUNT_SLUG_INVALID", "account_slug is not a configured DNA key")
     path = root / "config" / "accounts" / f"{slug}.json"
     if not path.is_file():
         raise XDailyError("ACCOUNT_DNA_MISSING", str(path))
@@ -614,6 +621,8 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
         "production_ready": False,
         "workspace": {"state": workspace.get("state"), "code": workspace.get("code")},
         "budget": _budget(account),
+        "longform_formats": [x_formats.profile_for(fmt, account).as_dict()
+                             for fmt in x_formats.LONG_FORM_FORMATS],
         "drafts": drafts["by_verdict"],
         "draft_grades": drafts["grades"],
         "pending_publish_url": pending_urls,
@@ -712,14 +721,14 @@ def start_topic(repo_root: Optional[Path] = None, project: Optional[Path] = None
     }
 
 
-def _load_x_post_gate():
-    """Load ``scripts/x_post.py`` from this checkout as the one scaffold authority."""
+def _load_x_gate(name: str):
+    """Load an existing gate from this checkout, without reimplementing it."""
     import importlib.util
 
-    path = _root(None) / "scripts" / "x_post.py"
+    path = _root(None) / "scripts" / f"{name}.py"
     if not path.is_file():
         raise XDailyError("GATE_CODE_MISSING", str(path))
-    spec = importlib.util.spec_from_file_location("_x_daily_x_post_gate", path)
+    spec = importlib.util.spec_from_file_location(f"_x_daily_{name}_gate", path)
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(module)
@@ -735,6 +744,7 @@ def _write_post_json(path: Path, post: Dict[str, Any]) -> None:
 def _next_content_id(project: Path) -> str:
     today = datetime.now(timezone.utc).strftime("%Y%m%d")
     taken = set(_post_ids(project))
+    taken.update(path.stem for path in (project / "longform").glob("*.json"))
     sequence = 1
     while f"{today}-{sequence:03d}" in taken:
         sequence += 1
@@ -807,6 +817,8 @@ def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
     account = load_account(root, project_path)
 
     content_id = content_id or _next_content_id(project_path)
+    if (project_path / "longform" / f"{content_id}.json").is_file():
+        raise XDailyError("CONTENT_ID_IN_USE", "a long-form record already has that id")
     path = project_path / "posts" / f"{content_id}.json"
     if path.is_file():
         existing = _existing_binding(path)
@@ -826,7 +838,7 @@ def draft_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
                           f"{path} already exists; create a new id for a new draft")
 
     text_parts = _validate_parts(account, parts) if parts is not None else None
-    gate = _load_x_post_gate()
+    gate = _load_x_gate("x_post")
     try:
         gate.action_new(project_path, content_id, topic,
                         list(sources or intent.get("source_artifact_refs") or []),
@@ -920,24 +932,103 @@ def draft_reply(repo_root: Optional[Path] = None, project: Optional[Path] = None
     }
 
 
+def _longform_record(project: Path, content_id: str) -> Optional[Path]:
+    # Filenames coming from a chat or CLI must stay inside the project.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", content_id):
+        return None
+    path = project / "longform" / f"{content_id}.json"
+    if not path.is_file():
+        return None
+    if (project / "posts" / f"{content_id}.json").is_file():
+        raise XDailyError("CONTENT_ID_AMBIGUOUS",
+                          "short and long-form records share the id; disambiguate first")
+    return path
+
+
 def draft_long_form(repo_root: Optional[Path] = None,
                     project: Optional[Path] = None,
-                    topic: Optional[str] = None) -> Dict[str, Any]:
-    """Refuse long-form explicitly when the account DNA does not declare it."""
+                    topic: Optional[str] = None, *,
+                    post_format: Optional[str] = None,
+                    content_id: Optional[str] = None,
+                    language: str = "en",
+                    purpose: str = "rewards_mainline",
+                    original_input: str = "",
+                    declared_by: str = "") -> Dict[str, Any]:
+    """Start or resume an empty native scaffold; never write copy or approve it."""
+    if post_format not in x_formats.LONG_FORM_FORMATS:
+        raise XDailyError("LONGFORM_FORMAT_REQUIRED",
+                          "select article or longer_post; these are distinct formats")
+    if language not in ("en", "zh"):
+        raise XDailyError("LANGUAGE_INVALID", "choose en or zh")
+    if purpose not in ("rewards_mainline", "general_writing"):
+        raise XDailyError("PURPOSE_INVALID", "choose rewards_mainline or general_writing")
+    if original_input and not declared_by.strip():
+        raise XDailyError("ORIGINAL_INPUT_DECLARER_REQUIRED",
+                          "record who declared the actual owner artifact")
     root = _root(repo_root)
     project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
     account = load_account(root, project_path)
-    capability = account.get("long_form") or (account.get("editorial") or {}).get(
-        "long_form")
-    if not capability:
-        raise XDailyError(
-            "NOT_SUPPORTED",
-            "the account DNA declares no long-form/article format; refusing to "
-            "fake one")
-    raise XDailyError(
-        "NOT_SUPPORTED",
-        "the account declares a long-form format but this branch has no renderer "
-        "for it; refusing to fake one")
+    route = start_topic(root, project_path, topic)
+    content_id = content_id or _next_content_id(project_path)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", content_id):
+        raise XDailyError("CONTENT_ID_INVALID", "use a simple record id, not a path")
+    if (project_path / "posts" / f"{content_id}.json").is_file():
+        raise XDailyError("CONTENT_ID_IN_USE", "a short post or Thread already has that id")
+    gate = _load_x_gate("x_longform")
+    existing = _longform_record(project_path, content_id)
+    try:
+        if existing:
+            record = gate.load_longform(existing)
+            originality = record.get("originality") or {}
+            if (record.get("topic"), record.get("format"), record.get("language"),
+                    originality.get("purpose")) != (
+                    route["topic"], post_format, language, purpose):
+                raise XDailyError("LONGFORM_SCOPE_CHANGED",
+                                  "do not reuse a record for a changed topic, format, "
+                                  "language or originality purpose; use a new id")
+            owner = originality.get("author_input") or {}
+            if original_input and (owner.get("ref"), owner.get("declared_by")) != (
+                    original_input, declared_by):
+                raise XDailyError("LONGFORM_ORIGINAL_INPUT_CHANGED",
+                                  "resume without rewriting owner evidence; update "
+                                  "and re-review it through the existing long-form gate")
+        else:
+            gate.action_new(project_path, account, content_id, post_format, language,
+                            "source_analysis", purpose, original_input, declared_by,
+                            route["topic"])
+        checked = gate.action_check(project_path, account, content_id)
+    except gate.Refusal as exc:
+        raise XDailyError(exc.code, exc.detail) from None
+    except gate.LongformFormatError as exc:
+        raise XDailyError("LONGFORM_UNREADABLE", str(exc)) from None
+
+    state = checked["delivery_verdict"]
+    if state == "AWAITING_RESEARCH":
+        next_action = ("Bind this topic in the existing ContentIntent/brief and complete "
+                       "named pre-copy research approval before writing. Keep any "
+                       "applicable approved Bundle requirement.")
+    elif state == "AWAITING_MANUAL_PUBLISH":
+        next_action = "Build the manual package through x_daily.py package."
+    else:
+        next_action = "Resolve the listed findings and re-check; do not bypass a human gate."
+    return {
+        "schema": LONGFORM_SCHEMA,
+        "content_id": content_id,
+        "format": post_format,
+        "topic": route["topic"],
+        "intent": route["intent"],
+        "intent_digest": route["intent_digest"],
+        "record": str(gate.record_path(project_path, content_id)),
+        "resumed": bool(existing),
+        "verdict": checked["verdict"],
+        "delivery_verdict": state,
+        "issues": checked["delivery_issues"],
+        "platform_confirmation": x_formats.profile_for(post_format, account).platform_confirmation,
+        "publish_authorized": False,
+        "production_ready": False,
+        "api_used": False,
+        "next": next_action,
+    }
 
 
 def review_post(repo_root: Optional[Path] = None, project: Optional[Path] = None,
@@ -948,6 +1039,28 @@ def review_post(repo_root: Optional[Path] = None, project: Optional[Path] = None
     if not content_id:
         raise XDailyError("CONTENT_ID_REQUIRED", "review needs a content id")
     account = load_account(root, project_path)
+    longform_path = _longform_record(project_path, content_id)
+    if longform_path:
+        gate = _load_x_gate("x_longform")
+        try:
+            record = gate.load_longform(longform_path)
+            check = gate.action_check(project_path, account, content_id)
+        except gate.LongformFormatError as exc:
+            raise XDailyError("LONGFORM_UNREADABLE", str(exc)) from None
+        return {
+            "schema": REVIEW_SCHEMA,
+            "content_id": content_id,
+            "project": str(project_path),
+            "account_slug": account.get("slug"),
+            "post_schema": record.get("schema"),
+            "post_status": record.get("status"),
+            "post_format": record.get("format"),
+            "verdict": check["verdict"],
+            "delivery_verdict": check["delivery_verdict"],
+            "issues": check["delivery_issues"],
+            "publish_authorized": False,
+            "production_ready": False,
+        }
     path = project_path / "posts" / f"{content_id}.json"
     if not path.is_file():
         raise XDailyError("POST_MISSING", str(path))
@@ -983,6 +1096,30 @@ def package_post(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     if not content_id:
         raise XDailyError("CONTENT_ID_REQUIRED", "package needs a content id")
     account = load_account(root, project_path)
+    if _longform_record(project_path, content_id):
+        handoff = project_path / "receipts" / handoff_filename(GRAPHIC_TEXT)
+        if handoff.exists() or handoff.is_symlink():
+            try:
+                shared_copy.handoff_for(root, project_path, GRAPHIC_TEXT)
+            except (shared_copy.SharedCopyError, OSError, ValueError) as exc:
+                raise XDailyError("GRAPHIC_BUNDLE_BLOCKED", str(exc)) from None
+        gate = _load_x_gate("x_longform")
+        try:
+            packaged = gate.action_package(project_path, account, content_id)
+        except gate.Refusal as exc:
+            raise XDailyError(exc.code, exc.detail) from None
+        except (gate.LongformFormatError, gate.LongformPackageBlocked) as exc:
+            raise XDailyError("PACKAGE_BLOCKED", str(exc)) from None
+        return {
+            "schema": PACKAGE_SCHEMA,
+            "content_id": content_id,
+            "status": packaged["status"],
+            "format": packaged["format"],
+            "receipt": packaged["receipt"],
+            "publish_authorized": False,
+            "production_ready": False,
+            "api_used": False,
+        }
     path = project_path / "posts" / f"{content_id}.json"
     if not path.is_file():
         raise XDailyError("POST_MISSING", str(path))
@@ -1016,6 +1153,10 @@ def record_publish(repo_root: Optional[Path] = None, project: Optional[Path] = N
     project_path = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
     if not content_id:
         raise XDailyError("CONTENT_ID_REQUIRED", "record_publish needs a content id")
+    if _longform_record(project_path, content_id):
+        raise XDailyError("LONGFORM_REPORT_USES_NATIVE_GATE",
+                          "human reports use scripts/x_longform.py --mark-published; "
+                          "a supplied URL is not platform verification")
     if not valid_status_url(status_url):
         raise XDailyError("STATUS_URL_INVALID",
                           f"{status_url!r} is not an https://x.com/<handle>/status/<digits> link")

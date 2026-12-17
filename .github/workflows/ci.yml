@@ -160,6 +160,15 @@ jobs:
       - name: Run long-image stitching tests
         run: python tests/test_long_image.py
 
+      - name: Run X long-form tests
+        run: python tests/test_x_longform.py
+
+      - name: Run image provider route tests
+        run: python tests/test_image_provider_route.py
+
+      - name: Run image execution tests
+        run: python tests/test_image_execution.py
+
       # Eight-gate end-to-end: drives the real runtime workflow when it is
       # present and reports SKIP when it is not. .runtime/ is gitignored, so on
       # a clean checkout this suite skips by design — a green run here is never

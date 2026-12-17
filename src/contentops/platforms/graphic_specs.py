@@ -38,6 +38,9 @@ from typing import Any, Iterable
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
 
+# Same six-platform batch as #274. Opt-in X uses its native editorial adapter.
+DELIVERY_GRAPHIC_IDS = ("wechat_article", "zhihu", "csdn", "juejin", "toutiao", "weibo")
+
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
 REQUIRED_FIELDS = (
