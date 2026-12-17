@@ -423,6 +423,10 @@ def test_longform_daily_entry_refuses_guessing_and_resumes_original_record():
             purpose="general_writing")
         assert result["intent"]["topic"] == topic
         assert result["intent"]["approval_status"] == "pending"
+        brief_path = project / "00_brief" / "brief.json"
+        brief_bytes = brief_path.read_bytes()
+        assert json.loads(brief_bytes)["intent"] == result["intent"]
+        assert result["research_brief"] == "00_brief/brief.json"
         assert result["delivery_verdict"] == "AWAITING_RESEARCH"
         assert result["platform_confirmation"] == "NOT_CONFIRMED"
         assert result["production_ready"] is False and result["publish_authorized"] is False
@@ -435,6 +439,12 @@ def test_longform_daily_entry_refuses_guessing_and_resumes_original_record():
             repo, project, topic, post_format="article", language="zh", content_id=cid,
             purpose="general_writing")
         assert resumed["resumed"] is True and path.read_bytes() == before
+        assert brief_path.read_bytes() == brief_bytes
+        assert resumed["intent_digest"] == result["intent_digest"]
+        _raises("RESEARCH_BRIEF_SCOPE_CHANGED",
+                lambda: x_daily.draft_long_form(repo, project, "different project topic",
+                                               post_format="article", content_id="another"))
+        assert not (project / "longform" / "another.json").exists()
         _raises("LONGFORM_SCOPE_CHANGED",
                 lambda: x_daily.draft_long_form(repo, project, topic + "（修改）",
                                                 post_format="article", language="zh",
@@ -481,6 +491,12 @@ def test_x_daily_cli_runs_both_native_formats_without_publishing():
             assert rc == 0 and review["delivery_verdict"] == "AWAITING_RESEARCH"
             rc, refused = run("package", "--id", cid)
             assert rc == 1 and refused["error"] == "PACKAGE_REFUSED"
+        canonical = ROOT / "scripts" / "preresearch.py"
+        bound = hidden_run([sys.executable, str(canonical), "intent", "--project",
+                            str(project)], cwd=str(ROOT))
+        assert bound.returncode == 0 and json.loads(bound.stdout)["state"] == "INTENT_BOUND"
+        research = project / "00_preresearch" / "content-intent.json"
+        assert json.loads(research.read_bytes())["topic"] == "Check the billing claim"
         assert not list((project / "posts").glob("*.json"))
         assert not x_daily._read_posts_csv(project)
 

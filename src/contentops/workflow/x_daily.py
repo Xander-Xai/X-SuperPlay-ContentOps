@@ -50,7 +50,8 @@ from contentops.publish.x_text import contains_han, parts_lengths
 from contentops.x import runtime as x_runtime
 from contentops.canonical import digest
 from contentops.content_kernel import GRAPHIC_TEXT, handoff_filename
-from contentops.workflow import shared_copy
+from contentops.routing.brief import BRIEF_SCHEMA
+from contentops.workflow import preresearch, shared_copy
 from contentops.hotspots.adapters import FetchResult
 from contentops.routing import hotspot_route
 from contentops.routing.account_profile import load_profile
@@ -945,6 +946,63 @@ def _longform_record(project: Path, content_id: str) -> Optional[Path]:
     return path
 
 
+def _bind_longform_pre_copy_brief(project: Path, routed: Dict[str, Any]) -> Dict[str, Any]:
+    """Persist the existing USER_TOPIC intent without granting production."""
+    path = project / preresearch.BRIEF_FILE
+    if path.is_symlink() or project.resolve() not in path.resolve().parents:
+        raise XDailyError("RESEARCH_BRIEF_PATH_INVALID", "the brief must stay in its project")
+
+    def read_current() -> Dict[str, Any]:
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise XDailyError("RESEARCH_BRIEF_UNREADABLE", str(exc)) from None
+        existing = document.get("intent") if isinstance(document, dict) else None
+        if (not isinstance(existing, dict) or document.get("schema") != BRIEF_SCHEMA
+                or validate_intent(existing)):
+            raise XDailyError(
+                "RESEARCH_BRIEF_INCOMPATIBLE",
+                "the existing brief is not a routed content brief; do not replace a "
+                "graphic or video brief to start an X draft, use a separate X project")
+        scope = ("topic", "account_id", "route_mode", "target_pipeline")
+        current = existing.get("route_context") or {}
+        wanted = routed.get("route_context") or {}
+        context = ("mode", "topic_origin", "user_input")
+        if (any(existing.get(k) != routed.get(k) for k in scope)
+                or any(current.get(k) != wanted.get(k) for k in context)):
+            raise XDailyError("RESEARCH_BRIEF_SCOPE_CHANGED",
+                              "this project already carries research for a different "
+                              "topic, account or route; use a separate X project")
+        return existing
+
+    if path.exists():
+        return read_current()
+
+    old_receipt = project / preresearch.RECEIPT
+    if old_receipt.exists() or old_receipt.is_symlink():
+        raise XDailyError("UNBOUND_RESEARCH_RECEIPT",
+                          "a research receipt exists without its original brief; "
+                          "restore the original binding or start in a separate project")
+    # A pre-copy envelope, not a production brief: no forecast, evidence
+    # decision, publication permission or artificial human approval.
+    brief = {
+        "schema": BRIEF_SCHEMA,
+        "intent": routed,
+        "adapter": "x-longform-precopy",
+        "production_ready": False,
+        "publish_authorized": False,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(brief, ensure_ascii=False, indent=2) + "\n")
+    except FileExistsError:
+        return read_current()
+    except OSError as exc:
+        raise XDailyError("RESEARCH_BRIEF_WRITE_FAILED", str(exc)) from None
+    return routed
+
+
 def draft_long_form(repo_root: Optional[Path] = None,
                     project: Optional[Path] = None,
                     topic: Optional[str] = None, *,
@@ -992,7 +1050,8 @@ def draft_long_form(repo_root: Optional[Path] = None,
                 raise XDailyError("LONGFORM_ORIGINAL_INPUT_CHANGED",
                                   "resume without rewriting owner evidence; update "
                                   "and re-review it through the existing long-form gate")
-        else:
+        bound_intent = _bind_longform_pre_copy_brief(project_path, route["intent"])
+        if not existing:
             gate.action_new(project_path, account, content_id, post_format, language,
                             "source_analysis", purpose, original_input, declared_by,
                             route["topic"])
@@ -1004,9 +1063,9 @@ def draft_long_form(repo_root: Optional[Path] = None,
 
     state = checked["delivery_verdict"]
     if state == "AWAITING_RESEARCH":
-        next_action = ("Bind this topic in the existing ContentIntent/brief and complete "
-                       "named pre-copy research approval before writing. Keep any "
-                       "applicable approved Bundle requirement.")
+        next_action = ("Use preresearch.py init and intent to prepare research for this "
+                       "brief. Complete evidence and named pre-copy research approval "
+                       "before writing. Keep any applicable approved Bundle requirement.")
     elif state == "AWAITING_MANUAL_PUBLISH":
         next_action = "Build the manual package through x_daily.py package."
     else:
@@ -1016,8 +1075,9 @@ def draft_long_form(repo_root: Optional[Path] = None,
         "content_id": content_id,
         "format": post_format,
         "topic": route["topic"],
-        "intent": route["intent"],
-        "intent_digest": route["intent_digest"],
+        "intent": bound_intent,
+        "intent_digest": digest(bound_intent),
+        "research_brief": preresearch.BRIEF_FILE.as_posix(),
         "record": str(gate.record_path(project_path, content_id)),
         "resumed": bool(existing),
         "verdict": checked["verdict"],
