@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-13T04:30:00+08:00",
+  "verified_at": "2026-12-17T11:12:18+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -581,9 +581,17 @@
       "name": "docs/x-creator-case-learning-20261214",
       "pr": 278,
       "created": "2026-12-14",
-      "purpose": "Anonymized supplemental creator case: hook promise delivery and manual follow-up hypotheses; no runtime or rule changes; PR #278 draft",
-      "status": "draft",
+      "purpose": "Anonymized supplemental creator case: hook promise delivery and manual follow-up hypotheses; no runtime or rule changes; PR #278",
+      "status": "active",
       "expires": "2027-01-13"
+    },
+    {
+      "name": "fix/262-x-local-closeout-1424416",
+      "pr": 281,
+      "created": "2026-12-17",
+      "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
+      "status": "active",
+      "expires": "2027-01-16"
     }
   ]
 }

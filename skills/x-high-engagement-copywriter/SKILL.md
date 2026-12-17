@@ -39,6 +39,8 @@ Read:
 
 8. [2026-12-10 creator case-learning patterns](../x-organic-growth-operator/references/creator-growth-patterns-2026-12-10.md) — anonymized secondary observations; use the structure cards and evidence boundaries for research/editing, not measured performance, a new audited sample, or full rewards-mainline drafts without Owner input.
 
+9. [Eight-dimension learning and the private writing-experience ledger](references/learning-dimensions.md) — load only for explicit X learning or original-draft reuse; never replaces Interaction V1 or the audited corpus.
+
 **Evidence constraint:** The user reports that these posts had high interaction and views on X, but no per-post X URL, firsthand impressions, observation timestamp, or control group has been supplied. The samples support **writing hypotheses**, not any measured growth coefficient, platform rule, or claim that earlier assistant replies themselves were high-performing. Do not mix other conversations' unenumerated sample themes into this audited dataset.
 
 **Privacy and originality:** The source posts may be third-party works. The ledger contains paraphrases and mechanics, not a copy-paste dataset. No copied distinctive text, media without rights, private screenshots, customer/DM data, account credentials or raw identifiable analytics in public Git.
@@ -59,6 +61,8 @@ Collect or infer only from explicit context: mode=ORIGINAL_POST|REPLY_DRAFT|QUOT
 From source: tag topic, primary mechanism P01–P09, psychological tension, reader identity, *why the reader should care*, and evidence state. For high-stakes topics, first separate **reported claim, checked fact and unknown**. Identify a **new argument, specific scene, actual observation or useful counterexample** that is not a paraphrase of the author's distinctive phrasing. S01 and S07 are two posts about one rumor, not two confirmations. The separate 2026-11-13 editorial notes cover more topic types, but they have **no verified per-post performance** and must not be counted as additions to the fixed corpus.
 
 ### 3. Choose original angles
+
+When improving an original, use the authorized private experience store before choosing an angle. Run `scripts/x_experience_ledger.py search` using actual topic, audience, language and purpose; pass `--format` if the format is known. Retrieve only relevant entries; state the one mechanism, actual fit and its boundaries. `NO_MATCH` is normal. Do not apply paused, review-blocked, anti-pattern or insufficient entries. Only with confirmation, run `record-application` and provide the retrieval ID, content/draft ID, specific affected passage, change and boundary/counter-evidence check. This receipt is a program record, not proof of semantic improvement. Do not store raw third-party text, the finished draft, or use an experience to substitute for firsthand content, research or human approval.
 
 Use one primary recipe and at most one secondary; do not use P03 keyword/follower promises as a positive writing pattern. Distinguish:
 - Hook: surprising but defensible first line, concrete image, honest contrast, specific choice, or earned suspense.
