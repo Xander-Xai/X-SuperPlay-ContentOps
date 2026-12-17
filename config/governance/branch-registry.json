@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-17T11:12:18+08:00",
+  "verified_at": "2026-12-18T03:54:20+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "feat/x-longform-media-acceptance-20261218",
+      "pr": 283,
+      "created": "2026-12-18",
+      "purpose": "Scoped native X long-form, common image safety and audited closeout; PR stays draft pending owner and environment acceptance (Refs #275, #251)",
+      "status": "active",
+      "expires": "2027-01-10"
     }
   ]
 }
