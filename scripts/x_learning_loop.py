@@ -29,6 +29,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from contentops.x import runtime  # noqa: E402
 
 PROJECT = ROOT / "projects" / "x-growth-en"
+from contentops.publish.metric_windows import AGE_HOURS  # noqa: E402
+
 DEFAULT_DATA = ROOT / ".local" / "x-growth-en"
 FILES = ("posts.csv", "x-metric-snapshots.csv", "x-account-snapshots.csv")
 CONTEXT_FILE = "x-experiment-context.csv"
@@ -37,7 +39,6 @@ SCOPE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 DECISIONS = ("CONTINUE", "ADJUST", "PAUSE", "INCONCLUSIVE")
 GROUPS = ("inspiration_broad", "inspiration_ai", "timeline_ai", "original")
 WINDOWS = ("T+24H", "T+72H", "T+7D")
-AGE_HOURS = {"T+24H": (18, 36), "T+72H": (60, 84), "T+7D": (144, 192)}
 PUBLISHED = {"published", "verified_published", "reported_published"}
 STATUS_URL = re.compile(r"^/[^/]+/status/[0-9]+/?$")
 

@@ -418,6 +418,42 @@ class GraphicLineTests(FixtureCase):
                            "review_evidence": "assets/a.rights.json"}}]})
         self._approve()
 
+    def test_same_rights_cleared_visual_reaches_graphic_and_video_without_provider(self):
+        from PIL import Image, ImageDraw
+        from hashlib import sha256
+        from contentops.graphic.package import _images
+        from contentops.media.rights_gate import RightsError, validate_request_rights
+        from contentops.workflow.m5_asset_stage import stage_assets
+
+        fixture = json.loads((self.project / "graphic-input.json").read_text(encoding="utf-8"))["images"][0]
+        image = self.project / fixture["path"]
+        raster = Image.new("RGB", (128, 72), "white")
+        ImageDraw.Draw(raster).rectangle((0, 0, 63, 71), fill="navy")
+        raster.save(image)
+        graphic = _images(self.project, [fixture])[0]
+        _write(self.project / "sources" / "assets.json", {"assets": [{
+            "id": graphic["asset_id"], "repo_path": graphic["path"], "sha256": graphic["sha256"],
+            "permission": "OWNED", "rights": fixture["rights"],
+        }]})
+        video = stage_assets(self.project, repo_root=self.project,
+                             blocked_error=ValueError, file_sha=lambda p: sha256(p.read_bytes()).hexdigest(),
+                             validate_rights=validate_request_rights, rights_error_type=RightsError,
+                             write_json=_write)
+        self.assertEqual(video["a"]["verified_sha256"], graphic["sha256"])
+        self.assertEqual(graphic["alt"], fixture["alt"])
+
+    def test_graphic_default_batch_does_not_include_opt_in_x(self):
+        import graphic_offline
+        from contentops.platforms import graphic_specs
+
+        targets = graphic_specs.DELIVERY_GRAPHIC_IDS
+        self.assertEqual(len(targets), 6)
+        self.assertNotIn("x", targets)
+        self.assertEqual(graphic_specs.spec("x")["production_line"], "GRAPHIC_TEXT")
+        with mock.patch.object(graphic_offline, "build", return_value={}) as export, redirect_stdout(io.StringIO()):
+            self.assertEqual(graphic_offline.main(["--project", str(self.project)]), 0)
+        self.assertEqual(export.call_args.args[2], targets)
+
     def test_graphic_all_gates_pass(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)

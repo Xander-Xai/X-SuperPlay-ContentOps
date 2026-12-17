@@ -31,6 +31,7 @@
 
 ## X and platform operations
 
+- [X long-form, content forms and unified media acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — the single X operations manual (V2.0-R1, 2026-12-07): local metrics import, human review, no new quota or publish permission
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — local human-scored inspiration/timeline candidates; no X network access
 - [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) — authoritative X interaction triage (REPLY_DRAFT / OBSERVE / SKIP, one-draft default, MANUAL_ONLY); host-loaded Skills live in [skills/x-organic-growth-operator/](../skills/x-organic-growth-operator/SKILL.md) and [skills/x-high-engagement-copywriter/](../skills/x-high-engagement-copywriter/SKILL.md)

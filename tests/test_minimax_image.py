@@ -555,6 +555,21 @@ def test_generation_writes_canonical_file_and_immutable_receipt():
     print("[ok] 21. generation writes a canonical file and a complete immutable receipt")
 
 
+def test_supported_landscape_dimensions_are_checked_and_reused_as_requested():
+    """Keep portrait as the default, not as a validation rule for every task."""
+    if not HAVE_PILLOW_IMAGE:
+        _skip(21, "explicit-aspect cache/QC", "Pillow")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        task = _request(width=1536, height=640)
+        provider = _image_provider(Path(td))
+        first = provider.generate_image(task)
+        assert (first.asset.width, first.asset.height) == (1536, 640)
+        assert first.asset.technical_qc["approved"] is True
+        second = provider.generate_image(task)
+        assert second.reused and second.asset.sha256 == first.asset.sha256
+
+
 def test_requested_png_that_returns_jpeg_becomes_a_jpg():
     """End-to-end reproduction of the measured provider behaviour."""
     if not HAVE_PILLOW_IMAGE:
@@ -1907,6 +1922,7 @@ TESTS = [
     test_seed_and_dimensions_change_the_fingerprint,
     test_fingerprint_never_embeds_the_prompt_verbatim,
     test_generation_writes_canonical_file_and_immutable_receipt,
+    test_supported_landscape_dimensions_are_checked_and_reused_as_requested,
     test_requested_png_that_returns_jpeg_becomes_a_jpg,
     test_container_the_provider_cannot_produce_is_refused,
     test_output_that_never_appeared_is_refused,

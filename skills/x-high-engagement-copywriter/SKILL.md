@@ -1,6 +1,6 @@
 ---
 name: x-high-engagement-copywriter
-description: "Draft original, discussion-worthy Chinese/English X posts, quote posts, threads or short replies by learning mechanisms from audited user-pasted examples, then validate draft contracts and manually compare actual X metrics. Never publish, scrape, promise reach, or turn rumors into facts."
+description: "Draft original, discussion-worthy Chinese/English X posts, quote posts, threads, short replies, or a native Longer Post / X Article by learning mechanisms from audited user-pasted examples, then validate draft contracts and manually compare actual X metrics. Never publish, scrape, promise reach, or turn rumors into facts."
 ---
 
 # X High-Engagement Copywriter
@@ -40,6 +40,8 @@ Read:
 8. [2026-12-10 creator case-learning patterns](../x-organic-growth-operator/references/creator-growth-patterns-2026-12-10.md) — anonymized secondary observations; use the structure cards, section 7 hook promise-delivery checks and evidence boundaries for research, editing and draft optimization, not measured performance, a new audited sample, or full rewards-mainline drafts without Owner input.
 
 9. [Eight-dimension learning and the private writing-experience ledger](references/learning-dimensions.md) — load only for explicit X learning or original-draft reuse; never replaces Interaction V1 or the audited corpus.
+
+9. [Long-form writing: Longer Post, Thread, X Article](references/long-form-writing.md) — when the request is longer than one short post. Covers form choice, research-asset-vs-article separation, the six structures, the frozen-fact digest that invalidates a draft when the data changes, number/unit/basis binding, the joint text-and-picture acceptance list, and the `scripts/x_longform.py` gate. The 280/3 short-post contract is unchanged; long-form limits are local operating ceilings with `platform_confirmation: NOT_CONFIRMED`.
 
 **Evidence constraint:** The user reports that these posts had high interaction and views on X, but no per-post X URL, firsthand impressions, observation timestamp, or control group has been supplied. The samples support **writing hypotheses**, not any measured growth coefficient, platform rule, or claim that earlier assistant replies themselves were high-performing. Do not mix other conversations' unenumerated sample themes into this audited dataset.
 

@@ -142,14 +142,17 @@ def x_daily_panel(repo_root, project, review_id=None):
     queue = state.get("queue") or {}
     action = state.get("next_action") or {}
     missing = state.get("missing_inputs") or []
+    formats = ", ".join(e(item.get("label")) for item in state.get("longform_formats") or [])
     rows = [
         "<p>MANUAL_ONLY · publish_authorized=false · api_used=false</p>",
+        "<p>Local long-form formats: " + (formats or "none") + "</p>",
         "<p>Budget: " + e(budget.get("originals_per_day_target")) + " original(s)/day, "
         + e(budget.get("minutes_per_original_post")) + " min each, cap "
         + e(budget.get("max_original_posts_per_day")) + "</p>",
         "<p>Queue: " + e(len(queue.get("pending_drafts") or [])) + " pending draft(s), "
         + e(len(queue.get("pending_publish_urls") or [])) + " pending URL(s), "
         + e(len(queue.get("pending_metrics") or [])) + " pending metric(s), "
+        + e(len(queue.get("pending_observations") or [])) + " awaiting sourced publication time(s), "
         + e(queue.get("candidates", 0)) + " candidate(s)</p>",
         "<p>Missing inputs: "
         + (", ".join(e(item.get("code")) for item in missing) or "none") + "</p>",
@@ -157,6 +160,10 @@ def x_daily_panel(repo_root, project, review_id=None):
         + " — " + e(action.get("why")) + "<br><code>" + e(action.get("command"))
         + "</code></p>",
     ]
+    for item in state.get("draft_grades") or []:
+        if item.get("delivery_verdict"):
+            rows.append("<p>Long form: " + e(item.get("post_format")) + " · "
+                        + e(item.get("content_id")) + " · " + e(item.get("delivery_verdict")) + "</p>")
     if review_id:
         try:
             review = x_daily.review_post(repo_root, project, review_id)
@@ -164,8 +171,10 @@ def x_daily_panel(repo_root, project, review_id=None):
             rows.append("<p class='blocked'>Review refused [" + e(exc.code) + "] "
                         + e(exc.detail) + "</p>")
         else:
+            delivery = (" · " + e(review["delivery_verdict"])
+                        if review.get("delivery_verdict") else "")
             rows.append("<p>Review " + e(review.get("content_id")) + ": "
-                        + e(review.get("verdict")) + ", "
+                        + e(review.get("verdict")) + delivery + ", "
                         + e(len(review.get("issues") or [])) + " open finding(s)</p>")
     return "<article><h2>X daily</h2>" + "".join(rows) + "</article>"
 

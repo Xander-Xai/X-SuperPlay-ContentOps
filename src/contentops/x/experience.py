@@ -206,7 +206,7 @@ def _append_jsonl(path: Path, record: Dict[str, Any]) -> None:
 
 
 @contextlib.contextmanager
-def _ledger_lock(directory: Path, timeout: float = 15.0):
+def _ledger_lock(directory: Path, timeout: float = 15.0, *, lock_name: str = LOCK_FILE):
     """One writer at a time across processes, using an OS file lock.
 
     Windows uses ``msvcrt.locking``; POSIX uses ``fcntl.flock``. Both are
@@ -215,7 +215,7 @@ def _ledger_lock(directory: Path, timeout: float = 15.0):
     an update. The lock file itself contains one byte and no record.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    handle = (directory / LOCK_FILE).open("a+b")
+    handle = (directory / lock_name).open("a+b")
     try:
         handle.seek(0, os.SEEK_END)
         if handle.tell() == 0:
@@ -236,7 +236,7 @@ def _ledger_lock(directory: Path, timeout: float = 15.0):
                 if time.monotonic() >= deadline:
                     raise LedgerBlocked(
                         "LEDGER_BUSY",
-                        f"another writer holds {directory / LOCK_FILE}; "
+                        f"another writer holds {directory / lock_name}; "
                         "retry after it finishes")
                 time.sleep(0.05)
         try:

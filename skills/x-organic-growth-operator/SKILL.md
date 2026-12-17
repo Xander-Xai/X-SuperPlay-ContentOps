@@ -12,6 +12,8 @@ Never post, reply, like, follow, unfollow,
 DM, automate the X website, scrape around restrictions, or bypass rate limits.
 Use user-provided material or sources the operator is authorized to access.
 
+For native long-form production, use the [canonical X long-form entry](../../AGENTS.md#x-long-form-requests), not an interaction route. Use the [content forms reference](references/content-forms-and-image-production.md) for non-quota experiment design and operational boundaries.
+
 ## Canonical X authority (all tasks)
 
 X Strategy SOP V2.0-R1 governs business priority; the registered Account DNA
