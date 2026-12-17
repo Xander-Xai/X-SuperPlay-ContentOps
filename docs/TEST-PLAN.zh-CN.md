@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
 > 最后验证：2026-12-11（P0 安全分支）。复核现有 H3/speech/image/native-TTS 套件中新增的 P0-07 租约测试，以及 M5 handoff 套件中的 approved Bundle 测试；未新增独立套件；其余事实未变。
@@ -111,7 +112,8 @@ python tests/test_media_convergence.py
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
 | 账号路线 | `tests/test_account_route.py` | 12 | 是 |
 | X 有机增长与文案契约 | `tests/test_x_organic_growth.py` | unittest（47 个测试方法，含 11 项文案检查） | 是（最新 main） |
-| X 本地学习闭环 | `tests/test_x_learning_loop.py` | 9 | 是（最新 main） |
+| X 本地学习闭环 | `tests/test_x_learning_loop.py` | unittest，含确认、未知和冲突账号 | 是 |
+| X 私有写作经验 | `tests/test_x_experience_ledger.py` | unittest，含离线反馈和格式适用性 | 候选已接入 |
 | X 讨论候选排序 | `tests/test_x_discussion_candidates.py` | 10 | 是（最新 main） |
 | 跨平台本地学习闭环 | `tests/test_platform_learning_loop.py` | 12 | 是（最新 main） |
 | Brief → M5 桥 | `tests/test_brief_to_m5.py` | 13 | 是 |
