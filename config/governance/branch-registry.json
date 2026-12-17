@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/251-x-interaction-privacy-boundary-20261218",
+      "pr": 282,
+      "created": "2026-12-18",
+      "purpose": "Draft documentation-only fix from independent X-interaction acceptance at candidate f633d16b: add private-record and host-memory boundary to AGENTS/CLAUDE/Growth Operator Skill/Interaction V1 after a fresh Claude Code review leaked the private operating-record path; no code, schema, ledger or runtime change",
+      "status": "open",
+      "expires": "2027-01-17"
     }
   ]
 }
