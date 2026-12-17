@@ -84,11 +84,11 @@ research / audience feedback
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
-┌─ PRODUCTION (split per platform) ────────────────────────┐
+┌─ PRODUCTION (two lines, platform adapters) ──────────────┐
 │ VIDEO   narration · subtitles · shots → Easel → QC       │
 │ GRAPHIC outline · draft → cards / HTML → validate        │
-│ X       manual editorial track → post/thread package     │
-│         (no render, no publish)                          │
+│         X adapts graphics to native manual formats      │
+│         (human review, no automatic publishing)          │
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
