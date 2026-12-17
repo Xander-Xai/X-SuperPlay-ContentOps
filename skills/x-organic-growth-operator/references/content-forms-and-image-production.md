@@ -296,3 +296,21 @@ No quantity is mandatory. A skipped form is a valid observation.
 A missing metric stays missing. Ordinary impressions are not qualified
 impressions, an account's net follows cannot be attributed to one post, and a Poll
 does not prove paid demand. A small sample is an observation, not a causal result.
+
+
+### Shared image receipt handoff
+
+Select only a provider compatible with the requested canvas. The existing
+MiniMax adapter enforces its dimension bounds and multiples of eight without
+rounding; technical QC uses the approved request's aspect, not an assumed
+portrait crop. Exact 1500×600 or 1600×900 X artwork can use deterministic
+rendering or an eligible manual provider instead. A passing fake-provider test
+does not prove your installed client or subscription can make those images.
+
+Use the same task/slot binding from the existing image task receipts in X
+articles, non-X graphics and VIDEO assets. The local receipts recognize known
+byte-identical moved copies; unproven third-party or derivative files still
+need their proper provenance and rights. If reservation stops halfway, resume
+under the same authorization instead of requesting a new round. An outcome of
+unknown status requires an operator's existing-file proof (slot, hash,
+dimensions and decode), or an explicit missing result; never blindly retry.

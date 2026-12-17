@@ -131,7 +131,6 @@ PRIMARY_PORTRAIT_HEIGHT = 1360
 
 #: 9:16. Compared with a tolerance, never exactly: a provider may return nearby
 #: dimensions and that is still a usable video frame.
-PORTRAIT_ASPECT = 9 / 16
 
 #: Extension ContentOps asks the CLI to write. It is a *request*, recorded for
 #: comparison with reality, not a claim about the bytes.
@@ -372,7 +371,8 @@ class MiniMaxMPlanImageProvider(ImageProvider):
         requested_path = self._work_dir / f"image-{fingerprint[:16]}{REQUESTED_EXTENSION}"
 
         if not request.force:
-            cached = self._reuse(fingerprint=fingerprint, model=model, seed=request.seed)
+            cached = self._reuse(fingerprint=fingerprint, model=model, seed=request.seed,
+                                 width=request.width, height=request.height)
             if cached is not None:
                 return cached
 
@@ -580,6 +580,8 @@ class MiniMaxMPlanImageProvider(ImageProvider):
         fingerprint: str,
         model: str,
         seed: Optional[int],
+        width: int,
+        height: int,
     ) -> Optional[ImageOutcome]:
         """Reuse a cached image, but only with truthful provenance.
 
@@ -614,6 +616,8 @@ class MiniMaxMPlanImageProvider(ImageProvider):
                 continue
             if payload.get("seed") != seed:
                 continue
+            if (payload.get("width"), payload.get("height")) != (width, height):
+                continue
 
             # A JPEG requested as .png is normal; a receipt that disagrees with
             # the bytes on disk is not.
@@ -640,7 +644,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
                 candidate,
                 expected_width=payload.get("width"),
                 expected_height=payload.get("height"),
-                expected_aspect=PORTRAIT_ASPECT,
+                expected_aspect=width / height,
                 require_container=detected,
             )
             if not qc.approved:
@@ -708,7 +712,7 @@ class MiniMaxMPlanImageProvider(ImageProvider):
             canonical_path,
             expected_width=request.width,
             expected_height=request.height,
-            expected_aspect=PORTRAIT_ASPECT,
+            expected_aspect=request.width / request.height,
             require_container=container,
         )
         if not qc.approved:

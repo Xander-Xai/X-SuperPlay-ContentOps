@@ -103,8 +103,16 @@ def action_plan(args: argparse.Namespace) -> Dict[str, Any]:
     selected = _selection(project, args.task)
     if selected and task.get("needs_generative") is not False:
         image_execution.bound_selection(project, args.task, task, selected)
-        if image_execution.load_state(project, args.task).get("status") == "UNKNOWN_OUTCOME":
+        current_state = image_execution.load_state(project, args.task)
+        if current_state.get("status") == "UNKNOWN_OUTCOME":
             raise image_execution.ExecutionBusy("Reconcile unknown outcome before planning")
+        if (current_state.get("status") == "HANDOFF_RESERVING"
+                and (current_state.get("pending_handoff") or {}).get("grant_id") == selected.get("grant_id")):
+            return {"action": "plan", "task_id": args.task, "plan": {
+                "action": "RESUME_SAME_HANDOFF",
+                "note": "Resume reservation using the original handoff/execute command and the same host. Do not start another generation.",
+                "provider_call": False,
+            }}
         image_execution.enforce_cash_cap(selected, _capabilities(args).get(selected.get("provider"), {}))
     plan = route.plan_execution(task, selected,
                                 _capabilities(args))
@@ -200,6 +208,8 @@ def action_handoff(args: argparse.Namespace) -> Dict[str, Any]:
 @mutates_task
 def action_import(args: argparse.Namespace) -> Dict[str, Any]:
     project = Path(args.project)
+    if image_execution.load_state(project, args.task).get("status") == "HANDOFF_RESERVING":
+        raise image_execution.ExecutionBusy("Complete the same handoff reservation before importing")
     path = task_dir(project, args.task) / HANDOFF_FILE
     if not path.is_file():
         raise route.TaskFormatError(f"{path} does not exist; create the handoff first")

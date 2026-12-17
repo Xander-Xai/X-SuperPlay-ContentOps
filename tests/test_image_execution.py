@@ -171,6 +171,23 @@ class BudgetTest(Base):
         self.assertEqual(saved["images_delivered"], 1)
         self.assertEqual(self.state()["status"], "SUCCEEDED")
 
+    def test_identical_provider_bytes_cannot_fill_two_slots(self):
+        self.write_selection()
+        self.execute()
+        with self.assertRaises(image_execution.ExecutionStateError):
+            self.execute()  # Spy returns the same bytes, just as an in-task cache can.
+        self.assertEqual(self.saved_selection()["images_delivered"], 1)
+        self.assertEqual(self.saved_selection()["rounds_used"], 2)
+        self.assertEqual(self.state()["status"], "UNKNOWN_OUTCOME")
+
+    def test_task_slot_receipt_paths_are_collision_resistant(self):
+        a = image_execution.result_receipt_path(self.project, "a-b", "c")
+        b = image_execution.result_receipt_path(self.project, "a", "b-c")
+        self.assertNotEqual(a, b)
+        self.assertTrue(a.is_relative_to(self.project / "receipts"))
+        self.assertTrue(b.is_relative_to(self.project / "receipts"))
+
+
     def test_a_failure_before_dispatch_refunds_the_round(self):
         self.write_selection()
         with self.assertRaises(RuntimeError):
@@ -192,6 +209,53 @@ class BudgetTest(Base):
         self.assertEqual(saved["rounds_used"], 1)
         self.assertEqual(self.state()["status"], "UNKNOWN_OUTCOME")
         self.assertFalse(self.state()["runs"][-1]["refunded"])
+
+
+class HandoffReservationTest(Base):
+    def _interrupt_and_resume(self, boundary):
+        self.write_selection(provider=route.CHATGPT_WEB_MANUAL, max_rounds=1)
+        state_path = image_execution.state_path(self.project, "t1")
+        selection_path = self.base / "selection.json"
+        handoff_path = self.base / "handoff.json"
+        write = image_execution._write_json
+        spy = self.spy_factory()
+
+        def interrupt(path, payload):
+            if ((boundary == "selection" and path == selection_path)
+                    or (boundary == "handoff" and path == handoff_path)
+                    or (boundary == "final-state" and path == state_path
+                        and payload["status"] == "CREATE_HANDOFF")):
+                raise OSError("interrupted handoff, fixture")
+            write(path, payload)
+
+        with patch.object(image_execution, "_write_json", interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted handoff"):
+                image_execution.execute_task(self.project, "t1", environment={},
+                                             provider_factory=spy)
+        self.assertEqual(self.state()["status"], "HANDOFF_RESERVING")
+        self.assertEqual(self.saved_selection()["rounds_used"], 0 if boundary == "selection" else 1)
+        old_pending = self.state()["pending_handoff"]
+        actual = image_execution.execute_task(
+            self.project, "t1", environment={}, provider_factory=spy)
+        self.assertEqual(actual["action"], "CREATE_HANDOFF")
+        self.assertEqual(actual["plan"]["handoff"]["grant_id"], "fixture-grant")
+        self.assertEqual(actual["plan"]["handoff"]["created_at"], old_pending["at"])
+        self.assertEqual(self.saved_selection()["rounds_used"], 1)
+        self.assertEqual(self.saved_selection().get("images_delivered", 0), 0)
+        self.assertNotIn("pending_handoff", self.state())
+        self.assertEqual(len(self.state()["runs"]), 1)
+        self.assertEqual(self.calls, [])
+        with self.assertRaises((route.ProviderSelectionRequired, image_execution.ExecutionBusy)):
+            image_execution.execute_task(self.project, "t1", environment={}, provider_factory=spy)
+
+    def test_handoff_can_resume_after_interruption_before_selection(self):
+        self._interrupt_and_resume("selection")
+
+    def test_handoff_can_resume_after_reserved_selection_before_handoff(self):
+        self._interrupt_and_resume("handoff")
+
+    def test_handoff_can_resume_when_file_exists_but_state_not_final(self):
+        self._interrupt_and_resume("final-state")
 
 
 class UnknownOutcomeTest(Base):

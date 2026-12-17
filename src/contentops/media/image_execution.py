@@ -365,8 +365,40 @@ def enforce_cash_cap(selection, capability):
         raise route.ProviderSelectionRequired("SELECTION_BUDGET_UNMEASURABLE: cannot enforce a hard cash cap; stop or obtain a different explicit grant")
 
 
+def _result_receipt_dir(project: Path, task_id: str) -> Path:
+    key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()
+    return Path(project) / "receipts" / "image-returns" / key
+
+
 def result_receipt_path(project: Path, task_id: str, image_id: str) -> Path:
-    return Path(project) / "receipts" / f"image-import-{task_id}-{image_id}.json"
+    key = hashlib.sha256(image_id.encode("utf-8")).hexdigest()
+    return _result_receipt_dir(project, task_id) / f"{key}.json"
+
+
+def _slot_receipt(project: Path, task_id: str, image_id: str) -> Dict[str, Any]:
+    current = result_receipt_path(project, task_id, image_id)
+    if current.is_file():
+        return _read_json(current)
+    # Read older flat receipts only when their exact tuple matches the request.
+    # Never write that ambiguous legacy path again.
+    legacy = Path(project) / "receipts" / f"image-import-{task_id}-{image_id}.json"
+    entry = _read_json(legacy)
+    if entry.get("task_id") != task_id or entry.get("image_id") != image_id:
+        raise ExecutionStateError("No receipt matching this exact image task and slot")
+    return entry
+
+
+def _ensure_distinct_return(project: Path, asset: Mapping[str, Any]) -> None:
+    from itertools import chain
+    task = asset["task_id"]
+    current = _result_receipt_dir(project, task).glob("*.json")
+    legacy = (Path(project) / "receipts").glob("image-import-*.json")
+    for previous in chain(current, legacy):
+        other = _read_json(previous)
+        if (other.get("task_id") == task and other.get("grant_id") == asset["grant_id"]
+                and other.get("image_id") != asset["image_id"]
+                and other.get("sha256") == asset["sha256"]):
+            raise ExecutionStateError("This result is already counted for another slot")
 
 
 def record_asset_return(project: Path, receipt: Mapping[str, Any]) -> Path:
@@ -377,6 +409,7 @@ def record_asset_return(project: Path, receipt: Mapping[str, Any]) -> Path:
     if (not re.fullmatch(r"[0-9a-f]{64}", digest) or not path.is_relative_to(project)
             or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
         raise ExecutionStateError("Returned asset and receipt digest must match")
+    _ensure_distinct_return(project, receipt)
     origin = project / "receipts" / "image-origins" / digest
     # Use stable, path-independent content recognition without making one
     # task's mutable slot record the only evidence of the asset's origin.
@@ -481,47 +514,81 @@ def execute_task(
             "exist and may have cost quota. A person must reconcile it with "
             "`--resolve-unknown` before another round is authorised")
 
+    pending = state.get("pending_handoff")
+    if pending is not None and not isinstance(pending, dict):
+        raise ExecutionStateError("Unreadable in-progress handoff")
+    if pending and pending.get("grant_id") != selection.get("grant_id"):
+        # An explicit new grant may supersede an interrupted reservation. It
+        # cannot inherit the old runner's plan or its counters.
+        state = {key: value for key, value in state.items() if key != "pending_handoff"}
+        pending = None
+    rounds_before = selection.get("rounds_used", 0)
+    if pending:
+        before = pending.get("rounds_before")
+        if (type(before) is not int or before < 0 or rounds_before not in (before, before + 1)
+                or pending.get("task_id") != task_id
+                or pending.get("provider") != selection.get("provider")
+                or pending.get("content_sha256") != task_digest(task)):
+            raise ExecutionStateError("Handoff reservation does not match this task and round")
+        rounds_before = before
+    planning_selection = {**selection, "rounds_used": rounds_before}
     route.require_selection(
-        selection,
+        planning_selection,
         task_id=task_id,
         image_count=len(images),
         provider=expected_provider,
-        rounds_used=selection.get("rounds_used", 0),
     )
 
     capabilities = current_probe(environment=environment, host_tools=host_tools)
     enforce_cash_cap(selection, capabilities.get(selection.get("provider"), {}))
-    plan = route.plan_execution(task, selection, capabilities)
+    plan = route.plan_execution(task, planning_selection, capabilities)
     if plan["action"] != "DETERMINISTIC_ONLY" and any(
             str(e.get("role", "")).strip().casefold() in {"data", "evidence", "screenshot"} for e in images):
         raise route.TaskFormatError("Data/evidence slots require deterministic or genuine media; split them from the generation batch")
+    if pending and pending.get("action") != plan["action"]:
+        raise ExecutionStateError("Cannot change an interrupted handoff's action")
     if plan["action"] in {"HOST_NATIVE_CALL", "CREATE_HANDOFF"}:
-        # One instruction may leave this process on the host/manual path.
-        # Reserve the batch before returning it; never redispatch on resume.
+        # Commit the intended handoff before reserving quota. No instruction
+        # leaves this call until both files and final state have been written.
         path = base / "handoff.json"
-        if path.exists() and _read_json(path).get("grant_id") == selection.get("grant_id"):
+        previous = _read_json(path) if path.is_file() else None
+        same_grant = previous is not None and previous.get("grant_id") == selection.get("grant_id")
+        if same_grant and pending is None:
             raise ExecutionBusy("Handoff already issued for this grant; inspect status/import, do not regenerate")
-        handoff = route.new_handoff(task, selection, created_at=_now(now),
+        if pending is None:
+            pending = {"task_id": task_id, "grant_id": selection["grant_id"],
+                       "provider": selection["provider"], "content_sha256": task_digest(task),
+                       "action": plan["action"], "rounds_before": rounds_before, "at": _now(now)}
+        handoff = route.new_handoff(task, planning_selection, created_at=pending["at"],
                                     host_native=plan["action"] == "HOST_NATIVE_CALL")
-        reserved = _record_round(selection, delta=1)
-        _write_selection(project, task_id, reserved)
-        _write_json(path, handoff)
+        if same_grant and previous != handoff:
+            raise ExecutionStateError("The existing handoff differs from its reservation; inspect it")
+        if "pending_handoff" not in state:
+            state = {**state, "status": "HANDOFF_RESERVING", "pending_handoff": pending}
+            _write_json(state_path(project, task_id), state)
+        if selection.get("rounds_used", 0) == rounds_before:
+            _write_selection(project, task_id, _record_round(planning_selection, delta=1))
+        if not same_grant:
+            _write_json(path, handoff)
         plan["handoff"] = handoff
         plan["quota_reserved"] = True
         plan["provider_called_here"] = False
+        state.pop("pending_handoff", None)
+
     if plan.get("action") != "PROVIDER_CALL":
-        # Deterministic, host-native or manual: nothing is dispatched here and no
-        # round is consumed.
+        # No external provider is dispatched here. A native/manual handoff does
+        # reserve exactly one owner-approved batch round, however.
         state = _append_run(state, {
             "schema": EXECUTION_SCHEMA,
             "at": _now(now),
             "status": str(plan.get("action")),
             "provider": plan.get("provider"),
             "provider_call": False,
-            "rounds_used": (reserved if plan.get("quota_reserved") else selection).get("rounds_used", 0),
+            "rounds_used": rounds_before + int(bool(plan.get("quota_reserved"))),
             "note": plan.get("note", ""),
         })
         _write_json(state_path(project, task_id), state)
+        bound_selection(project, task_id, task, selection)
         return {"action": str(plan.get("action")), "plan": plan, "state": state}
 
     provider_name = str(selection.get("provider") or "")
@@ -661,7 +728,9 @@ def returned_asset(project: Path, task_id: str, image_id: str) -> Dict[str, Any]
     state = load_state(project, task_id)
     if state.get("status") == "UNKNOWN_OUTCOME":
         raise ExecutionBusy("Unreconciled provider outcome")
-    rec = _read_json(result_receipt_path(project, task_id, image_id))
+    if state.get("status") == "HANDOFF_RESERVING":
+        raise ExecutionBusy("Finish the interrupted handoff reservation before consuming results")
+    rec = _slot_receipt(project, task_id, image_id)
     if any(rec.get(k) != val for k, val in (("schema", route.IMPORT_SCHEMA),
            ("grant_id", grant["grant_id"]), ("content_sha256", task_digest(task)),
            ("provider", grant["provider"]), ("task_id", task_id), ("image_id", image_id))):
@@ -808,13 +877,9 @@ def resolve_unknown(project: Path, task_id: str, *, decision: str, note: str,
         if (not qc.approved or any(slot.get(d) and slot[d] != getattr(qc, d) for d in ("width", "height"))
                 or run["images_before"] + 1 > grant["image_count"]):
             raise ExecutionStateError("Recovered file failed decode, slot dimensions or authorized image count")
-        for previous in (project / "receipts").glob(f"image-import-{task_id}-*.json"):
-            other = _read_json(previous)
-            if (other.get("task_id") == task_id and other.get("grant_id") == grant["grant_id"]
-                    and other.get("image_id") != image_id and other.get("sha256") == sha256):
-                raise ExecutionStateError("This result is already counted for another slot")
         result = _provider_result(task_id, image_id, grant, project, path, sha256,
                                   qc.as_dict(), kind="operator_reconciled")
+        _ensure_distinct_return(project, result)
     elif image_id is not None or file_path is not None or sha256 is not None:
         raise ExecutionStateError("ACCEPT_MISSING cannot carry a delivered asset")
 
