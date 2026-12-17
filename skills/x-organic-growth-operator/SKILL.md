@@ -247,6 +247,10 @@ This is an **execution adapter** to the [single Strategy X SOP V2.0-R1](https://
 
 Official boundaries: [Authenticity](https://help.x.com/en/rules-and-policies/authenticity) and [Original Content Rewards](https://help.x.com/en/using-x/original-content-rewards). X rewards exclude reply impressions from the application threshold and automated-created/published content from rewards eligibility. This skill still **does not execute X actions**.
 
+## Separate learning from interaction
+
+An interaction decision (REPLY_DRAFT / OBSERVE / SKIP) never decides whether a mechanism is worth learning. Use [the eight-dimension learning reference](../x-high-engagement-copywriter/references/learning-dimensions.md) for explicit analysis or knowledge capture. A post worth skipping for interaction can still teach something. Do not automatically save the result; only record a case and merge a mechanism in the authorized private ledger when the user requests it and approves the write. A case that is only illustrative is a hypothesis, not validated reach. Ordinary reply requests retain Interaction V1's concise one-draft contract and do not load this reference.
+
 ## Creator case-learning reference (2026-12-10)
 
 For user-supplied creator case studies, consult [transferable creator growth patterns](references/creator-growth-patterns-2026-12-10.md) for evidence-aware hooks, hotspot translation, process-to-content, differentiated output, manual discussion and single-variable review. The four anonymized archetypes are unverified secondary inputs (HYPOTHESIS / NOT_RUN), never platform results or permission for engagement exchange. Preserve the existing Strategy SOP, Account DNA, rewards originality, manual-only gates and local metrics workflow; private business details stay outside public Git.
