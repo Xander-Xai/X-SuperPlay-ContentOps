@@ -239,13 +239,18 @@ class MiniMaxMPlanImageProvider(ImageProvider):
     # -- provider contract -------------------------------------------------
 
     def capabilities(self) -> Dict[str, Any]:
+        return self.describe_capabilities(self._model)
+
+    @staticmethod
+    def describe_capabilities(model=DEFAULT_IMAGE_MODEL) -> Dict[str, Any]:
+        """Static diagnostics need no provider instance, guard, or transport."""
         return {
             "provider": PROVIDER_NAME,
             "transport": TRANSPORT,
             "transport_package": TRANSPORT_PACKAGE,
             "image": {
                 "supported": True,
-                "model": self._model,
+                "model": model,
                 "models_documented": ["image-01", "image-01-live"],
                 "width_range": [512, 2048],
                 "dimension_multiple": 8,

@@ -18,6 +18,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
                  write_json: Any) -> Dict[str, Any]:
     """Check every declared visual against its recorded hash before it is used."""
     from contentops.media.local_assets import is_valid_local_preview_asset
+    from contentops.media.visual_task_input import validate_visual_task_input
 
     manifest_path = project / "sources" / "assets.json"
     if not manifest_path.is_file():
@@ -41,6 +42,13 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
         if not path.is_file():
             problems.append(f"{asset['id']}: file missing: {asset['repo_path']}")
             continue
+        try:
+            task_result = validate_visual_task_input(project, path, asset)
+            if task_result is not None and asset.get("evidence_capable") is True:
+                raise ValueError("a provider-generated return is not source evidence")
+        except ValueError as exc:
+            problems.append(f"{asset['id']}: {exc}")
+            continue
         actual = file_sha(path)
         if actual != asset.get("sha256"):
             problems.append(f"{asset['id']}: sha256 {actual[:12]} != recorded {str(asset.get('sha256'))[:12]}")
@@ -52,7 +60,9 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
             continue
         if not local_preview:
             try:
-                validate_rights(asset, project)
+                rights = validate_rights(asset, project)
+                if task_result is not None and not rights["synthetic"]:
+                    raise rights_error_type("a provider-generated return must be disclosed as synthetic")
             except rights_error_type as exc:
                 problems.append(f"{asset['id']}: {exc}")
                 continue
