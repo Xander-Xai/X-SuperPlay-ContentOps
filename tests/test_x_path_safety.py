@@ -327,6 +327,41 @@ def test_posts_table_refuses_to_overwrite_an_ambiguous_legacy_identity():
         assert table.read_text(encoding="utf-8") == original
 
 
+@test
+def test_distinct_concurrent_content_rows_are_not_lost():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from unittest.mock import patch
+    from contentops.publish import x_posts_table as table
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        first_read, second_started, continue_first = Event(), Event(), Event()
+        actual = table.read_rows
+
+        def interleaved(path):
+            result = actual(path)
+            if not first_read.is_set():
+                first_read.set()
+                assert continue_first.wait(3)
+            return result
+
+        def second():
+            second_started.set()
+            table.upsert_row(project, {"content_id": "long-identity", "status": "draft"})
+
+        with ThreadPoolExecutor(max_workers=2) as pool, patch.object(table, "read_rows", interleaved):
+            a1 = pool.submit(table.upsert_row, project, {"content_id": "short-identity", "status": "draft"})
+            assert first_read.wait(3)
+            a2 = pool.submit(second)
+            assert second_started.wait(3)
+            continue_first.set()
+            a1.result(5)
+            a2.result(5)
+        _, rows = actual(project / table.POSTS_CSV)
+        assert {row["content_id"] for row in rows} == {"long-identity", "short-identity"}
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:

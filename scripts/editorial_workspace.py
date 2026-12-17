@@ -152,6 +152,7 @@ def x_daily_panel(repo_root, project, review_id=None):
         "<p>Queue: " + e(len(queue.get("pending_drafts") or [])) + " pending draft(s), "
         + e(len(queue.get("pending_publish_urls") or [])) + " pending URL(s), "
         + e(len(queue.get("pending_metrics") or [])) + " pending metric(s), "
+        + e(len(queue.get("pending_observations") or [])) + " awaiting sourced publication time(s), "
         + e(queue.get("candidates", 0)) + " candidate(s)</p>",
         "<p>Missing inputs: "
         + (", ".join(e(item.get("code")) for item in missing) or "none") + "</p>",
@@ -159,6 +160,10 @@ def x_daily_panel(repo_root, project, review_id=None):
         + " — " + e(action.get("why")) + "<br><code>" + e(action.get("command"))
         + "</code></p>",
     ]
+    for item in state.get("draft_grades") or []:
+        if item.get("delivery_verdict"):
+            rows.append("<p>Long form: " + e(item.get("post_format")) + " · "
+                        + e(item.get("content_id")) + " · " + e(item.get("delivery_verdict")) + "</p>")
     if review_id:
         try:
             review = x_daily.review_post(repo_root, project, review_id)

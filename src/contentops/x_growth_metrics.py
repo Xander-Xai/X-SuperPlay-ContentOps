@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 
 from contentops.publish.x_post import POST_STATUS_ALIASES
+from contentops.publish.x_tables import PENDING_STATUS, is_native_owner_observation, native_observation_time
 
 _SCHEMA = "contentops.x-growth-metrics/v1"
 _STATUS_URL = re.compile(r"^https://(?:x|twitter)\.com/[^/\s]+/status/\d+(?:[?#].*)?$")
@@ -173,6 +174,7 @@ def build_weekly_report(request):
             raise ValueError("INVALID_POST_SOURCE")
         post_by_id = {post.get("content_id"): post for post in posts if post.get("account_handle") == account}
         all_post_ids = {post.get("content_id") for post in posts}
+        owner_report_ages = {}
         for row in metrics:
             if not row.get("metric_source"):
                 raise ValueError("INVALID_OBSERVATION")
@@ -187,6 +189,10 @@ def build_weekly_report(request):
             observed = _in_week(row.get("observed_at"), start, end)
             if observed < published:
                 raise ValueError("INVALID_TIMESTAMP")
+            if post.get("status") == PENDING_STATUS and is_native_owner_observation(
+                    row, row.get("content_id"), post.get("x_post_url")):
+                owner_report_ages.setdefault(row["content_id"], set()).add(
+                    native_observation_time(row.get("post_published_at")))
         for row in accounts:
             if not row.get("observation_source"):
                 raise ValueError("INVALID_OBSERVATION")
@@ -216,13 +222,21 @@ def build_weekly_report(request):
         comparison = _comparison(request.get("comparison"), start, end)
         originals = [row for row in posts if _normalized_status(row) == "published" and row.get("mode", "").casefold() not in {"reply", "reply_draft"}]
         post_by_id = {row.get("content_id"): row for row in originals}
+        # A source-backed time can make a native Article eligible for descriptive
+        # analysis here. It does not promote the post state, prove publication
+        # on X, join the controlled cohort or count as a verified original.
+        observed_native = {row["content_id"]: row for row in posts
+                           if row.get("status") == PENDING_STATUS
+                           and len(owner_report_ages.get(row.get("content_id"), ())) == 1}
         # Keep every metric and age window in its own bucket; snapshots are cumulative.
         performance = {}
         latest_qualified = {}
         for row in metrics:
             content_id = row.get("content_id")
             if content_id not in post_by_id:
-                continue
+                post = observed_native.get(content_id)
+                if not post or not is_native_owner_observation(row, content_id, post["x_post_url"]):
+                    continue
             age_window = row.get("age_window")
             observed = _timestamp(row.get("observed_at"))
             key = (content_id, age_window)
@@ -289,7 +303,8 @@ def build_weekly_report(request):
         report = {
             "account_id": account, "week_start": start.isoformat(), "week_end": end.isoformat(),
             "data_kind": "FIXTURE" if request["fixture"] else "USER_SUPPLIED_UNVERIFIED",
-            "original_post_count": original_post_count, "publication_evidence": "USER_REPORTED_UNVERIFIED" if originals else None,
+            "original_post_count": original_post_count, "publication_evidence": "USER_REPORTED_UNVERIFIED" if originals or observed_native else None,
+            "owner_reported_observation_count": len(observed_native),
             "manual_reply_count": manual_reply_count, "outbound_manual_reply_count": outbound_manual_replies,
             "qualified_manual_reply_count": qualified_manual_replies if interactions else None,
             "inbound_qualified_responses": inbound_qualified, "follower_net": follower_net,

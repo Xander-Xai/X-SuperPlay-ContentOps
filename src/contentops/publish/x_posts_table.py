@@ -16,6 +16,9 @@ The rules the writer keeps:
 from __future__ import annotations
 
 import csv
+from contextlib import contextmanager
+import os
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -50,13 +53,42 @@ def read_rows(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
 
 
 def write_rows(path: Path, fields: List[str], rows: List[Dict[str, str]]) -> None:
+    """Replace after writing a complete table so readers never see a partial."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="raise")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                     dir=path.parent, delete=False) as handle:
+        tmp = Path(handle.name)
+    try:
+        with tmp.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="raise")
+            writer.writeheader()
+            writer.writerows(rows)
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@contextmanager
+def locked_x_csv(project: Path, name: str):
+    """Use the existing cross-process X ledger primitive for this CSV only."""
+    from contentops.x.experience import LedgerBlocked, _ledger_lock
+
+    if name not in {"posts.csv", "x-metric-snapshots.csv"}:
+        raise TableError("unknown X CSV")
+    name_rel = f"templates/{name}"
+    lock_rel = f"templates/.{name}.lock"
+    path = resolve_inside(project, name_rel)
+    lock = resolve_inside(project, lock_rel)
+    if path is None or lock is None:
+        raise TableError("X CSV and lock must stay in the private project directory")
+    try:
+        with _ledger_lock(path.parent, lock_name=lock.name):
+            yield Path(project) / name_rel
+    except (LedgerBlocked, OSError) as exc:
+        raise TableError(str(exc)) from None
 
 
 def _table_path(project: Path) -> Path:
@@ -79,21 +111,21 @@ def _matching_row(rows: List[Dict[str, str]], content_id: str) -> Optional[Dict[
 
 def upsert_row(project: Path, values: Dict[str, str]) -> Path:
     """Set the named columns on the row for this content id, creating it if new."""
-    path = _table_path(project)
-    fields, rows = read_rows(path)
-    unknown = [key for key in values if key not in fields]
-    if unknown:
-        raise TableError(
-            f"{path.name} has no {unknown} column; the table contract is the "
-            "contract")
-    content_id = str(values.get("content_id") or "")
-    row = _matching_row(rows, content_id)
-    if row is not None:
-        row.update(values)
-    else:
-        rows.append({field: "" for field in fields} | values)
-    write_rows(path, fields, rows)
-    return path
+    with locked_x_csv(project, POSTS_CSV.name) as path:
+        fields, rows = read_rows(path)
+        unknown = [key for key in values if key not in fields]
+        if unknown:
+            raise TableError(
+                f"{path.name} has no {unknown} column; the table contract is the "
+                "contract")
+        content_id = str(values.get("content_id") or "")
+        row = _matching_row(rows, content_id)
+        if row is not None:
+            row.update(values)
+        else:
+            rows.append({field: "" for field in fields} | values)
+        write_rows(path, fields, rows)
+        return path
 
 
 def row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:

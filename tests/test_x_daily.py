@@ -441,6 +441,16 @@ def test_longform_daily_entry_refuses_guessing_and_resumes_original_record():
         assert resumed["resumed"] is True and path.read_bytes() == before
         assert brief_path.read_bytes() == brief_bytes
         assert resumed["intent_digest"] == result["intent_digest"]
+        selected = x_daily.draft_long_form(
+            repo, project, topic, post_format="article", language="zh", purpose="general_writing")
+        assert selected["resumed"] and selected["content_id"] == cid
+        state = x_daily.today_status(repo, project)
+        assert state["drafts"]["AWAITING_RESEARCH"] == [cid]
+        assert state["queue"]["pending_drafts"] == [cid]
+        assert state["next_action"]["action"] == "resume_longform"
+        assert state["next_action"]["content_id"] == cid
+        assert state["next_action"]["format"] == "article"
+        assert list((project / "longform").glob("*.json")) == [path]
         _raises("RESEARCH_BRIEF_SCOPE_CHANGED",
                 lambda: x_daily.draft_long_form(repo, project, "different project topic",
                                                post_format="article", content_id="another"))
@@ -464,9 +474,71 @@ def test_longform_daily_entry_refuses_guessing_and_resumes_original_record():
         handoff.write_text("{}", encoding="utf-8")
         _raises("GRAPHIC_BUNDLE_BLOCKED", lambda: x_daily.package_post(repo, project, cid))
         assert not list((project / "receipts").glob("x-longform-package-*"))
-        _raises("LONGFORM_REPORT_USES_NATIVE_GATE",
+        _raises("NOT_READY",
                 lambda: x_daily.record_publish(repo, project, cid,
                                                "https://x.com/test/status/123"))
+
+
+def test_reported_article_uses_existing_sourced_same_age_metrics_without_verification():
+    from contentops.x_growth_metrics import build_weekly_report
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        cid = "20261201-001"
+        account_path = repo / "config" / "accounts" / "x-superplay-english.json"
+        dna = json.loads(account_path.read_text(encoding="utf-8"))
+        dna["publication"].update(handle="test", handle_status="CONFIRMED")
+        account_path.write_text(json.dumps(dna), encoding="utf-8")
+        x_daily.draft_long_form(repo, project, "a real question", post_format="article", content_id=cid)
+        url = "https://x.com/test/status/123"
+        pub, obs = "2026-12-01T09:00:00Z", "2026-12-02T09:10:00Z"
+        kw = {"published_at": pub, "observed_at": obs, "age_window": "T+24H",
+              "metric_source": "owner screenshot of native analytics"}
+        _raises("NATIVE_PUBLICATION_REPORT_REQUIRED",
+                lambda: x_daily.ingest_metrics(repo, project, cid, {"impressions": 0}, **kw))
+        # Isolated receipt fixture covers the subsequent metrics transition only;
+        # the full native report acceptance is exercised in the longform suite.
+        record_path = project / "longform" / f"{cid}.json"
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        record.update(status=x_tables.PENDING_STATUS, status_url=url,
+                      publication_evidence="USER_REPORTED_UNVERIFIED")
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        _write_posts_csv(project, [{"content_id": cid, "status": x_tables.PENDING_STATUS,
+                                   "x_post_url": url, "account_handle": "test"}])
+        after_report = x_daily.today_status(repo, project)
+        assert not after_report["pending_publish_url"]
+        assert after_report["queue"]["pending_observations"] == [cid]
+        _raises("NATIVE_OBSERVATION_TIME_REQUIRED",
+                lambda: x_daily.ingest_metrics(repo, project, cid, {"impressions": 0},
+                                              **{**kw, "observed_at": "2026-12-02T09:10:00"}))
+        _raises("NATIVE_WINDOW_MISMATCH",
+                lambda: x_daily.ingest_metrics(repo, project, cid, {"impressions": 0},
+                                              **{**kw, "observed_at": "2026-12-02T08:59:00Z"}))
+        written = x_daily.ingest_metrics(repo, project, cid, {"impressions": 0}, **kw)
+        assert written["publication_evidence"] == "USER_REPORTED_UNVERIFIED"
+        assert written["verified"] is False
+        _raises("METRIC_ALREADY_RECORDED",
+                lambda: x_daily.ingest_metrics(repo, project, cid, {"impressions": 0}, **kw))
+        _raises("NATIVE_PUBLICATION_TIME_CONFLICT",
+                lambda: x_daily.ingest_metrics(repo, project, cid, {"impressions": 0},
+                                              **{**kw, "published_at": "2026-12-01T08:00:00Z"}))
+        state = x_daily.today_status(repo, project, as_of=datetime(2026, 12, 10, tzinfo=timezone.utc))
+        assert not state["queue"]["pending_observations"]
+        audit = state["metrics"]["audits"][0]
+        assert audit["publication_evidence"] == "USER_REPORTED_UNVERIFIED"
+        assert audit["windows"]["T+24H"]["impressions"] == 0
+        assert audit["windows"]["T+72H"]["status"] == metric_windows.DUE_MISSING
+        snapshots = project / "templates" / "x-metric-snapshots.csv"
+        assert not x_tables.verify_metric_table(snapshots)
+        receipt = build_weekly_report({"fixture": True, "account_id": "test", "week_start": "2026-12-01",
+                          "week_end": "2026-12-07", "posts_csv": (project / "templates/posts.csv").read_text(),
+                          "metric_snapshots_csv": snapshots.read_text(), "account_snapshots_csv": [],
+                          "next_experiment": "keep format", "stop_condition": "limited evidence"})
+        report = receipt.get("report") or {}
+        assert report.get("owner_reported_observation_count") == 1, receipt
+        assert report["publication_evidence"] == "USER_REPORTED_UNVERIFIED"
+        assert report["top_content"]["T+24H"]["metrics"]["impressions"][0]["value"] == 0
+        assert json.loads(record_path.read_text())["status"] == x_tables.PENDING_STATUS
 
 
 def test_x_daily_cli_runs_both_native_formats_without_publishing():
@@ -524,8 +596,8 @@ def test_workspace_and_cli_share_the_service_and_error_codes():
             repo, project, "native format", post_format="article")
         long_view = editorial_workspace.render(
             directory, "fixture", x_repo_root=repo, x_project=project,
-            x_review_id=started["content_id"])
-        assert "AWAITING_RESEARCH" in long_view
+            x_review_id=None)
+        assert "AWAITING_RESEARCH" in long_view and started["content_id"] in long_view
         assert "Longer Post" in long_view and "X Article" in long_view
 
         # A service refusal is rendered by its code, never as a success state.

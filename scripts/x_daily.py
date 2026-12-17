@@ -53,10 +53,14 @@ def _print_status(state: Dict[str, Any]) -> None:
     print(f"  drafts    : {counts or 'none'}")
     formats = ", ".join(fmt["label"] for fmt in state["longform_formats"])
     print(f"  long form : {formats} (local preparation; editor confirmation separate)")
+    for item in state.get("draft_grades") or []:
+        if item.get("delivery_verdict") and item["delivery_verdict"] != "PUBLICATION_ALREADY_REPORTED":
+            print(f"              {item['content_id']} {item['post_format']}: {item['delivery_verdict']}")
     queue = state.get("queue") or {}
     print(f"  queue     : {len(queue.get('pending_drafts') or [])} pending draft(s), "
           f"{len(queue.get('pending_publish_urls') or [])} pending URL(s), "
           f"{len(queue.get('pending_metrics') or [])} pending metric(s), "
+          f"{len(queue.get('pending_observations') or [])} awaiting sourced publication time(s), "
           f"{queue.get('candidates', 0)} candidate(s)")
     print(f"  awaiting  : {len(state['pending_publish_url'])} publication URL(s)")
     metrics = state["metrics"]["summary"]
@@ -86,6 +90,8 @@ def _print_package(package: Dict[str, Any]) -> None:
     print(f"{package['content_id']}  {package['status']}  (manual publish)")
     if package.get("format") in LONG_FORM_FORMATS:
         print(f"  receipt: {package['receipt']}")
+        if package.get("portable_path"):
+            print(f"  manual copy and media: {package['portable_path']}")
         return
     inner = package["package"]
     for part in inner.get("parts") or []:
@@ -124,7 +130,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--editorial-dir", help="a directory scripts/editorial_ops can plan")
     parser.add_argument("--age-window", help="T+2H, T+24H, T+72H or T+7D")
     parser.add_argument("--source", help="where the observed numbers came from")
-    parser.add_argument("--observed-at", help="ISO-8601 observation time (defaults to now)")
+    parser.add_argument("--observed-at", help="actual ISO-8601 observation time; required for longforms")
+    parser.add_argument("--published-at", help="actual published time with offset; first native observation only")
     parser.add_argument("--missing-reason", help="why a metric is unobserved")
     for name in x_daily.OBSERVABLE_METRICS:
         parser.add_argument(f"--{name.replace('_', '-')}", type=int, default=None,
@@ -183,7 +190,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             result = x_daily.ingest_metrics(
                 root, project, args.content_id, _build_metrics(args),
                 age_window=args.age_window, observed_at=args.observed_at,
-                metric_source=args.source, missing_reason=args.missing_reason)
+                published_at=args.published_at, metric_source=args.source,
+                missing_reason=args.missing_reason)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS
         if args.command == "discover":

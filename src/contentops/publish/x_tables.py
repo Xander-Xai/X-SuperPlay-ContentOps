@@ -24,6 +24,7 @@ usable in a tree that has the X components without the vendor bundle.
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -90,6 +91,43 @@ AGE_WINDOWS = ("T+2H", "T+24H", "T+72H", "T+7D")
 #: A status the vendor recorded but a record cannot hold: a person said it was
 #: published and no URL proves it. It is legal only on a row with no record.
 PENDING_STATUS = "reported_published_url_pending"
+
+
+NATIVE_OWNER_OBSERVATION = "publication_evidence=USER_REPORTED_UNVERIFIED"
+
+
+def native_observation_time(value):
+    """Require a timestamp supplied by the source, with time and timezone."""
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def is_native_owner_observation(row, content_id, url, *, as_of=None):
+    """Existing metric row, qualified for descriptive evidence only."""
+    from contentops.publish.metric_windows import AGE_HOURS, WINDOWS
+    from contentops.publish.x_post import valid_status_url
+
+    if (row.get("content_id") != content_id or row.get("x_post_url") != url
+            or not valid_status_url(url) or row.get("notes") != NATIVE_OWNER_OBSERVATION
+            or row.get("data_access") != "owner_supplied"
+            or not str(row.get("metric_source") or "").strip()):
+        return False
+    published = native_observation_time(row.get("post_published_at"))
+    observed = native_observation_time(row.get("observed_at"))
+    name = row.get("age_window")
+    window = {"T+2H": 2, **dict(WINDOWS)}.get(name)
+    limit = {"T+2H": (2, 4), **AGE_HOURS}.get(name)
+    if published is None or observed is None or window is None or limit is None:
+        return False
+    age = (observed - published).total_seconds() / 3600
+    return (window <= age <= limit[1]
+            and observed <= (as_of or datetime.now(timezone.utc)))
+
 
 
 def _read(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
