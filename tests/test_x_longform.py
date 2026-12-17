@@ -28,10 +28,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.publish import x_formats, x_post  # noqa: E402
 from contentops.publish.x_longform import (  # noqa: E402
-    delivery_verdict,
+    DATA_RENDER_ENVELOPE, delivery_verdict,
     load_longform,
     longform_verdict,
-    review_digest,
+    render_data_chart, review_digest,
     validate_delivery,
     validate_longform,
 )
@@ -145,9 +145,11 @@ class Base(unittest.TestCase):
                 {"id": "C1",
                  "text": "Output tokens are billed per million at $2.50",
                  "artifacts": ["rate-card"],
-                 "quotes": ["$2.50 per 1M output tokens"],
+                 "quotes": ["Published list price: $2.50 per 1M output tokens"],
+
                  "quantities": [{"text": "$2.50", "unit": "USD per 1M output tokens",
                                  "basis": "published list price", "theoretical": False,
+                                 "source_quote": "Published list price: $2.50 per 1M output tokens",
                                  "statements": ["Output is $2.50 per 1M tokens.",
                                                 "Output is $2.50 per 1M tokens, and the dashboard reports a monthly total. That is the whole story."]}]},
                 {"id": "C2", "text": "The dashboard shows the monthly total",
@@ -163,7 +165,7 @@ class Base(unittest.TestCase):
         # quotes occur nowhere is an assertion, and the gate now says so.
         sources = {
             "sources/rate-card.md":
-                "# Rate card\n\nThe published price is $2.50 per 1M output "
+                "# Rate card\n\nPublished list price: $2.50 per 1M output "
                 "tokens.\n",
             "sources/dashboard.md":
                 "# Dashboard\n\nThe billing page shows a monthly total.\n",
@@ -184,14 +186,16 @@ class Base(unittest.TestCase):
     # -- research ---------------------------------------------------------
 
     def artifact_refs(self) -> list:
-        return [
+        refs = [
             {"id": "rate-card", "type": "document", "title": "Published rate card",
              "path": "sources/rate-card.md", "permission": "OWNED"},
             {"id": "dashboard", "type": "document", "title": "Billing dashboard",
              "path": "sources/dashboard.md", "permission": "OWNED"},
         ]
 
-    def sign_research(self, topic: str = "What a model actually costs") -> None:
+        return [ref | {"sha256": hashlib.sha256((self.project / ref["path"]).read_bytes()).hexdigest()} for ref in refs]
+
+    def sign_research(self, topic: str = "What a model actually costs", account="x-superplay-english") -> None:
         """Write the five research artifacts and a named human approval."""
         research = self.project / "00_preresearch"
         research.mkdir(exist_ok=True)
@@ -199,7 +203,7 @@ class Base(unittest.TestCase):
             "schema": "contentops.content-intent/v1",
             "route_mode": "USER_TOPIC",
             "topic": topic,
-            "account_id": "x-superplay-english",
+            "account_id": account, "target_pipeline": "TEXT_ARTICLE",
             "account_profile_version": "v1",
             "route_context": {"topic_origin": "USER_INPUT", "mode": "USER_TOPIC"},
         }), encoding="utf-8")
@@ -231,7 +235,7 @@ class Base(unittest.TestCase):
             encoding="utf-8")
         brief = self.project / "00_brief" / "brief.json"
         brief.parent.mkdir(exist_ok=True)
-        brief.write_text(json.dumps({"intent": json.loads((research / "content-intent.json").read_text())}),
+        brief.write_text(json.dumps({"schema": preresearch.BRIEF_SCHEMA, "intent": json.loads((research / "content-intent.json").read_text())}),
                          encoding="utf-8")
         preresearch.approve(self.project, reviewer="Xander",
                             opinion="Read the rate card and the dashboard myself.",
@@ -241,7 +245,9 @@ class Base(unittest.TestCase):
 
     def media_entries(self) -> list:
         cover = write_png(self.project / "assets" / "cover.png", 1500, 600, "cover")
-        data = write_png(self.project / "assets" / "price.png", 1600, 900, "price")
+        chart = self.project / "assets" / "price.png"
+        render_data_chart(self.project / self.ledger_rel, ["$2.50"], ["C1"]).save(chart)
+        data = hashlib.sha256(chart.read_bytes()).hexdigest()
         shot = write_png(self.project / "assets" / "dashboard.png", 1600, 900,
                          "dashboard")
         entries = [
@@ -250,11 +256,11 @@ class Base(unittest.TestCase):
              "sha256": cover,
              "cover_copy": {"title": "What a model actually costs",
                             "subtitle": "Pricing, in one chart"}},
-            {"id": "price", "role": "data", "production": "deterministic_html",
+            {"id": "price", "role": "data", "production": "deterministic_raster",
              "path": "assets/price.png", "alt": "Bar chart of output price",
              "sha256": data, "claims": ["C1"], "section": "s1",
              "facts_ref": self.ledger_rel, "values": ["$2.50"],
-             "render": {"input_ref": self.ledger_rel,
+             "render": {"renderer": DATA_RENDER_ENVELOPE, "input_ref": self.ledger_rel,
                         "input_sha256": self.ledger_sha,
                         "values": ["$2.50"]}},
             {"id": "dash", "role": "evidence", "production": "real_capture",
@@ -688,6 +694,37 @@ class PackageTest(Base):
         self.assertTrue(cover["generated"])
         self.assertFalse(cover["evidence_capable"])
 
+    def test_same_frozen_research_serves_two_native_formats(self):
+        article = build_package(self.article(), account_dna(), self.project)
+        longer = build_package(self.longer_post(), account_dna(), self.project)
+        self.assertEqual(article["facts"]["locked_sha256"], longer["facts"]["locked_sha256"])
+        self.assertEqual(article["facts"]["ledger_ref"], longer["facts"]["ledger_ref"])
+        self.assertEqual((article["format"], longer["format"]), ("article", "longer_post"))
+        self.assertTrue(article["media"])
+        self.assertFalse(longer["media"])
+        for package in (article, longer):
+            self.assertFalse(package["publish_authorized"])
+
+    def test_package_is_portable_copy_with_reviewed_bytes_alt_and_order(self):
+        import zipfile
+        from contentops.publish.x_longform_package import write_package
+        result = write_package(self.project, self.article(), account_dna())
+        archive = self.project / result["portable_path"]
+        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), result["portable_sha256"])
+        with zipfile.ZipFile(archive) as z:
+            manifest = json.loads(z.read("media-manifest.json"))
+            article = z.read("article.md").decode()
+            self.assertFalse(manifest["publish_authorized"])
+            self.assertIn("## The rate", article)
+            self.assertFalse(any(n.startswith(("facts/", "sources/", "notes/")) for n in z.namelist()))
+            for item in manifest["media"]:
+                self.assertEqual(hashlib.sha256(z.read(item["file"])).hexdigest(), item["sha256"])
+                self.assertTrue(item["alt"])
+                if item["section"]:
+                    self.assertIn(item["file"], article)
+            self.assertEqual(manifest["media"][0]["role"], "cover")
+
+
     def test_a_blocked_record_is_not_packaged(self):
         record = self.article(title="")
         with self.assertRaises(LongformPackageBlocked):
@@ -758,6 +795,62 @@ class MediaCounterexampleTest(Base):
         record["deliverables"] = 4
         self.assertCode(record, "MEDIA_INVALID")
 
+    def test_a_relabelled_unrelated_raster_is_refused(self):
+        record = self.article()
+        chart = self.project / record["media"][1]["path"]
+        record["media"][1]["sha256"] = write_png(chart, 800, 216, "unrelated but valid")
+        self._bind_review(record)
+        self.assertCode(record, "RENDER_PIXELS_UNVERIFIED")
+
+    def test_a_licensed_but_nonreproducible_chart_is_refused(self):
+        record = self.article()
+        record["media"][1]["production"] = "existing_licensed"
+        self.assertCode(record, "MEDIA_DATA_NOT_DETERMINISTIC")
+
+    def test_chart_font_is_relative_and_hash_bound(self):
+        record = self.article()
+        render = record["media"][1]["render"]
+        render.update(font_ref="../font.ttf", font_sha256="0" * 64)
+        self.assertCode(record, "RENDER_PIXELS_UNVERIFIED")
+        font = self.project / "assets" / "local.ttf"
+        font.write_bytes(b"not the pinned font")
+        render["font_ref"] = "assets/local.ttf"
+        self.assertCode(record, "RENDER_PIXELS_UNVERIFIED")
+
+    def test_chinese_chart_replay_through_a_pinned_local_font(self):
+        cjk = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+        if not cjk.is_file():
+            self.skipTest("optional host CJK font is not installed")
+        record = self.article()
+        ledger = self.project / self.ledger_rel
+        captures = self.project / "sources" / "rate-card.md"
+        quote = "公布费率：每百万个输出 token 二点五美元"
+        captures.write_text(quote, encoding="utf-8")
+        facts = json.loads(ledger.read_text())
+        claim = facts["claims"][0]
+        claim["quotes"] = [quote]
+        row = claim["quantities"][0]
+        row.update(text="二点五美元", unit="美元每百万个输出 token", basis="公布费率",
+                   source_quote=quote, statements=[quote])
+        ledger.write_text(json.dumps(facts, ensure_ascii=False), encoding="utf-8")
+        record["body"]["sections"][0]["paragraphs"] = [quote]
+        record["facts"]["artifacts"] = self.artifact_refs()
+        record["facts"]["locked_sha256"] = hashlib.sha256(ledger.read_bytes()).hexdigest()
+        record["numbers"][0].update({key: row[key] for key in ["text", "unit", "basis"]})
+        image = record["media"][1]
+        image["values"] = [row["text"]]
+        font = cjk.read_bytes()
+        ref = "assets/local-font.ttc"
+        (self.project / ref).write_bytes(font)
+        chart = self.project / image["path"]
+        render_data_chart(ledger, image["values"], ["C1"], font_bytes=font).save(chart)
+        image["sha256"] = hashlib.sha256(chart.read_bytes()).hexdigest()
+        image["render"].update(input_sha256=record["facts"]["locked_sha256"], values=image["values"],
+                               font_ref=ref, font_sha256=hashlib.sha256(font).hexdigest())
+        self.assertFalse(self.codes(record), self.codes(record))
+        image["render"]["font_sha256"] = "0" * 64
+        self.assertCode(record, "RENDER_PIXELS_UNVERIFIED")
+
     def test_a_data_picture_must_prove_its_render_input(self):
         record = self.article()
         del record["media"][1]["render"]
@@ -776,7 +869,16 @@ class MediaCounterexampleTest(Base):
 
 
 class FactsVerificationTest(Base):
+    def test_source_bytes_cannot_drift_while_quote_stays_the_same(self):
+        record = self.article()
+        path = self.project / record["facts"]["artifacts"][0]["path"]
+        path.write_text(path.read_text() + "\nUnapproved source version", encoding="utf-8")
+        self.assertCode(record, "FACTS_UNVERIFIED")
+        del record["facts"]["artifacts"][0]["sha256"]
+        self.assertCode(record, "FACTS_UNVERIFIED")
+
     def test_a_fabricated_quote_is_refused(self):
+        record = self.article()
         ledger = {
             "schema": "contentops.claim-ledger/v1",
             "claims": [
@@ -790,7 +892,6 @@ class FactsVerificationTest(Base):
         path = self.project / "facts" / "claims.json"
         path.write_text(json.dumps(ledger), encoding="utf-8")
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        record = self.article()
         record["facts"]["locked_sha256"] = sha
         self.assertCode(record, "FACTS_UNVERIFIED")
 
@@ -818,6 +919,31 @@ class DeliveryLifecycleTest(Base):
         codes = {issue.code for issue in
                  validate_delivery(record, account_dna(), self.project)}
         self.assertIn("RESEARCH_TOPIC_MISMATCH", codes)
+
+    def test_signed_intent_cannot_be_transferred_to_another_x_account(self):
+        self.sign_research(account="different-account")
+        record = self.article()
+        self.assertIn("RESEARCH_INTENT_UNBOUND",
+                      {i.code for i in validate_delivery(record, account_dna(), self.project)})
+
+    def test_scoped_bundle_checks_topic_evidence_and_claims(self):
+        from unittest.mock import patch
+        record = self.article(source_bundle_sha256="synthetic-locked-bundle")
+        facts = record["facts"]
+        source = {"topic_thesis": record["title"],
+                  "source_refs": list(facts["artifacts"]), "claim_refs": list(facts["claims"])}
+        with patch("contentops.publish.x_longform._attached_graphic_bundle",
+                   return_value=({"bundle_sha256": record["source_bundle_sha256"]},
+                                 {"source": source})):
+            self.assertEqual(delivery_verdict(record, account_dna(), self.project), "AWAITING_MANUAL_PUBLISH")
+            for key, other in (("topic_thesis", "different approved topic"),
+                               ("claim_refs", ["C1"]),
+                               ("source_refs", [facts["artifacts"][0]["path"]])):
+                original = source[key]
+                source[key] = other
+                self.assertIn("GRAPHIC_BUNDLE_BLOCKED",
+                              {i.code for i in validate_delivery(record, account_dna(), self.project)})
+                source[key] = original
 
     def test_a_review_does_not_survive_a_body_edit(self):
         record = self.article()
@@ -900,6 +1026,39 @@ class QuantityAndDeliveryRegression(Base):
                 record = self.article()
                 record["body"]["sections"][0]["paragraphs"].append(drift)
                 self.assertCode(record, "NUMBER_WORDING_MISMATCH")
+
+    def test_new_natural_chinese_amount_cannot_hide_without_registered_claim(self):
+        record = self.article()
+        for statement in ("每千个输出 token 只要二点五美元。", "实测效率提升百分之五十。"):
+            record["body"]["sections"][1]["paragraphs"] = [statement]
+            self.assertTrue({"NUMBERS_UNBOUND", "NUMBER_WORDING_MISMATCH"} & self.codes(record))
+
+    def test_natural_chinese_quantity_with_frozen_source_passes(self):
+        from contentops.publish.x_longform_quantity import supports_direct, tokens
+        quote = "公布费率：每百万个输出 token 二点五美元"
+        fact = {"text": "二点五美元", "unit": "USD per 1M output tokens", "basis": "published list price"}
+        self.assertEqual(list(tokens(quote)), [("二点五美元", "2.5")])
+        self.assertTrue(supports_direct(fact, quote, ["每百万个输出 token 的公布费率为二点五美元。"]))
+
+    def test_named_model_scope_cannot_drift_at_the_same_rate(self):
+        from contentops.publish.x_longform_quantity import supports_direct
+        quote = "GPT-4 published list price: $2.50 per 1M output tokens"
+        fact = {"text": "$2.50", "unit": "USD per 1M output tokens", "basis": "published list price"}
+        self.assertTrue(supports_direct(fact, quote, ["GPT-4 output is $2.50 per 1M tokens."]))
+        self.assertFalse(supports_direct(fact, quote, ["GPT-5 output is $2.50 per 1M tokens."]))
+
+    def test_relocked_ledger_cannot_override_the_original_currency_and_scope(self):
+        path = self.project / self.ledger_rel
+        record = self.longer_post()
+        ledger = json.loads(path.read_text())
+        q = ledger["claims"][0]["quantities"][0]
+        q.update(text="二点五元", unit="CNY per 1k input tokens", basis="observed charge",
+                 statements=["每千个输入 token 的实测花费是二点五元。"])
+        record["numbers"] = [{k: q[k] for k in ("text", "unit", "basis", "theoretical")} | {"claim_id":"C1"}]
+        record["body"]["parts"] = q["statements"]
+        path.write_text(json.dumps(ledger), encoding="utf-8")
+        record["facts"]["locked_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertCode(record, "NUMBER_NOT_IN_CLAIM")
 
     def test_derived_result_is_recomputed_and_not_an_observation(self):
         path = self.project / self.ledger_rel

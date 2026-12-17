@@ -195,6 +195,7 @@ def action_package(project: Path, account: Dict[str, Any], content_id: str) -> D
     return {"action": "package", "content_id": content_id, "verdict": verdict,
             "delivery_verdict": delivery,
             "status": package["status"], "receipt": package["receipt_path"],
+            "portable_path": package["portable_path"],
             "format": package["format"]}
 
 
@@ -390,6 +391,8 @@ def _print_result(result: Dict[str, Any]) -> None:
     if action == "package":
         print(f"{result['content_id']}: {result['status']} ({result['format']})")
         print(f"receipt: {result['receipt']}")
+    if result.get("portable_path"):
+        print(f"manual copy and media: {result['portable_path']}")
         print("A package is not a publication. Paste it by hand, then record the "
               "real status URL.")
         return

@@ -43,6 +43,7 @@ long-form profile declares its platform confirmation as ``NOT_CONFIRMED``.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 from decimal import Decimal, DecimalException
@@ -52,11 +53,13 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from contentops.evidence.claim_ledger import ClaimLedger, ClaimLedgerError
 from contentops.media.rights_gate import RightsError, validate_request_rights
 from contentops.evidence.source_artifact import SourceArtifactError, build_artifacts
+from contentops.evidence.text_matching import quote_occurs
 from contentops.publish import x_editorial, x_formats, x_image, x_text
 from contentops.publish.x_post import Issue, check_originality, valid_status_url
 from contentops.publish.x_tables import PENDING_STATUS
 from contentops.publish.x_paths import resolve_inside, safe_relative
 from contentops.workflow import preresearch
+from contentops.publish import x_longform_quantity as quantity
 
 __all__ = [
     "DELIVERY_CODES",
@@ -79,6 +82,7 @@ ACCEPTED_SCHEMAS = (SCHEMA,)
 #: model produced, and it can never take a data or evidence role.
 PRODUCTION_KINDS = (
     "deterministic_html",
+    "deterministic_raster",
     "real_capture",
     "generated_support",
     "existing_licensed",
@@ -111,35 +115,8 @@ DELIVERY_CODES = frozenset({
     "REVIEW_NOT_CURRENT",
 })
 
-#: A quantitative token in prose. Deliberately conservative: a bare year, a
-#: section number or a footnote marker is not a claim about the world, so the
-#: pattern needs a digit run attached to a unit, a currency, a percentage or a
-#: multiplier. This finds "the price is 400" and "$2.50", not "in 2026".
-_NUMBER_TOKEN = re.compile(
-    r"(?:[$€£¥￥]\s?\d[\d,]*(?:\.\d+)?"
-    r"|(?:USD|CNY|RMB|EUR|GBP)\s*\d[\d,]*(?:\.\d+)?"
-    r"|\d[\d,]*(?:\.\d+)?\s*(?:USD|CNY|RMB|EUR|GBP|美元|人民币|欧元|英镑|元)"
-    r"|\d[\d,]*(?:\.\d+)?\s?%"
-    r"|\d[\d,]*(?:\.\d+)?\s?[x×]"
-    r"|\b\d[\d,]{2,}(?:\.\d+)?\b)"
-)
-
-
-def _is_year(token: str) -> bool:
-    """A four-digit calendar year is a date, not a measured quantity."""
-    digits = re.sub(r"[^\d]", "", str(token or ""))
-    return len(digits) == 4 and 1900 <= int(digits) <= 2099
-
-
 def _numeric_core(text: str) -> str:
-    """The digits and decimal point of a value, without its decoration.
-
-    ``$2.50`` and ``2.50 USD`` compare equal, and ``40`` never equals ``400``.
-    """
-    match = re.search(r"\d[\d,]*(?:\.\d+)?", str(text or ""))
-    if match is None:
-        return ""
-    return match.group(0).replace(",", "")
+    return quantity.core(text)
 
 
 def _normalise_topic(text: str) -> str:
@@ -281,6 +258,10 @@ def _verify_ledger_artifacts(facts: Mapping[str, Any], ledger: ClaimLedger,
         return [Issue("FACTS_UNVERIFIED",
                       "facts.artifacts must be a list of source references; "
                       f"it is a {type(refs).__name__}")]
+    if any(not isinstance(ref, dict) or
+           not re.fullmatch(r"[0-9a-fA-F]{64}", str(ref.get("sha256") or ""))
+           for ref in refs):
+        return [Issue("FACTS_UNVERIFIED", "each cited source artifact needs its original frozen SHA-256")]
     base = Path(root) if root is not None else Path(__file__).resolve().parents[3]
     try:
         artifacts = build_artifacts(refs, repo_root=base)
@@ -288,8 +269,15 @@ def _verify_ledger_artifacts(facts: Mapping[str, Any], ledger: ClaimLedger,
         return [Issue("FACTS_UNVERIFIED",
                       f"facts.artifacts does not describe real files under "
                       f"{base.name}: {exc}")]
-    return [Issue("FACTS_UNVERIFIED", problem)
-            for problem in ledger.verify(artifacts, base)]
+    problems = ledger.verify(artifacts, base)
+    for claim in ledger.claims:
+        eligible = [artifacts[aid] for aid in claim.artifacts
+                    if aid in artifacts and artifacts[aid].evidence_capable]
+        texts = [(a.path, a.text(base) or "") for a in eligible]
+        for quote in claim.quotes:
+            if not any(quote_occurs(quote, text, path) for path, text in texts):
+                problems.append(f"{claim.id}: a declared quote does not occur in its frozen evidence")
+    return [Issue("FACTS_UNVERIFIED", problem) for problem in problems]
 
 
 def _check_facts(record: Mapping[str, Any], root: Optional[Path],
@@ -505,10 +493,7 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
     # Every quantitative token in the prose must be bound. A missing or partial
     # ``numbers`` block used to mean "no check ran", which is exactly how a body
     # number and the chart disagree.
-    for token in sorted(set(_NUMBER_TOKEN.findall(body))):
-        if _is_year(token):
-            continue
-        core = _numeric_core(token)
+    for token, core in sorted(set(quantity.tokens(body))):
         if core and core not in bound_cores:
             issues.append(Issue("NUMBERS_UNBOUND",
                                 f"the body shows {token!r}, which no numbers entry "
@@ -542,7 +527,10 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
                                 f"{claim_id}: value, unit, basis, theoretical flag and approved wording must match one frozen quantity"))
         else:
             approved_lines.setdefault(_numeric_core(text), set()).update(line.strip() for line in lines)
-            if (is_derived or binding.get("theoretical")) and not _calculation_matches(binding, known):
+            if (is_derived or binding.get("theoretical")) and (
+                    binding.get("theoretical") is not True
+                    or not quantity.labels_estimate(binding, lines)
+                    or not _calculation_matches(binding, known)):
                 issues.append(Issue("CALCULATION_UNVERIFIED",
                                     f"{claim_id}: calculated figures need reproducible source-bound arithmetic"))
         if claim_id not in known and ledger is not None:
@@ -550,18 +538,13 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
                                 f"number {text or index!r} names claim {claim_id!r}, "
                                 "which the frozen ledger does not carry"))
         elif claim is not None and text and not is_derived:
-            # The claim has to actually say this number. Existence of a claim id
-            # proves nothing about 40 versus 400, so compare the digits against
-            # the claim's own text and its verified quotes.
-            haystack = " ".join(claim.quotes)
-            cores = {_numeric_core(token)
-                     for token in re.findall(r"\d[\d,]*(?:\.\d+)?", haystack)}
-            if _numeric_core(text) and _numeric_core(text) not in cores:
+            source_quote = binding.get("source_quote")
+            if (not isinstance(source_quote, str) or source_quote not in claim.quotes
+                    or not isinstance(lines, list)
+                    or not quantity.supports_direct(binding, source_quote, lines)):
                 issues.append(Issue("NUMBER_NOT_IN_CLAIM",
-                                    f"number {text!r} names claim {claim_id!r}, but "
-                                    "that claim's text and quotes do not contain "
-                                    f"{_numeric_core(text)!r}; the source does not "
-                                    "say what the body says"))
+                                    f"{claim_id}: require the exact verified source quote and matching "
+                                    "value, currency, denominator, scope and evidence basis"))
         for field in ("unit", "basis"):
             if not str(number.get(field) or "").strip():
                 issues.append(Issue("NUMBER_UNIT_MISSING",
@@ -590,7 +573,7 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
         # A known value still needs context if expressed without a currency
         # symbol (including Chinese prose and "2.50 USD"). Do not match the
         # middle of another number.
-        cores = {_numeric_core(t) for t in re.findall(r"\d[\d,]*(?:\.\d+)?", line)}
+        cores = {_numeric_core(t) for t in re.findall(r"\d[\d,]*(?:\.\d+)?", line)} | {v for _, v in quantity.tokens(line)}
         for core in cores & approved_lines.keys():
             if core in approved_lines and line.strip() not in approved_lines[core]:
                 issues.append(Issue("NUMBER_WORDING_MISMATCH",
@@ -601,6 +584,59 @@ def _check_numbers(record: Mapping[str, Any], ledger: Optional[ClaimLedger],
 # ---------------------------------------------------------------------------
 # media
 # ---------------------------------------------------------------------------
+
+
+DATA_RENDER_ENVELOPE = "x-frozen-facts-table/v1"
+MAX_FACT_FONT_BYTES = 32 * 1024 * 1024
+
+
+def render_data_chart(ledger_path: Path, values: list, claim_ids: list, *,
+                      font_bytes: Optional[bytes] = None):
+    """Replay a local, deterministic fact card. Never trust producer-declared pixels.
+
+    Draw exact text/unit/basis from the frozen ledger. Use the bundled ASCII
+    default, or replay with explicitly supplied, project-local font bytes for
+    Unicode. No platform-font fallback is allowed. Every row names one claim.
+
+    """
+    from PIL import Image, ImageDraw, ImageFont
+    ledger = json.loads(Path(ledger_path).read_bytes())
+    rows = []
+    for value, claim_id in zip(values, claim_ids, strict=True):
+        matches = [q for c in ledger["claims"] if c["id"] == claim_id
+                   for q in c.get("quantities", []) if q.get("text") == value]
+        if len(matches) != 1:
+            raise ValueError("a chart row must name exactly one frozen value")
+        q = matches[0]
+        row = f"{claim_id}: {q['text']} | {q['unit']} | {q['basis']}"
+        if not row.isprintable() or len(row) > 70:
+            raise ValueError("use compact printable fact-card rows")
+        if not row.isascii() and font_bytes is None:
+            raise ValueError("Unicode fact-card rows require a locally pinned font")
+        rows.append(row)
+    if not 1 <= len(rows) <= 8:
+        raise ValueError("provide one to eight fact-card rows")
+    card = Image.new("RGB", (800, 160 + 56 * len(rows)), "#111b2c")
+    draw = ImageDraw.Draw(card)
+    if font_bytes is None:
+        font = ImageFont.load_default(size=19)
+    else:
+        if not font_bytes or len(font_bytes) > MAX_FACT_FONT_BYTES:
+            raise ValueError("pinned font is empty or oversized")
+        # Use exactly the captured binary, not a machine's font search path.
+        font = ImageFont.truetype(io.BytesIO(font_bytes), size=19, layout_engine=ImageFont.Layout.BASIC)
+        missing = bytes(font.getmask(chr(0x10ffff)))
+        symbols = set("FROZEN FACTS / VALUE - UNIT - BASIS".join(rows))
+        for char in symbols - {" "}:
+            mask = bytes(font.getmask(char))
+            if not mask or not any(mask) or mask == missing:
+                raise ValueError(f"pinned font does not render U+{ord(char):04X}")
+    if any(draw.textlength(row, font=font) > 752 for row in rows):
+        raise ValueError("a fact-card row exceeds its usable width")
+    draw.text((24, 28), "FROZEN FACTS   /   VALUE - UNIT - BASIS", fill="#b9daff", font=font)
+    for index, row in enumerate(rows):
+        draw.text((24, 88 + 56 * index), row, fill="white", font=font)
+    return card
 
 
 def _check_render(entry: Mapping[str, Any], identifier: str,
@@ -675,6 +711,42 @@ def _check_render(entry: Mapping[str, Any], identifier: str,
             issues.append(Issue("RENDER_VALUES_MISMATCH",
                                 f"data image {identifier!r} is bound to number "
                                 f"{text!r}, which it does not draw"))
+    try:
+        from PIL import Image
+        if render.get("renderer") != DATA_RENDER_ENVELOPE:
+            raise ValueError("data roles require the supported deterministic renderer")
+        chart = _resolve_media(root, entry.get("path"))
+        source = _resolve_media(root, input_ref)
+        bound_rows = [n for n in record.get("numbers") or []
+                      if isinstance(n, dict) and n.get("image_id") == identifier]
+        keys = [n.get("claim_id") for n in bound_rows]
+        if chart is None or source is None or drawn != [n.get("text") for n in bound_rows]:
+            raise ValueError("chart rows must bind in order to exactly the declared quantities")
+        if set(keys) != set(entry.get("claims") or []):
+            raise ValueError("chart scope must match the bound claims")
+        font_ref = render.get("font_ref")
+        font_sha = render.get("font_sha256")
+        font_bytes = None
+        if font_ref is not None or font_sha is not None:
+            font = _resolve_media(root, font_ref)
+            if (font is None or not font.is_file()
+                    or font.suffix.lower() not in {".ttf", ".otf", ".ttc"}
+                    or font.stat().st_size > MAX_FACT_FONT_BYTES
+                    or not isinstance(font_sha, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", font_sha)):
+                raise ValueError("pinned font must be a bounded project-local TTF/OTF/TTC plus a SHA-256")
+            with font.open("rb") as handle:
+                font_bytes = handle.read(MAX_FACT_FONT_BYTES + 1)
+            if len(font_bytes) > MAX_FACT_FONT_BYTES or hashlib.sha256(font_bytes).hexdigest() != font_sha:
+                raise ValueError("font bytes differ from the pinned fingerprint")
+        expected = render_data_chart(source, drawn, keys, font_bytes=font_bytes)
+        with Image.open(chart) as actual:
+            if actual.format != "PNG" or actual.size != expected.size or actual.n_frames != 1:
+                raise ValueError("chart file does not match the canonical raster format/size")
+            if actual.convert("RGBA").tobytes() != expected.convert("RGBA").tobytes():
+                raise ValueError("chart pixels differ from the frozen-fact replay")
+    except (ImportError, ValueError, TypeError, OSError, KeyError, AttributeError) as exc:
+        issues.append(Issue("RENDER_PIXELS_UNVERIFIED", f"{identifier}: {exc}"))
     return issues
 
 
@@ -775,11 +847,9 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                                 f"taking the {role!r} role; a model-produced picture "
                                 "may illustrate, never measure. Use deterministic "
                                 "HTML for data or a real capture for evidence"))
-        if role == "data" and production == "real_capture":
+        if role == "data" and production != "deterministic_raster":
             issues.append(Issue("MEDIA_DATA_NOT_DETERMINISTIC",
-                                f"media {identifier or index!r} is a data picture made "
-                                "by capture; exact text, numbers and units belong in "
-                                "a deterministic HTML render, not in a screenshot"))
+                                f"media {identifier or index!r}: a data picture must be reproducible from frozen facts"))
         if role == "evidence" and production != "real_capture":
             issues.append(Issue("MEDIA_EVIDENCE_NOT_CAPTURE",
                                 f"media {identifier or index!r} claims to be evidence "
@@ -888,7 +958,7 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
         # rendered from: a frozen input file whose digest is recorded, plus the
         # exact values shown. That is the only way an offline gate can say the
         # pixels came from this ledger rather than from a different table.
-        if role == "data" and production == "deterministic_html":
+        if role == "data" and production == "deterministic_raster":
             issues.extend(_check_render(entry, identifier or str(index), root, record))
 
     if profile.needs_cover and covers != 1:
@@ -1122,14 +1192,20 @@ def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
                             f"the signed research is for {report.get('topic')!r} but this "
                             f"record is {record.get('topic') or record.get('title')!r}; "
                             "an approval for one topic cannot carry another"))
-    if report.get("intent_bound_to_brief") is not True:
-        issues.append(Issue("RESEARCH_INTENT_UNBOUND",
-                            "the research intent and the router's brief disagree; "
-                            "re-route the research or copy the intent again"))
+    try:
+        brief = json.loads((project / preresearch.BRIEF_FILE).read_bytes())
+        intent = brief.get("intent") or {}
+        if (brief.get("schema") != preresearch.BRIEF_SCHEMA
+                or report.get("intent_bound_to_brief") is not True
+                or intent.get("account_id") != record.get("account_slug")
+                or intent.get("target_pipeline") not in {"GRAPHIC_TEXT", "TEXT_ARTICLE"}):
+            raise ValueError("require the signed, routed GRAPHIC_TEXT intent for this X account")
+    except (OSError, ValueError, AttributeError) as exc:
+        issues.append(Issue("RESEARCH_INTENT_UNBOUND", str(exc)))
     return issues
 
 
-def attached_graphic_bundle_digest(project: Path) -> Optional[str]:
+def _attached_graphic_bundle(project: Path):
     """Revalidate a scoped handoff with the existing approved-Bundle contract."""
     from contentops.content_kernel.handoff import GRAPHIC_TEXT, handoff_filename
     from contentops.workflow import shared_copy
@@ -1143,16 +1219,54 @@ def attached_graphic_bundle_digest(project: Path) -> Optional[str]:
         handoff, bundle = shared_copy.handoff_for(root, project, GRAPHIC_TEXT)
         if bundle.get("status") != "approved":
             raise ValueError("scoped graphic Bundle is not approved")
-        return str(handoff["bundle_sha256"])
+        return handoff, bundle
     except (shared_copy.SharedCopyError, OSError, ValueError, KeyError) as exc:
         raise LongformFormatError(str(exc)) from None
+
+
+def attached_graphic_bundle_digest(project: Path) -> Optional[str]:
+    attached = _attached_graphic_bundle(project)
+    return str(attached[0]["bundle_sha256"]) if attached else None
+
+
+def _verify_bundle_scope(record, project: Path) -> None:
+    attached = _attached_graphic_bundle(project)
+    if not attached:
+        if record.get("source_bundle_sha256"):
+            raise LongformFormatError("the cited graphic Bundle handoff is missing")
+        return
+    handoff, bundle = attached
+    if str(handoff["bundle_sha256"]) != record.get("source_bundle_sha256"):
+        raise LongformFormatError("Article is not bound to the current graphic Bundle")
+    source = bundle.get("source") or {}
+    topic = _normalise_topic(record.get("topic") or record.get("title"))
+    if not topic or topic != _normalise_topic(source.get("topic_thesis")):
+        raise LongformFormatError("Article topic differs from the approved graphic Bundle")
+    # An approved locator alone proves neither the bytes nor their version.
+    captured = {str(ref.get("path") or "").removeprefix("project://"): ref
+                for ref in source.get("source_refs", []) if isinstance(ref, dict)}
+    facts = record.get("facts") or {}
+    for art in facts.get("artifacts") or []:
+        path = str(art.get("path") or "")
+        ref = captured.get(path)
+        if not path or not ref or not ref.get("sha256") or ref["sha256"] != art.get("sha256"):
+            raise LongformFormatError(f"Source {path!r} is outside the approved graphic Bundle evidence scope")
+    claims = {str(claim) for claim in source.get("claim_refs") or []}
+    required = set(facts.get("claims") or [])
+    required.update(str(n.get("claim_id") or "") for n in record.get("numbers") or [] if isinstance(n, dict))
+    for entry in _media_entries(record):
+        required.update(str(claim) for claim in entry.get("claims") or [])
+    for section in (record.get("body") or {}).get("sections") or []:
+        if isinstance(section, dict):
+            required.update(str(claim) for claim in section.get("claims") or [])
+    if not required <= claims:
+        raise LongformFormatError("Article uses claims outside the approved graphic Bundle")
 
 
 def _check_delivery(record: Mapping[str, Any], project: Path) -> List[Issue]:
     issues: List[Issue] = []
     try:
-        if attached_graphic_bundle_digest(project) != record.get("source_bundle_sha256"):
-            raise LongformFormatError("Article is not bound to the current graphic Bundle")
+        _verify_bundle_scope(record, project)
     except LongformFormatError as exc:
         issues.append(Issue("GRAPHIC_BUNDLE_BLOCKED", str(exc)))
     facts = record.get("facts") if isinstance(record.get("facts"), dict) else {}

@@ -137,7 +137,7 @@ Use the five image roles in
 [content forms and image production](../../x-organic-growth-operator/references/content-forms-and-image-production.md):
 cover, data, evidence, diagram, share card. The rules the record enforces:
 
-- a **data** picture must be deterministic HTML → PNG, never a screenshot and
+- a **data** picture must be a reproducible raster of the locked ledger, never a screenshot and
   never a generated image;
 - an **evidence** picture must be a real capture, never a render;
 - a picture in a **cover** role may not carry a value list or a price table;
@@ -216,3 +216,24 @@ that posts.
   frames, not design;
 - whether the piece performed — that needs a real URL and observed metrics at a
   recorded age.
+
+
+### Local handoff from the reviewed record
+
+The normal X queue lists pending Articles/Longer Posts and the next human gate.
+Resume an unambiguous matching draft through the existing entry. An already
+reported URL is not platform verification; use the sourced observation flow
+when reporting actual timestamps or analytics, and leave unknown metrics blank.
+
+The guarded package command writes a private JSON receipt plus a portable ZIP
+containing only openable copy, reviewed media and the ALT/placement manifest.
+The ZIP is a handoff, not an upload. Preserve spelling and source links in the
+reviewed text. Do not publish, approve, or import from outside the authorized task.
+
+Before joint review, freeze each source SHA and bind each quantitative line to
+the actual source quote and its unit, denominator, currency and scope. For
+data images, render from the frozen ledger with `x-frozen-facts-table/v1`
+(`render_data_chart`) and retain the render input/value binding; the gate
+replays pixels. An explicit byte-pinned, project-relative licensed font permits
+non-ASCII rows. An earlier hand-built chart is a design reference, not a
+proof of render: re-render it and repeat human review before delivery.
