@@ -258,6 +258,75 @@ def test_a_synthetic_review_is_never_reported_as_trusted():
     print("[ok] 12. synthetic review and unverified provenance are not production trust")
 
 
+@test
+def test_native_x_commands_share_one_content_namespace():
+    from x_longform import main as long_cli
+    from x_post import main as short_cli
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-english\n", encoding="utf-8")
+        for cmd in (short_cli, long_cli):
+            assert cmd([str(project), "--check", "--id", "CON", "--json"]) == 1
+        assert not (project / "longform").exists() and not (project / "posts").exists()
+        assert short_cli([str(project), "--new", "--id", "short-first",
+                          "--topic", "Test purpose", "--purpose", "general_writing", "--json"]) == 0
+        assert long_cli([str(project), "--new", "--id", "short-first",
+                         "--format", "article", "--topic", "Test purpose",
+                         "--purpose", "general_writing", "--json"]) == 1
+        assert long_cli([str(project), "--new", "--id", "long-first",
+                         "--format", "article", "--topic", "Test purpose",
+                         "--purpose", "general_writing", "--json"]) == 0
+        assert short_cli([str(project), "--new", "--id", "long-first",
+                          "--topic", "Test purpose", "--purpose", "general_writing", "--json"]) == 1
+        assert not (project / "posts" / "long-first.json").exists()
+        assert not (project / "longform" / "short-first.json").exists()
+
+
+@test
+def test_record_namespace_rejects_alias_duplicate_and_linked_parent():
+    from contentops.publish.x_paths import ContentRecordPathError, content_record_path
+    from x_longform import main as long_cli
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-english\n", encoding="utf-8")
+        (project / "posts").mkdir()
+        (project / "posts" / "SAMPLE.json").write_text("{}", encoding="utf-8")
+        for kind in ("short", "longform"):
+            try:
+                content_record_path(project, "sample", kind=kind)
+            except ContentRecordPathError:
+                pass
+            else:
+                raise AssertionError("a case-insensitive record alias was accepted")
+        outside = Path(temp) / "elsewhere"
+        outside.mkdir()
+        if _try_symlink(project / "longform", outside):
+            assert long_cli([str(project), "--new", "--id", "isolated",
+                             "--format", "article", "--topic", "Fixture", "--json"]) == 1
+            assert not list(outside.iterdir())
+
+
+@test
+def test_posts_table_refuses_to_overwrite_an_ambiguous_legacy_identity():
+    from contentops.publish.x_posts_table import TableError, upsert_row
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = _project(temp)
+        table = project / "templates" / "posts.csv"
+        table.parent.mkdir(exist_ok=True)
+        original = "content_id,status\nsame,draft\nSAME,draft\n"
+        table.write_text(original, encoding="utf-8")
+        try:
+            upsert_row(project, {"content_id": "same", "status": "reported_published"})
+        except TableError:
+            pass
+        else:
+            raise AssertionError("a row was updated in an ambiguous ledger")
+        assert table.read_text(encoding="utf-8") == original
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:

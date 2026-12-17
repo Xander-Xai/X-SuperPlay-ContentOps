@@ -19,6 +19,7 @@ import csv
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from contentops.publish.x_paths import ContentRecordPathError, resolve_inside, validate_content_id
 from contentops.publish.x_tables import POSTS_COLUMNS
 
 __all__ = [
@@ -58,9 +59,27 @@ def write_rows(path: Path, fields: List[str], rows: List[Dict[str, str]]) -> Non
             writer.writerow(row)
 
 
+def _table_path(project: Path) -> Path:
+    if resolve_inside(project, POSTS_CSV.as_posix()) is None:
+        raise TableError("posts.csv must be a real file in the private project")
+    return Path(project) / POSTS_CSV
+
+
+def _matching_row(rows: List[Dict[str, str]], content_id: str) -> Optional[Dict[str, str]]:
+    try:
+        content_id = validate_content_id(content_id)
+    except ContentRecordPathError as exc:
+        raise TableError(exc.detail) from None
+    matches = [row for row in rows
+               if (row.get("content_id") or "").casefold() == content_id.casefold()]
+    if len(matches) > 1 or (matches and matches[0].get("content_id") != content_id):
+        raise TableError(f"ambiguous posts.csv identity for {content_id!r}; repair the existing rows first")
+    return matches[0] if matches else None
+
+
 def upsert_row(project: Path, values: Dict[str, str]) -> Path:
     """Set the named columns on the row for this content id, creating it if new."""
-    path = Path(project) / POSTS_CSV
+    path = _table_path(project)
     fields, rows = read_rows(path)
     unknown = [key for key in values if key not in fields]
     if unknown:
@@ -68,12 +87,9 @@ def upsert_row(project: Path, values: Dict[str, str]) -> Path:
             f"{path.name} has no {unknown} column; the table contract is the "
             "contract")
     content_id = str(values.get("content_id") or "")
-    if not content_id:
-        raise TableError("a row update needs a content_id")
-    for row in rows:
-        if row.get("content_id") == content_id:
-            row.update(values)
-            break
+    row = _matching_row(rows, content_id)
+    if row is not None:
+        row.update(values)
     else:
         rows.append({field: "" for field in fields} | values)
     write_rows(path, fields, rows)
@@ -81,8 +97,5 @@ def upsert_row(project: Path, values: Dict[str, str]) -> Path:
 
 
 def row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:
-    _fields, rows = read_rows(Path(project) / POSTS_CSV)
-    for row in rows:
-        if row.get("content_id") == content_id:
-            return row
-    return None
+    _fields, rows = read_rows(_table_path(project))
+    return _matching_row(rows, content_id)

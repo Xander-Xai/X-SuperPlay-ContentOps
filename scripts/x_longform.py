@@ -46,6 +46,9 @@ from x_post import Refusal, account_for, valid_status_url  # noqa: E402
 
 from contentops.publish import x_formats  # noqa: E402
 from contentops.publish import x_posts_table  # noqa: E402
+from contentops.publish.x_paths import (  # noqa: E402
+    ContentRecordPathError, content_record_path, create_content_record, verify_record_id,
+)
 from contentops.publish.x_tables import PENDING_STATUS  # noqa: E402
 from contentops.publish.x_longform import (  # noqa: E402
     SCHEMA,
@@ -71,7 +74,19 @@ def _now() -> str:
 
 
 def record_path(project: Path, content_id: str) -> Path:
-    return Path(project) / RECORD_DIR / f"{content_id}.json"
+    try:
+        return content_record_path(project, content_id, kind="longform")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+
+
+def _load_exact_longform(path: Path, content_id: str) -> Dict[str, Any]:
+    record = load_longform(path)
+    try:
+        verify_record_id(record, content_id)
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    return record
 
 
 def action_new(project: Path, account: Dict[str, Any], content_id: str,
@@ -139,9 +154,12 @@ def action_new(project: Path, account: Dict[str, Any], content_id: str,
             },
         },
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
+    try:
+        create_content_record(project, record, kind="longform")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    except FileExistsError:
+        raise Refusal("RECORD_EXISTS", f"{path.name} already exists") from None
     return {"action": "new", "content_id": content_id, "record": path.as_posix(),
             "next": "fill the prose, facts and media, then run --check"}
 
@@ -151,7 +169,7 @@ def _issues_payload(issues: List[Any]) -> List[Dict[str, str]]:
 
 
 def action_check(project: Path, account: Dict[str, Any], content_id: str) -> Dict[str, Any]:
-    record = load_longform(record_path(project, content_id))
+    record = _load_exact_longform(record_path(project, content_id), content_id)
     issues = validate_longform(record, account, root=Path(project))
     verdict = longform_verdict(record, account, root=Path(project))
     delivery = delivery_verdict(record, account, Path(project))
@@ -162,7 +180,7 @@ def action_check(project: Path, account: Dict[str, Any], content_id: str) -> Dic
 
 
 def action_package(project: Path, account: Dict[str, Any], content_id: str) -> Dict[str, Any]:
-    record = load_longform(record_path(project, content_id))
+    record = _load_exact_longform(record_path(project, content_id), content_id)
     verdict = longform_verdict(record, account, root=Path(project))
     delivery = delivery_verdict(record, account, Path(project))
     if verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH":
@@ -183,7 +201,7 @@ def action_package(project: Path, account: Dict[str, Any], content_id: str) -> D
 def action_mark_published(project: Path, account: Dict[str, Any], content_id: str,
                           url: str) -> Dict[str, Any]:
     path = record_path(project, content_id)
-    record = load_longform(path)
+    record = _load_exact_longform(path, content_id)
     verdict = longform_verdict(record, account, root=Path(project))
     repeated_report = (verdict == "USER_REPORTED_UNVERIFIED"
                        and record.get("status_url") == url.strip())
@@ -317,7 +335,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         for issue in refusal.issues:
             print(f"  {issue}", file=sys.stderr)
         return 1
-    except (LongformFormatError, LongformPackageBlocked) as exc:
+    except (LongformFormatError, LongformPackageBlocked, x_posts_table.TableError) as exc:
         print(f"[x_longform] BLOCKED: {exc}", file=sys.stderr)
         return 1
     except x_formats.UnknownFormat as exc:

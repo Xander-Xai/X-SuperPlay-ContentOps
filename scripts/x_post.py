@@ -55,6 +55,9 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import X_SCHEMA  # noqa: E402
+from contentops.publish.x_paths import (  # noqa: E402
+    ContentRecordPathError, content_record_path, create_content_record, resolve_inside, verify_record_id,
+)
 from contentops.publish import (  # noqa: E402
     AWAITING,
     SCHEMA,
@@ -157,7 +160,19 @@ def account_for(project: Path) -> Dict[str, Any]:
 
 
 def post_path(project: Path, content_id: str) -> Path:
-    return Path(project) / "posts" / f"{content_id}.json"
+    try:
+        return content_record_path(project, content_id, kind="short")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+
+
+def _load_exact_post(path: Path, content_id: str) -> Dict[str, Any]:
+    record = load_post(path)
+    try:
+        verify_record_id(record, content_id)
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    return record
 
 
 def _post_ids(project: Path) -> List[str]:
@@ -178,6 +193,13 @@ def _content_ids(project: Path) -> List[str]:
     longform = Path(project) / "longform"
     if longform.is_dir():
         ids.update(path.stem for path in longform.glob("*.json"))
+    for content_id in ids:
+        # Check both namespaces so a legacy duplicate can't be silently
+        # collapsed into a single posts.csv identity.
+        try:
+            content_record_path(project, content_id, kind="longform" if (longform / f"{content_id}.json").is_file() else "short")
+        except ContentRecordPathError as exc:
+            raise Refusal(exc.code, exc.detail) from None
     return sorted(ids)
 
 
@@ -283,11 +305,14 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
 def _write_post(path: Path, post: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(post, indent=2, ensure_ascii=False) + "\n",
-                   encoding="utf-8")
+                    encoding="utf-8")
 
 
 def _receipt(project: Path, name: str, payload: Dict[str, Any]) -> Path:
-    path = Path(project) / "receipts" / name
+    relative = f"receipts/{name}"
+    if resolve_inside(Path(project), relative) is None:
+        raise Refusal("CONTENT_RECORD_PATH_INVALID", "receipt must stay in the real project directory")
+    path = Path(project) / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                     encoding="utf-8")
@@ -339,7 +364,12 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
         raise Refusal("POST_FORMAT_UNKNOWN", f"unsupported post_format {post_format!r}")
     post = _template(account, content_id, topic.strip(), sources, mode, prompt_ref,
                      language, post_format, purpose, original_input, declared_by)
-    _write_post(path, post)
+    try:
+        create_content_record(project, post, kind="short")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    except FileExistsError:
+        raise Refusal("POST_EXISTS", f"{path.name} already exists") from None
 
     publication = account.get("publication") or {}
     handle = publication.get("handle") if publication.get("handle_status") == "CONFIRMED" else ""
@@ -396,7 +426,7 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
 def action_check(project: Path, content_id: str) -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
-    post = load_post(path)
+    post = _load_exact_post(path, content_id)
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     receipt = _receipt(project, f"x-check-{content_id}.json", {
@@ -430,7 +460,7 @@ def _lengths(post: Dict[str, Any]) -> List[Tuple[int, int]]:
 
 def action_package(project: Path, content_id: str) -> Dict[str, Any]:
     account = account_for(project)
-    post = load_post(post_path(project, content_id))
+    post = _load_exact_post(post_path(project, content_id), content_id)
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     if verdict not in ("READY", "PUBLISHED"):
@@ -446,7 +476,7 @@ def action_mark_published(project: Path, content_id: str, url: str,
                           reviewer: Optional[str], opinion: Optional[str]) -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
-    post = load_post(path)
+    post = _load_exact_post(path, content_id)
     verdict = post_verdict(post, account, root=project)
     if verdict != "READY":
         raise Refusal(
@@ -513,7 +543,7 @@ def action_verify_log(project: Path) -> Dict[str, Any]:
     ids = _post_ids(project)
     published = set()
     for content_id in ids:
-        post = load_post(post_path(project, content_id))
+        post = _load_exact_post(post_path(project, content_id), content_id)
         row = _row_for(project, content_id)
         if post.get("status") == "published":
             published.add(content_id)
@@ -733,7 +763,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"REFUSED {refusal.code}: {refusal.detail}", file=sys.stderr)
             _print_issues(refusal.issues)
         return EXIT_REFUSED
-    except (PostFormatError, PackageBlocked, PublisherUnavailable) as refused:
+    except (PostFormatError, PackageBlocked, PublisherUnavailable, x_posts_table.TableError) as refused:
         if args.json:
             print(json.dumps({"status": "BLOCKED", "reason": str(refused)},
                              ensure_ascii=False, indent=2))
