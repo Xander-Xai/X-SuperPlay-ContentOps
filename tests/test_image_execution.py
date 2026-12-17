@@ -15,6 +15,8 @@ that the spy was never built is the whole point of the suite.
 from __future__ import annotations
 
 import json
+import hashlib
+from types import SimpleNamespace
 import io
 import os
 import multiprocessing
@@ -61,19 +63,21 @@ def selection(**overrides) -> dict:
     return record
 
 
-class Receipt:
-    output_sha256 = "a" * 64
-    canonical_path = "assets/generated.png"
-
-
 class Outcome:
-    def __init__(self, reused: bool = False) -> None:
-        self.receipt = Receipt()
+    def __init__(self, path, reused: bool = False) -> None:
+        from test_image_provider_route import png
+        path.parent.mkdir(parents=True, exist_ok=True)
+        raw = png(1500, 600)
+        path.write_bytes(raw)
+        self.receipt = SimpleNamespace(output_sha256=hashlib.sha256(raw).hexdigest(),
+                                       canonical_path=str(path))
+        self.asset = SimpleNamespace(canonical_path=str(path), technical_qc={})
         self.reused = reused
 
 
 class SpyProvider:
-    def __init__(self, behaviour=None, calls: list = None) -> None:
+    def __init__(self, path, behaviour=None, calls: list = None) -> None:
+        self.path = path
         self.behaviour = behaviour
         self.calls = calls if calls is not None else []
 
@@ -81,7 +85,7 @@ class SpyProvider:
         self.calls.append(request)
         if self.behaviour is not None:
             raise self.behaviour
-        return Outcome()
+        return Outcome(self.path)
 
 
 class Base(unittest.TestCase):
@@ -109,7 +113,7 @@ class Base(unittest.TestCase):
     def spy_factory(self, behaviour=None):
         def factory():
             self.calls.append("constructed")
-            return SpyProvider(behaviour, [])
+            return SpyProvider(self.base / "work" / "fixture-minimax.png", behaviour, [])
         return factory
 
     def execute(self, behaviour=None):
@@ -417,7 +421,7 @@ class AcceptanceTest(Base):
         class Finishing:
             def generate_image(self, req):
                 case.cli("--cancel")
-                return Outcome()
+                return Outcome(case.base / "work" / "fixture-minimax.png")
         with self.assertRaises(route.ProviderSelectionRequired):
             image_execution.execute_task(self.project, "t1", environment=PRESENT,
                                          provider_factory=Finishing, request_factory=dict)
@@ -452,13 +456,106 @@ class AcceptanceTest(Base):
         with self.assertRaises(image_execution.ExecutionBusy):
             self.execute()
         self.assertFalse(self.calls)
-        self.cli("--resolve-unknown", "--decision", "CONFIRM_DELIVERED",
-                 "--authorized-by", "test owner", "--note", "checked fixture")
+        args = ("--resolve-unknown", "--decision", "CONFIRM_DELIVERED",
+                "--authorized-by", "test owner", "--note", "checked fixture")
+        self.cli(*args, code=1)
+        self.assertEqual(self.saved_selection()["images_delivered"], 0)
+        self.assertEqual(self.state()["status"], "UNKNOWN_OUTCOME")
+        work = self.base / "work"
+        recovered = work / "restored.png"
+        out = Outcome(recovered)
+        digest = out.receipt.output_sha256
+        self.cli(*args, "--image", "chart", "--file", str(recovered), "--sha256", digest, code=1)
+        self.cli(*args, "--image", "cover", "--file", str(recovered), "--sha256", "0" * 64, code=1)
+        recovered_off_scope = self.project / "outside.png"
+        Outcome(recovered_off_scope)
+        self.cli(*args, "--image", "cover", "--file", str(recovered_off_scope), "--sha256", digest, code=1)
+        self.cli(*args, "--image", "cover", "--file", str(recovered), "--sha256", digest)
+        returned = image_execution.returned_asset(self.project, "t1", "cover")
+        self.assertEqual(returned["sha256"], digest)
+        self.assertEqual(returned["path"], recovered.relative_to(self.project).as_posix())
         self.assertEqual(self.saved_selection()["images_delivered"], 1)
         self.assertEqual(self.saved_selection()["rounds_used"], 1)
-        self.cli("--resolve-unknown", "--decision", "CONFIRM_DELIVERED",
-                 "--authorized-by", "test owner", "--note", "again", code=1)
+        self.cli(*args, "--image", "cover", "--file", str(recovered), "--sha256", digest, code=1)
         self.assertEqual(self.saved_selection()["images_delivered"], 1)
+        self.assertFalse(self.calls)
+
+    def test_interrupted_confirmation_has_one_result_and_one_debit(self):
+        self.write_selection()
+        with self.assertRaises(TimeoutError):
+            self.execute(TimeoutError("test timeout before return"))
+        out = Outcome(self.base / "work" / "fixture-restored.png")
+        evidence = {"image_id": "cover", "file_path": Path(out.asset.canonical_path),
+                    "sha256": out.receipt.output_sha256}
+        record = dict(note="checked the named local image", resolved_by="Fixture Owner")
+        originals = image_execution._write_json
+        def simulate_crash(path, doc):
+            if path == image_execution.state_path(self.project, "t1") and doc.get("status") == "RESOLVED":
+                raise OSError("fixture interruption before the final atomic state commit")
+            return originals(path, doc)
+        with patch.object(image_execution, "_write_json", side_effect=simulate_crash):
+            with self.assertRaises(OSError):
+                image_execution.resolve_unknown(self.project, "t1", decision="CONFIRM_DELIVERED",
+                                                **record, **evidence)
+        self.assertEqual(self.state()["status"], "UNKNOWN_OUTCOME")
+        self.assertEqual(self.saved_selection()["images_delivered"], 1)
+        with self.assertRaises(image_execution.ExecutionBusy):
+            image_execution.returned_asset(self.project, "t1", "cover")
+        with self.assertRaises(image_execution.ExecutionStateError):
+            image_execution.resolve_unknown(self.project, "t1", decision="ACCEPT_MISSING", **record)
+        answer = image_execution.resolve_unknown(self.project, "t1", decision="CONFIRM_DELIVERED",
+                                                 **record, **evidence)
+        self.assertEqual(answer["state"]["status"], "RESOLVED")
+        self.assertEqual(self.saved_selection()["images_delivered"], 1)
+        self.assertEqual(self.saved_selection()["rounds_used"], 1)
+        self.assertEqual(image_execution.returned_asset(self.project, "t1", "cover")["sha256"],
+                         evidence["sha256"])
+
+    def test_moved_and_copied_outputs_cannot_turn_into_unbound_local_art(self):
+        from shutil import copyfile
+        from contentops.graphic.package import GraphicPackageError, _images
+        from contentops.media.visual_task_input import validate_visual_task_input
+        self.write_selection()
+        with self.assertRaises(route.TaskFormatError):
+            image_execution.execute_task(self.project, "t1", environment=PRESENT,
+                                         provider_factory=self.spy_factory(), request_factory=dict,
+                                         out_dir=self.project / "assets" / "graphics")
+        self.assertFalse(self.calls)
+        self.assertEqual(self.saved_selection()["rounds_used"], 0)
+        self.execute()
+        rec = image_execution.returned_asset(self.project, "t1", "cover")
+        src = self.project / rec["path"]
+        normal = self.project / "assets" / "graphics"
+        normal.mkdir(parents=True)
+        copied = normal / "copy.png"
+        moved = normal / "renamed.png"
+        copyfile(src, copied)
+        src.rename(moved)
+        self.cli("--cancel")
+        for candidate in (copied, moved):
+            with self.assertRaisesRegex(GraphicPackageError, "IMAGE_TASK_INVALID"):
+                _images(self.project, [{"asset_id": "cover", "path": candidate.relative_to(self.project).as_posix()}])
+        # Archive lineage survives slot reuse or rotation of current return receipts.
+        image_execution.result_receipt_path(self.project, "t1", "cover").rename(
+            self.project / "receipts" / "previous-slot-view.json")
+        with self.assertRaisesRegex(ValueError, "needs an image_task"):
+            validate_visual_task_input(self.project, moved, {})
+        from test_image_provider_route import png
+        local = normal / "local-chart.png"
+        local.write_bytes(png(400, 240))
+        self.assertIsNone(validate_visual_task_input(self.project, local, {}))
+
+    def test_manual_imports_keep_their_origin_when_renamed(self):
+        from contentops.media.visual_task_input import validate_visual_task_input
+        self.choose(route.CHATGPT_WEB_MANUAL)
+        self.cli("--handoff")
+        source = Path(self.output())
+        self.cli("--import", "--image", "cover", "--file", str(source))
+        moved = self.project / "renamed-manual.png"
+        source.rename(moved)
+        with self.assertRaisesRegex(ValueError, "needs an image_task"):
+            validate_visual_task_input(self.project, moved, {})
+
 
 
 if __name__ == "__main__":

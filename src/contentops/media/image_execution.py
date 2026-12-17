@@ -37,6 +37,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import uuid
 from contextlib import contextmanager
 from functools import wraps
 from datetime import datetime, timezone
@@ -115,11 +117,16 @@ def _read_json(path: Path) -> Dict[str, Any]:
 
 def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(dict(payload), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with temporary.open("x", encoding="utf-8") as stream:
+            json.dump(dict(payload), stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -358,6 +365,58 @@ def enforce_cash_cap(selection, capability):
         raise route.ProviderSelectionRequired("SELECTION_BUDGET_UNMEASURABLE: cannot enforce a hard cash cap; stop or obtain a different explicit grant")
 
 
+def result_receipt_path(project: Path, task_id: str, image_id: str) -> Path:
+    return Path(project) / "receipts" / f"image-import-{task_id}-{image_id}.json"
+
+
+def record_asset_return(project: Path, receipt: Mapping[str, Any]) -> Path:
+    """Keep a content-addressed origin even if the mutable slot is redelivered."""
+    project = Path(project).resolve()
+    digest = str(receipt["sha256"])
+    path = (project / receipt["path"]).resolve()
+    if (not re.fullmatch(r"[0-9a-f]{64}", digest) or not path.is_relative_to(project)
+            or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
+        raise ExecutionStateError("Returned asset and receipt digest must match")
+    origin = project / "receipts" / "image-origins" / digest
+    # Use stable, path-independent content recognition without making one
+    # task's mutable slot record the only evidence of the asset's origin.
+    identity = json.dumps([receipt[k] for k in ("task_id", "image_id", "grant_id")],
+                          ensure_ascii=False).encode("utf-8")
+    _write_json(origin / (hashlib.sha256(identity).hexdigest() + ".json"), receipt)
+    target = result_receipt_path(project, receipt["task_id"], receipt["image_id"])
+    _write_json(target, receipt)
+    return target
+
+
+def is_known_provider_asset(project: Path, path: Path) -> bool:
+    """Recognize moved/copied bytes for this project, plus legacy slot receipts."""
+    project, path = Path(project).resolve(), Path(path).resolve()
+    receipts = project / "receipts"
+    current = tuple(receipts.glob("image-import-*.json"))
+    archive = receipts / "image-origins"
+    if not current and not archive.is_dir():
+        return False
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if any((archive / digest).glob("*.json")):
+        return True
+    for candidate in current:
+        rec = _read_json(candidate)
+        if (rec.get("schema") == route.IMPORT_SCHEMA and rec.get("generated") is True
+                and (rec.get("sha256") == digest or
+                     isinstance(rec.get("path"), str) and (project / rec["path"]).resolve() == path)):
+            return True
+    return False
+
+
+def _provider_result(task_id, image_id, selection, project, path, digest, quality, *, kind="provider_call"):
+    return {"schema": route.IMPORT_SCHEMA, "task_id": task_id, "image_id": image_id,
+            "grant_id": selection["grant_id"], "content_sha256": selection["content_sha256"],
+            "provider": selection["provider"], "provider_kind": kind,
+            "path": path.relative_to(project.resolve()).as_posix(), "sha256": digest,
+            "technical_qc": quality, "generated": True, "evidence_capable": False,
+            "production_ready": False, "human_review": "PENDING_FOUNDER_REVIEW"}
+
+
 @serialized
 def execute_task(
     project: Path,
@@ -466,9 +525,14 @@ def execute_task(
         return {"action": str(plan.get("action")), "plan": plan, "state": state}
 
     provider_name = str(selection.get("provider") or "")
-    work_dir = (Path(out_dir) if out_dir is not None else base / "work").resolve()
-    if not work_dir.is_relative_to(project.resolve()):
-        raise route.TaskFormatError("Output must stay inside the authorized project")
+    task_work = base.resolve() / "work"
+    work_dir = Path(out_dir).resolve() if out_dir is not None else task_work.resolve()
+    if not work_dir.is_relative_to(task_work):
+        raise route.TaskFormatError("Output must stay inside this task's image-tasks/<id>/work subtree")
+    slot_index = int(selection.get("images_delivered", 0))
+    if slot_index >= len(slot_ids):
+        raise route.ProviderSelectionRequired("Every requested slot is already delivered")
+    slot_id = slot_ids[slot_index]
 
     attempt = GenerationAttemptRecord(
         provider=provider_name,
@@ -491,7 +555,9 @@ def execute_task(
         pending = {"schema": EXECUTION_SCHEMA, "at": _now(now), "status": "UNKNOWN_OUTCOME",
                    "attempt_id": attempt.attempt_id, "rounds_used": reserved["rounds_used"],
                    "images_before": selection.get("images_delivered", 0),
-                   "provider": provider_name}
+                   "provider": provider_name, "image_id": slot_id,
+                   "grant_id": selection["grant_id"], "content_sha256": task_digest(task),
+                   "work_dir": work_dir.relative_to(project.resolve()).as_posix()}
         _write_json(state_path(project, task_id), _append_run(state, pending))
         _write_selection(project, task_id, reserved)
         attempt.write(work_dir)
@@ -509,20 +575,14 @@ def execute_task(
         try:
             if outcome is not None:
                 asset = getattr(outcome, "asset", None)
-                if asset is not None:
-                    output_path = Path(asset.canonical_path).resolve()
-                    if (not output_path.is_relative_to(project.resolve()) or not output_path.is_file()
-                            or hashlib.sha256(output_path.read_bytes()).hexdigest() != _asset_sha256(outcome)):
-                        raise ExecutionStateError("Provider result needs reconciliation: unbound output")
-                    slot_id = slot_ids[int(selection.get("images_delivered", 0))]
-                    _write_json(project / "receipts" / f"image-import-{task_id}-{slot_id}.json", {
-                        "schema": route.IMPORT_SCHEMA, "task_id": task_id, "image_id": slot_id,
-                        "grant_id": selection["grant_id"], "content_sha256": task_digest(task),
-                        "provider": provider_name, "provider_kind": "provider_call",
-                        "path": output_path.relative_to(project.resolve()).as_posix(),
-                        "sha256": _asset_sha256(outcome), "technical_qc": asset.technical_qc,
-                        "generated": True, "evidence_capable": False, "production_ready": False,
-                        "human_review": "PENDING_FOUNDER_REVIEW"})
+                if asset is None:
+                    raise ExecutionStateError("Provider result needs reconciliation: no usable image asset")
+                output_path = Path(asset.canonical_path).resolve()
+                if not output_path.is_relative_to(work_dir):
+                    raise ExecutionStateError("Provider result needs reconciliation: unbound output directory")
+                record_asset_return(project, _provider_result(
+                    task_id, slot_id, selection, project, output_path,
+                    _asset_sha256(outcome), asset.technical_qc))
                 attempt.mark_succeeded(
                     _asset_sha256(outcome), _receipt_ref(outcome))
                 attempt.write(work_dir)
@@ -557,6 +617,9 @@ def execute_task(
                     "failure_class": type(failure).__name__,
                     "refunded": refunded,
                     "images_before": selection.get("images_delivered", 0),
+                    "image_id": slot_id, "grant_id": selection["grant_id"],
+                    "content_sha256": task_digest(task),
+                    "work_dir": work_dir.relative_to(project.resolve()).as_posix(),
                     "attempt_id": attempt.attempt_id,
                     "rounds_used": final.get("rounds_used"),
                     "detail": attempt.failure_reason,
@@ -598,7 +661,7 @@ def returned_asset(project: Path, task_id: str, image_id: str) -> Dict[str, Any]
     state = load_state(project, task_id)
     if state.get("status") == "UNKNOWN_OUTCOME":
         raise ExecutionBusy("Unreconciled provider outcome")
-    rec = _read_json(project / "receipts" / f"image-import-{task_id}-{image_id}.json")
+    rec = _read_json(result_receipt_path(project, task_id, image_id))
     if any(rec.get(k) != val for k, val in (("schema", route.IMPORT_SCHEMA),
            ("grant_id", grant["grant_id"]), ("content_sha256", task_digest(task)),
            ("provider", grant["provider"]), ("task_id", task_id), ("image_id", image_id))):
@@ -691,7 +754,8 @@ def _receipt_ref(outcome: Any) -> Optional[str]:
 
 @serialized
 def resolve_unknown(project: Path, task_id: str, *, decision: str, note: str,
-                    resolved_by: str, now: Optional[datetime] = None) -> Dict[str, Any]:
+                    resolved_by: str, now: Optional[datetime] = None, image_id: Optional[str] = None,
+                    file_path: Optional[Path] = None, sha256: Optional[str] = None) -> Dict[str, Any]:
     """Record a person's answer about an attempt that may have produced a file.
 
     Only a human may call this. ``ACCEPT_MISSING`` says no image exists and the
@@ -717,31 +781,71 @@ def resolve_unknown(project: Path, task_id: str, *, decision: str, note: str,
         raise ExecutionStateError("a resolution needs a written note")
 
     run = state["runs"][-1]
-    grant = route.load_selection(task_dir(project, task_id) / SELECTION_FILE)
-    if "images_before" not in run or "rounds_used" not in run:
-        raise ExecutionStateError("Unknown attempt lacks reservation evidence; reconcile offline")
-    # Absolute watermarks make a crash after this write safe to resolve again.
-    grant["rounds_used"] = max(grant.get("rounds_used", 0), run["rounds_used"])
+    base = task_dir(project, task_id)
+    task = _read_json(base / TASK_FILE)
+    task.setdefault("task_id", task_id)
+    grant = route.load_selection(base / SELECTION_FILE)
+    if ("images_before" not in run or "rounds_used" not in run or
+            run.get("grant_id") != grant.get("grant_id") or
+            run.get("provider") != grant.get("provider")):
+        raise ExecutionStateError("Unknown attempt lacks matching grant reservation; reconcile offline")
+
+    result = None
     if decision == "CONFIRM_DELIVERED":
+        bound_selection(project, task_id, task, grant)
+        if (image_id != run.get("image_id") or not image_id or not file_path
+                or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or ""))
+                or run.get("content_sha256") != task_digest(task)):
+            raise ExecutionStateError("CONFIRM_DELIVERED needs the reserved --image, actual --file and its --sha256")
+        path = (project / file_path).resolve()
+        work = (project / run["work_dir"]).resolve()
+        if (not work.is_relative_to(base.resolve() / "work") or not path.is_relative_to(work)
+                or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != sha256):
+            raise ExecutionStateError("Recovered file not in the attempt output directory or SHA does not match")
+        from contentops.media.image_qc import measure_image
+        qc = measure_image(path)
+        slot = task["images"][run["images_before"]]
+        if (not qc.approved or any(slot.get(d) and slot[d] != getattr(qc, d) for d in ("width", "height"))
+                or run["images_before"] + 1 > grant["image_count"]):
+            raise ExecutionStateError("Recovered file failed decode, slot dimensions or authorized image count")
+        for previous in (project / "receipts").glob(f"image-import-{task_id}-*.json"):
+            other = _read_json(previous)
+            if (other.get("task_id") == task_id and other.get("grant_id") == grant["grant_id"]
+                    and other.get("image_id") != image_id and other.get("sha256") == sha256):
+                raise ExecutionStateError("This result is already counted for another slot")
+        result = _provider_result(task_id, image_id, grant, project, path, sha256,
+                                  qc.as_dict(), kind="operator_reconciled")
+    elif image_id is not None or file_path is not None or sha256 is not None:
+        raise ExecutionStateError("ACCEPT_MISSING cannot carry a delivered asset")
+
+    receipt = {"schema": RESOLUTION_SCHEMA, "task_id": task_id, "decision": decision,
+               "note": str(note).strip(), "resolved_by": str(resolved_by).strip(),
+               "resolved_at": _now(now), "attempt_id": run["attempt_id"],
+               "result": result}
+    existing = state.get("pending_resolution")
+    if existing is not None:
+        comparables = ("decision", "attempt_id", "resolved_by", "result")
+        if any(existing.get(key) != receipt[key] for key in comparables):
+            raise ExecutionStateError("An interrupted resolution must resume with the same evidence and outcome")
+        receipt = existing
+    else:
+        # Commit the intended resolution first. All subsequent records are
+        # idempotent writes; consumers remain blocked until final state.
+        state = {**state, "pending_resolution": receipt}
+        _write_json(state_path(project, task_id), state)
+
+    if result is not None:
+        record_asset_return(project, result)
+    grant["rounds_used"] = max(grant.get("rounds_used", 0), run["rounds_used"])
+    if result is not None:
         grant["images_delivered"] = max(grant.get("images_delivered", 0), run["images_before"] + 1)
     _write_selection(project, task_id, grant)
-
-    receipt = {
-        "schema": RESOLUTION_SCHEMA,
-        "task_id": str(task_id),
-        "decision": decision,
-        "note": str(note).strip(),
-        "resolved_by": str(resolved_by).strip(),
-        "resolved_at": _now(now),
-    }
     state = _append_run(state, {
-        "schema": EXECUTION_SCHEMA,
-        "at": receipt["resolved_at"],
-        "status": "RESOLVED",
-        "provider_call": False,
-        "decision": decision,
-        "resolved_by": receipt["resolved_by"],
-    })
+        "schema": EXECUTION_SCHEMA, "at": receipt["resolved_at"], "status": "RESOLVED",
+        "provider_call": False, "decision": decision, "resolved_by": receipt["resolved_by"],
+        "attempt_id": run["attempt_id"], "image_id": image_id, "asset_sha256": sha256,
+        "rounds_used": grant["rounds_used"], "images_delivered": grant.get("images_delivered", 0)})
+    state.pop("pending_resolution", None)
     receipts = project / "receipts"
     receipts.mkdir(parents=True, exist_ok=True)
     target = receipts / f"image-execution-resolution-{task_id}.json"

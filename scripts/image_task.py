@@ -232,11 +232,11 @@ def action_import(args: argparse.Namespace) -> Dict[str, Any]:
     count = sum(bool(entry.get("imported")) for entry in handoff["images"])
     if count > grant["image_count"]:
         raise route.ProviderSelectionRequired("Approved image count exhausted")
+    # Register origin before the mutable handoff or counters advance; even an
+    # interrupted import must never become anonymous local media.
+    receipt_path = image_execution.record_asset_return(project, receipt)
     grant["images_delivered"] = count
     _write_json(task_dir(project, args.task) / SELECTION_FILE, grant)
-    receipts = project / "receipts"
-    receipt_path = receipts / f"image-import-{args.task}-{args.image}.json"
-    _write_json(receipt_path, receipt)
     _write_json(path, handoff)
     image_execution.bound_selection(project, args.task, task, grant)
     return {"action": "import", "task_id": args.task, "image": args.image,
@@ -264,6 +264,8 @@ def action_resolve_unknown(args: argparse.Namespace) -> Dict[str, Any]:
         decision=args.decision,
         note=args.note or "",
         resolved_by=args.authorized_by or "",
+        image_id=args.image, file_path=Path(args.file) if args.file else None,
+        sha256=args.sha256,
     )
 
 
@@ -372,13 +374,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--note", default="", help="why (required for --resolve-unknown "
                                                    "and --break-lease)")
     parser.add_argument("--out-dir", default=None,
-                        help="where the provider writes working files")
+                        help="optional subdirectory inside this task's work area")
     parser.add_argument("--scope", default="", help="what the choice covers")
     parser.add_argument("--host-tool", action="append", default=[],
                         help="a native host tool this session actually exposes "
                              "(e.g. codex_imagegen); only declare what is real")
     parser.add_argument("--image", help="which image slot the file fills")
-    parser.add_argument("--file", help="the file a person produced")
+    parser.add_argument("--file", help="human handoff file or recovered provider output")
+    parser.add_argument("--sha256", help="matching SHA-256 of the recovered file for CONFIRM_DELIVERED")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 

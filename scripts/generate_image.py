@@ -59,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--width", type=int, default=None)
     parser.add_argument("--height", type=int, default=None)
     parser.add_argument("--out-dir", default=None,
-                        help="where the provider writes its working files")
+                        help="optional subdirectory inside this task's work area")
     parser.add_argument(
         "--health", action="store_true",
         help="report provider availability only; generates nothing")

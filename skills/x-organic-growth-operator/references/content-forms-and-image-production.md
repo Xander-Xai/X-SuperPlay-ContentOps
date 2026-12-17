@@ -199,8 +199,12 @@ provider task is the only case that refunds. Two runs of the same task cannot
 overlap: an `O_EXCL` lease refuses the second. A timeout or interrupt after
 dispatch leaves `UNKNOWN_OUTCOME`, and only a named person can clear it with
 `--resolve-unknown --decision ACCEPT_MISSING|CONFIRM_DELIVERED --note ... --authorized-by ...`.
-A cash budget against a provider whose price is unobservable is refused unless
-the owner records `--acknowledge-unknown-cost`.
+A hard cash budget against a provider whose price is unobservable is refused.
+`--acknowledge-unknown-cost` records awareness only, never overrides the cap.
+`CONFIRM_DELIVERED` additionally needs the reserved `--image`, the actual
+`--file` inside the attempt work area and its `--sha256`; a note cannot count
+an absent or unreadable result, and reconciliation does not call a provider
+or refund the reserved round.
 
 ### Recording the choice
 

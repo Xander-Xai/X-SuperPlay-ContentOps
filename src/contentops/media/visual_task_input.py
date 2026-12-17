@@ -15,15 +15,19 @@ def validate_visual_task_input(project: Path, path: Path, item: Mapping[str, Any
     reserved = any(rel.is_relative_to(root / p) for p in
                    ("assets/image-imports", "image-tasks"))
     binding = item.get("image_task")
+    from contentops.media.image_execution import is_known_provider_asset, returned_asset
     if binding is None and not reserved:
-        return None
+        try:
+            tracked = is_known_provider_asset(root, rel)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ValueError(f"cannot establish local image provenance: {exc}") from exc
+        if not tracked:
+            return None
     if not isinstance(binding, Mapping):
         raise ValueError("a provider image needs an image_task task_id/image_id binding")
     task_id, image_id = binding.get("task_id"), binding.get("image_id")
     if not all(isinstance(v, str) and v.strip() for v in (task_id, image_id)):
         raise ValueError("image_task requires a task_id and image_id")
-    from contentops.media.image_execution import returned_asset
-
     try:
         result = returned_asset(root, task_id, image_id)
         if (root / result["path"]).resolve() != rel:
