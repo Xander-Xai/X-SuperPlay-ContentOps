@@ -473,11 +473,33 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                        else "cannot execute: " + "; ".join(problems))}
 
 
+def delivery_format(target: Any) -> Optional[str]:
+    """Translate the canonical router's intent into the production vocabulary."""
+    if target == "TEXT_ARTICLE":
+        return "GRAPHIC_TEXT"
+    if target == "VIDEO":
+        return "VIDEO"
+    return None
+
+
 def _is_graphic_line(project: Path) -> bool:
-    """A GRAPHIC_TEXT project has no M5 script; this preflight only covers VIDEO."""
-    return (not (project / "script" / "script.json").is_file()
-            and ((project / "draft.md").is_file()
-                 or (project / "graphic-input.json").is_file()))
+    from contentops.workflow import preresearch
+
+    video_inputs = (project / "script/script.json").is_file()
+    graphic_inputs = any((project / name).is_file() for name in ("draft.md", "graphic-input.json"))
+    if preresearch.requires_author_binding(project):
+        plan = preresearch.check(project)
+        if not preresearch.author_signed(project, plan):
+            raise GateError("SIGNED_AUTHOR_DIRECTION_REQUIRED", "Resolve the current signed content direction.")
+        intent = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+        target = delivery_format(intent.get("target_pipeline"))
+        if target is None:
+            raise GateError("CONTENT_ROUTE_UNKNOWN", "Bind a supported router intent.")
+        if (target == "GRAPHIC_TEXT" and video_inputs) or (target == "VIDEO" and graphic_inputs):
+            raise GateError("CONTENT_ROUTE_CONFLICT", "Resolve inputs from the other production line.")
+        return target == "GRAPHIC_TEXT"
+    # Existing records predating author-direction retain their historical behavior.
+    return not video_inputs and graphic_inputs
 
 
 def _project_refs(project: Path) -> List[Dict[str, Any]]:
@@ -650,9 +672,8 @@ def check_content(project: Path, *, before_bootstrap: bool = False) -> Dict[str,
     bootstrap. That bootstrap may run only after research and human copy review.
     A skipped evidence-materialization check is never reported as PASS.
     """
-    graphic = _is_graphic_line(project)
     common = {"schema": "contentops.content-first-check/v1",
-              "project": project.name, "format": "GRAPHIC_TEXT" if graphic else "VIDEO",
+              "project": project.name, "format": None,
               "production_ready": False, "publish_authorized": False,
               "bootstrap_allowed": False}
     stages: List[Dict[str, Any]] = []
@@ -668,6 +689,11 @@ def check_content(project: Path, *, before_bootstrap: bool = False) -> Dict[str,
                    "review and approve the current pre-copy research.")
     if not research["ok"]:
         return result
+    try:
+        graphic = _is_graphic_line(project)
+    except GateError as exc:
+        return stage("content_route", exc.code, False, exc.detail)
+    common["format"] = "GRAPHIC_TEXT" if graphic else "VIDEO"
 
     if not _has_copy(project, graphic=graphic):
         return stage("copy_input", "COPY_MISSING", False,
@@ -841,7 +867,14 @@ def check(project: Path, *, root: Path = ROOT,
 
     # GRAPHIC_TEXT has no M5 script; it gets its own gate set rather than a
     # misleading video result or a blanket refusal.
-    if _is_graphic_line(project):
+    try:
+        graphic = _is_graphic_line(project)
+    except GateError as exc:
+        add("content_route", False, exc.detail, state=exc.code)
+        return {"schema": CHECK_SCHEMA, "ok": False, "project": project.name,
+                "checked_at": _now(), "gates": results,
+                "production_ready": False, "publish_authorized": False}
+    if graphic:
         return check_graphic(project, intent, root)
 
     # 1. Account: the single field that makes DNA-driven capabilities fire.

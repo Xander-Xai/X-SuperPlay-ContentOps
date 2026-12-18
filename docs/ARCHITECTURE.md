@@ -1,5 +1,7 @@
 # Architecture
 
+> Last verified: 2026-12-19 (#302/#303). One explicit boundary maps TEXT_ARTICLE to GRAPHIC_TEXT; VIDEO remains VIDEO. The same signed-route resolver governs new writes and preflight; a missing output never selects the other line.
+
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 

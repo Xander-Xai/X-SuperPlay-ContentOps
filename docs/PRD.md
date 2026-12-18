@@ -1,5 +1,7 @@
 # PRD — X-SuperPlay ContentOps Runtime
 
+> Last verified: 2026-12-19 (#302/#303). A graphic draft must fit the package UTF-8 byte contract before it is written, and neither production line may consume the other line's inputs. Scope still stops before platform publishing.
+
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 

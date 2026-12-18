@@ -184,21 +184,43 @@ def cmd_write_copy(args) -> int:
         _emit({"state": "BLOCKED", "code": "SIGNED_AUTHOR_DIRECTION_REQUIRED",
                "next_step": "Use grill-me and approve the current research package first."})
         return BLOCKED_EXIT
+    from production_gates import GateError, _is_graphic_line, delivery_format
+
     relative = Path("script/master.md" if args.format == "VIDEO" else "draft.md")
     intent = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
-    if intent.get("target_pipeline") != args.format:
+    if delivery_format(intent.get("target_pipeline")) != args.format:
         _emit({"state": "BLOCKED", "code": "COPY_FORMAT_MISMATCH"})
+        return BLOCKED_EXIT
+    def route_is_current() -> bool:
+        try:
+            _is_graphic_line(project)
+        except GateError as exc:
+            _emit({"state": "BLOCKED", "code": exc.code})
+            return False
+        return True
+
+    if not route_is_current():
         return BLOCKED_EXIT
     body = sys.stdin.read(262145)
     if len(body) > 262144 or not any(line.strip() and not line.lstrip().startswith("#")
                                      for line in body.splitlines()):
         _emit({"state": "BLOCKED", "code": "COPY_BODY_REQUIRED"})
         return BLOCKED_EXIT
+    if args.format == "GRAPHIC_TEXT":
+        from contentops.graphic.package import MAX_DRAFT_BYTES
+
+        size = len(body.encode("utf-8"))
+        if size > MAX_DRAFT_BYTES:
+            _emit({"state": "BLOCKED", "code": "DRAFT_SIZE_INVALID",
+                   "bytes": size, "max_bytes": MAX_DRAFT_BYTES})
+            return BLOCKED_EXIT
     # Reading input can take time; reject approval/material changes during it.
     current = preresearch.check(project)
     if (not preresearch.author_signed(project, current)
             or current["artifacts_sha256"] != report["artifacts_sha256"]):
         _emit({"state": "BLOCKED", "code": "SIGNED_AUTHOR_DIRECTION_STALE"})
+        return BLOCKED_EXIT
+    if not route_is_current():
         return BLOCKED_EXIT
     path = project / relative
     if not path.resolve().is_relative_to(project):

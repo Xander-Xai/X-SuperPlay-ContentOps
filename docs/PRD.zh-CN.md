@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 图文正式稿须在写入前符合打包字节合同，两条产线不能误读另一线输入；产品范围仍不含发布。
+
 # PRD — X-SuperPlay ContentOps 运行时
 
 

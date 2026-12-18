@@ -1,5 +1,9 @@
 # X-SuperPlay-ContentOps
 
+> Last verified: 2026-12-19 (#302/#303). The signed text route and its UTF-8 draft byte limit were verified locally; platform acceptance is separate.
+
+> 最后验证：2026-12-19（#302/#303）。 本候选用 TEXT_ARTICLE 意图写图文正式稿，写入前检查打包器已有的 204800 UTF-8 字节限额，不变更发布权限。
+
 > 证据优先、多平台的内容运营运行时，为 Xander-Xai 服务。
 
 简体中文 | [English](README.en.md)

@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 定向文案/生产套件验 UTF-8 恰好上限、两方向输入冲突、冲突时不准备或启动产线，不代表完整联网路由或真实平台测试。
+
 # 测试计划
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)

@@ -157,7 +157,7 @@ class ResearchGateCase(unittest.TestCase):
     def test_writes_real_copy_for_both_lines_after_signed_direction(self):
         for line, relative in (("VIDEO", "script/master.md"), ("GRAPHIC_TEXT", "draft.md")):
             with self.subTest(line=line):
-                _valid_artifacts(self.project, _intent(target_pipeline=line))
+                _valid_artifacts(self.project, _intent(target_pipeline="TEXT_ARTICLE" if line == "GRAPHIC_TEXT" else line))
                 code, report = self._cli("approve", "--reviewer", "Fixture",
                                          "--opinion", "Synthetic reviewed", "--confirm",
                                          "--for-sha", preresearch.fingerprint(self.project))
@@ -172,6 +172,40 @@ class ResearchGateCase(unittest.TestCase):
                 self.assertEqual(preresearch.check(self.project)["state"], "STALE")
                 (self.project / preresearch.AUTHOR_DIRECTION).unlink()
                 self.assertFalse(preresearch.check(self.project)["ok"])
+
+    def test_graphic_writer_matches_package_utf8_budget(self):
+        from contentops.graphic.package import MAX_DRAFT_BYTES
+        from contentops.routing.models import validate_intent
+
+        intent = _intent(target_pipeline="TEXT_ARTICLE")
+        self.assertEqual(validate_intent(intent), [])
+        _valid_artifacts(self.project, intent)
+        preresearch.approve(self.project, reviewer="Fixture", opinion="Reviewed")
+        self.assertEqual(self._cli("write-copy", "--format", "VIDEO", body="No cross-line write.")[1]["code"],
+                         "COPY_FORMAT_MISMATCH")
+        exact = "文" * (MAX_DRAFT_BYTES // 3) + "a" * (MAX_DRAFT_BYTES % 3)
+        code, report = self._cli("write-copy", "--format", "GRAPHIC_TEXT", body=exact + "a")
+        self.assertEqual((code, report["code"]), (4, "DRAFT_SIZE_INVALID"))
+        path = self.project / "draft.md"
+        self.assertFalse(path.exists())
+        self.assertEqual(self._cli("write-copy", "--format", "GRAPHIC_TEXT", body=exact)[0], 0)
+        self.assertEqual(path.stat().st_size, MAX_DRAFT_BYTES)
+
+    def test_writer_blocks_existing_other_lane_without_leaving_copy(self):
+        for target, lane, other, output in (
+                ("TEXT_ARTICLE", "GRAPHIC_TEXT", "script/script.json", "draft.md"),
+                ("VIDEO", "VIDEO", "graphic-input.json", "script/master.md")):
+            with self.subTest(lane=lane):
+                _valid_artifacts(self.project, _intent(target_pipeline=target))
+                preresearch.approve(self.project, reviewer="Fixture", opinion="Reviewed")
+                path = self.project / other
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+                code, report = self._cli("write-copy", "--format", lane, body="Actual text.")
+                self.assertEqual((code, report["code"]), (4, "CONTENT_ROUTE_CONFLICT"))
+                self.assertFalse((self.project / output).exists())
+                self.assertEqual(path.read_text(encoding="utf-8"), "{}")
+                path.unlink()
 
     def test_reapproving_changed_author_does_not_revalidate_old_copy_review(self):
         from contentops.workflow import copy_review

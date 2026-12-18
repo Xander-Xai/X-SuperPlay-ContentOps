@@ -1,5 +1,7 @@
 # Development Plan
 
+> Last verified: 2026-12-19 (#302/#303). The #302/#303 candidate tests GRAPHIC_TEXT at the canonical intent and disk-write boundaries; merge/release and platform acceptance remain separate tasks.
+
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > Milestone-based execution. Every milestone has an exit criterion.

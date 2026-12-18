@@ -1,5 +1,7 @@
 # Runbook
 
+> Last verified: 2026-12-19 (#302/#303). For a signed TEXT_ARTICLE route, use preresearch.py write-copy --format GRAPHIC_TEXT. If CONTENT_ROUTE_CONFLICT is returned, reconcile other-line files first; DRAFT_SIZE_INVALID means the UTF-8 body exceeded 204800 bytes and was not saved.
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 **When authoring motion:** choose one local [timeline guide](MOTION-AUTHORING-HYPERFRAMES.md) via `python scripts/skill_route.py --authoring hyperframes --stage timeline`, or one [React clip guide](MOTION-AUTHORING-REMOTION.md) via `python scripts/skill_route.py --authoring remotion --stage react-clip`. `--no-authoring` skips reading; `GUIDE_READ` does not check host discovery, certify runtime readiness or permit execution.
@@ -402,6 +404,15 @@ It writes `receipts/graphic-package.json` and `receipts/graphic-preview.md`
 with `status: AWAITING_MANUAL_REVIEW` and `publish_authorized: false`. Every
 image needs ALT text and a reviewed rights block; a missing right, a path
 escape or an undecodable image blocks the package.
+
+The routed topic stays in `00_brief/brief.json`. The graphic workflow
+writes its own `00_brief/graphic-brief.json` and, for routed projects,
+records the SHA-256 of the route it used. A changed route requires rebuilding
+and rechecking that summary. If the older shared path contains only a graphic
+summary, recover the original brief from the verified routing run or reroute
+and check research again; the old summary cannot reconstruct the topic.
+A legacy manual-only package may still be reviewed without claiming a routed
+topic or inheriting a new approval.
 
 ## 5.3 Guarded Easel host
 

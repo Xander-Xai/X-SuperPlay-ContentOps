@@ -50,9 +50,8 @@ BOUNDARY_FILE = RESEARCH_DIR / "boundary.md"
 #: ``contentops.routing.brief`` so this gate stays import-light.
 BRIEF_FILE = Path("00_brief") / "brief.json"
 
-#: The router brief dialect. ``00_brief/brief.json`` is also used by
-#: ``contentops.graphic-brief/v1``, which carries no intent -- only compare when
-#: the file actually is a router package.
+#: Historical graphic-only projects may still have their old summary at this
+#: path. It is never an authority for a router intent.
 BRIEF_SCHEMA = "contentops.content-brief/v1"
 
 ARTIFACTS: Tuple[Tuple[str, Path], ...] = (
@@ -244,9 +243,8 @@ def _validate_intent_against_brief(project: Path, intent: Dict[str, Any]) -> Lis
     different topic: re-routing rewrites ``00_brief/brief.json``, the copy in
     ``00_preresearch`` no longer matches, and the gate turns red on its own.
 
-    ``00_brief/brief.json`` is shared with the graphic line's
-    ``contentops.graphic-brief/v1``, which has no intent to compare against, so
-    the check applies only to a real router package.
+    Historical graphic-only projects may still have a prior graphic summary
+    at this path. It has no intent to compare; only a router package can bind.
     """
     brief = _read_json(project / BRIEF_FILE)
     if brief is None or brief.get("schema") != BRIEF_SCHEMA:
@@ -492,6 +490,12 @@ def bind_intent(project: Path) -> Dict[str, Any]:
     project = Path(project).resolve()
     brief = _read_json(project / BRIEF_FILE)
     intent = brief.get("intent") if isinstance(brief, dict) else None
+    if isinstance(brief, dict) and brief.get("schema") == "contentops.graphic-brief/v1":
+        raise PreresearchError(
+            "NO_ROUTED_INTENT",
+            f"{BRIEF_FILE} contains a legacy graphic summary, not a routed topic; "
+            "recover the original router brief from the verified run or route again "
+            "and recheck the research; do not reconstruct it from this summary")
     if not isinstance(intent, dict):
         raise PreresearchError(
             "NO_ROUTED_INTENT",

@@ -51,7 +51,7 @@ def _write(path: Path, payload) -> None:
                     encoding="utf-8")
 
 
-def _seed_intent(project: Path) -> dict:
+def _seed_intent(project: Path, pipeline: str = "VIDEO") -> dict:
     """The router-shaped intent this fixture's research is done against."""
     intent = {
         "schema": preresearch.INTENT_SCHEMA,
@@ -61,7 +61,7 @@ def _seed_intent(project: Path) -> dict:
         "topic": "Regression fixture topic",
         "evidence_status": "verification_required",
         "approval_status": "pending",
-        "target_pipeline": "VIDEO",
+        "target_pipeline": pipeline,
         "brief_status": "draft",
         "route_context": {"mode": "USER_TOPIC", "topic_origin": "USER_INPUT"},
         "created_at": "2026-11-12T09:00:00Z",
@@ -74,9 +74,9 @@ def _seed_intent(project: Path) -> dict:
     return intent
 
 
-def _seed_preresearch(project: Path) -> None:
+def _seed_preresearch(project: Path, pipeline: str = "VIDEO") -> None:
     """Give a fixture a signed, current pre-copy research package."""
-    _seed_intent(project)
+    _seed_intent(project, pipeline)
     folder = project / preresearch.RESEARCH_DIR
     (folder / "project-reading.md").write_text(
         "# Project read-through\n\n## Files read\n\n"
@@ -518,6 +518,7 @@ class RehearsalTests(FixtureCase):
         self.assertEqual(self._cli("content-check")[0], 0)
 
     def test_graphic_tool_demo_has_local_preview_before_materialization(self):
+        _seed_preresearch(self.project, "TEXT_ARTICLE")
         (self.project / "script" / "script.json").unlink()
         (self.project / "00_brief" / "evidence-pack.json").unlink()
         (self.project / copy_review.RECORD).unlink()
@@ -616,6 +617,7 @@ class RuntimeReadinessTests(FixtureCase):
         self.assertTrue(any("source-refs.json" in p for p in gate["problems"]))
 
     def test_graphic_line_gets_its_own_gate_set(self):
+        _seed_preresearch(self.project, "TEXT_ARTICLE")
         self._answer()
         (self.project / "script" / "script.json").unlink()
         _write(self.project / "graphic-input.json", {"title": "graphic", "images": []})
@@ -660,6 +662,7 @@ class HostProbeTests(unittest.TestCase):
 class GraphicLineTests(FixtureCase):
     def setUp(self):
         super().setUp()
+        _seed_preresearch(self.project, "TEXT_ARTICLE")
         (self.project / "script" / "script.json").unlink()
         (self.project / "script" / "claims.json").unlink()
         (self.project / "sources" / "assets.json").unlink()
@@ -683,6 +686,34 @@ class GraphicLineTests(FixtureCase):
                            "reviewed_at": "2026-11-12",
                            "review_evidence": "assets/a.rights.json"}}]})
         self._approve()
+
+    def test_signed_graphic_route_before_output_and_after_conflicting_video_file(self):
+        (self.project / "draft.md").unlink()
+        (self.project / "graphic-input.json").unlink()
+        first = gates.check_content(self.project)
+        self.assertEqual((first["format"], first["state"]), ("GRAPHIC_TEXT", "COPY_MISSING"))
+        _write(self.project / "script/script.json", {"lines": []})
+        second = gates.check_content(self.project, before_bootstrap=True)
+        self.assertEqual(second["state"], "CONTENT_ROUTE_CONFLICT")
+        self.assertFalse(second["bootstrap_allowed"])
+
+    def test_run_route_conflict_never_bootstraps_or_dispatches_a_producer(self):
+        self._answer()
+        _write(self.project / "script/script.json", {"lines": []})
+        with mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                mock.patch.object(make_content, "_produce_graphic") as graphic, \
+                mock.patch("produce_video.produce") as video, redirect_stdout(io.StringIO()) as stream:
+            code = make_content.main(["run", "--project", str(self.project)])
+        report = json.loads(stream.getvalue())
+        self.assertEqual((code, report["state"]), (4, "CONTENT_ROUTE_CONFLICT"))
+        bootstrap.assert_not_called()
+        graphic.assert_not_called()
+        video.assert_not_called()
+
+    def test_legacy_projects_retain_historical_graphic_route_fallback(self):
+        (self.project / preresearch.RECEIPT).unlink()
+        (self.project / preresearch.AUTHOR_DIRECTION).unlink()
+        self.assertTrue(gates._is_graphic_line(self.project))
 
     def test_content_check_does_not_require_graphic_assets(self):
         (self.project / "graphic-input.json").unlink()

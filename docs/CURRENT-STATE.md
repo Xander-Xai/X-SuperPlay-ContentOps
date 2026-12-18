@@ -1,5 +1,7 @@
 # Current State
 
+> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; Local #302/#303 candidate: signed projects choose a production line from their current intent even before output exists; cross-line files block. Legacy records without author binding keep their previous fallback. No real platform run is claimed.
+
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > What runs today. Verified facts only. No aspirations, no stale claims.
@@ -58,6 +60,13 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-19 route and byte-contract candidate
+
+| Item | Evidence |
+| --- | --- |
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (remote observation) |
+| Current candidate | #302/#303 local candidate, unmerged |
 
 ### Git — 2026-12-18 professional media audit
 
