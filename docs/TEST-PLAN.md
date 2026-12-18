@@ -1,5 +1,7 @@
 # Test Plan
 
+`tests/test_zhihu_ops.py` covers offline intake, role gates, stale files and distinct local native formats. Native editor, host discovery and operator release still require real evidence.
+
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.

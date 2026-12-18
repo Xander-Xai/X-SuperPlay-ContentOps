@@ -1,5 +1,7 @@
 # Architecture
 
+Zhihu is a native GRAPHIC_TEXT route: its local pilot DNA and manual handoff reuse the same ContentIntent, Bundle, media rights and signed copy; there is no separate workflow or external write. [Boundary](ZHIHU-NATIVE-OPS.md).
+
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 

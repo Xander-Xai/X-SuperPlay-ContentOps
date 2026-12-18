@@ -1,0 +1,43 @@
+{
+  "schema": "contentops.account-dna/v2",
+  "slug": "x-superplay-zhihu-pilot",
+  "identity_status": "LOCAL_PILOT_NOT_BOUND",
+  "mission": "用可复核的工程实践理解 AI 工具提效、工程学习及小型商业需求，不以粉丝数或收益预测作为选题门禁。",
+  "promise": "先回答读者的真实问题，再列能复验的做法、适用边界和自己的选择；不虚构实测、收益或经历。",
+  "decision_question": "知乎读者的问题是什么，现有回答少了什么，我能用哪项真实经验或实验证据补足？",
+  "core_audience": ["AI 应用开发者", "求职与转岗学习者", "评估工具投入的小团队及个体经营者"],
+  "platforms": [],
+  "text_platforms": ["zhihu"],
+  "content_pillars": [
+    {"name": "AI 工具提效", "scope": "Agent、工具和工作流的适用边界与实测"},
+    {"name": "商业与赚钱实践", "scope": "小型商业验证与真实需求；无付费证据不宣称付费"},
+    {"name": "技术科普", "scope": "RAG、检索和 Agent 工程解释与可复现例子"},
+    {"name": "学习与成长", "scope": "求职、面试与长期学习经验，仅使用本人认可的真实故事"}
+  ],
+  "not_doing": ["刷量", "低价值搬运", "收益保证", "未经许可的营销"],
+  "discovery": {
+    "schema": "contentops.account-discovery/v1",
+    "profile_version": "zhihu-pilot-v1",
+    "profile_source": "config/accounts/x-superplay-zhihu-pilot.json",
+    "language": ["zh"],
+    "content_formats": ["answer", "article", "pin"],
+    "source_allowlist": ["zhihu-hot"],
+    "keywords_positive": [
+      {"term": "AI", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "AI 工具提效"}},
+      {"term": "Agent", "language": "zh", "origin": {"kind": "pillar_scope", "pillar": "AI 工具提效"}},
+      {"term": "工具", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "AI 工具提效"}},
+      {"term": "商业", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "商业与赚钱实践"}},
+      {"term": "赚钱", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "商业与赚钱实践"}},
+      {"term": "技术", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "技术科普"}},
+      {"term": "RAG", "language": "zh", "origin": {"kind": "pillar_scope", "pillar": "技术科普"}},
+      {"term": "学习", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "学习与成长"}},
+      {"term": "求职", "language": "zh", "origin": {"kind": "pillar_scope", "pillar": "学习与成长"}}
+    ],
+    "approval_policy": {"research": "named_human", "publish": "manual_only"}
+  },
+  "pilot": {
+    "priority": "真实需求、专业信任、高质量问答；不挤占求职主线",
+    "experiment_suggestion_only": {"days": 30, "minutes_per_day": 30},
+    "stop": ["人工流程已足够高效则不扩自动化", "两轮选题调整无有效信号时重新评估", "显著挤占求职时暂停"]
+  }
+}

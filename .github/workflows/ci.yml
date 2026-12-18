@@ -652,6 +652,9 @@ jobs:
         run: python tests/test_graphic_platform_scope.py
       - name: Standalone graphic project scaffold tests
         run: python tests/test_graphic_project.py
+
+      - name: Test Zhihu native local operations
+        run: python tests/test_zhihu_ops.py
       - name: WeChat graphic render tests
         run: python tests/test_graphic_render.py
 

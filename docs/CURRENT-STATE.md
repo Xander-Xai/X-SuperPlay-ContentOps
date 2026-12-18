@@ -27,6 +27,8 @@
 > Sections below the "Layer status" table are historical milestone records;
 > they describe how a capability was proven, not what is current.
 
+This candidate adds only local Zhihu operations on top of Draft #285: scoped topic selection, signed graphic inputs and a manual native handoff. No remote draft, metrics or published sample. [Evidence](ZHIHU-V1-ACCEPTANCE.md).
+
 ## Layer status (2026-11-12)
 
 | Layer | Status |

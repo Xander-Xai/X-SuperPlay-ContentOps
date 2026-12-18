@@ -1,5 +1,7 @@
 # X-SuperPlay-ContentOps
 
+知乎运营候选是图文平台入口，不是第三条产线；由本地候选筛选到人工编辑器交接，未验真实账号或运营。见 [知乎手册](docs/ZHIHU-NATIVE-OPS.md)。
+
 > 证据优先、多平台的内容运营运行时，为 Xander-Xai 服务。
 
 简体中文 | [English](README.en.md)

@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+知乎是图文验收候选上的本地试点，不开新里程碑，也不算真实发布。见[证据边界](ZHIHU-NATIVE-OPS.md)。
+
 # 开发计划
 
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)

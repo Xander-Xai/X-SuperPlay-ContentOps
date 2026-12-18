@@ -313,6 +313,10 @@ def cmd_pack(args: argparse.Namespace) -> int:
     if unknown:
         _emit({"status": "blocked", "reason": "UNKNOWN_PLATFORM_ID", "unknown": unknown})
         return 1
+    if package.get("suitable_platforms") == ["zhihu"]:
+        _emit({"status": "blocked", "reason": "NATIVE_ZHIHU_MANUAL_ONLY",
+               "next": "Use zhihu_ops.py export for the reviewed project"})
+        return 1
     out_dir = Path(args.out).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     entries = []

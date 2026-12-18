@@ -226,13 +226,15 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
     ]
     assert routes["xiaohongshu_video"]["publish_authorized"] is False
     assert [item["script"] for item in routes["zhihu"]["commands"]] == [
-        "scripts/graphic_deliver.py",
+        "scripts/zhihu_ops.py",
     ]
+    assert routes["zhihu"]["skill_file"] == "skills/zhihu-native-ops/SKILL.md"
+    assert routes["zhihu"]["skill_scope"] == "REPOSITORY_RULE_NOT_HOST_VERIFIED"
     assert routes["csdn"]["connected"] is True
     for item in routes.values():
         assert item["publish_authorized"] is False
         assert item["production_ready"] is False
-        assert item["skill_declared"] is False
+        assert item["skill_declared"] == (item["platform_id"] == "zhihu")
         for command in item["commands"]:
             if command["script"] == "scripts/graphic_deliver.py":
                 continue

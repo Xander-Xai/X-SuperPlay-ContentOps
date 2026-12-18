@@ -1,5 +1,7 @@
 # Documentation Index
 
+[Zhihu native local operations](ZHIHU-NATIVE-OPS.md) and [V1 candidate acceptance](ZHIHU-V1-ACCEPTANCE.md).
+
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 
 > Single navigation hub. One fact, one owner. Other docs link, never duplicate.

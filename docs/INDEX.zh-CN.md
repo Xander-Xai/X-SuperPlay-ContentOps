@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+[知乎原生本地运营手册](ZHIHU-NATIVE-OPS.md)和 [V1 候选验收](ZHIHU-V1-ACCEPTANCE.md)。
+
 # 文档索引
 
 > 2026-11-09 架构重构审查（未合并分支）：[完整架构审计与分阶段改造](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md)。试验能力不得视作 main 已完成或已发布。

@@ -119,7 +119,12 @@ def unique(rows, field):
 
 def account_allows(account, platform):
     dna = json.loads((ROOT / "config/accounts" / (slug(account) + ".json")).read_text(encoding="utf-8"))
-    if dna.get("slug") != account or platform not in dna.get("platforms", []):
+    enabled = platform in dna.get("platforms", [])
+    if account == "x-superplay-zhihu-pilot" and platform == "zhihu":
+        # Editorial inbox is local and manual; a text-only pilot does not permit
+        # video routing or claim that an external identity is bound.
+        enabled = platform in dna.get("text_platforms", [])
+    if dna.get("slug") != account or not enabled:
         raise ValueError("platform not in account DNA")
 
 

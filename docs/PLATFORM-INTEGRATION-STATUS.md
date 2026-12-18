@@ -54,7 +54,7 @@ a row only when a real account is bound and a real receipt exists.
 | 视频号 wechat_channels | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
 | 公众号 wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `RIGHTS_UNRESOLVED`; `wechat_draft.py` can stop at a draft, the adapter is `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC` |
+| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, local manual package only |
 | CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
 
@@ -67,8 +67,8 @@ for any other X repository.
 `PLATFORM_CODE_ABSENT` is now the exception rather than the rule: a delivery
 runner (`video_deliver.py`, `platform_delivery.py`) exists for every content
 line, and `PLANNED` is held by the missing account and unresolved rights, not by
-missing code. The two rows that still have no platform-specific code are 知乎
-and CSDN; CSDN and YouTube additionally have no upstream Easel capability.
+missing code. Zhihu now has a tested native **local-only** entry ([runbook](ZHIHU-NATIVE-OPS.md));
+no account or real draft has raised its status. CSDN and YouTube lack upstream Easel capability.
 
 ## Planning across platforms (2026-11-16)
 
@@ -93,9 +93,9 @@ channel is not a platform status:
 | Platform | Registry row | Channels |
 |---|---|---|
 | `wechat_article` | yes | api, browser_bridge |
-| `zhihu` | yes | browser_bridge (no official write API; only the logged-in bridge) |
+| `zhihu` | yes | native_manual (local export; no verified remote draft) |
 | `csdn` | yes | browser_bridge |
-| `x` | yes | api, browser_bridge |
+| `x` | yes | native_manual |
 | `juejin` | **no** | browser_bridge |
 | `toutiao` | **no** | browser_bridge |
 | `weibo` | **no** | browser_bridge |

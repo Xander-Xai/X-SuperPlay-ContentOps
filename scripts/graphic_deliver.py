@@ -176,6 +176,9 @@ def main() -> int:
     # exists, so the runner must merge them or a recorded blocker is ignored.
     package_blockers = [str(b) for b in (package.get("blockers") or [])]
     account = {"account_slug": str(package.get("account") or "explorer")}
+    if package.get("suitable_platforms") == ["zhihu"]:
+        print("BLOCKED: NATIVE_ZHIHU_MANUAL_ONLY; use zhihu_ops.py export for the reviewed project")
+        return 1
 
     if args.platforms:
         ids = [p.strip() for p in args.platforms.split(",") if p.strip()]

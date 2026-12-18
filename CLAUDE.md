@@ -23,6 +23,10 @@ Then read, in order:
 
 Then read the relevant GitHub Issue and PR.
 
+## 知乎图文运营路由
+
+按 [AGENTS.md 的知乎入口](AGENTS.md#知乎运营入口) 仅在真实知乎创作或运营需求时加载该 Skill；和 X 一起做时各用自己的平台规则，范围不清才确认。自然语言入口不自动登录、付费或发布。
+
 ## X long-form routing
 
 Follow the single [AGENTS.md X long-form entry](AGENTS.md#x-long-form-requests) for Articles and Longer Post. Preserve the existing short post, Thread, and interaction routing below.

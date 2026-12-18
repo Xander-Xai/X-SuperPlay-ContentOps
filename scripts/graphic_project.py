@@ -116,11 +116,13 @@ def _intent(account_slug: str, version: str, topic: str, sources: list[str]) -> 
     }
 
 
-def new(args) -> int:
+def new(args, *, editorial_profile=None, native_context=None, emit=True) -> int:
     if not SLUG_RE.match(args.slug):
         raise SystemExit(f"invalid slug {args.slug!r}")
     platform = args.platform
-    account_slug, version = _resolve_account(args.account, ROOT)
+    account_slug, version = (editorial_profile or _resolve_account(args.account, ROOT))
+    if native_context is not None and (platform != "zhihu" or not editorial_profile):
+        raise ValueError("native project data requires the explicit Zhihu profile")
     from contentops.paths import workspace_root
     projects_dir = Path(args.projects_dir) if args.projects_dir else workspace_root(ROOT)
     projects_dir = projects_dir if projects_dir.is_absolute() else ROOT / projects_dir
@@ -162,6 +164,12 @@ evidence_policy:
         draft_review_markdown(bundle, topic=args.topic), encoding="utf-8")
 
     intent = _intent(account_slug, version, args.topic, sources)
+    if native_context is not None:
+        intent["route_context"]["native_platform"] = "zhihu"
+        intent["route_context"]["native_format"] = native_context["format"]
+        intent["route_context"]["question_url"] = native_context["question_url"]
+        intent["route_context"]["account_rules_sha256"] = native_context["profile_sha256"]
+        intent["route_context"]["native_observation_sha256"] = native_context["attention"]
     _write_json(project / "00_brief" / "brief.json",
                 {"schema": "contentops.content-brief/v1", "intent": intent,
                  "created_from": "graphic_project.new"})
@@ -196,7 +204,7 @@ evidence_policy:
         "audience": "",
         "content_value": "",
         "platform_id": platform,
-        "suitable_platforms": list(graphic_specs.GRAPHIC_PLATFORM_IDS),
+        "suitable_platforms": (["zhihu"] if native_context is not None else list(graphic_specs.GRAPHIC_PLATFORM_IDS)),
         "image_channel": args.image_channel,
         "account": args.account,
         "draft": "draft.md",
@@ -204,6 +212,7 @@ evidence_policy:
         "images": [],
         "aigc_disclosure": "",
         "version": "0.1",
+        **({"zhihu_native": native_context} if native_context is not None else {}),
     })
 
     draft = project / "draft.md"
@@ -216,7 +225,7 @@ evidence_policy:
             "## 证据\n\n（引用来源，例如 https://example.com/source ）\n\n"
             "## 结论与边界\n\n（什么成立、什么不成立、适用范围）\n", encoding="utf-8")
 
-    print(json.dumps({
+    result = {
         "state": "GRAPHIC_PROJECT_SCAFFOLDED",
         "project": str(project.relative_to(ROOT)) if Path(ROOT) in project.parents else str(project),
         "account_slug": account_slug,
@@ -238,7 +247,9 @@ evidence_policy:
         ],
         "production_ready": False,
         "publish_authorized": False,
-    }, ensure_ascii=False, indent=2))
+    }
+    if emit:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
 

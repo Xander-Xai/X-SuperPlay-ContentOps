@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+知乎是原生 GRAPHIC_TEXT 平台，独立本地 DNA 和人工交接复用 ContentIntent、Bundle、版权及具名文案门；不新增工作流或外部写入。[边界](ZHIHU-NATIVE-OPS.md)。
+
 # 架构
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)

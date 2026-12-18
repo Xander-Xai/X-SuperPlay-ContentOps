@@ -392,6 +392,7 @@ _SCRIPT_EFFECTS = {
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
     "x_post.py": "manual_package",
+    "zhihu_ops.py": "manual_package",
     "video_deliver.py": "upload-video",
 }
 
@@ -400,7 +401,7 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
     """Point each platform at the tracked command named by its registry owner.
 
     The owner field is the only route table. This function never runs a command,
-    never sets production_ready, and never declares a skill. A row whose owner
+    never sets production_ready or grants skill execution. A row whose owner
     names no existing script is connected=false.
     """
     platforms = load_platforms(root)
@@ -438,6 +439,11 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
                     "effect": "draft",
                     "requires_execute": True,
                 })
+        # This is a repository instruction file, not registration in any host
+        # and not runtime/skill-registry execution authorization.
+        skill = next((path for path in entry.evidence
+                      if path.startswith("skills/") and path.endswith("/SKILL.md")
+                      and (Path(root) / path).is_file()), None)
         routes.append({
             "schema": "contentops.platform-workflow-route/v1",
             "platform_id": name,
@@ -448,7 +454,8 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             "connected": bool(commands),
             "publish_authorized": False,
             "production_ready": False,
-            "skill_declared": False,
+            "skill_declared": skill is not None,
+            **({"skill_file": skill, "skill_scope": "REPOSITORY_RULE_NOT_HOST_VERIFIED"} if skill else {}),
             "not_claimed": entry.not_claimed,
         })
     return routes
