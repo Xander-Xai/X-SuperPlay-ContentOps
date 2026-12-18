@@ -1,13 +1,16 @@
 """Offline tests for local BGM rights, mood selection and loudness-aware mixing.
 
-CI runs this file directly: ``python tests/test_bgm_planner.py``. No ffmpeg,
-no audio vendor, no paid call: loudness measurements are injected.
+CI runs this file directly. Unit tests inject measurements; the offline
+render test uses installed FFmpeg and synthetic signals, with no provider.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
+import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -15,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.media.audio import AudioMeasurements  # noqa: E402
 from contentops.media import bgm_planner as bgm  # noqa: E402
@@ -80,6 +85,44 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(by_id["bgm-pending"]["rights_state"], "PENDING_HUMAN_REVIEW")
         self.assertFalse(by_id["bgm-pending"]["usable"])
 
+    def test_project_local_audition_rejects_missing_declared_digest(self):
+        path = self.project / "assets" / "bgm" / "calm.wav"
+        path.write_bytes(b"RIFF")
+        row = _track_row("calm", b"RIFF", moods=["calm"])
+        del row["sha256"]
+        _manifest(self.project, [row])
+        index = bgm.index_local_tracks(self.project, measure=_measure, project_local_only=True)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertIn("declared SHA-256", index["tracks"][0]["reasons"][0])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                         "FFmpeg and ffprobe unavailable")
+    def test_cli_renders_cleared_audition_and_declines_tampered_input(self):
+        voice = self.project / "narration.wav"
+        music = self.project / "assets" / "bgm" / "calm.wav"
+        for file, seconds, frequency in ((voice, 4, 640), (music, 2, 320)):
+            hidden_run(
+                ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                 f"sine=f={frequency}:r=48000:d={seconds}", str(file)],
+                check=True, timeout=15)
+        _manifest(self.project, [_track_row("calm", music.read_bytes(), moods=["calm"])])
+        cmd = [python_executable(), str(ROOT / "scripts" / "audition_bgm.py"),
+               "--project", str(self.project), "--voice", "narration.wav",
+               "--account", "x-superplay-future-intelligence",
+               "--content-type", "engineering_deep_dive"]
+        result = json.loads(hidden_run(cmd, check=True, timeout=30).stdout)
+        self.assertEqual(result["state"], "AUDITION_READY")
+        self.assertEqual(result["selected_asset"], "bgm-calm")
+        self.assertEqual(result["duration_s"], 4.0)
+        self.assertLess(result["true_peak_dbtp"], -1.5)
+        self.assertTrue((self.project / result["mix"]).is_file())
+        self.assertFalse(result["production_ready"] or result["publish_authorized"])
+        with music.open("ab") as handle:
+            handle.write(b"changed")
+        denied = json.loads(hidden_run(cmd, check=True, timeout=30).stdout)
+        self.assertEqual(denied["state"], "NO_BGM")
+        self.assertEqual(len(list((self.project / ".verify-tmp").glob("bgm-audition-*"))), 1)
+
     def test_owned_hash_verified_track_is_indexed_with_loudness(self):
         data = b"RIFF-WAVE-calm"
         (self.project / "assets" / "bgm" / "calm.wav").write_bytes(data)
@@ -126,6 +169,14 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(demo["selected"]["asset_id"], "energetic")
         self.assertTrue(engineering["rejected"])
 
+    def test_same_account_does_not_impose_same_mood_on_every_topic(self):
+        account = "x-superplay-future-intelligence"
+        engineering = bgm.select_track(
+            self.index, account_slug=account, content_type="engineering_deep_dive")
+        demo = bgm.select_track(self.index, account_slug=account, content_type="product_demo")
+        self.assertEqual(engineering["selected"]["asset_id"], "calm")
+        self.assertEqual(demo["selected"]["asset_id"], "energetic")
+
     def test_attribution_manifest_is_generated_from_real_metadata(self):
         selection = bgm.select_track(self.index,
                                      account_slug="x-superplay-future-intelligence")
@@ -149,7 +200,8 @@ class MixPlanTests(unittest.TestCase):
         self.assertEqual(quiet_plan["gain_db"], -9.0)
         self.assertEqual(loud_plan["gain_db"], -20.0)
         self.assertNotEqual(quiet_plan["gain_db"], loud_plan["gain_db"])
-        self.assertNotEqual(quiet_plan["duck"]["makeup_db"], loud_plan["duck"]["makeup_db"])
+        self.assertEqual(quiet_plan["duck"]["makeup_db"], 0.0)
+        self.assertEqual(loud_plan["duck"]["makeup_db"], 0.0)
         self.assertIn("measured", quiet_plan["gain_basis"])
 
     def test_unmeasured_audio_refuses_to_guess_a_volume(self):
@@ -171,6 +223,37 @@ class MixPlanTests(unittest.TestCase):
         self.assertIn("sidechaincompress", plan["ffmpeg_filter_complex"])
         self.assertIn("afade=t=in", plan["ffmpeg_filter_complex"])
         self.assertIn("atrim", plan["ffmpeg_filter_complex"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg unavailable")
+    def test_ffmpeg_audition_preserves_voice_and_ducks_music(self):
+        rate = 48000
+        plan = bgm.build_mix_plan(
+            AudioMeasurements(integrated_lufs=-18.0, true_peak_db=-6.0, duration_s=4),
+            AudioMeasurements(integrated_lufs=-20.0, true_peak_db=-15.0, duration_s=4),
+            target_duration_s=4, fade_in_s=0, fade_out_s=0)
+        rendered = hidden_run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+            r"aevalsrc=0.5*sin(2*PI*640*t)*between(t\,1\,2):s=48000:d=4",
+            "-f", "lavfi", "-i", "sine=f=320:r=48000:d=4",
+            "-filter_complex", plan["ffmpeg_filter_complex"], "-map", "[mixed]",
+            "-f", "f32le", "-"], capture_output=True, text=False, check=True, timeout=15).stdout
+        self.assertEqual(len(rendered), 4 * rate * 2 * 4)
+        samples = struct.unpack(f"<{len(rendered) // 4}f", rendered)[::2]
+        self.assertLess(max(map(abs, samples)), 10 ** (-1.5 / 20))
+
+        def amplitude(hz, start):
+            first = round(start * rate)
+            window = samples[first:first + 4800]
+            step = 2 * math.pi * hz / rate
+            return 2 * abs(sum(x * math.sin(i * step)
+                               for i, x in enumerate(window))) / len(window)
+
+        during = amplitude(320, 1.5)
+        pause = amplitude(320, 0.5)
+        restored = amplitude(320, 3.5)
+        self.assertLess(during, 0.8 * pause)
+        self.assertAlmostEqual(restored / pause, 1.0, delta=0.07)
+        self.assertAlmostEqual(amplitude(640, 1.5), 0.5 / math.sqrt(2), delta=0.03)
 
     def test_duck_threshold_follows_the_voice_loudness(self):
         quiet_voice = AudioMeasurements(integrated_lufs=-22.0, true_peak_db=-4.0)

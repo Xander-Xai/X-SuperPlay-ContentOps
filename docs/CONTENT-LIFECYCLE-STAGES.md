@@ -5,9 +5,11 @@
 >
 > A stage may have no executable code. It then stays a **placeholder** and must
 > not emit a success receipt, a publication record or a metric.
+> Draft #289 stops formal make_content run before input materialization when approved research or reviewed copy is missing. The existing full preflight remains mandatory. A separate local text rehearsal can follow current research approval; it is before copy approval and has no lifecycle transition, render or project write.
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-18 An optional music audition is a production-local preview; it creates no lifecycle transition or publishable receipt.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.
 > Last verified: 2026-12-12 (integration branch) — the ORIGINAL_POST/draft stage now binds a `ContentIntent` and refuses to reuse an approval for a changed topic; a reply draft is advisory and cannot be promoted; each evidence beat claims its own file and writes its own receipt. Stage order unchanged.

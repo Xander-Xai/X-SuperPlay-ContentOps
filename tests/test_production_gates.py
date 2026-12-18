@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -329,6 +330,264 @@ class EntrypointTests(FixtureCase):
         self.assertFalse(out["check"]["editorial_lane"]["publish_authorized"])
 
 
+class ContentFirstTests(FixtureCase):
+    def _run(self):
+        return make_content.cmd_run(SimpleNamespace(
+            project=str(self.project), mode="STRICT", dry_run=False))
+
+    def _check(self):
+        # Use the real command parser and dispatch, with no provider credentials.
+        with redirect_stdout(io.StringIO()) as stream:
+            status = make_content.main(["content-check", "--project", str(self.project)])
+        return status, json.loads(stream.getvalue())
+
+    def test_research_gate_short_circuits_copy_and_writes(self):
+        (self.project / preresearch.RECEIPT).unlink()
+        with mock.patch.object(gates, "_copy_review_state") as copy, \
+                mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                mock.patch("produce_video.produce") as producer, \
+                redirect_stdout(io.StringIO()) as stream:
+            self.assertEqual(self._run(), 4)
+        result = json.loads(stream.getvalue())
+        self.assertEqual(result["state"], "AWAITING_APPROVAL")
+        self.assertEqual([r["stage"] for r in result["stages"]], ["precopy_research"])
+        copy.assert_not_called()
+        bootstrap.assert_not_called()
+        producer.assert_not_called()
+        self.assertFalse((self.project / "receipts" / "inputs-bootstrap.json").exists())
+
+    def test_stale_research_or_copy_blocks_even_with_a_production_intent(self):
+        self._answer()
+        changes = (self.project / preresearch.RESEARCH_DIR / "outline.md",
+                   self.project / "script" / "script.json")
+        for path in changes:
+            with self.subTest(path=path.name):
+                before = path.read_bytes()
+                path.write_bytes(before + b"\n ")
+                try:
+                    with mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                            mock.patch("produce_video.produce") as producer, \
+                            redirect_stdout(io.StringIO()) as stream:
+                        self.assertEqual(self._run(), 4)
+                    report = json.loads(stream.getvalue())
+                    self.assertEqual(report["state"], "STALE")
+                    bootstrap.assert_not_called()
+                    producer.assert_not_called()
+                finally:
+                    path.write_bytes(before)
+
+    def test_missing_copy_cannot_be_approved_from_empty_scaffold(self):
+        (self.project / "script" / "script.json").unlink()
+        self._approve()
+        code, report = self._check()
+        self.assertEqual(code, 4)
+        self.assertEqual(report["state"], "COPY_MISSING")
+        self.assertFalse(report["publish_authorized"])
+
+    def test_content_check_is_read_only_without_media_runtime_or_intent(self):
+        before = {p.relative_to(self.project): p.read_bytes()
+                  for p in self.project.rglob("*") if p.is_file()}
+        with mock.patch.object(gates, "runtime_readiness") as runtime, \
+                mock.patch.object(gates, "ensure_inputs") as bootstrap:
+            code, report = self._check()
+        self.assertEqual(code, 0)
+        self.assertEqual(report["state"], "CONTENT_APPROVED")
+        self.assertEqual([r["stage"] for r in report["stages"]],
+                         ["precopy_research", "copy_input", "evidence_links", "copy_review"])
+        self.assertFalse(report["production_ready"] or report["publish_authorized"])
+        runtime.assert_not_called()
+        bootstrap.assert_not_called()
+        after = {p.relative_to(self.project): p.read_bytes()
+                 for p in self.project.rglob("*") if p.is_file()}
+        self.assertEqual(before, after)
+
+    def test_missing_evidence_allows_only_legacy_bootstrap_after_copy_is_approved(self):
+        self._answer()
+        (self.project / "00_brief" / "evidence-pack.json").unlink()
+        code, report = self._check()
+        self.assertEqual(code, 4)
+        self.assertEqual(report["state"], "EVIDENCE_PACK_MISSING")
+        self.assertFalse(report["bootstrap_allowed"])
+        pending = gates.check_content(self.project, before_bootstrap=True)
+        self.assertFalse(pending["ok"])
+        self.assertTrue(pending["bootstrap_allowed"])
+        self.assertEqual(pending["stages"][2]["state"], "PENDING_BOOTSTRAP")
+        # An unsigned draft cannot even reach legacy bootstrap.
+        (self.project / copy_review.RECORD).unlink()
+        with mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+            self.assertEqual(self._run(), 4)
+        bootstrap.assert_not_called()
+        producer.assert_not_called()
+        # With signed content, bootstrap is allowed but still cannot render
+        # without the citations that the full production gate requires.
+        self._approve()
+        with mock.patch.object(gates, "ensure_inputs", wraps=gates.ensure_inputs) as bootstrap, \
+                mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+            self.assertEqual(self._run(), 4)
+        bootstrap.assert_called_once()
+        producer.assert_not_called()
+
+    def test_malformed_evidence_item_returns_blocker_not_exception(self):
+        _write(self.project / "00_brief" / "evidence-pack.json", {"items": [42]})
+        code, report = self._check()
+        self.assertEqual(code, 4)
+        self.assertEqual(report["state"], "EVIDENCE_INCOMPLETE")
+        self.assertFalse(report["bootstrap_allowed"])
+
+
+class RehearsalTests(FixtureCase):
+    def setUp(self):
+        super().setUp()
+        # Exercise the real trusted project resolver using the sandbox layout.
+        configured = Path(self.tmp.name) / "workspace" / "demo"
+        configured.parent.mkdir()
+        self.project.rename(configured)
+        self.project = configured
+        env = mock.patch.dict("os.environ", {"CONTENTOPS_OUTPUT_ROOT": self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+        self.master = self.project / "script" / "master.md"
+        self.master.write_text(
+            "# Self-attention\n\n取第一个 token 的查询，与两个键做点积，"
+            "除以根号 d_k。对该行做 softmax，再用这组权重加权两个 value。\n",
+            encoding="utf-8")
+
+    def _cli(self, command="rehearse", *flags, note=""):
+        with mock.patch("sys.stdin", io.StringIO(note)), redirect_stdout(io.StringIO()) as stream:
+            code = make_content.main([command, "--project", str(self.project), *flags])
+        return code, json.loads(stream.getvalue())
+
+    def _files(self):
+        return {p.relative_to(self.project): p.read_bytes()
+                for p in self.project.rglob("*") if p.is_file()}
+
+    def test_video_rehearsal_is_read_only_and_unsigned_copy_cannot_produce(self):
+        (self.project / copy_review.RECORD).unlink()
+        self._answer()
+        before = self._files()
+        with mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                mock.patch.object(gates, "runtime_readiness") as runtime, \
+                mock.patch("produce_video.produce") as producer:
+            code, preview = self._cli()
+            self.assertEqual(code, 0)
+            self.assertEqual(preview["state"], "REHEARSAL_LOCAL_ONLY")
+            self.assertEqual(preview["format"], "VIDEO")
+            self.assertIn("对该行做 softmax", preview["excerpt"])
+            self.assertFalse(preview["production_ready"] or preview["publish_authorized"])
+            self.assertEqual(self._files(), before)
+            result, report = self._cli("run")
+            self.assertEqual((result, report["state"]), (4, "NOT_REVIEWED"))
+        bootstrap.assert_not_called()
+        runtime.assert_not_called()
+        producer.assert_not_called()
+
+    def test_feedback_revision_invalidates_previous_review_and_preview(self):
+        self._answer()
+        self._approve()
+        self.assertEqual(self._cli("content-check")[0], 0)
+        _, preview = self._cli()
+        before = self._files()
+        code, feedback = self._cli(
+            "rehearse", "--for-preview", preview["preview_id"],
+            note="先说明 Q·K 是匹配分，不是权重。")
+        self.assertEqual((code, feedback["state"]), (0, "REHEARSAL_FEEDBACK_LOCAL"))
+        self.assertIn("不是权重", feedback["feedback"])
+        self.assertEqual(self._files(), before)
+        self.master.write_text(self.master.read_text(encoding="utf-8").replace(
+            "与两个键做点积，", "与两个键做点积，得到的是匹配分，不是权重。然后"),
+            encoding="utf-8")
+        stale, report = self._cli("rehearse", "--for-preview", preview["preview_id"],
+                                  note="不要将旧反馈绑定到新稿")
+        self.assertEqual((stale, report["code"]), (4, "REHEARSAL_STALE"))
+        self.assertNotIn("excerpt", report)
+        with mock.patch.object(gates, "ensure_inputs") as bootstrap, \
+                mock.patch("produce_video.produce") as producer:
+            code, report = self._cli("run")
+        self.assertEqual((code, report["state"]), (4, "STALE"))
+        bootstrap.assert_not_called()
+        producer.assert_not_called()
+        self._approve()  # Test fixture's simulated reviewer, not real authorization.
+        self.assertEqual(self._cli("content-check")[0], 0)
+
+    def test_graphic_tool_demo_has_local_preview_before_materialization(self):
+        (self.project / "script" / "script.json").unlink()
+        (self.project / "00_brief" / "evidence-pack.json").unlink()
+        (self.project / copy_review.RECORD).unlink()
+        draft = self.project / "draft.md"
+        draft.write_text("# Git 工具演示\n\n在一次性仓库里先创建 readme.txt；"
+                         "git status --short 在未跟踪时显示 ??，"
+                         "把对应规则写入 .gitignore 后，用 git check-ignore -v 看是哪里生效。\n",
+                         encoding="utf-8")
+        before = self._files()
+        with mock.patch.object(make_content, "_produce_graphic") as producer:
+            code, preview = self._cli()
+        self.assertEqual((code, preview["format"]), (0, "GRAPHIC_TEXT"))
+        self.assertEqual(preview["source"], "draft.md")
+        self.assertIn("git check-ignore -v", preview["excerpt"])
+        self.assertEqual(self._files(), before)
+        producer.assert_not_called()
+
+    def test_rehearsal_blocks_changed_research_even_after_previous_preview(self):
+        _, preview = self._cli()
+        outline = self.project / preresearch.OUTLINE_FILE
+        outline.write_text(outline.read_text(encoding="utf-8") + "\n- narrow the claim\n",
+                           encoding="utf-8")
+        code, report = self._cli()
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_RESEARCH_REQUIRED"))
+        self.assertNotIn("excerpt", report)
+        preresearch.approve(self.project, reviewer="Test", opinion="changed scope in fixture")
+        code, report = self._cli("rehearse", "--for-preview", preview["preview_id"],
+                                 note="prior research review")
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_STALE"))
+
+    def test_notes_cannot_cross_matching_projects_or_concurrent_edits(self):
+        _, preview = self._cli()
+        duplicate = self.project.parent / "other-project"
+        shutil.copytree(self.project, duplicate)
+        with redirect_stdout(io.StringIO()) as stream:
+            code = make_content.main(["rehearse", "--project", str(duplicate),
+                                      "--for-preview", preview["preview_id"]])
+        self.assertEqual((code, json.loads(stream.getvalue())["code"]),
+                         (4, "REHEARSAL_STALE"))
+        def change_while_reading(_):
+            with self.master.open("a", encoding="utf-8") as out:
+                out.write("\nThe copy changed before stdin completed.")
+            return "late feedback"
+        with mock.patch("sys.stdin") as stdin, redirect_stdout(io.StringIO()) as stream:
+            stdin.read.side_effect = change_while_reading
+            code = make_content.main(["rehearse", "--project", str(self.project),
+                                      "--for-preview", preview["preview_id"]])
+        report = json.loads(stream.getvalue())
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_STALE"))
+        self.assertNotIn("feedback", report)
+
+    def test_project_input_symlink_does_not_expose_unrelated_file(self):
+        other = Path(self.tmp.name) / "unrelated.txt"
+        other.write_text("fixture content outside the project", encoding="utf-8")
+        self.master.unlink()
+        try:
+            self.master.symlink_to(other)
+        except OSError as exc:
+            self.skipTest(f"host does not permit symlinks: {exc}")
+        code, report = self._cli()
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_LOCAL_FILES_ONLY"))
+        self.assertNotIn("excerpt", report)
+
+    def test_blank_draft_outside_project_and_truncated_feedback_are_not_accepted(self):
+        code, preview = self._cli()
+        self.assertEqual(code, 0)
+        code, report = self._cli("rehearse", "--for-preview", preview["preview_id"], note=" " * 601 + "long note")
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_FEEDBACK_REQUIRED"))
+        self.master.write_text("# Heading only\n", encoding="utf-8")
+        code, report = self._cli()
+        self.assertEqual((code, report["code"]), (4, "REHEARSAL_COPY_REQUIRED"))
+        with redirect_stdout(io.StringIO()) as stream:
+            code = make_content.main(["rehearse", "--project", self.tmp.name])
+        self.assertEqual((code, json.loads(stream.getvalue())["code"]),
+                         (4, "REHEARSAL_PROJECT_REQUIRED"))
+
+
 class RuntimeReadinessTests(FixtureCase):
     def test_missing_provider_keys_block_before_render(self):
         self._answer()
@@ -417,6 +676,18 @@ class GraphicLineTests(FixtureCase):
                            "reviewed_at": "2026-11-12",
                            "review_evidence": "assets/a.rights.json"}}]})
         self._approve()
+
+    def test_content_check_does_not_require_graphic_assets(self):
+        (self.project / "graphic-input.json").unlink()
+        self._approve()
+        with mock.patch.object(gates, "_graphic_validator_present") as runtime, \
+                redirect_stdout(io.StringIO()) as stream:
+            code = make_content.main(["content-check", "--project", str(self.project)])
+        report = json.loads(stream.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["format"], "GRAPHIC_TEXT")
+        self.assertEqual(report["state"], "CONTENT_APPROVED")
+        runtime.assert_not_called()
 
     def test_graphic_all_gates_pass(self):
         self._answer()
