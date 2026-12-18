@@ -439,6 +439,13 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
             "command": f"python scripts/x_daily.py metrics --project {state['project']} "
                        f"--id {item['content_id']} --age-window {item['window']}",
         }
+    for candidate in state["discovery"].get("queue") or []:
+        if candidate.get("decision") in {"CANDIDATE", "LOW_COST_VALIDATION"} and candidate.get("source_urls"):
+            return {"action": "select_candidate", "candidate_id": candidate["id"],
+                    "why": "a scored local X candidate has a source and needs a named selection",
+                    "command": (f'python scripts/x_daily.py select --project "{state["project"]}" '
+                                f'--editorial-dir <local-workspace> --candidate {candidate["id"]} '
+                                '--selected-by <name> --confirm')}
     if state["discovery"]["available"]:
         return {"action": "discover", "why": "no drafts or owed metrics; find a topic",
                 "command": f"python scripts/x_daily.py discover --project {state['project']}"}
@@ -552,7 +559,9 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                     "code": "EDITORIAL_PLAN_FAILED",
                     "detail": f"{type(exc).__name__}: {exc}"})
             else:
-                queue = plan.get("queue") or []
+                x_slug = account_slug or (account or {}).get("slug") or _read_account_slug(project_path)
+                queue = [item for item in plan.get("queue") or []
+                         if item.get("platform") == "x" and item.get("account") == x_slug]
                 result["mode"] = "editorial_workspace"
                 result["workspace"] = str(directory)
                 result["queue"] = queue
@@ -658,7 +667,7 @@ def _queue_summary(drafts: Dict[str, List[str]],
             {"content_id": item["content_id"], "window": item["window"]}
             for item in metrics.get("due_missing") or []
         ],
-        "candidates": int(discovery.get("count") or 0),
+        "candidates": int(discovery.get("count") or 0) + len(discovery.get("queue") or []),
     }
 
 
@@ -729,8 +738,8 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     state["queue"] = _queue_summary(drafts["by_verdict"], pending_urls, metrics,
                                     discovery)
     state["candidates"] = {
-        "available": bool(discovery.get("candidates")),
-        "count": int(discovery.get("count") or 0),
+        "available": bool(discovery.get("candidates") or discovery.get("queue")),
+        "count": state["queue"]["candidates"],
         "domains": list(discovery.get("domains") or []),
     }
     state["missing_inputs"] = _missing_inputs(project_path, account, discovery)
@@ -816,6 +825,70 @@ def start_topic(repo_root: Optional[Path] = None, project: Optional[Path] = None
         "production_ready": False,
         "next": "draft_post",
     }
+
+
+def select_editorial_candidate(repo_root: Optional[Path], project: Optional[Path],
+                               directory: Path, candidate: str, *,
+                               selected_by: str = "", confirm: bool = False,
+                               resume: bool = False) -> Dict[str, Any]:
+    """Reuse local Editorial Ops queue and route receipts for the native X project.
+
+    This binds a sourced operator selection to the existing ContentIntent. It
+    cannot fetch, post, approve, or start a video pipeline. Resuming with
+    changed evidence or account DNA refuses rather than switching topics.
+    """
+    root = _root(repo_root)
+    project = Path(project) if project else root / x_runtime.DEFAULT_PROJECT
+    account = load_account(root, project)
+    if not re.fullmatch(r"[0-9a-f]{16}", candidate or ""):
+        raise XDailyError("CANDIDATE_REQUIRED", "use one existing Editorial Ops candidate ID")
+    if not resume and not (confirm and selected_by.strip()):
+        raise XDailyError("CANDIDATE_SELECTION_CONFIRM_REQUIRED",
+                          "a named operator must explicitly confirm the candidate")
+    ops = _load_editorial_ops(root)
+    try:
+        report = ops.plan(directory)
+        rows = [row for row in report["queue"] if row["id"] == candidate]
+        if len(rows) != 1 or rows[0].get("platform") != "x" or rows[0].get("account") != account["slug"]:
+            raise XDailyError("CANDIDATE_X_SCOPE_MISMATCH",
+                              "the candidate must belong to this X account and platform")
+        row = rows[0]
+        if row["decision"] not in {"CANDIDATE", "LOW_COST_VALIDATION"} or not row["source_urls"]:
+            raise XDailyError("CANDIDATE_NOT_READY", "complete source evidence and human scoring first")
+        path = ops.safe_file(ops.local_dir(directory), f"route-{candidate}.json")
+        bound = start_topic(root, project, row["angle"], content_angle=row["angle"],
+                            sources=row["source_urls"])
+        expected = {
+            "schema": "contentops.editorial-route/v1",
+            "route": "X_NATIVE_MANUAL_ONLY",
+            "status": "ROUTED_FOR_HUMAN_REVIEW", "candidate_id": candidate,
+            "plan_sha256": digest(row),
+            "intent_digest": bound["intent_digest"], "intent": bound["intent"],
+            "production_ready": False, "publish_authorized": False,
+        }
+        if path.exists():
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if (not isinstance(record, dict) or not isinstance(record.get("reviewer"), str)
+                    or not record["reviewer"].strip()
+                    or any(record.get(k) != value for k, value in expected.items())):
+                raise XDailyError("CANDIDATE_ROUTE_REVIEW_REQUIRED",
+                                  "a route already exists or its inputs changed; review before starting a new route")
+            if not resume and record["reviewer"] != selected_by.strip():
+                raise XDailyError("CANDIDATE_ALREADY_SELECTED",
+                                  "resume the already named selection; only its recorded reviewer is authoritative")
+        elif resume:
+            raise XDailyError("CANDIDATE_NOT_SELECTED", "make a named candidate selection first")
+        else:
+            record = {**expected, "reviewer": selected_by.strip()}
+            with path.open("x", encoding="utf-8") as stream:
+                stream.write(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+    except XDailyError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        # Raw file paths and workspace data do not belong in a status reply.
+        raise XDailyError("EDITORIAL_ROUTE_UNAVAILABLE",
+                          f"the local editorial data could not be read or updated: {type(exc).__name__}") from None
+    return {**record, "next": "review the ContentIntent and prepare the appropriate native draft"}
 
 
 def _load_x_gate(name: str):

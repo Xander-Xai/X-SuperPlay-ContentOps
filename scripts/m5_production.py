@@ -309,7 +309,7 @@ def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
         if handoff["blockers"]:
             raise M5Blocked(
                 "bundle handoff blockers: " + ", ".join(handoff["blockers"]))
-        written = write_handoff(project, handoff)
+        written = write_handoff(project, handoff, repo_root=ROOT)
     except HandoffError as exc:
         raise M5Blocked(f"{exc.code}: {exc.detail}") from None
 

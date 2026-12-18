@@ -236,9 +236,16 @@ def test_integrated_platform_still_stops_at_manual_package():
 
 
 def test_handoff_writes_only_inside_the_project_receipts():
-    handoff = _handoff()
     with tempfile.TemporaryDirectory() as tmp:
+        from bundle_review_fixture import approve
         project = Path(tmp)
+        doc = _bundle()
+        p = project / "bundle.json"
+        p.write_text(json.dumps(doc), encoding="utf-8")
+        approve(project, doc, account="explorer", fmt=VIDEO)
+        handoff = build_handoff(doc, "explorer", VIDEO, project_slug=project.name,
+                                source_map={doc["source"]["source_id"]: "SRC-1"},
+                                bundle_path=p, project_dir=project)
         target = write_handoff(project, handoff)
         assert target == project.resolve() / "receipts" / "bundle-handoff-video.json"
         saved = json.loads(target.read_text(encoding="utf-8"))

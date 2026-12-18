@@ -39,9 +39,9 @@ python scripts/content_bundle.py summary path/to/content-bundle.yaml
 The check is structural: identity shape, account treatments, the
 `baseline | enhanced | experimental` lane, the `default | strict_evidence` hint,
 asset capability and evidence-role enums, claim binding for `direct_evidence`,
-the four fail-closed invariants, and credential-shaped fields. Passing the check
-means the record may be consumed. It never means approved, rendered, or
-published.
+the four fail-closed invariants, and credential-shaped fields. Passing the check means its structure is valid. It is not a consumption decision,
+a render, or publication. Formal production handoff also requires ContentOps'
+current named review of the configured Bundle, evidence, copy and assets.
 
 A Bundle is a plan. `bundle_is_not_published_content` is one of its own
 invariants and this repository enforces it rather than restating it as intent.
@@ -63,17 +63,19 @@ rendered work:
 ```bash
 python scripts/bundle_handoff.py path/to/content-bundle.json \
   --account explorer --format VIDEO --project-slug my-video \
-  --source-map SRC-20261102-001=SRC-RUNTIME-001
+  --source-map SRC-20261102-001=SRC-RUNTIME-001 --out-project projects/my-video
 
 python scripts/bundle_handoff.py path/to/content-bundle.json \
   --account explorer --format GRAPHIC_TEXT --project-slug my-article \
-  --platform wechat_article
+  --platform wechat_article --out-project projects/my-article
 ```
 
 The Strategy `source_id` and the ContentOps `SourceArtifact.id` are **not assumed
 equal**. `--source-map` records the human-verified mapping explicitly; a missing
 mapping blocks the handoff. Both forms carry the same `bundle_sha256`, keep
-`publish_authorized: false`, and keep separate review state.
+`publish_authorized: false`, and keep separate, version-bound review state. A
+`--plan-only` output does not grant formal consumption; it only prepares a draft.
+See [the shared evidence and review guide](VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md).
 
 ### What a passing check does not prove
 

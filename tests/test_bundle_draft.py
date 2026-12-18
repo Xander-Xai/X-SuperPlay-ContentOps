@@ -95,8 +95,8 @@ def test_draft_is_not_consumable_by_the_handoff():
             raise AssertionError("a draft Bundle must never pass the handoff")
 
 
-def test_a_human_approved_copy_is_consumable():
-    """The draft is a complete template: flipping only the status makes it consumable."""
+def test_an_approved_bundle_is_only_a_structural_plan():
+    """Structural validity yields a plan; formal consumption is a separate checked operation."""
     document = build_bundle_draft(_spec(), created_at=CREATED_AT)
     document["status"] = "approved"
     assert validate_bundle(document) == []
@@ -160,7 +160,7 @@ def test_review_packet_is_honest():
     packet = draft_review_markdown(document, topic="Squash merges")
     assert "NOT approved" in packet
     assert "NOT consumable" in packet
-    assert "never does it" in packet.lower() or "never does" in packet.lower()
+    assert "scaffold never grants approval" in packet.lower()
 
 
 def test_cli_create_then_check_then_refuse_overwrite():
@@ -169,7 +169,7 @@ def test_cli_create_then_check_then_refuse_overwrite():
         spec_path = Path(tmp) / "research.json"
         spec_path.write_text(json.dumps(_spec(), ensure_ascii=False), encoding="utf-8")
         command = ["create", "--project", str(project), "--spec", str(spec_path),
-                   "--created-at", CREATED_AT]
+                   "--created-at", CREATED_AT, "--root", tmp]
         with contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
             assert bundle_draft.main(command) == 0
@@ -194,7 +194,7 @@ def main() -> int:
         test_build_produces_the_template_shape,
         test_default_validation_refuses_the_draft,
         test_draft_is_not_consumable_by_the_handoff,
-        test_a_human_approved_copy_is_consumable,
+        test_an_approved_bundle_is_only_a_structural_plan,
         test_an_unlicensed_source_is_refused,
         test_a_claim_citing_an_unknown_source_is_refused,
         test_direct_evidence_must_be_claim_bound,

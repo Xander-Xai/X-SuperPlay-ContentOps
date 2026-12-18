@@ -106,7 +106,7 @@ def _bind_bundle(bundle: Dict[str, Any], path: Any, repo_root: Optional[Path],
 
     scope = ""
     relative = ""
-    for name, base in (("repo", repo_root), ("project", project_dir)):
+    for name, base in (("project", project_dir), ("repo", repo_root)):
         if base is None:
             continue
         try:
@@ -348,22 +348,95 @@ def handoff_filename(content_format: str) -> str:
     return f"bundle-handoff-{content_format.lower()}.json"
 
 
-def write_handoff(project_dir: Path, handoff: Dict[str, Any]) -> Path:
-    """Write a handoff under the project's receipts directory.
+def _review_digest(handoff: Dict[str, Any], bundle: Dict[str, Any],
+                   project: Path, repo_root: Optional[Path]) -> str:
+    from contentops.workflow.copy_review import RECORD, CopyReviewRequired, require_bundle
 
-    The path is derived from a validated format, never from an untrusted string.
-    """
+    try:
+        if handoff.get("project_slug") != project.name:
+            raise ValueError("handoff and review must name the same project")
+        require_bundle(project, bundle, repo_root=repo_root or project,
+                       account=handoff.get("account"), fmt=handoff.get("content_format"))
+        receipt = (project / RECORD).resolve()
+        if project.resolve() not in receipt.parents:
+            raise ValueError("review receipt must be inside the project")
+        context = {key: handoff.get(key) for key in (
+            "account", "content_format", "project_slug", "platform", "host_capability",
+            "bundle_path", "bundle_scope", "bundle_sha256", "source_map", "state", "blockers",
+        )}
+        return hashlib.sha256(receipt.read_bytes() + b"\0" +
+                              _canonical(context).encode("utf-8")).hexdigest()
+    except (CopyReviewRequired, ValueError, OSError, RuntimeError,
+            TypeError, KeyError, PermissionError) as exc:
+        raise HandoffError("BUNDLE_PRODUCTION_REVIEW_REQUIRED", str(exc)) from None
+
+
+def verify_production_handoff(handoff: Dict[str, Any], *, project_dir: Path,
+                               repo_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Revalidate approved inputs at the consumption boundary, not just when written."""
+    project = Path(project_dir).resolve()
+    if not handoff.get("bundle_path") or not handoff.get("bundle_scope"):
+        raise HandoffError("HANDOFF_UNBOUND", "the handoff does not name its reviewed Bundle")
+    expected = {VIDEO: READY_VIDEO, GRAPHIC_TEXT: READY_GRAPHIC}.get(handoff.get("content_format"))
+    if (not expected or handoff.get("schema") != HANDOFF_SCHEMA or handoff.get("state") != expected
+            or handoff.get("publish_authorized") is not False
+            or handoff.get("production_ready") is not False):
+        raise HandoffError("BUNDLE_NOT_CONSUMABLE", "a read-only plan or elevated handoff cannot produce")
+    bundle = verify_bundle_unchanged(handoff, repo_root=repo_root, project_dir=project)
+    problems = validate_bundle(bundle)
+    if problems:
+        raise HandoffError("BUNDLE_NOT_CONSUMABLE", "; ".join(problems))
+    digest = _review_digest(handoff, bundle, project, repo_root)
+    if digest != handoff.get("bundle_review_sha256"):
+        raise HandoffError("BUNDLE_REVIEW_CHANGED", "rebuild the handoff from the current named review")
+    if handoff.get("content_format") == VIDEO and handoff.get("blockers"):
+        raise HandoffError("BUNDLE_PRODUCTION_BLOCKED", "the video handoff has production blockers")
+    return bundle
+
+
+def _write_record(project: Path, name: str, data: Dict[str, Any]) -> Path:
+    from contentops.workflow.copy_review import _persist
+
+    try:
+        target = project / "receipts" / name
+        _persist(target, data, project)
+    except (OSError, ValueError) as exc:
+        raise HandoffError("HANDOFF_WRITE_REFUSED", str(exc)) from None
+    return target
+
+
+def write_handoff(project_dir: Path, handoff: Dict[str, Any], *,
+                  repo_root: Optional[Path] = None) -> Path:
+    """Write the authoritative handoff only after the shared named review."""
+    project = Path(project_dir).resolve()
     if handoff.get("schema") != HANDOFF_SCHEMA:
         raise HandoffError("HANDOFF_SCHEMA_INVALID", f"expected {HANDOFF_SCHEMA}")
-    fmt = handoff.get("content_format")
-    target = Path(project_dir).resolve() / "receipts" / handoff_filename(fmt)
-    root = Path(project_dir).resolve()
-    if root not in target.parents and target != root:
-        raise HandoffError("HANDOFF_ESCAPES_PROJECT", target.as_posix())
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(handoff, ensure_ascii=False, indent=2) + "\n",
-                      encoding="utf-8")
-    return target
+    bundle = verify_bundle_unchanged(handoff, repo_root=repo_root, project_dir=project)
+    problems = validate_bundle(bundle)
+    if problems:
+        raise HandoffError("BUNDLE_NOT_CONSUMABLE", "; ".join(problems))
+    if handoff.get("content_format") == VIDEO and handoff.get("blockers"):
+        raise HandoffError("BUNDLE_PRODUCTION_BLOCKED", "the video handoff has production blockers")
+    digest = _review_digest(handoff, bundle, project, repo_root)
+    return _write_record(project, handoff_filename(handoff.get("content_format")),
+                         {**handoff, "bundle_review_sha256": digest})
+
+
+def plan_filename(content_format: str) -> str:
+    return handoff_filename(content_format).replace("bundle-handoff-", "bundle-plan-")
+
+
+def write_review_plan(project_dir: Path, plan: Dict[str, Any], *,
+                      repo_root: Optional[Path] = None) -> Path:
+    """Persist a non-consumable plan for shared-copy preparation; separate path and state."""
+    project = Path(project_dir).resolve()
+    if plan.get("schema") != HANDOFF_SCHEMA or plan.get("project_slug") != project.name:
+        raise HandoffError("HANDOFF_SCHEMA_INVALID", "plan must identify its target project")
+    verify_bundle_unchanged(plan, repo_root=repo_root, project_dir=project)
+    return _write_record(project, plan_filename(plan.get("content_format")), {
+        **plan, "state": "REVIEW_PLAN_ONLY", "production_ready": False,
+        "publish_authorized": False, "bundle_review_sha256": None,
+    })
 
 
 def load_bundle_for_handoff(path: Path) -> Dict[str, Any]:

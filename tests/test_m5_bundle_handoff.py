@@ -87,6 +87,8 @@ BUNDLE = {
 def _project(tmp: Path) -> Path:
     (tmp / "project.yaml").write_text("id: bundle-video\n", encoding="utf-8")
     (tmp / "bundle.json").write_text(json.dumps(BUNDLE), encoding="utf-8")
+    from bundle_review_fixture import approve
+    approve(tmp, BUNDLE, account="explorer", fmt="VIDEO", root=ROOT)
     return tmp
 
 

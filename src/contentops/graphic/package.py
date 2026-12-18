@@ -19,7 +19,7 @@ from contentops.content_kernel.handoff import (
     GRAPHIC_TEXT,
     HANDOFF_SCHEMA,
     HandoffError,
-    verify_bundle_unchanged,
+    verify_production_handoff,
 )
 from contentops.media.rights_gate import RightsError, validate_request_rights
 from contentops.media.visual_task_input import validate_visual_task_input
@@ -261,11 +261,11 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
     if not project.is_dir():
         raise GraphicPackageError("PROJECT_MISSING", project.as_posix())
     handoff = _load_handoff(Path(handoff_path))
-    if bundle_root is not None:
+    if bundle_root is not None or handoff.get("bundle_path"):
         # The digest in a handoff is only a claim until the Bundle is re-read.
         # A stale handoff must not be able to produce a package.
         try:
-            verify_bundle_unchanged(handoff, repo_root=bundle_root, project_dir=project)
+            verify_production_handoff(handoff, repo_root=bundle_root, project_dir=project)
         except HandoffError as exc:
             raise GraphicPackageError(exc.code, exc.detail) from None
     if (project / "bundle.json").is_file() and (project / "00_brief/brief.json").is_file():

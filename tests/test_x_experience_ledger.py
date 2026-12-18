@@ -35,7 +35,7 @@ def case_payload(text="A supplied post about recovering an agent run.", **overri
         "language": "zh",
         "topic": "agent-tools",
         "source_text": text,
-        "source_url": "https://x.com/peer/status/1234567890",
+        "source_url": "https://x.com/peer/status/" + str(int(experience._sha256(text)[:12], 16)),
         "relative_performance": {"state": "unknown"},
         "dimensions": dimensions(),
         "mechanism": "Open with the failure, then the exact recovery step.",
@@ -167,7 +167,65 @@ class ExperienceLedgerTests(unittest.TestCase):
     def test_same_post_later_day_is_a_new_observation(self):
         first = self.add_case()
         later = self.add_case(observed_at="2026-12-13T10:00:00+08:00")
-        self.assertNotEqual(first, later)
+        self.assertEqual(first, later)
+        report = experience.verify(self.data)
+        self.assertEqual((report["case_count"], report["observation_count"]), (1, 2))
+
+    def test_status_alias_and_changed_excerpt_keep_one_identity(self):
+        first = self.add_case(source_url="https://x.com/peer/status/42")
+        second = self.add_case(text="Other OCR", source_url="https://twitter.com/PEER/status/42?s=20",
+                               observed_at="2026-12-13T10:00:00+08:00")
+        self.assertEqual(first, second)
+        rows = experience._read_jsonl(self.data / experience.CASES_FILE)
+        self.assertTrue(rows[1]["observation_only"])
+        self.assertNotIn("source_url", rows[1])
+
+    def test_relative_baseline_requires_comparable_evidence(self):
+        target = dict(status_url="https://x.com/peer/status/42",
+                      published_at="2026-12-11T10:00:00+08:00",
+                      observed_at="2026-12-12T10:00:00+08:00", metric="views", value=30)
+        samples = [dict(target, status_url=f"https://x.com/peer/status/{i}", value=i)
+                   for i in (10, 20)]
+        base = dict(state="baseline_available", target=target, samples=samples,
+                    selection="consecutive")
+        for evidence, state in [({"state": "baseline_available"}, "exploratory"),
+                                (dict(base, samples=[samples[0], samples[0]]), "exploratory"),
+                                (dict(base, samples=[samples[0], dict(samples[1], metric="likes")]),
+                                 "exploratory"),
+                                (base, "baseline_available")]:
+            result = experience._relative_performance(case_payload(
+                source_url=target["status_url"], relative_performance=evidence))
+            self.assertEqual(result["state"], state)
+            if state == "baseline_available":
+                self.assertEqual(result["ratio"], 2.0)
+                self.assertNotIn("status_url", result["sample_evidence"][0])
+
+    def test_rewrite_invalidates_retrieval_and_publication_link(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        old = self.retrieve()["retrieval_id"]
+        self.apply(ident, old)
+        self.add_experience([case_id], statement="A different mechanism")
+        with self.assertRaisesRegex(experience.LedgerBlocked, "STALE_RETRIEVAL"):
+            self.apply(ident, old, content_id="next")
+        with self.assertRaisesRegex(experience.LedgerBlocked, "STALE_APPLICATION"):
+            self.publish(ident)
+        self.add_experience([case_id])
+        with self.assertRaisesRegex(experience.LedgerBlocked, "STALE_RETRIEVAL"):
+            self.apply(ident, old, content_id="next")
+
+    def test_old_publications_and_feedback_do_not_certify_rewrite(self):
+        ident, metrics = self._feedback_fixture()
+        self._feedback(metrics)
+        self._support(ident)
+        document = experience._load_experiences(self.data)
+        case_ids = document["experiences"][0]["case_ids"]
+        merged = self.add_experience(case_ids, statement="A new mechanism")
+        self.assertEqual(merged["evidence_stage"], "hypothesis")
+        self.assertFalse(merged["stage_unchanged"])
+        with self.assertRaises(experience.LedgerBlocked):
+            self._support(ident)
+        self.assertEqual(len(experience._load_experiences(self.data)["experiences"][0]["publications"]), 2)
 
     def test_case_needs_all_eight_dimensions(self):
         payload = case_payload()

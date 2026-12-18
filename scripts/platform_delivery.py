@@ -37,7 +37,7 @@ from process_utils import hidden_run  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import delivery_gate  # noqa: E402
-from contentops.platforms.registry import validate_registry  # noqa: E402
+from contentops.platforms.registry import delivery_overview, validate_registry  # noqa: E402
 
 RUNTIME_TOOLS = ROOT / ".runtime" / "multichannel-tools"
 CLI_ENTRY = RUNTIME_TOOLS / "node_modules" / "@wechatsync" / "cli" / "dist" / "index.js"
@@ -541,7 +541,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     graphic = [r for r in rows if r["pipeline"] in
                ("XHS_EDITORIAL", "GZH_EDITORIAL", "X_EDITORIAL", "ARTICLE_EDITORIAL")]
     workflows: dict[str, Any] = {}
-    for wf in ("gzh", "xhs", "x"):
+    for wf in ("gzh", "x"):
         proc = hidden_run([sys.executable, str(ROOT / "scripts" / "graphic_workflow.py"),
                                "status", "--workflow", wf, "--json"],
                               cwd=str(ROOT), capture_output=True, text=True,
@@ -550,6 +550,11 @@ def cmd_status(args: argparse.Namespace) -> int:
             workflows[wf] = json.loads(proc.stdout)
         except json.JSONDecodeError:
             workflows[wf] = {"state": "UNPARSEABLE", "returncode": proc.returncode}
+    workflows["xhs"] = {
+        "state": "VIDEO_ONLY", "production_ready": False, "publish_authorized": False,
+        "platform": "xiaohongshu_video",
+        "reason": "video target only in this candidate; no graphic delivery capability claimed",
+    }
     payload = {
         "schema": "contentops.multichannel-status/v1",
         "registry": {
@@ -564,6 +569,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             } for r in graphic],
         },
         "workflows": workflows,
+        "delivery_overview": delivery_overview(ROOT),
         "external_channels": {
             "wechatsync_cli": CLI_ENTRY.is_file(),
             "x_api_sdk": _tweepy_version(),

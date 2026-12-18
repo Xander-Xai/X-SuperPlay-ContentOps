@@ -7,6 +7,8 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-18 (VNext candidate). The candidate adds offline shared-evidence, stale-input, review-only, and X local selection/resume cases. These tests do not verify account operation.
+
 > Last verified: 2026-12-18 (X long-form candidate). Candidate CI enumerates test_x_longform.py, test_image_provider_route.py and test_image_execution.py alongside the existing daily, graphics and video tests. Synthetic fixtures and checks are offline; the acceptance matrix owns live status. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.

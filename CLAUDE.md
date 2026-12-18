@@ -240,3 +240,5 @@ Always include `Refs #N` or `Closes #N`.
 Use [the same natural-language graphic entry in AGENTS.md](AGENTS.md#图文入口与恢复).
 X is one of seven graphic platforms with a separate native editor path. Do not
 ask graphic users for video settings or reinitialize a project that can resume.
+
+**Local X candidate and Bundle review:** Reuse the native X daily candidate route and resume the prior named selection, never invent approval. Use `bundle_draft.py review` to present pinned sources and rights, then stop for the owner's evidence-and-asset-bound review. See [VNext closeout](docs/VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md).

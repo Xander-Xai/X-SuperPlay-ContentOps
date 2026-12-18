@@ -142,4 +142,6 @@ python tests/test_platform_registry.py
 
 已通过 PR #219（12f9065d）合并：接入同源文案及六平台离线打包，禁止平台草稿创建或发布；平台登记状态和发布数量不变。真实账号人工验收仍待完成，#211/#208 因此保持开放。
 
+> Last verified: 2026-12-18 (VNext candidate). 交付 UI 和 CLI 共用注册表只读投影。小红书在此候选为视频目标，不推断任何远程能力。
+
 > Last verified: 2026-12-18. 图文七平台：六站桥接加 X 原生人工。注册状态不升级；未验证实际平台草稿。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

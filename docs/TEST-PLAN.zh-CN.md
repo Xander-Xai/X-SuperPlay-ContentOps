@@ -209,4 +209,6 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
 
+> Last verified: 2026-12-18 (VNext candidate). 新增离线共享证据、失效、仅计划及 X 本地选题恢复测试，均不证明账号运营。
+
 > Last verified: 2026-12-18. 图文项目、平台范围和渲染测试已接入 CI；合成审批、素材与桥接结果不等于真实业务证据。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

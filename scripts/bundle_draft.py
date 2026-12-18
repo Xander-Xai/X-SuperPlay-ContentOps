@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import tempfile
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -51,8 +53,32 @@ def _resolve(root: Path, project: str) -> Path:
     return path if path.is_absolute() else root / path
 
 
+def _install_new(path: Path, body: str) -> None:
+    """Write the complete file before making it visible and never overwrite an existing file."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".bundle-prep-", delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(body.encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        except Exception:
+            handle.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        # The temporary inode is in the same directory. Creating its second link
+        # is an atomic, exclusive install; another process may win, never merge.
+        os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _create(args: argparse.Namespace, root: Path) -> int:
-    project = _resolve(root, args.project)
+    project = _resolve(root, args.project).resolve()
+    projects = (root / "projects").resolve()
+    if projects not in project.parents:
+        print("REFUSED draft project must be under the selected root/projects", file=sys.stderr)
+        return EXIT_REFUSED
     spec_path = Path(args.spec)
     if not spec_path.is_file():
         print(f"REFUSED spec not found: {spec_path}", file=sys.stderr)
@@ -76,11 +102,16 @@ def _create(args: argparse.Namespace, root: Path) -> int:
                           "detail": exc.detail}, ensure_ascii=True, indent=2))
         return EXIT_REFUSED
 
-    project.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     packet = project / "bundle-review.md"
-    packet.write_text(draft_review_markdown(bundle, topic=str(spec.get("topic") or "")),
-                      encoding="utf-8")
+    try:
+        project.mkdir(parents=True, exist_ok=True)
+        if packet.exists() or packet.is_symlink():
+            raise FileExistsError("a review scaffold already exists")
+        _install_new(dest, json.dumps(bundle, ensure_ascii=False, indent=2) + "\n")
+        _install_new(packet, draft_review_markdown(bundle, topic=str(spec.get("topic") or "")))
+    except OSError as exc:
+        print(f"REFUSED unable to create draft without overwriting local data: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
 
     if args.json:
         print(json.dumps(bundle, ensure_ascii=True, indent=2))
@@ -88,8 +119,7 @@ def _create(args: argparse.Namespace, root: Path) -> int:
         print(f"bundle    {bundle['bundle_id']}  [{bundle['status']}]")
         print(f"written   {dest}")
         print(f"packet    {packet}")
-        print("next      approve_bundle — a human reviews the packet and every source, "
-              "then sets status to 'approved' in the Strategy review record")
+        print("next      supply claim/evidence bindings and use bundle_draft.py review for a human decision")
         print("note      a draft is refused by the handoff and the Studio until approved")
     return EXIT_OK
 
@@ -105,21 +135,22 @@ def _check(args: argparse.Namespace, root: Path) -> int:
         return EXIT_REFUSED
 
     structural = validate_bundle(document, require_approved=False)
-    consumable = validate_bundle(document)  # default: approved + valid
+    structure_and_status = validate_bundle(document)
     status = str(document.get("status") or "")
     if status != "approved":
         next_action = "approve_bundle (human): not consumable until a person approves it"
-    elif consumable:
+    elif structure_and_status:
         next_action = "fix_bundle: approved but structurally invalid"
     else:
-        next_action = "bundle_handoff: approved and structurally valid"
+        next_action = "read live bundle evidence and verify the named review before a formal handoff"
 
     result = {
         "bundle_id": document.get("bundle_id"),
         "status": status,
         "structural_ok": not structural,
         "structural_failures": structural,
-        "consumable": not consumable,
+        "consumable": False,
+        "approval_check": "FORMAL_HANDOFF_REQUIRED",
         "next_action": next_action,
     }
     if args.json:
@@ -134,6 +165,71 @@ def _check(args: argparse.Namespace, root: Path) -> int:
     return EXIT_OK if not structural else EXIT_STRUCTURAL
 
 
+def _review(args: argparse.Namespace, root: Path) -> int:
+    """Render the live review view; no receipt or approval is written."""
+    from contentops.content_kernel.review_evidence import markdown, project_document
+
+    project = _resolve(root, args.project).resolve()
+    bundle = Path(args.bundle) if args.bundle else Path("bundle.json")
+    if not bundle.is_absolute():
+        bundle = project / bundle
+    bundle = bundle.resolve()
+    try:
+        if project not in bundle.parents and root.resolve() not in bundle.parents:
+            raise ValueError("Bundle must be inside the project or repository")
+        view = project_document(project, load_bundle(bundle))
+    except (BundleError, OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"REFUSED REVIEW_EVIDENCE_INVALID: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    print(json.dumps(view, ensure_ascii=False, indent=2) if args.json else markdown(view))
+    return EXIT_OK
+
+
+def _contract(args: argparse.Namespace, root: Path) -> int:
+    """Compare the public projection to a separately obtained authoritative template."""
+    from contentops.content_kernel.draft import TEMPLATE_KEYS
+
+    try:
+        import yaml
+    except ImportError:
+        print("REFUSED PyYAML is needed to compare a YAML template", file=sys.stderr)
+        return EXIT_REFUSED
+    try:
+        body = Path(args.strategy_template).read_bytes()
+        authority = yaml.safe_load(body)
+        fixture = json.loads((root / "tests/fixtures/content_bundle_strategy_template_v1.json")
+                             .read_text(encoding="utf-8"))
+        fixture.pop("_provenance", None)
+        differences = []
+
+        def compare(expected, actual, location="Bundle"):
+            if isinstance(expected, dict):
+                if not isinstance(actual, dict) or set(actual) != set(expected):
+                    differences.append(location)
+                    return
+                for key in expected:
+                    compare(expected[key], actual[key], location + "." + key)
+            elif isinstance(expected, list) and expected and isinstance(expected[0], dict):
+                if not isinstance(actual, list) or not actual:
+                    differences.append(location)
+                else:
+                    compare(expected[0], actual[0], location + "[]")
+
+        if not isinstance(authority, dict) or set(authority) != set(TEMPLATE_KEYS):
+            differences.append("top-level business keys")
+        else:
+            compare(authority, fixture)
+            for key in ("record_type", "schema_version", "invariants"):
+                if authority.get(key) != fixture.get(key):
+                    differences.append(key + " values")
+        print(json.dumps({"matches": not differences, "business_keys": len(TEMPLATE_KEYS),
+                          "differences": differences, "approval": False}))
+        return EXIT_OK if not differences else EXIT_STRUCTURAL
+    except (yaml.YAMLError, OSError, ValueError, TypeError) as exc:
+        print(f"REFUSED authoritative template could not be read: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -146,6 +242,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     create.add_argument("--root", help="repository root (defaults to this checkout)")
     create.add_argument("--json", action="store_true")
 
+    contract = sub.add_parser("contract", help="compare to the authorized Strategy template copy")
+    contract.add_argument("--strategy-template", required=True)
+    contract.add_argument("--root")
+    review = sub.add_parser("review", help="display verified stories, evidence and rights; read-only")
+    review.add_argument("--project", required=True)
+    review.add_argument("--bundle")
+    review.add_argument("--root")
+    review.add_argument("--json", action="store_true")
     check = sub.add_parser("check", help="structurally check an existing bundle.json (draft-aware)")
     check.add_argument("--project", required=True)
     check.add_argument("--root", help="repository root (defaults to this checkout)")
@@ -153,7 +257,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve() if args.root else ROOT
-    return _create(args, root) if args.command == "create" else _check(args, root)
+    return {"create": _create, "check": _check, "review": _review, "contract": _contract}[args.command](args, root)
 
 
 if __name__ == "__main__":

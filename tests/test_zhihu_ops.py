@@ -157,7 +157,7 @@ class ZhihuTests(unittest.TestCase):
                     copy_review.decide_graphic_bundle(path, reviewer="Synthetic Reviewer",
                                                      opinion="new fixture", reviewed_at="2026-12-18T00:01:00Z",
                                                      repo_root=ROOT)
-                    handoff = write_handoff(path, _build(path, platform="zhihu"))
+                    handoff = write_handoff(path, _build(path, platform="zhihu"), repo_root=ROOT)
                     package = build_package(path, handoff, graphic, ROOT, ROOT, bundle_root=ROOT)
                     write_package(path, package, ROOT)
                     native = zhihu_ops.export(ROOT, path.name)
@@ -212,7 +212,7 @@ class ZhihuTests(unittest.TestCase):
                 copy_review.decide_graphic_bundle(
                     path, reviewer="Synthetic Reviewer", opinion="fixture after changed draft",
                     reviewed_at="2026-12-18T00:01:00Z", repo_root=ROOT)
-                hf = write_handoff(path, _build(path, platform="zhihu"))
+                hf = write_handoff(path, _build(path, platform="zhihu"), repo_root=ROOT)
                 package = build_package(path, hf, payload_path, ROOT, ROOT, bundle_root=ROOT)
                 write_package(path, package, ROOT)
                 self.assertEqual(zhihu_ops.resume(ROOT, slug)["status"], "READY_FOR_LOCAL_EXPORT")

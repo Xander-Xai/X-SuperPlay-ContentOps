@@ -157,3 +157,5 @@ REAL EXECUTION RECEIPT
 ```
 
 - [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — Local editorial planning / 本地运营策划
+
+- [VNext research and operations closeout](VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md) — shared evidence, scope, local X flow and remaining real acceptance.

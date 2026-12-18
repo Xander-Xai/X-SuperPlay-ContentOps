@@ -26,6 +26,7 @@ from contentops.content_kernel.handoff import (  # noqa: E402
     build_handoff,
     load_bundle_for_handoff,
     write_handoff,
+    write_review_plan,
 )
 
 
@@ -52,6 +53,8 @@ def main() -> int:
     parser.add_argument("--host-capability", default="UNVERIFIED")
     parser.add_argument("--registry-root", default=str(ROOT))
     parser.add_argument("--out-project", default=None)
+    parser.add_argument("--plan-only", action="store_true",
+                        help="store a non-consumable plan (e.g. to prepare a shared-copy draft)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -69,8 +72,11 @@ def main() -> int:
             host_capability=args.host_capability,
         )
         if args.out_project:
-            target = write_handoff(Path(args.out_project), handoff)
-            handoff = {**handoff, "written_to": target.as_posix()}
+            writer = write_review_plan if args.plan_only else write_handoff
+            target = writer(Path(args.out_project), handoff, repo_root=ROOT)
+            handoff = json.loads(target.read_text(encoding="utf-8"))
+        else:
+            handoff = {**handoff, "state": "REVIEW_PLAN_ONLY"}
     except HandoffError as exc:
         print(json.dumps({"ok": False, "state": "BLOCKED",
                           "error": exc.code, "detail": exc.detail},

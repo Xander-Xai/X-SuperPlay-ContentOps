@@ -607,6 +607,32 @@ def test_workspace_and_cli_share_the_service_and_error_codes():
         assert "ACCOUNT_DNA_MISSING" in error_page
 
 
+def test_local_editorial_candidate_uses_existing_queue_and_can_resume():
+    import editorial_ops as ops
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        directory = Path(tmp) / "editorial"
+        ops.init(directory)
+        created = ops.quick_create(
+            directory, topic="Evidence in AI workflows", account="x-superplay-english",
+            platform="x", format="article", source_url="https://example.invalid/evidence",
+            angle="What a production receipt can prove")
+        candidate = ops.plan(directory)["queue"][0]["id"]
+        assert created["external_action"] == "none"
+        ops.score(directory, candidate, {k: 9 for k in ops.WEIGHTS})
+        queued = x_daily.today_status(repo, project, editorial_dir=directory)
+        assert queued["queue"]["candidates"] == 1
+        assert queued["next_action"]["candidate_id"] == candidate
+        chosen = x_daily.select_editorial_candidate(repo, project, directory, candidate,
+                                                     selected_by="Fixture", confirm=True)
+        again = x_daily.select_editorial_candidate(repo, project, directory, candidate, resume=True)
+        assert chosen == again
+        assert chosen["intent"]["source_artifact_refs"] == ["https://example.invalid/evidence"]
+        assert chosen["publish_authorized"] is False
+        assert not list((project / "posts").glob("*.json"))
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

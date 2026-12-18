@@ -799,6 +799,9 @@ jobs:
       - name: Run bundle draft builder tests
         run: python tests/test_bundle_draft.py
 
+      - name: Run shared Bundle evidence and approval tests
+        run: python tests/test_bundle_review_evidence.py
+
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py
 
