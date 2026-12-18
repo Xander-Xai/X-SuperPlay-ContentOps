@@ -201,3 +201,5 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+> Last verified: 2026-12-18. The additional graphic-project, scope and render suites are CI-wired. Synthetic approvals, assets and bridge results are not business acceptance. [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

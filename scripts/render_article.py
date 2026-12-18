@@ -47,7 +47,9 @@ from process_utils import hidden_run  # noqa: E402
 from contentops.easel.path_safety import is_linklike as linked  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+#: Resolved from the pin registry at call time. A hardcoded .runtime/easel here
+#: silently bound the renderer to the v0.2.1 rollback after the v0.3.0 switch.
+RUNTIME_ROOT = None
 
 
 def _article_python() -> str:

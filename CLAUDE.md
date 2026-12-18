@@ -230,3 +230,9 @@ research:
 ```
 
 Always include `Refs #N` or `Closes #N`.
+
+## Standalone graphic intake
+
+Use [the same natural-language graphic entry in AGENTS.md](AGENTS.md#图文入口与恢复).
+X is one of seven graphic platforms with a separate native editor path. Do not
+ask graphic users for video settings or reinitialize a project that can resume.

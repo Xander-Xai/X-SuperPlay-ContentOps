@@ -1117,3 +1117,5 @@ QC 回执在被提交前会经过一道净化边界（`contentops.qc_canonical`�
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 已于 2026-12-09 在离线 AC 复核后关闭，真实双格式验收由 #199 跟踪。
+
+> Last verified: 2026-12-18. 图文 V2.0 候选新增本地 Bundle 审批和七平台离线输入；没有声称账号、真实生图或真人验收。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

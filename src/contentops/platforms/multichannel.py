@@ -227,6 +227,7 @@ class PlatformDraft:
     suggested_tags: tuple[str, ...] = ()
     digest: str = ""
     shared_copy_id: str = ""
+    category: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -247,6 +248,7 @@ class PlatformDraft:
             "registry_row": self.registry_row,
             "suggested_tags": list(self.suggested_tags),
             "digest": self.digest,
+            **({"category": self.category} if self.category else {}),
             **({"shared_copy_id": self.shared_copy_id} if self.shared_copy_id else {}),
         }
 
@@ -326,17 +328,26 @@ class MultiChannelAdapter:
         lineage = None
         if package.get("shared_copy") or (package_root / shared_copy.GRAPHIC_RECORD).exists():
             if self.platform_id == "x":
-                raise AdapterError("X remains a separate editorial workflow")
+                raise AdapterError("X uses its native workflow within GRAPHIC_TEXT")
             try:
                 lineage = shared_copy.verify_package(self.repo_root or shared_copy.repository_root(), package_root, package)
             except (ValueError, OSError, RuntimeError) as exc:
                 raise AdapterError("SHARED_COPY_BLOCKED: " + str(exc)) from None
-        draft_path = package_root / draft_rel
+        draft_path = (shared_copy.inside(self.repo_root or shared_copy.repository_root(), draft_rel[7:])
+                      if draft_rel.startswith("repo://") else shared_copy.inside(package_root, draft_rel))
         body = draft_path.read_text(encoding="utf-8") if draft_path.is_file() else ""
         if not body.strip():
             raise AdapterError(f"草稿不可读或为空：{draft_rel}")
 
         rules = platform_rules(self.platform_id)
+        if rules["native_format"] == "text":
+            # A short-post platform takes the authored summary, not a long
+            # article condensed sentence by sentence. Sending the full body to
+            # weibo produced BODY_REWRITTEN and a hard-limit block; the mother
+            # copy already carries a reviewable summary for exactly this.
+            summary = str(package.get("summary") or "").strip()
+            if summary:
+                body = summary
         title_original = title
         if lineage and rules["native_format"] == "html":
             # Exact-copy path never interprets raw claim text as HTML. Escape
@@ -354,7 +365,7 @@ class MultiChannelAdapter:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")
 
-        if rules["needs_cover"] and not (package.get("images") or []):
+        if rules["needs_cover"] and not (package.get("cover") or package.get("images")):
             blockers.append("COVER_REQUIRED")
 
         tags = [str(t) for t in (package.get("tags") or []) if str(t).strip()]
@@ -363,6 +374,13 @@ class MultiChannelAdapter:
                 f"TAGS_BELOW_RECOMMENDED:{len(tags)}<{rules['recommended_tags']}"
             )
 
+        category = ""
+        if self.platform_id == "juejin":
+            categories = package.get("platform_categories") or {}
+            category = str(categories.get("juejin") or "").strip()
+            if not category:
+                warnings.append("JUEJIN_CATEGORY_NEEDS_OWNER: choose a valid editor category")
+
         # Content-level per-platform audit. Length rules alone let four platforms
         # receive byte-identical bodies with zero tags; this adds the checks that
         # actually differ by platform (topic coverage, tag extraction, digest,
@@ -370,7 +388,10 @@ class MultiChannelAdapter:
         content = platform_audit.audit(
             self.platform_id, title_original, body, rules=rules
         )
-        blockers.extend(content["blockers"])
+        blockers.extend(code for code in content["blockers"]
+                        if code != "CATEGORY_AND_TAG_REQUIRED" or not (category and tags))
+        if self.platform_id == "juejin" and not (category and (tags or content["suggested_tags"])):
+            blockers.append("CATEGORY_AND_TAG_REQUIRED")
         warnings.extend(content["warnings"])
 
         if package.get("status") != "AWAITING_MANUAL_REVIEW":
@@ -381,6 +402,8 @@ class MultiChannelAdapter:
         media_refs = tuple(self._logical_ref(str(i.get("path") or "")) for i in (package.get("images") or []))
         payload = json.dumps(
             {"p": self.platform_id, "t": title, "b": body, "m": media_refs, "s": bundle_sha,
+             "category": category, "cover": package.get("cover"), "version": package.get("version"),
+             "tags": tags, "asset_sha": [i.get("sha256") for i in (package.get("images") or [])],
              **({"shared_copy_id": lineage["shared_copy_id"]} if lineage else {})},
             ensure_ascii=False, sort_keys=True,
         )
@@ -400,8 +423,9 @@ class MultiChannelAdapter:
             warnings=tuple(warnings),
             registry_row=self._spec.get("registry_row") == "true",
             title_hint=title_original,
-            suggested_tags=tuple(content["suggested_tags"]),
-            digest=content["digest"],
+            suggested_tags=tuple(tags or content["suggested_tags"]),
+            digest=str(package.get("summary") or content["digest"]),
+            category=category,
             shared_copy_id=lineage["shared_copy_id"] if lineage else "",
         )
 
@@ -514,9 +538,14 @@ def supported_platform_ids() -> tuple[str, ...]:
 
 
 def delivery_platform_ids() -> tuple[str, ...]:
-    """Every graphic platform this adapter can shape, registry row or not."""
+    """The six-platform graphic batch, X and Xiaohongshu excluded.
+
+    Deliberately returns the shared constant, not every spec row: the spec's
+    ``excluded`` block records platforms that must never enter a default or an
+    ``--all`` batch even though their data is still documented there.
+    """
     _ensure_views()
-    return tuple(DELIVERY_GRAPHIC_PLATFORMS)
+    return graphic_specs.delivery_ids()
 
 
 def channel_catalog() -> dict[str, Any]:

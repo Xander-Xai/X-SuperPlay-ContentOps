@@ -617,3 +617,5 @@ than `PROJECT_ACCOUNT_MISMATCH`.
 
 That last row is the most important one here: **when reading this PRD, keep "target" and "already
 happened" strictly apart.**
+
+> Last verified: 2026-12-18. Rechecked the graphic candidate runtime resolver and delivery gate: graphic previews resolve the pinned engine without changing upstream; X rejects the six-site bridge. No actual Easel render was verified.

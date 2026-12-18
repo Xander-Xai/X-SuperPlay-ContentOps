@@ -648,6 +648,12 @@ jobs:
         run: python tests/test_graphic_workflow.py
       - name: Shared copy and non-X offline graphic workflow tests
         run: python tests/test_shared_copy.py
+      - name: Graphic six-platform scope tests (X and Xiaohongshu excluded)
+        run: python tests/test_graphic_platform_scope.py
+      - name: Standalone graphic project scaffold tests
+        run: python tests/test_graphic_project.py
+      - name: WeChat graphic render tests
+        run: python tests/test_graphic_render.py
 
       - name: Run M5 Bundle handoff tests
         run: python tests/test_m5_bundle_handoff.py

@@ -302,3 +302,5 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+> Last verified: 2026-12-18. Graphic source, copy, rights, cover and the actual native output are reviewed independently; CLI receipts are not human QC. [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

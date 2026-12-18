@@ -202,3 +202,5 @@ TEST_VIDEO_DURATION_POLICY:
 就意味着合成与来源证明对同一个文件存在分歧。
 
 #215：Future Intelligence 按单片选择 30–300 秒，默认策划目标 90 秒，实测超过 300 秒硬 FAIL；其他账号及禁止手动录屏、证据审核和发布边界不变。旧回执不追溯改写。
+
+> Last verified: 2026-12-18. 图文分别审核来源、文案、许可、封面和实际原生文件，CLI 回执不代替人工 QC。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

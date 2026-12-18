@@ -114,7 +114,7 @@ outline are already different objects.
         delivery package + receipt
                   │
      ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
+  抖音 · 视频号 · B站 · 小红书    X · 公众号 · 知乎 · CSDN · 掘金 · 头条 · 微博
                   │
         owner publishes by hand
                   │
@@ -138,6 +138,9 @@ Rules:
    call pinned Easel skills and write receipts that keep `production_ready: false`), and a
    **delivery pack** (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`,
    draft-only through a process boundary).
+   Standalone graphic projects start with `graphic_project.py` and the shared Bundle draft builder.
+   X is a native graphic adapter (short posts, images, threads and long-form), not another producer
+   or part of the six-site bridge. The local X reference does not attest owner authorship.
 4. **Platform adapters are delivery, not production.** A platform never gets its own
    production engine. See §What ContentOps Does NOT Own.
 5. **Shared engine extraction is earned, not assumed.** A common abstraction over the two

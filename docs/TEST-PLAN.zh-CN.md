@@ -206,3 +206,5 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_shared_copy.py 增加审核后原生文件导出、重放、草稿/素材篡改阻断及 HTML 转义回归；仅合成数据。
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
+
+> Last verified: 2026-12-18. 图文项目、平台范围和渲染测试已接入 CI；合成审批、素材与桥接结果不等于真实业务证据。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

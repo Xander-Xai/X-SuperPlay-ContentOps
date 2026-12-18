@@ -495,7 +495,8 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        package_file = tmp_path / "package.json"
+        package_file = tmp_path / "receipts" / "graphic-package.json"
+        package_file.parent.mkdir()
         package_file.write_text(json.dumps({
             "bundle_id": "CB-1",
             "bundle_sha256": "a" * 64,
@@ -516,6 +517,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             title_hint = "t"
             suggested_tags: list = []
             digest = ""
+            draft_sha256 = "c" * 64
 
         class _Validation:
             ok = True
@@ -540,6 +542,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             "adapter": graphic_deliver._bridge_adapter,
             "prepare": graphic_deliver._prepare_article,
             "run": graphic_deliver.run_cli,
+            "current": graphic_deliver.read_current,
             "api": sys.modules.get("playwright.sync_api"),
             "mod": sys.modules.get("playwright"),
             "argv": list(sys.argv),
@@ -550,6 +553,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver._resolve_cover = lambda *a, **k: None
             graphic_deliver._bridge_adapter = lambda pid: "csdn"
             graphic_deliver._prepare_article = lambda *a, **k: tmp_path / "a.md"
+            graphic_deliver.read_current = lambda *a: (package_file, json.loads(package_file.read_text()), {})
             graphic_deliver.run_cli = lambda *a, **k: (
                 cli_calls.append("cli") or {
                     "stdout": "✓ csdn\nhttps://example.invalid/draft/1\n同步完成\n",
@@ -558,9 +562,12 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             sys.modules["playwright.sync_api"] = fake_api
             sys.argv = ["graphic_deliver.py", "--package", str(package_file),
                         "--platforms", "csdn", "--attach",
+                        "--confirm-draft-delivery", "--draft-operator", "Test Operator",
+                        "--confirm-login-session",
                         "--output", str(tmp_path / "out.json")]
             with redirect_stdout(io.StringIO()):
                 rc = graphic_deliver.main()
+                replay = graphic_deliver.main()
         finally:
             graphic_deliver.mc.delivery_platform_ids = saved["ids"]
             graphic_deliver.mc.build_all = saved["build"]
@@ -568,6 +575,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver._bridge_adapter = saved["adapter"]
             graphic_deliver._prepare_article = saved["prepare"]
             graphic_deliver.run_cli = saved["run"]
+            graphic_deliver.read_current = saved["current"]
             if saved["api"] is None:
                 sys.modules.pop("playwright.sync_api", None)
             else:
@@ -579,9 +587,10 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             sys.argv = saved["argv"]
 
         assert cli_calls == ["cli"], cli_calls
-        assert rc == 0, rc
+        assert rc == 1 and replay == 1, (rc, replay)
         receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
-        assert receipt["delivered"] == 1, receipt
+        assert receipt["delivered"] == 0, receipt
+        assert receipt["results"][0]["status"] == "existing_attempt_preserved", receipt
         assert receipt["published"] is False, receipt
 
 

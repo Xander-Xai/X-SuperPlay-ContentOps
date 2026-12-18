@@ -108,6 +108,11 @@ def _platform(input_data: Dict[str, Any], handoff: Dict[str, Any],
         raise GraphicPackageError("PLATFORM_REGISTRY_INVALID", exc.detail) from None
     entry = entries.get(platform_id)
     if entry is None:
+        from contentops.platforms import graphic_specs
+        if platform_id in graphic_specs.DELIVERY_GRAPHIC_IDS and not graphic_specs.is_registry_row(platform_id):
+            return {"platform_id": platform_id, "strategy_platform": platform_id,
+                    "pipeline": "ARTICLE_EDITORIAL", "status": "UNVERIFIED",
+                    "delivery": "MANUAL_PACKAGE_ONLY"}
         raise GraphicPackageError("PLATFORM_UNKNOWN", f"{platform_id!r} is not registered")
     if entry.pipeline == "VIDEO":
         raise GraphicPackageError("PLATFORM_FORMAT_MISMATCH",
@@ -172,8 +177,80 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
             "alt": alt,
             "rights": reviewed,
             **({"image_task": item["image_task"]} if "image_task" in item else {}),
+            # A model-generated image must not be indistinguishable from a real
+            # screenshot in the inventory. `synthetic` is the rights policy's
+            # own signal; a generation receipt says the same thing explicitly.
+            "aigc_generated": bool(
+                (item.get("generation") or {}).get("generation_id")
+                or reviewed.get("synthetic")),
         })
     return result
+
+
+def _cover(project: Path, raw: Any, repo_root: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """An explicit cover, not "whatever the first image happens to be"."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict) or not str(raw.get("path") or "").strip():
+        raise GraphicPackageError("COVER_INVALID", "cover must be an object with a path")
+    path, scope = _inside(project, raw.get("path"), "cover.path", repo_root)
+    alt = str(raw.get("alt") or "").strip()
+    if not alt:
+        raise GraphicPackageError("COVER_ALT_MISSING", "cover needs ALT text")
+    logical = ("repo://" + path.relative_to(Path(repo_root).resolve()).as_posix()
+               if scope == "repo" else path.relative_to(project.resolve()).as_posix())
+    try:
+        rights = validate_request_rights(raw, project)
+        task = validate_visual_task_input(project, path, raw)
+        if task is not None and not rights["synthetic"]:
+            raise ValueError("a provider-generated cover must be disclosed as synthetic")
+        facts = image_facts(path).as_dict()
+    except (ValueError, OSError, UndecodableImage) as exc:
+        raise GraphicPackageError("COVER_PROOF_INVALID", str(exc)) from None
+    return {"path": logical, "scope": scope, "sha256": _sha(path),
+            "bytes": path.stat().st_size, "alt": alt, "facts": facts,
+            "rights": rights, "aigc_generated": rights["synthetic"],
+            **({"image_task": raw["image_task"]} if "image_task" in raw else {})}
+
+
+def _mother_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Carry the reviewable mother-copy fields that exist, and nothing invented.
+
+    These are additive: a package built from an older graphic-input.json with
+    only title/draft/images/account/platform keeps working.
+    """
+    fields: Dict[str, Any] = {}
+    for key in ("topic", "core_thesis", "audience", "content_value", "summary",
+                "version", "image_channel", "aigc_disclosure"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            fields[key] = value.strip()
+    alternates = data.get("title_alternates")
+    if isinstance(alternates, list):
+        cleaned = [str(item).strip() for item in alternates if str(item).strip()]
+        if cleaned:
+            fields["title_alternates"] = cleaned
+    suitable = data.get("suitable_platforms")
+    if isinstance(suitable, list):
+        from contentops.platforms import graphic_specs
+
+        unknown = [str(p) for p in suitable
+                   if str(p) not in graphic_specs.GRAPHIC_PLATFORM_IDS]
+        if unknown:
+            raise GraphicPackageError(
+                "SUITABLE_PLATFORM_UNKNOWN",
+                f"suitable_platforms names non-graphic targets: {unknown}")
+        if suitable:
+            fields["suitable_platforms"] = [str(p) for p in suitable]
+    tags = data.get("tags")
+    if isinstance(tags, list):
+        fields["tags"] = [str(tag).strip() for tag in tags if str(tag).strip()]
+    categories = data.get("platform_categories")
+    if isinstance(categories, dict):
+        category = categories.get("juejin")
+        if isinstance(category, str) and category.strip():
+            fields["platform_categories"] = {"juejin": category.strip()}
+    return fields
 
 
 def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
@@ -191,6 +268,10 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
             verify_bundle_unchanged(handoff, repo_root=bundle_root, project_dir=project)
         except HandoffError as exc:
             raise GraphicPackageError(exc.code, exc.detail) from None
+    if (project / "bundle.json").is_file() and (project / "00_brief/brief.json").is_file():
+        canonical = project / "graphic-input.json"
+        if canonical.is_file() and Path(input_path).resolve() != canonical:
+            raise GraphicPackageError("GRAPHIC_INPUT_MISMATCH", "use the owner-reviewed graphic-input.json")
     try:
         data = json.loads(Path(input_path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -226,6 +307,8 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         except shared_copy.SharedCopyError as exc:
             raise GraphicPackageError("SHARED_COPY_BLOCKED", str(exc)) from None
     images = _images(project, data.get("images"), repo_root)
+    cover = _cover(project, data.get("cover"), repo_root)
+    mother = _mother_fields(data)
     blockers = list(handoff.get("blockers") or [])
     if platform.get("delivery") == "PLACEHOLDER" and "PLATFORM_PLACEHOLDER" not in blockers:
         blockers.append("PLATFORM_PLACEHOLDER")
@@ -240,6 +323,7 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         "handoff_sha256": hashlib.sha256(
             Path(handoff_path).read_bytes()).hexdigest(),
         "title": title,
+        **mother,
         **({"shared_copy": lineage} if lineage else {}),
         "platform": platform,
         "draft": {
@@ -251,9 +335,14 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
             "bytes": draft_bytes,
         },
         "images": images,
+        **({"cover": cover} if cover else {}),
         "aigc_provenance": {
             "required": True,
+            "disclosure": mother.get("aigc_disclosure") or "",
             "disclosure_review_status": "pending",
+            "generated_images": [image["asset_id"] for image in images
+                                 if image.get("aigc_generated")],
+            "generated_cover": bool(cover and cover.get("aigc_generated")),
         },
         # A blocker is not one flat severity: record which permission each one
         # revokes so a downstream consumer can enforce the right scope.
@@ -310,13 +399,17 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
          "ok": all(bool((image.get("rights") or {}).get("license_id"))
                    for image in package.get("images") or [])},
     ]
-    _write_json(project / _artifact(document, "brief"), {
-        "schema": "contentops.graphic-brief/v1",
-        "bundle_id": package.get("bundle_id"),
-        "bundle_sha256": package.get("bundle_sha256"),
-        "title": package.get("title"),
-        "platform": package.get("platform"),
-    })
+    brief_file = project / _artifact(document, "brief")
+    # The canonical router brief is an input to signed research, not a build
+    # product. A derived graphic brief must never replace that binding.
+    if not brief_file.is_file() or not (project / "00_preresearch/content-intent.json").is_file():
+        _write_json(brief_file, {
+            "schema": "contentops.graphic-brief/v1",
+            "bundle_id": package.get("bundle_id"),
+            "bundle_sha256": package.get("bundle_sha256"),
+            "title": package.get("title"),
+            "platform": package.get("platform"),
+        })
     _write_json(project / _artifact(document, "outline"), {
         "schema": "contentops.graphic-outline/v1",
         "headings": headings,

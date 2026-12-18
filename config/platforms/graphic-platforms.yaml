@@ -55,7 +55,9 @@ platforms:
     body_max_hard: 20000
     body_max_hard_basis: third_party
     body_max_soft: 20000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "2.35:1"
     recommended_tags: 0
@@ -75,7 +77,7 @@ platforms:
     registry_row: true
     strategy_platform: zhihu
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -84,7 +86,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 5000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -100,7 +104,7 @@ platforms:
     registry_row: true
     strategy_platform: csdn
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -109,7 +113,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 10000
+    body_max_soft_basis: project
     summary_max: 120
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 6
@@ -138,15 +144,10 @@ platforms:
     cover_ratio: "16:9"
     recommended_tags: 0
     channels:
-      - id: tweepy:api-v2
-        kind: api
-        requires: [X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET]
+      - id: x:native-editor
+        kind: native_manual
+        requires: [owner_account, owner_review]
         draft_only: false
-        note: 无草稿态；publish_mode 仍为 MANUAL_ONLY，API 分支需另行授权
-      - id: wechatsync:x
-        kind: browser_bridge
-        requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
-        draft_only: true
     note: 280 是加权字符（CJK 计 2），不是 len()
 
   - platform_id: juejin
@@ -154,7 +155,7 @@ platforms:
     registry_row: false
     strategy_platform: juejin
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -163,7 +164,9 @@ platforms:
     body_max_hard: 100000
     body_max_hard_basis: third_party
     body_max_soft: 10000
+    body_max_soft_basis: project
     summary_max: 100
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -179,7 +182,7 @@ platforms:
     registry_row: false
     strategy_platform: toutiao
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: html
     title_max_hard: 30
     title_max_hard_basis: third_party
@@ -188,7 +191,9 @@ platforms:
     body_max_hard: 50000
     body_max_hard_basis: third_party
     body_max_soft: 5000
+    body_max_soft_basis: project
     summary_max: 100
+    summary_max_basis: project
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
@@ -204,7 +209,7 @@ platforms:
     registry_row: false
     strategy_platform: weibo
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: text
     title_max_hard: 0
     title_max_hard_basis: official
@@ -212,7 +217,9 @@ platforms:
     body_max_hard: 2000
     body_max_hard_basis: official
     body_max_soft: 140
+    body_max_soft_basis: project
     summary_max: 70
+    summary_max_basis: project
     needs_cover: false
     cover_ratio: "none"
     recommended_tags: 2
@@ -230,6 +237,7 @@ platforms:
 # Operator instruction 2026-11-09 (later the same day, upgraded): the in-repo
 # Xiaohongshu graphic workflow (src/contentops/xhs/, its lock and tests, the
 # registry row and the graphic_workflow entry point) was removed entirely.
+# X belongs to GRAPHIC_TEXT; its native manual editor is not a six-site bridge.
 excluded:
   - platform_id: xiaohongshu_image
     reason: operator_instruction_2026-11-09_video_line_workflow_removed

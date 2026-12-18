@@ -71,6 +71,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     decision = parser.add_mutually_exclusive_group()
     decision.add_argument("--approve", action="store_true",
                           help="record approval of the current copy fingerprint")
+    decision.add_argument("--approve-graphic-bundle", action="store_true",
+                          help="owner-only: approve the local graphic Bundle, copy and asset fingerprint together")
     decision.add_argument("--request-changes", action="store_true",
                           help="record that the copy needs changes")
     parser.add_argument("--reviewer", help="name of the human reviewer")
@@ -80,7 +82,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
-    has_decision = args.approve or args.request_changes
+    has_decision = args.approve or args.request_changes or args.approve_graphic_bundle
     if args.check and has_decision:
         parser.error("--check cannot be combined with a review decision")
     if has_decision and not args.confirm:
@@ -104,17 +106,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not research["ok"]:
                 raise ValueError(
                     f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
-            status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
+            status_value = "APPROVED" if args.approve or args.approve_graphic_bundle else "CHANGES_REQUESTED"
             reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
                 "+00:00", "Z")
-            copy_review.decide(
-                project,
-                status_value=status_value,
-                reviewer=args.reviewer,
-                opinion=args.opinion,
-                reviewed_at=reviewed_at,
-            )
-            action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
+            if args.approve_graphic_bundle:
+                copy_review.decide_graphic_bundle(
+                    project, reviewer=args.reviewer, opinion=args.opinion,
+                    reviewed_at=reviewed_at, repo_root=ROOT)
+            else:
+                copy_review.decide(
+                    project, status_value=status_value, reviewer=args.reviewer,
+                    opinion=args.opinion, reviewed_at=reviewed_at,
+                )
+            action = "APPROVAL_RECORDED" if status_value == "APPROVED" else "CHANGES_REQUESTED_RECORDED"
         gate = copy_review.status(project)
     except (OSError, ValueError) as exc:
         message = str(exc)
@@ -126,7 +130,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     # Resolve ROOT too: Windows may return a long-name project path while the
     # caller supplied the same temp directory through its 8.3 short alias.
-    payload = {"project": project.relative_to(ROOT.resolve()).as_posix(), "action": action,
+    payload = {"project": project.name, "action": action,
                "state": gate["state"], "ok": gate["ok"], "gate": gate}
     _emit(payload, args.json)
     if has_decision:
