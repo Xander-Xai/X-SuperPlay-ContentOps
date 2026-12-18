@@ -553,7 +553,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver._resolve_cover = lambda *a, **k: None
             graphic_deliver._bridge_adapter = lambda pid: "csdn"
             graphic_deliver._prepare_article = lambda *a, **k: tmp_path / "a.md"
-            graphic_deliver.read_current = lambda *a: (package_file, json.loads(package_file.read_text()), {})
+            graphic_deliver.read_current = lambda *a: (package_file.resolve(), json.loads(package_file.read_text()), {})
             graphic_deliver.run_cli = lambda *a, **k: (
                 cli_calls.append("cli") or {
                     "stdout": "✓ csdn\nhttps://example.invalid/draft/1\n同步完成\n",
@@ -565,7 +565,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
                         "--confirm-draft-delivery", "--draft-operator", "Test Operator",
                         "--confirm-login-session",
                         "--output", str(tmp_path / "out.json")]
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()) as captured:
                 rc = graphic_deliver.main()
                 replay = graphic_deliver.main()
         finally:
@@ -586,7 +586,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
                 sys.modules["playwright"] = saved["mod"]
             sys.argv = saved["argv"]
 
-        assert cli_calls == ["cli"], cli_calls
+        assert cli_calls == ["cli"], (cli_calls, captured.getvalue())
         assert rc == 1 and replay == 1, (rc, replay)
         receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
         assert receipt["delivered"] == 0, receipt
