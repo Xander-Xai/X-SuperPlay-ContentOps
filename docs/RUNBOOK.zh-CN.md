@@ -9,7 +9,7 @@ translation_status: synced
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
-> 草稿 #289 增加只读命令 python scripts/make_content.py content-check --project <项目>，报告当前研究或文案阻断。见[内容先行验收基线](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md)。
+> Draft #289：python scripts/make_content.py content-check --project <项目> 报告正式内容门的第一项阻断。预研签认在有效期内、文案尚未审批时，如需本地试读用 python scripts/make_content.py rehearse --project <项目>。如何按同版收反馈及保护私稿，见[内容先行验收基线](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序)。
 
 > 最后验证：2026-12-18 可选离线试听用 `python scripts/audition_bgm.py --help`，输入要求见[制作工作流调研](../research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md)；只写私有 `.verify-tmp/`，不生成 M5 交付。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。

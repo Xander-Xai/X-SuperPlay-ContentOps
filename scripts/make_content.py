@@ -21,6 +21,7 @@ Exit codes: 0 ok, 2 usage, 4 blocked by a gate or the producer, 1 unexpected.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -159,6 +160,91 @@ def cmd_content_check(args) -> int:
     report = gates.check_content(project)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else BLOCKED_EXIT
+
+
+def cmd_rehearse(args) -> int:
+    """Read one local excerpt; attach feedback to the exact researched copy."""
+    from contentops.paths import trusted_project_root
+    from contentops.workflow import copy_review, preresearch
+
+    project = _project(args.project)
+    root = trusted_project_root(project, ROOT)
+    parts = project.relative_to(root).parts if root is not None else ()
+    if not (len(parts) == 1 and parts != ("_local",)
+            or len(parts) == 2 and parts[0] == "_local"):
+        raise gates.GateError("REHEARSAL_PROJECT_REQUIRED", "Choose a trusted content project.")
+
+    def stay_in_project(paths):
+        try:
+            local = all((project / path).resolve().is_relative_to(project) for path in paths)
+        except (OSError, RuntimeError):
+            local = False
+        if not local:
+            raise gates.GateError("REHEARSAL_LOCAL_FILES_ONLY",
+                                  "Rehearsal inputs must stay inside the selected project.")
+
+    def current_state():
+        # Guard every path read by the existing research and copy helpers.
+        stay_in_project((preresearch.RESEARCH_DIR, "00_brief", "receipts", "script", "motion"))
+        stay_in_project([path for _, path in preresearch.ARTIFACTS]
+                        + [preresearch.BRIEF_FILE, preresearch.RECEIPT,
+                           Path("script/storyboard.json")]
+                        + [Path("script") / name for name in copy_review.SOURCE_FILES]
+                        + list(copy_review.GRAPHIC_COPY_FILES) + list(copy_review.SOURCE_PATHS)
+                        + list((project / "script").glob("*.srt")))
+        research = preresearch.check(project)
+        if not research["ok"]:
+            raise gates.GateError("REHEARSAL_RESEARCH_REQUIRED",
+                                  f"Pre-copy research: {research['state']}. Recheck and approve it first.")
+        return research["artifacts_sha256"], copy_review.copy_fingerprint(project)
+
+    try:
+        research_sha, copy_sha = current_state()
+        graphic = gates._is_graphic_line(project)
+        relative = Path("draft.md" if graphic else "script/master.md")
+        path = project / relative
+        if not path.is_file():
+            raise gates.GateError("REHEARSAL_COPY_REQUIRED",
+                                  f"Prepare a text draft in {relative.as_posix()} first.")
+        excerpt = path.read_text(encoding="utf-8-sig").strip()
+        if not any(row.strip() and not row.lstrip().startswith("#")
+                   for row in excerpt.splitlines()):
+            raise gates.GateError("REHEARSAL_COPY_REQUIRED", "Add actual copy, not just a heading.")
+        # A local session ID; bind the project too without printing its path.
+        token = hashlib.sha256(f"{project}\0{research_sha}\0{copy_sha}".encode("utf-8")).hexdigest()
+        feedback = None
+        if args.for_preview is not None:
+            if args.for_preview != token:
+                raise gates.GateError("REHEARSAL_STALE",
+                                      "Project, research or copy changed. Read the current version first.")
+            raw = sys.stdin.read(602)
+            feedback = raw.strip()
+            if len(raw) == 602 or not 1 <= len(feedback) <= 600:
+                raise gates.GateError("REHEARSAL_FEEDBACK_REQUIRED",
+                                      "Give one short observation (1–600 characters) on standard input.")
+        # The operator may have modified the project while reading or typing.
+        if current_state() != (research_sha, copy_sha):
+            raise gates.GateError("REHEARSAL_STALE", "The research or copy changed. Try the current draft.")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise gates.GateError("REHEARSAL_INPUT_INVALID",
+                              "Check that the local draft and research files can be read.") from exc
+
+    print(json.dumps({
+        "state": "REHEARSAL_FEEDBACK_LOCAL" if feedback is not None else "REHEARSAL_LOCAL_ONLY",
+        "project": project.name, "format": "GRAPHIC_TEXT" if graphic else "VIDEO",
+        "preview_id": token, "source": relative.as_posix(), "copy_sha256": copy_sha,
+        "excerpt": excerpt[:1200], "excerpt_truncated": len(excerpt) > 1200,
+        "feedback": feedback,
+        "production_ready": False, "publish_authorized": False,
+        "next_step": (
+            "Revise the source manually. Re-check research if claims or sources change. "
+            "Then have the owner sign the current copy; feedback is not review."
+            if feedback is not None else
+            "Read this excerpt aloud or sketch it offline. Check the promise, clarity and evidence. "
+            "For feedback on this version, pass --for-preview with its ID and give one note on stdin."
+        ),
+    }, ensure_ascii=False, indent=2))
+    return 0
 
 
 def cmd_check(args) -> int:
@@ -326,6 +412,11 @@ def build_parser():
         "content-check", help="read-only research, copy and citation check before production")
     common(content_check)
     content_check.set_defaults(func=cmd_content_check)
+
+    rehearse = sub.add_parser("rehearse", help="local read-through before copy review; no render or approval")
+    common(rehearse)
+    rehearse.add_argument("--for-preview", metavar="ID", help="bind a short stdin note to the exact preview")
+    rehearse.set_defaults(func=cmd_rehearse)
 
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
