@@ -26,6 +26,7 @@
 - [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md) — Mandatory research-before-copy gate: the router's bound `ContentIntent`, project read-through, authoritative sources, outline, evidence list, boundary and a signed receipt
 - [ASR-BACKCHECK.md](ASR-BACKCHECK.md) — The narration ASR gate: a detector that can report a problem, never approve a video
 - [MOTION-WORKFLOW-SPEC.md](MOTION-WORKFLOW-SPEC.md) — Dual-account video workflow contracts: sample gate, motion handoff, real-source duration, router → M5
+- [HyperFrames timeline authoring](MOTION-AUTHORING-HYPERFRAMES.md) / [Remotion React clip authoring](MOTION-AUTHORING-REMOTION.md) — optional read-only guides, not execution grants.
 - [adr/ADR-008-media-use-adapter.md](adr/ADR-008-media-use-adapter.md) — HyperFrames `media-use` integration: pinned adapter, not a fork
 - [CROSS-REPO-INTEGRATION.md](CROSS-REPO-INTEGRATION.md) — RepoSourceAdapter, repo registry
 

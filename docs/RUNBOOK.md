@@ -2,6 +2,8 @@
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
+**When authoring motion:** choose one local [timeline guide](MOTION-AUTHORING-HYPERFRAMES.md) via `python scripts/skill_route.py --authoring hyperframes --stage timeline`, or one [React clip guide](MOTION-AUTHORING-REMOTION.md) via `python scripts/skill_route.py --authoring remotion --stage react-clip`. `--no-authoring` skips reading; `GUIDE_READ` does not check host discovery, certify runtime readiness or permit execution.
+
 > Real executable commands. Derived from actual script behavior, not assumptions.
 > Draft #289: python scripts/make_content.py content-check --project <project> reports the first formal content blocker. For a local read-through after current research sign-off but before copy approval, use python scripts/make_content.py rehearse --project <project>. Read the [content-first baseline](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序) for version-bound feedback and the private-output boundary.
 
