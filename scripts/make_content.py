@@ -154,6 +154,13 @@ def require_editorial_lane(project: Path, lane: str | None):
             "production_ready": False, "publish_authorized": False}
 
 
+def cmd_content_check(args) -> int:
+    project = _project(args.project)
+    report = gates.check_content(project)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["ok"] else BLOCKED_EXIT
+
+
 def cmd_check(args) -> int:
     project = _project(args.project)
     lane = require_editorial_lane(project, getattr(args, "lane", None))
@@ -230,6 +237,11 @@ def cmd_run(args) -> int:
     project = _project(args.project)
     try:
         lane = require_editorial_lane(project, getattr(args, "lane", None))
+        content = gates.check_content(project, before_bootstrap=True)
+        if not content["ok"] and not content["bootstrap_allowed"]:
+            print(json.dumps({**content, "code": "CONTENT_PREFLIGHT_BLOCKED"},
+                             ensure_ascii=False, indent=2))
+            return BLOCKED_EXIT
         gates.ensure_inputs(project, ROOT)
         report = gates.require(project, root=ROOT)
         intent = gates.load_intent(project)
@@ -309,6 +321,11 @@ def build_parser():
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)
+
+    content_check = sub.add_parser(
+        "content-check", help="read-only research, copy and citation check before production")
+    common(content_check)
+    content_check.set_defaults(func=cmd_content_check)
 
     check = sub.add_parser("check", help="verify all production gates")
     common(check)

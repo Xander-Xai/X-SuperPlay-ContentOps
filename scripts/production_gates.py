@@ -9,8 +9,9 @@ media, silently degraded. This module turns the conditions into a fail-closed
 contract:
 
     answer  -> receipts/production-intent.json (+ idempotent project.yaml blocks)
-    check   -> eight VIDEO / six GRAPHIC_TEXT gates, all must pass
-    run     -> check, then delegate to the existing produce_video.produce()
+    content-check -> ordered, read-only research and copy status
+    check         -> full VIDEO / GRAPHIC_TEXT preflight, all must pass
+    run           -> signed content first, then full preflight and production
 
 It calls no provider, starts no host, spends no quota and publishes nothing.
 A green check is not a production approval: the receipt keeps
@@ -338,7 +339,8 @@ def evidence_links(project: Path) -> Dict[str, Any]:
         return {"ok": False, "state": "EVIDENCE_PACK_MISSING",
                 "detail": "00_brief/evidence-pack.json is absent; copy cannot be traced"}
     items = pack.get("items") if isinstance(pack.get("items"), list) else []
-    broken = [str(item.get("evidence_id") or "(no id)") for item in items
+    broken = [str(item.get("evidence_id") or "(no id)") if isinstance(item, dict)
+              else "(invalid item)" for item in items
               if not isinstance(item, dict)
               or not str(item.get("url") or "").strip()
               or not str(item.get("sha256") or item.get("excerpt") or "").strip()]
@@ -350,7 +352,11 @@ def evidence_links(project: Path) -> Dict[str, Any]:
     # is rewritten by M5 stage_script with one link per claim; count them.
     master = project / "script" / "master.md"
     claims_doc = _read_json(project / "script" / "claims.json") or {}
-    claim_count = len(claims_doc.get("claims") or [])
+    claims = claims_doc.get("claims")
+    if claims is not None and not isinstance(claims, list):
+        return {"ok": False, "state": "COPY_CLAIMS_INVALID",
+                "detail": "script/claims.json must contain a claims list"}
+    claim_count = len(claims or [])
     links = _markdown_links(master.read_text(encoding="utf-8")) if master.is_file() else 0
 
     if not broken and claim_count and links < claim_count:
@@ -603,6 +609,94 @@ def _markdown_links(text: str) -> int:
     return len(re.findall(r"\]\(<?(?:https?://|repo://|[^)\s]+\.md)", text))
 
 
+def _copy_evidence(project: Path, *, graphic: bool) -> Dict[str, Any]:
+    """The same citation checks for the content queue and full preflight."""
+    evidence = evidence_links(project)
+    if not evidence["ok"] or not graphic:
+        return evidence
+    draft = project / "draft.md"
+    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
+    if links < 3:
+        return {"ok": False, "state": "COPY_LINKS_MISSING",
+                "detail": f"draft.md has {links} citation link(s); at least 3 are required"}
+    return evidence
+
+
+def _has_copy(project: Path, *, graphic: bool) -> bool:
+    """Require actual words, not an approval for an empty scaffold."""
+    relative = "draft.md" if graphic else "script/master.md"
+    path = project / relative
+    if path.is_file() and any(line.strip() and not line.lstrip().startswith("#")
+                              for line in path.read_text(encoding="utf-8").splitlines()):
+        return True
+    if graphic:
+        return False
+    for relative in ("script/script.json", "script/lines.json"):
+        document = _read_json(project / relative)
+        rows = (document or {}).get("lines") or (document or {}).get("beats")
+        if isinstance(rows, list) and any(
+                isinstance(row, dict) and any(
+                    isinstance(row.get(key), str) and row[key].strip()
+                    for key in ("narration", "text"))
+                for row in rows):
+            return True
+    return False
+
+
+def check_content(project: Path, *, before_bootstrap: bool = False) -> Dict[str, Any]:
+    """A single next step for signed content, with no writes or runtime probes.
+
+    A separate, full preflight checks evidence after a permitted derived-input
+    bootstrap. That bootstrap may run only after research and human copy review.
+    A skipped evidence-materialization check is never reported as PASS.
+    """
+    graphic = _is_graphic_line(project)
+    common = {"schema": "contentops.content-first-check/v1",
+              "project": project.name, "format": "GRAPHIC_TEXT" if graphic else "VIDEO",
+              "production_ready": False, "publish_authorized": False,
+              "bootstrap_allowed": False}
+    stages: List[Dict[str, Any]] = []
+
+    def stage(name: str, state: str, ok: bool, next_step: str) -> Dict[str, Any]:
+        stages.append({"stage": name, "state": state, "ok": ok})
+        return {**common, "ok": ok, "state": state, "stages": list(stages),
+                "next_step": next_step}
+
+    research = _preresearch_state(project)
+    result = stage("precopy_research", research["state"], research["ok"],
+                   "Prepare the existing topic, source list and outline; have the owner "
+                   "review and approve the current pre-copy research.")
+    if not research["ok"]:
+        return result
+
+    if not _has_copy(project, graphic=graphic):
+        return stage("copy_input", "COPY_MISSING", False,
+                     "Write the article or spoken draft from the approved research before review.")
+    stage("copy_input", "COPY_PRESENT", True, "")
+
+    evidence = _copy_evidence(project, graphic=graphic)
+    needs_bootstrap = (before_bootstrap
+                       and evidence["state"] in {"EVIDENCE_PACK_MISSING", "EVIDENCE_EMPTY"})
+    if not evidence["ok"] and not needs_bootstrap:
+        return stage("evidence_links", evidence["state"], False,
+                     "Resolve the evidence pack and cited sources for this exact copy.")
+    if not needs_bootstrap:
+        stage("evidence_links", "CHECKED", True, "")
+    else:
+        stages.append({"stage": "evidence_links", "state": "PENDING_BOOTSTRAP", "ok": None})
+
+    review = _copy_review_state(project)
+    if not review["ok"]:
+        return stage("copy_review", review["state"], False,
+                     "Have the owner review and approve the current copy and assets; "
+                     "resolve any stale, rejected or changed inputs first.")
+    stage("copy_review", "APPROVED", True, "")
+    return {**common, "ok": not needs_bootstrap, "bootstrap_allowed": needs_bootstrap,
+            "state": ("CONTENT_APPROVED_PENDING_EVIDENCE" if needs_bootstrap else "CONTENT_APPROVED"),
+            "stages": stages,
+            "next_step": "Run the full production preflight; this grants no production permission."}
+
+
 def _graphic_asset_rights(project: Path) -> Dict[str, Any]:
     data = _read_json(project / "graphic-input.json") or {}
     images = data.get("images") if isinstance(data.get("images"), list) else []
@@ -647,16 +741,8 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         "draft review APPROVED and fingerprint current" if review["ok"]
         else f"{review['state']}: {review['detail']}")
 
-    evidence = evidence_links(project)
-    draft = project / "draft.md"
-    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
-    ok = evidence["ok"] and draft.is_file() and links >= 3
-    detail = evidence["detail"]
-    if not draft.is_file():
-        detail += "; draft.md is missing"
-    elif links < 3:
-        detail += f"; draft.md has {links} citation link(s), need at least 3"
-    add("evidence_links", ok, detail)
+    evidence = _copy_evidence(project, graphic=True)
+    add("evidence_links", evidence["ok"], evidence["detail"])
 
     rights = _graphic_asset_rights(project)
     add("asset_rights", rights["ok"],

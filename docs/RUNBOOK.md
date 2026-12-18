@@ -3,6 +3,7 @@
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
+> Draft #289 adds python scripts/make_content.py content-check --project <project>. It reports the current research/copy blocker without writing files. See the [content-first baseline](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md).
 
 > Last verified: 2026-12-18 For opt-in local audition only, use `python scripts/audition_bgm.py --help` and the [approved-input procedure](../research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md); output is under private `.verify-tmp/`, never an M5 deliverable.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).

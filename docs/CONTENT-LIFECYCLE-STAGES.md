@@ -5,6 +5,7 @@
 >
 > A stage may have no executable code. It then stays a **placeholder** and must
 > not emit a success receipt, a publication record or a metric.
+> Draft #289 stops formal make_content run before input materialization when approved research or reviewed copy is missing. The existing full preflight remains mandatory.
 
 > Status: reference — 2026-11-12.
 

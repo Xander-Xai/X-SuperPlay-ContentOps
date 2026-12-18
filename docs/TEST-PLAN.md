@@ -4,6 +4,7 @@
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
+> Content-first tests cover short-circuiting, missing and malformed evidence, stale research and copy, both media lines, and the existing bootstrap and full preflight. This is not creative or host acceptance.
 
 > Last verified: 2026-12-18 Existing BGM suite now includes a real FFmpeg signal test and CLI audition using synthetic local WAVs when FFmpeg is available; this does not count as editorial or host acceptance.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
