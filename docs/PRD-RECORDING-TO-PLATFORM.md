@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-18 — 核对新增知乎 DNA：仅图文，不改变录屏和视频账号范围。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
@@ -164,6 +165,8 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 | FR-REC-06 | 录屏自动切片（按静音段/画面变化切候选片段并生成 CutPlan 草稿） | 一段 90s 录屏自动产出候选片段列表 | L3 | R2（未开始） |
 
 ### 6.2 ACC — 双账号分叉
+
+新增的知乎本地运营画像只声明 `text_platforms: [zhihu]`，视频 `platforms: []`，不参与本 PRD 的双账号录屏策略，也不改变 1024 与未来智能的入场门或归属。其手工图文路径见[知乎运行手册](ZHIHU-NATIVE-OPS.md)。
 
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|

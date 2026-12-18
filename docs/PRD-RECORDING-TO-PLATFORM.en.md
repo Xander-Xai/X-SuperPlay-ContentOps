@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-18 — Reviewed the Zhihu DNA addition: graphic/text only, no change to the two recording/video accounts.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.
@@ -171,6 +172,8 @@ Risk levels follow `docs/TEST-PLAN.md` L0–L3.
 | FR-REC-06 | Automatic slicing (silence/scene change → candidate segments plus a CutPlan draft) | a 90-second recording yields candidate segments | L3 | R2 |
 
 ### 6.2 ACC — two-account forking
+
+The local Zhihu pilot profile declares `text_platforms: [zhihu]` and video `platforms: []`. It does not enter this PRD's two-account recording policy or change the admission rules for 1024 and Future Intelligence. See the [local Zhihu runbook](ZHIHU-NATIVE-OPS.md) for manual editorial work.
 
 | ID | Requirement | Acceptance signal | Risk | Milestone |
 |---|---|---|---|---|
