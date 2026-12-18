@@ -12,6 +12,23 @@ Related: [ADR-006](adr/ADR-006-upstream-upgrade-policy.md), [ADR-015](adr/ADR-01
 [ADR-016](adr/ADR-016-easel-host-adoption.md), [ADR-017](adr/ADR-017-coding-agent-driver.md),
 [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md), [SKILL-REGISTRY.md](SKILL-REGISTRY.md)
 
+## Current operating decision (2026-12-18): keep the compositor, trial one derivative
+
+**Read this before the historical inventory.** The production identity is [the active pin](../runtime/easel-pins.json) (v0.3.0, bb3c8ff0463f36c202454d74171682ba6e470cb1), not the v0.2.1 snapshot below. This section records a technical trial on ContentOps f633d16. It does not change any default, grant, source-of-truth registry or production decision.
+
+| Evidence on the frozen pin | What this supports | What it does not prove |
+|---|---|---|
+| Clean isolated upstream checkout; all 1,073 Git blob identities matched the repository's [upstream manifest](../runtime/easel-workbench-upstream-tree.json). | Auditable, reproducible engine identity. | All skills installed or useful on the owner's machine. |
+| One locally authored three-shot, 720×960 silent storyboard, 2.4 s per shot with Chinese captions. Native `skills/builtin/auto-short-video/scripts/assemble.py` and [the repo adapter](../scripts/assemble_easel.py) each emitted a decodable 7.2 s H.264 MP4 from identical inputs. The wrapper invoked the pinned composer and burned the captions in another pass. | Easel does actual composition. ContentOps owns project-local delivery, caption handling and higher-level gates. Keep both; the wrapper is not a replacement renderer. | A released episode, Linux/Windows parity, a full human review, audience response or superiority over a non-Easel engine. |
+| Frozen upstream `skills/shared/scripts/reframe.py`, blur mode, generated 1280×720 and 720×1280 local review copies from the same master without model, payment or platform actions. | A concrete extra use: repurpose one owned screen tutorial or architecture explanation into landscape and portrait drafts. | An integrated production route, native app display, proof the small text is readable on a phone, or minutes saved. |
+| [v0.3 card preview](../scripts/render_cards.py) explicitly returned `CANDIDATE_BROWSER_ISOLATION_REQUIRED`. | Keep this route gated. | Do not invoke a legacy/alternate route to evade that gate. |
+
+**How to try this without expanding the stack.** Use one already approved local master and its traceable, rights-cleared assets. Keep the source unchanged. In a fresh isolated workspace verify the active engine identity and files first. Only for the above local media test, call the pinned upstream reframe tool on the master with `reframe -i <local-master.mp4> -o <new-preview.mp4> --ratio 16:9 --mode blur --size 1280x720`; for portrait use a **different new** output, `9:16`, and `720x1280`. Use only trusted self-produced inputs and a fresh output directory, never an existing deliverable. Never grant gateway/model access or publishing authority for this trial. Decode both files, check duration + audio against master, inspect titles, screenshots and captions at start/middle/end on each target device. Editing, rights, account-specific QC and named human approval remain required. The deliberately short, silent technical master in this trial **FAILED** production QC (including resolution and script checks); it is not M3 acceptance.
+
+**Bounded decision rule (proposed, not a measured result).** Compare the normal manual edit with the review-only derivatives on two real, already planned items, within the existing time budget. Keep at least one useful derivative per item only if the owner can read it at target size, rights and QC hold, and median hands-on edit time drops by at least 20% without increasing correction rounds. Otherwise stop the derivative experiment, keep the original masters, and continue with the existing editing workflow. Do not conclude that the compositor is redundant because a reframe experiment fails.
+
+**Do not remove or turn on by association.** No Web host, gateway, account login, remote TTS, paid image/video model or auto-publication is needed for these results. Leave those routes at their existing authorization boundaries. Move an unused local wrapper toward retirement only after mapping active callers (including older projects, CLI, UI and CI), testing a reversible opt-out and an alternative on the same input, and recording a working rollback in an isolated branch. Retain original artifacts and rights/QC evidence. Do not alter or prune the pinned upstream tree: doing so invalidates its verification.
+
 ## Branch and evidence status
 
 The inventory below describes the **pinned v0.2.1 runtime plus the `main`
