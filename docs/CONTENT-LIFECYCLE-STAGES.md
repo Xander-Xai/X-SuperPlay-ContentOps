@@ -1,5 +1,7 @@
 # Content Lifecycle Stages
 
+> Last verified: 2026-12-19 (#302/#303). In the local #302/#303 candidate, new signed content binds its production line before materialization and rejects incompatible inputs before creating a draft or running a producer.
+
 > Canonical stage model for the content lifecycle. It maps each stage to its
 > input, output, owner, current implementation state and receipt.
 >

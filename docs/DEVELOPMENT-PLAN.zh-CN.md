@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 #302/#303 候选在规范意图及落盘入口验图文合同；合并、发版与平台验收仍分开。
+
 # 开发计划
 
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)

@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 已审批文本意图 TEXT_ARTICLE 对应写稿参数 GRAPHIC_TEXT；写稿前清理另一线输入，超出字节限额不会落盘。
+
 # 写文案前的预研契约
 
 [English](PRECOPY-RESEARCH.md) | [简体中文](PRECOPY-RESEARCH.zh-CN.md)

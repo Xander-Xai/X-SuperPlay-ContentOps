@@ -1,5 +1,7 @@
 # Pre-copy research contract
 
+> Last verified: 2026-12-19 (#302/#303). The approved router intent TEXT_ARTICLE maps to the writer format GRAPHIC_TEXT. Reconcile conflicting output inputs before writing; a byte-budget refusal changes no document.
+
 [English](PRECOPY-RESEARCH.md) | [简体中文](PRECOPY-RESEARCH.zh-CN.md)
 
 > Contract `contentops.precopy-research/v1`. Verified facts only.

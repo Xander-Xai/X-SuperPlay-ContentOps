@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 已签 TEXT_ARTICLE 意图用 preresearch.py write-copy --format GRAPHIC_TEXT。报 CONTENT_ROUTE_CONFLICT 先整理另一产线输入；DRAFT_SIZE_INVALID 表示 UTF-8 正文超过 204800 字节，未落盘。
+
 # 运行手册
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
@@ -227,6 +229,13 @@ python scripts\graphic_package.py `
 写入 `receipts/graphic-package.json` 与 `receipts/graphic-preview.md`，
 状态 `AWAITING_MANUAL_REVIEW`、`publish_authorized: false`。每张图都需要 ALT
 与已审核权利块；缺失权利、路径逃逸或不可解码图片都会阻断。
+
+路由选题只写入 `00_brief/brief.json`。图文工作流写自己的
+`00_brief/graphic-brief.json`；有路由时记录原始文件的 SHA-256。
+换题后必须重新打包并检查摘要。如果旧共用位置只剩图文摘要，
+请从已核实的路由记录找回原 Brief，或重新路由并重查预研，
+不能从摘要猜测选题。仅人工交接的历史包仍可本地评审，但不
+冒充已绑定路由或继承新审批。
 
 ## 5.4 受门禁保护的 Easel 宿主
 

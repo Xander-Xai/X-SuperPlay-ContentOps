@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19（#302/#303）。 一个显式边界将 TEXT_ARTICLE 映射到 GRAPHIC_TEXT，VIDEO 不变。新写稿与预检共用已签路由判断，不因成品尚未存在切换产线。
+
 # 架构
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)

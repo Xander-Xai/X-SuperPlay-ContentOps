@@ -25,9 +25,16 @@ from contentops.media.rights_gate import RightsError, validate_request_rights
 from contentops.platforms.delivery_gate import classify_blockers
 from contentops.publish.x_image import UndecodableImage, image_facts
 from contentops.workflow.contract import (
+    GRAPHIC_BRIEF_FILE,
+    GRAPHIC_BRIEF_SCHEMA,
     GRAPHIC_CONTRACT_ID,
+    ROUTER_BRIEF_FILE,
+    WorkflowError,
+    artifact_path,
+    graphic_routing_brief,
     load_workflow,
     new_workflow,
+    reconcile,
     save_workflow,
 )
 
@@ -264,16 +271,9 @@ def _write_json(path: Path, payload: Dict[str, Any]) -> None:
                     encoding="utf-8")
 
 
-def _artifact(document: Dict[str, Any], stage_id: str) -> Path:
-    for item in document["stages"]:
-        if item["id"] == stage_id:
-            return Path(item["artifact"])
-    raise GraphicPackageError("WORKFLOW_STAGE_MISSING", stage_id)
-
-
 def write_workflow(project_dir: Path, package: Dict[str, Any],
                    draft_text: str) -> Path:
-    """Materialise the graphic contract's artifacts and leave every stage pending.
+    """Materialise the graphic contract's artifacts without granting approval.
 
     The files make the gate usable; they do not approve any stage. A human still
     runs `workflow_gate.py check` and `approve` stage by stage.
@@ -290,6 +290,25 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         document = new_workflow(project.name, str(package.get("account") or ""),
                                 GRAPHIC_CONTRACT_ID)
 
+    routing_input = graphic_routing_brief(project)
+    if routing_input["status"] == "UNVERIFIABLE":
+        raise GraphicPackageError("ROUTING_BRIEF_UNVERIFIABLE",
+                                  "recover the original router brief or reroute before packaging")
+    try:
+        owner_file = (project / ROUTER_BRIEF_FILE).resolve()
+        brief_stage = document["stages"][0]
+        if artifact_path(project, document, "brief") == owner_file:
+            # Historical workflow.json may still point at the old shared file.
+            # Change the projection target, not the authoritative/legacy bytes.
+            brief_stage["artifact"] = GRAPHIC_BRIEF_FILE
+        artifacts = {stage["id"]: artifact_path(project, document, stage["id"])
+                     for stage in document["stages"]}
+        if owner_file in artifacts.values():
+            raise GraphicPackageError("ROUTER_BRIEF_WRITE_CONFLICT",
+                                      "a graphic artifact cannot use the router brief path")
+    except WorkflowError as exc:
+        raise GraphicPackageError(exc.code, exc.detail) from None
+
     headings = [line.strip() for line in draft_text.splitlines()
                 if line.strip().startswith("#")]
     checks = [
@@ -301,31 +320,32 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
          "ok": all(bool((image.get("rights") or {}).get("license_id"))
                    for image in package.get("images") or [])},
     ]
-    _write_json(project / _artifact(document, "brief"), {
-        "schema": "contentops.graphic-brief/v1",
+    _write_json(artifacts["brief"], {
+        "schema": GRAPHIC_BRIEF_SCHEMA,
+        "routing_brief": routing_input,
         "bundle_id": package.get("bundle_id"),
         "bundle_sha256": package.get("bundle_sha256"),
         "title": package.get("title"),
         "platform": package.get("platform"),
     })
-    _write_json(project / _artifact(document, "outline"), {
+    _write_json(artifacts["outline"], {
         "schema": "contentops.graphic-outline/v1",
         "headings": headings,
         "source_draft_sha256": package["draft"]["sha256"],
     })
-    draft_target = project / _artifact(document, "draft")
+    draft_target = artifacts["draft"]
     draft_target.parent.mkdir(parents=True, exist_ok=True)
     draft_target.write_text(draft_text, encoding="utf-8")
-    _write_json(project / _artifact(document, "images"), {
+    _write_json(artifacts["images"], {
         "schema": "contentops.graphic-images/v1",
         "images": package.get("images") or [],
     })
-    _write_json(project / _artifact(document, "layout"), {
+    _write_json(artifacts["layout"], {
         "schema": "contentops.graphic-layout/v1",
         "preview": "receipts/graphic-preview.md",
         "image_order": [image["asset_id"] for image in package.get("images") or []],
     })
-    _write_json(project / _artifact(document, "quality"), {
+    _write_json(artifacts["quality"], {
         "schema": "contentops.graphic-qc/v1",
         "overall": "PASS" if all(check["ok"] for check in checks) else "FAIL",
         "checks": checks,
@@ -333,7 +353,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         "blocker_permissions": package.get("blocker_permissions") or {},
         "human_review": package.get("human_review"),
     })
-    _write_json(project / _artifact(document, "delivery"), {
+    _write_json(artifacts["delivery"], {
         "schema": "contentops.graphic-delivery/v1",
         "package": "receipts/graphic-package.json",
         "preview": "receipts/graphic-preview.md",
@@ -341,6 +361,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         "publish_authorized": False,
         "production_ready": False,
     })
+    reconcile(project, document)
     save_workflow(target, document)
     return target
 

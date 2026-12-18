@@ -1,5 +1,7 @@
 # X-SuperPlay-ContentOps
 
+> Last verified: 2026-12-19 (#302/#303). This candidate accepts the canonical TEXT_ARTICLE intent for graphic copy, checks the existing 204800-byte UTF-8 limit before writing, and does not change publication authorization.
+
 > Evidence-first, multi-platform content operations runtime for Xander-Xai.
 
 [简体中文](README.md) | English
