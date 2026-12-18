@@ -68,13 +68,14 @@ python scripts\new_project.py --slug my-video --title "My Video Title"
 ```powershell
 python scripts\preresearch.py init --project projects\my-video
 python scripts\preresearch.py intent --project projects\my-video
-# 通读项目、核实权威信源，填好四份文字产物
+# 核实权威信源，填写预研材料，再核对作者方向
+python scripts\preresearch.py grill-me --project projects\my-video
 python scripts\preresearch.py check --project projects\my-video
 python scripts\preresearch.py approve --project projects\my-video `
-  --reviewer "你的名字" --opinion "已看过 diff 并核对来源" --confirm
+  --reviewer "你的名字" --opinion "已看过 diff 并核对来源" --for-sha <reviewed-artifacts-sha256> --confirm
 ```
 
-被挡时 `check` 返回 4。`approve` 必须带具名审核人、书面理由与 `--confirm`，
+被挡时 `check` 返回 4。`approve` 必须带具名审核人、书面理由、`--for-sha` 已审指纹与 `--confirm`，
 没有 `--force`。签字后改动任一研究产物，回执即变为 `STALE`。这是
 `production_gates.py` 中 VIDEO 的第 8 门、GRAPHIC_TEXT 的第 6 门；
 `copy_review.py --approve` 在缺少它时会拒绝记录文案决策。直接运行

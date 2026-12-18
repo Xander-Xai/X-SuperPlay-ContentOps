@@ -66,7 +66,7 @@ python scripts\preresearch.py check --project projects\my-video
 
 # 5. 由具名人签字。--confirm 必填，没有 --force
 python scripts\preresearch.py approve --project projects\my-video `
-  --reviewer "你的名字" --opinion "已看过 diff 并核对来源" --confirm
+  --reviewer "你的名字" --opinion "已看过 diff 并核对来源" --for-sha <reviewed-artifacts-sha256> --confirm
 ```
 
 此后才允许写文案并做文案审核：
@@ -83,7 +83,7 @@ python scripts\make_content.py check --project projects\my-video
 |---|---|
 | `scripts/production_gates.py` — VIDEO 第 8 门、GRAPHIC_TEXT 第 6 门 | `make_content.py check` / `run`、经 `require` 调用的 `produce_video.produce()`、Easel driver 的 check 步骤全部 fail-closed |
 | `scripts/copy_review.py --approve` | 预研状态为 `NOT_STARTED` / `INCOMPLETE` / `AWAITING_APPROVAL` / `STALE` / `INVALID_RECEIPT` 时，拒绝记录任何文案决策（含 `CHANGES_REQUESTED`） |
-| `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`；被挡时退出码 4 |
+| `scripts/preresearch.py` | `init` / `intent` / `grill-me` / `check` / `status` / `approve` / `write-copy`；被挡时退出码 4 |
 
 直接调用 `m5_production.py` / `produce_video.py` 仍属**诊断路径**，原本就不经过门禁，本契约不改变这一边界，也不新增发布步骤。
 

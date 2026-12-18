@@ -1,5 +1,7 @@
 # AGENTS.md — Project rules for AI agents (Codex / Claude Code)
 
+**Grill Me before new copy:** Follow [the pre-copy workflow](docs/PRECOPY-RESEARCH.md#grill-me先确认表达再写正式稿). Use the author's recorded context and ask only the first substantive gap. Do not infer or sign the author's position. Write formal copy only after the current author direction and existing named research approval are bound.
+
 > This file constrains AI agents working in `X-SuperPlay-ContentOps`.
 > For full architecture, PRD, or quality standards, follow the canonical docs.
 

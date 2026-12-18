@@ -358,3 +358,6 @@ reports/*.html
 # the ignored output root. The leading `/` anchors the rule to the repository
 # root, so every skill's own `skills/<name>/references/` directory stays tracked.
 /references/
+
+# Private author decisions remain local.
+**/00_preresearch/author-direction.json

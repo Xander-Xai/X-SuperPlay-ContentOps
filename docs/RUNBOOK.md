@@ -121,14 +121,15 @@ Every piece needs a signed research package before `script/master.md` or
 ```powershell
 python scripts\preresearch.py init --project projects\my-video
 python scripts\preresearch.py intent --project projects\my-video
-# Read the project, verify authoritative sources, fill the four written artifacts.
+# Read authoritative sources, fill the pre-copy artifacts, then confirm author direction.
+python scripts\preresearch.py grill-me --project projects\my-video
 python scripts\preresearch.py check --project projects\my-video
 python scripts\preresearch.py approve --project projects\my-video `
-  --reviewer "Your Name" --opinion "Read the diff and verified the sources" --confirm
+  --reviewer "Your Name" --opinion "Read the diff and verified the sources" --for-sha <reviewed-artifacts-sha256> --confirm
 ```
 
 `check` exits 4 while blocked. `approve` requires a named reviewer, a written
-opinion and `--confirm`; there is no `--force`. Editing any research artifact
+opinion, the reviewed fingerprint with `--for-sha`, and `--confirm`; there is no `--force`. Editing any research artifact
 after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
 refuses to record a copy decision without it. Direct `m5_production.py` /
