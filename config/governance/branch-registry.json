@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/content-media-audition-20261218",
+      "pr": 289,
+      "created": "2026-12-18",
+      "purpose": "Draft audit of content-adaptive professional graphic and video workflow, including local-only BGM audition and the cross-host quality acceptance plan; no production routing changes or automatic merge.",
+      "status": "active",
+      "expires": "2027-01-17"
     }
   ]
 }
