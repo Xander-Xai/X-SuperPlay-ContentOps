@@ -125,7 +125,7 @@ platforms:
     registry_row: true
     strategy_platform: x
     pipeline: X_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: text
     title_max_hard: 0
     title_max_hard_basis: official

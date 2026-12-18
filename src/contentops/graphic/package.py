@@ -22,6 +22,7 @@ from contentops.content_kernel.handoff import (
     verify_bundle_unchanged,
 )
 from contentops.media.rights_gate import RightsError, validate_request_rights
+from contentops.media.visual_task_input import validate_visual_task_input
 from contentops.platforms.delivery_gate import classify_blockers
 from contentops.publish.x_image import UndecodableImage, image_facts
 from contentops.workflow.contract import (
@@ -135,6 +136,11 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
                                       f"images[{index}] needs a unique asset_id")
         seen.add(asset_id)
         path, scope = _inside(project, item.get("path"), f"images[{index}].path", repo_root)
+
+        try:
+            task_result = validate_visual_task_input(project, path, item)
+        except ValueError as exc:
+            raise GraphicPackageError("IMAGE_TASK_INVALID", f"{asset_id}: {exc}") from None
         alt = str(item.get("alt") or "").strip()
         if not alt:
             raise GraphicPackageError("IMAGE_ALT_MISSING", f"{asset_id} needs ALT text")
@@ -144,6 +150,8 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
                                       f"{asset_id} needs a reviewed rights block")
         try:
             reviewed = validate_request_rights({"rights": rights}, project)
+            if task_result is not None and not reviewed["synthetic"]:
+                raise RightsError("a provider-generated return must be disclosed as synthetic")
         except RightsError as exc:
             raise GraphicPackageError("IMAGE_RIGHTS_INVALID", f"{asset_id}: {exc}") from None
         try:
@@ -163,6 +171,7 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
             "facts": facts.as_dict(),
             "alt": alt,
             "rights": reviewed,
+            **({"image_task": item["image_task"]} if "image_task" in item else {}),
         })
     return result
 

@@ -4,9 +4,8 @@ The delivery gate says an *actual* 1600x900 PNG or JPEG, and that an SVG alone i
 not uploadable to X. A path with the right extension proves nothing, so this
 reads the file's own header: PNG IHDR, or the JPEG start-of-frame segment.
 
-Standard library only. Reading eight bytes correctly does not justify a Pillow
-dependency, and the repository's rule is that a new dependency has to answer why
-the stdlib is insufficient.
+Header measurement is stdlib-only. Final long-form delivery additionally
+decodes real pixels through the existing shared media QC implementation.
 """
 
 from __future__ import annotations
@@ -99,3 +98,32 @@ def image_facts(path: Path) -> ImageFacts:
     if width <= 0 or height <= 0:
         raise UndecodableImage(f"{path.name} reports a {width}x{height} canvas")
     return ImageFacts(format=kind, width=width, height=height)
+
+
+#: The bytes that end a complete file. A PNG may carry trailing data after IEND
+#: only in broken writers, and a JPEG ends at EOI; neither is an upload.
+PNG_END = b"IEND"
+JPEG_END = b"\xff\xd9"
+
+
+def is_complete_raster(path: Path) -> bool:
+    """Require a complete container and a successful full pixel decode."""
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+        if size < 33:
+            return False
+        with path.open("rb") as handle:
+            head = handle.read(8)
+            handle.seek(max(0, size - 64))
+            tail = handle.read(64)
+    except OSError:
+        return False
+    if not ((head.startswith(PNG_SIGNATURE) and PNG_END in tail)
+            or (head[:2] == b"\xff\xd8" and tail.rstrip(b"\x00").endswith(JPEG_END))):
+        return False
+    # Reuse the production pixel decoder: a container may have a valid header
+    # and terminator while its compressed pixel stream is damaged or missing.
+    from contentops.media.image_qc import measure_image
+    qc = measure_image(path)
+    return qc.decoder == "pillow" and bool(qc.width and qc.height)

@@ -42,7 +42,6 @@ Exit codes: 0 pass, 1 refusal, 2 misuse.
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import re
 import sys
@@ -56,6 +55,9 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import X_SCHEMA  # noqa: E402
+from contentops.publish.x_paths import (  # noqa: E402
+    ContentRecordPathError, content_record_path, create_content_record, resolve_inside, verify_record_id,
+)
 from contentops.publish import (  # noqa: E402
     AWAITING,
     SCHEMA,
@@ -72,7 +74,14 @@ from contentops.publish import (  # noqa: E402
     validate_post,
 )
 from contentops.publish import x_prompts, x_tables  # noqa: E402
+from contentops.publish import x_posts_table  # noqa: E402
 from contentops.publish.x_post import POST_STATUS_ALIASES  # noqa: E402
+from contentops.publish.x_posts_table import (  # noqa: E402
+    POSTS_CSV,
+    read_rows,
+    row_for,
+    upsert_row,
+)
 from contentops.publish.x_text import parts_lengths  # noqa: E402
 
 #: What this command's receipts declare.
@@ -80,8 +89,6 @@ RECEIPT_SCHEMA = "contentops.x-post-gate/v1"
 
 EXIT_PASS, EXIT_REFUSED, EXIT_MISUSE = 0, 1, 2
 
-#: The posts table. It mirrors the account's templates and its own rows.
-POSTS_CSV = Path("templates") / "posts.csv"
 COLUMNS = x_tables.POSTS_COLUMNS
 
 #: The metric columns. Blank means unobserved; `0` means observed and zero.
@@ -153,7 +160,19 @@ def account_for(project: Path) -> Dict[str, Any]:
 
 
 def post_path(project: Path, content_id: str) -> Path:
-    return Path(project) / "posts" / f"{content_id}.json"
+    try:
+        return content_record_path(project, content_id, kind="short")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+
+
+def _load_exact_post(path: Path, content_id: str) -> Dict[str, Any]:
+    record = load_post(path)
+    try:
+        verify_record_id(record, content_id)
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    return record
 
 
 def _post_ids(project: Path) -> List[str]:
@@ -161,6 +180,27 @@ def _post_ids(project: Path) -> List[str]:
     if not directory.is_dir():
         return []
     return sorted(path.stem for path in directory.glob("*.json"))
+
+
+def _content_ids(project: Path) -> List[str]:
+    """Every record id this project carries, short posts and long forms.
+
+    The table checks compare rows against records. A long-form record written by
+    ``scripts/x_longform.py`` is a real record, so a row pointing at it is not an
+    orphan; leaving it out made a legitimate publication look like drift.
+    """
+    ids = set(_post_ids(project))
+    longform = Path(project) / "longform"
+    if longform.is_dir():
+        ids.update(path.stem for path in longform.glob("*.json"))
+    for content_id in ids:
+        # Check both namespaces so a legacy duplicate can't be silently
+        # collapsed into a single posts.csv identity.
+        try:
+            content_record_path(project, content_id, kind="longform" if (longform / f"{content_id}.json").is_file() else "short")
+        except ContentRecordPathError as exc:
+            raise Refusal(exc.code, exc.detail) from None
+    return sorted(ids)
 
 
 def _resolve_id(project: Path, content_id: Optional[str]) -> str:
@@ -178,49 +218,20 @@ def _resolve_id(project: Path, content_id: Optional[str]) -> str:
 
 
 def _read_rows(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
-    if not path.is_file():
-        return list(COLUMNS), []
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        fields = list(reader.fieldnames or COLUMNS)
-        return fields, list(reader)
+    return read_rows(path)
 
 
 def _write_rows(path: Path, fields: List[str], rows: List[Dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="raise")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(row)
+    x_posts_table.write_rows(path, fields, rows)
 
 
 def _upsert_row(project: Path, values: Dict[str, str]) -> Path:
     """Set the named columns on the row for this content id, creating it if new."""
-    path = Path(project) / POSTS_CSV
-    fields, rows = _read_rows(path)
-    unknown = [key for key in values if key not in fields]
-    if unknown:
-        raise Refusal("CSV_COLUMN_MISSING",
-                      f"{path.name} has no {unknown} column; the table contract "
-                      "is the contract")
-    content_id = values["content_id"]
-    for row in rows:
-        if row.get("content_id") == content_id:
-            row.update(values)
-            break
-    else:
-        rows.append({field: "" for field in fields} | values)
-    _write_rows(path, fields, rows)
-    return path
+    return upsert_row(project, values)
 
 
 def _row_for(project: Path, content_id: str) -> Optional[Dict[str, str]]:
-    _fields, rows = _read_rows(Path(project) / POSTS_CSV)
-    for row in rows:
-        if row.get("content_id") == content_id:
-            return row
-    return None
+    return row_for(project, content_id)
 
 
 # ----------------------------------------------------------------------- record
@@ -294,11 +305,14 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
 def _write_post(path: Path, post: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(post, indent=2, ensure_ascii=False) + "\n",
-                   encoding="utf-8")
+                    encoding="utf-8")
 
 
 def _receipt(project: Path, name: str, payload: Dict[str, Any]) -> Path:
-    path = Path(project) / "receipts" / name
+    relative = f"receipts/{name}"
+    if resolve_inside(Path(project), relative) is None:
+        raise Refusal("CONTENT_RECORD_PATH_INVALID", "receipt must stay in the real project directory")
+    path = Path(project) / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                     encoding="utf-8")
@@ -350,7 +364,12 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
         raise Refusal("POST_FORMAT_UNKNOWN", f"unsupported post_format {post_format!r}")
     post = _template(account, content_id, topic.strip(), sources, mode, prompt_ref,
                      language, post_format, purpose, original_input, declared_by)
-    _write_post(path, post)
+    try:
+        create_content_record(project, post, kind="short")
+    except ContentRecordPathError as exc:
+        raise Refusal(exc.code, exc.detail) from None
+    except FileExistsError:
+        raise Refusal("POST_EXISTS", f"{path.name} already exists") from None
 
     publication = account.get("publication") or {}
     handle = publication.get("handle") if publication.get("handle_status") == "CONFIRMED" else ""
@@ -407,7 +426,7 @@ def action_new(project: Path, content_id: str, topic: str, sources: List[str],
 def action_check(project: Path, content_id: str) -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
-    post = load_post(path)
+    post = _load_exact_post(path, content_id)
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     receipt = _receipt(project, f"x-check-{content_id}.json", {
@@ -441,7 +460,7 @@ def _lengths(post: Dict[str, Any]) -> List[Tuple[int, int]]:
 
 def action_package(project: Path, content_id: str) -> Dict[str, Any]:
     account = account_for(project)
-    post = load_post(post_path(project, content_id))
+    post = _load_exact_post(post_path(project, content_id), content_id)
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     if verdict not in ("READY", "PUBLISHED"):
@@ -457,7 +476,7 @@ def action_mark_published(project: Path, content_id: str, url: str,
                           reviewer: Optional[str], opinion: Optional[str]) -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
-    post = load_post(path)
+    post = _load_exact_post(path, content_id)
     verdict = post_verdict(post, account, root=project)
     if verdict != "READY":
         raise Refusal(
@@ -524,7 +543,7 @@ def action_verify_log(project: Path) -> Dict[str, Any]:
     ids = _post_ids(project)
     published = set()
     for content_id in ids:
-        post = load_post(post_path(project, content_id))
+        post = _load_exact_post(post_path(project, content_id), content_id)
         row = _row_for(project, content_id)
         if post.get("status") == "published":
             published.add(content_id)
@@ -556,17 +575,18 @@ def action_verify_log(project: Path) -> Dict[str, Any]:
         content_id = str(row.get("content_id") or "")
         row_status = POST_STATUS_ALIASES.get(
             str(row.get("status") or ""), str(row.get("status") or ""))
-        if row_status == "published" and content_id not in ids:
+        if row_status == "published" and content_id not in _content_ids(project):
             drift.append({"content_id": content_id, "kind": "CSV_ROW_ORPHANED",
-                          "detail": "a published row with no post record"})
+                          "detail": "a published row with no post or long-form record"})
     return {"action": "verify-log", "published": sorted(published),
-            "posts": len(ids), "drift": drift, "verdict": "PASS" if not drift else "BLOCKED"}
+            "posts": len(ids), "records": len(_content_ids(project)),
+            "drift": drift, "verdict": "PASS" if not drift else "BLOCKED"}
 
 
 def action_verify_tables(project: Path) -> Dict[str, Any]:
     """Check the three CSV tables against the contract and the records."""
     account = account_for(project)
-    ids = _post_ids(project)
+    ids = _content_ids(project)
     issues = x_tables.verify_tables(project, ids)
     pending = [
         row.get("content_id")
@@ -743,7 +763,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"REFUSED {refusal.code}: {refusal.detail}", file=sys.stderr)
             _print_issues(refusal.issues)
         return EXIT_REFUSED
-    except (PostFormatError, PackageBlocked, PublisherUnavailable) as refused:
+    except (PostFormatError, PackageBlocked, PublisherUnavailable, x_posts_table.TableError) as refused:
         if args.json:
             print(json.dumps({"status": "BLOCKED", "reason": str(refused)},
                              ensure_ascii=False, indent=2))

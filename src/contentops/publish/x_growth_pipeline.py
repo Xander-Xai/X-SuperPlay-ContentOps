@@ -11,12 +11,11 @@ real status URL is recorded separately.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from contentops.publish import x_growth_bridge
-from contentops.publish.x_paths import ensure_inside, is_single_component, resolve_inside
+from contentops.publish.x_paths import create_content_record
 from contentops.publish.publisher import build_package
 from contentops.publish.x_post import post_verdict, validate_post
 from contentops.x_organic_growth import process as growth_process
@@ -39,26 +38,7 @@ def _envelope(status: str, **extra: Any) -> Dict[str, Any]:
 
 
 def _write_record(project: Path, record: Dict[str, Any]) -> Path:
-    content_id = str(record.get("content_id") or "")
-    if not is_single_component(content_id):
-        raise ValueError(
-            f"content_id {content_id!r} is not one safe file-name component")
-    posts = project / "posts"
-    if posts.exists() and not ensure_inside(project, posts):
-        raise ValueError(f"{posts} resolves outside the project; refusing to write")
-    posts.mkdir(parents=True, exist_ok=True)
-    if not ensure_inside(project, posts):
-        raise ValueError(f"{posts} resolves outside the project; refusing to write")
-    target = resolve_inside(posts, f"{content_id}.json")
-    if target is None or target.parent != posts.resolve():
-        raise ValueError(
-            f"content_id {content_id!r} does not resolve to a file directly under posts/")
-    if target.exists():
-        raise FileExistsError(
-            f"{target} already exists; this pipeline will not overwrite a record")
-    target.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-                      encoding="utf-8")
-    return target
+    return create_content_record(project, record, kind="short").resolve()
 
 
 def run(project: Path, growth_request: Dict[str, Any], enrichment: Dict[str, Any],

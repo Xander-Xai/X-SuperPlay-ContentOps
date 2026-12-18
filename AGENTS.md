@@ -5,7 +5,7 @@
 
 ## North Star
 
-> Real Business Source → Traceable Content → Platform-ready deliverable (video / graphic / X) → Quality, rights & human gates → Founder-authorized publication
+> Real Business Source → Traceable Content → Platform-ready deliverable (video or graphic; X is a platform adapter) → Quality, rights & human gates → Founder-authorized publication
 
 Any work must answer: does this help produce a truthful, gate-passing deliverable on one of the tracks faster and more reliably?
 
@@ -47,13 +47,19 @@ For an X reply request or manual interaction planning, read [the existing Growth
 
 ## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
 
-The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
+The repository serves two production tracks. A change on one track must never lower another track's safety or quality gate.
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
 | VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
 | GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
-| X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
+
+
+X text, graphics and native long-form formats are opt-in GRAPHIC_TEXT adaptations; X video uses VIDEO. X editorial controls, account DNA, manual packaging, and the offline metrics ledger remain platform-specific, `MANUAL_ONLY`, and never unlock API actions. The default six-platform graphic batch does not include X. A reported X URL is not platform verification.
+
+### X long-form requests
+
+For “帮我准备一篇 X Articles 长文” and requests for a Longer Post, read the existing [X Copywriter Skill](skills/x-high-engagement-copywriter/SKILL.md) and its [long-form reference](skills/x-high-engagement-copywriter/references/long-form-writing.md). Use the existing X daily service through `python scripts/make_content.py adapt --project <X-account-project> --platform x --x-format article --topic "<topic>"` for an explicit Article (`longer_post` for an explicit single long post). Ask once only if the requested form, topic, or originality purpose is genuinely unclear. Do not redirect Article to short post or Thread. This starts/resumes one draft, not production. The existing daily queue can find the unique in-scope draft without the operator remembering its ID; ask only when several match. Continue from the reported pre-copy research state, stop for named human pre-copy/review signatures, and use the original scoped Bundle review whenever the task comes from the shared production chain. Deterministic artwork does not need a generation grant; any generated asset does. Only offer a native handoff after the current research, facts, and joint human review agree. See [acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md) for execution evidence, not for new authority.
 
 Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
 

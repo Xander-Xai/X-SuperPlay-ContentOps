@@ -13,18 +13,20 @@ sys.path.insert(0, str(ROOT / "src"))
 from contentops.platforms import graphic_specs, multichannel as mc
 from contentops.workflow import shared_copy
 
-SUPPORTED = {"wechat_article", "zhihu", "csdn", "juejin", "toutiao", "weibo"}
+SUPPORTED = frozenset(graphic_specs.DELIVERY_GRAPHIC_IDS)
 
 
 def verify_images(root, project, package):
     # Check the existing image rights receipt and bytes again before export.
     from contentops.media.rights_gate import validate_request_rights
+    from contentops.media.visual_task_input import validate_visual_task_input
     for item in package.get("images") or []:
         path = item["path"]
         image = shared_copy.inside(root, path[len("repo://"):]) if path.startswith("repo://") else shared_copy.inside(project, path)
         import hashlib
         if not image.is_file() or hashlib.sha256(image.read_bytes()).hexdigest() != item["sha256"]:
             raise ValueError("graphic asset drift")
+        validate_visual_task_input(project, image, item)
         current_rights = validate_request_rights({"rights": item["rights"]}, project)
         if current_rights != item["rights"]:
             raise ValueError("graphic asset rights receipt changed")
@@ -76,10 +78,10 @@ def build(root, project, platforms):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
-    p.add_argument("--platform", action="append", required=True)
+    p.add_argument("--platform", action="append", help="default: the six editorial targets; X is opt-in via make_content adapt")
     a = p.parse_args(argv)
     try:
-        print(json.dumps(build(ROOT, a.project, a.platform), ensure_ascii=False, indent=2))
+        print(json.dumps(build(ROOT, a.project, a.platform or graphic_specs.DELIVERY_GRAPHIC_IDS), ensure_ascii=False, indent=2))
         return 0
     except (ValueError, OSError, RuntimeError, KeyError) as exc:
         print("BLOCKED: " + str(exc), file=sys.stderr)
