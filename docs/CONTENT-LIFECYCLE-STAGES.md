@@ -8,7 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
-> Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
+> Last verified: 2026-12-18 Private application receipts bind the mechanism revision; a rewrite cannot inherit older evidence. These receipts are not human approval, publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.
 > Last verified: 2026-12-12 (integration branch) — the ORIGINAL_POST/draft stage now binds a `ContentIntent` and refuses to reuse an approval for a changed topic; a reply draft is advisory and cannot be promoted; each evidence beat claims its own file and writes its own receipt. Stage order unchanged.
 > Last verified: 2026-12-11 (P0 security branch) — Bundle must be `approved` before the CONTENT_BUNDLE stage can hand off; billable provider stages now hold a durable paid-request lease. Stage order unchanged.

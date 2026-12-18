@@ -139,11 +139,26 @@ python scripts/x_experience_ledger.py record-application --data-dir "<PRIVATE_RO
 python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learning"
 ```
 
-- The supplied text is hashed and dropped; only the digest is stored.
-- Recording the same post on the same day is a `DUPLICATE`, not a second case.
-- Recording an existing `mechanism_key` is a `MERGED` update, not a new rule.
-  A merge can revise the statement, scope, transfer or boundary with history,
-  but it never changes the evidence stage.
+- Provided excerpts and X status IDs are hashed; the ledger does not preserve
+  the source wording, handle or source URL in new case records. Keep original
+  evidence in separately authorized private records. Use the status ID to
+  reconcile it later; excerpt-only identities are provisional and do not count
+  as independent status samples. Different URLs or excerpts for the same status
+  do not add a case. New timestamps append observations; identical timestamps
+  return `DUPLICATE`. Existing rows and their references are preserved.
+- `relative_performance` defaults to `unknown`. To ask the tool to compare, supply
+  `state: baseline_available`, `selection: consecutive`, and `target` plus `samples`.
+  Each row has `status_url`, `published_at`, `observed_at`, `metric`, and `value`.
+  Use at least two distinct same-author, same-age-window, same-metric controls
+  selected without filtering on performance. The reviewer attests selection;
+  the tool computes the median and ratio or marks the claim exploratory. It
+  never checks the platform or treats this ratio as causal.
+- Only a named review with the same deliberate `mechanism_key` merges sources;
+  there is no similarity-based merge. A source-only merge keeps the stage. A
+  substantive rewrite starts a new version and resets own-data evidence stages
+  to hypothesis. Retrievals, applications and publications without a matching
+  version remain historical, not usable for advancement. Retrieve again for
+  changed mechanisms; never relink an older post as a test of the rewrite.
 - `search` writes a local retrieval receipt with a `retrieval_id`, including an
   honest `NO_MATCH`. Positive and risk views are separate: anti-patterns are
   returned only with `--include-anti-pattern` and are labelled

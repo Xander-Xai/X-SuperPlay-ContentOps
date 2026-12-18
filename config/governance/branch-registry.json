@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-17T11:12:18+08:00",
+  "verified_at": "2026-12-18T05:17:48+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -590,8 +590,16 @@
       "pr": 281,
       "created": "2026-12-17",
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/x-experience-evidence-20261218",
+      "pr": 284,
+      "created": "2026-12-18",
+      "purpose": "X private ledger case identity, baseline evidence and mechanism revision closeout; manual only",
+      "status": "active",
+      "expires": "2027-01-17"
     }
   ]
 }
