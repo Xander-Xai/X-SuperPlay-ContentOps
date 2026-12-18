@@ -600,6 +600,14 @@
       "purpose": "Draft #285 integrates graphic V2.0 local approval and six editor files plus X native handoff, retaining verified dependencies from #274, #276 and #283. Do not merge without owner direction; real operator and platform acceptance remain outstanding.",
       "status": "active",
       "expires": "2027-01-04"
+    },
+    {
+      "name": "feat/zhihu-native-operations-v1",
+      "pr": 286,
+      "created": "2026-12-18",
+      "purpose": "Draft #286: local-only Zhihu triage, shared approval, answer/article/pin manual handoff and V1 evidence; depends on Draft #285. No account actions or merge are allowed.",
+      "status": "active",
+      "expires": "2027-01-06"
     }
   ]
 }
