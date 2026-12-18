@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+`tests/test_zhihu_ops.py` 覆盖离线分流、签名门、失效和本地原生格式；编辑器、宿主发现和本人发布仍需实测。
+
 # 测试计划
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)

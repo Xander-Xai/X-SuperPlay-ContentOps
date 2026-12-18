@@ -118,8 +118,16 @@ def unique(rows, field):
 
 
 def account_allows(account, platform):
-    dna = json.loads((ROOT / "config/accounts" / (slug(account) + ".json")).read_text(encoding="utf-8"))
-    if dna.get("slug") != account or platform not in dna.get("platforms", []):
+    name = slug(account) + ".json"
+    base = ROOT / "config/accounts"
+    # This pilot is a repo-local text identity only; it cannot enable a video
+    # account or stand in for an authenticated platform account.
+    is_zhihu = account == "x-superplay-zhihu-pilot"
+    path = (base / "zhihu" if is_zhihu else base) / name
+    dna = json.loads(path.read_text(encoding="utf-8"))
+    allowed = (["zhihu"] if dna.get("text_platforms") == ["zhihu"] and not dna.get("platforms") else []) \
+        if is_zhihu else dna.get("platforms", [])
+    if dna.get("slug") != account or platform not in allowed:
         raise ValueError("platform not in account DNA")
 
 

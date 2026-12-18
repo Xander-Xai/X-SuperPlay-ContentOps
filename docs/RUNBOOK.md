@@ -1,5 +1,7 @@
 # Runbook
 
+For Zhihu, use the [native local runbook](ZHIHU-NATIVE-OPS.md). Do not use the third-party article bridge for a native answer, article or pin.
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > Real executable commands. Derived from actual script behavior, not assumptions.

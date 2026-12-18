@@ -93,11 +93,11 @@ platforms:
     cover_ratio: "16:9"
     recommended_tags: 5
     channels:
-      - id: wechatsync:zhihu
-        kind: browser_bridge
-        requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
+      - id: native:zhihu
+        kind: native_manual
+        requires: [named_human_review]
         draft_only: true
-    note: 无官方写接口；社区逆向方案违反 ToS 且易失效，因此只保留已登录态桥
+    note: 人工编辑器交接；官方 ZhihuSync 本地预览与公开发布不等于知乎远程草稿，未授权不接桥
 
   - platform_id: csdn
     display_name: CSDN

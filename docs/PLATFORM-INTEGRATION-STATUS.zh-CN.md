@@ -54,7 +54,7 @@ translation_status: synced
 | 视频号 | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
 | 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`；`wechat_draft.py` 可停在草稿，适配器为 `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC` |
+| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、仅本地人工包 |
 | CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
 
@@ -64,8 +64,7 @@ translation_status: synced
 
 `PLATFORM_CODE_ABSENT` 现在是例外而不是常态：每条内容线都有交付运行器
 （`video_deliver.py`、`platform_delivery.py`），`PLANNED` 由缺失的账号与未解决的权利
-造成，而不是缺代码。仍没有平台专属代码的两行是知乎与 CSDN；CSDN 与 YouTube 另外还缺少
-上游 Easel 能力。
+造成，而不是缺代码。知乎有[本地原生入口](ZHIHU-NATIVE-OPS.md)，没有真实账号绑定或草稿验证，不升级状态。CSDN 与 YouTube 缺少上游 Easel 能力。
 
 ## 跨平台计划（2026-11-16）
 
@@ -86,9 +85,9 @@ translation_status: synced
 | 平台 | 注册表记录 | 渠道 |
 |---|---|---|
 | `wechat_article` | 有 | api、browser_bridge |
-| `zhihu` | 有 | browser_bridge（无官方写接口，只保留已登录态桥） |
+| `zhihu` | 有 | native_manual（本地导出，未验远程草稿） |
 | `csdn` | 有 | browser_bridge |
-| `x` | 有 | api、browser_bridge |
+| `x` | 有 | native_manual |
 | `juejin` | **无** | browser_bridge |
 | `toutiao` | **无** | browser_bridge |
 | `weibo` | **无** | browser_bridge |

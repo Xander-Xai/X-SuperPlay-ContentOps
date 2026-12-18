@@ -1,5 +1,7 @@
 # PRD — X-SuperPlay ContentOps Runtime
 
+Zhihu V1 starts with one owner-selected answer, then article and pin. Local package tests do not replace native editor and owner release evidence. [Scope and acceptance](ZHIHU-NATIVE-OPS.md).
+
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 

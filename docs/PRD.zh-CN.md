@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+知乎 V1 先做真人选题的一篇回答，再扩文章和想法。本地打包测试不替代原生编辑器和人审发布证据。见[范围与验收](ZHIHU-NATIVE-OPS.md)。
+
 # PRD — X-SuperPlay ContentOps 运行时
 
 

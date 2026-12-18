@@ -207,18 +207,25 @@
         "verified_here": false
       },
       "content_types": [
-        "ARTICLE_EDITORIAL"
+        "ARTICLE_EDITORIAL",
+        "ZHIHU_ANSWER",
+        "ZHIHU_PIN"
       ],
       "pipeline": "ARTICLE_EDITORIAL",
       "accounts": [],
-      "draft_support": "NONE",
+      "draft_support": "MANUAL_PACKAGE",
       "publish_mode": "NOT_IMPLEMENTED",
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "",
-      "evidence": [],
-      "not_claimed": "BLOCKED: PLATFORM_CODE_ABSENT — no platform-specific production code exists on this branch; BLOCKED: ACCOUNT_NOT_PUBLIC — the account DNA is not tracked in this public repository"
+      "owner": "scripts/zhihu_ops.py",
+      "evidence": [
+        "scripts/zhihu_ops.py",
+        "skills/zhihu-native-ops/SKILL.md",
+        "tests/test_zhihu_ops.py",
+        "docs/ZHIHU-NATIVE-OPS.md"
+      ],
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC; LOCAL_MANUAL_ONLY: no verified remote draft, publication or metric ingestion"
     },
     {
       "platform_id": "csdn",

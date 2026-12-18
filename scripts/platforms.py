@@ -134,7 +134,8 @@ def main() -> int:
                     print(f"{item['platform_id']:<22} {mark:<14} {item['publish_mode']}")
                     for command in item["commands"]:
                         print(f"  {command['script']}  {command['effect']}")
-                    print("  publish_authorized=false production_ready=false skill_declared=false")
+                    print("  publish_authorized=false production_ready=false "
+                          f"skill_declared={str(item['skill_declared']).lower()}")
     except RegistryError as exc:
         print(f"BLOCKED {exc.code}: {exc.detail}", file=sys.stderr)
         return 1

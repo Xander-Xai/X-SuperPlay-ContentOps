@@ -1,5 +1,7 @@
 # Development Plan
 
+Zhihu work is a local pilot layered on graphic acceptance, not a new milestone or proof of real release. [Evidence boundaries](ZHIHU-NATIVE-OPS.md).
+
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > Milestone-based execution. Every milestone has an exit criterion.

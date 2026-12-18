@@ -1,5 +1,7 @@
 # X-SuperPlay-ContentOps
 
+The Zhihu candidate is a graphic/text platform route, not another track. It supports local selection and manual-editor handoff; no real account operation has been accepted. [Runbook](docs/ZHIHU-NATIVE-OPS.md).
+
 > Evidence-first, multi-platform content operations runtime for Xander-Xai.
 
 [简体中文](README.md) | English

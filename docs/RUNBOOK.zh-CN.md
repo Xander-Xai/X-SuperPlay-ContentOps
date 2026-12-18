@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+知乎走[本地原生运行手册](ZHIHU-NATIVE-OPS.md)，回答、文章和想法不使用第三方文章桥。
+
 # 运行手册
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
