@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "docs/easel-business-proof-20261218",
+      "pr": 288,
+      "created": "2026-12-18",
+      "purpose": "Evidence-only Easel composition and aspect-ratio field trial; no engine, route, rights or deployment change.",
+      "status": "active",
+      "expires": "2027-01-17"
     }
   ]
 }
