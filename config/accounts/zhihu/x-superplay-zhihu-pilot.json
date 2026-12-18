@@ -18,7 +18,7 @@
   "discovery": {
     "schema": "contentops.account-discovery/v1",
     "profile_version": "zhihu-pilot-v1",
-    "profile_source": "config/accounts/x-superplay-zhihu-pilot.json",
+    "profile_source": "config/accounts/zhihu/x-superplay-zhihu-pilot.json",
     "language": ["zh"],
     "content_formats": ["answer", "article", "pin"],
     "source_allowlist": ["zhihu-hot"],

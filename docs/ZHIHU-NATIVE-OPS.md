@@ -4,7 +4,7 @@
 
 ## 边界与账号
 
-知乎与 X 同属 GRAPHIC_TEXT；视频依旧 VIDEO，小红书不新增图文。知乎用独立本地提案 [Account DNA](../config/accounts/x-superplay-zhihu-pilot.json)；不是已绑定的账号或本人授信，不改变 X。Strategy 仍用已有 `explorer` 处理范式，知乎 profile 通过 ContentIntent 单独绑定，不改 Strategy 合同。优先 AI 提效、技术科普、可复核的商业实践和学习；有真实增量和专业信任优先于粉丝数。30 天、30 分钟是待本人确认的实验建议；挤占求职时暂停，两轮选题仍无有效反馈则重新选题，人工流程够用就停扩自动化。
+知乎与 X 同属 GRAPHIC_TEXT；视频依旧 VIDEO，小红书不新增图文。知乎用独立本地提案 [Account DNA](../config/accounts/zhihu/x-superplay-zhihu-pilot.json)；它放在平台专属子目录，不进入顶层视频/X 扫描；不是已绑定的账号或本人授信，不改变 X。Strategy 仍用已有 `explorer` 处理范式，知乎 profile 通过 ContentIntent 单独绑定，不改 Strategy 合同。优先 AI 提效、技术科普、可复核的商业实践和学习；有真实增量和专业信任优先于粉丝数。30 天、30 分钟是待本人确认的实验建议；挤占求职时暂停，两轮选题仍无有效反馈则重新选题，人工流程够用就停扩自动化。
 
 ## 选型实证，不代表权限
 

@@ -59,6 +59,13 @@ class ZhihuTests(unittest.TestCase):
                 zhihu.candidates(ROOT, [{**FIXTURE, **change}])
 
     def test_registry_has_local_skill_but_no_bridge_or_public_account(self):
+        from contentops.accounts import iter_accounts, video_accounts
+        from contentops.routing.account_profile import list_account_slugs
+        self.assertNotIn(zhihu.PROFILE, list_account_slugs(ROOT))
+        self.assertTrue(all(path.name != zhihu.PROFILE_RELATIVE.name for path, _ in iter_accounts(root=ROOT)))
+        self.assertEqual({path.name for path, _ in video_accounts(root=ROOT)},
+                         {"x-superplay-1024.json", "x-superplay-future-intelligence.json"})
+        self.assertEqual(zhihu.current_profile(ROOT)[0].slug, zhihu.PROFILE)
         row = workflow_routes(ROOT, "zhihu")[0]
         self.assertEqual(row["status"], "PLANNED")
         self.assertEqual(row["metrics"], "NONE")

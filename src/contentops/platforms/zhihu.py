@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from contentops.routing.account_profile import load_profile
 
 PROFILE = "x-superplay-zhihu-pilot"
+PROFILE_RELATIVE = Path("config/accounts/zhihu") / (PROFILE + ".json")
 FORMATS = ("answer", "article", "pin")
 FORM_LIMITS = {"answer": None, "article": None, "pin": 350}
 ORIGINS = {"owner_manual", "official_operator_export", "authorized_public_excerpt"}
@@ -71,11 +72,14 @@ def answer_url(value, question):
 
 
 def current_profile(root):
-    profile = load_profile(root, PROFILE)
-    path = Path(root) / "config" / "accounts" / (PROFILE + ".json")
-    if profile.platforms or set(profile.content_formats) != set(FORMATS):
+    # The standard loader still validates the DNA and its keyword origins, but
+    # top-level VIDEO/X account discovery must never classify this local profile.
+    profile = load_profile(root, "zhihu/" + PROFILE)
+    if (profile.slug != PROFILE or profile.platforms
+            or profile.dna.get("text_platforms") != ["zhihu"]
+            or set(profile.content_formats) != set(FORMATS)):
         raise ValueError("Zhihu editorial profile cannot enable VIDEO or invent a format")
-    return profile, digest(path.read_bytes())
+    return profile, digest((Path(root) / PROFILE_RELATIVE).read_bytes())
 
 
 def _stamp(value, now):
