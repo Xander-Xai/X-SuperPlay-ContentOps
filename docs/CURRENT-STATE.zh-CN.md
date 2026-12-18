@@ -63,6 +63,13 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
+### Git — 2026-12-18 图文 V2.0 基线与草稿 #285
+
+| Item | State |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| [Draft #285](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/285) | 图文集成候选，未合并。实际生图、编辑器与真人验收均未运行；同头状态以该 Draft Checks 为准。 |
+
 ### Git — 2026-12-18 X 长文基线与草稿 PR #283
 
 | Item | State |

@@ -59,6 +59,13 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
+### Git — 2026-12-18 Graphic V2.0 baseline and Draft #285
+
+| Item | State |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| [Draft #285](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/285) | Graphic integration candidate; not merged. Live generation, editors and owner acceptance were not run; see this Draft's Checks for its exact head. |
+
 ### Git — 2026-12-18 X long-form baseline and Draft #283
 
 | Item | State |

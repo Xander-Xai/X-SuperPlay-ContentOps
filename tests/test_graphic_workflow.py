@@ -594,6 +594,19 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
         assert receipt["published"] is False, receipt
 
 
+def test_unknown_attempt_survives_process_exit_and_keeps_platform_scope():
+    from graphic_deliver import _attempt_path, _reserve
+    with tempfile.TemporaryDirectory() as raw:
+        package = {"_package_root": raw, "version": "1", "bundle_sha256": "a" * 64}
+        target = _attempt_path(package, "csdn")
+        assert _reserve(target, "b" * 64, "Synthetic Operator")
+        assert "UNKNOWN" in target.read_text(encoding="utf-8")
+        # No response ever arrived; resume conservatively preserves the attempt.
+        assert not _reserve(target, "b" * 64, "Synthetic Operator")
+        assert not _reserve(target, "c" * 64, "Synthetic Operator")
+        assert _reserve(_attempt_path(package, "zhihu"), "d" * 64, "Synthetic Operator")
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

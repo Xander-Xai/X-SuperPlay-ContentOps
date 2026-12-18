@@ -229,6 +229,32 @@ def test_a_single_reviewed_mother_exports_six_files_and_one_native_x_input():
         assert [row["platform"] for row in only["platforms"]] == ["zhihu", "weibo"]
 
 
+def test_unreviewed_cover_cannot_reach_graphic_package():
+    from contentops.graphic.package import build_package, GraphicPackageError
+    with tempfile.TemporaryDirectory() as raw:
+        project = _new(Path(raw))
+        _review_fixture(project)
+        handoff = write_handoff(project, _build(project, platform="wechat_article"))
+        graphic = project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        payload["cover"].pop("rights")
+        graphic.write_text(json.dumps(payload), encoding="utf-8")
+        try:
+            build_package(project, handoff, graphic, ROOT, ROOT, bundle_root=ROOT)
+        except GraphicPackageError as exc:
+            assert exc.code == "GRAPHIC_BUNDLE_REVIEW_REQUIRED"
+        else:
+            raise AssertionError("asset plan change left the earlier approval current")
+        try:
+            copy_review.decide_graphic_bundle(
+                project, reviewer="Synthetic Reviewer", opinion="Fixture review",
+                reviewed_at="2026-12-18T00:00:00Z", repo_root=ROOT)
+        except GraphicPackageError as exc:
+            assert exc.code == "COVER_PROOF_INVALID"
+        else:
+            raise AssertionError("unreviewed cover was approved")
+
+
 def test_x_is_available_but_xiaohongshu_is_not_in_the_graphic_scaffold():
     with tempfile.TemporaryDirectory() as raw:
         project = _new(Path(raw), platform="x")
