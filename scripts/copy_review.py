@@ -73,6 +73,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                           help="record approval of the current copy fingerprint")
     decision.add_argument("--approve-graphic-bundle", action="store_true",
                           help="owner-only: approve the local graphic Bundle, copy and asset fingerprint together")
+    decision.add_argument("--approve-bundle", action="store_true",
+                          help="owner-only: bind a named review to the exact Bundle, evidence and assets")
+    parser.add_argument("--bundle", help="Bundle inside the project or repository")
+    parser.add_argument("--format", choices=("VIDEO", "GRAPHIC_TEXT"))
+    parser.add_argument("--account", choices=("explorer", "thinktank"))
     decision.add_argument("--request-changes", action="store_true",
                           help="record that the copy needs changes")
     parser.add_argument("--reviewer", help="name of the human reviewer")
@@ -82,7 +87,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
-    has_decision = args.approve or args.request_changes or args.approve_graphic_bundle
+    has_decision = args.approve or args.request_changes or args.approve_graphic_bundle or args.approve_bundle
+    if args.approve_bundle and (not args.format or not args.account):
+        parser.error("--approve-bundle requires --format and --account")
+    if not args.approve_bundle and any((args.bundle, args.format, args.account)):
+        parser.error("--bundle, --format and --account require --approve-bundle")
     if args.check and has_decision:
         parser.error("--check cannot be combined with a review decision")
     if has_decision and not args.confirm:
@@ -106,13 +115,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not research["ok"]:
                 raise ValueError(
                     f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
-            status_value = "APPROVED" if args.approve or args.approve_graphic_bundle else "CHANGES_REQUESTED"
+            status_value = "APPROVED" if args.approve or args.approve_graphic_bundle or args.approve_bundle else "CHANGES_REQUESTED"
             reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
                 "+00:00", "Z")
             if args.approve_graphic_bundle:
                 copy_review.decide_graphic_bundle(
                     project, reviewer=args.reviewer, opinion=args.opinion,
                     reviewed_at=reviewed_at, repo_root=ROOT)
+            elif args.approve_bundle:
+                source = Path(args.bundle) if args.bundle else Path("bundle.json")
+                if not source.is_absolute():
+                    source = project / source
+                copy_review.decide_bundle(
+                    project, source, repo_root=ROOT, reviewer=args.reviewer, opinion=args.opinion,
+                    reviewed_at=reviewed_at, account=args.account, fmt=args.format)
             else:
                 copy_review.decide(
                     project, status_value=status_value, reviewer=args.reviewer,
@@ -120,7 +136,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 )
             action = "APPROVAL_RECORDED" if status_value == "APPROVED" else "CHANGES_REQUESTED_RECORDED"
         gate = copy_review.status(project)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
         message = str(exc)
         code = message.split(":", 1)[0] if ":" in message else "COPY_REVIEW_BLOCKED"
         payload = {"project": args.project, "action": "BLOCKED", "state": "BLOCKED",

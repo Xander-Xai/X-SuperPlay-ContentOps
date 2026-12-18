@@ -478,3 +478,20 @@ def summarise(root: Path) -> Dict[str, Any]:
         ],
         "platforms": [entry.to_dict() for entry in platforms.values()],
     }
+
+
+def delivery_overview(root: Path) -> Dict[str, Any]:
+    """One read-only platform projection for the delivery CLI and local UI."""
+    rows = []
+    for entry in load_platforms(root).values():
+        rows.append({
+            "platform_id": entry.platform_id,
+            "production_line": "VIDEO" if entry.pipeline == "VIDEO" else "GRAPHIC_TEXT",
+            "status": entry.status, "publish_mode": entry.publish_mode,
+            "draft_support": entry.draft_support, "media": list(entry.content_types),
+            "needs_human_review": entry.manual_review,
+        })
+    return {
+        "rows": rows, "state": "REGISTRY_ONLY",
+        "production_ready": False, "publish_authorized": False, "external_action": "none",
+    }

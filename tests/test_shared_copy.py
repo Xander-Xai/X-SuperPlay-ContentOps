@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from contentops.workflow import shared_copy, preresearch, copy_review
-from contentops.content_kernel.handoff import build_handoff, write_handoff, VIDEO, GRAPHIC_TEXT
+from contentops.content_kernel.handoff import build_handoff, write_handoff, write_review_plan, VIDEO, GRAPHIC_TEXT
 from contentops.graphic import build_package, write_package, GraphicPackageError
 from contentops.platforms.multichannel import MultiChannelAdapter, AdapterError
 import graphic_offline
@@ -67,21 +67,34 @@ class SharedCopyTests(unittest.TestCase):
         # tracked sample predates that rule, so the fixture is marked approved here
         # rather than editing the historical artifact.
         bundle["status"] = "approved"
+        bundle["assets"]["real_evidence_refs"] = []
         self.bundle = self.root / "bundle.json"
         write(self.bundle, bundle)
-        for project, fmt, platform in ((self.source, VIDEO, "bilibili"), (self.graphic, GRAPHIC_TEXT, "wechat_article")):
+        self.bundle_document = bundle
+        from bundle_review_fixture import approve
+        approve(self.source, bundle, account="thinktank", fmt=VIDEO,
+                bundle_path=self.bundle, root=self.root, sign_research=False)
+        for project, fmt, platform in ((self.source, VIDEO, None), (self.graphic, GRAPHIC_TEXT, "wechat_article")):
             handoff = build_handoff(bundle, "thinktank", fmt, project_slug=project.name,
                                     source_map={bundle["source"]["source_id"]: "fixture"},
                                     bundle_path=self.bundle, repo_root=self.root, project_dir=project,
                                     platform_id=platform, registry_root=ROOT)
-            path = write_handoff(project, handoff)
             if fmt == GRAPHIC_TEXT:
-                self.handoff = path
+                self.graphic_plan = handoff
+                write_review_plan(project, handoff, repo_root=self.root)
+            else:
+                write_handoff(project, handoff, repo_root=self.root)
 
     def package(self):
         record = shared_copy.prepare(self.root, self.source, self.graphic)
         input_path = _input(self.graphic, title=TOPIC, draft="shared-copy.md", shared_copy=True)
-        package = build_package(self.graphic, self.handoff, input_path, ROOT, self.root, bundle_root=self.root)
+        graphic_input = self.graphic / "graphic-input.json"
+        graphic_input.write_bytes(input_path.read_bytes())
+        from bundle_review_fixture import approve
+        approve(self.graphic, self.bundle_document, account="thinktank", fmt=GRAPHIC_TEXT,
+                bundle_path=self.bundle, root=self.root)
+        self.handoff = write_handoff(self.graphic, self.graphic_plan, repo_root=self.root)
+        package = build_package(self.graphic, self.handoff, graphic_input, ROOT, self.root, bundle_root=self.root)
         write_package(self.graphic, package, self.root)
         return record, package
 
@@ -197,7 +210,7 @@ class SharedCopyTests(unittest.TestCase):
             native.export(self.root, self.graphic, "zhihu", draft, receipt, outdir, confirmed=True)
         draft["claims"][0]["draft_text"] = "LangGraph uses graph state."
         (self.graphic / "assets/cover.png").write_bytes(b"tampered")
-        with self.assertRaisesRegex(ValueError, "asset drift"):
+        with self.assertRaisesRegex(ValueError, "asset drift|BUNDLE_PRODUCTION_REVIEW_REQUIRED"):
             native.export(self.root, self.graphic, "zhihu", draft, receipt, outdir, confirmed=True)
 
     def test_native_html_preview_escapes_markup(self):

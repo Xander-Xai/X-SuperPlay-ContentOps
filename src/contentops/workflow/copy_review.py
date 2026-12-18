@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -290,7 +292,8 @@ def require_if_brief_driven(project: Path) -> Optional[Dict[str, Any]]:
 
 
 def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
-           reviewed_at: str, graphic_bundle: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           reviewed_at: str, graphic_bundle: Optional[Dict[str, Any]] = None,
+           bundle_binding: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Write a review record bound to the current copy fingerprint."""
     if status_value not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
@@ -308,10 +311,153 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
     }
     if graphic_bundle is not None:
         record["graphic_bundle_approval"] = graphic_bundle
-    path = project / RECORD
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if bundle_binding is not None:
+        record["bundle_approval"] = bundle_binding
+    _persist(project / RECORD, record, project)
     return record
+
+
+def _persist(path: Path, document: Dict[str, Any], project: Path) -> None:
+    """Publish one receipt atomically within the project, never via a symlink."""
+    if (path.is_symlink() or project.resolve() not in path.resolve().parents):
+        raise ValueError("review receipt lies outside the project")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".copy-review-",
+                                     delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write((json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        except Exception:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _asset_binding(project: Path, bundle: Dict[str, Any], repo_root: Path,
+                   fmt: str) -> str:
+    from contentops.content_kernel.review_evidence import inside
+    from contentops.graphic.package import _cover, _images
+    import hashlib
+
+    refs = set()
+    for values in (bundle.get("assets") or {}).values():
+        if not isinstance(values, list):
+            raise ValueError("Bundle asset references must be lists")
+        for value in values:
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("Bundle asset references must be non-empty strings")
+            refs.add(value)
+    graphic_assets = None
+    if fmt == "GRAPHIC_TEXT":
+        graphic_file = project / "graphic-input.json"
+        if not graphic_file.is_file():
+            raise ValueError("the graphic input and its draft are required before approval")
+        data = json.loads(graphic_file.read_text(encoding="utf-8"))
+        graphic_assets = {"body": _images(project, data.get("images"), repo_root),
+                          "cover": _cover(project, data.get("cover"), repo_root)}
+        if not isinstance(data.get("draft"), str):
+            raise ValueError("the graphic draft path must be present")
+        refs.add(data["draft"])
+    else:
+        for value in _declared_assets(project).values():
+            if not isinstance(value, dict) or not isinstance(value.get("path"), str):
+                raise ValueError("declared video assets need known local paths")
+            refs.add(value["path"])
+        storyboard = project / "script" / "storyboard.json"
+        if storyboard.is_file():
+            board = json.loads(storyboard.read_text(encoding="utf-8"))
+            for shot in board.get("shots") or []:
+                for kind in ("image", "video"):
+                    if shot.get(kind):
+                        refs.add(shot[kind])
+    files = {}
+    for value in sorted(refs):
+        if value.startswith("repo://"):
+            path = inside(repo_root, value.removeprefix("repo://"))
+        else:
+            path = inside(project, value.removeprefix("project://"))
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(chunk)
+        files[value] = digest.hexdigest()
+    return _sha(_canonical({"files": files, "graphic_assets": graphic_assets}))
+
+
+def _bundle_approval_identity(project: Path, approved: Dict[str, Any], *,
+                              repo_root: Path, account: str, fmt: str) -> Dict[str, Any]:
+    from contentops.content_kernel.handoff import FORMATS, bundle_digest
+    from contentops.content_kernel.review_evidence import project_document
+    from contentops.workflow import preresearch
+
+    project = project.resolve()
+    if fmt not in FORMATS or account not in (approved.get("account_treatments") or {}):
+        raise ValueError("Bundle review needs a compatible format and account treatment")
+    research = preresearch.require(project)
+    intent = json.loads((project / preresearch.INTENT_FILE).read_text(encoding="utf-8"))
+    if intent.get("target_pipeline") != fmt:
+        raise ValueError("signed research and Bundle review format differ")
+    if fmt == "VIDEO" and not (project / "script" / "master.md").is_file():
+        raise ValueError("review the video script before creating its handoff")
+    return {
+        "project_slug": project.name,
+        "account": account,
+        "format": fmt,
+        "bundle_sha256": bundle_digest(approved),
+        "copy_sha256": copy_fingerprint(project),
+        "research_sha256": research["artifacts_sha256"],
+        "evidence_sha256": _sha(_canonical(project_document(project, approved))),
+        "assets_sha256": _asset_binding(project, approved, repo_root, fmt),
+    }
+
+
+def decide_bundle(project: Path, bundle_path: Path, *, reviewer: str, opinion: str,
+                  reviewed_at: str, repo_root: Path, account: str, fmt: str,
+                  graphic: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Bind the existing named copy decision to a specific Bundle and its current inputs."""
+    from contentops.content_kernel.bundle import load_bundle, validate_bundle
+
+    project, repo_root = project.resolve(), repo_root.resolve()
+    if bundle_path.is_symlink():
+        raise ValueError("a Bundle review cannot follow a symbolic link")
+    path = bundle_path.resolve()
+    if project not in path.parents and repo_root not in path.parents:
+        raise ValueError("Bundle must be in the current project or repository")
+    bundle = load_bundle(path)
+    if bundle.get("status") != "approved" and not (
+            bundle.get("status") == "draft" and path == project / "bundle.json"):
+        raise ValueError("external Bundles must already be approved by Strategy")
+    approved = {**bundle, "status": "approved"}
+    problems = validate_bundle(approved)
+    if problems:
+        raise ValueError("invalid Bundle: " + "; ".join(problems))
+    identity = _bundle_approval_identity(project, approved, repo_root=repo_root,
+                                         account=account, fmt=fmt)
+    record = decide(project, status_value="APPROVED", reviewer=reviewer, opinion=opinion,
+                    reviewed_at=reviewed_at, graphic_bundle=graphic, bundle_binding=identity)
+    if approved != bundle:
+        # Interruption between these two records fails closed (both are checked).
+        _persist(path, approved, project)
+    return record
+
+
+def require_bundle(project: Path, bundle: Dict[str, Any], *, repo_root: Path,
+                   account: str, fmt: str) -> Dict[str, Any]:
+    gate = require_approved(project)
+    stored = (load(project) or {}).get("bundle_approval")
+    if not isinstance(stored, dict):
+        raise ValueError("record a named review for this Bundle before its formal handoff")
+    current = _bundle_approval_identity(project, bundle, repo_root=repo_root,
+                                        account=account, fmt=fmt)
+    if stored != current or stored["copy_sha256"] != gate["copy_sha256"]:
+        raise ValueError("Bundle approval no longer matches the copy, reviewed evidence or assets")
+    return stored
 
 
 def _graphic_approval_identity(project: Path, approved_bundle: Dict[str, Any],
@@ -376,19 +522,9 @@ def decide_graphic_bundle(project: Path, *, reviewer: str, opinion: str,
     if problems:
         raise ValueError("GRAPHIC_BUNDLE_INVALID: " + "; ".join(problems))
     binding = _graphic_approval_identity(project, approved, repo_root)
-    record = decide(project, status_value="APPROVED", reviewer=reviewer,
-                    opinion=opinion, reviewed_at=reviewed_at, graphic_bundle=binding)
-    # A failed/interrupted write cannot yield a usable handoff: consumers need
-    # BOTH the approved Bundle and a matching current copy-review receipt.
-    if bundle != approved:
-        temp = path.with_name(".bundle-approval.tmp")
-        with temp.open("x", encoding="utf-8") as stream:
-            stream.write(json.dumps(approved, ensure_ascii=False, indent=2) + "\n")
-        try:
-            temp.replace(path)
-        finally:
-            temp.unlink(missing_ok=True)
-    return record
+    return decide_bundle(project, path, reviewer=reviewer, opinion=opinion,
+                         reviewed_at=reviewed_at, repo_root=repo_root,
+                         account=binding["account"], fmt="GRAPHIC_TEXT", graphic=binding)
 
 
 def require_graphic_bundle(project: Path, bundle: Dict[str, Any], *,

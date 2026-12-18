@@ -8,6 +8,8 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-18 (VNext candidate). The named Bundle review is checked when the handoff is written and again when it is consumed; a shared-copy preparation plan is never a production handoff.
+
 > Last verified: 2026-12-18 (X long-form candidate). The opt-in X Article adapter starts with the existing pre-copy gate, uses the shared visual layer, and stops at manual handoff. A URL supplied by an operator never establishes independent publication evidence. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

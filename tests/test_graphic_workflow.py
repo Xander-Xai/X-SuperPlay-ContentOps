@@ -304,10 +304,20 @@ def _bound_handoff(project: Path, bundle: dict) -> tuple[Path, Path]:
 def test_a_stale_handoff_is_refused_by_the_package_step():
     with tempfile.TemporaryDirectory() as tmp:
         project = _project(Path(tmp))
-        bundle = {"bundle_id": "CB-1", "source": {"source_id": "SRC-1"}}
-        handoff, bundle_path = _bound_handoff(project, bundle)
-        build_package(project, handoff, _input(project), bundle_root=project)
-
+        from bundle_review_fixture import approve
+        from test_bundle_two_formats import _bundle
+        from contentops.content_kernel.handoff import build_handoff, write_handoff
+        bundle = _bundle()
+        bundle_path = project / "bundle.json"
+        bundle_path.write_text(json.dumps(bundle), encoding="utf-8")
+        graphic = _input(project)
+        (project / "graphic-input.json").write_bytes(graphic.read_bytes())
+        approve(project, bundle, account="explorer", fmt="GRAPHIC_TEXT")
+        plan = build_handoff(bundle, "explorer", "GRAPHIC_TEXT", project_slug=project.name,
+                             source_map={bundle["source"]["source_id"]: "SRC-1"},
+                             bundle_path=bundle_path, project_dir=project)
+        handoff = write_handoff(project, plan)
+        build_package(project, handoff, project / "graphic-input.json", bundle_root=project)
         bundle["source"]["topic_thesis"] = "Changed after the package was built."
         bundle_path.write_text(json.dumps(bundle), encoding="utf-8")
         _raises("BUNDLE_CHANGED",

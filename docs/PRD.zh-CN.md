@@ -1,4 +1,6 @@
 ---
+
+> Last verified: 2026-12-18 (VNext candidate). 当前候选要求图文和视频的正式 Bundle 交接都绑定具名决策、证据与素材，不改变账号、付费或发布权限。
 translation_of: docs/PRD.md
 language: zh-CN
 translation_status: synced

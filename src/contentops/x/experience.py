@@ -43,6 +43,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
+from urllib.parse import urlsplit
 
 LEDGER_SCHEMA = "contentops.x-experience-ledger/v1"
 CASE_SCHEMA = "contentops.x-learning-case/v1"
@@ -236,7 +237,7 @@ def _ledger_lock(directory: Path, timeout: float = 15.0, *, lock_name: str = LOC
                 if time.monotonic() >= deadline:
                     raise LedgerBlocked(
                         "LEDGER_BUSY",
-                        f"another writer holds {directory / lock_name}; "
+                        "another writer holds the local lock; "
                         "retry after it finishes")
                 time.sleep(0.05)
         try:
@@ -267,7 +268,7 @@ def resolve_directory(directory: Path) -> Path:
     if not relative.parts or relative.parts[0] != ".local":
         raise LedgerBlocked(
             "PRIVATE_LOCATION_REQUIRED",
-            f"{resolved} is inside the repository; use .local/ or a directory outside it")
+            "inside the repository, use .local/ or an approved external private directory")
     return resolved
 
 
@@ -334,7 +335,8 @@ def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
 
 
 def _load_cases(directory: Path) -> List[Dict[str, Any]]:
-    return _read_jsonl(directory / CASES_FILE)
+    rows = _read_jsonl(directory / CASES_FILE)
+    return [row for row in rows if row.get("observation_only") is not True]
 
 
 def _load_retrievals(directory: Path) -> List[Dict[str, Any]]:
@@ -349,7 +351,109 @@ def _load_feedback(directory: Path) -> List[Dict[str, Any]]:
     return _read_jsonl(directory / FEEDBACK_FILE)
 
 
+def _keys(value, allowed, code):
+    if not isinstance(value, dict) or set(value) - set(allowed):
+        raise LedgerBlocked(code, "unrecognized or invalid fields are not stored")
+
+
+def _utc(value):
+    if not isinstance(value, str):
+        raise LedgerBlocked("CASE_FIELD", "observation timestamp must include a timezone")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise LedgerBlocked("CASE_FIELD", "invalid observation timestamp") from exc
+    if parsed.utcoffset() is None:
+        raise LedgerBlocked("CASE_FIELD", "observation timestamp must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def _case_status(url):
+    if not isinstance(url, str):
+        return None
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+    match = re.fullmatch(r"/([A-Za-z0-9_]{1,15})/status/([0-9]{1,25})/?", parsed.path)
+    if parsed.scheme != "https" or parsed.netloc.lower() not in (
+            "x.com", "twitter.com", "www.x.com", "www.twitter.com") or not match:
+        return None
+    return match[1].lower(), match[2]
+
+
+def _verified_case_id(row):
+    if row.get("identity_kind") == "status_id":
+        return row.get("identity_sha256")
+    status = _case_status(row.get("source_url"))
+    return _sha256("status:" + status[1]) if status else None
+
+
+def _relative_performance(payload):
+    value = payload.get("relative_performance")
+    if value is None:
+        return {"state": "unknown"}
+    _keys(value, ("state", "target", "samples", "selection"), "CASE_PERFORMANCE")
+    state = value.get("state")
+    if state not in ("unknown", "exploratory", "baseline_available"):
+        raise LedgerBlocked("CASE_PERFORMANCE", "invalid relative performance state")
+    if state != "baseline_available":
+        if set(value) != {"state"}:
+            raise LedgerBlocked("CASE_PERFORMANCE", "unknown/exploratory accepts only state")
+        return {"state": state}
+
+    insufficient = {"state": "exploratory", "reason": "COMPARABLE_BASELINE_UNPROVEN"}
+    target, samples = value.get("target"), value.get("samples")
+    if (not isinstance(target, dict) or not isinstance(samples, list)
+            or not 2 <= len(samples) <= 100 or value.get("selection") != "consecutive"):
+        return insufficient
+    fields = ("status_url", "published_at", "observed_at", "metric", "value")
+    identities = []
+    for item in [target, *samples]:
+        _keys(item, fields, "CASE_PERFORMANCE")
+        identity = _case_status(item.get("status_url"))
+        count = item.get("value")
+        if (not identity or type(count) is not int or not 0 <= count <= 10**15
+                or item.get("metric") not in ("impressions", "views", "likes", "replies", "reposts")):
+            return insufficient
+        age = (_utc(item.get("observed_at")) - _utc(item.get("published_at"))).total_seconds() / 3600
+        window = next((name for name, bounds in FEEDBACK_AGE_HOURS.items()
+                       if bounds[0] <= age <= bounds[1]), None)
+        if window is None:
+            return insufficient
+        identities.append((identity, window))
+    author, target_id = identities[0][0]
+    window = identities[0][1]
+    if (_case_status(payload.get("source_url")) != (author, target_id)
+            or _utc(target["observed_at"]) != _utc(payload["observed_at"])
+            or len({ident[1] for ident, _ in identities}) != len(identities)
+            or any(ident[0] != author or band != window for ident, band in identities)
+            or any(item["metric"] != target["metric"] for item in samples)):
+        return insufficient
+    median = statistics.median(item["value"] for item in samples)
+    if median <= 0:
+        return insufficient
+    return {"state": "baseline_available", "window": window, "metric": target["metric"],
+            "selection": "reviewer_attested_consecutive", "target_value": target["value"],
+            "baseline_median": median, "ratio": target["value"] / median,
+            "provenance": "reviewer_supplied_not_platform_verified",
+            "sample_evidence": [
+                {"status_sha256": _sha256(ident[1]), "value": item["value"],
+                 "published_at": _utc(item["published_at"]).isoformat(),
+                 "observed_at": _utc(item["observed_at"]).isoformat()}
+                for (ident, _), item in zip(identities[1:], samples)]}
+
+
 def _validate_case(payload: Dict[str, Any]) -> Dict[str, Any]:
+    _keys(payload, ("schema", "observed_at", "channel", "source_kind", "language",
+                    "topic", "mechanism", "dimensions", "source_text", "source_url",
+                    "relative_performance", "transfer", "anti_pattern", "rights_note"), "CASE_PRIVACY")
+    _utc(payload.get("observed_at"))
+    for name in ("topic", "mechanism", "transfer", "rights_note", "source_text"):
+        if name in payload and (not isinstance(payload[name], str) or len(payload[name]) > (16000 if name == "source_text" else 500)):
+            raise LedgerBlocked("CASE_FIELD", f"{name} must be bounded text")
+    if type(payload.get("anti_pattern", False)) is not bool:
+        raise LedgerBlocked("CASE_FIELD", "anti_pattern must be boolean")
     if payload.get("schema") not in (None, CASE_SCHEMA):
         raise LedgerBlocked("CASE_SCHEMA", f"schema must be {CASE_SCHEMA}")
     for key in ("observed_at", "channel", "source_kind", "language", "topic",
@@ -371,6 +475,7 @@ def _validate_case(payload: Dict[str, Any]) -> Dict[str, Any]:
     for name, value in dimensions.items():
         if not isinstance(value, dict):
             raise LedgerBlocked("CASE_DIMENSIONS", f"{name} must be an object")
+        _keys(value, ("labels", "unknown", "note"), "CASE_PRIVACY")
         labels = value.get("labels", [])
         unknown = value.get("unknown", False)
         if not isinstance(labels, list) or len(labels) > 6:
@@ -397,15 +502,9 @@ def _validate_case(payload: Dict[str, Any]) -> Dict[str, Any]:
             raise LedgerBlocked("CASE_PRIVACY", f"{key} is not stored; pass source_text only")
     if not str(payload.get("source_text") or "").strip():
         raise LedgerBlocked("CASE_FIELD", "source_text is required to deduplicate the case")
-    url = str(payload.get("source_url") or "").strip()
-    if url and not url.startswith("https://"):
-        raise LedgerBlocked("CASE_FIELD", "source_url must be https")
-    performance = payload.get("relative_performance") or {"state": "unknown"}
-    if not isinstance(performance, dict) or performance.get("state") not in (
-            "unknown", "exploratory", "baseline_available"):
-        raise LedgerBlocked("CASE_FIELD",
-                            "relative_performance.state must be unknown, exploratory or baseline_available")
-    return payload
+    if payload.get("source_url") and not _case_status(payload["source_url"]):
+        raise LedgerBlocked("CASE_FIELD", "source_url must be an HTTPS X status reference")
+    return _relative_performance(payload)
 
 
 def record_case(directory: Path, payload: Dict[str, Any], *, reviewer: str,
@@ -416,18 +515,30 @@ def record_case(directory: Path, payload: Dict[str, Any], *, reviewer: str,
         raise LedgerBlocked("CONFIRM_REQUIRED", "recording a case needs explicit confirmation")
     if not _normalize(reviewer):
         raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer is required")
-    _validate_case(payload)
-    source_text = str(payload["source_text"])
-    fingerprint = _sha256(_normalize(source_text))
-    observed_at = str(payload["observed_at"]).strip()
-    day = observed_at[:10]
-    case_id = "XC-" + _sha256(fingerprint + day)[:12]
+    performance = _validate_case(payload)
+    fingerprint = _sha256(_normalize(payload["source_text"]))
+    observed_at = _utc(payload["observed_at"]).isoformat()
+    status = _case_status(payload.get("source_url"))
+    # A status ID outlives URL aliases and quote/OCR changes. Without it an
+    # exact source hash is only provisional identity, never a verified sample.
+    identity = _sha256("status:" + status[1]) if status else fingerprint
+    case_id = "XC-" + identity[:12]
     with _ledger_lock(directory):
-        existing = {case["case_id"]: case for case in _load_cases(directory)}
-        if case_id in existing:
-            return {"schema": STATUS_SCHEMA, "status": "DUPLICATE", "case_id": case_id,
-                    "detail": "same post already recorded for this observation day",
-                    "raw_text_stored": False}
+        rows = _read_jsonl(directory / CASES_FILE)
+        existing = []
+        for row in rows:
+            legacy_status = _case_status(row.get("source_url"))
+            if (row.get("identity_sha256") == identity
+                    or (status and legacy_status and status[1] == legacy_status[1])
+                    or (not status and not legacy_status and not row.get("identity_sha256")
+                        and row.get("source_sha256") == fingerprint)):
+                existing.append(row)
+        if existing:
+            case_id = existing[0]["case_id"]
+            if any(row.get("observed_at") and
+                   _utc(row["observed_at"]).isoformat() == observed_at for row in existing):
+                return {"schema": STATUS_SCHEMA, "status": "DUPLICATE", "case_id": case_id,
+                        "raw_text_stored": False}
         record = {
             "schema": CASE_SCHEMA,
             "case_id": case_id,
@@ -436,9 +547,11 @@ def record_case(directory: Path, payload: Dict[str, Any], *, reviewer: str,
             "source_kind": payload["source_kind"],
             "language": payload["language"],
             "topic": _normalize(payload["topic"]).replace(" ", "-"),
-            "source_url": str(payload.get("source_url") or "").strip() or None,
+            "identity_sha256": identity,
+            "identity_kind": "status_id" if status else "unverified_excerpt",
+            "observation_only": bool(existing),
             "source_sha256": fingerprint,
-            "relative_performance": payload.get("relative_performance") or {"state": "unknown"},
+            "relative_performance": performance,
             "dimensions": {name: {
                 "labels": [str(label).strip() for label in value.get("labels", [])],
                 "unknown": bool(value.get("unknown", False)),
@@ -453,6 +566,8 @@ def record_case(directory: Path, payload: Dict[str, Any], *, reviewer: str,
         }
         _append_jsonl(directory / CASES_FILE, record)
     return {"schema": STATUS_SCHEMA, "status": "RECORDED", "case_id": case_id,
+            "observation_only": bool(existing),
+            "relative_performance": performance["state"],
             "unknown_dimensions": [name for name, value in record["dimensions"].items()
                                    if value["unknown"]],
             "raw_text_stored": False}
@@ -540,8 +655,8 @@ def record_experience(directory: Path, payload: Dict[str, Any], *, reviewer: str
                       confirmed: bool) -> Dict[str, Any]:
     """Create or merge one writing experience; repeats never add a new rule.
 
-    A merge never changes ``evidence_stage``. Pausing is an owner decision, and
-    a paused experience must not come back because another case was merged.
+    Source-only merges preserve the stage. A reviewed mechanism rewrite starts
+    a fresh hypothesis if the old stage depended on own data. Paused stays paused.
     """
     directory = resolve_directory(directory)
     if not confirmed:
@@ -576,6 +691,7 @@ def record_experience(directory: Path, payload: Dict[str, Any], *, reviewer: str
                 "evidence_stage": payload["evidence_stage"],
                 "case_ids": sorted(set(payload.get("case_ids") or [])),
                 "publications": [],
+                "mechanism_revision": 1,
                 "anti_pattern": bool(payload.get("anti_pattern", False)),
                 "risk_note": str(payload.get("risk_note") or "").strip(),
                 "note": str(payload.get("note") or "").strip(),
@@ -595,6 +711,8 @@ def record_experience(directory: Path, payload: Dict[str, Any], *, reviewer: str
                 "EXPERIENCE_KIND_CONFLICT",
                 "a positive experience and an anti-pattern are separate records; "
                 "use a different mechanism_key")
+        previous_stage = existing["evidence_stage"]
+        previous_binding = _mechanism_binding(existing)
         changed: List[str] = []
         merged_cases = sorted(set(existing["case_ids"]) | set(payload.get("case_ids") or []))
         if merged_cases != existing["case_ids"]:
@@ -614,24 +732,36 @@ def record_experience(directory: Path, payload: Dict[str, Any], *, reviewer: str
             if incoming and incoming != str(existing.get(field) or "").strip():
                 existing[field] = incoming
                 changed.append(field)
+        if any(field != "case_ids" for field in changed):
+            previous_revision = existing.get("mechanism_revision", 0)
+            existing["mechanism_revision"] = previous_revision + 1
+            if existing["evidence_stage"] in ("applied", "published", "self_supported"):
+                existing["evidence_stage"] = "hypothesis"
+                changed.append("evidence_stage")
         stage_note = None
         if payload["evidence_stage"] != existing["evidence_stage"]:
             # Never a stage change through merge; say so instead of pretending.
-            stage_note = ("merge does not change evidence_stage; "
+            stage_note = ("merge cannot set a requested evidence stage; "
                           f"requested {payload['evidence_stage']}, kept "
                           f"{existing['evidence_stage']}; use set-stage")
         existing["updated_at"] = at
         history = {"at": at, "action": "merged", "reviewer": reviewer.strip(),
                    "note": str(payload.get("note") or "").strip(), "changed": changed}
+        if previous_binding != _mechanism_binding(existing):
+            history.update({"previous_mechanism_sha256": previous_binding,
+                            "mechanism_sha256": _mechanism_binding(existing),
+                            "previous_evidence_stage": previous_stage,
+                            "evidence_stage": existing["evidence_stage"]})
         if stage_note:
             history["stage_update_refused"] = stage_note
         existing.setdefault("history", []).append(history)
         _save_experiences(directory, document)
         _write_atomic(directory / DIGEST_FILE, _digest_text(experiences))
     result = {"schema": STATUS_SCHEMA, "status": "MERGED", "experience_id": ident,
-              "mechanism_key": key, "changed": changed, "case_count": len(merged_cases),
+              "mechanism_key": key, "changed": changed, "case_count": len({identity for case_id in merged_cases
+                               if (identity := _verified_case_id(cases[case_id]))}),
               "evidence_stage": existing["evidence_stage"],
-              "stage_unchanged": True}
+              "stage_unchanged": "evidence_stage" not in changed}
     if stage_note:
         result["stage_update_refused"] = stage_note
     return result
@@ -649,12 +779,18 @@ def _latest_feedback(directory: Path, experience_id: str) -> Optional[Dict[str, 
 
 
 def _mechanism_binding(experience: Dict[str, Any]) -> str:
-    material = {key: experience.get(key) for key in ("statement", "applies_to", "transfer", "boundary")}
+    material = {key: experience.get(key) for key in ("statement", "applies_to", "transfer", "boundary", "risk_note", "mechanism_revision")}
     return _sha256(json.dumps(material, ensure_ascii=False, sort_keys=True))
 
 
+def _current_publications(experience):
+    binding = _mechanism_binding(experience)
+    return [item for item in experience.get("publications") or []
+            if item.get("mechanism_sha256") == binding]
+
+
 def _publication_binding(experience: Dict[str, Any]) -> str:
-    material = [_mechanism_binding(experience), experience.get("publications") or []]
+    material = [_mechanism_binding(experience), _current_publications(experience)]
     return _sha256(json.dumps(material, ensure_ascii=False, sort_keys=True))
 
 
@@ -682,7 +818,7 @@ def _self_supported_refusal(directory: Path, experience: Dict[str, Any]) -> Opti
     application or effect. The stage needs several own posts and real same-age
     observations wired through the existing CSV contract.
     """
-    publications = experience.get("publications") or []
+    publications = _current_publications(experience)
     if len(publications) < 2:
         return ("self_supported needs at least two own published posts; "
                 f"this experience has {len(publications)}")
@@ -732,12 +868,13 @@ def _ensure_stage_allowed(directory: Path, experience: Dict[str, Any], stage: st
                 "EVIDENCE_INSUFFICIENT",
                 "an insufficient experience cannot become applied; collect evidence and "
                 "raise it to hypothesis first")
-        if not _application_records(directory, experience["experience_id"]):
+        if not any(item.get("mechanism_sha256") == _mechanism_binding(experience)
+                   for item in _application_records(directory, experience["experience_id"])):
             raise LedgerBlocked(
                 "EVIDENCE_INSUFFICIENT",
                 "applied needs a recorded application receipt naming the draft")
     elif stage == "published":
-        if not experience.get("publications"):
+        if not _current_publications(experience):
             raise LedgerBlocked(
                 "EVIDENCE_INSUFFICIENT",
                 "published needs at least one linked own post and its application receipt")
@@ -830,8 +967,17 @@ def link_publication(directory: Path, experience_id: str, *, content_id: str,
                 "APPLICATION_REQUIRED",
                 "link-publication needs a record-application receipt for this content_id; "
                 "published cannot be claimed without applied")
-        if any(item.get("content_id") == content_id
-               for item in experience.get("publications", [])):
+        binding = _mechanism_binding(experience)
+        applications = [item for item in applications if item.get("mechanism_sha256") == binding]
+        if not applications:
+            raise LedgerBlocked("STALE_APPLICATION", "publication needs an application for the current mechanism")
+        prior = next((item for item in experience.get("publications", [])
+                      if item.get("content_id") == content_id
+                      or (_status_identity(item.get("status_url") or "") or ("", ""))[1]
+                      == _status_identity(url)[1]), None)
+        if prior and prior.get("mechanism_sha256") != binding:
+            raise LedgerBlocked("HISTORICAL_PUBLICATION", "an old post cannot validate a rewritten mechanism")
+        if prior:
             return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
                     "experience_id": experience_id, "content_id": content_id}
         at = _now()
@@ -840,6 +986,7 @@ def link_publication(directory: Path, experience_id: str, *, content_id: str,
             {"content_id": content_id.strip(), "status_url": url,
              "experiment_variable": variable,
              "application_id": applications[-1]["application_id"],
+             "mechanism_sha256": binding,
              "ownership": "attested_by_reviewer",
              "mechanism_application": "attested_by_reviewer",
              "linked_at": at, "reviewer": reviewer.strip()})
@@ -1032,6 +1179,9 @@ def search(directory: Path, *, topic: str = "", audience: str = "", language: st
             "query": {name: value for name, value in query.items() if value},
             "status": status,
             "returned": [item["experience_id"] for item in selected],
+            "returned_mechanisms": {item["experience_id"]: _mechanism_binding(item)
+                                    for item in document["experiences"] if item["experience_id"] in
+                                    {row["experience_id"] for row in selected}},
             "returned_grades": {item["experience_id"]: item["evidence_grade"]
                                 for item in selected},
             "withheld": withheld,
@@ -1075,6 +1225,10 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
         raise LedgerBlocked("REVIEWER_REQUIRED", "a named reviewer is required")
     if payload.get("schema") not in (None, APPLICATION_SCHEMA):
         raise LedgerBlocked("APPLICATION_SCHEMA", f"schema must be {APPLICATION_SCHEMA}")
+    _keys(payload, ("schema", "experience_id", "retrieval_id", "applied_note",
+                    "application_location", "structure_change", "fit_reason", "boundary_check",
+                    "content_id", "draft_id", "purpose", "query", "exploratory_acknowledged"),
+          "APPLICATION_PRIVACY")
     for key in _FORBIDDEN_APPLICATION_KEYS:
         if key in payload:
             raise LedgerBlocked("APPLICATION_PRIVACY",
@@ -1127,8 +1281,7 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
                 f"{experience_id} was not returned by {retrieval_id}; apply only what the "
                 "search actually returned")
         query = payload.get("query") or retrieval.get("query") or {}
-        if not isinstance(query, dict):
-            raise LedgerBlocked("APPLICATION_FIELD", "query must be an object")
+        _keys(query, SEARCH_FIELDS, "APPLICATION_FIELD")
         normalized_query = {name: _normalize(query.get(name)).replace(" ", "-")
                             for name in SEARCH_FIELDS}
         supplied = {name: value for name, value in normalized_query.items() if value}
@@ -1153,6 +1306,9 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
         if experience.get("anti_pattern"):
             raise LedgerBlocked("ANTI_PATTERN_NOT_APPLICABLE",
                                 "an anti-pattern is used to avoid a mechanism, not to apply it")
+        binding = _mechanism_binding(experience)
+        if (retrieval.get("returned_mechanisms") or {}).get(experience_id) != binding:
+            raise LedgerBlocked("STALE_RETRIEVAL", "retrieve the current mechanism again")
         directional = _latest_directional_feedback(_load_feedback(directory))
         if _use_needs_review(directory, experience, directional.get((experience_id, _mechanism_binding(experience)))):
             raise LedgerBlocked("SUPPORT_REVIEW_REQUIRED",
@@ -1172,8 +1328,9 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
                     "a hypothesis is an unverified experiment: set exploratory_acknowledged "
                     "to the boolean true (not a string) and do not present it as a mature "
                     "writing rule")
-        key = (experience_id, content_id or draft_id)
-        if any((item.get("experience_id"), item.get("content_id") or item.get("draft_id")) == key
+        key = (experience_id, content_id or draft_id, binding)
+        if any((item.get("experience_id"), item.get("content_id") or item.get("draft_id"),
+                item.get("mechanism_sha256")) == key
                for item in _load_applications(directory)):
             return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
                     "experience_id": experience_id, "content_id": content_id or None,
@@ -1187,6 +1344,7 @@ def record_application(directory: Path, payload: Dict[str, Any], *, reviewer: st
             "retrieval_id": retrieval_id,
             "experience_id": experience_id,
             "mechanism_key": experience["mechanism_key"],
+            "mechanism_sha256": binding,
             "experience_sha256": digest,
             "experience_updated_at": experience.get("updated_at"),
             # The evidence state *at application time*, frozen into the receipt.
@@ -1401,10 +1559,13 @@ def feedback(directory: Path, *, data_dir: Path, window: str = "T+24H",
             raise LedgerBlocked("EXPERIENCE_MISSING", experience_id)
         for experience in experiences:
             ident = experience["experience_id"]
-            applied = [item for item in applications if item.get("experience_id") == ident]
+            applied = [item for item in applications if item.get("experience_id") == ident
+                       and item.get("mechanism_sha256") == _mechanism_binding(experience)]
+            historical_ids = {item.get("content_id") for item in applications
+                              if item.get("experience_id") == ident}
             applied_ids = {item.get("content_id") for item in applied if item.get("content_id")}
             publications = {item.get("content_id"): item
-                            for item in experience.get("publications") or []}
+                            for item in _current_publications(experience)}
             entries = []
             series = []
             cohort_keys = set()
@@ -1450,7 +1611,7 @@ def feedback(directory: Path, *, data_dir: Path, window: str = "T+24H",
             else:
                 data_state = "NOT_PUBLISHED"
             baseline_values = (_baseline(post_index, observations, contexts,
-                                         applied_ids | set(publications), window, next(iter(cohort_keys)))
+                                         historical_ids | applied_ids | set(publications), window, next(iter(cohort_keys)))
                                if data_state == "COMPARABLE" else [])
             baseline_samples = len(baseline_values)
             comparable_count = (len(series) if len(cohort_keys) == 1 and None not in cohort_keys
@@ -1675,8 +1836,9 @@ def verify(directory: Path) -> Dict[str, Any]:
     return {
         "schema": STATUS_SCHEMA,
         "status": "VERIFIED" if not problems else "PROBLEMS",
-        "directory": str(directory),
-        "case_count": len(cases),
+        "case_count": len({identity for case in cases if (identity := _verified_case_id(case))}),
+        "unverified_case_count": sum(_verified_case_id(case) is None for case in cases),
+        "observation_count": len(_read_jsonl(directory / CASES_FILE)),
         "experience_count": len(document["experiences"]),
         "application_count": len(applications),
         "feedback_count": len(feedbacks),

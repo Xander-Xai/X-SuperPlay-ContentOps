@@ -148,6 +148,8 @@ def _review_fixture(project):
     bundle = load_bundle_for_handoff(project / "bundle.json")
     bundle["source"]["permission_refs"] = [r + "#citation-only" for r in bundle["source"]["source_refs"]]
     (project / "bundle.json").write_text(json.dumps(bundle), encoding="utf-8")
+    from bundle_review_fixture import evidence
+    evidence(project, bundle)
     copy_review.decide_graphic_bundle(
         project, reviewer="Synthetic Reviewer", opinion="Fixture brief, copy and assets",
         reviewed_at="2026-12-18T00:00:00Z", repo_root=ROOT)
@@ -202,7 +204,7 @@ def test_a_single_reviewed_mother_exports_six_files_and_one_native_x_input():
     with tempfile.TemporaryDirectory() as raw:
         project = _new(Path(raw), title="技术边界")
         _review_fixture(project)
-        path = write_handoff(project, _build(project, platform="wechat_article"))
+        path = write_handoff(project, _build(project, platform="wechat_article"), repo_root=ROOT)
         package = build_package(project, path, project / "graphic-input.json", ROOT, ROOT, bundle_root=ROOT)
         write_package(project, package, ROOT)
         batch = graphic_offline.build(ROOT, project, graphic_specs.GRAPHIC_PLATFORM_IDS)
@@ -234,7 +236,7 @@ def test_unreviewed_cover_cannot_reach_graphic_package():
     with tempfile.TemporaryDirectory() as raw:
         project = _new(Path(raw))
         _review_fixture(project)
-        handoff = write_handoff(project, _build(project, platform="wechat_article"))
+        handoff = write_handoff(project, _build(project, platform="wechat_article"), repo_root=ROOT)
         graphic = project / "graphic-input.json"
         payload = json.loads(graphic.read_text(encoding="utf-8"))
         payload["cover"].pop("rights")

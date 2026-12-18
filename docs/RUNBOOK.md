@@ -6,6 +6,8 @@ For Zhihu, use the [native local runbook](ZHIHU-NATIVE-OPS.md). Do not use the t
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-18 (VNext candidate). Bundle evidence review and explicit X selection/resume are local-only. See [commands and trust boundary](VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md).
+
 > Last verified: 2026-12-18 (X long-form candidate). For an explicit Article, use `python scripts/make_content.py adapt --project <X-project> --platform x --x-format article --topic "Topic"`. The result starts/resumes a draft; it does not sign research or publish. See AGENTS.md for the conversational entry. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`

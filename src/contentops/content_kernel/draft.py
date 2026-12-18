@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from contentops.evidence.source_artifact import EVIDENCE_CAPABLE_PERMISSIONS
+
 from .bundle import (
     ACCOUNT_TREATMENTS,
     BUNDLE_ID,
@@ -100,6 +102,11 @@ def _sources(spec: Dict[str, Any]) -> List[Dict[str, str]]:
             raise DraftError("DRAFT_SOURCE_INVALID", f"{where} must be a mapping")
         ref = _text(item.get("ref"), f"{where}.ref")
         permission = _text(item.get("permission"), f"{where}.permission")
+        # A project scaffold may explicitly say its rights still need review.
+        # It cannot be consumed through the evidence/approval gate.
+        if permission not in EVIDENCE_CAPABLE_PERMISSIONS | {"review-required"}:
+            raise DraftError("DRAFT_SOURCE_PERMISSION_INVALID",
+                             f"{where} needs a recognized permission or review-required")
         proof = str(item.get("proof_level") or "documented").strip()
         if proof not in PROOF_LEVELS:
             raise DraftError("DRAFT_SOURCE_INVALID",
@@ -116,17 +123,13 @@ def _claims(spec: Dict[str, Any], source_refs: List[str]) -> List[str]:
     claim_ids: List[str] = []
     for index, item in enumerate(raw):
         where = f"claims[{index}]"
-        if isinstance(item, dict):
-            claim_id = _text(item.get("claim_id"), f"{where}.claim_id")
-            source_ref = item.get("source_ref")
-            if source_ref is not None:
-                source_ref = str(source_ref).strip()
-                if source_ref not in source_refs:
-                    raise DraftError("DRAFT_CLAIM_UNSOURCED",
-                                     f"{where} cites source {source_ref!r}, which is not in "
-                                     "the source list")
-        else:
-            claim_id = _text(item, where)
+        if not isinstance(item, dict):
+            raise DraftError("DRAFT_CLAIM_UNSOURCED", f"{where} needs a source reference")
+        claim_id = _text(item.get("claim_id"), f"{where}.claim_id")
+        source_ref = item.get("source_ref")
+        if not isinstance(source_ref, str) or source_ref.strip() not in source_refs:
+            raise DraftError("DRAFT_CLAIM_UNSOURCED",
+                             f"{where} must reference a declared source")
         if claim_id in claim_ids:
             raise DraftError("DRAFT_CLAIM_DUPLICATE", f"claim id {claim_id!r} is repeated")
         claim_ids.append(claim_id)
@@ -287,7 +290,7 @@ def draft_review_markdown(bundle: Dict[str, Any], *, topic: str) -> str:
         f"# Bundle draft review — {bundle.get('bundle_id')}",
         "",
         "**Status: draft — NOT approved, NOT consumable.** "
-        "This packet exists so a person can approve it; this tool never does.",
+        "This scaffold never grants approval. Use bundle_draft.py review for verified claim text, evidence and rights.",
         "",
         "## Topic",
         "",

@@ -7,6 +7,8 @@ Zhihu work is a local pilot layered on graphic acceptance, not a new milestone o
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-18 (VNext candidate). VNext candidate tightens the P0 evidence handoff and native X routing; M1 real operation and M2–M6 real deliverables remain open.
+
 > Last verified: 2026-12-18 (X long-form candidate). Bounded X long-form/public-media follow-up: reuse the existing two production lines and ledger. Stop after the acceptance matrix; no Poll, Spaces, or live publication engineering. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.

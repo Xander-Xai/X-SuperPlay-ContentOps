@@ -110,7 +110,7 @@ def daily_panel(directory, report, day, minutes):
             "Demand URL counts are not verified buyers.</p></article>")
 
 
-def x_daily_panel(repo_root, project, review_id=None):
+def x_daily_panel(repo_root, project, review_id=None, editorial_dir=None):
     """Read-only X daily status, rendered from the same service the CLI calls.
 
     A service refusal is shown by its code, never smoothed into a success state.
@@ -130,7 +130,7 @@ def x_daily_panel(repo_root, project, review_id=None):
         return ("<article><h2>X daily</h2><p class='blocked'>Service unavailable: "
                 + e(f"{type(exc).__name__}: {exc}") + "</p></article>")
     try:
-        state = x_daily.today_status(repo_root, project)
+        state = x_daily.today_status(repo_root, project, editorial_dir=editorial_dir)
     except x_daily.XDailyError as exc:
         return ("<article><h2>X daily</h2><p class='blocked'>REFUSED [" + e(exc.code)
                 + "] " + e(exc.detail) + "</p></article>")
@@ -156,7 +156,7 @@ def x_daily_panel(repo_root, project, review_id=None):
         + e(queue.get("candidates", 0)) + " candidate(s)</p>",
         "<p>Missing inputs: "
         + (", ".join(e(item.get("code")) for item in missing) or "none") + "</p>",
-        "<p>Next: " + e(action.get("action")) + " " + e(action.get("content_id") or "")
+        "<p>Next: " + e(action.get("action")) + " " + e(action.get("content_id") or action.get("candidate_id") or "")
         + " — " + e(action.get("why")) + "<br><code>" + e(action.get("command"))
         + "</code></p>",
     ]
@@ -179,14 +179,31 @@ def x_daily_panel(repo_root, project, review_id=None):
     return "<article><h2>X daily</h2>" + "".join(rows) + "</article>"
 
 
+def delivery_panel(repo_root):
+    """Show the exact same read-only registry statuses as the delivery CLI."""
+    source = str(Path(__file__).resolve().parents[1] / "src")
+    if source not in sys.path:
+        sys.path.insert(0, source)
+    from contentops.platforms.registry import RegistryError, delivery_overview
+    try:
+        view = delivery_overview(Path(repo_root))
+    except RegistryError as exc:
+        return "<article><h2>Delivery</h2><p>Blocked: " + escape(exc.code) + "</p></article>"
+    rows = "".join("<li>" + " · ".join(escape(str(row[k])) for k in (
+        "production_line", "platform_id", "status", "publish_mode")) + "</li>"
+        for row in view["rows"])
+    return ("<article><h2>Delivery</h2><p>Registry only: not a draft, upload or "
+            "publication authorization.</p><ul>" + rows + "</ul></article>")
+
+
 def render(directory, token, day=None, minutes=None, metrics=None, projects=None,
            x_repo_root=None, x_project=None, x_review_id=None):
     rev, report = snapshot(directory)
     def e(value):
         return escape(str(value), quote=True)
-    blocks = []
+    blocks = [delivery_panel(x_repo_root or ops.ROOT)]
     if x_project is not None:
-        blocks.append(x_daily_panel(x_repo_root or ops.ROOT, x_project, x_review_id))
+        blocks.append(x_daily_panel(x_repo_root or ops.ROOT, x_project, x_review_id, directory))
     if day is not None and minutes is not None:
         blocks.append(daily_panel(directory, report, day, minutes))
         if rev != revision(directory):

@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from contentops.content_kernel.handoff import (
-    HANDOFF_SCHEMA, VIDEO, GRAPHIC_TEXT, HandoffError, verify_bundle_unchanged, handoff_filename,
+    HANDOFF_SCHEMA, VIDEO, GRAPHIC_TEXT, HandoffError, verify_bundle_unchanged, verify_production_handoff, handoff_filename, plan_filename,
 )
 from contentops.content_kernel.bundle import BundleError, validate_bundle
 from contentops.evidence._common import ContractError
@@ -80,14 +80,20 @@ def document(path):
     return raw
 
 
-def handoff_for(root, project, fmt):
-    value = document(inside(project, Path("receipts") / handoff_filename(fmt)))
+def handoff_for(root, project, fmt, *, allow_plan=False):
+    full = inside(project, Path("receipts") / handoff_filename(fmt))
+    plan = allow_plan and not full.is_file()
+    selected = inside(project, Path("receipts") / plan_filename(fmt)) if plan else full
+    value = document(selected)
+    if plan and (value.get("state") != "REVIEW_PLAN_ONLY" or value.get("bundle_review_sha256")):
+        raise SharedCopyError("shared-copy preparation requires an explicit review-only plan")
     if (value.get("schema") != HANDOFF_SCHEMA or value.get("content_format") != fmt
             or value.get("project_slug") != project.name or value.get("publish_authorized") is not False
             or value.get("production_ready") is not False):
         raise SharedCopyError("invalid or unauthorized bundle handoff")
     try:
-        bundle = verify_bundle_unchanged(value, repo_root=root, project_dir=project)
+        verify = verify_bundle_unchanged if plan else verify_production_handoff
+        bundle = verify(value, repo_root=root, project_dir=project)
     except (HandoffError, BundleError) as exc:
         raise SharedCopyError("Bundle no longer current: " + str(exc)) from None
     if validate_bundle(bundle):
@@ -211,7 +217,7 @@ def prepare(root, source, graphic):
     if source == graphic:
         raise SharedCopyError("video and graphic projects must remain independent")
     record, body = snapshot(root, source)
-    target, _ = handoff_for(root, graphic, GRAPHIC_TEXT)
+    target, _ = handoff_for(root, graphic, GRAPHIC_TEXT, allow_plan=True)
     if binding(target) != record["bundle_binding"]:
         raise SharedCopyError("the two handoffs must use one Bundle, source map and account treatment")
     if (target.get("platform") or {}).get("platform_id") not in {"wechat_article", "zhihu", "csdn"}:

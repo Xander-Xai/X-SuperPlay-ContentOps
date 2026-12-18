@@ -152,3 +152,5 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 - [../reports/audits/github-governance-closeout-2026-11-04.md](../reports/audits/github-governance-closeout-2026-11-04.md) — 零积压收尾：许可、descope 轨道、归档分支与最终验证（2026-11-04）
 - [../reports/audits/rights-audit-2026-11-04.md](../reports/audits/rights-audit-2026-11-04.md) — GZH/XHS 许可矩阵与公开 receipt 暴露；仍需决策（2026-11-04）
 - [../reports/audits/workbench-usage-feedback-2026-12-13.md](../reports/audits/workbench-usage-feedback-2026-12-13.md) — Dev-Workbench 消费方反馈（WB-F07–WB-F11）：合并门禁生效、审查证据衔接、审批层体验、崩溃/持久化审查项、恢复路径验收（2026-12-13）
+
+- [VNext 研究与运营收口](VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md) —— 共用证据、边界、X 本地入口及真实验收。

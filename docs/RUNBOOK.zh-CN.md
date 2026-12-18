@@ -1,4 +1,6 @@
 ---
+
+> Last verified: 2026-12-18 (VNext candidate). Bundle 事实审查、X 具名选题及恢复仅使用本地数据，详见 [操作与边界](VNEXT-RESEARCH-OPERATIONS-CLOSEOUT.md)。
 translation_of: docs/RUNBOOK.md
 language: zh-CN
 translation_status: synced

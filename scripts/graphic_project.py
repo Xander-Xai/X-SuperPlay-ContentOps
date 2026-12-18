@@ -240,6 +240,7 @@ evidence_policy:
             "Add reviewed cover/body images to graphic-input.json (ALT, rights, AIGC; provider outputs use image_task provenance)",
             "python scripts/make_content.py answer --project <slug> --account explorer "
             "--asset-policy supplement --reviewer <name> --opinion <reason>",
+            "Bind existing ClaimLedger and pinned SourceArtifacts, then inspect: python scripts/bundle_draft.py review --project <slug>",
             "Owner: python scripts/copy_review.py <slug> --approve-graphic-bundle --reviewer <name> "
             "--opinion <reason> --confirm",
             "Create the approved GRAPHIC_TEXT handoff with scripts/bundle_handoff.py",

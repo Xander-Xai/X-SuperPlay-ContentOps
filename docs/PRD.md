@@ -5,6 +5,8 @@ Zhihu V1 starts with one owner-selected answer, then article and pin. Local pack
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-18 (VNext candidate). The current candidate requires named, evidence-and-asset-bound approval for both forms of a formal Bundle handoff. No change to account, paid or publication authority.
+
 > Last verified: 2026-12-18 (X long-form candidate). X native Articles and Longer Post join GRAPHIC_TEXT as opt-in manual adaptations. Shared image authorization and verification criteria are in the acceptance matrix; no new publication permission. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.

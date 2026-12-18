@@ -1,4 +1,6 @@
 ---
+
+> Last verified: 2026-12-18 (VNext candidate). 视频、图文正式 Bundle 交接共用具名文案审核及证据记录；准备草稿的只读计划不能生产。
 translation_of: docs/ARCHITECTURE.md
 language: zh-CN
 translation_status: synced

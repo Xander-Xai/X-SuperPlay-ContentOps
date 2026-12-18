@@ -112,7 +112,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("status", "longform", "review", "package", "publish",
-                                            "metrics", "discover"))
+                                            "metrics", "discover", "select", "resume"))
     parser.add_argument("--root", help="repository root (defaults to this checkout)")
     parser.add_argument("--project", help="X project directory")
     parser.add_argument("--id", dest="content_id", help="content id, e.g. 20261030-001")
@@ -127,6 +127,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
     parser.add_argument("--reviewer", help="who confirmed the publication")
     parser.add_argument("--opinion", help="their note, recorded verbatim")
+    parser.add_argument("--candidate", help="a local Editorial Ops X candidate ID")
+    parser.add_argument("--selected-by", default="", help="name of the human selecting a candidate")
+    parser.add_argument("--confirm", action="store_true", help="confirm the human candidate selection")
     parser.add_argument("--editorial-dir", help="a directory scripts/editorial_ops can plan")
     parser.add_argument("--age-window", help="T+2H, T+24H, T+72H or T+7D")
     parser.add_argument("--source", help="where the observed numbers came from")
@@ -192,6 +195,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 age_window=args.age_window, observed_at=args.observed_at,
                 published_at=args.published_at, metric_source=args.source,
                 missing_reason=args.missing_reason)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return EXIT_PASS
+        if args.command in {"select", "resume"}:
+            if not args.editorial_dir:
+                parser.error("select and resume require --editorial-dir")
+            result = x_daily.select_editorial_candidate(
+                root, project, Path(args.editorial_dir), args.candidate,
+                selected_by=args.selected_by, confirm=args.confirm,
+                resume=args.command == "resume")
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS
         if args.command == "discover":

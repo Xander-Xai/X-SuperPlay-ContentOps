@@ -383,7 +383,7 @@ def project_readiness(*, repo_root: Path, account: str, project_slug: str) -> Di
     """Report existing ContentOps handoff inputs without executing a pipeline."""
     from ..routing import handoff as brief_handoff
     from ..script.evidence import load_pack, sufficiency
-    from ..content_kernel.handoff import HANDOFF_SCHEMA, VIDEO, verify_bundle_unchanged
+    from ..content_kernel.handoff import HANDOFF_SCHEMA, VIDEO, verify_production_handoff
 
     repo = Path(repo_root).resolve(strict=True)
     project, project_rel = _safe_project(repo, project_slug)
@@ -455,7 +455,7 @@ def project_readiness(*, repo_root: Path, account: str, project_slug: str) -> Di
             _project_file(repo, relative)
         else:
             raise ValueError("bundle scope is not permitted")
-        bundle = verify_bundle_unchanged(record, repo_root=repo, project_dir=project)
+        bundle = verify_production_handoff(record, repo_root=repo, project_dir=project)
         if (bundle.get("bundle_id") != record.get("bundle_id")
                 or not isinstance((bundle.get("account_treatments") or {}).get(record["account"]), dict)):
             raise ValueError("bundle treatment mismatch")
