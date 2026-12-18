@@ -290,7 +290,7 @@ def require_if_brief_driven(project: Path) -> Optional[Dict[str, Any]]:
 
 
 def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
-           reviewed_at: str) -> Dict[str, Any]:
+           reviewed_at: str, graphic_bundle: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Write a review record bound to the current copy fingerprint."""
     if status_value not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
@@ -306,10 +306,100 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
         "reviewed_at": reviewed_at,
         "copy_sha256": copy_fingerprint(project),
     }
+    if graphic_bundle is not None:
+        record["graphic_bundle_approval"] = graphic_bundle
     path = project / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return record
+
+
+def _graphic_approval_identity(project: Path, approved_bundle: Dict[str, Any],
+                               repo_root: Path) -> Dict[str, Any]:
+    """Reuse the copy reviewer; bind project, exact approved Bundle and real asset bytes."""
+    from contentops.content_kernel.handoff import bundle_digest
+    from contentops.graphic.package import _cover, _images, _inside
+    from contentops.workflow import preresearch
+
+    project = Path(project).resolve()
+    research = preresearch.check(project)
+    if not research["ok"]:
+        raise ValueError(f"PRECOPY_RESEARCH_REQUIRED: {research['state']}")
+    source = approved_bundle.get("source") or {}
+    refs = source.get("source_refs") or []
+    permissions = source.get("permission_refs") or []
+    if (not refs or not isinstance(permissions, list)
+            or any(not any(isinstance(permission, str)
+                           and permission.startswith(ref + "#")
+                           and permission.rsplit("#", 1)[-1].strip() not in ("", "review-required")
+                           for permission in permissions) for ref in refs)):
+        raise ValueError("GRAPHIC_SOURCE_PERMISSION_REQUIRED: complete the draft's source review")
+    graphic = json.loads((project / "graphic-input.json").read_text(encoding="utf-8"))
+    accounts = approved_bundle.get("account_treatments") or {}
+    account = graphic.get("account")
+    treatment = accounts.get(account) or {}
+    brief = json.loads((project / "00_brief" / "brief.json").read_text(encoding="utf-8"))
+    intent = brief.get("intent") or {}
+    if (not treatment or not treatment.get("strategy_account")
+            or intent.get("account_id") != treatment["strategy_account"]
+            or intent.get("target_pipeline") != "GRAPHIC_TEXT"):
+        raise ValueError("GRAPHIC_BUNDLE_IDENTITY_MISMATCH: brief, graphic input and Bundle must agree")
+    draft, _ = _inside(project, graphic.get("draft"), "draft", repo_root)
+    images = _images(project, graphic.get("images"), repo_root)
+    cover = _cover(project, graphic.get("cover"), repo_root)
+    return {
+        "project_slug": project.name,
+        "account": account,
+        "bundle_id": approved_bundle.get("bundle_id"),
+        "bundle_sha256": bundle_digest(approved_bundle),
+        "graphic_input_sha256": _sha((project / "graphic-input.json").read_bytes()),
+        "draft_sha256": _sha(draft.read_bytes()),
+        "research_sha256": _sha((project / preresearch.RECEIPT).read_bytes()),
+        "assets_sha256": _sha(_canonical({"body": images, "cover": cover})),
+    }
+
+
+def decide_graphic_bundle(project: Path, *, reviewer: str, opinion: str,
+                          reviewed_at: str, repo_root: Path) -> Dict[str, Any]:
+    """Owner-confirmed continuation of the existing review, not a second approval."""
+    from contentops.content_kernel.bundle import load_bundle, validate_bundle
+
+    project = Path(project).resolve()
+    path = project / "bundle.json"
+    if path.is_symlink() or not reviewer.strip() or not opinion.strip():
+        raise ValueError("GRAPHIC_BUNDLE_APPROVAL_INVALID: use the project Bundle and a named reviewer")
+    bundle = load_bundle(path)
+    if bundle.get("status") not in {"draft", "approved"}:
+        raise ValueError("GRAPHIC_BUNDLE_APPROVAL_INVALID: only draft or approved may be reviewed")
+    approved = {**bundle, "status": "approved"}
+    problems = validate_bundle(approved)
+    if problems:
+        raise ValueError("GRAPHIC_BUNDLE_INVALID: " + "; ".join(problems))
+    binding = _graphic_approval_identity(project, approved, repo_root)
+    record = decide(project, status_value="APPROVED", reviewer=reviewer,
+                    opinion=opinion, reviewed_at=reviewed_at, graphic_bundle=binding)
+    # A failed/interrupted write cannot yield a usable handoff: consumers need
+    # BOTH the approved Bundle and a matching current copy-review receipt.
+    if bundle != approved:
+        temp = path.with_name(".bundle-approval.tmp")
+        with temp.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(approved, ensure_ascii=False, indent=2) + "\n")
+        try:
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+    return record
+
+
+def require_graphic_bundle(project: Path, bundle: Dict[str, Any], *,
+                           account: str, project_slug: str, repo_root: Path) -> None:
+    gate = require_approved(project)
+    record = load(project) or {}
+    binding = record.get("graphic_bundle_approval")
+    current = _graphic_approval_identity(project, bundle, repo_root)
+    if (gate.get("state") != "APPROVED" or current["account"] != account
+            or current["project_slug"] != project_slug or binding != current):
+        raise ValueError("GRAPHIC_BUNDLE_APPROVAL_STALE: review the exact Bundle, copy and assets again")
 
 
 def _remedy(project: Path) -> str:

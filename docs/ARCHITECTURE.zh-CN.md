@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-18 (X long-form candidate). 仅保留 VIDEO 和 GRAPHIC_TEXT 两条生产线。X 有原生手动适配；统一生图选择与对账在公共媒体层，既有 Bundle 审批不变。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。
@@ -115,7 +116,7 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
           交付包 + 回执
                   │
      ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
+  抖音 · 视频号 · B站 · 小红书    X · 公众号 · 知乎 · CSDN · 掘金 · 头条 · 微博
                   │
           由运营者手动发布
                   │
@@ -136,6 +137,8 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
    `scripts/render_article.py` 的**渲染/校验**步骤（调用固定版本 Easel Skill，回执恒为
    `production_ready: false`），以及 `scripts/platform_delivery.py` /
    `scripts/graphic_deliver.py` 的**交付包**（经进程边界只创建草稿）。
+   独立图文从 `graphic_project.py` 与共享 Bundle 草稿入口开始。X 是图文的原生平台适配，
+   保留短帖、配图、Thread 与长文；不是第三条生产线，也不加入六站桥接。X 本地来源包不代表本人原创声明。
 4. **平台适配器是交付，不是生产。** 任何平台都不拥有自己的生产引擎。
    见 §ContentOps 不拥有。
 5. **共享引擎的抽象是挣来的，不是假设的。** 只有当两条产线真的出现重复代码时，

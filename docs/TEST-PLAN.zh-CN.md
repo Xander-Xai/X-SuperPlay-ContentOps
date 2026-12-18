@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-18 (X long-form candidate). 候选 CI 增列长文、图像选择及执行套件。样例为离线验证，不代替真实宿主、编辑器、Provider 或运营数据。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。
@@ -205,3 +206,5 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_shared_copy.py 增加审核后原生文件导出、重放、草稿/素材篡改阻断及 HTML 转义回归；仅合成数据。
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
+
+> Last verified: 2026-12-18. 图文项目、平台范围和渲染测试已接入 CI；合成审批、素材与桥接结果不等于真实业务证据。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

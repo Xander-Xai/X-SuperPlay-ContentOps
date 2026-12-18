@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-18 (X long-form candidate). X long-form adds fail-closed fact/asset checks in the native delivery adapter. Technical decode and frozen facts do not replace human review of the actual media, copy and rights. See the acceptance matrix for offline and live evidence. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -301,3 +302,5 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+> Last verified: 2026-12-18. Graphic source, copy, rights, cover and the actual native output are reviewed independently; CLI receipts are not human QC. [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

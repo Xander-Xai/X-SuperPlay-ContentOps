@@ -358,3 +358,7 @@ reports/*.html
 # the ignored output root. The leading `/` anchors the rule to the repository
 # root, so every skill's own `skills/<name>/references/` directory stays tracked.
 /references/
+
+# Private X CSV synchronization (never a public post or metric artifact)
+**/templates/.posts.csv.lock
+**/templates/.x-metric-snapshots.csv.lock

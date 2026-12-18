@@ -169,18 +169,38 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                str([e.get("platform_id") for e in graphic_specs.load_specs()["excluded"]]))
 
         delivery_only = [pid for pid in spec_rows if not graphic_specs.is_registry_row(pid)]
-        record("delivery_platforms_expanded", len(spec_rows) >= 7,
+        record("graphic_platforms_are_exactly_seven", set(spec_rows) == set(graphic_specs.GRAPHIC_PLATFORM_IDS),
                f"{len(spec_rows)} total, {len(delivery_only)} delivery-only: {delivery_only}")
+        record("delivery_batch_is_the_canonical_six",
+               mc.delivery_platform_ids() == graphic_specs.DELIVERY_GRAPHIC_IDS,
+               f"delivery_ids={mc.delivery_platform_ids()}")
+        record("x_is_excluded_from_the_graphic_batch",
+               "x" not in mc.delivery_platform_ids()
+               and "x" in graphic_specs.platform_ids(),
+               f"delivery_ids={mc.delivery_platform_ids()}")
 
         basis_problems = []
         for pid in spec_rows:
             row = graphic_specs.spec(pid)
-            for field in ("title_max_hard", "body_max_hard"):
+            for field in ("title_max_hard", "body_max_hard", "body_max_soft", "summary_max"):
                 if field in row and f"{field}_basis" not in row:
                     basis_problems.append(f"{pid}.{field}")
             if row.get("title_max_soft") and "title_max_soft_basis" not in row:
                 basis_problems.append(f"{pid}.title_max_soft")
         record("every_limit_has_a_basis", not basis_problems, str(basis_problems))
+
+        # A third-party/project number is a hint: exceeding it must warn, not
+        # block, or a repository convention would outrank the platform's own
+        # published limit.
+        hint = graphic_specs.shape("toutiao", "中" * 31, "正文")
+        record("third_party_limits_warn_not_block",
+               not any(str(b).startswith("TITLE_OVER_HARD") for b in hint["blockers"])
+               and any(str(w).startswith("TITLE_OVER_HARD_HINT") for w in hint["warnings"]),
+               f"blockers={hint['blockers']} warnings={hint['warnings'][:2]}")
+        official = graphic_specs.shape("wechat_article", "中" * 65, "正文")
+        record("official_limits_still_block",
+               any(str(b).startswith("TITLE_OVER_HARD") for b in official["blockers"]),
+               f"blockers={official['blockers']}")
 
         tier_problems = [
             pid for pid in spec_rows
@@ -198,17 +218,17 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                text_shaped["title"] == "" and "标题在此" in text_shaped["body"],
                f"title={text_shaped['title']!r}")
 
-        truncation = graphic_specs.shape("x", "", "中" * 200)
+        truncation = graphic_specs.shape("weibo", "", "中" * 2100)
         record("hard_limit_truncates_and_reports",
                "BODY_OVER_HARD" in " ".join(truncation["blockers"])
-               and graphic_specs.weighted_len(truncation["body"], "x") <= 280,
-               f"len={graphic_specs.weighted_len(truncation['body'], 'x')}")
+               and graphic_specs.weighted_len(truncation["body"], "weibo") <= 2000,
+               f"len={graphic_specs.weighted_len(truncation['body'], 'weibo')}")
 
-        adapter = mc.MultiChannelAdapter("x")
-        draft = next(d for d, _, _ in first if d.platform_id == "x")
+        adapter = mc.MultiChannelAdapter("wechat_article")
+        draft = next(d for d, _, _ in first if d.platform_id == "wechat_article")
         for label, auth in (
             ("publish_without_authorization", None),
-            ("publish_with_incomplete_authorization", {"platform_id": "x"}),
+            ("publish_with_incomplete_authorization", {"platform_id": draft.platform_id}),
             ("publish_with_full_authorization", {
                 "platform_id": draft.platform_id, "account": "explorer",
                 "package_id": draft.package_id, "bundle_sha256": draft.bundle_sha256,
@@ -419,6 +439,10 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
             "published": False, "generated_at": _stamp(),
         })
         return 1
+    if not args.dry_run:
+        _emit({"status": "blocked", "network_called": False, "reason": "USE_REVIEWED_PROJECT_DELIVERY",
+               "next_action": "Use graphic_deliver.py with the reviewed package and explicit owner authorization."})
+        return 1
     if not CLI_ENTRY.is_file():
         _emit({"status": "blocked", "network_called": False, "reason": "EXTERNAL_CLI_NOT_INSTALLED"})
         return 1
@@ -474,13 +498,14 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     except subprocess.TimeoutExpired:
         _emit({
             "status": "blocked", "network_called": not args.dry_run,
+            "submission_state": "UNKNOWN",
             "platform_id": doc["platform_id"], "channel": channel,
             "delivered_title": title,
             "cover_used": bool(cover),
             "cover_note": cover_note,
-            "reason": "EXTENSION_NOT_CONNECTED: CLI 等待浏览器扩展登录态超时；未创建任何平台草稿",
-            "next_action": "安装 Wechatsync 浏览器扩展并在扩展设置中启用 MCP 连接，"
-                           "然后在浏览器里登录该平台，再重跑本命令",
+            "reason": "SUBMISSION_RESULT_UNKNOWN: 外部 CLI 超时，无法确认是否已创建草稿；"
+                      "请先在平台草稿箱核对，再决定是否重投",
+            "next_action": "先在平台草稿箱确认没有重复草稿；若确实未创建，再登录该平台并重跑本命令",
             "draft_sha256": doc.get("draft_sha256"),
             "published": False, "generated_at": _stamp(),
         })
@@ -506,28 +531,6 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         }
         _emit(payload)
         return 0 if proc.returncode == 0 else 1
-    ok = proc.returncode == 0 and any(
-        marker in (proc.stdout or "").lower() for marker in ("同步完成", "success", "草稿已创建")
-    )
-    payload = {
-        "status": "handoff_submitted" if ok else "blocked",
-        "network_called": True,
-        "platform_id": doc["platform_id"],
-        "channel": channel,
-        "returncode": proc.returncode,
-        "delivered_title": title,
-        "cover_used": bool(cover),
-        "cover_note": cover_note,
-        "stdout_head": stdout_lines[:8],
-        "stderr_head": (proc.stderr or "").splitlines()[:5],
-        "published": False,
-        "reason": "" if ok else _classify_failure(proc),
-        "generated_at": _stamp(),
-    }
-    _emit(payload)
-    return 0 if ok else 1
-
-
 def cmd_status(args: argparse.Namespace) -> int:
     registry = json.loads(PLATFORMS_JSON.read_text(encoding="utf-8"))
     rows = registry["platforms"]

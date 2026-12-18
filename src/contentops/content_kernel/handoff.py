@@ -129,6 +129,31 @@ def _bind_bundle(bundle: Dict[str, Any], path: Any, repo_root: Optional[Path],
     return relative, scope
 
 
+def _require_local_graphic_review(bundle: Dict[str, Any], *, path: Path,
+                                  project_dir: Optional[Path], repo_root: Optional[Path],
+                                  account: str, project_slug: str) -> None:
+    # Cross-repository approved Bundles and existing VIDEO/shared-copy
+    # contracts keep their own provenance; the new local entry cannot promote
+    # a scaffold simply by changing status or substituting a different Bundle.
+    project = Path(project_dir).resolve() if project_dir else path.parent.resolve()
+    brief = project / "00_brief" / "brief.json"
+    local_bundle = project / "bundle.json"
+    is_local_graphic = ((project / "graphic-input.json").is_file()
+                        and local_bundle.is_file() and brief.is_file())
+    if not is_local_graphic:
+        return
+    if local_bundle.is_symlink() or path.resolve() != local_bundle:
+        raise HandoffError("GRAPHIC_BUNDLE_SCOPE_MISMATCH",
+                           "a local graphic project may hand off only its own Bundle")
+    from contentops.workflow.copy_review import CopyReviewRequired, require_graphic_bundle
+
+    try:
+        require_graphic_bundle(project, bundle, account=account,
+                               project_slug=project_slug, repo_root=repo_root or project)
+    except (CopyReviewRequired, ValueError, OSError, TypeError, KeyError) as exc:
+        raise HandoffError("GRAPHIC_BUNDLE_REVIEW_REQUIRED", str(exc)) from None
+
+
 def verify_bundle_unchanged(handoff: Dict[str, Any], *,
                             repo_root: Optional[Path] = None,
                             project_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -161,7 +186,22 @@ def verify_bundle_unchanged(handoff: Dict[str, Any], *,
         raise HandoffError("BUNDLE_CHANGED",
                            f"{relative} changed after this handoff was written; "
                            "rebuild the handoff before producing anything")
+    if handoff.get("content_format") == GRAPHIC_TEXT:
+        _require_local_graphic_review(
+            bundle, path=path, project_dir=project_dir, repo_root=repo_root,
+            account=handoff.get("account"), project_slug=handoff.get("project_slug"))
     return bundle
+
+
+def _is_delivery_only_graphic(platform_id: str) -> bool:
+    """True for a spec'd graphic delivery target with no registry row."""
+    try:
+        from contentops.platforms import graphic_specs
+
+        return (platform_id in graphic_specs.DELIVERY_GRAPHIC_IDS
+                and not graphic_specs.is_registry_row(platform_id))
+    except Exception:  # noqa: BLE001 - unreadable spec means "not proven"
+        return False
 
 
 def _platform(registry_root: Optional[Path], platform_id: Optional[str],
@@ -180,6 +220,20 @@ def _platform(registry_root: Optional[Path], platform_id: Optional[str],
         raise HandoffError("PLATFORM_REGISTRY_INVALID", exc.detail) from None
     entry = entries.get(platform_id)
     if entry is None:
+        # Three of the six graphic targets (juejin / toutiao / weibo) are
+        # delivery-only: they have a spec row and a browser-bridge channel but no
+        # `config/registry/platforms.json` row. A GRAPHIC_TEXT handoff must be
+        # able to name them, with the same "delivery is a plan, not a capability"
+        # honesty the registry rows carry, instead of failing PLATFORM_UNKNOWN.
+        if content_format == GRAPHIC_TEXT and _is_delivery_only_graphic(platform_id):
+            return {
+                "platform_id": platform_id,
+                "strategy_platform": platform_id,
+                "pipeline": "ARTICLE_EDITORIAL",
+                "status": "UNVERIFIED",
+                "delivery": "MANUAL_PACKAGE_ONLY",
+                "not_claimed": ["delivery-only platform: no registry row, no proven draft"],
+            }
         raise HandoffError("PLATFORM_UNKNOWN", f"{platform_id!r} is not registered")
     expected = "VIDEO" if content_format == VIDEO else "EDITORIAL"
     if expected == "VIDEO" and entry.pipeline != "VIDEO":
@@ -248,6 +302,11 @@ def build_handoff(
                            f"source_map must include the Bundle source {source_id!r}")
     slug = _safe_slug(project_slug)
     bundle_relative, bundle_scope = _bind_bundle(bundle, bundle_path, repo_root, project_dir)
+    if content_format == GRAPHIC_TEXT:
+        base = repo_root if bundle_scope == "repo" else project_dir
+        _require_local_graphic_review(
+            bundle, path=(Path(base) / bundle_relative), project_dir=project_dir,
+            repo_root=repo_root, account=account, project_slug=slug)
     platform = _platform(registry_root, platform_id, content_format)
 
     blockers: List[str] = []

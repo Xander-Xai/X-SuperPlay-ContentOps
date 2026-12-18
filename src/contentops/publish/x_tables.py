@@ -24,6 +24,8 @@ usable in a tree that has the X components without the vendor bundle.
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -91,6 +93,43 @@ AGE_WINDOWS = ("T+2H", "T+24H", "T+72H", "T+7D")
 PENDING_STATUS = "reported_published_url_pending"
 
 
+NATIVE_OWNER_OBSERVATION = "publication_evidence=USER_REPORTED_UNVERIFIED"
+
+
+def native_observation_time(value):
+    """Require a timestamp supplied by the source, with time and timezone."""
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def is_native_owner_observation(row, content_id, url, *, as_of=None):
+    """Existing metric row, qualified for descriptive evidence only."""
+    from contentops.publish.metric_windows import AGE_HOURS, WINDOWS
+    from contentops.publish.x_post import valid_status_url
+
+    if (row.get("content_id") != content_id or row.get("x_post_url") != url
+            or not valid_status_url(url) or row.get("notes") != NATIVE_OWNER_OBSERVATION
+            or row.get("data_access") != "owner_supplied"
+            or not str(row.get("metric_source") or "").strip()):
+        return False
+    published = native_observation_time(row.get("post_published_at"))
+    observed = native_observation_time(row.get("observed_at"))
+    name = row.get("age_window")
+    window = {"T+2H": 2, **dict(WINDOWS)}.get(name)
+    limit = {"T+2H": (2, 4), **AGE_HOURS}.get(name)
+    if published is None or observed is None or window is None or limit is None:
+        return False
+    age = (observed - published).total_seconds() / 3600
+    return (window <= age <= limit[1]
+            and observed <= (as_of or datetime.now(timezone.utc)))
+
+
+
 def _read(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
     if not path.is_file():
         return [], []
@@ -137,6 +176,22 @@ def _number_issue(table: str, row_index: int, column: str, raw: str) -> Optional
     return None
 
 
+def _reported_longform(path: Path, content_id: str, url: str) -> bool:
+    # Existing short-form records retain their stricter legacy invariant.
+    from contentops.publish.x_paths import resolve_inside
+    target = resolve_inside(path.parent.parent, f"longform/{content_id}.json")
+    if target is None or target.parent != (path.parent.parent / "longform").resolve():
+        return False
+    try:
+        record = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(record, dict) and record.get("schema") == "contentops.x-longform/v1"
+            and record.get("content_id") == content_id and record.get("status") == PENDING_STATUS
+            and record.get("publication_evidence") == "USER_REPORTED_UNVERIFIED"
+            and bool(url) and url == record.get("status_url"))
+
+
 def verify_posts_table(path: Path, records: Sequence[str]) -> List[Issue]:
     """Check the post table against the records it is supposed to mirror."""
     issues: List[Issue] = []
@@ -154,7 +209,8 @@ def verify_posts_table(path: Path, records: Sequence[str]) -> List[Issue]:
         if status not in POST_STATUSES:
             normalized = POST_STATUS_ALIASES.get(status)
             if normalized is None:
-                if status == PENDING_STATUS and content_id not in records:
+                if status == PENDING_STATUS and (content_id not in records or
+                        _reported_longform(path, content_id, row.get("x_post_url", ""))):
                     # A recorded claim with no record behind it. Honest, but it is a
                     # claim and nothing in this tree can verify it.
                     pass

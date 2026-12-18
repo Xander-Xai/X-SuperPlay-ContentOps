@@ -380,15 +380,93 @@ class HostProbeTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"contentops.media.huashu_runtime": fake}):
             self.assertFalse(gates._motion_runtime_present(ROOT))
 
-    def test_graphic_validator_probe_tracks_file_presence(self):
+    def _write_pin_registry(self, root: Path, *, active: str = "v0.3.0") -> None:
+        import json
+
+        (root / "runtime").mkdir(parents=True, exist_ok=True)
+        (root / "runtime" / "easel-pins.json").write_text(json.dumps({
+            "schema": "contentops.easel-pins/v1",
+            "active": active,
+            "engines": {
+                "v0.3.0": {
+                    "role": "production",
+                    "repo": "https://github.com/ZJU-REAL/Easel.git",
+                    "tag": "v0.3.0",
+                    "commit": "bb3c8ff0463f36c202454d74171682ba6e470cb1",
+                    "layout": "builtin",
+                    "skill_root": "skills/builtin",
+                    "root": ".runtime/easel-v030",
+                    "installed": True,
+                    "license": "Apache-2.0",
+                    "repo_id": "ZJU-REAL/Easel",
+                },
+                "v0.2.1": {
+                    "role": "rollback",
+                    "repo": "https://github.com/ZJU-REAL/Easel.git",
+                    "tag": "v0.2.1",
+                    "commit": "3fe2d9904c1619281ef57f81d9ee0b7854998399",
+                    "layout": "openclaw",
+                    "skill_root": "skills/openclaw",
+                    "root": ".runtime/easel",
+                    "installed": True,
+                    "license": "Apache-2.0",
+                    "repo_id": "ZJU-REAL/Easel",
+                },
+            },
+        }), encoding="utf-8")
+
+    def test_graphic_validator_probe_resolves_the_active_pin(self):
+        # The probe used to test .runtime/easel/skills/openclaw — the rollback
+        # tree — which is exactly why a green gate could not prove the v0.3.0
+        # production engine existed. It must follow the active pin now.
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
+            self._write_pin_registry(root, active="v0.3.0")
             self.assertFalse(gates._graphic_validator_present(root))
-            validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                         / "gzh-design" / "scripts" / "validate_gzh_html.py")
-            validator.parent.mkdir(parents=True, exist_ok=True)
-            validator.write_text("# stub validator\n", encoding="utf-8")
+
+            rollback = (root / ".runtime" / "easel" / "skills" / "openclaw"
+                        / "gzh-design" / "scripts" / "validate_gzh_html.py")
+            rollback.parent.mkdir(parents=True)
+            rollback.write_text("# rollback stub\n", encoding="utf-8")
+            self.assertFalse(
+                gates._graphic_validator_present(root),
+                "the v0.2.1 rollback tree must not satisfy the graphic runtime gate",
+            )
+
+            production = (root / ".runtime" / "easel-v030" / "skills" / "builtin"
+                          / "gzh-design" / "scripts" / "validate_gzh_html.py")
+            production.parent.mkdir(parents=True)
+            production.write_text("# production stub\n", encoding="utf-8")
             self.assertTrue(gates._graphic_validator_present(root))
+
+            self.assertEqual(
+                gates._graphic_runtime(root),
+                (root / ".runtime" / "easel-v030", "builtin"),
+            )
+
+    def test_graphic_validator_probe_fails_closed_without_a_pin(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            validator = (root / ".runtime" / "easel-v030" / "skills" / "builtin"
+                         / "gzh-design" / "scripts" / "validate_gzh_html.py")
+            validator.parent.mkdir(parents=True)
+            validator.write_text("# unregistered engine\n", encoding="utf-8")
+            self.assertFalse(
+                gates._graphic_validator_present(root),
+                "an engine directory without a pin registry is not a resolved runtime",
+            )
+
+    def test_graphic_validator_probe_ignores_a_mismatched_layout(self):
+        # The pin says builtin; a gzh-design sitting only in openclaw must not
+        # satisfy it, or the gate and the renderer resolve different layers.
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self._write_pin_registry(root, active="v0.3.0")
+            wrong_layer = (root / ".runtime" / "easel-v030" / "skills" / "openclaw"
+                           / "gzh-design" / "scripts" / "validate_gzh_html.py")
+            wrong_layer.parent.mkdir(parents=True)
+            wrong_layer.write_text("# wrong layout\n", encoding="utf-8")
+            self.assertFalse(gates._graphic_validator_present(root))
 
 
 class GraphicLineTests(FixtureCase):
@@ -418,12 +496,68 @@ class GraphicLineTests(FixtureCase):
                            "review_evidence": "assets/a.rights.json"}}]})
         self._approve()
 
+    def test_same_rights_cleared_visual_reaches_graphic_and_video_without_provider(self):
+        from PIL import Image, ImageDraw
+        from hashlib import sha256
+        from contentops.graphic.package import _images
+        from contentops.media.rights_gate import RightsError, validate_request_rights
+        from contentops.workflow.m5_asset_stage import stage_assets
+
+        fixture = json.loads((self.project / "graphic-input.json").read_text(encoding="utf-8"))["images"][0]
+        image = self.project / fixture["path"]
+        raster = Image.new("RGB", (128, 72), "white")
+        ImageDraw.Draw(raster).rectangle((0, 0, 63, 71), fill="navy")
+        raster.save(image)
+        graphic = _images(self.project, [fixture])[0]
+        _write(self.project / "sources" / "assets.json", {"assets": [{
+            "id": graphic["asset_id"], "repo_path": graphic["path"], "sha256": graphic["sha256"],
+            "permission": "OWNED", "rights": fixture["rights"],
+        }]})
+        video = stage_assets(self.project, repo_root=self.project,
+                             blocked_error=ValueError, file_sha=lambda p: sha256(p.read_bytes()).hexdigest(),
+                             validate_rights=validate_request_rights, rights_error_type=RightsError,
+                             write_json=_write)
+        self.assertEqual(video["a"]["verified_sha256"], graphic["sha256"])
+        self.assertEqual(graphic["alt"], fixture["alt"])
+
+    def test_graphic_default_batch_does_not_include_opt_in_x(self):
+        import graphic_offline
+        from contentops.platforms import graphic_specs
+
+        targets = graphic_specs.DELIVERY_GRAPHIC_IDS
+        self.assertEqual(len(targets), 6)
+        self.assertNotIn("x", targets)
+        self.assertEqual(graphic_specs.spec("x")["production_line"], "GRAPHIC_TEXT")
+        with mock.patch.object(graphic_offline, "build", return_value={}) as export, redirect_stdout(io.StringIO()):
+            self.assertEqual(graphic_offline.main(["--project", str(self.project)]), 0)
+        self.assertEqual(export.call_args.args[2], targets)
+
     def test_graphic_all_gates_pass(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)
         failed = [row for row in report["gates"] if not row["ok"]]
         self.assertTrue(report["ok"], f"unexpected: {failed}")
         self.assertEqual(report["format"], "GRAPHIC_TEXT")
+
+    def test_graphic_answer_never_asks_for_or_writes_video_parameters(self):
+        # A 图文 project has no avatar, narration, motion backend or BGM. An
+        # operator must be able to record the intent with only the answers the
+        # graphic line actually consumes.
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = make_content.main([
+                "answer", "--project", str(self.project),
+                "--account", "explorer", "--asset-policy", "supplement",
+                "--reviewer", "Reviewer", "--opinion", "graphic answer"])
+        self.assertEqual(code, 0, out.getvalue())
+        intent = gates.load_intent(self.project)
+        self.assertEqual(intent["motion_backend"], "none")
+        self.assertEqual(intent["narration"], "sapi")
+        self.assertEqual(intent["avatar_intro"], "no")
+        self.assertEqual(intent["avatar_outro"], "no")
+        self.assertIsNone(intent["avatar_quota_budget"])
+        self.assertNotIn("motion:",
+                         (self.project / "project.yaml").read_text(encoding="utf-8"))
 
     def test_graphic_copy_review_binds_to_the_draft(self):
         self._answer()
@@ -454,7 +588,7 @@ class GraphicLineTests(FixtureCase):
             code = make_content.cmd_run(args)
         graphic.assert_called_once()
         producer.assert_not_called()
-        self.assertEqual(code, 1)  # AWAITING_MANUAL_REVIEW, not QC_PASSED
+        self.assertEqual(code, 0)  # The local package completed; human review is still pending.
 
     def test_produce_graphic_builds_the_manual_package(self):
         handoff = self.project / "receipts" / "bundle-handoff-graphic_text.json"

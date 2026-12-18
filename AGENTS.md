@@ -5,7 +5,7 @@
 
 ## North Star
 
-> Real Business Source → Traceable Content → Platform-ready deliverable (video / graphic / X) → Quality, rights & human gates → Founder-authorized publication
+> Real Business Source → Traceable Content → Platform-ready deliverable (video or graphic; X is a platform adapter) → Quality, rights & human gates → Founder-authorized publication
 
 Any work must answer: does this help produce a truthful, gate-passing deliverable on one of the tracks faster and more reliably?
 
@@ -47,13 +47,19 @@ For an X reply request or manual interaction planning, read [the existing Growth
 
 ## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
 
-The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
+The repository serves two production tracks. A change on one track must never lower another track's safety or quality gate.
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
 | VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
 | GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
-| X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
+
+
+X text, graphics and native long-form formats are opt-in GRAPHIC_TEXT adaptations; X video uses VIDEO. X editorial controls, account DNA, manual packaging, and the offline metrics ledger remain platform-specific, `MANUAL_ONLY`, and never unlock API actions. The default six-platform graphic batch does not include X. A reported X URL is not platform verification.
+
+### X long-form requests
+
+For “帮我准备一篇 X Articles 长文” and requests for a Longer Post, read the existing [X Copywriter Skill](skills/x-high-engagement-copywriter/SKILL.md) and its [long-form reference](skills/x-high-engagement-copywriter/references/long-form-writing.md). Use the existing X daily service through `python scripts/make_content.py adapt --project <X-account-project> --platform x --x-format article --topic "<topic>"` for an explicit Article (`longer_post` for an explicit single long post). Ask once only if the requested form, topic, or originality purpose is genuinely unclear. Do not redirect Article to short post or Thread. This starts/resumes one draft, not production. The existing daily queue can find the unique in-scope draft without the operator remembering its ID; ask only when several match. Continue from the reported pre-copy research state, stop for named human pre-copy/review signatures, and use the original scoped Bundle review whenever the task comes from the shared production chain. Deterministic artwork does not need a generation grant; any generated asset does. Only offer a native handoff after the current research, facts, and joint human review agree. See [acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md) for execution evidence, not for new authority.
 
 Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
 
@@ -212,3 +218,10 @@ governance or dated state.
 ## Outcome-driven topic intake
 When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.
 A copied sharing instruction is not approval: distinguish candidate selection, public-scope confirmation, named pre-copy research signature, production grants, and human publication. When selection/scope is missing, give a clear choose/skip action; after selection, follow the existing topic/research gates, not an unreviewed final draft.
+
+## 图文入口与恢复
+
+- “帮我写一篇图文 / 把这篇文章适配到所有图文平台 / 继续昨天的图文”走本文双主线中的 `GRAPHIC_TEXT`。先检查现有项目、母稿版本、素材及回执；能恢复时不重复初始化，不问旁白、BGM 或视频合成。只要选题就先走既有研究入口；只改某个平台不要全量重制；明确指定平台时只处理所选平台。
+- 新独立项目复用 `scripts/graphic_project.py new` 与 Bundle 草稿 builder，默认放在不入 Git 的本地工作区。初稿与本地排版演示不产生正式 handoff。先核实证据和原生表达，再完成具名 pre-copy 研究、现有文案与本地 Bundle 的同一人工审批，随后才能建 handoff；实际字节与权利变化需重审。
+- 使用 `graphic_offline.py --all-graphic` 生成六站离线文件和 X 原生来源包。X 使用原有短帖、Thread、Articles/Longer Post 原创门禁；不能将离线源包填作平台草稿或本人原创声明。小红书只走视频。付费、登录、草稿写入和实际发布分别授权；发布和 X 操作由本人完成。
+- 生图优先恢复已有 `image_task.py` 任务与素材，按任务一次记录选择。没有真实宿主生图能力应明确缺失，不换付费渠道。没有真实平台/独立宿主证据不得标记 PASS。见 [Runbook](docs/RUNBOOK.md#graphic-v20-candidate)。

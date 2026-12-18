@@ -207,7 +207,7 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         additions.append(f"account_slug: {slug}")
 
     motion = str(intent.get("motion_backend") or "none").strip()
-    if motion != "none":
+    if motion != "none" and not _is_graphic_line(project):
         dna_backend = _account_motion_backend(intent.get("account_slug"))
         if dna_backend:
             from contentops.media.animation_backend import (
@@ -223,7 +223,7 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
                     "MOTION_DNA_CONFLICT",
                     f"intent motion backend {motion!r} does not match account DNA "
                     f"{dna_backend!r}; account DNA is the authority")
-    if not re.search(r"^motion\s*:", original, re.MULTILINE):
+    if not _is_graphic_line(project) and not re.search(r"^motion\s*:", original, re.MULTILINE):
         # Persist the decision even when it is "none"; otherwise M5 would fall
         # back to account DNA and silently re-enable motion.
         additions.append(f"motion:\n  backend: {motion}")
@@ -410,11 +410,37 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
         return False
 
 
+def _graphic_runtime(root: Path = ROOT):
+    """The active pinned engine as ``(directory, layout)``, or ``None``.
+
+    The gate used to probe ``.runtime/easel/skills/openclaw`` — the v0.2.1
+    rollback layer. After the v0.3.0 switch that probe reported the rollback as
+    "the graphic runtime", so the gate and the renderer could resolve different
+    engines. Resolution now goes through the pin registry the same way the
+    renderer does; an undecidable registry is absence, never a guess.
+    """
+    try:
+        from contentops.easel import runtime as easel_runtime
+
+        resolved = easel_runtime.resolve(root)
+    except Exception:  # noqa: BLE001 - any resolution failure means "absent"
+        return None
+    return resolved.root, resolved.layout
+
+
 def _graphic_validator_present(root: Path = ROOT) -> bool:
-    """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                 / "gzh-design" / "scripts" / "validate_gzh_html.py")
-    return validator.is_file()
+    """True when the pinned production engine ships the GZH HTML validator."""
+    resolved = _graphic_runtime(root)
+    if resolved is None:
+        return False
+    engine_root, layout = resolved
+    try:
+        from contentops.easel.skill_paths import resolve_skill_dir
+
+        scripts = resolve_skill_dir(engine_root, "gzh-design", layout=layout) / "scripts"
+    except (FileNotFoundError, ValueError):
+        return False
+    return (scripts / "validate_gzh_html.py").is_file()
 
 
 def runtime_readiness(project: Path, intent: Dict[str, Any],
@@ -675,6 +701,14 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
+
+    if (project / "bundle.json").is_file() and (project / "00_brief/brief.json").is_file():
+        from contentops.workflow import shared_copy
+        try:
+            shared_copy.handoff_for(root, project, shared_copy.GRAPHIC_TEXT)
+            add("bundle_handoff", True, "current owner-approved Bundle and graphic handoff")
+        except (ValueError, OSError, RuntimeError) as exc:
+            add("bundle_handoff", False, str(exc))
 
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,

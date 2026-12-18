@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-18 (X long-form candidate). Only VIDEO and GRAPHIC_TEXT are production lines. X has a manual editorial adapter on GRAPHIC_TEXT; X video is a VIDEO target. Per-task image choice and reconciliation live in the shared media module. The existing Bundle gate is unchanged. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
@@ -113,7 +114,7 @@ outline are already different objects.
         delivery package + receipt
                   │
      ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
+  抖音 · 视频号 · B站 · 小红书    X · 公众号 · 知乎 · CSDN · 掘金 · 头条 · 微博
                   │
         owner publishes by hand
                   │
@@ -137,6 +138,9 @@ Rules:
    call pinned Easel skills and write receipts that keep `production_ready: false`), and a
    **delivery pack** (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`,
    draft-only through a process boundary).
+   Standalone graphic projects start with `graphic_project.py` and the shared Bundle draft builder.
+   X is a native graphic adapter (short posts, images, threads and long-form), not another producer
+   or part of the six-site bridge. The local X reference does not attest owner authorship.
 4. **Platform adapters are delivery, not production.** A platform never gets its own
    production engine. See §What ContentOps Does NOT Own.
 5. **Shared engine extraction is earned, not assumed.** A common abstraction over the two

@@ -108,7 +108,7 @@ APPROVAL_STATUSES = ("pending", "approved", "rejected", "changes_requested")
 #: ``target_pipeline`` values. ``VIDEO`` is the only pipeline this repository
 #: can currently run, but the field exists so a text-only account can be
 #: represented honestly instead of being forced into the video generator.
-TARGET_PIPELINES = ("VIDEO", "TEXT_ARTICLE")
+TARGET_PIPELINES = ("VIDEO", "TEXT_ARTICLE", "GRAPHIC_TEXT")
 
 
 class RoutingError(Exception):

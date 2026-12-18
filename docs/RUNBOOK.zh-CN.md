@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-18 (X long-form candidate). 明确指定 Articles 时，按 AGENTS.md 调用 `make_content.py adapt --platform x --x-format article` 并保留内容 ID。先研究再人工签署，不自动发布。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -576,3 +577,7 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+## 图文 V2.0 候选
+
+按 [统一图文入口](../AGENTS.md#图文入口与恢复) 识别启动、续做与单平台改稿。命令见 [英文运行手册图文段落](RUNBOOK.md#graphic-v20-candidate)。`graphic_project.py` 默认在本地不入库的 workspace 起草；`render_gzh_html.py` 只生成本地预览。完成具名前置研究和源许可后，由本人用 `copy_review.py --approve-graphic-bundle` 将文案、素材及 Bundle 审批绑定，再创建正式 handoff。不要手调状态。六站离线文件与 X 原生输入分开；只能由本人验收真实编辑器及发布。未知投递没有自动重试。真实状态见 [验收矩阵](GRAPHIC-V2-ACCEPTANCE.md)。

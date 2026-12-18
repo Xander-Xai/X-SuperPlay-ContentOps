@@ -4,6 +4,7 @@
 
 简体中文 | [English](README.en.md)
 
+> Last verified: 2026-12-18 (X long-form candidate). 候选变更仅保留 VIDEO 与 GRAPHIC_TEXT 两条产线，X 长文走显式图文适配，不进入默认六平台批次。本轮尚无真实编辑器或 Provider 验收。 [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).
 > 最后验证：2026-12-12（M1 X 日常运营切片 + P0 安全收口，分支 `integration/m1-p0-20261212`）。新增只读 X 日常控制台（`scripts/x_daily.py` 基于 `src/contentops/workflow/x_daily.py`，`MANUAL_ONLY`，永不发布、不调用 X API）：`status` 汇总队列、候选与缺失输入；`draft_post` 绑定 `ContentIntent`，拒绝为改过的主题复用旧审批；`draft_reply` 仅作建议；长文为 `NOT_SUPPORTED`。P0 其余守卫已实现：路由迁移表与具名审批人/输入哈希绑定、交付 blocker 按权限分级、仅消费 approved Bundle、被拒派生素材优先、按文件核验媒体类型、逐 beat 证据回执、bookend 失败即关闭、`motion:none` 生效、生产默认 `STRICT`。未发生真实付费调用、发布或媒体渲染。
@@ -18,13 +19,13 @@
 
 ## 1. 项目定位与价值
 
-ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反馈）转化为**可追溯**的视频、图文包、公众号文章与 X 帖子。每条轨道有自己的生产门禁、质量门禁和人工审核；运行时只负责渲染、校验与打包，**不负责发布**——交付停在“人真正看到并登记 URL”那一步。
+ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反馈）转化为**可追溯**的视频、图文包、公众号文章与 X 帖子。生产只有图文与视频两条主线，各有交付门禁、质量门禁与人工审核；X 是图文平台，不是第三条主线；运行时只负责渲染、校验与打包，**不负责发布**——交付停在“人真正看到并登记 URL”那一步。
 
 ## 2. 它是什么、不是什么
 
 **是：**
 
-- 一个多轨道内容生产运行时：证据层 → 决策层 → 生产层 → 门禁层 → 交付层 → 人工。
+- 一个双主线内容生产运行时：证据层 → 决策层 → 生产层 → 门禁层 → 交付层 → 人工。
 - 一套诚实的门禁：证据不足、文案未审、素材权利不明、运行时不可用，都会失败即拒绝，而不是静默降级。
 - 一套回执机制：每次运行在 `projects/<slug>/receipts/` 留下可核对证据（构建、QC、运行时、人审）。
 
@@ -56,7 +57,7 @@ ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反�
 | 图文交付（`platform_delivery.py`、`graphic_deliver.py`） | `main` | 已实现：离线打包，经进程边界调用外部 CLI，只创建草稿；没有 `PUBLISHED` 分支，代码永不写 URL |
 | 公众号 | `main` 渲染 + 草稿路径 | HTML 可渲染并校验；`wechat_draft.py` 可停在真实平台草稿、`wechat_metrics.py` 可读数据立方，均需运营授权且 `DRAFT_ONLY`。注册表仍为 `PLANNED`；Issue #56 权利未解决 |
 | 小红书 | `main` 视频规格 | 仅 `xiaohongshu_video` 视频目标；图文工作流明确排除（2026-11-09 运营指令）。账号绑定、权利与上传验收仍未完成（Issue #51） |
-| X | `main` 人工编辑轨道 | 编辑门禁、人工发布包、URL 登记与离线指标分析已实现；不调用发布 API，也不自动采集指标。V2.0-R1 参数已并入 `main`（#234/#235，修正 #236） |
+| X | `main` 图文平台人工路径 | 编辑门禁、人工发布包、URL 登记与离线指标分析已实现；不调用发布 API，也不自动采集指标。V2.0-R1 参数已并入 `main`（#234/#235，修正 #236） |
 | 自动发布 | — | **不在范围内** |
 | 发布记录 | — | 本仓现有回执中没有登记真实平台 URL 的交付包（以 `docs/CURRENT-STATE.md` 为准，2026-12-08：0） |
 | 测试 | `main` | 2026-12-09：`tests/test_*.py` 共 135 个套件，CI 逐一具名接入；权威数量以 `git ls-files 'tests/test_*.py' \| wc -l` 为准。完整本地门禁：`python scripts/dev_check.py` |
@@ -88,7 +89,7 @@ GitHub 仓库 / 实验 / 研究 / 反馈  →  方向 · 口径 · Bundle 模板
 ┌─ 生产层（按平台分叉） ───────────────────────────────────┐
 │ VIDEO   旁白 · 字幕 · 分镜 → Easel 合成 → QC             │
 │ GRAPHIC 提纲 · 正文 → 卡片 PNG / 文章 HTML → 校验        │
-│ X       人工编辑轨道 → 帖子/线程包（不渲染、不发布）      │
+│         X 原生图文适配 → 短帖 / Thread / Articles       │
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
@@ -119,6 +120,8 @@ python scripts\qc_video.py projects\my-video
 ```
 
 `make_content.py` 是受门禁的生产入口：任一门禁不过就拒绝调用生产者。直接运行 `m5_production.py` / `produce_video.py` 属于诊断路径。交付命令见 [docs/RUNBOOK.md](docs/RUNBOOK.md)；没有运营授权时它们都不会发布。
+
+**图文起步与恢复：** 直接说明题材、用途和目标平台，按 [图文入口](AGENTS.md#图文入口与恢复) 复用已有项目。七平台可离线导出，X 单走原生路径；账号、实际草稿及真人验收尚未验证。见 [图文 V2.0 验收](docs/GRAPHIC-V2-ACCEPTANCE.md)。
 
 ## 6. X 运营入口
 

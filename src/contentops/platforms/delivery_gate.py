@@ -151,6 +151,7 @@ def classify_blockers(blockers: Iterable[Any]) -> dict[str, list[str]]:
 
 #: Platforms whose delegated publishing may never be handed to a tool here.
 UNCONDITIONALLY_REFUSED = {
+    "x": "X_NATIVE_MANUAL_ONLY: use the owner-reviewed native X editor, not a delivery bridge",
     "douyin": (
         "DOUYIN_DELEGATED_PUBLISHING_NOT_INTEGRATED: the official interface is "
         "limited to authorised government, media and enterprise subjects, requires "

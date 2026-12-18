@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). This candidate imports the scoped long-form and media modules, adds an explicit X graphic draft entry and keeps the six default outputs. Earlier dates below are history. Live editor, operator sign-off, and publication remain unverified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
@@ -57,6 +58,20 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-18 Graphic V2.0 baseline and Draft #285
+
+| Item | State |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| [Draft #285](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/285) | Graphic integration candidate; not merged. Live generation, editors and owner acceptance were not run; see this Draft's Checks for its exact head. |
+
+### Git — 2026-12-18 X long-form baseline and Draft #283
+
+| Item | State |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; remote verified |
+| [Draft #283](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/283) | Draft candidate only; isolated integration, no merge, no live Provider/editor/publication. |
 
 ### Git — 2026-12-17 X closeout baseline and Draft #281 registry
 
@@ -1123,3 +1138,5 @@ runtime lock verifier and the M5 gate keep their own authority.
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 were closed on 2026-12-09 after their offline AC was re-verified, with real dual-format acceptance tracked in #199.
+
+> Last verified: 2026-12-18. Graphic V2.0 candidate: local Bundle review and offline native files supersede the historical six-only draft boundary; no account, provider or human acceptance claim. [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

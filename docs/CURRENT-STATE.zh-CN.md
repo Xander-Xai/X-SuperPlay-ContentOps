@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). 本候选移植长文和共用媒体的必要模块，提供显式 X 图文草稿入口；较早日期为历史快照。平台编辑器、真人审核与发布仍未验证。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17，`main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`（#272）；X 账号身份和私有经验台账在尚未合入的[草稿 PR #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281)。未运行独立宿主或真实平台。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
@@ -61,6 +62,20 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-18 图文 V2.0 基线与草稿 #285
+
+| Item | State |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| [Draft #285](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/285) | 图文集成候选，未合并。实际生图、编辑器与真人验收均未运行；同头状态以该 Draft Checks 为准。 |
+
+### Git — 2026-12-18 X 长文基线与草稿 PR #283
+
+| Item | State |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; remote verified |
+| [Draft #283](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/283) | 仅隔离集成候选，未合并，未调用真实 Provider，未验证编辑器、未发布。 |
 
 ### Git — 2026-12-17 X 收尾基线与草稿 PR #281 登记
 
@@ -1109,3 +1124,5 @@ QC 回执在被提交前会经过一道净化边界（`contentops.qc_canonical`�
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 已于 2026-12-09 在离线 AC 复核后关闭，真实双格式验收由 #199 跟踪。
+
+> Last verified: 2026-12-18. 图文 V2.0 候选新增本地 Bundle 审批和七平台离线输入；没有声称账号、真实生图或真人验收。 [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

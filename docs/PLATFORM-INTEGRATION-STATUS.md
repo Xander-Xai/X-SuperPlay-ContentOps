@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-18 (X long-form candidate). X text and Articles are opt-in GRAPHIC_TEXT, while X video belongs to VIDEO; this assigns ownership, not a live capability or distribution grant. Default graphic batch unchanged; X remains MANUAL_ONLY. Native long-form specs/account permission are not editor-verified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
@@ -157,3 +158,5 @@ a second production system.
 ## #219 shared copy (merged)
 
 Merged via PR #219 (12f9065d): six-platform offline package projection from reviewed shared copy. It does not create platform drafts, authorize publication, or change registry status or publication counts. Real-account operator acceptance remains pending; #211/#208 stay open for that.
+
+> Last verified: 2026-12-18. Seven configured graphic platforms, six bridge targets plus X native manual. No platform-row promotion or verified platform draft. [V2.0](GRAPHIC-V2-ACCEPTANCE.md)

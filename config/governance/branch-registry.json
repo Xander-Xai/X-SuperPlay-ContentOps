@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-17T11:12:18+08:00",
+  "verified_at": "2026-12-18T12:50:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/graphic-v2-seven-platforms",
+      "pr": 285,
+      "created": "2026-12-18",
+      "purpose": "Draft #285 integrates graphic V2.0 local approval and six editor files plus X native handoff, retaining verified dependencies from #274, #276 and #283. Do not merge without owner direction; real operator and platform acceptance remain outstanding.",
+      "status": "active",
+      "expires": "2027-01-04"
     }
   ]
 }

@@ -61,30 +61,48 @@ def _ask(prompt: str, choices, default: str = "") -> str:
     return answer or default
 
 
+def _is_graphic_project(project: Path) -> bool:
+    """Either the draft/graphic-input shape or an existing graphic handoff."""
+    return (gates._is_graphic_line(project)
+            or (project / "receipts" / "bundle-handoff-graphic_text.json").is_file())
+
+
 def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     interactive = bool(args.interactive)
+    graphic = _is_graphic_project(project)
     account = args.account or (_ask("为哪个账号制作内容",
                                     ("explorer", "thinktank"), "") if interactive else "")
     policy = args.asset_policy or (_ask(
         "本次素材不足，是否采用 MiniMax 生成额外图片/视频？"
         "（supplement=补采证据 / local-free=本地免费素材 / minimax-authorized=授权生成）",
         gates.ASSET_POLICIES, "supplement") if interactive else "")
-    intro = args.avatar_intro or (_ask("是否加入数字人片头", gates.YES_NO, "no")
-                                  if interactive else "")
-    outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
-                                  if interactive else "")
-    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
-                                        "minimax-clone") if interactive else "")
-    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
-                                  "huashu-art-motion") if interactive else "")
-    bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
-                            gates.BGM_POLICIES, "none") if interactive else "none")
+    if graphic:
+        # The graphic producer and the six graphic gates never read these five
+        # video answers. Asking them for a 图文 project was pure coupling: it
+        # forced a video decision on a line that has no avatar, no narration, no
+        # motion backend and no BGM. Neutral enum-valid values keep write_intent
+        # and every validator untouched (they still reject a malformed video
+        # answer) while recording the truth for a graphic run.
+        intro, outro = "no", "no"
+        narration, motion, bgm = "sapi", "none", "none"
+        quota = None
+    else:
+        intro = args.avatar_intro or (_ask("是否加入数字人片头", gates.YES_NO, "no")
+                                      if interactive else "")
+        outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
+                                      if interactive else "")
+        narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
+                                            "minimax-clone") if interactive else "")
+        motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
+                                      "huashu-art-motion") if interactive else "")
+        bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
+                                gates.BGM_POLICIES, "none") if interactive else "none")
+        quota = args.avatar_quota_budget
+        if not quota and (intro == "yes" or outro == "yes"):
+            quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
     opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")
-    quota = args.avatar_quota_budget
-    if not quota and (intro == "yes" or outro == "yes"):
-        quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     return {
         "account": account, "asset_policy": policy,
         "avatar_intro": intro, "avatar_outro": outro,
@@ -187,12 +205,20 @@ def _render_article(project: Path, html: Path) -> str:
         return hidden_run(argv, timeout=timeout, check=False, env=env)
 
     try:
-        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel")
+        # The gate and this renderer must resolve the same engine: both read the
+        # active pin rather than the v0.2.1 rollback directory.
+        from contentops.easel.runtime import resolve as resolve_runtime
+
+        engine = resolve_runtime(ROOT)
+        p = plan(project, html_path=html, runtime_root=engine.root,
+                 runtime_layout=engine.layout)
         receipt = run(p, runner=runner, article_python=sys.executable)
         write_receipt(receipt, project)
         return str(receipt.get("status"))
     except ArticleError as exc:
         return f"BLOCKED: {exc}"
+    except Exception as exc:  # noqa: BLE001 - RuntimeUnavailable -> BLOCKED, not a traceback
+        return f"BLOCKED: {type(exc).__name__}: {exc}"
 
 
 def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
@@ -284,7 +310,37 @@ def cmd_run(args) -> int:
         receipt["editorial_lane"] = report["editorial_lane"]
     gates._write_json(project / RUN_RECEIPT, receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
-    return 0 if result.get("state") == "QC_PASSED" else 1
+    completed = {"AWAITING_MANUAL_REVIEW"} if gates._is_graphic_line(project) else {"QC_PASSED"}
+    return 0 if result.get("state") in completed else 1
+
+
+def cmd_adapt(args) -> int:
+    """Start or resume an explicitly chosen GRAPHIC_TEXT platform draft."""
+    from contentops.workflow import x_daily
+
+    try:
+        project = _project(args.project)
+        mother = None
+        if getattr(args, "mother_project", None):
+            from graphic_offline import _x_native_input, read_current
+            source = _project(args.mother_project)
+            path, package, lineage = read_current(ROOT, source)
+            mother = _x_native_input(source, path, package, lineage)
+            if package.get("topic") and args.topic.strip() != str(package["topic"]).strip():
+                raise gates.GateError("X_MOTHER_TOPIC_MISMATCH", "use the reviewed mother-copy topic")
+        result = x_daily.draft_long_form(
+            ROOT, project, args.topic, post_format=args.x_format,
+            content_id=args.content_id, language=args.language,
+            purpose=args.purpose, original_input=args.original_input,
+            declared_by=args.declared_by,
+        )
+    except (gates.GateError, x_daily.XDailyError, OSError, ValueError, RuntimeError) as exc:
+        print(json.dumps({"state": "BLOCKED", "code": getattr(exc, "code", "X_MOTHER_BLOCKED"),
+                          "reason": str(exc)}, ensure_ascii=False, indent=2))
+        return BLOCKED_EXIT
+    print(json.dumps({"production_line": "GRAPHIC_TEXT", "platform": args.platform,
+                      **result, **({"mother_copy_input": mother} if mother else {})}, ensure_ascii=False, indent=2))
+    return 0
 
 
 def build_parser():
@@ -325,6 +381,20 @@ def build_parser():
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
     run.add_argument("--lane", choices=("L1", "L2", "L3"), help="enforce optional editorial cost scope before production")
     run.set_defaults(func=cmd_run)
+
+    adapt = sub.add_parser("adapt", help="start an explicit native graphic platform draft, never produce or publish")
+    common(adapt)
+    adapt.add_argument("--platform", choices=("x",), required=True)
+    adapt.add_argument("--x-format", choices=("article", "longer_post"), required=True)
+    adapt.add_argument("--topic", required=True)
+    adapt.add_argument("--mother-project", help="reuse verified mother-copy evidence and media; does not attest ownership")
+    adapt.add_argument("--content-id")
+    adapt.add_argument("--language", choices=("zh", "en"), default="en")
+    adapt.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
+                       default="rewards_mainline")
+    adapt.add_argument("--original-input", default="")
+    adapt.add_argument("--declared-by", default="")
+    adapt.set_defaults(func=cmd_adapt)
     return parser
 
 

@@ -23,6 +23,10 @@ Then read, in order:
 
 Then read the relevant GitHub Issue and PR.
 
+## X long-form routing
+
+Follow the single [AGENTS.md X long-form entry](AGENTS.md#x-long-form-requests) for Articles and Longer Post. Preserve the existing short post, Thread, and interaction routing below.
+
 ## X interaction routing
 
 When the user supplies an X post, screenshot, link context, search-result excerpt, candidate batch, or replies/notifications they received, and asks to judge, screen, rank or reply, load `skills/x-organic-growth-operator/SKILL.md` and `skills/x-organic-growth-operator/references/interaction-v1.md`, then follow their intent routing (single post, screenshot/batch screening, received-reply triage, reply drafting, topic/learning extraction, periodic review, relationship judgment). Natural-language review requests route the same way: extracting original topics from exchanges → Interaction V1 §C6/§C7 plus Editorial Ops/USER_TOPIC (candidate topics and questions, not a full rewards main post); reviewing the last seven days → the existing private records and the descriptive 7-day review (docs/X-LOCAL-LEARNING-LOOP.md §6 + §C7; §D only for the controlled experiment), with `unknown` / `INSUFFICIENT_DATA` when data is missing and `INCONCLUSIVE` for a controlled §D review; whether a conversation should continue → §C4; which users are worth long-term exchange → §C6 with no CRM or profile database; what is worth learning from the discussions → §C6/§C7. Keep ordinary comment requests concise and do not force learning or relationship analysis. Output `REPLY_DRAFT` / `OBSERVE` / `SKIP`; one natural same-language draft only for `REPLY_DRAFT`; keep ordinary single-post answers concise and show reasoning only for explicit screening or batches; mark unseen data `unknown`. Received replies, own-post comments, multi-turn threads and notifications follow Interaction V1 §C: identify the scenario first, give one advisory action per item, and suggest like/follow/block only as human actions. `skills/x-high-engagement-copywriter/SKILL.md` writes only the selected reply. A supplied URL is a reference, not permission to open X. Unrelated tasks must not use this route. Full contract: `AGENTS.md` §"X interaction entry".
@@ -226,3 +230,9 @@ research:
 ```
 
 Always include `Refs #N` or `Closes #N`.
+
+## Standalone graphic intake
+
+Use [the same natural-language graphic entry in AGENTS.md](AGENTS.md#图文入口与恢复).
+X is one of seven graphic platforms with a separate native editor path. Do not
+ask graphic users for video settings or reinitialize a project that can resume.

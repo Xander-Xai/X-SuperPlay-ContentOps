@@ -1,40 +1,40 @@
 #!/usr/bin/env python3
-"""Generate one image through the MiniMax M Plan image provider.
+"""Run one approved image task through the MiniMax M Plan provider.
 
-Ops entry point for Issue #20. Business logic lives in
-``src/contentops/media/``; this script only wires the CLI, the credential and the
-output locations.
+This entry used to generate an image from a bare ``--prompt``. That made it a
+second door around the per-task provider choice: anyone could spend quota without
+recording who chose MiniMax or why. It is now the same door as every other
+production entry — :mod:`contentops.media.image_execution` — with the MiniMax
+provider as the thing behind it.
+
+What it will do
+---------------
+- run ``--task`` only when that task carries a valid, unexpired provider choice;
+- keep the provider's own billing guard, cache reuse and one-attempt rule;
+- write a durable attempt record and advance the round/image budget;
+- refuse when another process holds the task, or when the last attempt ended in
+  an unknown outcome.
 
 What it will not do
 -------------------
-- generate if the billing source cannot be proven included-plan-only
-- print a credential, a credential fragment or an Authorization header
-- mark anything ``production_ready``: a generated image always awaits human review
-- let a generated image be registered as evidence
-- guess the container from a file extension
+- generate without ``--project`` and ``--task``;
+- print a credential, a credential fragment or an Authorization header;
+- mark anything ``production_ready``: a generated image always awaits human review;
+- let a generated image be registered as evidence;
+- guess the container from a file extension.
 
 Usage
 -----
 ```
-python scripts/generate_image.py --prompt "abstract data paths" --out-dir .verify-tmp/m3
-python scripts/generate_image.py --prompt "..." --width 768 --height 1360 --seed 42
-python scripts/generate_image.py --prompt "..." --health
+python scripts/generate_image.py --health
+python scripts/generate_image.py --project projects/x-growth-en --task cover-01
 ```
-
-Credential resolution, in order:
-1. ``MINIMAX_SUBSCRIPTION_KEY`` (preferred)
-2. ``MINIMAX_API_KEY``
-3. the official CLI's own config file, without printing the value
-
-The resolved value is used **once**: the same key authorises the billing gate and
-is injected into the ``mmx`` child environment. It is never placed on argv.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -42,226 +42,105 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
-from process_utils import hidden_run  # noqa: E402
-
-from contentops.media.billing_guard import BillingGuard  # noqa: E402
-from contentops.media.credentials import (  # noqa: E402
-    CredentialBindingError,
-    resolve_credential,
-)
-from contentops.media.contract import BillingBlocked  # noqa: E402
-from contentops.media.image_contract import (  # noqa: E402
-    AssetKind,
-    AssetRegistry,
-    EvidenceUse,
-    register_asset,
-)
+from contentops.media import image_execution, image_provider_route as route  # noqa: E402
+from contentops.media.contract import BillingBlocked, CapabilityNotSupported  # noqa: E402
+from contentops.media.credentials import CredentialBindingError  # noqa: E402
 from contentops.media.image_fingerprint import DimensionRejected  # noqa: E402
-from contentops.media.minimax_image import (  # noqa: E402
-    DEFAULT_IMAGE_MODEL,
-    PRIMARY_PORTRAIT_HEIGHT,
-    PRIMARY_PORTRAIT_WIDTH,
-    MiniMaxMPlanImageProvider,
-    receipt_to_dict,
-)
-from contentops.media.transport import resolve_cli  # noqa: E402
-
-
-#: Optional override for the billing API base. Normally resolved by asking the
-#: official CLI. It exists so a test can point the gate at a local stub instead of
-#: contacting the provider; production leaves it unset.
-BASE_URL_ENV_VAR = "CONTENTOPS_MINIMAX_BASE_URL"
-
-
-def resolve_base_url() -> str:
-    override = os.environ.get(BASE_URL_ENV_VAR, "").strip()
-    if override:
-        return override
-    cli = resolve_cli()
-    if not cli:
-        return ""
-    prefix = list(cli) if isinstance(cli, (list, tuple)) else [cli]
-    result = hidden_run(prefix + ["config", "show", "--output", "json"], timeout=60)
-    if result.returncode != 0:
-        return ""
-    try:
-        return str(json.loads(result.stdout or "{}").get("base_url") or "")
-    except json.JSONDecodeError:
-        return ""
-
-
-def build_guard(resolved) -> BillingGuard:
-    """The gate authorises exactly the credential the transport will use."""
-    return BillingGuard(base_url=resolve_base_url(), credential=resolved.key)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--prompt", default="", help="what the image should show")
-    parser.add_argument(
-        "--prompt-file", default="", help="read the prompt from a UTF-8 file"
-    )
+    parser.add_argument("--project", help="project directory that owns the task")
+    parser.add_argument("--task", help="image task id under <project>/image-tasks/")
+    # The diagnostic flags stay so a bad canvas can be refused locally, with a
+    # machine-readable verdict, before any provider is considered. They never
+    # authorise a generation on their own.
+    parser.add_argument("--prompt", default="", help="diagnostic only; never authorises a call")
+    parser.add_argument("--width", type=int, default=None)
+    parser.add_argument("--height", type=int, default=None)
     parser.add_argument("--out-dir", default=None,
-                        help="output directory (default: the scratch root, which is "
-                             "outside the checkout when an output root is configured)")
-    parser.add_argument("--model", default=DEFAULT_IMAGE_MODEL)
-    parser.add_argument("--width", type=int, default=PRIMARY_PORTRAIT_WIDTH)
-    parser.add_argument("--height", type=int, default=PRIMARY_PORTRAIT_HEIGHT)
-    parser.add_argument("--seed", type=int, default=None)
+                        help="optional subdirectory inside this task's work area")
     parser.add_argument(
-        "--force", action="store_true", help="regenerate instead of reusing the cache"
-    )
-    parser.add_argument("--retry-from", default="", help="attempt record of a failed attempt 1")
-    parser.add_argument("--retry-reason", default="", help="why attempt 2 differs")
-    parser.add_argument(
-        "--health", action="store_true", help="report reachability and billing only"
-    )
+        "--health", action="store_true",
+        help="report provider availability only; generates nothing")
+    parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
 
-def main() -> int:
-    args = build_parser().parse_args()
-    if not args.out_dir:
-        from contentops.paths import tmp_root
+def _blocked(status: str, reasons, code: int = 1) -> int:
+    print(json.dumps({"status": status, "reasons": list(reasons), "generated": False},
+                     indent=2, ensure_ascii=False))
+    return code
 
-        args.out_dir = str(tmp_root() / "m3")
-    prompt = args.prompt
-    if args.prompt_file:
-        prompt = Path(args.prompt_file).read_text(encoding="utf-8")
 
-    # Resolved once. The gate and the child transport share this one value, so an
-    # ambient ~/.mmx credential can never silently become the key in force.
-    resolved = resolve_credential()
-    guard = build_guard(resolved)
-    provider = MiniMaxMPlanImageProvider(
-        guard=guard,
-        work_dir=Path(args.out_dir),
-        cli=resolve_cli(),
-        model=args.model,
-        transport_credential=resolved,
-    )
+def _health_payload() -> dict:
+    from contentops.media.minimax_image import MiniMaxMPlanImageProvider
+
+    capabilities = image_execution.current_probe()
+    provider_capabilities = MiniMaxMPlanImageProvider.describe_capabilities()
+    return {
+        "health": {"minimax": capabilities[route.MINIMAX]},
+        "capabilities": {**provider_capabilities, "gate": capabilities},
+        "generated": False,
+    }
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
 
     if args.health:
-        print(
-            json.dumps(
-                {"health": provider.health(), "capabilities": provider.capabilities()},
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
+        print(json.dumps(_health_payload(), indent=2, ensure_ascii=False))
         return 0
 
-    if not prompt.strip():
-        print(
-            json.dumps(
-                {"status": "BLOCKED", "reasons": ["no prompt was supplied"]},
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 2
+    if args.width and args.height:
+        from contentops.media.image_fingerprint import validate_dimensions
 
-    from contentops.media.image_contract import ImageRequest
+        try:
+            validate_dimensions(args.width, args.height)
+        except DimensionRejected as exc:
+            print(json.dumps({
+                "status": "BLOCKED",
+                "verdict": "DIMENSIONS_REJECTED_LOCALLY",
+                "reasons": [str(exc)],
+                "generated": False,
+                "provider_call": False,
+            }, indent=2, ensure_ascii=False))
+            return 2
 
-    attempt = 2 if args.retry_from else 1
+    if not args.project or not args.task:
+        return _blocked("BLOCKED", [
+            "generation needs --project and --task: the provider choice is recorded "
+            "per task, and a bare prompt has no owner answer behind it",
+        ], 2)
+
     try:
-        outcome = provider.generate_image(
-            ImageRequest(
-                prompt=prompt,
-                model=args.model,
-                width=args.width,
-                height=args.height,
-                seed=args.seed,
-                force=args.force,
-            ),
-            retry_reason=args.retry_reason or None,
-            attempt=attempt,
-            retry_from=Path(args.retry_from) if args.retry_from else None,
+        result = image_execution.execute_task(
+            Path(args.project), args.task, expected_provider=route.MINIMAX,
+            out_dir=Path(args.out_dir) if args.out_dir else None,
         )
-    except CredentialBindingError as unbound:
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "verdict": "CREDENTIAL_NOT_BOUND_TO_TRANSPORT",
-                    "reasons": [str(unbound)],
-                    "generated": False,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 7
-    except BillingBlocked as blocked:
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "verdict": blocked.verdict,
-                    "reasons": blocked.reasons,
-                    "generated": False,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 7
-    except DimensionRejected as invalid:
-        print(
-            json.dumps(
-                {
-                    "status": "BLOCKED",
-                    "verdict": "DIMENSIONS_REJECTED_LOCALLY",
-                    "reasons": [str(invalid)],
-                    "generated": False,
-                    "provider_call": False,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 2
-    except RuntimeError as failed:
-        print(
-            json.dumps(
-                {
-                    "status": "FAILED",
-                    "reasons": [str(failed)],
-                    "generated": False,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 1
+    except route.ProviderSelectionRequired as exc:
+        return _blocked("BLOCKED", [str(exc)], 1)
+    except route.ProviderUnavailable as exc:
+        return _blocked("BLOCKED", [str(exc)], 1)
+    except image_execution.ExecutionBusy as exc:
+        return _blocked("BUSY", [str(exc)], 1)
+    except route.TaskFormatError as exc:
+        return _blocked("BLOCKED", [str(exc)], 2)
+    except CredentialBindingError as exc:
+        return _blocked("BLOCKED", [f"CREDENTIAL_NOT_BOUND_TO_TRANSPORT: {exc}"], 7)
+    except BillingBlocked as exc:
+        return _blocked("BLOCKED", [f"{exc.verdict}: {'; '.join(exc.reasons)}"], 7)
+    except CapabilityNotSupported as exc:
+        return _blocked("BLOCKED", [str(exc)], 1)
+    except DimensionRejected as exc:
+        return _blocked("BLOCKED", [f"DIMENSIONS_REJECTED_LOCALLY: {exc}"], 2)
+    except RuntimeError as exc:
+        return _blocked("FAILED", [str(exc)], 1)
 
-    receipt = outcome.receipt
-    payload = receipt_to_dict(receipt)
-    payload["status"] = "OK"
-    payload["reused"] = outcome.reused
-    payload["provider_call"] = not outcome.reused
-    payload["credential_binding"] = provider.credential_metadata()
-
-    # Register as a support visual. This is the only role a generated image may
-    # take, and registering it here means the boundary is enforced by the
-    # generator itself, not only by whoever consumes the file later.
-    registry = AssetRegistry()
-    record = register_asset(
-        registry,
-        asset_id=f"{receipt.fingerprint[:16]}",
-        kind=AssetKind.GENERATED_IMAGE,
-        path=receipt.canonical_path,
-        evidence_use=EvidenceUse.VISUAL_SUPPORT,
-        receipt_ref=str(Path(receipt.canonical_path).name + ".receipt.json"),
-        sha256=receipt.output_sha256,
-    )
-    payload["asset_record"] = {
-        "asset_id": record.asset_id,
-        "kind": record.kind,
-        "generated": record.generated,
-        "evidence_capable": record.evidence_capable,
-        "evidence_use": record.evidence_use,
-    }
+    payload = dict(result)
+    payload["provider_kind"] = "provider_call" if result.get("action") == "PROVIDER_CALL" else "non_spending"
+    payload["production_ready"] = False
+    payload["human_review"] = "PENDING_FOUNDER_REVIEW"
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return 0
 

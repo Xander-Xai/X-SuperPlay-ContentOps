@@ -46,7 +46,17 @@ from contentops.graphic.cards import (  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+
+
+def _runtime_root() -> Path:
+    """The active pinned engine, resolved through the pin registry, not a literal.
+
+    The old ``RUNTIME_ROOT = ROOT / ".runtime" / "easel"`` bound card rendering to
+    the v0.2.1 rollback tree after the v0.3.0 switch.
+    """
+    from contentops.easel.runtime import resolve as resolve_runtime
+
+    return resolve_runtime(ROOT).root
 
 
 def _card_python() -> str:
@@ -98,7 +108,7 @@ def main(argv=None) -> int:
         project = (ROOT / project).resolve()
 
     try:
-        runtime_root = RUNTIME_ROOT
+        runtime_root = _runtime_root()
         if args.workbench_runtime:
             # Upstream starts Chromium and may fetch remote HTML resources.
             # A loopback host or a scrubbed environment is not a network sandbox.

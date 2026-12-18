@@ -84,8 +84,15 @@ def load_bundle(path: Path) -> Dict[str, Any]:
     return document if isinstance(document, dict) else {}
 
 
-def validate_bundle(document: Any) -> List[str]:
-    """Structural failures. An empty list means the Bundle may be consumed."""
+def validate_bundle(document: Any, *, require_approved: bool = True) -> List[str]:
+    """Structural failures. An empty list means the Bundle may be consumed.
+
+    ``require_approved`` defaults to ``True``: a draft or archived Bundle is not
+    consumable, and only a human-approved Bundle may enter production. A draft
+    *builder* checks the same structure before a person can approve it, so it
+    passes ``require_approved=False`` to see structural problems without the
+    approval gate masking them. That flag never makes a draft consumable.
+    """
     failures: List[str] = []
     if not isinstance(document, dict):
         return ["bundle: document must be a mapping"]
@@ -98,7 +105,7 @@ def validate_bundle(document: Any) -> List[str]:
         failures.append(f"bundle.bundle_id must match CB-YYYYMMDD-NNN, got {bundle_id!r}")
 
     status = document.get("status")
-    if status != "approved":
+    if require_approved and status != "approved":
         # A draft or archived Bundle is not consumable. Accepting those statuses
         # here let any caller that skipped the handoff seam consume unapproved
         # material; only a human-approved Bundle may enter production.

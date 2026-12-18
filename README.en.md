@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-18 (X long-form candidate). The two production lines are VIDEO and GRAPHIC_TEXT. X long-form is opt-in through the graphic adapter, not a third producer. See the acceptance matrix; the candidate has no live platform or provider approval. [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.
 > Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
@@ -15,13 +16,13 @@
 
 ## 1. Positioning and value
 
-ContentOps turns real business work (GitHub repos, experiments, research, audience feedback) into **traceable** video, graphic packs, WeChat articles and X posts. Each track has its own production gates, quality gates and human review. The runtime renders, validates and packages; it **does not publish** — delivery stops at a person who actually saw the result and records the URL.
+ContentOps turns real business work (GitHub repos, experiments, research, audience feedback) into **traceable** video, graphic packs, WeChat articles and X posts. Only VIDEO and GRAPHIC_TEXT are production lines. X is a graphic platform, with its own native format gates. Each line has its own production gates, quality gates and human review. The runtime renders, validates and packages; it **does not publish** — delivery stops at a person who actually saw the result and records the URL.
 
 ## 2. What it is, and what it is not
 
 **It is:**
 
-- A multi-track content production runtime: evidence → decision → production → gates → delivery → human.
+- A two-line production runtime: evidence → decision → production → gates → delivery → human.
 - An honest gate system: missing evidence, unreviewed copy, unclear asset rights or an unavailable runtime fail closed instead of silently degrading.
 - A receipt system: every run leaves verifiable evidence under `projects/<slug>/receipts/` (build, QC, runtime, human review).
 
@@ -53,7 +54,7 @@ The table describes the `main` baseline. Code existence, historical renders and 
 | Graphic delivery (`platform_delivery.py`, `graphic_deliver.py`) | `main` | Implemented: offline packs, then drafts only, through an external CLI across a process boundary. No `PUBLISHED` branch and no URL is ever written by code |
 | WeChat article | `main` render + draft path | HTML renders and validates; `wechat_draft.py` can stop at a real platform draft and `wechat_metrics.py` reads the data cube, both operator-gated and `DRAFT_ONLY`. The registry row stays `PLANNED`; Issue #56 rights remain unresolved |
 | Xiaohongshu | `main` video spec | VIDEO target only (`xiaohongshu_video`); the graphic workflow is explicitly excluded (2026-11-09 operator instruction). Account binding, rights and upload acceptance remain open (Issue #51) |
-| X | `main` manual-only editorial track | Editorial gate, manual package, URL recording and offline metric analysis exist; no publication API and no automatic metric collection. The V2.0-R1 parameters are on `main` (#234/#235, corrected by #236) |
+| X | `main` manual-only graphic platform | Editorial gate, manual package, URL recording and offline metric analysis exist; no publication API and no automatic metric collection. The V2.0-R1 parameters are on `main` (#234/#235, corrected by #236) |
 | Auto-publishing | — | **Not in scope** |
 | Publication record | — | No delivery receipt in this repository records a real platform URL (see `docs/CURRENT-STATE.md`; 2026-12-08: 0) |
 | Tests | `main` | 2026-12-09: 135 suites under `tests/test_*.py`, each wired into CI as a named step; the authoritative count is `git ls-files 'tests/test_*.py' \| wc -l`. Complete local gate: `python scripts/dev_check.py` |
@@ -83,11 +84,11 @@ research / audience feedback
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
-┌─ PRODUCTION (split per platform) ────────────────────────┐
+┌─ PRODUCTION (two lines, platform adapters) ──────────────┐
 │ VIDEO   narration · subtitles · shots → Easel → QC       │
 │ GRAPHIC outline · draft → cards / HTML → validate        │
-│ X       manual editorial track → post/thread package     │
-│         (no render, no publish)                          │
+│         X adapts graphics to native manual formats      │
+│         (human review, no automatic publishing)          │
 └──────────────────────────────────────────────────────────┘
                     │
                     ▼
@@ -118,6 +119,8 @@ python scripts\qc_video.py projects\my-video
 ```
 
 `make_content.py` is the gated production entry: it refuses to invoke a producer until every gate passes. Running `m5_production.py` / `produce_video.py` directly is a diagnostic path. Delivery commands are listed in [docs/RUNBOOK.md](docs/RUNBOOK.md); none of them publishes without an operator grant.
+
+For graphic intake and resume, follow [graphic routing](AGENTS.md#图文入口与恢复) and the [V2.0 acceptance record](docs/GRAPHIC-V2-ACCEPTANCE.md). The six-site bridge never handles X; the seventh platform uses its own manual native path.
 
 ## 6. X operations entry
 

@@ -38,6 +38,10 @@ from typing import Any, Iterable
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
 
+# The six-site bridge has its own scope. X is a graphic platform, but native-only.
+DELIVERY_GRAPHIC_IDS = ("wechat_article", "zhihu", "csdn", "juejin", "toutiao", "weibo")
+GRAPHIC_PLATFORM_IDS = (*DELIVERY_GRAPHIC_IDS, "x")
+
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
 REQUIRED_FIELDS = (
@@ -110,8 +114,8 @@ def load_specs() -> dict[str, Any]:
         for ch in channels:
             if not ch.get("id") or not ch.get("kind"):
                 raise SpecError(f"{pid} 的通道缺少 id/kind")
-            if ch["kind"] not in ("api", "browser_bridge"):
-                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge")
+            if ch["kind"] not in ("api", "browser_bridge", "native_manual"):
+                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge / native_manual")
         platforms[pid] = row
 
     return {
@@ -123,10 +127,35 @@ def load_specs() -> dict[str, Any]:
 
 
 def platform_ids(*, registry_rows_only: bool = False) -> tuple[str, ...]:
-    rows = load_specs()["platforms"]
+    specs = load_specs()
+    rows = specs["platforms"]
+    # Subtract `excluded` defensively: a row that was moved into `excluded` but
+    # left in `platforms` by a merge is a spec bug, not a seventh target.
+    excluded = {str(item.get("platform_id")) for item in specs["excluded"]
+                if isinstance(item, dict)}
+    ordered = [pid for pid in rows if pid not in excluded]
     if registry_rows_only:
-        return tuple(pid for pid, row in rows.items() if row["registry_row"])
-    return tuple(rows)
+        return tuple(pid for pid in ordered if rows[pid]["registry_row"])
+    return tuple(ordered)
+
+
+def delivery_ids() -> tuple[str, ...]:
+    """The canonical six-platform graphic batch, checked against the spec file.
+
+    Returns :data:`DELIVERY_GRAPHIC_IDS` only when the spec file agrees. A spec
+    that has drifted (an extra row, a missing one) raises instead of silently
+    delivering a different set than the constant the runners import.
+    """
+    declared = platform_ids()
+    missing = [pid for pid in DELIVERY_GRAPHIC_IDS if pid not in declared]
+    extra = [pid for pid in declared if pid not in GRAPHIC_PLATFORM_IDS]
+    missing += [pid for pid in GRAPHIC_PLATFORM_IDS if pid not in declared and pid not in missing]
+    if missing or extra:
+        raise SpecError(
+            "graphic spec drifted from the seven-platform graph (six-site bridge + X native): "
+            f"missing={missing or 'none'} extra={extra or 'none'}"
+        )
+    return DELIVERY_GRAPHIC_IDS
 
 
 def spec(platform_id: str) -> dict[str, Any]:
@@ -186,19 +215,36 @@ def weighted_len(text: str, platform_id: str) -> int:
 
 
 def rules(platform_id: str) -> dict[str, Any]:
-    """Normalised shaping rules, with defaults filled in."""
+    """Normalised shaping rules, with defaults filled in.
+
+    Each limit keeps its ``basis``. The provenance rule in the spec file is
+    explicit: an ``official`` number is policy, a ``third_party`` or ``project``
+    number is a shaping hint. ``shape()`` reads the basis so a repository
+    convention can never be enforced with the same authority as a platform's own
+    stated limit.
+    """
     row = spec(platform_id)
     return {
         "native_format": row["native_format"],
         "title_max_hard": int(row.get("title_max_hard") or 0),
+        "title_max_hard_basis": str(row.get("title_max_hard_basis") or "project"),
         "title_max_soft": int(row.get("title_max_soft") or 0),
+        "title_max_soft_basis": str(row.get("title_max_soft_basis") or "project"),
         "body_max_hard": int(row.get("body_max_hard") or 0),
+        "body_max_hard_basis": str(row.get("body_max_hard_basis") or "project"),
         "body_max_soft": int(row.get("body_max_soft") or 0),
+        "body_max_soft_basis": str(row.get("body_max_soft_basis") or "project"),
         "summary_max": int(row.get("summary_max") or 0),
+        "summary_max_basis": str(row.get("summary_max_basis") or "project"),
         "needs_cover": bool(row.get("needs_cover")),
         "cover_ratio": str(row.get("cover_ratio") or "none"),
         "recommended_tags": int(row.get("recommended_tags") or 0),
     }
+
+
+def _is_policy(basis: str) -> bool:
+    """Only a platform-stated limit may block. Hints warn."""
+    return str(basis or "").strip().lower() == "official"
 
 
 def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
@@ -242,22 +288,40 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     elif fmt == "markdown" and source_format == "html":
         warnings.append("HTML_SOURCE_FOR_MARKDOWN_TARGET:未做反向转换，保留原文")
 
+    if platform_id == "toutiao" and source_format != "html":
+        fragment = body if source_format == "markdown" else _markdown_to_html(body)
+        # A lightweight native article, not a second copy of the styled
+        # WeChat leaf/span file. Proof in the actual editor stays manual.
+        body = '<article>\n' + fragment + '\n</article>'
+
     title_len = weighted_len(title, platform_id)
     if r["title_max_hard"] and title_len > r["title_max_hard"]:
-        blockers.append(f"TITLE_OVER_HARD:{title_len}>{r['title_max_hard']}")
+        if _is_policy(r["title_max_hard_basis"]):
+            blockers.append(f"TITLE_OVER_HARD:{title_len}>{r['title_max_hard']}")
+        else:
+            warnings.append(
+                f"TITLE_OVER_HARD_HINT:{title_len}>{r['title_max_hard']}"
+                f"({r['title_max_hard_basis']})")
     elif r["title_max_soft"] and title_len > r["title_max_soft"]:
         warnings.append(f"TITLE_OVER_SOFT:{title_len}>{r['title_max_soft']}")
 
     method = "as_is"
     body_len = weighted_len(body, platform_id)
     if r["body_max_hard"] and body_len > r["body_max_hard"]:
-        condensed, method = _condense(body, r["body_max_hard"], platform_id)
-        blockers.append(
-            f"BODY_OVER_HARD:{body_len}>{r['body_max_hard']}"
-        )
-        blockers.append(f"BODY_REWRITTEN:{method}:{body_len}->{weighted_len(condensed, platform_id)}")
-        body = condensed
-        body_len = weighted_len(body, platform_id)
+        if _is_policy(r["body_max_hard_basis"]):
+            condensed, method = _condense(body, r["body_max_hard"], platform_id)
+            blockers.append(
+                f"BODY_OVER_HARD:{body_len}>{r['body_max_hard']}"
+            )
+            blockers.append(f"BODY_REWRITTEN:{method}:{body_len}->{weighted_len(condensed, platform_id)}")
+            body = condensed
+            body_len = weighted_len(body, platform_id)
+        else:
+            # A third-party/project number is a hint. Do not rewrite reviewed
+            # copy on the strength of a number the platform never published.
+            warnings.append(
+                f"BODY_OVER_HARD_HINT:{body_len}>{r['body_max_hard']}"
+                f"({r['body_max_hard_basis']})")
     elif r["body_max_soft"] and body_len > r["body_max_soft"]:
         warnings.append(f"BODY_OVER_SOFT:{body_len}>{r['body_max_soft']}")
 
@@ -350,6 +414,8 @@ _MD_ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
 _MD_CODE_FENCE = re.compile(r"^```(.*)$")
 _MD_INLINE_CODE = re.compile(r"`([^`]+)`")
 _MD_BOLD = re.compile(r"\*\*([^*]+)\*\*")
+_MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 
 
 def _detect_format(body: str) -> str:
@@ -367,6 +433,20 @@ def _escape_html(text: str) -> str:
 def _inline(text: str) -> str:
     out = _escape_html(text)
     out = _MD_INLINE_CODE.sub(lambda m: f"<code>{m.group(1)}</code>", out)
+    # Images before links: an image token also matches the link pattern.
+    def safe_ref(value: str) -> bool:
+        from urllib.parse import urlsplit
+        if not value or value.startswith(("/", "\\")):
+            return False
+        try:
+            scheme = urlsplit(value).scheme
+        except ValueError:
+            return False
+        return scheme in {"", "http", "https"} and not value.casefold().startswith(("&", "%"))
+    out = _MD_IMAGE.sub(
+        lambda m: f'<img src="{m.group(2)}" alt="{m.group(1)}">' if safe_ref(m.group(2)) else m[1], out)
+    out = _MD_LINK.sub(
+        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>' if safe_ref(m.group(2)) else m[1], out)
     out = _MD_BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", out)
     return out
 
@@ -447,6 +527,8 @@ def _to_plain_text(body: str) -> str:
     text = _MD_BULLET.sub(lambda m: m.group(1).strip(), text)
     text = _MD_ORDERED.sub(lambda m: m.group(1).strip(), text)
     text = re.sub(r"<[^>]+>", " ", text)
+    text = _MD_IMAGE.sub(lambda m: m.group(1), text)
+    text = _MD_LINK.sub(lambda m: m.group(1), text)
     text = _MD_INLINE_CODE.sub(lambda m: m.group(1), text)
     text = _MD_BOLD.sub(lambda m: m.group(1), text)
     text = text.replace("**", "").replace("`", "")

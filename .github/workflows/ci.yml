@@ -160,6 +160,15 @@ jobs:
       - name: Run long-image stitching tests
         run: python tests/test_long_image.py
 
+      - name: Run X long-form tests
+        run: python tests/test_x_longform.py
+
+      - name: Run image provider route tests
+        run: python tests/test_image_provider_route.py
+
+      - name: Run image execution tests
+        run: python tests/test_image_execution.py
+
       # Eight-gate end-to-end: drives the real runtime workflow when it is
       # present and reports SKIP when it is not. .runtime/ is gitignored, so on
       # a clean checkout this suite skips by design — a green run here is never
@@ -639,6 +648,12 @@ jobs:
         run: python tests/test_graphic_workflow.py
       - name: Shared copy and non-X offline graphic workflow tests
         run: python tests/test_shared_copy.py
+      - name: Graphic six-platform scope tests (X and Xiaohongshu excluded)
+        run: python tests/test_graphic_platform_scope.py
+      - name: Standalone graphic project scaffold tests
+        run: python tests/test_graphic_project.py
+      - name: WeChat graphic render tests
+        run: python tests/test_graphic_render.py
 
       - name: Run M5 Bundle handoff tests
         run: python tests/test_m5_bundle_handoff.py
@@ -777,6 +792,9 @@ jobs:
       # template must keep passing the consumer contract.
       - name: Run bundle template fixture tests
         run: python tests/test_bundle_template_fixture.py
+
+      - name: Run bundle draft builder tests
+        run: python tests/test_bundle_draft.py
 
       - name: Enforce subprocess policy
         run: python scripts/check_subprocess_policy.py

@@ -40,6 +40,9 @@ WINDOWS: Tuple[Tuple[str, int], ...] = (
     ("T+7D", 24 * 7),
 )
 
+#: Shared age tolerances for same-age descriptive and controlled comparisons.
+AGE_HOURS = {"T+24H": (18, 36), "T+72H": (60, 84), "T+7D": (144, 192)}
+
 NOT_DUE = "NOT_DUE"
 DUE_MISSING = "DUE_MISSING"
 OBSERVED = "OBSERVED"
@@ -106,7 +109,8 @@ def _observations(rows: List[Dict[str, Any]], content_id: str) -> List[Dict[str,
 
 def audit_content(content_id: str, published_at: Any,
                   snapshot_rows: List[Dict[str, Any]], *,
-                  now: Optional[datetime] = None) -> Dict[str, Any]:
+                  now: Optional[datetime] = None,
+                  match_named_window: bool = False) -> Dict[str, Any]:
     """Audit one content id against every window. Never invents a value."""
     content_id = str(content_id or "").strip()
     if not content_id:
@@ -133,7 +137,9 @@ def audit_content(content_id: str, published_at: Any,
         # Snapshots are cumulative: the earliest observation at or after the
         # window close is the window's value. Later rows supersede it in the
         # weekly report; this audit only asks whether the window was covered.
-        covering = [item for item in observations if item["observed_at"] >= due_at]
+        covering = [item for item in observations if due_at <= item["observed_at"]
+                    and (not match_named_window
+                         or (item["observed_at"] <= moment and item["age_window"] == name))]
         if covering:
             first = covering[0]
             entry["status"] = OBSERVED

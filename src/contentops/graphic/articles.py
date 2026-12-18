@@ -70,11 +70,28 @@ class ArticleTools:
     upstream_root: Path
 
     @classmethod
-    def resolve(cls, runtime_root: Optional[Path] = None) -> "ArticleTools":
-        base = runtime_root or (Path(__file__).resolve().parents[3] / ".runtime" / "easel")
+    def resolve(cls, runtime_root: Optional[Path] = None,
+                layout: Optional[str] = None) -> "ArticleTools":
+        """Locate the gzh-design tools in the engine the caller names.
+
+        With no ``runtime_root`` this resolves the *active* pinned engine rather
+        than the v0.2.1 rollback directory. When the caller supplies a root it
+        may also pass ``layout``; omitting it keeps the historical
+        "openclaw then builtin" compatibility order for existing callers.
+        """
+        if runtime_root is None:
+            from contentops.easel import runtime as easel_runtime
+
+            try:
+                engine = easel_runtime.resolve()
+            except easel_runtime.RuntimeUnavailable as exc:
+                raise ArticleError("ARTICLE_RUNTIME_UNAVAILABLE", str(exc)) from exc
+            base, layout = engine.root, engine.layout
+        else:
+            base = Path(runtime_root)
         from contentops.easel.skill_paths import resolve_skill_dir
         try:
-            gzh_dir = resolve_skill_dir(base, "gzh-design")
+            gzh_dir = resolve_skill_dir(base, "gzh-design", layout=layout)
         except FileNotFoundError:
             gzh_dir = base / "skills" / "openclaw" / "gzh-design"
         scripts_dir = gzh_dir / "scripts"
@@ -125,19 +142,33 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _engine_identity() -> Dict[str, Any]:
-    """The active engine's identity, read from the pin registry.
+def _engine_identity(tools_root: Optional[Path] = None) -> Dict[str, Any]:
+    """The identity of the engine that actually supplied the tools.
 
-    A receipt that hardcodes a commit cannot survive an engine switch: every
-    historical comparison then differs on that one field, which is how a real
-    change gets lost in noise. Reading it from the registry means a receipt
-    names the engine that actually ran. When the registry is unreadable the
-    fields are null — a receipt must not invent an identity.
+    Reading ``pins.active()`` names the engine production *should* use. When a
+    caller ran the tools out of the v0.2.1 rollback tree, that field was a lie:
+    the receipt claimed v0.3.0 while v0.2.1 executed. This derives the identity
+    from the resolved skill directory, so the receipt names the tree that ran.
+    An unregistered root (a test fixture, a local override) records nulls plus
+    the resolved path rather than inventing an engine.
     """
     try:
         from ..easel import pins
 
-        engine = pins.active()
+        registry = pins.load()
+        base = Path(__file__).resolve().parents[3]
+        if tools_root is not None:
+            resolved = Path(tools_root).resolve()
+            for engine in registry.engines.values():
+                if not engine.root:
+                    continue
+                engine_dir = (base / engine.root).resolve()
+                if resolved == engine_dir or engine_dir in resolved.parents:
+                    return {"commit": engine.commit, "engine_id": engine.engine_id,
+                            "layout": engine.layout}
+            return {"commit": None, "engine_id": None, "layout": None,
+                    "tools_root": str(resolved)}
+        engine = registry.active
         return {"commit": engine.commit, "engine_id": engine.engine_id,
                 "layout": engine.layout}
     except Exception:  # noqa: BLE001 - fail closed into null, never into a guess
@@ -194,6 +225,7 @@ def plan(
     preview_path: Optional[Path | str] = None,
     input_file: Optional[Path | str] = None,
     runtime_root: Optional[Path] = None,
+    runtime_layout: Optional[str] = None,
     title: Optional[str] = None,
     digest: Optional[str] = None,
     theme: Optional[str] = None,
@@ -204,7 +236,7 @@ def plan(
     if not project.is_dir():
         raise ArticleError("PROJECT_MISSING", f"project directory does not exist: {project}")
 
-    tools = ArticleTools.resolve(runtime_root)
+    tools = ArticleTools.resolve(runtime_root, layout=runtime_layout)
 
     # Resolve input JSON if present or specified
     if input_file:
@@ -473,7 +505,7 @@ def build_receipt(
 
     html_rel = "project://" + p.html.relative_to(p.project).as_posix()
     preview_rel = "project://" + p.preview_out.relative_to(p.project).as_posix()
-    engine = _engine_identity()
+    engine = _engine_identity(p.tools.upstream_root)
 
     receipt: Dict[str, Any] = {
         "schema": RECEIPT_SCHEMA,
@@ -503,6 +535,8 @@ def build_receipt(
             "easel_runtime_commit": engine["commit"],
             "easel_engine_id": engine["engine_id"],
             "easel_skill_layout": engine["layout"],
+            **({"runtime_tools_root": engine["tools_root"]}
+               if engine.get("tools_root") else {}),
             "theme_component_file": "references/theme-graphite-minimal.md",
             "common_components_file": "references/common-components.md",
             "interpreter": Path(article_python).name,

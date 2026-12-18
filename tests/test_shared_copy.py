@@ -98,8 +98,9 @@ class SharedCopyTests(unittest.TestCase):
         self.assertEqual(native["weibo"], "text")
         self.assertFalse(result["publish_authorized"])
         self.assertEqual(result["external_action"], "none")
-        with self.assertRaises(ValueError):
-            graphic_offline.build(self.root, self.graphic, ["x"])
+        x_reference = graphic_offline.build(self.root, self.graphic, ["x"])
+        self.assertEqual(x_reference["platforms"][0]["status"], "NEEDS_NATIVE_REVIEW")
+        self.assertFalse(x_reference["publish_authorized"])
         with self.assertRaises(ValueError):
             graphic_offline.build(self.root, self.graphic, ["xiaohongshu_image"])
 
