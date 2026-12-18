@@ -123,6 +123,64 @@ def test_dev_check_no_traceback():
     print("[ok] dev_check.py no traceback")
 
 
+def test_compose_preserves_final_on_failed_burn_or_decode():
+    """Exercise the adapter stages with an isolated fake upstream, no runtime install."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import assemble_easel as assembler
+
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        project = base / "中文 video"
+        (project / "script").mkdir(parents=True)
+        (project / "final").mkdir()
+        (project / "captions.ass").write_text("local subtitle fixture", encoding="utf-8")
+        storyboard = project / "script" / "storyboard.json"
+        final = project / "final" / "approved.mp4"
+        upstream = base / "runtime/a/b/c/d/assemble.py"
+        verifier_called = []
+
+        for mode in ("upstream", "burn", "decode", "replace", "success", "without_subtitles"):
+            final.write_bytes(b"previously reviewed")
+            storyboard.write_text(json.dumps({"shots": [{}], **(
+                {} if mode == "without_subtitles" else {"subtitle": "captions.ass"}
+            )}), encoding="utf-8")
+
+            def fake_run(argv, **kwargs):
+                if "assemble" in argv:
+                    Path(argv[-1]).write_bytes(b"unburned composition")
+                    return SimpleNamespace(returncode=int(mode == "upstream"), stderr="", stdout="")
+                if "subtitles=filename='sub.ass'" in argv:
+                    target = Path(argv[-1])
+                    assert target != final and target.parent.parent == final.parent
+                    target.write_bytes(b"burned composition")
+                    return SimpleNamespace(returncode=int(mode == "burn"), stderr="", stdout="")
+                assert "-xerror" in argv and "0:v:0" in argv
+                assert final.read_bytes() == b"previously reviewed"
+                verifier_called.append(mode)
+                return SimpleNamespace(returncode=int(mode == "decode"), stderr="", stdout="")
+
+            with patch.object(assembler, "_upstream_assemble", return_value=upstream), (
+                patch.object(assembler, "hidden_run", side_effect=fake_run)
+            ):
+                if mode == "replace":
+                    with patch.object(assembler.os, "replace", side_effect=OSError("blocked")):
+                        result = assembler._run_impl(project, "approved")
+                else:
+                    result = assembler._run_impl(project, "approved")
+
+            if mode in {"success", "without_subtitles"}:
+                assert result["status"] == "OK", result
+                assert final.read_bytes() == (b"burned composition" if mode == "success"
+                                              else b"unburned composition")
+            else:
+                assert result["status"] == "BLOCKED", result
+                assert final.read_bytes() == b"previously reviewed"
+            assert list(final.parent.iterdir()) == [final]
+
+        assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (
@@ -130,6 +188,7 @@ if __name__ == "__main__":
         test_space_in_path,
         test_utf8_stdout,
         test_ffmpeg_subtitle_path_escaping,
+        test_compose_preserves_final_on_failed_burn_or_decode,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):
