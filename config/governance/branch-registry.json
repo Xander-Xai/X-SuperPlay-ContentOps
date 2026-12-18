@@ -608,6 +608,14 @@
       "purpose": "Draft #286: local-only Zhihu triage, shared approval, answer/article/pin manual handoff and V1 evidence; depends on Draft #285. No account actions or merge are allowed.",
       "status": "active",
       "expires": "2027-01-06"
+    },
+    {
+      "name": "fix/vnext-research-ops-closeout",
+      "pr": 287,
+      "created": "2026-12-18",
+      "purpose": "Draft #287: shared current Bundle review, offline X selection/resume and read-only delivery overview. Stacked on #286; no approval to merge, pay, use platform accounts or publish.",
+      "status": "active",
+      "expires": "2027-01-10"
     }
   ]
 }

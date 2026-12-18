@@ -628,6 +628,9 @@ def test_local_editorial_candidate_uses_existing_queue_and_can_resume():
                                                      selected_by="Fixture", confirm=True)
         again = x_daily.select_editorial_candidate(repo, project, directory, candidate, resume=True)
         assert chosen == again
+        status = x_daily.today_status(repo, project, editorial_dir=directory)
+        assert status["next_action"]["action"] == "resume_candidate"
+        assert status["next_action"]["candidate_id"] == candidate
         assert chosen["intent"]["source_artifact_refs"] == ["https://example.invalid/evidence"]
         assert chosen["publish_authorized"] is False
         assert not list((project / "posts").glob("*.json"))

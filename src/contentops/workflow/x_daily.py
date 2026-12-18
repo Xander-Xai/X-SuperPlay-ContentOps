@@ -440,6 +440,14 @@ def _next_action(state: Dict[str, Any]) -> Dict[str, Any]:
                        f"--id {item['content_id']} --age-window {item['window']}",
         }
     for candidate in state["discovery"].get("queue") or []:
+        route_state = candidate.get("local_route_state")
+        if route_state in {"RESUMABLE", "NEEDS_ROUTE_REVIEW"}:
+            return {"action": "resume_candidate" if route_state == "RESUMABLE" else "review_candidate_route",
+                    "candidate_id": candidate["id"],
+                    "why": ("resume the named local selection" if route_state == "RESUMABLE"
+                            else "the local candidate route already exists and must be reviewed"),
+                    "command": (f'python scripts/x_daily.py resume --project "{state["project"]}" '
+                                f'--editorial-dir <local-workspace> --candidate {candidate["id"]}')}
         if candidate.get("decision") in {"CANDIDATE", "LOW_COST_VALIDATION"} and candidate.get("source_urls"):
             return {"action": "select_candidate", "candidate_id": candidate["id"],
                     "why": "a scored local X candidate has a source and needs a named selection",
@@ -553,15 +561,31 @@ def _discovery(repo_root: Optional[Path], editorial_dir: Optional[Path] = None,
                 "code": "EDITORIAL_WORKSPACE_MISSING", "detail": str(directory)})
         else:
             try:
-                plan = _load_editorial_ops(root).plan(directory)
+                ops = _load_editorial_ops(root)
+                plan = ops.plan(directory)
             except Exception as exc:  # planner is advisory; a failure is reported
                 result["missing_inputs"].append({
                     "code": "EDITORIAL_PLAN_FAILED",
                     "detail": f"{type(exc).__name__}: {exc}"})
             else:
                 x_slug = account_slug or (account or {}).get("slug") or _read_account_slug(project_path)
-                queue = [item for item in plan.get("queue") or []
-                         if item.get("platform") == "x" and item.get("account") == x_slug]
+                queue = []
+                for item in plan.get("queue") or []:
+                    if item.get("platform") != "x" or item.get("account") != x_slug:
+                        continue
+                    route_path = ops.safe_file(
+                        directory, f"route-{item['id']}.json")
+                    route_state = "UNSELECTED"
+                    if route_path.is_file():
+                        try:
+                            previous = json.loads(route_path.read_text(encoding="utf-8"))
+                            route_state = ("RESUMABLE" if previous["route"] == "X_NATIVE_MANUAL_ONLY"
+                                           and previous["plan_sha256"] == digest(item)
+                                           and previous["status"] == "ROUTED_FOR_HUMAN_REVIEW"
+                                           else "NEEDS_ROUTE_REVIEW")
+                        except (OSError, ValueError, KeyError, TypeError):
+                            route_state = "NEEDS_ROUTE_REVIEW"
+                    queue.append({**item, "local_route_state": route_state})
                 result["mode"] = "editorial_workspace"
                 result["workspace"] = str(directory)
                 result["queue"] = queue
