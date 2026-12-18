@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/306-319-safe-video-artifact",
+      "pr": 327,
+      "created": "2026-12-19",
+      "purpose": "Bounded video final-output lifecycle candidate: staged decode-before-promotion and byte-bound QC for #306 and #319; Draft, independent review and manual acceptance still separate.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
