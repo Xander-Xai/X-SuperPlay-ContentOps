@@ -44,6 +44,12 @@ class SharedCopyTests(unittest.TestCase):
             {"id": "S2", "kind": "primary", "title": "Fixture two", "url": "https://example.org/b"},
             {"id": "S3", "kind": "official", "title": "Fixture three", "url": "https://example.org/c"}]})
         (folder / "boundary.md").write_text("# Boundary\n\nThis phase does not render or publish.\n- `production_ready: false`\n- `publish_authorized: false`\n- Research approval is not copy approval.\n", encoding="utf-8")
+        (self.source / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+            "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+            "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+            "boundary": "No real operating claims", "confirmed_by_author": True,
+            "intent_sha256": hashlib.sha256((self.source / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+        }), encoding="utf-8")
         preresearch.approve(self.source, reviewer="Fixture", opinion="synthetic research")
         self.text = "LangGraph uses a graph state."
         self.evidence = self.source / "script" / "evidence.txt"

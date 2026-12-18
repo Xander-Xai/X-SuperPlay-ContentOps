@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -104,6 +105,12 @@ def _seed_preresearch(project: Path) -> None:
         "# Boundary\n\nThis phase does not render or publish.\n"
         "- `production_ready: false`\n- `publish_authorized: false`\n"
         "- Research approval is not copy approval.\n", encoding="utf-8")
+    (project / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+        "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+        "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+        "boundary": "No real operating claims", "confirmed_by_author": True,
+        "intent_sha256": hashlib.sha256((project / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+    }), encoding="utf-8")
     preresearch.approve(project, reviewer="Test Reviewer",
                         opinion="fixture research reviewed")
 

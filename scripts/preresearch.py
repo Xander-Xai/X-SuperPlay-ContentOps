@@ -5,7 +5,7 @@
     python scripts/preresearch.py intent  --project projects/my-video
     python scripts/preresearch.py check   --project projects/my-video
     python scripts/preresearch.py approve --project projects/my-video \
-        --reviewer "Your Name" --opinion "Read the diff and the sources" --confirm
+        --reviewer "Your Name" --opinion "Read the diff and the sources" --for-sha <reviewed-artifacts-sha256> --confirm
 
 ``init`` scaffolds the four written artifacts; it never overwrites existing
 files. ``intent`` copies the router's ``ContentIntent`` out of
@@ -86,6 +86,16 @@ TEMPLATES: Dict[str, str] = {
   "items": []
 }
 """,
+    "author-direction.json": """{
+  "schema": "contentops.author-direction/v1",
+  "audience": "",
+  "thesis": "",
+  "basis": "",
+  "boundary": "",
+  "intent_sha256": "",
+  "confirmed_by_author": false
+}
+""",
     "boundary.md": """# 边界声明
 
 > 本环节只做研究、核实与大纲，不写最终文案、不渲染、不发布、不联网付费。
@@ -130,7 +140,7 @@ def cmd_init(args) -> int:
     _emit({"state": "SCAFFOLDED", "project": project.name,
            "created": created, "skipped": skipped,
            "next": ("run `preresearch.py intent` to bind the router's intent, "
-                    "fill the four written artifacts, then check, then approve"),
+                    "use grill-me, fill the research artifacts, then check, then approve"),
            "production_ready": False, "publish_authorized": False})
     return 0
 
@@ -156,6 +166,51 @@ def cmd_check(args) -> int:
     return 0 if report["ok"] else BLOCKED_EXIT
 
 
+def cmd_grill_me(args) -> int:
+    report = preresearch.grill_me(_project(args.project))
+    _emit(report)
+    return 0 if report["ok"] else BLOCKED_EXIT
+
+
+def cmd_write_copy(args) -> int:
+    from contentops.paths import resolve_project, trusted_project_root
+
+    project = resolve_project(args.project)
+    root = trusted_project_root(project, ROOT)
+    if root is None or not project.is_dir() or project == root:
+        raise ValueError("choose a trusted existing project")
+    report = preresearch.check(project)
+    if not preresearch.author_signed(project, report):
+        _emit({"state": "BLOCKED", "code": "SIGNED_AUTHOR_DIRECTION_REQUIRED",
+               "next_step": "Use grill-me and approve the current research package first."})
+        return BLOCKED_EXIT
+    relative = Path("script/master.md" if args.format == "VIDEO" else "draft.md")
+    intent = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+    if intent.get("target_pipeline") != args.format:
+        _emit({"state": "BLOCKED", "code": "COPY_FORMAT_MISMATCH"})
+        return BLOCKED_EXIT
+    body = sys.stdin.read(262145)
+    if len(body) > 262144 or not any(line.strip() and not line.lstrip().startswith("#")
+                                     for line in body.splitlines()):
+        _emit({"state": "BLOCKED", "code": "COPY_BODY_REQUIRED"})
+        return BLOCKED_EXIT
+    # Reading input can take time; reject approval/material changes during it.
+    current = preresearch.check(project)
+    if (not preresearch.author_signed(project, current)
+            or current["artifacts_sha256"] != report["artifacts_sha256"]):
+        _emit({"state": "BLOCKED", "code": "SIGNED_AUTHOR_DIRECTION_STALE"})
+        return BLOCKED_EXIT
+    path = project / relative
+    if not path.resolve().is_relative_to(project):
+        raise ValueError("copy path must remain inside the selected project")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(body)
+    _emit({"state": "COPY_WRITTEN_FOR_REVIEW", "copy": relative.as_posix(),
+           "production_ready": False, "publish_authorized": False})
+    return 0
+
+
 def cmd_approve(args) -> int:
     if not args.confirm:
         _emit({"state": "BLOCKED", "code": "CONFIRMATION_REQUIRED",
@@ -167,9 +222,14 @@ def cmd_approve(args) -> int:
     if not args.opinion or not args.opinion.strip():
         _emit({"state": "BLOCKED", "code": "OPINION_REQUIRED"})
         return 2
+    if not args.for_sha:
+        _emit({"state": "BLOCKED", "code": "REVIEWED_SHA_REQUIRED",
+               "detail": "review the check output and pass --for-sha with its artifacts_sha256"})
+        return 2
     project = _project(args.project)
     try:
-        record = preresearch.approve(project, reviewer=args.reviewer, opinion=args.opinion)
+        record = preresearch.approve(project, reviewer=args.reviewer, opinion=args.opinion,
+                                     expected_sha=args.for_sha)
     except preresearch.PreresearchError as exc:
         _emit({"state": "BLOCKED", "code": exc.code, "detail": exc.detail,
                "check": exc.report, "production_ready": False})
@@ -197,11 +257,17 @@ def build_parser():
         p = sub.add_parser(name, help=help_text)
         common(p)
 
+    common(sub.add_parser("grill-me", help="report the first unresolved author decision"))
+    writer = sub.add_parser("write-copy", help="write first formal copy from stdin after current author/research approval")
+    common(writer)
+    writer.add_argument("--format", required=True, choices=("VIDEO", "GRAPHIC_TEXT"))
+
     approve = sub.add_parser("approve", help="sign the research phase")
     common(approve)
     approve.add_argument("--reviewer", required=True)
     approve.add_argument("--opinion", required=True)
     approve.add_argument("--confirm", action="store_true")
+    approve.add_argument("--for-sha", help="fingerprint from the project research check you reviewed")
     return parser
 
 
@@ -215,6 +281,10 @@ def main(argv=None) -> int:
             return cmd_intent(args)
         if args.command in ("check", "status"):
             return cmd_check(args)
+        if args.command == "grill-me":
+            return cmd_grill_me(args)
+        if args.command == "write-copy":
+            return cmd_write_copy(args)
         if args.command == "approve":
             return cmd_approve(args)
     except (OSError, ValueError) as exc:

@@ -81,7 +81,7 @@ python scripts\preresearch.py check --project projects\my-video
 
 # 5. A named human signs. --confirm is mandatory; no --force exists.
 python scripts\preresearch.py approve --project projects\my-video `
-  --reviewer "Your Name" --opinion "Read the diff and verified the sources" --confirm
+  --reviewer "Your Name" --opinion "Read the diff and verified the sources" --for-sha <reviewed-artifacts-sha256> --confirm
 ```
 
 Only then may copy be written and reviewed:
@@ -98,7 +98,7 @@ python scripts\make_content.py check --project projects\my-video
 |---|---|
 | `scripts/production_gates.py` — 8th VIDEO gate, 6th GRAPHIC_TEXT gate | `make_content.py check` / `run`, `produce_video.produce()` via `require`, and the Easel driver's check step all fail closed |
 | `scripts/copy_review.py --approve` | refuses to record any copy decision (`APPROVED` or `CHANGES_REQUESTED`) while research is `NOT_STARTED`, `INCOMPLETE`, `AWAITING_APPROVAL`, `STALE` or `INVALID_RECEIPT` |
-| `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`; exit 4 when blocked |
+| `scripts/preresearch.py` | `init` / `intent` / `grill-me` / `check` / `status` / `approve` / `write-copy`; exit 4 when blocked |
 
 A direct `m5_production.py` / `produce_video.py` invocation remains a
 **diagnostic path** and is not gate-checked, exactly as before. This contract
@@ -135,3 +135,12 @@ refusal, idempotent `init`, intent binding for both entrances, re-routing
 invalidation, evidence and boundary checks, named-reviewer requirements,
 fingerprint drift, CLI `init → intent → check → approve`, and the
 `copy_review.py` refusal. It is registered in `.github/workflows/ci.yml`.
+
+
+## Grill Me：先确认表达，再写正式稿
+
+1. 用已有 preresearch init 和 preresearch intent。候选选题、事实调查、研究大纲可以先做；正式稿必须等待作者方向和具名研究签认。
+2. 执行 python scripts/preresearch.py grill-me --project <项目>，只返回首个缺口，不打印私人答案。先复用现有对话和授权资料，能查公开的一手事实就先核对，不把事实搜索转嫁给作者。命令本身只读取已提供字段，不联网也不自动访谈。作者拒绝或沉默就暂停，不自动确认、不无限追问；不重复问已确定的账号、平台或形态。收齐作者认可的受众及看完能做什么、核心判断、证据与本人亲历（分别记录）、反例与适用边界。问题针对发布内容深度，不由模型填造作者立场。仅在作者明确确认后，把原意和 confirmed_by_author=true 写入项目本地且由 Git 忽略的 00_preresearch/author-direction.json。命令提供当前 intent_sha256，主题/意图变动时重新确认、绑定；有不知项如实记录且要有支撑，不用占位冒充完成。
+3. 用 python scripts/preresearch.py check --project <项目> 查看准备状态，审阅所涉材料后，用 approve --reviewer <姓名> --opinion <理由> --for-sha <已审 artifacts_sha256> --confirm 具名签署。旧 hash、缺材料、未确认、跨项或指纹变化时不签。不要自动替作者作签认。
+4. 把正式稿的 UTF-8 内容通过 stdin 送入 python scripts/preresearch.py write-copy --project <项目> --format VIDEO（写 script/master.md）或 --format GRAPHIC_TEXT（写项目根 draft.md）。此命令独占创建、不覆盖，结果待文案审批。试读是现有文案之后的独立行为；导演、素材、配音、渲染仍走原入口。署名研究审批绝不变成稿件已审/制作授权。
+5. 作者判断或证据变动后复查、重签；新签研究不能复活旧文案审批。已生效的旧回执可回顾、可按原指纹使用，不准作为新签稿或新写稿凭据。已经使用作者绑定的新项目删除作者卡不会回退到旧机制。
