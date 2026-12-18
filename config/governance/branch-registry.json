@@ -600,6 +600,14 @@
       "purpose": "Draft audit of content-adaptive professional graphic and video workflow, including local-only BGM audition and the cross-host quality acceptance plan; no production routing changes or automatic merge.",
       "status": "active",
       "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/author-direction-grill-me-295",
+      "pr": 297,
+      "created": "2026-12-18",
+      "purpose": "Draft author-direction approval and guarded formal copy; narrowly stacked on #289 with no publication, spend or promotion of legacy review.",
+      "status": "active",
+      "expires": "2027-01-17"
     }
   ]
 }

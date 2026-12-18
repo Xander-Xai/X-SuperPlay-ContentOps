@@ -207,7 +207,7 @@ def status(project: Path) -> Dict[str, Any]:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
                 "copy_sha256": fingerprint, "asset_drift": drift,
                 "remedy": _remedy(project),
-                "detail": f"unrecognised review record {record!r}"[:300]}
+                "detail": "unrecognised review record format"}
     # A decision is only a decision if a person made it. The record has to be
     # the current schema and name the reviewer, the opinion and the time; a
     # matching hash alone is not an approval.
@@ -328,5 +328,5 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
 
 
 def _remedy(project: Path) -> str:
-    return (f"python scripts/copy_review.py {project.as_posix()} "
+    return ("python scripts/copy_review.py <project> "
             "--approve --reviewer <name> --opinion \"<what you decided>\" --confirm")

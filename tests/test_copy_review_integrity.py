@@ -526,6 +526,12 @@ def test_copy_review_cli_approves_external_workspace_without_path_leak():
         assert payload["project"] == "workspace/copy-review-test", payload
         assert str(output) not in blocked.getvalue()
         assert receipt.read_bytes() == old
+        checked = io.StringIO()
+        with mock.patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": str(output)}), contextlib.redirect_stdout(checked):
+            result = cli.main([str(project), "--check", "--json"])
+        assert result == 1 and json.loads(checked.getvalue())["state"] == "STALE"
+        assert str(output) not in checked.getvalue()
+        assert receipt.read_bytes() == old
 
 
 def test_copy_review_cli_records_changes_requested_without_approving():
