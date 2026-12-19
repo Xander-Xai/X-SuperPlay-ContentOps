@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-19T20:55:18+08:00",
+  "verified_at": "2026-12-19T23:18:47+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -597,8 +597,8 @@
       "name": "fix/251-x-interaction-privacy-boundary-20261218",
       "pr": 282,
       "created": "2026-12-18",
-      "purpose": "Consolidated documentation/governance candidate from independent X-interaction acceptance at f633d16b: add private-record and host-memory boundary to AGENTS/CLAUDE/Growth Operator Skill/Interaction V1; reconcile merged branch-registry entries #278/#281; sync CURRENT-STATE EN/ZH; no code, schema, ledger or runtime change",
-      "status": "active",
+      "purpose": "Consolidated documentation/governance candidate from independent X-interaction acceptance at f633d16b: add private-record and host-memory boundary to AGENTS/CLAUDE/Growth Operator Skill/Interaction V1; reconcile merged branch-registry entries #278/#281; sync CURRENT-STATE EN/ZH; no code, schema, ledger or runtime change; merged via PR #282 as 16b73859",
+      "status": "merged",
       "expires": "2027-01-17"
     },
     {
@@ -615,6 +615,14 @@
       "created": "2026-12-19",
       "purpose": "Sync CURRENT-STATE EN/ZH current facts for merged PR #281 and main f633d16b, preserving the 2026-12-17 snapshot as historical; no code change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact)",
       "status": "closed",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "chore/251-postmerge-state-sync-20261219",
+      "pr": 356,
+      "created": "2026-12-19",
+      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
+      "status": "active",
       "expires": "2027-01-18"
     }
   ]
