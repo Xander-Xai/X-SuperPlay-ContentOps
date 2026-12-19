@@ -15,6 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证： 2026-12-19. 本地视频规划按 FFprobe 精确显示比例计入像素宽高比和旋转，未知画幅阻断。旧交付包缺当前画幅证据时须重打包。平台规则未变；未执行账号原生检查、上传或发布。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
