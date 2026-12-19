@@ -768,6 +768,14 @@
       "purpose": "CI-only ref of Draft #352, same exact commit; not an independent candidate.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "feat/dual-line-uat-main-sync-20261220",
+      "pr": 357,
+      "created": "2026-12-20",
+      "purpose": "Draft dual-line ContentOps offline/UAT integration against current main; no merge, platform authorization or publication.",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
