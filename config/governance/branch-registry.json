@@ -592,6 +592,14 @@
       "purpose": "Unified X account identity and private writing-experience feedback candidate; merged via PR #281 as 4164f6a5; independent host acceptance and actual operations pending.",
       "status": "merged",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "chore/251-x-interaction-registry-sync-20261219",
+      "pr": 354,
+      "created": "2026-12-19",
+      "purpose": "Reconcile merged X branch registry entries #278 and #281 after their PRs landed; no code, rule, test or runtime change",
+      "status": "merged",
+      "expires": "2027-01-18"
     }
   ]
 }
