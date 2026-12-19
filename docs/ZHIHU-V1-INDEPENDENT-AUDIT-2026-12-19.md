@@ -27,7 +27,7 @@
 | #286 `1d3479e8` | [50238123276](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50238123276)（push） | **success**；较晚 [50251737892](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50251737892) 为 cancelled，不是失败 |
 | #353 原 head `42e2f298` | [50474337466](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50474337466) | **success**（Ubuntu、Windows、Repo policy） |
 | #353 前轮 head `93faaf6b` | [50480288195](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50480288195) | **success**（Ubuntu、Windows、Repo policy） |
-| #353 本轮 head | 见 PR #353 当前 Checks | 本地验证见下；不以历史 run 冒充本轮 head CI |
+| #353 本轮 head `dceb28a3` | [50481806383](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50481806383) | **success**（Ubuntu、Windows、Repo policy）；其后的提交仅补录本行/报告文字，不改代码逻辑；最终 head Checks 以 PR #353 为准 |
 
 ### 本次实际运行的离线验证（无付费、无登录、无外部写入、无公开发布）
 
@@ -194,7 +194,7 @@
 | Z095 | 记录典型任务真实耗时、模型调用或可获得的消耗数据，能够定位效率瓶颈 | L5 NOT_RUN | 无耗时/模型消耗记录机制或数据 | 未实现/未测量；测试耗时不能替代业务耗时 | 本人真实运营后补数据；工程按需最小采集 |
 | Z096 | 官方接口调用前核查权限、额度及费用，禁止未经授权扣费 | L2 PARTIAL | 知乎代码无官方接口调用；共享 billing guard 未触碰；文档要求调用前查权限/额度/价格 | 代码检索无付费/外部调用；无 ACL/额度实测 | 本人授权并核对官方额度/费用；未授权不调用 |
 | Z097 | 密钥、登录态及真实私有运营数据不得进入 Git | L2 PASS | 无密钥/登录态代码；配置为公开 pilot DNA；测试不读私有数据 | `test_receipt_secrets.py` 29 通过；`check_subprocess_policy`/`repo_policy`/`dev_check` 通过；未读取 `.env`/登录态 | 真实评论/账号数据仍由本人放在 ignored/私有位置 |
-| Z098 | 复用现有安全、审批、计费、素材权利及状态恢复机制 | L2 PASS | 复用 copy review、rights gate、media validation、不可变写入、profile/context 校验 | test_zhihu_ops 11/11（含本报告修复）、共享套件与 dev_check 通过；无新付费路径 | 真实审批/登录仍须本人 |
+| Z098 | 复用现有安全、审批、计费、素材权利及状态恢复机制 | L2 PASS | 复用 copy review、rights gate、media validation、不可变写入、profile/context 校验 | test_zhihu_ops 24/24（含本报告修复）、共享套件与 dev_check 通过；无新付费路径 | 真实审批/登录仍须本人 |
 | Z099 | 新功能具有正反例测试和实际运行证据，不能破坏 X 与其他图文、视频能力 | L2 PARTIAL | `tests/test_zhihu_ops.py` 24 项（含启发式误判/漏判）；平台复盘/图文/预研究/编辑/热点/账号回归；dev_check 与同 SHA CI | 本地定向套件与 dev_check 11/11 通过（详见 §1）；同头 PR #353 Checks 以最终 head 为准；真实平台 0/15 | 真实平台证据由本人积累；CI 不等于 L4 |
 | Z100 | 需求、实现、测试、真实验收和未完成事项逐项对应，禁止通过修改状态或降低标准伪造完成 | L2 PASS | 候选 `docs/ZHIHU-V1-ACCEPTANCE.md` + 本独立报告 + `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（含原生创作核查与最新复核） | 本报告逐项核对并区分固定代码 SHA、本地合成测试、真实平台 0/15 与阻断；修正 Z012 矛盾与 Z035 外部变化表述，记录启发式误判/漏判；不冒充 L4/L5 | 真实证据由本人完成；后续变更继续按层级记录 |
 
