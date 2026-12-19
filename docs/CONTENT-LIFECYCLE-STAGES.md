@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-19 — Zhihu audit follow-up re-read: shared editorial planner accepts native answer/pin formats; zhihu_ops records an optional existing image channel; no new network, account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). The opt-in X Article adapter starts with the existing pre-copy gate, uses the shared visual layer, and stops at manual handoff. A URL supplied by an operator never establishes independent publication evidence. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

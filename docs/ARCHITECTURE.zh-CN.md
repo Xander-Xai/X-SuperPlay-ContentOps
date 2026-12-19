@@ -11,6 +11,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-19——知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
 > 最后验证：2026-12-18 (X long-form candidate). 仅保留 VIDEO 和 GRAPHIC_TEXT 两条生产线。X 有原生手动适配；统一生图选择与对账在公共媒体层，既有 Bundle 审批不变。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。

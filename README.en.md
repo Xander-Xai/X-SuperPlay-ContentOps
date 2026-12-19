@@ -6,6 +6,7 @@ The Zhihu candidate is a graphic/text platform route, not another track. It supp
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-19 — Zhihu audit follow-up re-read: shared editorial planner accepts native answer/pin formats; zhihu_ops records an optional existing image channel; no new network, account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). The two production lines are VIDEO and GRAPHIC_TEXT. X long-form is opt-in through the graphic adapter, not a third producer. See the acceptance matrix; the candidate has no live platform or provider approval. [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.

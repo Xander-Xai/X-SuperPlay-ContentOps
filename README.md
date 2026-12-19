@@ -6,6 +6,7 @@
 
 简体中文 | [English](README.en.md)
 
+> Last verified: 2026-12-19 — 知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
 > Last verified: 2026-12-18 (X long-form candidate). 候选变更仅保留 VIDEO 与 GRAPHIC_TEXT 两条产线，X 长文走显式图文适配，不进入默认六平台批次。本轮尚无真实编辑器或 Provider 验收。 [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).
