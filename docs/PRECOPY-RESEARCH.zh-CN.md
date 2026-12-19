@@ -82,7 +82,7 @@ python scripts\make_content.py check --project projects\my-video
 | 生效点 | 行为 |
 |---|---|
 | `scripts/production_gates.py` — VIDEO 第 8 门、GRAPHIC_TEXT 第 6 门 | `make_content.py check` / `run`、经 `require` 调用的 `produce_video.produce()`、Easel driver 的 check 步骤全部 fail-closed |
-| `scripts/copy_review.py --approve` | 预研状态为 `NOT_STARTED` / `INCOMPLETE` / `AWAITING_APPROVAL` / `STALE` / `INVALID_RECEIPT` 时，拒绝记录任何文案决策（含 `CHANGES_REQUESTED`） |
+| `scripts/copy_review.py --approve` | 预研状态为 `NOT_STARTED` / `INCOMPLETE` / `AWAITING_APPROVAL` / `STALE` / `INVALID_RECEIPT` 时拒绝文案批准；可对未审批初稿记录经确认的 `CHANGES_REQUESTED` |
 | `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`；被挡时退出码 4 |
 
 直接调用 `m5_production.py` / `produce_video.py` 仍属**诊断路径**，原本就不经过门禁，本契约不改变这一边界，也不新增发布步骤。

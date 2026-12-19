@@ -96,7 +96,7 @@ python scripts\make_content.py check --project projects\my-video
 | Enforcement point | Behaviour |
 |---|---|
 | `scripts/production_gates.py` — 8th VIDEO gate, 6th GRAPHIC_TEXT gate | `make_content.py check` / `run`, `produce_video.produce()` via `require`, and the Easel driver's check step all fail closed |
-| `scripts/copy_review.py --approve` | refuses to record any copy decision (`APPROVED` or `CHANGES_REQUESTED`) while research is `NOT_STARTED`, `INCOMPLETE`, `AWAITING_APPROVAL`, `STALE` or `INVALID_RECEIPT` |
+| `scripts/copy_review.py --approve` | refuses copy approval while research is `NOT_STARTED`, `INCOMPLETE`, `AWAITING_APPROVAL`, `STALE` or `INVALID_RECEIPT`; a confirmed `CHANGES_REQUESTED` may be recorded for an unapproved draft |
 | `scripts/preresearch.py` | `init` / `intent` / `check` / `status` / `approve`; exit 4 when blocked |
 
 A direct `m5_production.py` / `produce_video.py` invocation remains a

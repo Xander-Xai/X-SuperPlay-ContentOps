@@ -388,5 +388,25 @@ class ResearchGateCase(unittest.TestCase):
         self.assertFalse((project / "receipts" / "script-review.json").is_file())
 
 
+    def test_feedback_can_be_recorded_before_research_approval(self):
+        """A human can request revisions without approving the draft."""
+        path = ROOT / "scripts" / "copy_review.py"
+        spec = importlib.util.spec_from_file_location("copy_review_feedback_gate", path)
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        cli.ROOT = Path(self.tmp.name)
+        (self.project / "script").mkdir(parents=True, exist_ok=True)
+        _write_text(self.project / "script" / "master.md", "# Draft copy\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main([str(self.project), "--request-changes", "--reviewer", "Founder",
+                             "--opinion", "Clarify the opening", "--confirm", "--json"])
+        payload = json.loads(out.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["action"], "CHANGES_REQUESTED_RECORDED")
+        self.assertFalse(payload["gate"]["ok"])
+        self.assertFalse(preresearch.check(self.project)["ok"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
