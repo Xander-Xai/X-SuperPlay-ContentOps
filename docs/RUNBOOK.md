@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
 > Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
@@ -867,3 +868,5 @@ The video plan measures exact display aspect from decoded stream metadata: coded
 
 
 **Local dual-line integration:** Use the signed TEXT_ARTICLE route and preresearch.py write-copy --format GRAPHIC_TEXT; reconcile other-line input on CONTENT_ROUTE_CONFLICT. Rebuild/check graphic-brief.json after a routed Brief change; never infer the route from the legacy graphic summary. make_content.py check, run --dry-run and run share one deliverable choice: default Markdown reviews locally; explicitly requested WeChat HTML requires its file and pinned toolchain. graphic_offline.py --verify-batch checks the actual draft and source package without recreating either. Video still requires its exact reviewed render and current QC; the separate external authorization gates remain.
+
+For an offline Zhihu handoff, add `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345` to `graphic_offline.py`, or select `--zhihu-form article` without a question. Local author review of the target is required; a signed shared body does not approve a new target, and the URL is not fetched. `--verify-batch` verifies the existing receipt and cannot retarget. No native handoff or publication.
