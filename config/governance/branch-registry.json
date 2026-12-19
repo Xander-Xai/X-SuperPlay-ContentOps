@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
