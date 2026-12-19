@@ -65,6 +65,14 @@ class ZhihuTests(unittest.TestCase):
         self.assertEqual(report["external_action"], "none")
         self.assertEqual(zhihu.candidates(ROOT, [])["source_state"], "NOT_RUN")
 
+    def test_public_search_result_is_an_operator_supplied_provenance(self):
+        report = zhihu.candidates(ROOT, [{**FIXTURE, "origin": "public_search_result"}])
+        candidate = report["candidates"][0]
+        self.assertEqual(candidate["origin"], "public_search_result")
+        self.assertEqual(candidate["decision"], "ANSWER")
+        self.assertFalse(report["publish_authorized"])
+        self.assertEqual(report["external_action"], "none")
+
     def test_known_risk_required_and_classifier_stops(self):
         for changes, decision in (({"risk": "high"}, "SKIP"), ({"risk": "unknown"}, "OBSERVE"),
                                   ({"existing_answers": []}, "OBSERVE"), ({"title": "不相关水果"}, "OBSERVE"),

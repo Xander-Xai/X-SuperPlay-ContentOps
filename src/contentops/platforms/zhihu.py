@@ -15,7 +15,7 @@ PROFILE_RELATIVE = Path("config/accounts/zhihu") / (PROFILE + ".json")
 FORMATS = ("answer", "article", "pin")
 FORM_LIMITS = {"answer": None, "article": None, "pin": 350}
 ORIGINS = {"owner_manual", "official_operator_export", "authorized_public_excerpt",
-           "public_hotspot_export"}
+           "public_hotspot_export", "public_search_result"}
 FIELDS = {"url", "title", "observed_at", "origin", "question_detail",
           "existing_answers", "unanswered", "owner_contribution", "reader_need",
           "owner_fit", "evidence_urls", "risk"}
