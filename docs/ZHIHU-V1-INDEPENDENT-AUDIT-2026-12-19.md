@@ -13,7 +13,7 @@
 | `main` | `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — 已交付，不含任何知乎专属文件 | 不声称 main 已交付知乎能力 |
 | PR #285 `fix/graphic-v2-seven-platforms` | `736b9e4fba068195152b3c6e7ede458587c66908` — OPEN / Draft，base `main`，未合并 | 图文 V2.0 依赖；不含 `scripts/zhihu_ops.py` |
 | PR #286 `feat/zhihu-native-operations-v1` | `1d3479e82766ce62c3407035427738eb0f66c417` — OPEN / Draft，base #285 分支，未合并 | 初始知乎候选；仍为 #353 的 base |
-| PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`（其上文档/报告提交不改代码逻辑）；前轮候选 `96849b00`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮唯一增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；新增公开搜索来源标记与候选研究 |
+| PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`；已记录 CI 的文档提交 `ed883159`（其后仅补录 CI 行）；前轮候选 `96849b00`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮唯一增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；新增公开搜索来源标记与候选研究 |
 
 - 本轮工作在独立 worktree `D:\Temp\AI-Agents\claude\z19`（基于前轮 head `08780f78`；历史 `96849b00`/`464df16a`/`2e0b4af3` 保留）；未改动主工作区 `dada3f3e` 上未提交的 `src/contentops/content_kernel/draft.py`、`tests/test_bundle_draft.py` 或既有 stash，也未改动其他 worktree。Owner 在 19:48 更新了主工作区的 `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（新增“公开搜索补充”两个候选）；该最新文本已同步进 z19 并追加本轮独立复核，未修改主工作区文件。
 - 结论：**main 没有知乎能力；#286 含初始知乎候选；#353 在其上补审计修复与本轮缺口闭环；均未合并。** 本轮未代签、未登录、未付费、未投递草稿、未公开发布。
@@ -28,6 +28,8 @@
 | #353 原 head `42e2f298` | [50474337466](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50474337466) | **success**（Ubuntu、Windows、Repo policy） |
 | #353 前轮 head `93faaf6b` | [50480288195](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50480288195) | **success**（Ubuntu、Windows、Repo policy） |
 | #353 本轮 head `dceb28a3` | [50481806383](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50481806383) | **success**（Ubuntu、Windows、Repo policy）；其后的提交仅补录本行/报告文字，不改代码逻辑；最终 head Checks 以 PR #353 为准 |
+| #353 前轮 head `08780f78` | [50482621233](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50482621233) | **success**（Ubuntu、Windows、Repo policy） |
+| #353 本轮 head `ed883159` | [50485190859](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50485190859) | **success**（Ubuntu、Windows、Repo policy）；代码候选为 `b8e49dd9`，`ed883159` 为其上文档/报告提交；其后的仅补录 CI 行的提交不改代码，最终 head Checks 以 PR #353 为准 |
 
 ### 本次实际运行的离线验证（无付费、无登录、无外部写入、无公开发布）
 
