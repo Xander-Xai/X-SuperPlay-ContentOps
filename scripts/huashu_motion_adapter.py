@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+from tempfile import TemporaryDirectory
 import re
 import sys
 from datetime import datetime, timezone
@@ -35,7 +36,8 @@ from contentops.media.media_envelope import (  # noqa: E402
 )
 from contentops.media.motion_sample import check_motion_sample  # noqa: E402
 from contentops.media.huashu_runtime import find_runtime  # noqa: E402
-from contentops.media.quality_gate import AssetQualityGate, build_manifest  # noqa: E402
+from contentops.media.quality_gate import AssetQualityGate
+from contentops.media.generated_clip import merge_clip_manifest  # noqa: E402
 from contentops.workflow import copy_review  # noqa: E402
 from contentops.paths import (relative_label, resolve_label,  # noqa: E402
                             resolve_project, trusted_project_root)
@@ -391,12 +393,9 @@ def _register(project: Path, account: str, asset_id: str, placement_id: str,
     gate = AssetQualityGate().evaluate(envelope, repo_root=ROOT, project_root=project)
     if gate.blocked:
         raise ValueError("M45_ASSET_GATE_BLOCKED: " + "; ".join(gate.reasons))
-    manifest = build_manifest(
-        [envelope], [gate],
-        notes={"source": "Huashu Art Motion local code render",
-               "production_ready": False, "human_review": HUMAN_REVIEW_PENDING})
     manifest_path = project / "work" / "m45" / "huashu-media-manifest.json"
-    manifest.write(manifest_path)
+    manifest = merge_clip_manifest(manifest_path, envelope, gate,
+                                   source="Huashu Art Motion local code render")
     receipt["m45"] = {"manifest": f"project://{manifest_path.relative_to(project).as_posix()}",
                       "fingerprint": manifest.fingerprint(),
                       "gate_state": gate.state}
@@ -653,14 +652,17 @@ def _render(project: Path, account: str, spec_arg: str, placement_id: str,
 
     output = project / "assets" / "generated" / "huashu" / f"{asset_id}.mp4"
     output.parent.mkdir(parents=True, exist_ok=True)
-    proc = hidden_run([python_executable(), str(ROOT / "scripts" / "huashu_render.py"),
-                       "--spec", str(spec_path), "--out", str(output)],
-                      timeout=3600, cwd=str(ROOT), env=dict(os.environ, PYTHONUTF8="1",
-                                                            PYTHONIOENCODING="utf-8"))
-    if proc.returncode != 0 or not output.is_file():
-        raise ValueError(f"RENDER_FAILED: exit={proc.returncode}; "
-                         f"stdout={(proc.stdout or '')[-600:]}; stderr={(proc.stderr or '')[-600:]}")
-    technical = _technical_check(output)
+    with TemporaryDirectory(dir=output.parent) as scratch:
+        staged = Path(scratch) / "render.mp4"
+        proc = hidden_run([python_executable(), str(ROOT / "scripts" / "huashu_render.py"),
+                           "--spec", str(spec_path), "--out", str(staged)],
+                          timeout=3600, cwd=str(ROOT), env=dict(os.environ, PYTHONUTF8="1",
+                                                                PYTHONIOENCODING="utf-8"))
+        if proc.returncode != 0 or not staged.is_file():
+            raise ValueError(f"RENDER_FAILED: exit={proc.returncode}; "
+                             f"stdout={(proc.stdout or '')[-600:]}; stderr={(proc.stderr or '')[-600:]}")
+        technical = _technical_check(staged)
+        staged.replace(output)
     receipt = _register(project, account, asset_id, placement_id, line, claim,
                         spec_path, spec, output, runtime, technical)
     manifest_path = project / "sources" / "assets.json"

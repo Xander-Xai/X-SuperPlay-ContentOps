@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证： 2026-12-19. 见下方 #311 单镜头强制重渲及失败恢复说明。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -576,3 +577,9 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 强制重渲一个动效镜头（#311）
+
+用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
+
+在统一 M5 路径中，常规重渲或注册失败保留/恢复原目标与现有索引，中止本轮，旧结果不是本轮完成。此恢复仅对单写者的常规异常有效，不是进程崩溃或多写入者事务。Remotion 强制尝试用独立临时文件，退出但没有新成品不会通过。缺固定版本 node_modules 属运行时阻断，不是渲染结果。
