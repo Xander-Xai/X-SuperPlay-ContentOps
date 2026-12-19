@@ -4,6 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19 (#320 candidate). Account-bound automation does not proceed using missing ASR evidence, and a key is not permission to transmit.
+
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -195,8 +197,8 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  `SILICONFLOW_API_KEY` for the account-bound ASR backcheck, the Huashu runtime
-  and `sources/source-refs.json` for motion, and
+  detector evidence for account-bound ASR (the online detector is not enabled),
+  the Huashu runtime and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
@@ -265,11 +267,12 @@ Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
 QC is not publishing permission (ADR-005).
 
-The `asr_backcheck` stage transcribes the narration and compares it with the
-spoken script. With no `SILICONFLOW_API_KEY` it reports `SKIPPED` — that is not a
-pass. A coverage failure blocks human review; a pass never approves anything. See
-[ASR-BACKCHECK.md](ASR-BACKCHECK.md) for the model id, endpoint override and the
-comparison rules.
+The `asr_backcheck` stage compares detector evidence with the spoken script.
+Without a detector it records `SKIPPED` and asks for manual listening; it does
+not send narration to an online provider or silently choose an online CLI.
+Account-bound automation still stops when detector evidence is absent.
+Listening in the diagnostic path is not a way to clear that gate, and no
+detector can approve the result. See [the ASR boundary](ASR-BACKCHECK.md).
 
 To explicitly import a local folder of images or videos for a preview, pass
 `--assets`:

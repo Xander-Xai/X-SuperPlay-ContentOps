@@ -5,6 +5,8 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-19 (#320 candidate). A future online detector needs independently trusted, current-audio authorization for both transfer and provider cost.
+
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops vertical slice is delivered (read-only daily status/queue/candidates/missing inputs, advisory reply, long-form `NOT_SUPPORTED`) and the remaining P0-01..P0-07 guards are complete; milestone scope and ordering unchanged.

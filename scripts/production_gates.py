@@ -423,7 +423,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
 
     A green decision gate is not an executable run. The 2026-11-12 acceptance run
     passed all six gates and then spent 89 seconds before M5 blocked on a missing
-    SILICONFLOW_API_KEY. This gate moves those failures forward, before any render.
+    ASR prerequisite. This gate moves failures forward, before rendering.
     """
     problems: List[str] = []
 
@@ -437,9 +437,10 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
-    if intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
-        problems.append("an account-bound run forces the ASR backcheck, which requires "
-                        "SILICONFLOW_API_KEY (not configured)")
+    if intent.get("account_slug"):
+        problems.append("ONLINE_ASR_BLOCKED: account-bound automated review requires detector "
+                        "evidence; independent audio transfer and cost authorization is unavailable. "
+                        "Use local/manual handling; do not assume a credential grants permission.")
 
     motion_backend = _effective_motion_backend(project, intent, root)
     if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:
