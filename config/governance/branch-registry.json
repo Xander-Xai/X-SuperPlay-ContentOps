@@ -600,6 +600,14 @@
       "purpose": "Draft #313 for checkout-local reconciliation across the three Wechatsync draft entry points; no direct API change, spend or publication.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/299-explicit-reviewed-graphic-cover",
+      "pr": 335,
+      "created": "2026-12-19",
+      "purpose": "Draft #299: explicit graphic cover selection, scoped assets and rights/byte checks, offline proportion advice; stacked on #330, no actual delivery.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

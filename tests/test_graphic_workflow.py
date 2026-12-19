@@ -105,6 +105,83 @@ def _raises(code, fn):
     raise AssertionError(f"expected GraphicPackageError {code}")
 
 
+def test_platform_pack_reports_cover_offline_and_retains_explicit_omit():
+    from PIL import Image
+    from argparse import Namespace
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import platform_delivery
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp) / "project")
+        image = project / "assets" / "cover.png"
+        Image.new("RGB", (100, 100), "navy").save(image)
+        packet = build_package(project, _handoff(project), _input(project, cover_asset_id="cover"),
+                               ROOT, ROOT)
+        receipt = project / "receipts" / "graphic-package.json"
+        receipt.parent.mkdir()
+        receipt.write_text(json.dumps(packet), encoding="utf-8")
+        target = Path(tmp) / "out"
+        args = Namespace(package=str(receipt), platforms="wechat_article", out=str(target), no_cover=False)
+
+        def pack():
+            with redirect_stdout(io.StringIO()):
+                code = platform_delivery.cmd_pack(args)
+            result = json.loads((target / "index.json").read_text(encoding="utf-8"))
+            assert result["network_called"] is False
+            return code, result["platforms"][0]["cover"]
+
+        _, cover = pack()
+        assert cover["state"] == "ADVISORY" and cover["target_ratio"] == "2.35:1"
+        image.write_bytes(b"corrupt local copy")
+        code, cover = pack()
+        assert code == 1 and cover["state"] == "BLOCKED"
+        draft_file = target / "wechat_article.draft.json"
+        assert cover["reason"] in json.loads(draft_file.read_text(encoding="utf-8"))["blockers"]
+        receipt_file = target / "wechat_article.receipt.json"
+        assert cover["reason"] in json.loads(receipt_file.read_text(encoding="utf-8"))["blockers"]
+        args.no_cover = True
+        _, cover = pack()
+        assert cover["reason"] == "EXPLICIT_NO_COVER"
+        assert "cover_asset_id" not in json.loads(draft_file.read_text(encoding="utf-8"))
+        assert json.loads(receipt.read_text(encoding="utf-8"))["cover_asset_id"] == "cover"
+
+
+def test_cover_is_selected_by_role_independent_of_scope_and_order():
+    from PIL import Image
+    from contentops.graphic.cover import CoverError, cover_report, resolve_cover
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        project = _project(repo / "project")
+        Image.new("RGB", (235, 100), "navy").save(project / "assets" / "cover.png")
+        Image.new("RGB", (100, 100), "white").save(repo / "other.png")
+        Image.new("RGB", (100, 100), "black").save(repo / "repo-cover.png")
+        base = json.loads(_input(project).read_text())["images"][0]
+        for ref, expected, state in (
+            ("assets/cover.png", project / "assets" / "cover.png", "SELECTED"),
+            ("project://assets/cover.png", project / "assets" / "cover.png", "SELECTED"),
+            ("repo://repo-cover.png", repo / "repo-cover.png", "ADVISORY"),
+        ):
+            images = [{**base, "asset_id": "body", "path": "repo://other.png"},
+                      {**base, "path": ref}]
+            for rows in (images, images[::-1]):
+                package = build_package(project, _handoff(project),
+                                        _input(project, cover_asset_id="cover", images=rows),
+                                        ROOT, repo)
+                selected = resolve_cover(package, project, repo)
+                assert selected[0] == expected.resolve()
+                assert cover_report(selected, "wechat_article")["state"] == state
+        assert resolve_cover({"images": package["images"]}, project, repo) is None
+        assert cover_report(None, "wechat_article", no_cover=True)["reason"] == "EXPLICIT_NO_COVER"
+        Image.new("RGB", (100, 100), "red").save(repo / "repo-cover.png")
+        for payload, reason in ((package, "COVER_CHANGED"),
+                                ({**package, "cover_asset_id": "missing"}, "COVER_SELECTION_INVALID")):
+            try:
+                resolve_cover(payload, project, repo)
+            except CoverError as exc:
+                assert str(exc) == reason
+            else:
+                raise AssertionError("invalid cover was accepted")
+
+
 def test_valid_package_stops_for_manual_review():
     with tempfile.TemporaryDirectory() as tmp:
         project = _project(Path(tmp))

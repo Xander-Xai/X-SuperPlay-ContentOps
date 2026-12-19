@@ -293,13 +293,32 @@ def cmd_pack(args: argparse.Namespace) -> int:
     if unknown:
         _emit({"status": "blocked", "reason": "UNKNOWN_PLATFORM_ID", "unknown": unknown})
         return 1
+    from contentops.graphic.cover import CoverError, cover_report, resolve_cover
+    selected = None
+    cover_error = None
+    no_cover = getattr(args, "no_cover", False)
+    try:
+        if not no_cover:
+            selected = resolve_cover(package, Path(package["_package_root"]), ROOT)
+    except CoverError as exc:
+        cover_error = str(exc)
     out_dir = Path(args.out).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     entries = []
-    for draft, validation, receipt in mc.build_all(package, account, ids):
+    drafting_package = dict(package)
+    if no_cover:
+        drafting_package.pop("cover_asset_id", None)
+    for draft, validation, receipt in mc.build_all(drafting_package, account, ids):
         stem = draft.platform_id
+        cover = ({"state": "BLOCKED", "reason": cover_error} if cover_error
+                 else cover_report(selected, stem, no_cover=no_cover))
+        receipt["cover"] = cover
+        draft_document = draft.as_dict()
+        if cover_error:
+            receipt["blockers"] = [*receipt["blockers"], cover_error]
+            draft_document["blockers"] = [*draft_document["blockers"], cover_error]
         (out_dir / f"{stem}.draft.json").write_text(
-            json.dumps(draft.as_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            json.dumps(draft_document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (out_dir / f"{stem}.receipt.json").write_text(
             json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         entries.append({
@@ -313,6 +332,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
             "draft_sha256": draft.draft_sha256,
             "validation": validation.as_dict(),
             "publication_state": receipt["publication_state"],
+            "cover": cover,
             "blockers": receipt["blockers"],
             "warnings": receipt["warnings"],
         })
@@ -327,7 +347,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
     }
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     _emit(index)
-    return 0 if all(e["validation"]["ok"] for e in entries) else 1
+    return 0 if not cover_error and all(e["validation"]["ok"] for e in entries) else 1
 
 
 def _derive_title(body: str, limit: int = 40) -> str:
@@ -344,26 +364,6 @@ def _derive_title(body: str, limit: int = 40) -> str:
             break
     text = text.strip("# ").strip()
     return text[:limit] if text else "未命名草稿"
-
-
-def _resolve_cover(doc: dict[str, Any]) -> Path | None:
-    """Resolve the first logical media ref back to a local file, if it exists.
-
-    Drafts deliberately carry logical refs (``project://``), never absolute host
-    paths. The cover argument is the one place a real path is needed, so it is
-    resolved here, at the process boundary, and never written into a receipt.
-    """
-    for ref in doc.get("media_refs") or []:
-        value = str(ref)
-        if value.startswith("project://"):
-            candidate = ROOT / value[len("project://"):]
-        elif value.startswith("repo://"):
-            candidate = ROOT / value[len("repo://"):]
-        else:
-            continue
-        if candidate.is_file() and candidate.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
-            return candidate
-    return None
 
 
 def cmd_dispatch(args: argparse.Namespace) -> int:
@@ -414,7 +414,28 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     primary_title = str(doc.get("title") or "")
     body = str(doc.get("body") or "")
     title = primary_title or str(doc.get("title_hint") or "") or _derive_title(body)
-    target = _resolve_cover(doc)
+    from contentops.graphic.cover import CoverError, cover_report, resolve_cover, snapshot_matches
+    no_cover = getattr(args, "no_cover", False)
+    selected = None
+    try:
+        if doc.get("cover_asset_id") is not None and not no_cover:
+            package_arg = getattr(args, "package", None)
+            if not package_arg:
+                raise CoverError("COVER_SOURCE_PACKAGE_REQUIRED")
+            package_path = Path(package_arg).expanduser().resolve()
+            if not package_path.is_file():
+                raise CoverError("COVER_SOURCE_PACKAGE_UNAVAILABLE")
+            package = _load_package(package_path)
+            selected = resolve_cover(package, package_path.parent.parent, ROOT)
+            if (not selected or package.get("cover_asset_id") != doc["cover_asset_id"]
+                    or selected[1] != doc.get("cover_sha256")):
+                raise CoverError("COVER_DRAFT_PACKAGE_MISMATCH")
+    except (OSError, ValueError) as exc:
+        _emit({"status": "blocked", "network_called": False, "reason":
+               str(exc) if isinstance(exc, CoverError) else "COVER_SOURCE_PACKAGE_UNAVAILABLE",
+               "published": False})
+        return 1
+    target = selected[0] if selected else None
     started = False
     cover = None
     local_failure = False
@@ -430,6 +451,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
             return article
 
         with staged_draft(prepare, target) as (article, cover):
+            if selected and not snapshot_matches(cover, selected[1]):
+                raise OSError("cover changed while staging")
             cmd = ["node", str(CLI_ENTRY), "sync", str(article), "-p", channel, "--title", title]
             if cover is not None:
                 cmd.extend(["--cover", str(cover)])
@@ -461,7 +484,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
                    "reason": "LOCAL_INPUT_UNAVAILABLE" if local_failure else "RECONCILIATION_REQUIRED"}
     _emit({**outcome, "network_called": started and not args.dry_run,
            "platform_id": platform, "channel": channel, "delivered_title": title,
-           "cover_used": bool(cover), "draft_sha256": doc.get("draft_sha256"),
+           "cover_used": bool(cover), "cover": cover_report(selected, platform, no_cover=no_cover), "draft_sha256": doc.get("draft_sha256"),
            "published": False, "generated_at": _stamp()})
     return 0 if outcome.get("ok") else 1
 
@@ -627,11 +650,14 @@ def main() -> int:
     p_pack = sub.add_parser("pack")
     p_pack.add_argument("--package", default=str(DEFAULT_PACKAGE))
     p_pack.add_argument("--platforms", default="")
+    p_pack.add_argument("--no-cover", action="store_true")
     p_pack.add_argument("--out", default=str(ROOT / ".runtime" / "multichannel-out"))
     p_pack.set_defaults(func=cmd_pack)
 
     p_dispatch = sub.add_parser("dispatch")
     p_dispatch.add_argument("--draft", required=True)
+    p_dispatch.add_argument("--package", help="original package receipt for a selected cover")
+    p_dispatch.add_argument("--no-cover", action="store_true")
     p_dispatch.add_argument("--channel", default="")
     p_dispatch.add_argument("--dry-run", action="store_true")
     p_dispatch.add_argument("--timeout", default="20")

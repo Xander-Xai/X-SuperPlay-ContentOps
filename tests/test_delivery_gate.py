@@ -317,9 +317,16 @@ def test_single_platform_dispatch_is_offline_tested_for_ambiguous_and_local_resu
         entry.touch()
         file = root / "draft.json"
         cover = root / "cover.png"
-        cover.write_bytes(b"Synthetic cover")
+        from PIL import Image
+        Image.new("RGB", (160, 90), "#3170a8").save(cover)
+        import hashlib
+        from contentops.publish.x_image import image_facts
+        sha = hashlib.sha256(cover.read_bytes()).hexdigest()
+        package_file = root / "package.json"
+        package_file.write_text(json.dumps({"cover_asset_id": "cover"}), encoding="utf-8")
         state = root / "attempts"
         original = {"platform_id": "zhihu", "title": "Fixture", "body": "Local text",
+                    "cover_asset_id": "cover", "cover_sha256": sha,
                     "publish_authorized": False}
         file.write_text(json.dumps(original), encoding="utf-8")
         reports = []
@@ -338,11 +345,11 @@ def test_single_platform_dispatch_is_offline_tested_for_ambiguous_and_local_resu
             return reply
 
         with patch.object(single, "CLI_ENTRY", entry), patch.object(single, "RUNTIME_TOOLS", root), \
-                patch.object(single, "_emit", reports.append), patch.object(single, "_resolve_cover", return_value=cover), \
+                patch.object(single, "_emit", reports.append), patch("contentops.graphic.cover.resolve_cover", return_value=(cover, sha, image_facts(cover))), \
                 patch.object(draft_attempts, "ATTEMPT_ROOT", state), patch.object(single, "hidden_run", transport):
             def dispatch(*, dry=False, timeout="20", channel=""):
                 return single.cmd_dispatch(argparse.Namespace(
-                    draft=str(file), channel=channel, dry_run=dry, timeout=timeout))
+                    draft=str(file), channel=channel, dry_run=dry, timeout=timeout, package=str(package_file)))
 
             assert dispatch(channel="unknown_adapter") == 1
             assert reports[-1]["reason"] == "BRIDGE_CHANNEL_MISMATCH"

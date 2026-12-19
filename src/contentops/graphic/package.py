@@ -57,6 +57,7 @@ def _inside(project: Path, relative: Any, label: str,
         base = Path(repo_root).resolve()
         scope = "repo"
     else:
+        text = text.removeprefix("project://")
         base = project.resolve()
         scope = "project"
     if not text or text.startswith("/") or ".." in text.split("/"):
@@ -217,6 +218,10 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         except shared_copy.SharedCopyError as exc:
             raise GraphicPackageError("SHARED_COPY_BLOCKED", str(exc)) from None
     images = _images(project, data.get("images"), repo_root)
+    cover = data.get("cover_asset_id")
+    if cover is not None and (not isinstance(cover, str) or not any(
+            image["asset_id"] == cover for image in images)):
+        raise GraphicPackageError("COVER_SELECTION_INVALID", "cover_asset_id must name an existing image")
     blockers = list(handoff.get("blockers") or [])
     if platform.get("delivery") == "PLACEHOLDER" and "PLATFORM_PLACEHOLDER" not in blockers:
         blockers.append("PLATFORM_PLACEHOLDER")
@@ -242,6 +247,7 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
             "bytes": draft_bytes,
         },
         "images": images,
+        **({"cover_asset_id": cover} if cover is not None else {}),
         "aigc_provenance": {
             "required": True,
             "disclosure_review_status": "pending",

@@ -39,6 +39,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.graphic.cover import CoverError, cover_report, resolve_cover, snapshot_matches
 from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
@@ -59,15 +60,8 @@ def _bridge_adapter(platform_id: str) -> str:
     return ""
 
 
-def _resolve_cover(package: dict) -> Path | None:
-    for image in package.get("images") or []:
-        ref = str(image.get("path") or "")
-        for prefix in ("repo://", "project://"):
-            if ref.startswith(prefix):
-                candidate = ROOT / ref[len(prefix):]
-                if candidate.is_file():
-                    return candidate
-    return None
+def _resolve_cover(package: dict):
+    return resolve_cover(package, Path(package["_package_root"]), ROOT)
 
 
 def _prepare_article(draft, work_dir: Path) -> Path:
@@ -206,8 +200,12 @@ def main() -> int:
             })
         return _finish(args, package, refused)
 
-    cover = _resolve_cover(package)
-    print(f"COVER {cover.name if cover else 'none'}", flush=True)
+    try:
+        selected = None if args.no_cover else _resolve_cover(package)
+    except CoverError as exc:
+        return _finish(args, package, [{"platform_id": pid, "ok": False,
+                                        "status": "blocked", "reason": str(exc)} for pid in ids])
+    cover = selected[0] if selected else None
 
     results: list[dict] = []
     try:
@@ -242,6 +240,7 @@ def main() -> int:
                     "body_len_weighted": graphic_specs.weighted_len(draft.body, pid),
                     "suggested_tags": list(draft.suggested_tags),
                     "digest_len": len(draft.digest),
+                    "cover": cover_report(selected, pid, no_cover=args.no_cover),
                     "blockers": list(draft.blockers),
                     "warnings": list(draft.warnings),
                 }
@@ -266,6 +265,8 @@ def main() -> int:
                     with staged_draft(lambda directory: _prepare_article(draft, directory),
                                       cover if cover and not args.no_cover else None) as (article, snapshot):
                         argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
+                        if selected and not snapshot_matches(snapshot, selected[1]):
+                            raise OSError("cover changed while staging")
                         if snapshot is not None:
                             argv += ["--cover", str(snapshot.resolve())]
                         entry.update(_submit_draft_once(

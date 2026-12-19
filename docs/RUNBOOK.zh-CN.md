@@ -583,3 +583,9 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 图文交接前明确选封面（#299）
+
+在 `graphic-input.json` 中把 `cover_asset_id` 设为既有图片的 `asset_id`。支持项目相对路径、`project://` 和 `repo://`，不用调整正文素材顺序。旧图文包没选封面便不传，已选封面及原权利收据会在交接时复核。
+
+用 `platform_delivery.py pack --package <项目>/receipts/graphic-package.json --out <本地输出目录>` 看离线计划。与本地配置宽高比不一致只是编辑建议，不是平台硬规则，不自动裁切。选图损坏、变化、缺失或权利待复核时阻断；确定不用封面，重新打包时加 `--no-cover`。有封面的单平台 `dispatch` 需同时给 `--draft` 和原 `--package`；实际交接仍遵循原授权。

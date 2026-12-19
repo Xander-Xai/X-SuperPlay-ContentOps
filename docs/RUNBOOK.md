@@ -847,3 +847,9 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Select the cover before graphic handoff (#299)
+
+Set `cover_asset_id` in `graphic-input.json` to an image's existing `asset_id`. Its path may be project-relative, `project://`, or `repo://`; do not rearrange body images to select a cover. With no explicit selection, older packages do not send a cover. The selected file and its existing rights review are checked again before handoff.
+
+Run `platform_delivery.py pack --package <project>/receipts/graphic-package.json --out <local-out>` to see the offline cover plan. A mismatch with a local target ratio is an editorial advisory, not a proven platform requirement; no file is auto-cropped. A damaged, changed, missing or no longer reviewed selection blocks that draft. Regenerate the pack with `--no-cover` if you explicitly want to omit it. For a selected cover, single-platform `dispatch` takes both `--draft` and the original `--package`; the action still needs its ordinary delivery permission.

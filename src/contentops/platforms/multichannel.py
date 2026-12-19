@@ -227,6 +227,8 @@ class PlatformDraft:
     suggested_tags: tuple[str, ...] = ()
     digest: str = ""
     shared_copy_id: str = ""
+    cover_asset_id: str | None = None
+    cover_sha256: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -239,6 +241,7 @@ class PlatformDraft:
             "title_hint": self.title_hint,
             "body": self.body,
             "media_refs": list(self.media_refs),
+            **({"cover_asset_id": self.cover_asset_id, "cover_sha256": self.cover_sha256} if self.cover_asset_id is not None else {}),
             "package_id": self.package_id,
             "bundle_sha256": self.bundle_sha256,
             "draft_sha256": self.draft_sha256,
@@ -378,9 +381,13 @@ class MultiChannelAdapter:
         if package.get("human_review") != "NOT_STARTED":
             blockers.append("HUMAN_REVIEW_STATE_UNEXPECTED")
 
+        cover_id = package.get("cover_asset_id")
+        cover_sha256 = next((row.get("sha256") for row in package.get("images") or []
+                             if cover_id is not None and row.get("asset_id") == cover_id), None)
         media_refs = tuple(self._logical_ref(str(i.get("path") or "")) for i in (package.get("images") or []))
         payload = json.dumps(
             {"p": self.platform_id, "t": title, "b": body, "m": media_refs, "s": bundle_sha,
+             **({"cover_asset_id": cover_id, "cover_sha256": cover_sha256} if "cover_asset_id" in package else {}),
              **({"shared_copy_id": lineage["shared_copy_id"]} if lineage else {})},
             ensure_ascii=False, sort_keys=True,
         )
@@ -393,6 +400,8 @@ class MultiChannelAdapter:
             title=title,
             body=body,
             media_refs=media_refs,
+            cover_asset_id=cover_id,
+            cover_sha256=cover_sha256,
             package_id=str(package.get("bundle_id") or ""),
             bundle_sha256=bundle_sha,
             draft_sha256=self._sha256_text(payload),
