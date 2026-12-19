@@ -1,4 +1,6 @@
 ---
+
+> 图文退出值（#317）：现有包和审阅稿能打开才算命令成功，另验缺产物、打包失败及文章预览失败。保持视频退出值和发布权限不变。
 translation_of: docs/TEST-PLAN.md
 language: zh-CN
 translation_status: synced

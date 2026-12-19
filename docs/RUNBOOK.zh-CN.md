@@ -590,3 +590,7 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+**本地图文命令完成（#317）：** make_content.py run 能打开包和审阅 Markdown 时退出 0，业务状态仍为 AWAITING_MANUAL_REVIEW。缺产物、打包失败或尝试生成 HTML 预览失败仍退出非零。回执给出项目相对路径，不代表质量、具名审批或发布。视频仍仅 QC_PASSED 退出 0；预览图跨位置可移植是另一项验收。
+
+[GitHub CLI exit codes](https://cli.github.com/manual/gh_help_exit-codes) · [GitLab review artifacts](https://docs.gitlab.com/development/documentation/review_apps/) · [Hugo local preview practice](https://jaredyam.github.io/posts/build-and-deploy-a-static-blog-website-with-hugo-and-github-pages/).

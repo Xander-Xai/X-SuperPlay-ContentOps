@@ -15,7 +15,8 @@ invoke a producer until every gate passes.
 Directly running ``produce_video.py`` or ``m5_production.py`` remains a
 diagnostic path; it is not gate-checked. Use this entry for real production.
 
-Exit codes: 0 ok, 2 usage, 4 blocked by a gate or the producer, 1 unexpected.
+Exit codes: 0 requested step finished (a graphic package still needs human
+review), 2 usage, 4 blocked by a gate or the producer, 1 incomplete/unexpected.
 """
 
 from __future__ import annotations
@@ -285,7 +286,7 @@ def _render_article(project: Path, html: Path) -> str:
         write_receipt(receipt, project)
         return str(receipt.get("status"))
     except ArticleError as exc:
-        return f"BLOCKED: {exc}"
+        return f"BLOCKED:{exc.code}"
 
 
 def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
@@ -307,15 +308,42 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
         package = build_package(project, handoff,
                                 project / "graphic-input.json", ROOT, ROOT,
                                 bundle_root=ROOT)
-        write_package(project, package, ROOT)
+        artifacts = write_package(project, package, ROOT)
     except GraphicPackageError as exc:
-        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}")
+        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}") from None
+    except (OSError, ValueError):
+        raise gates.GateError("GRAPHIC_PACKAGE_WRITE_FAILED",
+                              "Could not write the local graphic package.") from None
 
-    result: Dict[str, Any] = {"state": package.get("status"),
-                              "package": "receipts/graphic-package.json"}
+    # An in-memory status is not evidence that the requested output opens.
+    # Inspect the existing writer's paired JSON package and text preview.
+    package_rel = Path("receipts/graphic-package.json")
+    preview_rel = Path("receipts/graphic-preview.md")
+    try:
+        current = json.loads((project / package_rel).read_text(encoding="utf-8"))
+        preview = (project / preview_rel).read_text(encoding="utf-8")
+        complete = (artifacts.get("package") == project.resolve() / package_rel
+                    and artifacts.get("preview") == project.resolve() / preview_rel
+                    and current == package and bool(preview.strip()))
+    except (OSError, ValueError, AttributeError):
+        complete = False
+    if not complete or package.get("status") != "AWAITING_MANUAL_REVIEW":
+        raise gates.GateError("GRAPHIC_PACKAGE_INCOMPLETE",
+                              "The package and its review preview could not both be verified.")
+
+    result: Dict[str, Any] = {"state": package["status"],
+                              "package": package_rel.as_posix(),
+                              "preview": preview_rel.as_posix()}
     article = project / "assets" / "article" / "article-gzh.html"
     if article.is_file():
         result["article"] = _render_article(project, article)
+        if result["article"] != "AWAITING_MANUAL_REVIEW":
+            raise gates.GateError(
+                "GRAPHIC_ARTICLE_BLOCKED",
+                "The base package is local, but the requested article preview failed. "
+                "Open the local article receipt or rerun the article validator.",
+                report={"article": result["article"],
+                        "package": result["package"], "preview": result["preview"]})
     return result
 
 
@@ -338,7 +366,8 @@ def cmd_run(args) -> int:
             print(json.dumps({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report},
                              ensure_ascii=False, indent=2))
             return 0
-        if gates._is_graphic_line(project):
+        graphic = gates._is_graphic_line(project)
+        if graphic:
             result = _produce_graphic(project, intent)
         else:
             import produce_video
@@ -380,9 +409,12 @@ def cmd_run(args) -> int:
     }
     if lane is not None:
         receipt["editorial_lane"] = report["editorial_lane"]
+    if graphic:
+        receipt.update({key: result.get(key) for key in ("package", "preview")})
     gates._write_json(project / RUN_RECEIPT, receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
-    return 0 if result.get("state") == "QC_PASSED" else 1
+    expected_state = "AWAITING_MANUAL_REVIEW" if graphic else "QC_PASSED"
+    return 0 if result.get("state") == expected_state else 1
 
 
 def build_parser():

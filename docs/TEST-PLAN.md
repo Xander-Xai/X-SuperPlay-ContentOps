@@ -1,5 +1,7 @@
 # Test Plan
 
+> Graphic completion (#317): ordinary CLI success requires the existing local package and preview to open; missing output, failed packaging or declined article preview are tested separately. No video exit code changes or new publish authority.
+
 > Last verified: 2026-12-19 (#302/#303). The targeted copy and production suites exercise exact UTF-8 boundaries, both directions of file conflict, and that conflicting runs never bootstrap or dispatch. This does not imply a full live-router or platform test.
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
