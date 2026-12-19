@@ -624,6 +624,14 @@
       "purpose": "Draft local graphic packaging completion with paths that open, review and publication kept separate. Stacked on Draft #328; Refs #317.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/307-graphic-deliverable-prerequisites",
+      "pr": 344,
+      "created": "2026-12-19",
+      "purpose": "Draft per-deliverable graphic preflight chooses Markdown or pinned GZH HTML without enabling publishing. Stacked on Draft #340; Refs #307.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
