@@ -600,6 +600,14 @@
       "purpose": "Bounded video final-output lifecycle candidate: staged decode-before-promotion and byte-bound QC for #306 and #319; Draft, independent review and manual acceptance still separate.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/300-reviewed-video-selection",
+      "pr": 334,
+      "created": "2026-12-19",
+      "purpose": "Draft video handoff pinned to current selected bytes and human review; stacked on Draft #327 canonical QC. Refs #300; no publication authority.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

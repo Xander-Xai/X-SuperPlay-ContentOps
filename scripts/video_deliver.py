@@ -5,8 +5,8 @@ This is the runner the VIDEO line was missing. Before it, a run ended with a
 film in ``final/`` (the gated production path writes ``final/<slug>.mp4``; the V1
 engine writes ``final/easel.mp4``) and every platform hand-off was a human
 retyping the same description into a different browser form while guessing that
-platform's limits. ``pack`` takes the first non-``before`` ``*.mp4`` in
-``final/``, so it does not depend on the name.
+platform's limits. Pack consumes the exact final output and QC digest from
+STRICT production, not a file inferred from its name.
 
     probe -> shape from account DNA -> validate -> thumbnails -> package
           -> authorize -> argv (and, only with a grant, run the uploader)
@@ -55,6 +55,9 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import load_account  # noqa: E402
+from contentops.media.qc_canonical import (  # noqa: E402
+    CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
+)
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
 from process_utils import hidden_run, interactive_run  # noqa: E402
 
@@ -139,12 +142,71 @@ def _account_for(project_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
     return load_account(path)
 
 
-def _pick_video(project_dir: Path) -> Path:
+class DeliverySelectionError(RuntimeError):
+    """The exact selected deliverable cannot be verified."""
+
+
+def _selection_record(path: Path, reason: str) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise DeliverySelectionError(reason) from None
+    if not isinstance(data, dict):
+        raise DeliverySelectionError(reason)
+    return data
+
+
+def _named_final(project_dir: Path, name: str) -> Path:
+    if not isinstance(name, str) or not name.lower().endswith(".mp4") or any(
+            sep in name for sep in ("/", ":", "\\\\")):
+        raise DeliverySelectionError("SELECTED_VIDEO_INVALID: select one MP4 filename in final/")
     final = project_dir / "final"
-    candidates = [p for p in sorted(final.glob("*.mp4")) if "before" not in p.name.lower()]
-    if not candidates:
-        raise SystemExit(f"BLOCKED: {final} 下没有可用成片")
-    return candidates[-1]
+    path = final / name
+    if not path.is_file():
+        raise DeliverySelectionError("SELECTED_VIDEO_MISSING: restore the selected output or rerun review")
+    try:
+        local = path.resolve().is_relative_to(final.resolve())
+    except (OSError, RuntimeError):
+        local = False
+    if not local:
+        raise DeliverySelectionError("SELECTED_VIDEO_INVALID: select an MP4 inside final/")
+    return path
+
+
+def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
+    receipts = project_dir / "receipts"
+    production = _selection_record(
+        receipts / "produce-video.json",
+        "VIDEO_SELECTION_REQUIRED: no readable production receipt; choose and review a final render")
+    if (production.get("schema") != "contentops.produce-video/v1"
+            or production.get("state") != "QC_PASSED"
+            or production.get("mode") != "STRICT"):
+        raise DeliverySelectionError(
+            "VIDEO_SELECTION_REQUIRED: run STRICT production with current technical QC")
+    target = production.get("video")
+    prefix = "project://final/"
+    if not isinstance(target, str) or not target.startswith(prefix):
+        raise DeliverySelectionError("SELECTED_VIDEO_INVALID: missing final target in production receipt")
+    video = _named_final(project_dir, target[len(prefix):])
+    qc_name = f"qc-report-{video.stem}.json"
+    if production.get("qc_receipt") != qc_name:
+        raise DeliverySelectionError("SELECTED_QC_REQUIRED: receipt does not select this video's QC")
+    qc = _selection_record(
+        receipts / qc_name, "SELECTED_QC_REQUIRED: rerun QC for the selected output")
+    digest = production.get("video_sha256")
+    if (qc.get("schema") != QC_CANONICAL_SCHEMA or qc.get("currency") != CURRENCY_CURRENT
+            or qc.get("overall") != "PASS" or qc.get("graded_target") != target
+            or qc.get("graded_video_sha256") != digest):
+        raise DeliverySelectionError("SELECTED_QC_REQUIRED: selected version and current QC disagree")
+    if not matches_graded_video(qc, video):
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    return video, {
+        "scope": "TECHNICAL_QC_BOUND",
+        "target": target,
+        "sha256": digest,
+        "production_receipt": "receipts/produce-video.json",
+        "qc_receipt": f"receipts/{qc_name}",
+    }
 
 
 def _probe(path: Path) -> dict[str, Any]:
@@ -293,28 +355,66 @@ def _resolve_tid(args: argparse.Namespace, project: dict[str, Any], account: dic
     return {"category": value} if value else {}
 
 
+def _apply_review_state(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
+    """Separate a byte-bound candidate for local review from a human-selected version."""
+    selection = package["video_selection"]
+    try:
+        review = _selection_record(project_dir / "receipts" / "human-review.json", "")
+    except DeliverySelectionError:
+        review = {}
+    reviewed = (
+        review.get("decision") in ("APPROVE", "APPROVED")
+        and all(isinstance(review.get(key), str) and review[key].strip()
+                for key in ("reviewer", "reviewed_at"))
+        and review.get("video_target") == selection["target"]
+        and review.get("video_sha256") == selection["sha256"]
+    )
+    package["video_review"] = "APPROVED_CURRENT_VIDEO" if reviewed else "AWAITING_VIDEO_REVIEW"
+    for row in [package, *(package.get("platforms") or [])]:
+        if row.get("state") in (video_package.STATE_READY, "AWAITING_VIDEO_REVIEW"):
+            row["state"] = video_package.STATE_READY if reviewed else "AWAITING_VIDEO_REVIEW"
+    return package
+
+
 def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     package_file = project_dir / DELIVERY_DIR / "video-package.json"
     if args.command in ("status", "dispatch") and package_file.is_file():
-        return json.loads(package_file.read_text(encoding="utf-8"))
+        package = _selection_record(package_file, "STALE_VIDEO_PACKAGE: run pack again")
+        video, selection = _production_selection(project_dir)
+        if (package.get("video_selection") != selection
+                or package.get("video_sha256") != selection["sha256"]
+                or package.get("video") != str(video)):
+            raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
+        return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
 
 
 def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     data = _project_yaml(project_dir)
     account = _account_for(project_dir, data)
-    video = _pick_video(project_dir)
+    diagnostic = getattr(args, "diagnostic_video", "")
+    if diagnostic:
+        if args.command != "plan":
+            raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
+        video = _named_final(project_dir, diagnostic)
+        selection = {"scope": "DIAGNOSTIC_ONLY", "target": f"project://final/{video.name}"}
+    else:
+        video, selection = _production_selection(project_dir)
     media = _probe(video)
+    if not diagnostic and media["sha256"] != selection["sha256"]:
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     hook = _hook_end(project_dir)
 
     delivery = project_dir / DELIVERY_DIR
+    write_derivatives = getattr(args, "command", None) != "plan"
     thumbnails: dict[str, str] = {}
-    if getattr(args, "thumbnails", False):
+    if write_derivatives and getattr(args, "thumbnails", False):
         thumbnails = _extract_thumbnails(video, delivery / "thumbnails", hook or 0.0)
 
     horizontal: dict[str, Any] = {}
-    if getattr(args, "horizontal", False):
+    if write_derivatives and getattr(args, "horizontal", False):
         horizontal = _horizontal_variant(video, delivery / "horizontal")
+        horizontal["selection_scope"] = "DIAGNOSTIC_ONLY"
 
     supplied = _resolve_tid(args, data, account)
 
@@ -330,13 +430,18 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     package["supplied_args"] = dict(supplied)
     package["video"] = media["path"]
     package["video_sha256"] = media["sha256"]
+    package["video_selection"] = selection
+    if diagnostic:
+        package["state"] = "DIAGNOSTIC_ONLY"
+        for entry in package.get("platforms") or []:
+            entry["state"] = "DIAGNOSTIC_ONLY"
     package["thumbnail_kind"] = "MECHANICAL_FRAME_CROP" if thumbnails else "NONE"
     package["thumbnails"] = thumbnails
     if horizontal:
         package["horizontal"] = horizontal
     package["source_platforms"] = list(account.get("platforms") or [])
     package["derived_platforms"] = list(account.get("derived_platforms") or [])
-    return package
+    return package if diagnostic else _apply_review_state(project_dir, package)
 
 
 def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
@@ -357,6 +462,8 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "account": package.get("account"),
         "state": package.get("state"),
         "video_sha256": package.get("video_sha256"),
+        "video_selection": package.get("video_selection"),
+        "video_review": package.get("video_review"),
         "media": package.get("media"),
         "thumbnail_kind": package.get("thumbnail_kind"),
         "horizontal": package.get("horizontal") or {},
@@ -422,14 +529,9 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     results: list[dict[str, Any]] = []
 
     variant_file = str(package.get("video") or "")
-    variant_note = "VERTICAL_PRIMARY"
     if getattr(args, "variant", "vertical") == "horizontal":
-        horizontal = package.get("horizontal") or {}
-        if horizontal.get("state") == "DERIVED" and horizontal.get("path"):
-            variant_file = str(horizontal["path"])
-            variant_note = str(horizontal.get("variant") or "DERIVED")
-        else:
-            variant_note = "HORIZONTAL_NOT_PACKED: 先用 pack --horizontal 生成"
+        raise DeliverySelectionError("VARIANT_SELECTION_REQUIRED: the blurred carrier is diagnostic only")
+    variant_note = "SELECTED_PRIMARY"
 
     # The packer already resolved a category from project/DNA. A flag on this
     # invocation wins, because the operator is looking at the video right now.
@@ -603,12 +705,14 @@ def main(argv: list[str] | None = None) -> int:
         choices=("plan", "pack", "status", "dispatch", "login", "check", "record"),
     )
     parser.add_argument("--project", required=True, help="project directory")
+    parser.add_argument("--diagnostic-video", default="", metavar="FILE.mp4",
+                        help="plan only: inspect this filename in final/ without QC or handoff")
     parser.add_argument("--thumbnails", action="store_true",
                         help="extract mechanical frame stills per ratio (ffmpeg)")
     parser.add_argument("--horizontal", action="store_true",
                         help="derive a 1920x1080 blurred-pad carrier (labelled variant)")
     parser.add_argument("--variant", choices=("vertical", "horizontal"), default="vertical",
-                        help="which file dispatch should hand over")
+                        help="horizontal carriers are diagnostic; handoff requires a reviewed native output")
     parser.add_argument("--tid", default="", help="bilibili category id (human supplied)")
     parser.add_argument("--platforms", default="", help="comma separated subset")
     parser.add_argument("--platform", default="", help="single platform (login/check/record)")
@@ -644,13 +748,29 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0 if record(project_dir, args)["accepted"] else 2
 
+    try:
+        if args.diagnostic_video and args.command != "plan":
+            raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
+        if args.variant == "horizontal":
+            raise DeliverySelectionError(
+                "VARIANT_SELECTION_REQUIRED: the blurred carrier has no current reviewed version; "
+                "select a natively rendered output through STRICT production")
+        package = _load_or_pack(project_dir, args)
+        if args.command == "dispatch" and package.get("video_review") != "APPROVED_CURRENT_VIDEO":
+            raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
+    except DeliverySelectionError as exc:
+        _emit({"state": "BLOCKED", "reason": str(exc),
+               "publish_authorized": False, "production_ready": False})
+        return DISPATCH_REFUSED_EXIT
+
     if args.command == "plan":
-        package = pack(project_dir, args)
         _emit({
             "project": package.get("project"),
             "account": package.get("account"),
             "state": package.get("state"),
             "media": package.get("media"),
+            "video_selection": package.get("video_selection"),
+            "video_review": package.get("video_review"),
             "hook_s": package.get("hook_s"),
             "platforms": [
                 {"platform_id": e["platform_id"], "state": e["state"],
@@ -662,8 +782,6 @@ def main(argv: list[str] | None = None) -> int:
             "note": "plan 不写文件；落盘请用 pack",
         })
         return 0
-
-    package = _load_or_pack(project_dir, args)
 
     if args.command in ("pack", "status"):
         summary = _write(project_dir, package)
