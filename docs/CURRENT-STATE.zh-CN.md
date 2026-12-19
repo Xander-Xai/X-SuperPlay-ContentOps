@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`. #305 候选将具名共享文案绑定到共用内容，图文只不依赖视频专属 motion/timeline.json；不新增生产或发布权限。
 > 最后验证：2026-12-18，`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`（#278）；本地配乐试听与跨宿主验收设计在尚未合入的草稿 #289。未改生产、未用本人额度、未做真实平台验收。
 > 最后验证：2026-12-17，`main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`（#272）；X 账号身份和私有经验台账在尚未合入的[草稿 PR #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281)。未运行独立宿主或真实平台。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
@@ -62,6 +63,13 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-19 共享文案作用域基线
+
+| 项目 | 已核验状态 |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| 范围 | #305 候选将具名共享文案绑定到共用内容，图文只不依赖视频专属 motion/timeline.json；不新增生产或发布权限。 |
 
 ### Git — 2026-12-18 专业内容制作审计
 

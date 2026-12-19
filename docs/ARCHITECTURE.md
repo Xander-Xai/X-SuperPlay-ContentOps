@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > Last verified: 2026-12-18 The optional audition reuses the rights gate, BGM planner and installed FFmpeg. It does not change M5 composition, provider authorization, or publication.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
@@ -386,3 +387,7 @@ Current: no fork. No upstream modification. `assemble_easel.py` is an ADAPTER
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+
+### Shared copy v2: review scope
+
+At new named VIDEO copy approval, the existing receipt records a projection binding the spoken copy, claim/evidence authorities and permission records; a signed author-bound research decision is still required. Derivation requires current full VIDEO review and both handoffs. An existing graphic can revalidate with matching signed projection after a video-only edit of `motion/timeline.json`, even if the video needs its own reapproval. Other video copy, declared assets and storyboard remain conservative invalidators. Core changes or a withdrawn decision block both; separate graphic editorial and delivery gates still apply. Keep historical v1 records as they are: they can only be checked if the earlier exact full review still proves their mapping, or the owner must re-review and deliberately rebind.

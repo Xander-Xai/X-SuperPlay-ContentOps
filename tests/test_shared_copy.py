@@ -1,6 +1,7 @@
 """Shared source and native graphic projection; synthetic fixtures only."""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ from contentops.content_kernel.handoff import build_handoff, write_handoff, VIDE
 from contentops.graphic import build_package, write_package, GraphicPackageError
 from contentops.platforms.multichannel import MultiChannelAdapter, AdapterError
 import graphic_offline
+from process_utils import hidden_run, python_executable
 from test_script_draft import _sandbox, _approved_topic, TOPIC
 from test_graphic_workflow import _project, _input
 
@@ -27,7 +29,7 @@ class SharedCopyTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = _sandbox(tmp.name).resolve()
+        self.root = _sandbox(str(Path(tmp.name) / "图文 审阅")).resolve()
         self.source = _approved_topic(self.root)
         self.graphic = self.root / "projects" / "graphic"
         self.graphic.mkdir()
@@ -108,6 +110,134 @@ class SharedCopyTests(unittest.TestCase):
             graphic_offline.build(self.root, self.graphic, ["x"])
         with self.assertRaises(ValueError):
             graphic_offline.build(self.root, self.graphic, ["xiaohongshu_image"])
+
+    def _video_approve(self):
+        return copy_review.decide(self.source, status_value="APPROVED", reviewer="New Fixture Reviewer",
+                                  opinion="Synthetic current copy and scoped source",
+                                  reviewed_at="2026-12-18T00:00:00Z")
+
+    def _local_cli(self, module, *args):
+        # Same parser and producers, with only their project root pointed at
+        # the synthetic sandbox. No network, provider or visibility changes.
+        launcher = ("import importlib,sys; from pathlib import Path; "
+                    "sys.path.insert(0, sys.argv.pop(1)); "
+                    "cli = importlib.import_module(sys.argv.pop(1)); "
+                    "cli.ROOT = Path(sys.argv.pop(1)); sys.exit(cli.main())")
+        return hidden_run([python_executable(), "-c", launcher, str(ROOT / "scripts"), module, str(self.root), *args],
+                          capture_output=True, text=False, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                          cwd=self.root, timeout=45, check=False)
+
+    def test_approved_graphic_and_native_cli_survive_video_retiming_and_reapproval(self):
+        import native_editorial_draft as native
+
+        timeline = self.source / copy_review.VIDEO_TIMELINE
+        write(timeline, {"shots": [{"placement_id": "P-01", "duration": 2}]})
+        approval = self._video_approve()
+        bound = self._local_cli("shared_copy", "--source", str(self.source), "--project", str(self.graphic))
+        self.assertEqual(bound.returncode, 0, bound.stderr)
+        self.assertEqual(json.loads(bound.stdout)["title"], TOPIC)
+        record, package = self.package()
+        self.assertEqual(record[copy_review.SHARED_PROJECTION], approval[copy_review.SHARED_PROJECTION])
+        before = self._local_cli("graphic_offline", "--project", str(self.graphic), "--platform", "zhihu")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        draft = native.current(self.root, self.graphic, "zhihu")
+        draft["reviewer"] = "Fixture Person"
+        draft["title_review_note"] = "Synthetic title retained"
+        draft["claims"][0]["review_note"] = "Synthetic claim retained"
+        draft_file = self.graphic / "fixture-native-draft.json"
+        approval_file = self.graphic / "fixture-native-approval.json"
+        write(draft_file, draft)
+        receipt = native.approval(self.root, self.graphic, "zhihu", draft, reviewer="Fixture Person",
+                                  opinion="Synthetic independent native preview", confirmed=True)
+        write(approval_file, receipt)
+        native_args = ("export", "--project", str(self.graphic), "--platform", "zhihu", "--confirm",
+                       "--draft", str(draft_file), "--approval", str(approval_file),
+                       "--output-dir", str(self.graphic / "native-output"))
+        exported = self._local_cli("native_editorial_draft", *native_args)
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        manifest = json.loads(exported.stdout)
+        self.assertFalse(manifest["production_ready"] or manifest["publish_authorized"])
+        art = self.graphic / "native-output" / manifest["body_file"]
+        self.assertEqual(hashlib.sha256(art.read_bytes()).hexdigest(), manifest["body_sha256"])
+        self.assertIn(self.text, art.read_text(encoding="utf-8"))
+
+        write(timeline, {"shots": [{"placement_id": "P-01", "duration": 5}]})
+        self.assertEqual(copy_review.status(self.source)["state"], "STALE")
+        with self.assertRaises(shared_copy.SharedCopyError):
+            shared_copy.verify_video(self.root, self.source)
+        after = self._local_cli("graphic_offline", "--project", str(self.graphic), "--platform", "zhihu")
+        self.assertEqual((after.returncode, after.stdout), (0, before.stdout), after.stderr)
+        retimed = self._local_cli("native_editorial_draft", *native_args)
+        self.assertEqual((retimed.returncode, retimed.stdout), (0, exported.stdout), retimed.stderr)
+
+        changed_approval = self._video_approve()
+        self.assertNotEqual(changed_approval["copy_sha256"], approval["copy_sha256"])
+        self.assertEqual(changed_approval[copy_review.SHARED_PROJECTION], approval[copy_review.SHARED_PROJECTION])
+        self.assertEqual(shared_copy.verify_video(self.root, self.source), record)
+        new_review = self._local_cli("native_editorial_draft", *native_args)
+        self.assertEqual((new_review.returncode, new_review.stdout), (0, exported.stdout), new_review.stderr)
+        draft["title"] = "A different graphic title"
+        write(draft_file, draft)
+        self.assertEqual(self._local_cli("native_editorial_draft", *native_args).returncode, 4)
+        self.assertEqual(shared_copy.verify_video(self.root, self.source), record)
+        self.assertFalse(package["publish_authorized"])
+
+    def test_shared_bytes_and_author_revocation_still_block_graphic_and_video(self):
+        pack = self.source / "00_brief/evidence-pack.json"
+        write(pack, {"fixture": "approved local evidence pack"})
+        self._video_approve()
+        _, package = self.package()
+        authorities = (self.source / "script/master.md", self.source / "script/claim-map.json",
+                       self.source / "00_brief/source-permissions.json", self.evidence,
+                       self.source / preresearch.AUTHOR_DIRECTION, pack)
+        for path in authorities:
+            with self.subTest(path=path.name):
+                before = path.read_bytes()
+                path.write_bytes(before + b" ")
+                with self.assertRaises(shared_copy.SharedCopyError):
+                    shared_copy.verify_package(self.root, self.graphic, package)
+                with self.assertRaises(shared_copy.SharedCopyError):
+                    shared_copy.verify_video(self.root, self.source)
+                path.write_bytes(before)
+        original_bundle = self.bundle.read_bytes()
+        bundle = json.loads(original_bundle)
+        write(self.bundle, {**bundle, "status": "draft"})
+        with self.assertRaises(shared_copy.SharedCopyError):
+            shared_copy.verify_package(self.root, self.graphic, package)
+        with self.assertRaises(shared_copy.SharedCopyError):
+            shared_copy.verify_video(self.root, self.source)
+        self.bundle.write_bytes(original_bundle)
+        # A new VIDEO approval over changed shared wording is valid for the
+        # video review gate but cannot bless the existing graphic binding.
+        master = self.source / "script/master.md"
+        original_master = master.read_bytes()
+        master.write_text("Changed master wording", encoding="utf-8")
+        self._video_approve()
+        self.assertTrue(copy_review.status(self.source)["ok"])
+        stale = self._local_cli("graphic_offline", "--project", str(self.graphic), "--platform", "zhihu")
+        self.assertEqual(stale.returncode, 4, stale.stderr)
+        master.write_bytes(original_master)
+        self._video_approve()
+        self.assertTrue(shared_copy.verify_package(self.root, self.graphic, package))
+        copy_review.decide(self.source, status_value="CHANGES_REQUESTED", reviewer="Fixture Person",
+                           opinion="Withdraw synthetic decision", reviewed_at="2026-12-18T01:00:00Z")
+        self.assertFalse(copy_review.status(self.source)["ok"])
+        with self.assertRaises(shared_copy.SharedCopyError):
+            shared_copy.verify_package(self.root, self.graphic, package)
+
+    def test_historical_binding_is_read_only_and_cannot_assume_a_graphic_scope(self):
+        # Materialise an actual v1 binding by reconstructing its exact old
+        # record against a still-current named review (no guessed digest).
+        historical, _ = shared_copy._snapshot(self.root, self.source, stored={"schema": shared_copy.LEGACY_SCHEMA})
+        record_path = self.source / shared_copy.VIDEO_RECORD
+        record_path.write_bytes(shared_copy.json_bytes(historical))
+        record, package = self.package()
+        self.assertEqual(record, historical)
+        shared_copy.verify_package(self.root, self.graphic, package)
+        write(self.source / copy_review.VIDEO_TIMELINE, {"shots": [{"duration": 5}]})
+        with self.assertRaisesRegex(shared_copy.SharedCopyError, "historical shared copy.*re-review"):
+            shared_copy.verify_package(self.root, self.graphic, package)
+        self.assertEqual(json.loads(record_path.read_bytes()), historical)
 
     def test_video_production_requires_converted_inputs(self):
         record, _ = self.package()

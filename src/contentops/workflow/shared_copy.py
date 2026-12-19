@@ -22,7 +22,8 @@ from contentops.script import draft as script_draft
 from contentops.script import m5_bridge
 from contentops.workflow import copy_review, preresearch
 
-SCHEMA = "contentops.shared-copy/v1"
+LEGACY_SCHEMA = "contentops.shared-copy/v1"
+SCHEMA = "contentops.shared-copy/v2"
 VIDEO_RECORD = Path("receipts/shared-copy-video.json")
 GRAPHIC_RECORD = Path("receipts/shared-copy-graphic.json")
 GRAPHIC_DRAFT = Path("shared-copy.md")
@@ -112,6 +113,11 @@ def binding(value):
 
 
 def snapshot(root, source):
+    """Create an initial shared binding only while the full named review is current."""
+    return _snapshot(root, source)
+
+
+def _snapshot(root, source, *, stored=None, for_graphic=False):
     root, source = Path(root).resolve(), Path(source).resolve()
     ref = project_ref(root, source)
     try:
@@ -122,9 +128,30 @@ def snapshot(root, source):
         research = preresearch.require(source)
         if research.get("intent_bound_to_brief") is not True:
             raise SharedCopyError("signed research must bind the exact routed intent")
-        approval = copy_review.require_approved(source)
-        if not approval.get("reviewer") or not approval.get("opinion"):
-            raise SharedCopyError("copy review needs named human and opinion")
+        version = stored["schema"] if stored else SCHEMA
+        if version not in (LEGACY_SCHEMA, SCHEMA):
+            raise SharedCopyError("unknown shared copy binding; re-review and rebind")
+        if version == LEGACY_SCHEMA:
+            try:
+                approval = copy_review.require_approved(source)
+            except copy_review.CopyReviewRequired:
+                raise SharedCopyError("historical shared copy has no verified scope; re-review and rebind") from None
+            projection = None
+        else:
+            if not for_graphic:
+                approval = copy_review.require_approved(source)
+            decision = copy_review.load(source)
+            projection = (stored or decision or {}).get(copy_review.SHARED_PROJECTION)
+            if not copy_review._is_sha256(projection):
+                raise SharedCopyError("shared scope is missing from named review; re-review and rebind")
+            scoped_status = copy_review._status(source, shared_projection=projection)
+            if not scoped_status["ok"]:
+                raise SharedCopyError("shared content review is not current: " + scoped_status["detail"])
+            # Keep the already-bound original copy receipt identity. A new
+            # full video review over the same common content is not a rebind.
+            original_copy_sha = stored.get("copy_sha256") if stored else approval["copy_sha256"]
+            if not copy_review._is_sha256(original_copy_sha):
+                raise SharedCopyError("invalid historical copy identity; re-review and rebind")
         validated = script_draft.check(source)
         if not validated["ok"]:
             raise SharedCopyError("canonical script claim validation failed")
@@ -176,12 +203,15 @@ def snapshot(root, source):
         if not any(row["evidence"] for row in lineage):
             raise SharedCopyError("no factual evidence in shared copy")
         body = ("\n\n".join(texts) + "\n").encode("utf-8")
-        record = {"schema": SCHEMA, "source_project": ref, "account_id": account,
+        record = {"schema": version, "source_project": ref, "account_id": account,
                   "brief_id": brief.get("brief_id"), "brief_sha256": gate["content_digest"],
-                  "research_sha256": research["artifacts_sha256"], "copy_sha256": approval["copy_sha256"],
+                  "research_sha256": research["artifacts_sha256"],
+                  "copy_sha256": original_copy_sha if version == SCHEMA else approval["copy_sha256"],
                   "permissions_sha256": digest(read(inside(source, m5_bridge.PERMISSIONS_FILE))),
                   "bundle_binding": binding(video), "title": title, "claim_lineage": lineage,
                   "draft_sha256": digest(body), "production_ready": False, "publish_authorized": False}
+        if version == SCHEMA:
+            record[copy_review.SHARED_PROJECTION] = projection
         record["shared_copy_id"] = "SC-" + digest(encode(record))[:24]
         return record, body
     except SharedCopyError:
@@ -210,13 +240,20 @@ def prepare(root, source, graphic):
     target_ref = project_ref(root, graphic)
     if source == graphic:
         raise SharedCopyError("video and graphic projects must remain independent")
-    record, body = snapshot(root, source)
+    existing = inside(source, VIDEO_RECORD)
+    if existing.exists():
+        current = document(existing)
+        record, body = _snapshot(root, source, stored=current)
+        if record != current:
+            raise SharedCopyError("shared copy review is stale; rebind after current review")
+    else:
+        record, body = snapshot(root, source)
     target, _ = handoff_for(root, graphic, GRAPHIC_TEXT)
     if binding(target) != record["bundle_binding"]:
         raise SharedCopyError("the two handoffs must use one Bundle, source map and account treatment")
     if (target.get("platform") or {}).get("platform_id") not in {"wechat_article", "zhihu", "csdn"}:
         raise SharedCopyError("shared graphic package requires an existing non-X editorial registry row")
-    derived = {"schema": SCHEMA, "shared_copy_id": record["shared_copy_id"],
+    derived = {"schema": record["schema"], "shared_copy_id": record["shared_copy_id"],
                "source_project": record["source_project"], "graphic_project": target_ref,
                "source_record_sha256": digest(json_bytes(record)), "draft_sha256": digest(body),
                "production_ready": False, "publish_authorized": False}
@@ -232,12 +269,16 @@ def prepare(root, source, graphic):
     return record
 
 
-def verify_video(root, source):
-    record, _ = snapshot(root, source)
+def _verify_source(root, source, *, for_graphic=False):
     stored = document(inside(source, VIDEO_RECORD))
+    record, _ = _snapshot(root, source, stored=stored, for_graphic=for_graphic)
     if stored != record:
         raise SharedCopyError("shared copy review is stale; rebind after current review")
     return record
+
+
+def verify_video(root, source):
+    return _verify_source(root, source)
 
 
 def verify_video_production(root, source):
@@ -256,14 +297,14 @@ def verify_graphic(root, graphic, *, handoff, title, draft):
     root, graphic = Path(root).resolve(), Path(graphic).resolve()
     target_ref = project_ref(root, graphic)
     stored = document(inside(graphic, GRAPHIC_RECORD))
-    if stored.get("schema") != SCHEMA or stored.get("graphic_project") != target_ref:
+    if stored.get("schema") not in (LEGACY_SCHEMA, SCHEMA) or stored.get("graphic_project") != target_ref:
         raise SharedCopyError("invalid graphic shared-copy binding")
     source = inside(root, stored["source_project"])
-    record = verify_video(root, source)
+    record = _verify_source(root, source, for_graphic=True)
     target, _ = handoff_for(root, graphic, GRAPHIC_TEXT)
     if handoff != target or binding(target) != record["bundle_binding"]:
         raise SharedCopyError("graphic handoff differs from current shared Bundle")
-    expected = {"schema": SCHEMA, "shared_copy_id": record["shared_copy_id"],
+    expected = {"schema": record["schema"], "shared_copy_id": record["shared_copy_id"],
                 "source_project": record["source_project"], "graphic_project": target_ref,
                 "source_record_sha256": digest(json_bytes(record)), "draft_sha256": record["draft_sha256"],
                 "production_ready": False, "publish_authorized": False}

@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > Last verified: 2026-12-18 The #289 candidate first verifies a bounded local mix and defines three-topic/two-host acceptance; professional production and real host acceptance remain unverified.
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
