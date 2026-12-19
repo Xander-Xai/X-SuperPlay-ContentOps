@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "docs/251-current-state-281-sync-20261219",
+      "pr": 355,
+      "created": "2026-12-19",
+      "purpose": "Sync CURRENT-STATE EN/ZH current facts for merged PR #281 and main f633d16b, preserving the 2026-12-17 snapshot as historical; no code change",
+      "status": "merged",
+      "expires": "2027-01-18"
     }
   ]
 }
