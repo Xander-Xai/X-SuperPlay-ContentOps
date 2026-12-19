@@ -653,6 +653,21 @@ class ZhihuTests(unittest.TestCase):
             self.assertEqual(out["collection"]["stale_sources"], [])
             self.assertEqual(out["report"]["candidates"][0]["decision"], "OBSERVE")
             self.assertTrue(all("百度" not in row["title"] for row in out["report"]["candidates"]))
+            self.assertEqual([row["url"] for row in out["hotspot_candidates"]],
+                             [QUESTION + "555"])
+            candidates_path = Path(raw) / "zhihu-hotspot-output.json"
+            candidates_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+            reimported = zhihu_ops.hotspots(ROOT, input_path=candidates_path)
+            self.assertEqual([row["url"] for row in reimported["observations"]],
+                             [QUESTION + "555"])
+            import editorial_ops
+            directory = Path(raw) / "editorial-hotspots"
+            editorial_ops.init(directory)
+            imported = editorial_ops.import_hotspots(directory, candidates_path, "agent",
+                                                     zhihu.PROFILE)
+            self.assertEqual(imported["added"], 1)
+            signals = (directory / "signals.csv").read_text(encoding="utf-8")
+            self.assertIn(QUESTION + "555", signals)
 
             stale = _trendradar_db(
                 Path(raw) / "2020-01-01.db",

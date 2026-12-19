@@ -272,7 +272,9 @@ def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0,
     if input_path is not None:
         raw = _read_input(input_path)
         if isinstance(raw, dict):
-            raw = raw.get("candidates") if "candidates" in raw else raw.get("items")
+            raw = (raw.get("hotspot_candidates") if "hotspot_candidates" in raw
+                   else raw.get("candidates") if "candidates" in raw
+                   else raw.get("items"))
         if not isinstance(raw, list) or len(raw) > 200:
             raise ValueError("hotspot input must be a candidates JSON array")
         candidates = []
@@ -298,7 +300,7 @@ def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0,
         candidates = result.candidates
         collection = result.to_dict()
     now = datetime.now(timezone.utc)
-    observations, provenance = [], []
+    observations, provenance, hotspot_candidates = [], [], []
     for row in candidates:
         url = row.get("url")
         try:
@@ -316,6 +318,7 @@ def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0,
                        "risk": "unknown", "existing_answers": [], "unanswered": "",
                        "owner_contribution": "", "evidence_urls": []}
         observations.append(observation)
+        hotspot_candidates.append(row)
         provenance.append({"url": question, "title": title,
                            "candidate_id": row.get("candidate_id"),
                            "source_id": row.get("source_id"),
@@ -326,6 +329,7 @@ def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0,
     return {"schema": "contentops.zhihu-hotspot-discovery/v1", "platform": "zhihu",
             "source_state": report["source_state"], "source_plan": summary,
             "collection": collection, "observations": observations,
+            "hotspot_candidates": hotspot_candidates,
             "provenance": provenance, "report": report, "skipped": skipped,
             "network_used": bool(collect),
             "external_action": "read_only_public_fetch" if collect else "none",

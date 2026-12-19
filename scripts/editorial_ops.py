@@ -282,6 +282,8 @@ def import_hotspots(directory, input_file, topic, account):
     if dna.get("slug") != account:
         raise ValueError("unknown account")
     data = json.loads(input_file.read_text(encoding="utf-8-sig"))
+    if isinstance(data, dict) and isinstance(data.get("hotspot_candidates"), list):
+        data = data["hotspot_candidates"]
     if not isinstance(data, list) or any(not isinstance(c, dict) for c in data):
         raise ValueError("expected candidates JSON array")
     rows = load(directory, "signals.csv")
