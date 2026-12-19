@@ -860,3 +860,7 @@ Use `video_deliver.py pack --project <project> --thumbnails` to crop three mecha
 ### Move a video delivery package (#323)
 
 Move or copy the complete project directory. The package stores project-relative video, thumbnail, caption source and diagnostic carrier references. Status and dispatch resolve them against the project supplied now, not the original workspace. Unchanged reviewed bytes keep their identity; stale/missing media still blocks, and a changed caption or cover requires repacking. Older absolute-path packages must be replaced with `video_deliver.py pack`; they are not guessed or migrated automatically. Dispatch command receipts describe one invocation and may show then-current absolute arguments. They are not portable or replayable plans.
+
+### Check the actual display aspect (#312)
+
+The video plan measures exact display aspect from decoded stream metadata: coded width/height times sample aspect ratio, then rotation. Display dimensions shown as integer pixels are for readability only; exact ratio checks never round 3:4 into 9:16. An absent/unspecified sample aspect uses the standard square-pixel default; invalid metadata, unsupported rotation or zero dimensions block. This does not change platform settings or the orientation you requested. Repack an older package if its aspect evidence is missing or disagrees with the current file.

@@ -632,6 +632,14 @@
       "purpose": "Draft project-relative reviewed video, thumbnail and caption paths plus migration verification; stacked on #343. Refs #323.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/312-measured-video-aspect",
+      "pr": 351,
+      "created": "2026-12-19",
+      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

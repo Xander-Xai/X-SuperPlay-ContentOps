@@ -47,6 +47,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from fractions import Fraction
 from subprocess import TimeoutExpired
 from typing import Any
 
@@ -218,20 +219,45 @@ def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
     return duration if 0 < duration < float("inf") else fallback
 
 
+def _strict_display_geometry(stream: dict[str, Any]) -> tuple[int, int, str]:
+    """Get an exact display ratio; integer display pixels are only descriptive."""
+    width, height = int(stream["width"]), int(stream["height"])
+    raw = stream.get("sample_aspect_ratio")
+    sar = Fraction(1) if raw in (None, "", "N/A") else Fraction(str(raw).replace(":", "/"))
+    if min(width, height) <= 0 or sar <= 0:
+        raise ValueError("unknown geometry")
+    rotation = next((row["rotation"] for row in stream.get("side_data_list") or []
+                     if isinstance(row, dict) and "rotation" in row), None)
+    if rotation is None:
+        rotation = (stream.get("tags") or {}).get("rotate", 0)
+    rotation = Fraction(str(rotation))
+    if rotation % 90:
+        raise ValueError("unsupported display rotation")
+    display_w, display_h = width * sar, Fraction(height)
+    if rotation % 180:
+        display_w, display_h = display_h, display_w
+    dar = display_w / display_h
+    if min(round(display_w), round(display_h)) <= 0:
+        raise ValueError("unknown display size")
+    return round(display_w), round(display_h), f"{dar.numerator}:{dar.denominator}"
+
+
 def _probe(path: Path) -> dict[str, Any]:
-    from qc_video import display_geometry, ffprobe_meta
+    from qc_video import ffprobe_meta
     try:
         payload = ffprobe_meta(path)
         stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
         fmt = payload.get("format") or {}
-        coded_w, coded_h = display_geometry({**stream, "side_data_list": [], "tags": {}})
-        width, height = display_geometry({**stream, "width": coded_w, "height": coded_h,
-                                          "sample_aspect_ratio": "1:1"})
+        try:
+            width, height, aspect = _strict_display_geometry(stream)
+        except (KeyError, ValueError, TypeError, OverflowError, ZeroDivisionError):
+            raise DeliverySelectionError("ASPECT_UNVERIFIED: invalid display geometry or rotation") from None
         seconds = float(fmt.get("duration") or 0.0)
         if width <= 0 or height <= 0 or not 0 < seconds < float("inf"):
             raise ValueError
         return {
             "path": str(path), "width": width, "height": height,
+            "aspect": aspect, "geometry_basis": "ffprobe-display-ratio/v1",
             "duration_s": seconds,
             "video_duration_s": _stream_duration(stream, seconds),
             "size_bytes": int(fmt.get("size") or path.stat().st_size),
@@ -248,7 +274,8 @@ def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[
     from qc_video import _expected_canvas, _native_full_decode
 
     width, height = media["width"], media["height"]
-    actual = "horizontal" if width > height else "vertical" if height > width else "square"
+    dar = Fraction(media["aspect"].replace(":", "/"))
+    actual = "horizontal" if dar > 1 else "vertical" if dar < 1 else "square"
     if requested != actual:
         raise DeliverySelectionError(
             f"VARIANT_SELECTION_REQUIRED: requested {requested}; selected file displays {width}x{height}; "
@@ -261,7 +288,7 @@ def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[
         qc = _selection_record(project_dir / selection["qc_receipt"], "VARIANT_NATIVE_QC_REQUIRED")
         native = any(row.get("id") == "native_storyboard_source_geometry" and row.get("ok") is True
                      for row in qc.get("checks") or [] if isinstance(row, dict))
-        if not is_native or (width, height) != (1920, 1080) or not native:
+        if not is_native or (width, height) != (1920, 1080) or dar != Fraction(16, 9) or not native:
             raise DeliverySelectionError(
                 "VARIANT_NATIVE_QC_REQUIRED: select a native 1920x1080 output with its native source QC; "
                 "a padded carrier is diagnostic only")
@@ -540,11 +567,14 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
                 or package.get("video_sha256") != selection["sha256"]
                 or package.get("video") != selection["target"]):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
+        measured = _probe(video)
+        if measured["sha256"] != selection["sha256"]:
+            raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+        stored_media = package.get("media") or {}
+        if any(stored_media.get(key) != measured[key] for key in ("aspect", "width", "height", "geometry_basis")):
+            raise DeliverySelectionError("VIDEO_PACKAGE_REPACK_REQUIRED: cached display geometry is not current")
         requested = getattr(args, "variant", None)
         if requested:
-            measured = _probe(video)
-            if measured["sha256"] != selection["sha256"]:
-                raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
             package["variant_selection"] = _validate_requested_variant(
                 project_dir, video, selection, measured, requested)
         else:
