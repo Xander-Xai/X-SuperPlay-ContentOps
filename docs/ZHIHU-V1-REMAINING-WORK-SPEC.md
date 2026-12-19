@@ -2,6 +2,14 @@
 
 > 状态：非 OK；本文件是后续工作清单，不是完成证明。核对日期：2026-12-19。
 
+## 候选比较与首题推荐：候选 b8e49dd9（无代码改动）
+
+- 2026-12-19 后续刷新：`main` `f633d16bc5d03b873ec28db7f047eeffa1033ac9`；#285 `736b9e4f`（OPEN/Draft，base `main`）；#286 `1d3479e8`（OPEN/Draft，base #285 分支）；#353 head `b290fe19d29b45789ce5e1bf8edee31f10ee139e`（OPEN/Draft，base #286 分支；[同头 CI 50485961456](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50485961456) 三项成功）；代码候选仍 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`。主工作区未提交修改、stash、其他 worktree 未改动。
+- 基于既有公开研究比较 5 个候选并**推荐 A《Codex可以100%正式接管所有编程工作了吗？》**（`https://www.zhihu.com/question/1999136031413384196`）：主题最贴合账号 AI 工具提效/技术科普定位与 AI 应用开发者受众，可用“100% 代码生成 ≠ 100% 工作接管”的清晰切口，有一手公开来源与可复用工作流/Agent 边界资料，便于 Owner 用真实协作经历补足；D（RAG）/C（Agent 核心）可作技术备选，B 依赖本人大量日常记录，E 与 C 相近且公开回答较早。详见 ignored `projects/_local/zhihu-research-20261219/research-notes.md`。公开搜索/转载不冒称仓库站内搜索或真实热榜。
+- 可访问性：A 的问题页与同答页本轮仍 **HTTP 403**；回答正文、票数、完整回答列表与问题当前补充均 **unknown**（只有 Owner Spec“讨论框架优化的成功与失败”摘要）。OpenAI《Harness engineering》（2026-02-11）与《Introducing Codex》（2025-05-16）成功打开核对；RAGAS（arXiv:2309.15217）成功打开；其余来源沿用前轮核对。读者需求/未解缺口仍是 Agent 建议，待本人确认。
+- 复核运行：`tests/test_zhihu_ops.py` 25/25、`tests/test_platform_learning_loop.py` 18/18；5 个候选 `discover` 仍全部 `OBSERVE`（缺 `owner_contribution`、理由含 `risk=low`）。未证实新的原需求工程缺陷，本轮无代码修复；未签研究、未写正式稿、未登录/付费/投递/发布。真实平台 15 格仍 **0/15**。
+- 下一步仅需 Owner：亲自打开知乎核实 A（或改选他题）的当前页面与完整回答；确认选题、真实经历/`owner_contribution`、可公开范围与 `risk=low`。确认后 Agent 再按现有门与本人具名预研究推进。
+
 ## 独立复核与公开候选研究：候选 b8e49dd9
 
 - 2026-12-19 本轮刷新：`main` `f633d16bc5d03b873ec28db7f047eeffa1033ac9`（不含知乎能力）；#285 `736b9e4fba068195152b3c6e7ede458587c66908`（OPEN/Draft，base `main`）；#286 `1d3479e82766ce62c3407035427738eb0f66c417`（OPEN/Draft，base `fix/graphic-v2-seven-platforms` 即 #285 分支）；#353 上轮 head `08780f78`（OPEN/Draft，base `feat/zhihu-native-operations-v1` 即 #286 分支，同头 CI 50482621233 成功）；本轮代码候选 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`，其上文档/报告提交不改代码。主工作区未提交修改、stash 与其他 worktree 未改动；Owner 在 19:48 更新的 Spec 已同步进本文件顶部原有段落并保留。

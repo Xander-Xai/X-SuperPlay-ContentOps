@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 独立验收报告
 
-> Last verified: 2026-12-19 — fixed code candidate `b8e49dd947ff9083b60374dccb2eb1685aeca1ee` (adds `public_search_result` provenance only; prior candidate `96849b00c985dfe0463c080ccdef0d6714b71692` fixed advisory heuristics/preamble; earlier `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Public candidate research was prepared for five real candidate questions (all `OBSERVE`, no signature/draft); real platform acceptance remains 0/15.
+> Last verified: 2026-12-19 — fixed code candidate `b8e49dd947ff9083b60374dccb2eb1685aeca1ee` (adds `public_search_result` provenance only; prior candidate `96849b00c985dfe0463c080ccdef0d6714b71692` fixed advisory heuristics/preamble; earlier `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Public candidate research was prepared for five real candidate questions (all `OBSERVE`, no signature/draft); subsequent recheck recommends candidate A《Codex可以100%正式接管所有编程工作了吗？》 for Owner confirmation, with direct Zhihu pages HTTP 403 and only limited/secondary answer summaries. Real platform acceptance remains 0/15.
 
 审计基线：本对话提供的《知乎自媒体运营体系：完整需求与验收标准 V1.0》Z001–Z100、S01–S30、15 个真实平台验收格及 L1–L5 定义。本报告不改写或缩减原始验收标准，只记录独立核对结果；候选自报矩阵见 [ZHIHU-V1-ACCEPTANCE.md](ZHIHU-V1-ACCEPTANCE.md)，运行手册见 [ZHIHU-NATIVE-OPS.md](ZHIHU-NATIVE-OPS.md)。
 
@@ -100,6 +100,14 @@
    - 三宿主：本轮只在 Claude Code 环境做代码/测试审计，未在 Claude Code、Codex、OpenCode 全新会话中实际运行自然语言启动/恢复；三者真实结果保持 `BLOCKED`，不能用仓库 Skill/CLAUDE 文件替代。
    - 外部事实变化：`claim_evidence pin/recheck` 只比较本地冻结来源的 SHA-256/字节，`recheck` 明确 `network_used=false`、`auto_monitor=false`；`copy_review` 会因本地 `claims/sources/*` 变化使旧审批失效，但外部网页变化不会主动触发。Z035 保持 L2 PARTIAL，须本人重新取证、更新快照、pin/check 并重审。
 6. **剩余工程缺口（已证实、本轮未声称解决）**：官方热榜/搜索/已有回答 API 适配及账号 ACL/额度/费用核实；外部网页变化自动监测（当前只有本地快照）；语义级相关性/事实/原创/评论理解与查重（当前启发式有已知误判和漏判）；三宿主新会话真实行为与工具调用轨迹；任何真实平台发布/指标/跨平台运行证据。只修本次证实的来源标记缺口，不因缺少真实数据扩建系统。
+
+### 本轮后续：候选比较与首题推荐（无代码改动；候选 `b8e49dd9`）
+
+- 状态刷新：`main` `f633d16b`；#285 `736b9e4f`（OPEN/Draft，base `main`）；#286 `1d3479e8`（OPEN/Draft，base #285 分支）；#353 head `b290fe19d29b45789ce5e1bf8edee31f10ee139e`（OPEN/Draft，base #286 分支；[同 SHA CI 50485961456](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50485961456) 三项成功）。代码候选仍为 `b8e49dd9`；本轮未改代码。
+- 复核运行：`tests/test_zhihu_ops.py` 25/25、`tests/test_platform_learning_loop.py` 18/18；对 ignored `projects/_local/zhihu-research-20261219/candidates.json` 再运行 `zhihu_ops discover`，5 个候选均为 `OBSERVE`（缺 `owner_contribution`、理由含 `risk=low`），未伪造 ANSWER。
+- 候选比较（公开资料研究，未冒称仓库搜索/热榜）：A《Codex可以100%正式接管所有编程工作了吗？》最贴合 AI 工具提效/技术科普定位与 AI 应用开发者受众，切口可核查、可用一手公开资料支撑，且便于 Owner 用真实 Codex/Agent 协作经历补足；建议作为首题。D（RAG）与 C（Agent 核心/Prompt）可作为技术备选；B（日常 AI 工具提效）依赖大量本人日常记录且公开证据弱；E 与 C 相近但公开回答较早。完整对照、读者需求建议、可查证据与 A–E 大纲保存在 ignored `projects/_local/zhihu-research-20261219/research-notes.md`（未提交）。
+- 来源可访问性：本轮 A 的问题页与同题回答页仍为 **HTTP 403**，回答正文/票数/完整回答列表/问题当前补充均 **unknown**；Owner Spec 仅有“讨论框架优化的成功与失败”摘要。OpenAI《Harness engineering》（2026-02-11）与《Introducing Codex》（2025-05-16）成功打开并核对；RAGAS（arXiv:2309.15217）成功打开；其余 arXiv/Anthropic 资料沿用前轮已核对记录。公开网页搜索与二手摘要不是仓库站内搜索或真实热榜。
+- 范围与责任：本轮未证实新的原需求工程缺陷，故无新代码修复；A 的 `reader_need`/`unanswered` 仅为 Agent 建议，真实经历、`owner_contribution`、公开范围与 `risk=low` 须 Owner 亲自核实确认。确认前不签署预研究、不写正式母稿、不登录/付费/投递/发布。
 
 ## 4. 验收深度定义（原文）
 
@@ -267,7 +275,7 @@
 
 ## 8. 必须由本人完成的下一步（按顺序，先交付首个回答）
 
-1. **本人选定一个真实知乎问题并授权取证**（不等待 100 项）：本轮已准备 5 个公开候选的公开资料、有限已有回答对照、读者需求建议、可查证据链接与回答提纲（本地 ignored `projects/_local/zhihu-research-20261219/`，未提交；直接知乎页均返回 HTTP 403，需本人打开核实当前内容与完整回答）：
+1. **本人选定一个真实知乎问题并授权取证**（不等待 100 项）：本轮已准备 5 个公开候选的公开资料、有限已有回答对照、读者需求建议、可查证据链接与回答提纲（本地 ignored `projects/_local/zhihu-research-20261219/`，未提交；直接知乎页均返回 HTTP 403，需本人打开核实当前内容与完整回答）。**本轮推荐候选 A**（《Codex可以100%正式接管所有编程工作了吗？》），因其最贴合账号定位/受众、有一手公开来源且便于用本人真实 Agent 协作经历补足；排序与理由见报告 §3 后续小节。仍须 Owner 确认：
    - A（Owner Spec 已列）：[Codex可以100%正式接管所有编程工作了吗？](https://www.zhihu.com/question/1999136031413384196)，同题回答 `.../answer/2017030752542400599`（Owner Spec 记为讨论框架优化成败，待本人复核）。
    - B（Owner Spec 已列）：[你日常生活中都在用哪些 AI 工具提升效率？](https://www.zhihu.com/question/2038938447092638635)，同题回答 `.../answer/2041198303048683746`（Owner Spec 记为特定教学流程工具，待本人复核）。
    - C（Agent 补充）：[大模型Agent的核心还是prompt? 目前有什么挑战?](https://www.zhihu.com/question/628670548)，公开转载摘要引述同题回答 `.../answer/1999575175772016853`。
