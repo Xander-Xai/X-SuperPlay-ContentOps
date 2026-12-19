@@ -720,6 +720,14 @@
       "purpose": "Draft measured narration identity and timing/visual alignment contract; stacked on #345, no external audio. Refs #318.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "integration/dual-line-offline-uat-20261219",
+      "pr": 352,
+      "created": "2026-12-19",
+      "purpose": "Dual-line integration and reproducible local platform acceptance without publication (Refs #290 #251 #199 #296).",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
