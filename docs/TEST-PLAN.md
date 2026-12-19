@@ -1,6 +1,6 @@
 # Test Plan
 
-`tests/test_zhihu_ops.py` (23 checks) covers offline intake and substance-based screening, direct-answer opening, answer/article heuristic draft review with controlled positive/negative cases, context-aware advisory comment analysis, claim evidence/source pin-recheck, X asset provenance/backfeed and distinct local native formats; `tests/test_platform_learning_loop.py` covers 7/14/30-day review. Native editor, host discovery and operator release still require real evidence.
+`tests/test_zhihu_ops.py` (24 checks) covers offline intake and substance-based screening, direct-answer opening, answer/article heuristic draft review with controlled positive/negative cases and documented false-positive/false-negative limits, context-aware advisory comment analysis, claim evidence/source pin-recheck, X asset provenance/backfeed and distinct local native formats; `tests/test_platform_learning_loop.py` covers 7/14/30-day review. Native editor, host discovery and operator release still require real evidence.
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 

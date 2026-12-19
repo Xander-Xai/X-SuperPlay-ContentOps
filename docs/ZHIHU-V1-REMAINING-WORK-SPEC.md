@@ -2,6 +2,22 @@
 
 > 状态：非 OK；本文件是后续工作清单，不是完成证明。核对日期：2026-12-19。
 
+## 最新复核：候选 93faaf6b
+
+- PR #353 为 OPEN / Draft，head `93faaf6b054abce8d7906668432f16d9e9ab5e43`，base 为 `feat/zhihu-native-operations-v1`；[同头 CI](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50480288195) 三项成功；远端 main 为 `f633d16bc5d03b873ec28db7f047eeffa1033ac9`。#285 核实为 OPEN / Draft；#286 状态查询超时，不能据此断言其当前状态。
+- 本次在固定 head 的现有干净 worktree 定向运行 `python tests/test_zhihu_ops.py`（23/23）和 `python tests/test_platform_learning_loop.py`（18/18），均退出 0。其余回归和 dev_check 沿用候选独立报告，不冒称本次复跑。
+- 静态核查 `zhihu_review.py`：存在回答/文章启发式检查、阻断和人工审核标记；词项重合、链接和标记检查不证明语义相关、证据真实或原创质量。真实来源发现、选题、原生成品、平台编辑和三宿主行为按[最新独立报告](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/93faaf6b054abce8d7906668432f16d9e9ab5e43/docs/ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md)逐项保留未完成状态；报告称真实平台 0/15，本次未发现新的真实验收证据。
+- 下一步先依据真实问题和实际运行复核启发式的适用性与误判，发现缺陷才进行最小修复；合法来源不可用时保留人工路径，不将新增自动化或人工责任无条件视为已满足所有 Z 项。历史条目描述对应当时快照，不能覆盖本次状态。
+
+## 独立复核与最小修复：候选 96849b00
+
+- 2026-12-19 本轮重新核对：`main` `f633d16bc5d03b873ec28db7f047eeffa1033ac9`；#285 `736b9e4fba068195152b3c6e7ede458587c66908`（OPEN/Draft，base `main`）；#286 `1d3479e82766ce62c3407035427738eb0f66c417`（OPEN/Draft，base #285 分支；本次查询恢复成功）；#353 前轮 head `93faaf6b054abce8d7906668432f16d9e9ab5e43`（OPEN/Draft，base #286 分支，[CI 50480288195](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50480288195) 三项成功）；本轮代码候选 `96849b00c985dfe0463c080ccdef0d6714b71692`，其上文档/报告提交不改代码。主工作区未提交修改、stash 与其他 worktree 未改动。
+- 独立复核发现并修复的范围内缺陷：`zhihu_review.py` 原先把语义类启发式（词项重叠判答非所问、数字/研究句式判无依据、与已有回答包含度判复述）作为 `blocking`，会把合理改写/引用的有效草稿误阻断，且把关键词/链接存在当作语义/依据证明。现已将这些语义类发现降为 `review_required`（出口阻断只保留直答开头、缺可见链接、缺文章元数据/claim 未验证等客观结构项）；`answer_opening` 补充拒绝“这是一个关于…的问题/本文/下面/接下来”等前言开头。新增 `test_heuristic_review_false_positives_and_false_negatives_are_advisory` 记录：合理改写可被标记但不阻断；仅命中关键词+链接+无强标记空泛句仍可通过全部 blocking（假阴性，必须人工审核）；个人数字经历被启发式标记但不阻断。审查报告仍恒为 `heuristic_only=true`、`human_review_required=true`、`content_quality_passed=false` 并新增 `limitations`。
+- 复核验证：`tests/test_zhihu_ops.py` 24/24、`tests/test_platform_learning_loop.py` 18/18；其余定向回归与 `dev_check.py` 见独立报告。2026-12-19T11:24Z 再次只读实跑 `python scripts/zhihu_ops.py hotspots --collect --limit 10`，允许的公共列表源 `zhihu-hot` 仍 HTTP 500 三次失败 → `SOURCE_UNAVAILABLE`/`NOT_RUN`、0 条观察；未伪造候选或已有回答。没有使用非官方抓取或登录路径，因此 Agent 本轮无法产出真实候选的问题检索/已有回答研究/大纲，须等 Owner 提供真实问题或授权合法来源。
+- 真实调用链核对：`zhihu_ops` 导出链实际经过 `preresearch` → `claim_evidence`（`SourceArtifact`/`ClaimLedger`）→ `copy_review`（含 claims 与来源字节指纹）→ `graphic_offline`/`graphic.package`/`media.rights_gate`/`multichannel`，以及 `zhihu_review` 预审与 `zhihu_x_assets` 研究引用；`pin/recheck` 只检测本地来源快照，不调用外部网页。报告 Z012 矛盾已消除，Z035 保持 L2 PARTIAL（外部事实变化无自动监控）。
+- 仍未完成（保持未通过/阻断，不以合成测试代替）：真实热榜/站内搜索/已有回答读取（无权限/额度，公共列表源 HTTP 500）；真实回答/文章/想法的原创质量、平台编辑器、发布与 15 格；真实评论上下文建议；三宿主新会话自然语言启动/恢复；跨平台真实案例；真实指标与运营学习。上述各项证据均为工程/合成或本地快照级别。
+- 必须由本人完成：选定并授权真实问题与本人真实经历/可公开证据；确认 risk/owner_fit；填写/确认 claim evidence 与来源权限；本人具名签 pre-copy 与 copy review；在知乎原生编辑器检查、设置平台实际声明并发布、登记真实 URL；提供授权评论、真实 T+7/14/30 指标与授权 X 资产；核对账号 ACL/额度/费用及发布/收益/致知资格；在三宿主新会话实测。未代签、未登录、未付费、未投递、未发布。
+
 ## 知乎原生创作核查：2026-12-19
 
 依据[知乎创作者手册](https://www.zhihu.com/knowledge-plan/manual)和[知乎科技创作者指南](https://event.zhihu.com/tech-creator-guide/)，本项目的运营重点应是：围绕真实问题提供有用、有观点、有依据的回答；将适合系统论述的主题组织成文章；通过评论纠错、补充与追问发现需求。想法是轻量表达。具体效果及最佳配比须通过真实运营验证，不能承诺流量或转化。此定位不改变两条生产线及原始 Z/S 范围。
@@ -21,19 +37,6 @@
 - 本次只读核实 PR #353 仍为 OPEN / Draft，base 为 `feat/zhihu-native-operations-v1`，最新 head `f38dcdeba1dbb2cee4b29a711eaa79b8a2c8a4a5`；[同头 CI](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50477844174) 的 Ubuntu、Windows、Repo policy 均成功。远端 main 仍为 `f633d16bc5d03b873ec28db7f047eeffa1033ac9`。
 - 更新后的[独立验收报告](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/f38dcdeba1dbb2cee4b29a711eaa79b8a2c8a4a5/docs/ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md) 报告代码候选 `2e0b4af3cb6960dfcd417d27a7853334b3c844b5` 实现了热点导入、X 资产溯源、claim evidence、评论建议和周期复盘等补充；真实来源抓取曾 HTTP 500，真实平台验收 0/15。上述实现和本地测试是报告所述，本次未独立重跑，不据此宣布全部工程要求通过。
 - 下一步优先依据现有证据准备首个真实回答。本人需选择问题并确认可公开的经验与资料；具名研究和文案审核、登录及发布依各自授权门执行。其他工程事项以更新后的逐项报告和真实使用中确认的缺陷为依据，不按旧版清单重新开发。
-
-## 2026-12-19 原生创作核查交付更新
-
-- 固定候选：`main` `f633d16bc5d03b873ec28db7f047eeffa1033ac9`；#285 `736b9e4fba068195152b3c6e7ede458587c66908`；#286 `1d3479e82766ce62c3407035427738eb0f66c417`；#353 OPEN / Draft，base #286 分支，前轮 head `f38dcdeba1dbb2cee4b29a711eaa79b8a2c8a4a5`；本轮代码候选 `464df16a00266868cb3a0b37cef460bf57a153ae`（其上的文档/报告提交不改代码）。
-- 已修复（工程/合成测试，不代表真实内容通过）：
-  1. **问题筛选**：`zhihu.candidates` 新增 `question_detail`/`reader_need`/`owner_fit`；关键词仅提示，`ANSWER` 需要读者需求、已有回答对照、未解之处、本人经验/增量、可查证据、`risk=low`；缺项返回 `missing` 并 `OBSERVE`；无关键词时未填 `owner_fit` 不 `ANSWER`；来源不可用/HTTP 500 仍如实 `NOT_RUN`。
-  2. **回答/文章审查**：新增 `zhihu_review.py` 与 `zhihu_ops.py review --slug`；受控正反例验证可指出答非所问、无可见依据、与已有回答高度重复、未体现本人增量、文章缺元数据/结构/论点/边界；`export` 遇 blocking 拒绝；报告恒为 `heuristic_only=true`、`human_review_required=true`、`content_quality_passed=false`。
-  3. **直答格式**：`native_body` 不再强制首行唯一固定 `## 直接回答`；`answer_opening` 接受显式直答小节或直接回答首段，拒绝背景/前言/空标题/非回答块；安全、研究、claim 与人工审核门保留。
-  4. **评论上下文**：`comment` 可 `--answer-file`/`--slug` 绑定原回答并支持 thread；本地词项匹配给出 `answer_matched`/`answer_excerpt` 或 unknown；追问/讨论草稿引用匹配段并要求本人核对，纠错保持 `verification_status=NOT_VERIFIED`；不发送、不自动认定需求。
-  5. **证据/文档一致性**：独立报告 Z012 的“未接入”矛盾已修正；Z035 调整为 L2 PARTIAL：`claims pin/recheck` 检测本地来源快照变化，`copy_review` 指纹纳入来源字节；外部网页无自动监控，事实变化须本人重新取证并重审。导出明确 `creation_statement_local_only=true`、`platform_declaration=OWNER_MUST_SET_IN_EDITOR`、`account_eligibility=UNKNOWN`，区分本地声明与平台声明/资格；runbook 引用致知计划等规则。
-- 验证：本地 `tests/test_zhihu_ops.py` 23/23、`test_platform_learning_loop.py` 18/18 及相关图文/预研究/编辑/热点/账号/复盘回归通过；`dev_check.py` 11/11 PASS（详见独立报告；同头 CI 见 PR #353 Checks）。全部为合成/离线证据，真实平台验收仍 0/15。
-- 仍需工程处理（未在本轮声称完成）：外部网页主动变化监控；官方热榜/搜索/回答 API 客户端与权限接入；语义级内容质量/查重/评论理解（当前仅为可解释启发式）；真实三宿主自然语言验证（需各宿主新会话）。
-- 必须由本人完成：选定并授权真实问题与经历/证据；填写/核对 claim evidence 与来源权限；本人具名签 pre-copy 与 copy review；本人在知乎原生编辑器检查、设置平台实际声明并发布、登记真实 URL；提供授权评论、真实 T+7/14/30 指标与授权 X 资产；核对账号 ACL/额度/费用及发布/收益/致知资格；三宿主新会话实测。本分支保持 Draft，不合并；未付费、未登录、未投递、未发布。
 
 ## 基线与证据
 
