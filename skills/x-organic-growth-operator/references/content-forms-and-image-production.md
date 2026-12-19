@@ -5,7 +5,7 @@
 > [the copywriter's long-form reference](../../x-high-engagement-copywriter/references/long-form-writing.md).
 > This page is the operating map, not a second editorial gate.
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-20
 
 ## 1. Keep the dimensions apart
 
@@ -314,3 +314,13 @@ need their proper provenance and rights. If reservation stops halfway, resume
 under the same authorization instead of requesting a new round. An outcome of
 unknown status requires an operator's existing-file proof (slot, hash,
 dimensions and decode), or an explicit missing result; never blindly retry.
+
+
+## 13. 2026-12-20 补充证据对现有决策的影响
+
+外部证据登记见 [实践证据补充](creator-practice-research-2026-12-10.md#2026-12-20-补充核查仅补影响现有运营决策的规则与研究)（E12–E16）。本节只把已读到的事实接回现有决策，不改变 §2 优先级、§11 启动约束、单变量或停止条件：
+
+- **账号权益先核对**：X API 媒体限额跟随登录用户的 Premium/verified 身份（E12）；Articles 官方帮助页本次 403、资格未复核（E15）。规划 GIF、视频或 Articles 发布前，以实际账号与编辑器能力为准，不假定权益可用。
+- **图片规格**：确定性 1600×900 PNG 保持 5 MB 以内（E12 的 Post 图片上限；Articles 封面/内图规格仍待编辑器实机确认）。
+- **形式优先级不变**：观察数据中 X 文字/图片中位互动高于视频与链接帖，但为 Buffer 样本的中位数且非因果（E13）；保持 text-first 与 P0 文字/单图优先，不假定视频带来更高触达，也不据此增设发帖配额。
+- **节奏与时段不变**：不设黄金时段、不增加发帖量；时段仍是可选单变量（E14）。回复真实评论保持人工（E13 仅相关性）。

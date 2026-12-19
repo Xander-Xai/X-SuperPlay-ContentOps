@@ -176,3 +176,104 @@
 | E18 | 假服务回归覆盖路径、授权、预算、并发、断点、超时、撤销、重复。 |
 | E19 | 现有 CSV、来源时间和描述性回流有离线测试；发布、真实观测 NOT_RUN。 |
 | E20 | 本地真人、平台、运行与工程证据分层记载；无代签、计费或发布。 |
+
+## 2026-12-20 主线集成复核与剩余证据回填
+
+本轮把 PR #283 与 `main` 重新集成：合并提交 `e8becdc951654903a406a47dad1e487df97b6d26`（树 `0804c5f0f384b8dd1180c3f53e60687d946fcdf2`），集成 `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`。冲突只出现在 `config/governance/branch-registry.json` 与 `docs/CURRENT-STATE.md`／`docs/CURRENT-STATE.zh-CN.md`：保留 main 的 2026-12-19 快照并登记 Draft #283。该提交的 CI 两次运行（[pull_request 50521686229](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50521686229)、[push 50521681035](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50521681035)）三项必需检查全部 SUCCESS。本地同一树：`dev_check.py --quick`、`check_repo_policy.py` 通过，相关 16 个套件全部退出 0（`x_longform` 92 项中 1 项固定 Linux 字体路径跳过，前回执已用本机 Windows 字体做等效 probe；可选 vendor URL 对照无 vendor 仍跳过）。本轮未调用真实 Provider、未签署、未发布；原工作树修改与 stash 原样保留；Draft 保持。
+
+D05 仅补充影响现有运营决策的外部证据（E12–E16，见 `skills/x-organic-growth-operator/references/creator-practice-research-2026-12-10.md` 与 `content-forms-and-image-production.md` §13）：X API 媒体限额随实际账号 Premium/verified 身份；Buffer 2026 的 X 分形式中位数与互动相关性；Sprout 2026 的 X 时段窗口及冲突；X Help Articles 页直接访问 403 未复核。原 P0–P3 优先级、text-first、单变量与停止条件不变。未新增带可核验原始公开链接的真实创作者个案。
+
+### 原始 50 项实际结果
+
+证据路径：套件源码 `tests/test_*.py`；本轮日志 `.verify-tmp/x-articles-closeout-20261220/logs/<suite>.log`；前轮独立回执 `.verify-tmp/x-articles-acceptance-92315ca4/receipt.md`。
+
+|ID|本轮实际结果|证据路径或剩余证据|
+|---|---|---|
+|R01|PARTIAL|`test_x_longform.py` 离线分离；同题私有研究包未定位，公开边界回执待 Owner 位置|
+|R02|PARTIAL|`test_x_longform.py` 数字/来源反例；真实稿反证与重算待原研究包|
+|R03|VERIFIED_OFFLINE|`tests/test_x_longform.py`；logs/x_longform.log|
+|R04|VERIFIED_OFFLINE|`tests/test_x_longform.py` 媒体反例；logs/x_longform.log|
+|R05|PARTIAL|参考规则可查；两轮同题真实修改与本人反馈未核|
+|R06|PARTIAL|`tests/test_x_longform.py` PackageTest；实际封面与编辑器裁切待真实稿|
+|R07|PARTIAL|`test_x_longform.py`／`test_image_execution.py` 预算离线；真实返工费用待回流|
+|R08|VERIFIED_OFFLINE|`tests/test_x_longform.py` NumberCounterexampleTest|
+|R09|PARTIAL|`test_x_longform.py` LongformValidationTest、`test_x_post.py`；本人输入与平台资格未核|
+|R10|DOCUMENTED|`content-forms-and-image-production.md` §10；真实工时未记录|
+|R11|VERIFIED_OFFLINE|`test_x_longform.py` CatalogTest/PackageTest、`test_x_daily.py`|
+|R12|PARTIAL|`tests/test_x_longform.py` DeliveryLifecycleTest；真实联合审未发生|
+|LF01|PARTIAL|`test_x_longform.py`／`test_x_daily.py`；同题真实宿主全程未跑|
+|LF02|DOCUMENTED|`long-form-writing.md` 六结构；正式稿未核|
+|LF03|PARTIAL|`test_x_longform.py`、`test_x_post.py`；本人输入与资格未核|
+|LF04|VERIFIED_OFFLINE|`tests/test_x_longform.py` DeliveryLifecycleTest；本人具名签署待 Owner|
+|LF05|VERIFIED_OFFLINE|`tests/test_x_longform.py` FactsVerificationTest；实际稿待核|
+|LF06|VERIFIED_OFFLINE|`tests/test_x_longform.py` MediaCounterexampleTest；同题数据图待原研究包|
+|LF07|PARTIAL|`test_x_longform.py` PackageTest、`content-forms` §5–6；真实封面与编辑器待核|
+|LF08|DOCUMENTED|`content-forms-and-image-production.md` §7；约 400px 本人验收未核|
+|LF09|VERIFIED_OFFLINE|`tests/test_x_longform.py`（1 项 Linux 字体跳过，前轮 Windows 等效 probe 通过）；真实图待重出|
+|LF10|VERIFIED_OFFLINE|`tests/test_x_longform.py` PackageTest|
+|LF11|PARTIAL|`tests/test_x_longform.py` DeliveryLifecycleTest；本人联审未发生|
+|LF12|VERIFIED_OFFLINE|`tests/test_x_longform.py` 单条 Longer Post 包|
+|LF13|PARTIAL|`tests/test_x_longform.py` PackageTest；真实稿/编辑器待核|
+|LF14|PARTIAL|`test_x_learning_loop.py`、长文 CLI；真实发布/数据 NOT_RUN|
+|LF15|VERIFIED_OFFLINE|`test_x_longform.py`、`test_x_daily.py`、`test_x_post.py`；可选 vendor 对照跳过|
+|LF16|DOCUMENTED|`content-forms` §2/11；Poll 实验 NOT_RUN|
+|LF17|PARTIAL|`test_x_daily.py`／`test_graphic_workflow.py`；GIF／真实录屏 NOT_RUN|
+|LF18|DOCUMENTED|`content-forms` §2/11；Spaces／Community 暂缓|
+|LF19|PARTIAL|`test_x_longform.py` 双形式同冻结研究离线；真实系列复用未核|
+|LF20|PARTIAL|`test_image_execution.py` Budget/CashBudget；实际成本未回流|
+|IG01|PARTIAL|`test_x_daily.py`／`test_graphic_workflow.py`／`test_delivery_gate.py`；正常宿主连续操作未核|
+|IG02|VERIFIED_OFFLINE|`tests/test_minimax_image.py`；真实接口 NOT_RUN|
+|IG03|PARTIAL|`test_image_provider_route.py`／`test_image_execution.py`；用户宿主真实工具与费额未核|
+|IG04|PARTIAL|`test_image_execution.py` 假宿主；实际订阅调用 NOT_RUN|
+|IG05|VERIFIED_OFFLINE|`tests/test_image_execution.py` HandoffTest|
+|IG06|VERIFIED_OFFLINE|`tests/test_image_execution.py` ImportTest；真实回传 NOT_RUN|
+|IG07|VERIFIED_OFFLINE|`tests/test_image_provider_route.py`、`test_image_execution.py`|
+|IG08|VERIFIED_OFFLINE|`tests/test_image_execution.py` CashBudgetTest；真实费用未观察|
+|IG09|VERIFIED_OFFLINE|`tests/test_image_provider_route.py` 无自动回退|
+|IG10|VERIFIED_OFFLINE|`tests/test_image_execution.py` 绑定校验|
+|IG11|VERIFIED_OFFLINE|`tests/test_image_execution.py` 数量/轮次/并发预算|
+|IG12|VERIFIED_OFFLINE|`test_image_provider_route.py`／`test_image_execution.py`；真实额度不足 NOT_RUN|
+|IG13|PARTIAL|`test_image_execution.py`、`test_x_longform.py`；真实交付消费待原任务|
+|IG14|VERIFIED_OFFLINE|`tests/test_image_execution.py` 租约/未知结果|
+|IG15|VERIFIED_OFFLINE|`test_image_execution.py` 及图文/视频回归；真实项目复用待核|
+|IG16|PARTIAL|规则与 CLI 可定位；真实同题宿主会话待原项目恢复|
+|IG17|VERIFIED_OFFLINE|`test_image_execution.py`、`test_x_longform.py` 确定性任务不触发生成|
+|IG18|PARTIAL|状态区分已落文档与回执；真实证据仍缺|
+
+### 20 个端到端节点实际结果
+
+|节点|本轮实际结果|证据或剩余|
+|---|---|---|
+|E01|PARTIAL|日常 CLI 与合成宿主记录；同题真实宿主原始请求与恢复待原项目|
+|E02|NOT_RUN|原私有研究包与实算原件未定位|
+|E03|BLOCKED|等原研究包位置与本人具名签署|
+|E04|NOT_RUN|正式可读稿待签署后撰写|
+|E05|NOT_RUN|同题最终封面待正式稿|
+|E06|PARTIAL|像素重放离线通过；同题冻结源数据图待重出|
+|E07|BLOCKED|约 400px 实图与本人认可待正式稿|
+|E08|PARTIAL|假服务选择/等待通过；同题是否有生成需求待冻结事实|
+|E09|VERIFIED_OFFLINE|无选择零调用、不回退反例；真实调用为零|
+|E10|PARTIAL|离线导入/恢复通过；真实回传文件 NOT_RUN|
+|E11|BLOCKED|同版图文与事实需本人联合审核|
+|E12|NOT_RUN|最终正文、图片、ALT 待正式稿|
+|E13|PARTIAL|合成包插位通过；同题最终插位待正式稿|
+|E14|PARTIAL|合成手工包通过；真实可打开原生包待正式稿|
+|E15|NOT_CONFIRMED|真实账号 Articles 编辑器展示/比例/裁切未核|
+|E16|VERIFIED_OFFLINE|50 个唯一 ID 与上表逐项回填|
+|E17|VERIFIED_OFFLINE|e8becdc9 CI 三项 SUCCESS；本地 16 套件退出 0；可选 vendor 跳过|
+|E18|VERIFIED_OFFLINE|`test_image_execution.py`／`test_image_provider_route.py` 反例|
+|E19|PARTIAL|现有 CSV 与缺值规则离线；真实发布与同龄数据 NOT_RUN|
+|E20|DOCUMENTED|环境、真实、阻塞、待人工状态区分见本回执|
+
+### L1–L8 实际结果
+
+|层级|本轮结果|依据与边界|
+|---|---|---|
+|L1|VERIFIED_OFFLINE|50 个 ID 唯一、D01–D08 保留；索引不证明执行|
+|L2|PARTIAL|D05 补充 E12–E16；Articles 官方页 403，账号资格以实际结果为准|
+|L3|VERIFIED_OFFLINE|16 套件与入口离线通过；真实正常生产任务被原研究包缺失阻断|
+|L4|VERIFIED_OFFLINE|上述反例在 e8becdc9 全通过，零真实请求|
+|L5|VERIFIED_OFFLINE|e8becdc9 两次 CI 三项必需检查全绿；本地 16 套件退出 0|
+|L6|PARTIAL|仅合成宿主与前轮记录；同题真实宿主会话未复跑|
+|L7|BLOCKED|原私有项目、签前研究包与既有图片未定位；签署/正式稿/真实包待 Owner|
+|L8|NOT_RUN|无真实发布与同龄数据|
