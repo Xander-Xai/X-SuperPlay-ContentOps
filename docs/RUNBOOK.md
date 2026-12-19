@@ -846,3 +846,9 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Require a specific video orientation (#324)
+
+`video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
+
+The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
