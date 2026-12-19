@@ -600,6 +600,14 @@
       "purpose": "Draft for portable local graphic review images and an input-safe repeat of long-image stitching; no publishing or approval.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/309-composite-transparent-long-image",
+      "pr": 348,
+      "created": "2026-12-19",
+      "purpose": "Draft reuses the retained transparency patch while preserving portable long-image reruns from #329; Refs #309.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
