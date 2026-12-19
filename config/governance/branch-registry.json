@@ -600,6 +600,14 @@
       "purpose": "Bounded video final-output lifecycle candidate: staged decode-before-promotion and byte-bound QC for #306 and #319; Draft, independent review and manual acceptance still separate.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/301-current-subtitle-evidence",
+      "pr": 336,
+      "created": "2026-12-19",
+      "purpose": "Draft: bind real subtitle intervals and current output evidence on the #327 artifact safety chain. Refs #301, no publication authority.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
