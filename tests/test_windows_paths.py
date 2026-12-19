@@ -130,7 +130,7 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
     import assemble_easel as assembler
 
     with tempfile.TemporaryDirectory() as td:
-        base = Path(td)
+        base = Path(td).resolve()
         project = base / "中文 video"
         (project / "script").mkdir(parents=True)
         (project / "final").mkdir()
@@ -152,11 +152,11 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
                     return SimpleNamespace(returncode=int(mode == "upstream"), stderr="", stdout="")
                 if "subtitles=filename='sub.ass'" in argv:
                     target = Path(argv[-1])
-                    assert target != final and target.parent.parent == final.parent
+                    assert target != final and target.parent.parent.samefile(final.parent), (mode, target, final)
                     target.write_bytes(b"burned composition")
                     return SimpleNamespace(returncode=int(mode == "burn"), stderr="", stdout="")
                 assert "-xerror" in argv and "0:v:0" in argv
-                assert final.read_bytes() == b"previously reviewed"
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
                 verifier_called.append(mode)
                 return SimpleNamespace(returncode=int(mode == "decode"), stderr="", stdout="")
 
@@ -170,13 +170,13 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
                     result = assembler._run_impl(project, "approved")
 
             if mode in {"success", "without_subtitles"}:
-                assert result["status"] == "OK", result
+                assert result["status"] == "OK", (mode, result)
                 assert final.read_bytes() == (b"burned composition" if mode == "success"
-                                              else b"unburned composition")
+                                              else b"unburned composition"), (mode, result)
             else:
-                assert result["status"] == "BLOCKED", result
-                assert final.read_bytes() == b"previously reviewed"
-            assert list(final.parent.iterdir()) == [final]
+                assert result["status"] == "BLOCKED", (mode, result)
+                assert final.read_bytes() == b"previously reviewed", (mode, final)
+            assert list(final.parent.iterdir()) == [final], (mode, list(final.parent.iterdir()))
 
         assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
 
