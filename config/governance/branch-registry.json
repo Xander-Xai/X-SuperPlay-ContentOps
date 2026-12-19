@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/shared-graphic-html-blocks",
+      "pr": 363,
+      "created": "2026-12-20",
+      "purpose": "Preserve standalone fenced code and quotation formatting in shared offline HTML; no change to source, rights, approval or external delivery",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
