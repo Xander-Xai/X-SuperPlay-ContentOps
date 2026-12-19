@@ -71,7 +71,8 @@ SOURCE_PATHS = (Path("motion") / "timeline.json",)
 #: the image plan. Hashing them when present makes a graphic review mean
 #: something, and leaves a video project's fingerprint byte-identical because
 #: neither file exists there.
-GRAPHIC_COPY_FILES = (Path("draft.md"), Path("graphic-input.json"))
+GRAPHIC_COPY_FILES = (Path("draft.md"), Path("graphic-input.json"),
+                      Path("claims/source-refs.json"), Path("claims/claim-ledger.json"))
 
 #: Build products. Never hashed: they derive from the sources above, and hashing
 #: them would expire a review on every rebuild.
@@ -125,6 +126,14 @@ def copy_fingerprint(project: Path) -> str:
         source = project / relative
         if source.is_file():
             parts.append(b"graphic\0" + relative.as_posix().encode("utf-8") + b"\0"
+                         + source.read_bytes())
+    claim_sources = project / "claims" / "sources"
+    if claim_sources.is_dir() and not claim_sources.is_symlink():
+        for source in sorted(claim_sources.rglob("*")):
+            if not source.is_file() or source.is_symlink():
+                continue
+            relative = source.relative_to(project).as_posix()
+            parts.append(b"claimsource\0" + relative.encode("utf-8") + b"\0"
                          + source.read_bytes())
     return _sha(b"\n".join(parts))
 

@@ -1,10 +1,12 @@
 # PRD — X-SuperPlay ContentOps Runtime
 
-Zhihu V1 starts with one owner-selected answer, then article and pin. Local package tests do not replace native editor and owner release evidence. [Scope and acceptance](ZHIHU-NATIVE-OPS.md).
+Zhihu V1 starts with one owner-selected answer, then article and pin. Local package tests, source import and review tooling do not replace native editor and owner release evidence; real acceptance remains 0/15. [Scope and acceptance](ZHIHU-NATIVE-OPS.md).
 
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar platform filter/path, `hotspot_candidates` → Editorial Ops bridge, stale/source boundaries and three-host read-only probes; no real account, payment or publication path.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck, eligibility distinction; no real account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). X native Articles and Longer Post join GRAPHIC_TEXT as opt-in manual adaptations. Shared image authorization and verification criteria are in the acceptance matrix; no new publication permission. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.

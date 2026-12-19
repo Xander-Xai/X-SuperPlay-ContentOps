@@ -1,11 +1,13 @@
 # X-SuperPlay-ContentOps
 
-The Zhihu candidate is a graphic/text platform route, not another track. It supports local selection and manual-editor handoff; no real account operation has been accepted. [Runbook](docs/ZHIHU-NATIVE-OPS.md).
+The Zhihu candidate is a graphic/text platform route, not another track. It supports substance-based screening, hotspot import, signed research, heuristic answer/article draft review, claim-evidence binding and source recheck, X asset provenance, context-aware advisory comment drafts, 7/14/30-day review and manual-editor handoff; real account, comments, metrics and publication remain unaccepted. [Runbook](docs/ZHIHU-NATIVE-OPS.md).
 
 > Evidence-first, multi-platform content operations runtime for Xander-Xai.
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-20 — Reviewed read-only TrendRadar → Zhihu hotspots (filter by `zhihu` platform before limit), `hotspot_candidates` → Editorial Ops observation bridge and three-host read-only start/resume probes; the pinned DB is stale and no fresh current hot list or output exists; real account, payment and publication remain unverified.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening with keyword hints only, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck and eligibility distinction; the public list source returned HTTP 500, no real account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). The two production lines are VIDEO and GRAPHIC_TEXT. X long-form is opt-in through the graphic adapter, not a third producer. See the acceptance matrix; the candidate has no live platform or provider approval. [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.

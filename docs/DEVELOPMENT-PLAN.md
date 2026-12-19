@@ -1,12 +1,14 @@
 # Development Plan
 
-Zhihu work is a local pilot layered on graphic acceptance, not a new milestone or proof of real release. [Evidence boundaries](ZHIHU-NATIVE-OPS.md).
+Zhihu work is a local pilot layered on graphic acceptance, not a new milestone or proof of real release; follow-up closes evidenced offline gaps only. [Evidence boundaries](ZHIHU-NATIVE-OPS.md).
 
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar platform filter/path, `hotspot_candidates` → Editorial Ops bridge, stale/source boundaries and three-host read-only probes; no new milestone, real account, payment or publication path.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck, eligibility distinction; no new milestone, real account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). Bounded X long-form/public-media follow-up: reuse the existing two production lines and ledger. Stop after the acceptance matrix; no Poll, Spaces, or live publication engineering. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.

@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-19 — 复读知乎账号 allowlist/TrendRadar 只读接入 diff；仅影响知乎图文热点发现，不改变录屏和视频账号范围。
 > Last verified: 2026-12-18 — 核对新增知乎 DNA：仅图文，不改变录屏和视频账号范围。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.

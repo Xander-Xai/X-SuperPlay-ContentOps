@@ -1,12 +1,14 @@
 # Test Plan
 
-`tests/test_zhihu_ops.py` covers offline intake, role gates, stale files and distinct local native formats. Native editor, host discovery and operator release still require real evidence.
+`tests/test_zhihu_ops.py` (26 checks) covers offline intake and substance-based screening, public-search provenance labeling, read-only TrendRadar SQLite path/platform filtering/stale/missing failure handling, direct-answer opening, answer/article heuristic draft review with controlled positive/negative cases and documented false-positive/false-negative limits, context-aware advisory comment analysis, claim evidence/source pin-recheck, X asset provenance/backfeed and distinct local native formats; `tests/test_hotspot_sources.py` covers TrendRadar platform filtering and source failures; `tests/test_platform_learning_loop.py` covers 7/14/30-day review. Native editor, host discovery and operator release still require real evidence.
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar platform filtering/stale/missing cases, `hotspot_candidates` → Editorial Ops bridge and three-host read-only probes; synthetic fixtures remain offline and do not replace real platform evidence.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, direct-answer opening, context-aware comment advice, source pin/recheck and eligibility distinction; synthetic fixtures remain offline and do not replace real platform evidence.
 > Last verified: 2026-12-18 (X long-form candidate). Candidate CI enumerates test_x_longform.py, test_image_provider_route.py and test_image_execution.py alongside the existing daily, graphics and video tests. Synthetic fixtures and checks are offline; the acceptance matrix owns live status. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.

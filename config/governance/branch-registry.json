@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-18T12:50:00+08:00",
+  "verified_at": "2026-12-20T00:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -608,6 +608,14 @@
       "purpose": "Draft #286: local-only Zhihu triage, shared approval, answer/article/pin manual handoff and V1 evidence; depends on Draft #285. No account actions or merge are allowed.",
       "status": "active",
       "expires": "2027-01-06"
+    },
+    {
+      "name": "fix/296-zhihu-audit-gaps",
+      "pr": 353,
+      "created": "2026-12-19",
+      "purpose": "Draft #353 stacked on #286: minimal Zhihu audit fixes (editorial planner answer/pin formats, explicit image-channel passthrough) and independent V1 acceptance report. No merge, account actions or paid calls.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

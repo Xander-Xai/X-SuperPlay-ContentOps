@@ -81,10 +81,16 @@ def _verify_standalone(root, project, package):
             "claim_lineage": [], "draft_sha256": draft_sha, "lineage": "standalone"}
 
 
-def read_current(root, project):
+def read_current(root, project, *, validate_claims=True):
+    from contentops.workflow import claim_evidence
+
     root, project = Path(root).resolve(), Path(project).resolve()
     package_file = shared_copy.inside(project, "receipts/graphic-package.json")
     package = shared_copy.document(package_file)
+    if validate_claims:
+        claims = claim_evidence.check(project)
+        if claims["state"] not in {"NOT_PROVIDED", "VERIFIED"}:
+            raise ValueError("CLAIM_EVIDENCE_REQUIRED: " + claims["detail"])
     if (project / shared_copy.GRAPHIC_RECORD).is_file():
         lineage = {**shared_copy.verify_package(root, project, package), "lineage": "shared_copy"}
     else:

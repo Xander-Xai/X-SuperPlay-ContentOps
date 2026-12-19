@@ -39,6 +39,17 @@ METRICS = ("impressions", "views_or_reads", "reach", "saves", "shares",
 RATE_METRICS = ("profile_visits", "saves", "shares", "qualified_signals",
                 "external_clicks")
 WINDOW_HOURS = {"T+24H": (18, 36), "T+72H": (60, 84), "T+7D": (144, 192)}
+REVIEW_DAYS = (7, 14, 30)
+REVIEW_WINDOWS = {"T+7D": (144, 192), "T+14D": (312, 360), "T+30D": (672, 768)}
+REVIEW_SCHEMA = "contentops.platform-learning-review/v1"
+REVIEW_METRICS = ("views_or_reads", "likes", "comments", "saves", "shares",
+                  "follows", "profile_visits", "external_clicks", "founder_hours")
+ZHIHU_METRIC_LABELS = {
+    "views_or_reads": "阅读量", "likes": "赞同", "comments": "评论",
+    "saves": "收藏", "shares": "分享", "follows": "关注",
+    "profile_visits": "主页访问", "external_clicks": "外链点击",
+    "founder_hours": "本人投入小时数",
+}
 VALID_STATUS = {"published", "reported_published", "verified_published"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 SCHEMA = "contentops.platform-learning/v1"
@@ -275,6 +286,183 @@ def analyze(directory: Path, *, platform: str, account: str, content_format: str
     }
 
 
+def review(directory: Path, *, platform: str, account: str, content_format: str,
+           topic_cluster: str = "", days=REVIEW_DAYS, definition: str = "native_v1",
+           as_of: str = "") -> dict:
+    """Calendar 7/14/30-day review over the same local CSV contracts.
+
+    This is a descriptive cohort view, not a causal or algorithmic attribution.
+    Missing snapshots/metrics are UNKNOWN (None), never zero. It reads only the
+    operator-supplied local files and never calls a platform.
+    """
+    _local_guard(directory)
+    for label, value in (("platform", platform), ("account", account),
+                         ("format", content_format), ("definition", definition)):
+        _safe_slug(value, label)
+    if topic_cluster:
+        _safe_slug(topic_cluster, "topic")
+    chosen_days = tuple(days) if days else REVIEW_DAYS
+    if not chosen_days or any(day not in REVIEW_DAYS for day in chosen_days):
+        raise ValueError("review days must be selected from 7, 14, 30")
+    chosen_days = tuple(sorted(set(chosen_days)))
+    cutoff = None
+    if as_of:
+        cutoff = _date(as_of)
+        if cutoff is None:
+            raise ValueError("as_of must be a real ISO time with an offset")
+    else:
+        cutoff = datetime.now(timezone.utc)
+
+    index = _load(directory / "content-index.csv", INDEX_COLUMNS)
+    snapshots = _load(directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS)
+    skipped = Counter()
+    candidates = {}
+    for item in index:
+        if (item["platform"], item["account_alias"], item["content_format"]) != (
+                platform, account, content_format):
+            continue
+        if topic_cluster and item["topic_cluster"] != topic_cluster:
+            continue
+        if item["publish_status"] not in VALID_STATUS:
+            skipped["not_published"] += 1
+            continue
+        published = _date(item["published_at"])
+        if not published or not _url(item["post_url"]):
+            skipped["invalid_publication"] += 1
+            continue
+        key = (item["content_id"], item["post_url"])
+        if not item["content_id"] or key in candidates:
+            skipped["duplicate_or_blank_content"] += 1
+            continue
+        candidates[key] = item
+
+    by_content = defaultdict(list)
+    for snapshot in snapshots:
+        if (snapshot.get("platform"), snapshot.get("account_alias"),
+                snapshot.get("content_format"),
+                snapshot.get("metric_definition_version")) != (
+                    platform, account, content_format, definition):
+            continue
+        key = (snapshot.get("content_id"), snapshot.get("post_url"))
+        content = candidates.get(key)
+        if content is None:
+            continue
+        published = _date(content["published_at"])
+        observed = _date(snapshot.get("observed_at"))
+        if not published or not observed or observed > cutoff:
+            skipped["invalid_observation_time"] += 1
+            continue
+        if (snapshot.get("published_at") and
+                _date(snapshot["published_at"]) != published):
+            skipped["publication_timestamp_mismatch"] += 1
+            continue
+        if content["experiment_id"] and snapshot["experiment_id"] != content["experiment_id"]:
+            skipped["experiment_mismatch"] += 1
+            continue
+        if (snapshot["organic_paid"] != "organic"
+                or snapshot["data_access"] not in {"available", "partial"}
+                or snapshot["metric_source"] not in {"native_manual", "native_export", "official_api"}):
+            skipped["paid_or_unverifiable_snapshot"] += 1
+            continue
+        age_hours = (observed - published).total_seconds() / 3600.0
+        by_content[key].append((snapshot, observed, age_hours))
+
+    labels = ZHIHU_METRIC_LABELS if platform == "zhihu" else {
+        name: name for name in REVIEW_METRICS}
+    windows = []
+    for day in chosen_days:
+        name = f"T+{day}D"
+        low, high = REVIEW_WINDOWS[name]
+        items = []
+        for key, content in sorted(candidates.items()):
+            matches = [(snap, observed, age) for snap, observed, age in by_content.get(key, [])
+                       if low <= age <= high]
+            if len(matches) > 1:
+                skipped["duplicate_snapshot"] += 1
+                continue
+            if not matches:
+                continue
+            snapshot, observed, age_hours = matches[0]
+            metrics = {metric: _metric(snapshot.get(metric, "")) for metric in REVIEW_METRICS}
+            items.append({
+                "content_id": content["content_id"],
+                "post_url": content["post_url"],
+                "topic_cluster": content["topic_cluster"],
+                "published_at": content["published_at"],
+                "observed_at": snapshot["observed_at"],
+                "age_hours": round(age_hours, 2),
+                "metrics": metrics,
+            })
+        summary = {}
+        for metric in REVIEW_METRICS:
+            values = [item["metrics"][metric] for item in items
+                      if item["metrics"][metric] is not None]
+            summary[metric] = {
+                "label": labels[metric], "known": len(values),
+                "missing": len(items) - len(values),
+                "median": round(median(values), 3) if values else None,
+            }
+        windows.append({
+            "window": name, "days": day, "age_hours": [low, high],
+            "eligible_content": len(candidates), "sample_count": len(items),
+            "metrics": summary, "items": items,
+        })
+    with_data = [entry for entry in windows if entry["sample_count"] > 0]
+    status = "DESCRIPTIVE_ONLY" if with_data else "INSUFFICIENT_DATA"
+    digest = hashlib.sha256()
+    for filename in ("content-index.csv", "metric-snapshots.csv"):
+        digest.update((directory / filename).read_bytes())
+    input_sha = digest.hexdigest()
+    report_id = "PLR-" + hashlib.sha256(json.dumps(
+        [platform, account, content_format, topic_cluster, list(chosen_days),
+         definition, input_sha, cutoff.isoformat()], sort_keys=True).encode()).hexdigest()[:16]
+    return {
+        "schema": REVIEW_SCHEMA, "status": status, "report_id": report_id,
+        "platform": platform, "account_alias": account,
+        "content_format": content_format, "topic_cluster": topic_cluster or None,
+        "metric_definition_version": definition, "days": list(chosen_days),
+        "as_of": cutoff.isoformat(), "input_sha256": input_sha,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "windows": windows, "skipped": dict(skipped),
+        "metric_labels": labels,
+        "data_origin": "LOCAL_USER_SUPPLIED_UNVERIFIED",
+        "finding": ("Descriptive cohort observations only; missing values are unknown, "
+                    "not zero; no causal or algorithmic attribution."),
+        "handoff": {
+            "status": "HUMAN_REVIEW_REQUIRED",
+            "recommendation": ("Review each window's sample count and missing metrics before "
+                               "adjusting one variable. At least five comparable observations "
+                               "per cohort are needed before a directional comparison."
+                               if status == "DESCRIPTIVE_ONLY" else
+                               "Record real same-age snapshots on published content first."),
+            "production_authorized": False,
+        },
+        "network_used": False, "published": False,
+    }
+
+
+def _review_markdown(result):
+    lines = [
+        "# Zhihu/platform calendar review (local)", "",
+        f"**{result['platform']} / {result['account_alias']} / "
+        f"{result['content_format']} / {result['topic_cluster'] or '(all topics)'}**",
+        f"As of: {result['as_of']}; definition: {result['metric_definition_version']}",
+        f"Status: {result['status']}; data is operator-supplied and unverified.", "",
+    ]
+    for entry in result["windows"]:
+        lines += [f"## {entry['window']} ({entry['age_hours'][0]}-{entry['age_hours'][1]}h)",
+                  f"Samples: {entry['sample_count']} of {entry['eligible_content']} eligible", "",
+                  "| Metric | Known | Missing | Median |", "|---|---:|---:|---:|"]
+        for name, item in entry["metrics"].items():
+            lines.append(f"| {item['label']} | {item['known']} | {item['missing']} | "
+                         f"{item['median'] if item['median'] is not None else 'unknown'} |")
+        lines.append("")
+    lines += [result["finding"], result["handoff"]["recommendation"], "",
+              "Unknown is never zero. Account-level metrics are not attributed to one post. "
+              "No autopublish or automatic topic change."]
+    return "\n".join(lines) + "\n"
+
+
 def _report_markdown(result):
     lines = [
         "# Cross-platform learning brief (local)", "",
@@ -356,7 +544,7 @@ def handoff(directory: Path, *, account_profile: str, topic: str,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("init", "analyze", "route"))
+    parser.add_argument("command", choices=("init", "analyze", "route", "review"))
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--platform")
     parser.add_argument("--account")
@@ -374,6 +562,9 @@ def main():
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--report-id")
     parser.add_argument("--decision", choices=DECISIONS)
+    parser.add_argument("--days", action="append", type=int, choices=REVIEW_DAYS,
+                        help="calendar review day(s): repeat --days 7 --days 14 --days 30")
+    parser.add_argument("--as-of", default="", help="ISO time cutoff for review")
     args = parser.parse_args()
     try:
         if args.command == "init":
@@ -385,6 +576,25 @@ def main():
                              topic=args.topic or "", reviewer=args.reviewer or "",
                              evidence_url=args.evidence_url or "", report_id=args.report_id,
                              decision=args.decision)
+        elif args.command == "review":
+            if not all((args.platform, args.account, args.format)):
+                raise ValueError("review requires --platform --account --format")
+            result = review(args.data_dir, platform=args.platform, account=args.account,
+                            content_format=args.format,
+                            topic_cluster=args.topic_cluster or "",
+                            days=tuple(args.days) if args.days else REVIEW_DAYS,
+                            definition=args.definition, as_of=args.as_of)
+            output = args.data_dir / "learning"
+            output.mkdir(parents=True, exist_ok=True)
+            (output / "review-latest.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            (output / "review-latest.md").write_text(_review_markdown(result), encoding="utf-8")
+            history = output / "review-history"
+            history.mkdir(parents=True, exist_ok=True)
+            archive = history / (result["report_id"] + ".json")
+            if not archive.exists():
+                archive.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                                   encoding="utf-8")
         else:
             if not all((args.platform, args.account, args.format, args.topic_cluster)):
                 raise ValueError("analyze requires --platform --account --format --topic-cluster")

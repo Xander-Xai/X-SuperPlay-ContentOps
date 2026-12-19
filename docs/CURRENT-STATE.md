@@ -5,6 +5,8 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up on Draft #353: read-only TrendRadar SQLite filtered by `zhihu` before limit, explicit `--trendradar-db`, `hotspot_candidates` → Editorial Ops observation bridge, and three-host read-only start/resume probes. The pinned DB is 2026-11-11 and stale; the scheduled task is absent; no fresh hotspots, real output, account, payment or publication path. Concurrent `main` advanced to `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` (#282) without Zhihu capability.
+> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — Zhihu native-creation follow-up: substance screening; answer/article advisory draft review; relaxed direct-answer opening; context-aware comment advice; source pin/recheck; eligibility distinction; prior hotspot/claim/X/review paths retained. Public `zhihu-hot` fetch returned HTTP 500; no real account, comments, metrics, payment or publication path.
 > Last verified: 2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). This candidate imports the scoped long-form and media modules, adds an explicit X graphic draft entry and keeps the six default outputs. Earlier dates below are history. Live editor, operator sign-off, and publication remain unverified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
@@ -27,7 +29,7 @@
 > Sections below the "Layer status" table are historical milestone records;
 > they describe how a capability was proven, not what is current.
 
-This candidate adds only local Zhihu operations on top of Draft #285: scoped topic selection, signed graphic inputs and a manual native handoff. No remote draft, metrics or published sample. [Evidence](ZHIHU-V1-ACCEPTANCE.md).
+This candidate adds local Zhihu operations on top of Draft #285: substance-based question screening, existing-hotspot plan/import, answer/article advisory draft review, claim-evidence binding and source recheck, authorized X asset provenance and reverse topic candidate, context-aware comment analysis, 7/14/30-day review and a manual native handoff. No real account, remote draft, metrics or published sample; real acceptance remains 0/15. [Evidence](ZHIHU-V1-ACCEPTANCE.md).
 
 ## Layer status (2026-11-12)
 
@@ -60,6 +62,20 @@ This candidate adds only local Zhihu operations on top of Draft #285: scoped top
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-20 Zhihu audit follow-up (Draft #353; main advanced concurrently)
+
+| Item | State |
+|---|---|
+| Default branch | `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` (#282 merged concurrently; no Zhihu capability) |
+| Stack | Draft #285 is DIRTY after main advanced; Draft #286 is based on #285; Draft #353 is based on #286. None merged. Real acceptance 0/15; no account action. |
+
+### Git — 2026-12-19 Zhihu audit follow-up (Drafts #285/#286 unmerged)
+
+| Item | State |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| Zhihu candidate | Draft #286 stacked on Draft #285; neither merged. Independent audit and minimal follow-up Draft #353; real 0/15, no account action. |
 
 ### Git — 2026-12-18 Graphic V2.0 baseline and Draft #285
 

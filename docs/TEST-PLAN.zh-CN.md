@@ -4,7 +4,7 @@ language: zh-CN
 translation_status: synced
 ---
 
-`tests/test_zhihu_ops.py` 覆盖离线分流、签名门、失效和本地原生格式；编辑器、宿主发现和本人发布仍需实测。
+`tests/test_zhihu_ops.py`（26 项）覆盖离线分流与实质筛选、公开搜索来源标记、只读 TrendRadar SQLite 路径/平台过滤/过期/缺失处理、直答开头、回答/文章启发式草稿审查（受控正反例及已记录的误判/漏判边界）、带上下文的建议式评论、claim evidence/来源快照 pin-recheck、X 资产溯源/反向选题与本地原生格式；`tests/test_hotspot_sources.py` 覆盖 TrendRadar 平台过滤与来源失败；`tests/test_platform_learning_loop.py` 覆盖 7/14/30 天复盘。编辑器、宿主发现和本人发布仍需实测。
 
 # 测试计划
 
@@ -13,6 +13,8 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-20——知乎审计后续：只读 TrendRadar 平台过滤/过期/缺失用例、`hotspot_candidates` → Editorial Ops 桥与三宿主只读探测；合成夹具保持离线，不替代真实平台证据。
+> 最后验证：2026-12-19——知乎原生创作后续：实质问题筛选、回答/文章草稿预审、直答开头、上下文评论建议、来源快照 pin/recheck 与资格区分；合成夹具保持离线，不替代真实平台证据。
 > 最后验证：2026-12-18 (X long-form candidate). 候选 CI 增列长文、图像选择及执行套件。样例为离线验证，不代替真实宿主、编辑器、Provider 或运营数据。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。

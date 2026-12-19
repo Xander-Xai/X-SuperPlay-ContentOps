@@ -507,6 +507,34 @@ def test_a_trendradar_database_with_duplicated_rows_yields_one_candidate():
         assert len(result.items) == 1
 
 
+def test_trendradar_platform_filter_is_applied_before_limit():
+    """A Zhihu-only read must not be truncated away by another platform's rows."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as directory:
+        fresh = (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=1)
+                 ).strftime("%Y-%m-%d %H:%M:%S")
+        path = _trendradar_db(directory, [("百度热搜第一条", "baidu", 1),
+                                          ("百度热搜第二条", "baidu", 2),
+                                          ("知乎问题第一条", "zhihu", 1)],
+                              created_at=fresh)
+        adapter = TrendRadarSqliteAdapter(str(path), platforms=("zhihu",))
+        result = adapter.fetch(get_source("trendradar-sqlite"), limit=1)
+        assert result.ok is True
+        assert len(result.items) == 1
+        assert result.items[0].title == "知乎问题第一条"
+        assert result.items[0].extra["platform"] == "zhihu"
+        assert result.stale is False
+
+
+def test_trendradar_platform_filter_rejects_a_string():
+    try:
+        TrendRadarSqliteAdapter("any.db", platforms="zhihu")
+    except ValueError as exc:
+        assert "sequence" in str(exc)
+    else:
+        raise AssertionError("a string platform filter must be refused")
+
+
 def test_a_real_trendradar_row_is_read_with_its_platform_and_crawl_time():
     """The shape a v6.11.0 crawl actually writes: news_items + platforms."""
     import tempfile
