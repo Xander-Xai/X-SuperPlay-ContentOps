@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证： 2026-12-19. #298 要求审过当前文稿和当前证据包一起签认；操作和迁移步骤见下。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -576,3 +577,11 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+## 核验当前稿件与证据（#298）
+
+- 用 `make_content.py answer` 准备输入。只有未人工编辑的自动图文引用索引可随稿更新；手工维护、已经编辑、老版未标记或损坏的证据包不覆盖。索引记录候选链接，不代表取回或核实了来源正文。
+- 对照文稿和 `00_brief/evidence-pack.json` 人工核实主张关联性，再走既有具名 `copy_review.py --approve … --confirm` 联合签认。旧收据继续保留作历史；缺证据包指纹的图文和含事实声明的视频需重审。
+- 用 `make_content.py check` 定位证据不匹配或版本过期；按错误修复引用或重新取证，不改收据。图文检查不同的行内 Markdown 引用，不联网、不保证内容真实；视频检查 M5 声明 ID、获准来源引文、链接与源字节。均不代表语义蕴含或真实平台验收。
+
+补充链接不算入图文需登记的来源下限，也不会单独阻断。现有视频稿审门直接使用时，已绑定指纹的证据包发生变化同样拒绝。

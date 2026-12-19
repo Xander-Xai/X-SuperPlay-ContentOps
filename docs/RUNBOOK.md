@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19. For #298, review the current evidence pack and current copy together before approval; see the added migration and repair steps below.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -836,3 +837,11 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+## Current copy and evidence check (#298)
+
+- `make_content.py answer` prepares inputs. A pristine generated graphic citation index may update with the draft; manually maintained, edited, legacy unmarked, and invalid packs are not overwritten. An index stores candidate links, not a verified source excerpt.
+- Check the current draft and `00_brief/evidence-pack.json`, verify claim relevance, and approve together using the existing named `copy_review.py --approve … --confirm` flow. Existing approvals without a pack fingerprint stay historical and need a new joint review for graphic and claims-bearing video.
+- `make_content.py check` reports the evidence mismatch or stale state before handoff. Repair exact source destinations or recollect/source-pin as applicable; do not change a receipt. The graphic path checks distinct inline Markdown destinations, not web research or truth. Video checks declared M5 claim IDs, permitted source quotes, link identity, and source bytes. Neither path establishes entailment or live acceptance.
+
+Supplemental links do not count toward the registered graphic source minimum and do not by themselves block. The video copy gate also refuses a changed pack if the approval carries a pack fingerprint, including when that gate is called directly outside `make_content.py`.

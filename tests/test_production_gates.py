@@ -391,6 +391,80 @@ class HostProbeTests(unittest.TestCase):
             self.assertTrue(gates._graphic_validator_present(root))
 
 
+class VideoEvidenceBindingTests(FixtureCase):
+    def setUp(self):
+        super().setUp()
+        self.evidence_root = Path(self.tmp.name)
+        refs = []
+        for i, quote in [(1, "Alpha measures water."), (2, "Beta measures light.")]:
+            path = f"evidence-{i}.md"
+            (self.evidence_root / path).write_text(quote, encoding="utf-8")
+            refs.append({"id": f"e{i}", "title": f"Report {i}", "path": path,
+                         "type": "repo_doc", "permission": "CREATED_BY_OWNER",
+                         "url": f"https://example.org/e{i}"})
+        _write(self.project / "sources" / "source-refs.json",
+               {"schema": "contentops.m5-source-refs/v1", "refs": refs})
+        _write(self.project / "script" / "claims.json",
+               {"schema": "contentops.claim-ledger/v1", "claims": [
+                   {"id": "alpha", "text": "Alpha monitors water", "artifacts": ["e1"],
+                    "quotes": ["Alpha measures water."]},
+                   {"id": "beta", "text": "Beta monitors light", "artifacts": ["e2"],
+                    "quotes": ["Beta measures light."]}]})
+        _write(self.project / "script" / "script.json", {"lines": [
+            {"id": "l1", "claim": "alpha", "asset_id": "shot_a"},
+            {"id": "l2", "claim": "beta", "asset_id": "shot_a"}]})
+        self.master = self.project / "script" / "master.md"
+        self.master.write_text("[alpha](<https://example.org/e1>) [beta](https://example.org/e2)",
+                               encoding="utf-8")
+        import hashlib
+        _write(self.project / "00_brief" / "evidence-pack.json", {"items": [
+            {"evidence_id": ref["id"], "url": ref["url"],
+             "sha256": hashlib.sha256((self.evidence_root / ref["path"]).read_bytes()).hexdigest()}
+            for ref in refs]})
+        self._approve()
+
+    def test_matching_reviewed_claims_pass_then_unrelated_links_fail(self):
+        self.assertTrue(gates.evidence_links(self.project, self.evidence_root)["ok"])
+        self.master.write_text("[other](https://example.org/other) [extra](https://example.org/extra)",
+                               encoding="utf-8")
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+
+    def test_duplicate_source_for_unrelated_claim_does_not_verify(self):
+        path = self.project / "script" / "claims.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["claims"][1]["artifacts"] = ["e1"]
+        _write(path, document)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_QUOTE_MISMATCH")
+
+    def test_same_quote_in_changed_source_bytes_requires_recollection(self):
+        (self.evidence_root / "evidence-1.md").write_text("Alpha measures water. Revised report.",
+                                                       encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_SOURCE_STALE")
+
+    def test_edited_claim_or_pack_cannot_keep_previous_review(self):
+        path = self.project / "script" / "claims.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["claims"][1]["text"] = "Beta measures moonlight"
+        _write(path, document)
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+        self._approve()
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        pack["items"][1]["title"] = "Changed evidence entry"
+        _write(pack_path, pack)
+        self.assertEqual(copy_review.status(self.project)["state"], "STALE")
+        with self.assertRaises(copy_review.CopyReviewRequired):
+            copy_review.require_approved(self.project)
+        self.assertEqual(gates.evidence_links(self.project, self.evidence_root)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+
+
 class GraphicLineTests(FixtureCase):
     def setUp(self):
         super().setUp()
@@ -416,6 +490,8 @@ class GraphicLineTests(FixtureCase):
                            "source_url": "OWNED", "reviewed_by": "Test",
                            "reviewed_at": "2026-11-12",
                            "review_evidence": "assets/a.rights.json"}}]})
+        (self.project / "00_brief" / "evidence-pack.json").unlink()
+        gates.ensure_evidence_pack(self.project, ROOT)
         self._approve()
 
     def test_graphic_all_gates_pass(self):
@@ -431,6 +507,48 @@ class GraphicLineTests(FixtureCase):
         report = gates.check(self.project, root=ROOT)
         gate = next(row for row in report["gates"] if row["gate"] == "copy_review")
         self.assertFalse(gate["ok"])
+
+    def test_changed_graphic_sources_drop_stale_binding_until_human_reapproval(self):
+        self._answer()
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        previous = pack_path.read_bytes()
+        self.assertFalse(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        draft = self.project / "draft.md"
+        draft.write_text("[one](https://example.org/a) [two](https://example.org/b) "
+                         "[three](https://example.org/c)", encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+        self.assertTrue(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        self.assertNotEqual(pack_path.read_bytes(), previous)
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_REVIEW_STALE")
+        self._approve()
+        self.assertTrue(gates.evidence_links(self.project, ROOT, graphic=True)["ok"])
+        self.assertEqual(gates.check(self.project, root=ROOT)["format"], "GRAPHIC_TEXT")
+
+    def test_manual_pack_is_not_overwritten_and_three_duplicate_links_do_not_count(self):
+        pack_path = self.project / "00_brief" / "evidence-pack.json"
+        pack = json.loads(pack_path.read_text(encoding="utf-8"))
+        pack["items"][0]["excerpt"] = "Reviewer kept a real source excerpt here."
+        _write(pack_path, pack)
+        previous = pack_path.read_bytes()
+        source = pack["items"][0]["url"]
+        (self.project / "draft.md").write_text(f"[a]({source}) [b]({source}) [c]({source})",
+                                                   encoding="utf-8")
+        self.assertEqual(gates.ensure_evidence_pack(self.project, ROOT)["state"],
+                         "PRESERVED_EXTERNAL_PACK")
+        self.assertEqual(pack_path.read_bytes(), previous)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_SOURCE_MISMATCH")
+
+    def test_same_graphic_sources_different_claim_require_current_review(self):
+        draft = self.project / "draft.md"
+        draft.write_text(draft.read_text(encoding="utf-8") + "\nAnother assertion.",
+                         encoding="utf-8")
+        self.assertFalse(gates.ensure_evidence_pack(self.project, ROOT)["changed"])
+        self.assertEqual(gates.evidence_links(self.project, ROOT, graphic=True)["state"],
+                         "EVIDENCE_REVIEW_STALE")
 
     def test_graphic_needs_alt_and_rights(self):
         self._answer()
