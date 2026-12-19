@@ -5,7 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-19（#313） Offline cases cover timeout, interruption, malformed markers and recovery before any send.
+> Last verified: 2026-12-19（#313） Offline bridge cases cover ambiguity; fake official clients check accepted readback, add timeout, readback timeout, corrupt receipts, and the absence of a second send.
 
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.

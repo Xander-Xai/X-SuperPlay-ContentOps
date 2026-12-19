@@ -9,7 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-19 (#313 candidate): the three Wechatsync draft routes share a local attempt record. The separate WeChat official API path and live platform acceptance are unchanged.
+> Last verified: 2026-12-19 (#313 candidate): the three Wechatsync draft routes share a local attempt record. A separate candidate guards the WeChat official API in the same checkout before the first send; the two routes do not share account identity or acceptance evidence. No real account or platform run.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
