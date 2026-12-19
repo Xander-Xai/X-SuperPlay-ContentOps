@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
 > Last verified: 2026-12-19 — The core output-preservation and byte-bound technical QC candidates are covered locally; native application/host acceptance and on-platform evidence remain separate work.
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.

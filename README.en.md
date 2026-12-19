@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
 > Last verified: 2026-12-19 — Video candidates replace prior output only after a full decode; the workbench checks QC against measured video bytes. A same-name rerender needs fresh QC; nothing is published.
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.

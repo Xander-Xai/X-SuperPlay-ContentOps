@@ -4,6 +4,7 @@
 
 简体中文 | [English](README.en.md)
 
+> Last verified: 2026-12-20 — 候选 #291：逐句纠音仅对显式选用的稿件开启，复用通过当前人工听审记录绑定的本地声轨。普通入口及对外权限不变；未做真人听审或跨引擎验收。
 > Last verified: 2026-12-19。视频候选只有完整解码后才替换旧文件；工作台以实际视频 SHA-256 确认 QC。默认不发布；同名重渲需重验。
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).

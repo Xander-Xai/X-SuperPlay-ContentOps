@@ -1185,6 +1185,73 @@ def _text_sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _pronunciation_plan_sha(script: Dict[str, Any]) -> str | None:
+    """Bind opt-in instructions to unambiguous spans of the spoken cue."""
+    rows = []
+    for line in script["lines"]:
+        if "pronunciation" not in line:
+            continue
+        rules = line["pronunciation"]
+        if not isinstance(rules, list) or not rules:
+            raise M5Blocked("PRONUNCIATION_PLAN_INVALID")
+        spans = []
+        for rule in rules:
+            if not isinstance(rule, dict) or set(rule) != {"anchor", "reading"}:
+                raise M5Blocked("PRONUNCIATION_PLAN_INVALID")
+            anchor, reading = rule["anchor"], rule["reading"]
+            if (not isinstance(anchor, str) or not anchor.strip()
+                    or not isinstance(reading, str) or not reading.strip()):
+                raise M5Blocked("PRONUNCIATION_ANCHOR_NOT_UNIQUE")
+            start = line["narration"].find(anchor)
+            if start < 0 or start != line["narration"].rfind(anchor):
+                raise M5Blocked("PRONUNCIATION_ANCHOR_NOT_UNIQUE")
+            end = start + len(anchor)
+            if any(start < b and end > a for a, b in spans):
+                raise M5Blocked("PRONUNCIATION_ANCHORS_OVERLAP")
+            spans.append((start, end))
+        rows.append([line.get("id"), line["narration"], rules])
+    return _text_sha(json.dumps(rows, sort_keys=True, ensure_ascii=False)) if rows else None
+
+
+def _pronunciation_review_material(script, audio, lines):
+    plan_sha = _pronunciation_plan_sha(script)
+    if plan_sha is None:
+        return None
+    if not audio or not Path(audio).is_file() or not isinstance(lines, list):
+        raise M5Blocked("PRONUNCIATION_NEEDS_HUMAN: supply local audio and per-cue timings")
+    from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+    validate_storyboard_inputs(script, {"lines": lines, "duration_s": round(_duration(Path(audio)), 3)},
+                               blocked_error=M5Blocked)
+    return {"plan_sha256": plan_sha, "audio_sha256": _sha256(Path(audio)),
+            "text_sha256": _text_sha("\n".join(line["narration"] for line in script["lines"])),
+            "timings_sha256": _text_sha(json.dumps(lines, sort_keys=True, ensure_ascii=False))}
+
+
+def _require_pronunciation_review(script, provider, audio, receipt):
+    plan_sha = _pronunciation_plan_sha(script)
+    if plan_sha is None:
+        return None
+    if provider != "existing":
+        raise M5Blocked("PRONUNCIATION_NEEDS_HUMAN: use reviewed local audio; "
+                        "this provider has no verified cue-level override")
+    previous = _read_json_or_none(Path(receipt)) if receipt else None
+    previous = previous if isinstance(previous, dict) else {}
+    listened = previous.get("pronunciation_review")
+    material = _pronunciation_review_material(script, audio, previous.get("lines"))
+    if (not isinstance(listened, dict)
+            or listened.get("method") != "HUMAN_LISTENING"
+            or not isinstance(listened.get("reviewer"), str)
+            or not listened["reviewer"].strip()
+            or listened.get("decision") != "ACCEPTED"
+            or str(previous.get("sha256") or "").lower() != material["audio_sha256"]
+            or previous.get("text_sha256") != material["text_sha256"]
+            or any(listened.get(key) != value for key, value in material.items())):
+        raise M5Blocked("PRONUNCIATION_NEEDS_HUMAN: verify the current cue, requested "
+                        "reading and exact audio; ASR is not a review")
+    return {**material, **{key: listened[key] for key in ("method", "reviewer", "decision")}}
+
+
+
 def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "sapi",
                     narration_audio: Optional[Path] = None,
                     narration_receipt: Optional[Path] = None,
@@ -1210,6 +1277,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
     validate_script_visual_order(script, blocked_error=M5Blocked)
     text = "\n".join(line["narration"] for line in script["lines"])
     text_sha = _text_sha(text)
+    listened = _require_pronunciation_review(script, provider, narration_audio, narration_receipt)
     target = project / "assets" / "voice" / "narration.wav"
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1443,6 +1511,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
         }
+        if listened is not None:
+            payload["pronunciation_review"] = listened
         _write_json(project / "receipts" / "narration.json", payload)
         return payload
 
@@ -2193,6 +2263,14 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
         except copy_review.CopyReviewRequired as exc:
             raise M5Blocked(f"copy review: {exc}") from None
 
+    narration_defaults = _resolve_narration_defaults(config)
+    provider = (narration_provider
+                or (config.get("narration") or {}).get("provider")
+                or narration_defaults.get("provider")
+                or "sapi")
+    if (project / "script/script.json").is_file():
+        _require_pronunciation_review(_load_script(project), provider, narration_audio, narration_receipt)
+
     bundle = run_stage("bundle", stage_bundle, project, config)
 
     # stage_script cites sources/source-refs.json and stage_motion's automatic
@@ -2218,11 +2296,6 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     stages["assets"] = {"count": len(assets)}
     script = run_stage("script", stage_script, project, claims["ledger"], assets)
     stages["script"] = {"lines": script["lines"]}
-    narration_defaults = _resolve_narration_defaults(config)
-    provider = (narration_provider
-                or (config.get("narration") or {}).get("provider")
-                or narration_defaults.get("provider")
-                or "sapi")
     narration_voice = narration_voice or narration_defaults.get("voice")
     narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
     narration = run_stage("narration", stage_narration, project, script["script"],
@@ -2384,6 +2457,8 @@ def main() -> int:
     from contentops.media.checkout_guard import DirtyCheckoutError
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
+    parser.add_argument("--check-pronunciation", action="store_true",
+                        help="list local review fingerprints without signing or producing")
     parser.add_argument("--skip-compose", action="store_true")
     parser.add_argument("--narration-provider", default=None,
                         choices=("sapi", "existing", "minimax"),
@@ -2433,6 +2508,18 @@ def main() -> int:
         from contentops.paths import resolve_project
 
         project = resolve_project(args.project)
+    if args.check_pronunciation:
+        try:
+            previous = _read_json_or_none(Path(args.narration_receipt)) if args.narration_receipt else None
+            material = _pronunciation_review_material(
+                _load_script(project), args.narration_audio,
+                previous.get("lines") if isinstance(previous, dict) else None)
+        except (M5Blocked, ValueError, OSError, KeyError, TypeError, AttributeError):
+            print(json.dumps({"state": "PRONUNCIATION_INPUT_BLOCKED"}))
+            return 4
+        print(json.dumps({"state": "NEEDS_HUMAN" if material else "NOT_REQUESTED",
+                          "review_material": material, "production_ready": False}))
+        return 0
     try:
         run = build(project, skip_compose=args.skip_compose,
                     narration_provider=args.narration_provider,

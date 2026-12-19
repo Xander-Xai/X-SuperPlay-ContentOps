@@ -1,5 +1,6 @@
 ---
 translation_of: docs/RUNBOOK.md
+> Last verified: 2026-12-20 — 候选 #291：逐句纠音仅对显式选用的稿件开启，复用通过当前人工听审记录绑定的本地声轨。普通入口及对外权限不变；未做真人听审或跨引擎验收。
 language: zh-CN
 translation_status: synced
 ---
@@ -602,3 +603,9 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 
 
 **双线本地合流验收：** 签认 TEXT_ARTICLE 后使用 preresearch.py write-copy --format GRAPHIC_TEXT；遇 CONTENT_ROUTE_CONFLICT 先处理另一产线输入。路由 Brief 改动后须重建并复核 graphic-brief.json，不能从历史图文摘要推断路由。make_content.py check、run --dry-run 和 run 使用同一交付选择：默认 Markdown 供本地审阅，明确选公众号 HTML 必须有文件和固定工具。graphic_offline.py --verify-batch 核实际草稿及来源包，不自动补写。视频仍须现行 QC 与已审成片；外部授权各自独立。
+
+### 本地逐句纠音听审（#291 候选）
+
+在 script 单句中按需声明 `"pronunciation": [{"anchor": "这一行", "reading": "háng"}]`，不改原正文或字幕。锚点须在该句唯一，规则目标不得重叠。需要先用真正支持定点纠音的已授权本地工具生成音频，再听指定句。现有仓内 SAPI/MiniMax 入口没有验证该能力，对选用纠音的稿件会拒绝。本机 Kokoro 1.1-zh 小试在原文不变的前提下替换指定词条，确实生成不同波形，但这不是人工听审，ASR 也不是。
+
+执行 `python scripts/m5_production.py <项目> --check-pronunciation --narration-audio <本地.wav> --narration-receipt <本地来源.json>`，只读输出计划、音频、正文和逐句时间四个摘要，不合成。来源 JSON 保留本地；顶层填写当前 `sha256` 和 `text_sha256`。真人确实听过并同意后，在 `pronunciation_review` 填入返回的四个摘要和 `"method":"HUMAN_LISTENING","decision":"ACCEPTED","reviewer":"<本地审阅人>"`，再用原有 `--narration-provider existing` 流程。程序只核录入的决定及摘要，不鉴定身份或替人听。修改任一材料须重审；未选纠音的旧项目不变。此功能不授权外部转录、正式交付或发布。

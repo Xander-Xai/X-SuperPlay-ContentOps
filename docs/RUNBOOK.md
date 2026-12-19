@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
 > Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
@@ -867,3 +868,9 @@ The video plan measures exact display aspect from decoded stream metadata: coded
 
 
 **Local dual-line integration:** Use the signed TEXT_ARTICLE route and preresearch.py write-copy --format GRAPHIC_TEXT; reconcile other-line input on CONTENT_ROUTE_CONFLICT. Rebuild/check graphic-brief.json after a routed Brief change; never infer the route from the legacy graphic summary. make_content.py check, run --dry-run and run share one deliverable choice: default Markdown reviews locally; explicitly requested WeChat HTML requires its file and pinned toolchain. graphic_offline.py --verify-batch checks the actual draft and source package without recreating either. Video still requires its exact reviewed render and current QC; the separate external authorization gates remain.
+
+### Local cue pronunciation review (#291 candidate)
+
+An optional script line field, `"pronunciation": [{"anchor": "这一行", "reading": "háng"}]`, preserves the original narration and caption. The anchor must occur exactly once in that cue, and rules may not overlap. Use locally generated audio whose engine really supports the requested pronunciation, then listen to the target cue. The existing repository SAPI and MiniMax paths do not promise this control and are refused for opted-in cues. The stock local Kokoro 1.1-zh trial changed the lexicon entry for this phrase and produced a different waveform from identical narration; neither this nor ASR replaces listening.
+
+Run `python scripts/m5_production.py <project> --check-pronunciation --narration-audio <local.wav> --narration-receipt <source.json>` to print unsigned plan, audio, script and per-cue timing SHA values, with no synthesis. Keep source.json local. Set its top-level `sha256` and `text_sha256` to the current values; after a human actually listens and accepts, add the four returned hashes under `pronunciation_review` with `"method":"HUMAN_LISTENING","decision":"ACCEPTED","reviewer":"<local reviewer>"`. Run M5 with its existing `--narration-provider existing` flags. The program verifies the recorded decision and hashes, not the reviewer's identity or ears. A change to any bound input requires new listening; absence of a plan leaves the old workflow unchanged. This is neither permission for external ASR nor production or publication approval.

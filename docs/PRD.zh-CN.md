@@ -1,5 +1,6 @@
 ---
 translation_of: docs/PRD.md
+> Last verified: 2026-12-20 — 候选 #291：逐句纠音仅对显式选用的稿件开启，复用通过当前人工听审记录绑定的本地声轨。普通入口及对外权限不变；未做真人听审或跨引擎验收。
 language: zh-CN
 translation_status: synced
 ---
