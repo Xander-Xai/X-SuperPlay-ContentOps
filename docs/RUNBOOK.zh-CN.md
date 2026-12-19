@@ -593,4 +593,6 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 
 **本地图文命令完成（#317）：** make_content.py run 能打开包和审阅 Markdown 时退出 0，业务状态仍为 AWAITING_MANUAL_REVIEW。缺产物、打包失败或尝试生成 HTML 预览失败仍退出非零。回执给出项目相对路径，不代表质量、具名审批或发布。视频仍仅 QC_PASSED 退出 0；预览图跨位置可移植是另一项验收。
 
+单个项目由 `graphic-input.json` 与 Bundle handoff 选定平台。可选 `delivery_format`：`markdown`（默认，仅本地审阅）或 `gzh-html`（仅公众号）。未显式选格式时，公众号旧版 `article-input.json` 仍可声明 HTML；历史默认 HTML 路径是 `assets/article/article-gzh.html`。残留 HTML 不触发校验，明确选 Markdown 也不读它。`check`、`run --dry-run` 与 `run` 消费同一本地交付选择。已选 HTML 缺件或缺固定 gzh-design 工具便阻断，不降级；同要两种请分项目。两条均不投递平台草稿。
+
 [GitHub CLI exit codes](https://cli.github.com/manual/gh_help_exit-codes) · [GitLab review artifacts](https://docs.gitlab.com/development/documentation/review_apps/) · [Hugo local preview practice](https://jaredyam.github.io/posts/build-and-deploy-a-static-blog-website-with-hugo-and-github-pages/).

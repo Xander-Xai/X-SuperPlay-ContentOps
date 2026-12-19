@@ -671,6 +671,9 @@ class HostProbeTests(unittest.TestCase):
                          / "gzh-design" / "scripts" / "validate_gzh_html.py")
             validator.parent.mkdir(parents=True, exist_ok=True)
             validator.write_text("# stub validator\n", encoding="utf-8")
+            self.assertFalse(gates._graphic_validator_present(root))
+            for name in ("wrap_preview.py", "component_lint.py"):
+                (validator.parent / name).write_text("# fixture only\n", encoding="utf-8")
             self.assertTrue(gates._graphic_validator_present(root))
 
 
@@ -814,15 +817,7 @@ class GraphicLineTests(FixtureCase):
         unicode_project = self.project.with_name("中文 审阅")
         self.project.rename(unicode_project)
         project = unicode_project
-        # CI intentionally has no pinned Easel validator. Only its presence
-        # probe is stubbed; the CLI, producers, file writes and reads are real.
-        fixture = (
-            "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-            "import make_content; "
-            "make_content.gates._graphic_validator_present = lambda *_: True; "
-            "raise SystemExit(make_content.main())"
-        )
-        run = hidden_run([sys.executable, "-c", fixture, str(ROOT / "scripts"),
+        run = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
                           "run", "--project", str(project)], capture_output=True, text=False,
                          env=dict(os.environ, PYTHONIOENCODING="cp1252"),
                          timeout=60)
@@ -857,11 +852,104 @@ class GraphicLineTests(FixtureCase):
         article = self.project / "assets" / "article" / "article-gzh.html"
         article.parent.mkdir(parents=True)
         article.write_text("<section>本地测试</section>", encoding="utf-8")
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        _write(graphic, {**payload, "delivery_format": "gzh-html"})
+        self._approve()
         with mock.patch.object(make_content, "_render_article", return_value="BLOCKED:ARTICLE_VALIDATION_FAILED"):
             code, report = self._run_cli()
-        self.assertEqual((code, report["code"]), (4, "GRAPHIC_ARTICLE_BLOCKED"))
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_ARTICLE_BLOCKED"), report)
         self.assertTrue((self.project / report["check"]["package"]).is_file())
         self.assertTrue((self.project / report["check"]["preview"]).is_file())
+
+
+    def test_graphic_target_controls_actual_cli_check_dry_run_and_run(self):
+        from process_utils import hidden_run, python_executable
+
+        self._answer()
+        self._make_graphic_handoff()
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        article = self.project / "assets/article/article-gzh.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>旧稿，不是本轮目标</section>", encoding="utf-8")
+        _write(graphic, {**payload, "platform_id": "zhihu"})
+        self._approve()
+
+        def cli(command, *extra):
+            proc = hidden_run(
+                [python_executable(), str(ROOT / "scripts/make_content.py"),
+                 command, "--project", str(self.project), *extra], capture_output=True, text=False,
+                env=dict(os.environ, PYTHONIOENCODING="cp1252"), timeout=60)
+            return proc.returncode, json.loads(proc.stdout.decode("utf-8"))
+
+        checked_code, checked = cli("check")
+        dry_run_code, dry_run = cli("run", "--dry-run")
+        run_code, result = cli("run")
+        self.assertEqual((checked_code, dry_run_code, run_code), (0, 0, 0), (checked, dry_run, result))
+        target = {"platform_id": "zhihu", "format": "markdown", "article": None}
+        self.assertEqual(checked["graphic_delivery"], target)
+        self.assertEqual(dry_run["check"]["graphic_delivery"], target)
+        self.assertEqual(result["graphic_delivery"], target)
+        self.assertIsNone(result["article"])
+        self.assertFalse((self.project / "receipts/gzh-article.json").exists())
+        self.assertIn("图文审阅", (self.project / result["preview"]).read_text(encoding="utf-8"))
+
+        # Optional downstream shaping uses the existing offline adapter, not another renderer.
+        output = self.project / "offline-native"
+        packed = hidden_run(
+            [python_executable(), str(ROOT / "scripts/platform_delivery.py"), "pack",
+             "--package", str(self.project / result["package"]), "--platforms", "zhihu", "--out", str(output)],
+            capture_output=True, text=False, env=dict(os.environ, PYTHONIOENCODING="cp1252"), timeout=60)
+        self.assertEqual(packed.returncode, 0, packed.stderr)
+        draft = json.loads((output / "zhihu.draft.json").read_text(encoding="utf-8"))
+        self.assertEqual(draft["native_format"], "markdown")
+        self.assertIn("[LoRA]", draft["body"])
+        self.assertIn("旧稿", article.read_text(encoding="utf-8"))
+
+        # Explicit HTML cannot silently degrade to the successful Markdown pack.
+        _write(graphic, {**payload, "delivery_format": "gzh-html"})
+        self._approve()
+        self.assertEqual(gates.check(self.project, root=ROOT)["graphic_delivery"]["article"],
+                         "assets/article/article-gzh.html")
+        # In CI and a fresh checkout there is no pinned runtime. Developers
+        # with it installed still exercise the independent missing-HTML branch.
+        from contentops.graphic.articles import ArticleError, ArticleTools
+        try:
+            ArticleTools.resolve(ROOT / ".runtime/easel")
+        except ArticleError:
+            blocked_code, blocked = cli("run")
+            self.assertEqual(blocked_code, 4, blocked)
+            runtime = next(row for row in blocked["check"]["gates"] if row["gate"] == "runtime_readiness")
+            self.assertEqual(runtime["code"], "ARTICLE_UPSTREAM_TOOL_MISSING")
+        article.unlink()
+        for command in ("check", "run"):
+            code, blocked = cli(command)
+            runtime = next(row for row in blocked.get("check", blocked)["gates"] if row["gate"] == "runtime_readiness")
+            self.assertEqual((code, runtime["code"]), (4, "ARTICLE_HTML_MISSING"))
+
+        _write(graphic, {**payload, "delivery_format": ["markdown", "gzh-html"]})
+        self._approve()
+        code, blocked = cli("check")
+        runtime = next(row for row in blocked["gates"] if row["gate"] == "runtime_readiness")
+        self.assertEqual((code, runtime["code"]), (4, "GRAPHIC_DELIVERY_UNSUPPORTED"))
+
+    def test_graphic_legacy_article_declaration_is_opt_in_only_for_wechat(self):
+        from contentops.graphic.articles import INPUT_SCHEMA
+        from contentops.graphic.package import plan_delivery
+
+        graphic = self.project / "graphic-input.json"
+        payload = json.loads(graphic.read_text(encoding="utf-8"))
+        article = self.project / "assets/article/variant.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>本地样例</section>", encoding="utf-8")
+        _write(self.project / "article-input.json", {"schema": INPUT_SCHEMA, "html": "assets/article/variant.html"})
+        self.assertEqual(plan_delivery(self.project, ROOT)["article"], "assets/article/variant.html")
+        _write(graphic, {**payload, "platform_id": "zhihu"})
+        self._approve()
+        self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
+        _write(graphic, {**payload, "delivery_format": "markdown"})
+        self.assertIsNone(plan_delivery(self.project, ROOT)["article"])
 
 
 class QcReceiptProtectionTests(FixtureCase):

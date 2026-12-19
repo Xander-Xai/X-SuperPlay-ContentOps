@@ -289,7 +289,7 @@ def _render_article(project: Path, html: Path) -> str:
         return f"BLOCKED:{exc.code}"
 
 
-def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
+def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
     Calling produce_video here (the 2026-11-12 acceptance bug) blocked the run
@@ -304,10 +304,16 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     from contentops.graphic import (GraphicPackageError, build_package,
                                     write_package)
 
+    from contentops.graphic.package import plan_delivery
+
     try:
+        if plan_delivery(project, ROOT) != delivery:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "local graphic output selection changed after preflight")
         package = build_package(project, handoff,
                                 project / "graphic-input.json", ROOT, ROOT,
                                 bundle_root=ROOT)
+        if package["platform"]["platform_id"] != delivery["platform_id"]:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "packaged platform differs from preflight")
         artifacts = write_package(project, package, ROOT)
     except GraphicPackageError as exc:
         raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}") from None
@@ -334,9 +340,8 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     result: Dict[str, Any] = {"state": package["status"],
                               "package": package_rel.as_posix(),
                               "preview": preview_rel.as_posix()}
-    article = project / "assets" / "article" / "article-gzh.html"
-    if article.is_file():
-        result["article"] = _render_article(project, article)
+    if delivery["format"] == "gzh-html":
+        result["article"] = _render_article(project, project / delivery["article"])
         if result["article"] != "AWAITING_MANUAL_REVIEW":
             raise gates.GateError(
                 "GRAPHIC_ARTICLE_BLOCKED",
@@ -368,7 +373,7 @@ def cmd_run(args) -> int:
             return 0
         graphic = gates._is_graphic_line(project)
         if graphic:
-            result = _produce_graphic(project, intent)
+            result = _produce_graphic(project, report["graphic_delivery"])
         else:
             import produce_video
 
@@ -411,6 +416,7 @@ def cmd_run(args) -> int:
         receipt["editorial_lane"] = report["editorial_lane"]
     if graphic:
         receipt.update({key: result.get(key) for key in ("package", "preview")})
+        receipt["graphic_delivery"] = report["graphic_delivery"]
     gates._write_json(project / RUN_RECEIPT, receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
     expected_state = "AWAITING_MANUAL_REVIEW" if graphic else "QC_PASSED"
