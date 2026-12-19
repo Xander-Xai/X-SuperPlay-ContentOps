@@ -127,6 +127,58 @@ def _platform(input_data: Dict[str, Any], handoff: Dict[str, Any],
     }
 
 
+def plan_delivery(project_dir: Path, registry_root: Path) -> Dict[str, Any]:
+    """Resolve the project's single local output without inspecting old HTML outputs."""
+    project = project_dir.resolve()
+    try:
+        data = json.loads((project / "graphic-input.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise GraphicPackageError("GRAPHIC_INPUT_UNREADABLE", "readable graphic-input.json is required") from None
+    if not isinstance(data, dict):
+        raise GraphicPackageError("GRAPHIC_INPUT_INVALID", "graphic-input.json must be an object")
+    target = project / "receipts/bundle-handoff-graphic_text.json"
+    handoff = _load_handoff(target) if target.exists() else {}
+    platform = _platform(data, handoff, registry_root)["platform_id"]
+    selected = data.get("delivery_format")
+    article_input = project / "article-input.json"
+    if selected is None:
+        # A declared, platform-scoped legacy article input remains an opt-in.
+        # A leftover article HTML by itself is never an opt-in.
+        selected = "gzh-html" if platform == "wechat_article" and article_input.exists() else "markdown"
+    if selected not in ("markdown", "gzh-html"):
+        raise GraphicPackageError("GRAPHIC_DELIVERY_UNSUPPORTED",
+                                  "select one delivery_format: markdown or gzh-html; separate projects for both")
+    if selected == "markdown":
+        return {"platform_id": platform, "format": selected, "article": None}
+    if platform != "wechat_article":
+        raise GraphicPackageError("GRAPHIC_DELIVERY_PLATFORM_MISMATCH", "gzh-html requires wechat_article")
+    html_ref = "assets/article/article-gzh.html"
+    if article_input.exists():
+        from .articles import INPUT_SCHEMA
+
+        try:
+            if not article_input.resolve().is_relative_to(project):
+                raise ValueError
+            declared = json.loads(article_input.read_text(encoding="utf-8"))
+            if not isinstance(declared, dict) or declared.get("schema") != INPUT_SCHEMA:
+                raise ValueError
+            html_ref = declared.get("html", html_ref)
+            if not isinstance(html_ref, str) or not html_ref.strip():
+                raise ValueError
+        except (OSError, ValueError):
+            raise GraphicPackageError("ARTICLE_INPUT_INVALID", "invalid article-input.json declaration") from None
+    try:
+        html, _ = _inside(project, html_ref, "selected GZH HTML")
+    except GraphicPackageError as exc:
+        if exc.code == "FILE_MISSING":
+            raise GraphicPackageError("ARTICLE_HTML_MISSING",
+                                      "the selected GZH HTML is missing; no Markdown fallback") from None
+        raise
+    if html.suffix.lower() != ".html":
+        raise GraphicPackageError("ARTICLE_HTML_REQUIRED", "the selected GZH source must be an HTML file")
+    return {"platform_id": platform, "format": selected, "article": html.relative_to(project).as_posix()}
+
+
 def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[Dict[str, Any]]:
     if not isinstance(raw, list) or not raw:
         raise GraphicPackageError("IMAGES_REQUIRED",

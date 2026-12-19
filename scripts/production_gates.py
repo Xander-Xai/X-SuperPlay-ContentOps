@@ -417,10 +417,14 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
 
 
 def _graphic_validator_present(root: Path = ROOT) -> bool:
-    """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                 / "gzh-design" / "scripts" / "validate_gzh_html.py")
-    return validator.is_file()
+    """Use the existing article producer's complete pinned-runtime resolver."""
+    from contentops.graphic.articles import ArticleError, ArticleTools
+
+    try:
+        ArticleTools.resolve(root / ".runtime" / "easel")
+        return True
+    except ArticleError:
+        return False
 
 
 def runtime_readiness(project: Path, intent: Dict[str, Any],
@@ -775,13 +779,22 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         f"{rights['images']} image(s) with ALT, licence and file" if rights["ok"]
         else "; ".join(rights["problems"][:4]) or "no images declared")
 
+    from contentops.graphic.package import GraphicPackageError, plan_delivery
+
+    delivery = None
     problems: List[str] = []
-    if not (project / "graphic-input.json").is_file():
-        problems.append("graphic-input.json is missing")
-    if not _graphic_validator_present(root):
-        problems.append("gzh-design validator is absent from the pinned runtime")
+    blocked_code = None
+    try:
+        delivery = plan_delivery(project, root)
+        if delivery["format"] == "gzh-html" and not _graphic_validator_present(root):
+            blocked_code = "ARTICLE_UPSTREAM_TOOL_MISSING"
+            problems.append("selected GZH HTML requires the pinned gzh-design toolchain")
+    except GraphicPackageError as exc:
+        blocked_code = exc.code
+        problems.append(exc.detail)
     add("runtime_readiness", not problems,
-        "graphic runtime prerequisites present" if not problems else "; ".join(problems))
+        "selected local output prerequisites present" if not problems else "; ".join(problems),
+        code=blocked_code)
 
     research = _preresearch_state(project)
     add("precopy_research", research["ok"],
@@ -791,6 +804,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
             "checked_at": _now(), "format": "GRAPHIC_TEXT", "gates": rows,
+            "graphic_delivery": delivery,
             "production_ready": False, "publish_authorized": False,
             "note": "A green preflight is not a publication approval."}
 
