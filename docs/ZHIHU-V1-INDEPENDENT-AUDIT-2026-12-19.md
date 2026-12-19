@@ -26,7 +26,7 @@
 | #285 `736b9e4f` | [50229121516](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50229121516) 与 [50229113988](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50229113988) | **success** |
 | #286 `1d3479e8` | [50238123276](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50238123276)（push） | **success**；较晚 [50251737892](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50251737892) 为 cancelled，不是失败 |
 | #353 原 head `42e2f298` | [50474337466](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50474337466) | **success**（Ubuntu、Windows、Repo policy） |
-| #353 本轮 head | 见 PR #353 当前 Checks | 本地验证见下；不以历史 run 冒充本轮 head CI |
+| #353 本轮代码+报告 head `4083cb74` | [50477243785](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50477243785) | **success**（Ubuntu、Windows、Repo policy）；其后的提交只补录本行/报告文字，不改代码逻辑；最终 head Checks 以 PR #353 为准 |
 
 ### 本次实际运行的离线验证（无付费、无登录、无外部写入、无公开发布）
 
