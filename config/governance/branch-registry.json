@@ -608,6 +608,14 @@
       "purpose": "Draft author-direction approval and guarded formal copy; narrowly stacked on #289 with no publication, spend or promotion of legacy review.",
       "status": "active",
       "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/305-shared-facts-approval",
+      "pr": 347,
+      "created": "2026-12-19",
+      "purpose": "Draft separates a narrow signed shared facts projection from video-only timing. Stacked on #297; Refs #305.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
