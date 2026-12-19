@@ -621,8 +621,8 @@
       "name": "chore/251-postmerge-state-sync-20261219",
       "pr": 356,
       "created": "2026-12-19",
-      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; merged via PR #356",
-      "status": "merged",
+      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
+      "status": "active",
       "expires": "2027-01-18"
     }
   ]
