@@ -9,8 +9,10 @@ render and no real project is touched.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
+import os
 import hashlib
 import shutil
 import sys
@@ -289,6 +291,19 @@ class EntrypointTests(FixtureCase):
             code = make_content.cmd_run(args)
         self.assertEqual(code, 4)
         producer.assert_not_called()
+
+    def test_video_completion_still_depends_on_its_own_qc_state(self):
+        self._answer()
+        for state, expected in (("QC_PASSED", 0), ("QC_WARN_HISTORICAL", 1),
+                                ("AWAITING_MANUAL_REVIEW", 1)):
+            with self.subTest(state=state), mock.patch("produce_video.produce",
+                    return_value={"state": state}), redirect_stdout(io.StringIO()) as out:
+                code = make_content.main(["run", "--project", str(self.project)])
+            self.assertEqual(code, expected)
+            report = json.loads(out.getvalue())
+            self.assertEqual(report["producer_state"], state)
+            self.assertNotIn("package", report)
+
 
     def test_run_dry_run_passes_when_gates_are_closed(self):
         self._answer()
@@ -667,7 +682,9 @@ class GraphicLineTests(FixtureCase):
         (self.project / "script" / "claims.json").unlink()
         (self.project / "sources" / "assets.json").unlink()
         (self.project / "assets" / "images").mkdir(parents=True)
-        (self.project / "assets" / "images" / "a.png").write_bytes(b"png")
+        (self.project / "assets" / "images" / "a.png").write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
         _write(self.project / "assets" / "a.rights.json",
                {"schema": "contentops.media-rights-review/v1",
                 "license_id": "OWNED-BY-OPERATOR", "source_url": "OWNED",
@@ -678,7 +695,7 @@ class GraphicLineTests(FixtureCase):
             "[Rules](https://github.com/Xander-Xai/X-SuperPlay-ContentOps)\n",
             encoding="utf-8")
         _write(self.project / "graphic-input.json", {
-            "title": "Graphic", "platform_id": "wechat_article",
+            "title": "图文审阅", "platform_id": "wechat_article",
             "draft": "draft.md", "images": [{
                 "asset_id": "a", "path": "assets/images/a.png", "alt": "alt text",
                 "rights": {"license_id": "OWNED-BY-OPERATOR",
@@ -749,39 +766,102 @@ class GraphicLineTests(FixtureCase):
         gate = next(row for row in report["gates"] if row["gate"] == "asset_rights")
         self.assertFalse(gate["ok"])
 
-    def test_run_routes_to_the_graphic_producer_not_m5(self):
-        # The 2026-11-12 acceptance bug: five green graphic gates, then
-        # produce_video blocked the run at M5's brief gate.
-        self._answer()
-        args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
-        with mock.patch.object(
-                make_content, "_produce_graphic",
-                return_value={"state": "AWAITING_MANUAL_REVIEW",
-                              "package": "receipts/graphic-package.json"}) as graphic, \
-                mock.patch("produce_video.produce") as producer, \
-                redirect_stdout(io.StringIO()):
-            code = make_content.cmd_run(args)
-        graphic.assert_called_once()
-        producer.assert_not_called()
-        self.assertEqual(code, 1)  # AWAITING_MANUAL_REVIEW, not QC_PASSED
+    def _make_graphic_handoff(self):
+        from contentops.content_kernel.handoff import bundle_digest
+        bundle = {"status": "approved", "bundle_id": "CB-TEST"}
+        _write(self.project / "bundle.json", bundle)
+        _write(self.project / "receipts" / "bundle-handoff-graphic_text.json", {
+            "schema": "contentops.bundle-handoff/v1",
+            "bundle_id": bundle["bundle_id"], "bundle_sha256": bundle_digest(bundle),
+            "bundle_path": "bundle.json", "bundle_scope": "project",
+            "content_format": "GRAPHIC_TEXT", "state": "READY_FOR_MANUAL_PACKAGE",
+            "project_slug": "demo", "blockers": [], "production_ready": False,
+            "publish_authorized": False,
+        })
 
-    def test_produce_graphic_builds_the_manual_package(self):
-        handoff = self.project / "receipts" / "bundle-handoff-graphic_text.json"
-        _write(handoff, {"schema": "contentops.bundle-handoff/v1",
-                         "bundle_id": "CB-TEST", "bundle_sha256": "0" * 64,
-                         "bundle_path": "bundle.json", "bundle_scope": "repo",
-                         "content_format": "GRAPHIC_TEXT",
-                         "project_slug": self.project.name,
-                         "state": "READY_FOR_MANUAL_PACKAGE", "blockers": [],
-                         "production_ready": False, "publish_authorized": False})
-        (self.project / "bundle.json").write_text("{}", encoding="utf-8")
-        with mock.patch("contentops.graphic.build_package",
-                        return_value={"status": "AWAITING_MANUAL_REVIEW"}) as build, \
-                mock.patch("contentops.graphic.write_package") as write:
-            result = make_content._produce_graphic(self.project, {})
-        build.assert_called_once()
-        write.assert_called_once()
-        self.assertEqual(result["state"], "AWAITING_MANUAL_REVIEW")
+    def _run_cli(self):
+        with redirect_stdout(io.StringIO()) as out:
+            code = make_content.main(["run", "--project", str(self.project)])
+        return code, json.loads(out.getvalue())
+
+    def test_run_graphic_cli_opens_the_real_package_and_needs_human_review(self):
+        self._answer()
+        self._make_graphic_handoff()
+        unicode_project = self.project.with_name("审阅 稿")
+        self.project.rename(unicode_project)
+        self.project = unicode_project
+        with mock.patch("produce_video.produce") as video:
+            code, report = self._run_cli()
+        video.assert_not_called()
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["producer_state"], "AWAITING_MANUAL_REVIEW")
+        self.assertEqual(report["human_review"], "PENDING_FOUNDER_REVIEW")
+        self.assertFalse(report["publish_authorized"] or report["production_ready"])
+        package = json.loads((self.project / report["package"]).read_text(encoding="utf-8"))
+        preview = (self.project / report["preview"]).read_text(encoding="utf-8")
+        self.assertEqual(package["status"], "AWAITING_MANUAL_REVIEW")
+        self.assertIn("PLATFORM_PLACEHOLDER", package["blockers"])
+        self.assertIn("图文审阅", preview)
+        self.assertIn("[LoRA]", preview)
+        self.assertEqual(report, json.loads((self.project / make_content.RUN_RECEIPT)
+                                          .read_text(encoding="utf-8")))
+
+    def test_graphic_process_stdout_is_utf8_even_under_cp1252(self):
+        from process_utils import hidden_run
+
+        self._answer()
+        self._make_graphic_handoff()
+        unicode_project = self.project.with_name("中文 审阅")
+        self.project.rename(unicode_project)
+        project = unicode_project
+        # CI intentionally has no pinned Easel validator. Only its presence
+        # probe is stubbed; the CLI, producers, file writes and reads are real.
+        fixture = (
+            "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+            "import make_content; "
+            "make_content.gates._graphic_validator_present = lambda *_: True; "
+            "raise SystemExit(make_content.main())"
+        )
+        run = hidden_run([sys.executable, "-c", fixture, str(ROOT / "scripts"),
+                          "run", "--project", str(project)], capture_output=True, text=False,
+                         env=dict(os.environ, PYTHONIOENCODING="cp1252"),
+                         timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads(run.stdout.decode("utf-8"))
+        self.assertEqual(report["project"], "中文 审阅")
+        self.assertFalse(report["publish_authorized"])
+        self.assertTrue((project / report["preview"]).is_file())
+
+    def test_run_graphic_cli_keeps_real_pack_failure_nonzero(self):
+        self._answer()
+        code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "HANDOFF_MISSING"))
+        self._make_graphic_handoff()
+        (self.project / "bundle.json").unlink()
+        code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_PACKAGE_BLOCKED"))
+
+    def test_run_graphic_cli_requires_output_files_and_attempted_article_to_work(self):
+        from contentops.graphic import write_package
+        self._answer()
+        self._make_graphic_handoff()
+
+        def missing_preview(*args, **kwargs):
+            paths = write_package(*args, **kwargs)
+            paths["preview"].unlink()
+            return paths
+
+        with mock.patch("contentops.graphic.write_package", side_effect=missing_preview):
+            code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_PACKAGE_INCOMPLETE"))
+        article = self.project / "assets" / "article" / "article-gzh.html"
+        article.parent.mkdir(parents=True)
+        article.write_text("<section>本地测试</section>", encoding="utf-8")
+        with mock.patch.object(make_content, "_render_article", return_value="BLOCKED:ARTICLE_VALIDATION_FAILED"):
+            code, report = self._run_cli()
+        self.assertEqual((code, report["code"]), (4, "GRAPHIC_ARTICLE_BLOCKED"))
+        self.assertTrue((self.project / report["check"]["package"]).is_file())
+        self.assertTrue((self.project / report["check"]["preview"]).is_file())
 
 
 class QcReceiptProtectionTests(FixtureCase):

@@ -616,6 +616,14 @@
       "purpose": "Stacked draft candidate for graphic byte bounds, route-to-copy agreement and distinct routing/graphic brief ownership; no platform or approval promotion.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/317-graphic-review-exit",
+      "pr": 340,
+      "created": "2026-12-19",
+      "purpose": "Draft local graphic packaging completion with paths that open, review and publication kept separate. Stacked on Draft #328; Refs #317.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

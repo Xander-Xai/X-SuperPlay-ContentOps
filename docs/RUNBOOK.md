@@ -852,3 +852,7 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+**Local graphic command completion (#317):** A verified local graphic package and read-through Markdown preview return exit 0 from make_content.py run with AWAITING_MANUAL_REVIEW. A missing artifact, a failed package or a failed requested HTML preview still returns nonzero. The package and preview paths are relative to the project. This does not pass graphic quality, human review or publication. Video still requires QC_PASSED for exit 0. Preview media portability is a separate check.
+
+[GitHub CLI exit codes](https://cli.github.com/manual/gh_help_exit-codes) · [GitLab review artifacts](https://docs.gitlab.com/development/documentation/review_apps/) · [Hugo local preview practice](https://jaredyam.github.io/posts/build-and-deploy-a-static-blog-website-with-hugo-and-github-pages/).
