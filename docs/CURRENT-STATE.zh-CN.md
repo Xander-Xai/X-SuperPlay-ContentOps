@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-20——草稿 #353 的知乎审计后续：只读 TrendRadar SQLite 先按 `zhihu` 平台过滤再限流、显式 `--trendradar-db`、`hotspot_candidates` → Editorial Ops 观察桥，以及三宿主只读启动/恢复探测。固定库为 2026-11-11 且已过期，调度任务不存在；无新鲜热榜、真实成品、账号、付费或发布路径。并发推进的 `main` 为 `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`（#282），不含知乎能力。
 > 最后验证：2026-12-19，`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`——知乎原生创作后续：实质问题筛选；回答/文章建议式草稿预审；直答开头放宽；上下文评论建议；来源快照 pin/recheck；资格区分；保留前轮热点/claim/X/复盘路径。公共 `zhihu-hot` 实跑 HTTP 500；无真实账号、评论、指标、付费或发布路径。
 > 最后验证：2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). 本候选移植长文和共用媒体的必要模块，提供显式 X 图文草稿入口；较早日期为历史快照。平台编辑器、真人审核与发布仍未验证。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17，`main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`（#272）；X 账号身份和私有经验台账在尚未合入的[草稿 PR #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281)。未运行独立宿主或真实平台。
@@ -65,6 +66,13 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-20 知乎审计后续（草稿 #353；main 并发推进）
+
+| Item | State |
+|---|---|
+| 默认分支 | `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`（#282 并发合并；不含知乎能力） |
+| 叠放 | main 推进后草稿 #285 为 DIRTY；草稿 #286 基于 #285；草稿 #353 基于 #286，均未合并。真实验收 0/15；无账号操作。 |
 
 ### Git — 2026-12-19 知乎审计后续复核（草稿 #285/#286 未合并）
 

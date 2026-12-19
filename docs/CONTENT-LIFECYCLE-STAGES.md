@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar platform filter/path, `hotspot_candidates` → Editorial Ops observation bridge and three-host read-only probes; stage order and no-publication boundary unchanged.
 > Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck, eligibility distinction; stage order and no-publication boundary unchanged.
 > Last verified: 2026-12-18 (X long-form candidate). The opt-in X Article adapter starts with the existing pre-copy gate, uses the shared visual layer, and stops at manual handoff. A URL supplied by an operator never establishes independent publication evidence. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.

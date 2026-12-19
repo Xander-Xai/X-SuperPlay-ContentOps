@@ -9,6 +9,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-20——知乎审计后续：只读 TrendRadar 平台过滤/路径、`hotspot_candidates` → Editorial Ops 桥、过期/来源边界与三宿主只读探测；无真实账号、付费或发布路径。
 > 最后验证：2026-12-19——知乎原生创作后续：实质问题筛选、回答/文章草稿预审、直答开头放宽、上下文评论建议、来源快照 pin/recheck、资格区分；无真实账号、付费或发布路径。
 > 最后验证：2026-12-18 (X long-form candidate). Articles/Longer Post 为显式 X 图文适配；共享媒体选择及验收见唯一矩阵，不新增发布权限。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。互动与学习可独立，经验在私有台账按证据召回并离线回看同龄效果；人工发布、独立运行和真实效果不等于本地代码通过。

@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 独立验收报告
 
-> Last verified: 2026-12-19 — fixed code candidate `9dc3d71cb47f6cdcd96e90d8a149cc2333cf047d` (connects Zhihu hotspots to read-only TrendRadar SQLite with platform filter and explicit DB path; prior `b8e49dd9` added `public_search_result` provenance; `96849b00` fixed advisory heuristics/preamble; earlier `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Public candidate research remains at `OBSERVE`; three-host read-only start/resume probe succeeded at session level; real platform acceptance remains 0/15.
+> Last verified: 2026-12-19 — fixed code candidate `9641d5e21fda404a1bad7dfed2bcb2292fc832ca` (adds `hotspot_candidates` output and Editorial Ops dict-input bridge; prior candidate `9dc3d71cb47f6cdcd96e90d8a149cc2333cf047d` connects Zhihu hotspots to read-only TrendRadar SQLite with platform filter and explicit DB path; prior `b8e49dd9` added `public_search_result` provenance; `96849b00` fixed advisory heuristics/preamble; earlier `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Public candidate research remains at `OBSERVE`; three-host read-only start/resume probe succeeded at session level; real platform acceptance remains 0/15.
 
 审计基线：本对话提供的《知乎自媒体运营体系：完整需求与验收标准 V1.0》Z001–Z100、S01–S30、15 个真实平台验收格及 L1–L5 定义。本报告不改写或缩减原始验收标准，只记录独立核对结果；候选自报矩阵见 [ZHIHU-V1-ACCEPTANCE.md](ZHIHU-V1-ACCEPTANCE.md)，运行手册见 [ZHIHU-NATIVE-OPS.md](ZHIHU-NATIVE-OPS.md)。
 
@@ -13,7 +13,7 @@
 | `main` | 开始核对时 `f633d16bc5d03b873ec28db7f047eeffa1033ac9`；收尾刷新时并发推进到 `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`（#282，X 私有边界/registry/current-state；不含知乎能力） | 不声称 main 已交付知乎能力；未合并我们的分支；主工作区被其他进程修改的 `AGENTS.md` 未被本工作改动 |
 | PR #285 `fix/graphic-v2-seven-platforms` | `736b9e4fba068195152b3c6e7ede458587c66908` — OPEN / Draft，base `main`，未合并；main 推进后 GitHub `mergeStateStatus=DIRTY` | 图文 V2.0 依赖；不含 `scripts/zhihu_ops.py` |
 | PR #286 `feat/zhihu-native-operations-v1` | `1d3479e82766ce62c3407035427738eb0f66c417` — OPEN / Draft，base #285 分支，未合并 | 初始知乎候选；仍为 #353 的 base |
-| PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `9dc3d71cb47f6cdcd96e90d8a149cc2333cf047d`；前轮代码候选 `b8e49dd9`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮唯一增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；接入只读 TrendRadar → 知乎热点，保留历史/过期数据拒绝与来源边界 |
+| PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `9641d5e21fda404a1bad7dfed2bcb2292fc832ca`；前步代码候选 `9dc3d71c`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；接入只读 TrendRadar → 知乎热点 + `hotspot_candidates` → Editorial Ops 观察桥，保留历史/过期拒绝与来源边界 |
 
 - 本轮工作在独立 worktree `D:\Temp\AI-Agents\claude\z19`（基于前轮 head `08780f78`；历史 `96849b00`/`464df16a`/`2e0b4af3` 保留）；未改动主工作区 `dada3f3e` 上未提交的 `src/contentops/content_kernel/draft.py`、`tests/test_bundle_draft.py` 或既有 stash，也未改动其他 worktree。Owner 在 19:48 更新了主工作区的 `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（新增“公开搜索补充”两个候选）；该最新文本已同步进 z19 并追加本轮独立复核，未修改主工作区文件。
 - 结论：**main 没有知乎能力；#286 含初始知乎候选；#353 在其上补审计修复与本轮缺口闭环；均未合并。** 本轮未代签、未登录、未付费、未投递草稿、未公开发布。
@@ -33,11 +33,10 @@
 
 ### 本次实际运行的离线验证（无付费、无登录、无外部写入、无公开发布）
 
-- 在隔离 worktree `z19` 上对本轮代码候选 `9dc3d71c` 运行：
-  - `python tests/test_zhihu_ops.py` — **26/26 pass**。新增 `test_hotspots_read_only_trendradar_for_zhihu_platform` 覆盖真实临时 TrendRadar 库的 `platform_id=zhihu` 过滤、非问题 URL 排除、过期 `STALE_SOURCE` 拒绝与缺失库 `SOURCE_UNAVAILABLE_STATE`；保留公开搜索来源、启发式误判/漏判、前言拒绝、claim evidence/来源快照、评论上下文、回答/文章审查、X 资产与 7/14/30 复盘等测试。
-  - `python tests/test_hotspot_sources.py` — **53/53 pass**。新增 TrendRadar 平台过滤在 `limit` 之前生效及拒绝字符串过滤器的测试。
-  - `python tests/test_content_router.py` — **72/72 pass**；`test_graphic_project.py` 10/10、`test_graphic_workflow.py` 21/21、`test_editorial_ops.py` 16/16、`test_account_discovery.py` 23/23 通过。受控正反例仅验证离线工程行为，不证明真实成品或平台通过。
-  - `python scripts/zhihu_ops.py hotspots --plan-only` — 当前 allowlist 为 `zhihu-hot`、`trendradar-sqlite`（均 `LIST_ONLY`）。真实只读 `hotspots --collect --limit 30 --timeout 6 --trendradar-db <主工作区 2026-11-11.db>`：`zhihu-hot` HTTP 500、`trendradar-sqlite` 25 条知乎行 `stale=true`、25 条 `STALE_SOURCE` 拒绝、0 观察、`source_state=NOT_RUN`。
+- 在隔离 worktree `z19` 上对本轮代码候选 `9641d5e2`（TrendRadar 修复 `9dc3d71c` + Editorial Ops 桥）运行/复跑：
+  - `python tests/test_zhihu_ops.py` — **26/26 pass**。新增/扩展 `test_hotspots_read_only_trendradar_for_zhihu_platform`：真实临时 TrendRadar 库的 `platform_id=zhihu` 过滤、非问题 URL 排除、过期 `STALE_SOURCE` 拒绝、缺失库 `SOURCE_UNAVAILABLE_STATE`、`hotspot_candidates` 输出（1 条问题 URL）重导入 `zhihu_ops hotspots --input` 以及 `editorial_ops.import_hotspots` added=1；保留公开搜索来源、启发式误判/漏判、前言拒绝、claim evidence/来源快照、评论上下文、回答/文章审查、X 资产与 7/14/30 复盘等测试。
+  - `python tests/test_hotspot_sources.py` — **53/53 pass**；`test_content_router.py` — 72/72；`test_graphic_project.py` 10/10；`test_graphic_workflow.py` 21/21；`test_account_discovery.py` 23/23（均在 `9dc3d71c` 时运行）。`test_editorial_ops.py` 16/16（在 `9641d5e2` 时复跑）。受控正反例仅验证离线工程行为，不证明真实成品或平台通过。
+  - `python scripts/zhihu_ops.py hotspots --plan-only` — 当前 allowlist 为 `zhihu-hot`、`trendradar-sqlite`（均 `LIST_ONLY`）。真实只读 `hotspots --collect --limit 30 --timeout 6 --trendradar-db <主工作区 2026-11-11.db>`：`zhihu-hot` HTTP 500、`trendradar-sqlite` 25 条知乎行 `stale=true`、25 条 `STALE_SOURCE` 拒绝、0 观察、`source_state=NOT_RUN`（真实输出无当前候选；桥接仅用新鲜临时库验证）。
   - `python scripts/dev_check.py` — **11/11 ALL CHECKS PASSED**（repo policy、subprocess、skill refs、docs、i18n、freshness、branch registry、governance ledger、basic tests、whitespace）。
 - **公开候选研究（人工研究辅助，不是仓库搜索/热榜）**：
   - Owner 更新 Spec 列出的候选：`https://www.zhihu.com/question/1999136031413384196`《Codex可以100%正式接管所有编程工作了吗？》（同题回答 `.../answer/2017030752542400599`，Owner Spec 记为讨论框架优化成败）与 `https://www.zhihu.com/question/2038938447092638635`《你日常生活中都在用哪些 AI 工具提升效率？》（同题回答 `.../answer/2041198303048683746`，Owner Spec 记为特定教学流程工具）。
@@ -111,7 +110,7 @@
 - 来源可访问性：本轮 A 的问题页与同题回答页仍为 **HTTP 403**，回答正文/票数/完整回答列表/问题当前补充均 **unknown**；Owner Spec 仅有“讨论框架优化的成功与失败”摘要。OpenAI《Harness engineering》（2026-02-11）与《Introducing Codex》（2025-05-16）成功打开并核对；RAGAS（arXiv:2309.15217）成功打开；其余 arXiv/Anthropic 资料沿用前轮已核对记录。公开网页搜索与二手摘要不是仓库站内搜索或真实热榜。
 - 范围与责任：本轮未证实新的原需求工程缺陷，故无新代码修复；A 的 `reader_need`/`unanswered` 仅为 Agent 建议，真实经历、`owner_contribution`、公开范围与 `risk=low` 须 Owner 亲自核实确认。确认前不签署预研究、不写正式母稿、不登录/付费/投递/发布。
 
-### 本轮续作：TrendRadar 到双线/知乎链路、外部工具与三宿主实测（代码候选 `9dc3d71c`）
+### 本轮续作：TrendRadar 到双线/知乎链路、外部工具与三宿主实测（候选 `9dc3d71c` + Editorial Ops 桥 `9641d5e2`）
 
 1. **TrendRadar 固定运行时与真实数据（只读核对）**：
    - 主工作区实际运行时 `.runtime/trendradar/v6.11.0/`：锁文件 `runtime/trendradar.lock.json` 固定 `sansan0/TrendRadar` tag `v6.11.0`、commit `ceabb027fe9bbdafec59dbbfa12cb46c2ba256ce`；本地配置 `config/config.yaml` 中 `schedule.enabled: false`、平台含 `zhihu`、通知/AI 关闭；`runtime/trendradar.lock.json` 指定消费方为 `TrendRadarSqliteAdapter` 与 `router_schedule.py`。
@@ -120,10 +119,10 @@
 
 2. **实际调用链与已证实最小修复**：
    - 视频/X 路由：`router_schedule.py` 选择最新 TrendRadar DB → `ContentRouter(..., trendradar_db=chosen)` → `hotspot_route.collect` → `TrendRadarSqliteAdapter` 只读 SQLite → `CANDIDATES_READY`；`router.db` 历史存在 14 个 `HOTSPOT_DISCOVERY` 运行，状态仅到 `CANDIDATES_READY`，无热点路由 `APPROVED_FOR_PRODUCTION`；两个 X 账号 `target_pipeline_for` 为 `VIDEO`（`platforms` 非空）。`tests/test_content_router.py` 72/72 通过覆盖路由/审批/项目物化；无真实 TrendRadar 视频成品或批准。
-   - 知乎接入缺口（已修复）：原 pilot `source_allowlist` 只有 `zhihu-hot`；`zhihu_ops.hotspots` 未把 TrendRadar DB 路径传给共享 `hotspot_route.collect`；且 `TrendRadarSqliteAdapter` 按全平台 `platform_id, rank` 截前 N 行，`limit=30/80` 实测均为 `baidu`/`bilibili` 行、**零条知乎行**（即使数据新鲜也会被截断）。本轮复用共享适配器与入口做最小修复：`TrendRadarSqliteAdapter(platforms=...)` 在 SQL 层按 `platform_id IN (...)` 过滤后再应用 `limit`；`hotspot_route.collect(..., trendradar_platforms=...)` 透传；`zhihu_ops.py hotspots --trendradar-db` 显式传入数据库并以 `trendradar_platforms=("zhihu",)` 读取；pilot allowlist 增加 `trendradar-sqlite`。未新增抓取器、服务或数据库。
+   - 知乎接入缺口（已修复）：原 pilot `source_allowlist` 只有 `zhihu-hot`；`zhihu_ops.hotspots` 未把 TrendRadar DB 路径传给共享 `hotspot_route.collect`；且 `TrendRadarSqliteAdapter` 按全平台 `platform_id, rank` 截前 N 行，`limit=30/80` 实测均为 `baidu`/`bilibili` 行、**零条知乎行**（即使数据新鲜也会被截断）。本轮复用共享适配器与入口做最小修复：`TrendRadarSqliteAdapter(platforms=...)` 在 SQL 层按 `platform_id IN (...)` 过滤后再应用 `limit`；`hotspot_route.collect(..., trendradar_platforms=...)` 透传；`zhihu_ops.py hotspots --trendradar-db` 显式传入数据库并以 `trendradar_platforms=("zhihu",)` 读取；pilot allowlist 增加 `trendradar-sqlite`。另补齐 `hotspot_candidates` 输出与 `editorial_ops.import_hotspots` 的 dict 兼容，使同一输出可进入本地 Editorial Ops（不自动起稿）。未新增抓取器、服务或数据库。TrendRadar 运行时 `git rev-parse HEAD` 与 lock 一致（`ceabb027…`，tag 包含 v6.11.0），只读读取；数据库行仅保留标题/URL/平台/排名/采集时间元数据，不复制正文。
    - 真实只读验证（2026-12-19）：`zhihu_ops.py hotspots --collect --limit 30 --timeout 6 --trendradar-db <主工作区 2026-11-11.db>` 结果：`zhihu-hot` HTTP 500（`SOURCE_UNAVAILABLE`）；`trendradar-sqlite` 读到 **25 条知乎行**、`stale=true`；共享路由以 `STALE_SOURCE` 拒绝 25 条；`observations=[]`、`source_state=NOT_RUN`。因此过期库不会冒充当前热榜；当前知乎来源仍为空。
    - 边界与失败状态：非知乎平台行在适配器过滤，不进入候选；知乎非问题 URL（如专栏）在 `zhihu_ops` 计入 `skipped.not_question_url`；缺失 DB → `SOURCE_UNAVAILABLE_STATE`；旧库 → `STALE_SOURCE`；`zhihu-hot` 失败 → `SOURCE_UNAVAILABLE`。新增测试 `test_trendradar_platform_filter_is_applied_before_limit`、`test_trendradar_platform_filter_rejects_a_string`、`test_hotspots_read_only_trendradar_for_zhihu_platform`；`test_hotspot_sources.py` 53/53、`test_zhihu_ops.py` 26/26 通过。
-   - 图文/Editorial Ops 交接：`zhihu_ops.hotspots` 只产出知乎问题候选观察（`OBSERVE` 级别，缺本人经验/证据），`editorial_ops.import_hotspots --account x-superplay-zhihu-pilot` 可将账号校验后的候选导入本地 Editorial Ops；`zhihu_ops.start` 只在本人 `--select` 真实观察后经 `graphic_project.new` 与预研究/claim/copy review 门创建 `ContentIntent` 和项目，**不存在自动 TrendRadar → 正式图文成品链路**，未生成真实图文成品。`test_editorial_ops.py` 16/16、`test_graphic_project.py` 10/10、`test_graphic_workflow.py` 21/21 通过。
+   - 图文/Editorial Ops 交接：`zhihu_ops.hotspots` 输出 `hotspot_candidates`（仅通过账号/相关性检查且为知乎问题 URL 的候选；不复制正文）与 `report` 筛查视图；`editorial_ops.import_hotspots` 现兼容该输出 JSON 的 `hotspot_candidates`，可导入本地 Editorial Ops 观察（未自动生成 `ContentIntent` 或正式项目）。以临时新鲜 TrendRadar 库实测该桥：`hotspot_candidates` 1 条问题 URL（排除百度行与专栏 URL）→ `import_hotspots` added=1；真实固定库仍为 stale、0 候选。`zhihu_ops.start` 只在本人 `--select` 真实观察后经 `graphic_project.new` 与预研究/claim/copy review 门创建 `ContentIntent` 和项目，**不存在自动 TrendRadar → 正式图文成品链路**，未生成真实图文成品。`test_editorial_ops.py` 16/16、`test_graphic_project.py` 10/10、`test_graphic_workflow.py` 21/21 通过。
 
 3. **官方平台、ZhihuSync、第三方与 changedetection.io 评估**：
    - 沿用固定证据：官方发布 OpenAPI `POST https://openapi.zhihu.com/openapi/publish`（App Key/Secret + HMAC 与账号授权）及额度/价格文档已知，但本仓库未接入、未调用；ZhihuSync `420a19d` 的 `finalize_validate_json.py` 只校验本地 JSON schema（前轮复现退出码/字节保留记录，均不证明远程草稿或发布）；Wechatsync GPL-3.0、zhihu-search SATA v2.0 仍只作第三方边界记录，不作为默认/已集成。
@@ -148,7 +147,7 @@
 
 ## 5. Z001–Z100 逐项独立结论
 
-> 下表的“要求”列为原始验收标准原文；“独立结论”按验收深度与统一状态标注。`NEEDS_OWNER_ACTION`、`BLOCKED`、`NOT_RUN`、`INSUFFICIENT_DATA` 不等于工程通过。本轮工程侧证据以固定代码候选 `9dc3d71c` 及本报告 §3 各轮修复/验证为准；本轮之后的提交仅补录文档/CI 文字。
+> 下表的“要求”列为原始验收标准原文；“独立结论”按验收深度与统一状态标注。`NEEDS_OWNER_ACTION`、`BLOCKED`、`NOT_RUN`、`INSUFFICIENT_DATA` 不等于工程通过。本轮工程侧证据以固定代码候选 `9641d5e2`（含 `9dc3d71c` TrendRadar 修复）及本报告 §3 各轮修复/验证为准；本轮之后的提交仅补录文档/CI 文字。
 
 | 编号 | 要求（原文） | 独立结论（深度/状态） | 实现位置或调用链 | 验证方法、实际结果与证据 | 剩余问题/责任方 |
 |---|---|---|---|---|---|
@@ -352,4 +351,4 @@
 
 ## 10. 最终判定
 
-**非 OK。** 在固定代码候选 `9dc3d71cb47f6cdcd96e90d8a149cc2333cf047d`（保留 `b8e49dd9`/`96849b00`/`464df16a`/`2e0b4af3` 的工程修复）上，工程候选达到的主要是 L1/L2（离线、正反例、受控启发式审查及误判/漏判边界、本地来源快照复查、公开搜索来源标记、TrendRadar 只读平台过滤与过期/缺失拒绝、外部校验固定复现）；三宿主只读新会话启动/resume 已实测但仅 `L4 PARTIAL`。真实 `zhihu-hot` 仍 HTTP 500；主工作区 TrendRadar 最新库为 2026-11-11 且调度停更、25 条知乎行全部因 stale 被拒，0 条当前真实候选；未取得任何 L4 真实平台证据或 L5 持续运营价值证据：真实 15 格 **0/15**；公开网页搜索仅用于仓库外人工研究辅助，5 个真实候选均 OBSERVE（缺本人经历/风险），未形成真实回答/文章/想法；真实评论、真实指标、真实 X 资产、账号 ACL/额度、平台声明/资格与发布均未完成。任何未取得真实 URL、真人审核、平台展示和真实运营数据的事项保持 NOT_RUN / NEEDS_OWNER_ACTION / BLOCKED / INSUFFICIENT_DATA，不以自报矩阵、文件名、README、合成 fixture 或 CI 代替。所有需要本人完成的事项见 §8；本分支保持 Draft，不合并。
+**非 OK。** 在固定代码候选 `9641d5e21fda404a1bad7dfed2bcb2292fc832ca`（含 `9dc3d71c` 的 TrendRadar 只读过滤与 Editorial Ops `hotspot_candidates` 桥；保留 `b8e49dd9`/`96849b00`/`464df16a`/`2e0b4af3` 的工程修复）上，工程候选达到的主要是 L1/L2（离线、正反例、受控启发式审查及误判/漏判边界、本地来源快照复查、公开搜索来源标记、TrendRadar 只读平台过滤与过期/缺失拒绝、Editorial Ops 候选桥、外部校验固定复现）；三宿主只读新会话启动/resume 已实测但仅 `L4 PARTIAL`。真实 `zhihu-hot` 仍 HTTP 500；主工作区 TrendRadar 最新库为 2026-11-11 且调度停更、25 条知乎行全部因 stale 被拒，0 条当前真实候选；未取得任何 L4 真实平台证据或 L5 持续运营价值证据：真实 15 格 **0/15**；公开网页搜索仅用于仓库外人工研究辅助，5 个真实候选均 OBSERVE（缺本人经历/风险），未形成真实回答/文章/想法；真实评论、真实指标、真实 X 资产、账号 ACL/额度、平台声明/资格与发布均未完成。任何未取得真实 URL、真人审核、平台展示和真实运营数据的事项保持 NOT_RUN / NEEDS_OWNER_ACTION / BLOCKED / INSUFFICIENT_DATA，不以自报矩阵、文件名、README、合成 fixture 或 CI 代替。所有需要本人完成的事项见 §8；本分支保持 Draft，不合并。

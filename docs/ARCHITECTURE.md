@@ -5,6 +5,7 @@ Zhihu is a native GRAPHIC_TEXT route: its local pilot DNA and manual handoff reu
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar source with platform filter, `hotspot_candidates` → Editorial Ops observation bridge and three-host read-only probes; no new production line or external write path.
 > Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck and eligibility distinction; no new production line or external write path.
 > Last verified: 2026-12-18 (X long-form candidate). Only VIDEO and GRAPHIC_TEXT are production lines. X has a manual editorial adapter on GRAPHIC_TEXT; X video is a VIDEO target. Per-task image choice and reconciliation live in the shared media module. The existing Bundle gate is unchanged. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.

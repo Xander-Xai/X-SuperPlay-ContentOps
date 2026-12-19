@@ -7,6 +7,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-20 — Zhihu audit follow-up: read-only TrendRadar platform filtering/stale/missing cases, `hotspot_candidates` → Editorial Ops bridge and three-host read-only probes; synthetic fixtures remain offline and do not replace real platform evidence.
 > Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, direct-answer opening, context-aware comment advice, source pin/recheck and eligibility distinction; synthetic fixtures remain offline and do not replace real platform evidence.
 > Last verified: 2026-12-18 (X long-form candidate). Candidate CI enumerates test_x_longform.py, test_image_provider_route.py and test_image_execution.py alongside the existing daily, graphics and video tests. Synthetic fixtures and checks are offline; the acceptance matrix owns live status. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
