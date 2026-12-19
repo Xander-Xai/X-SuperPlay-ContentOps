@@ -1116,6 +1116,88 @@ def test_existing_narration_that_matches_is_reused_without_a_provider_call():
         assert payload["duration_s"] > 0
 
 
+def test_pronunciation_gate_binds_listened_audio_and_cue_before_reuse():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        script = _script()
+        line = script["lines"][0]
+        line.update(narration="只切这一行。", pronunciation=[{"anchor": "这一行", "reading": "háng"}])
+        audio = project / "spoken.wav"
+        with wave.open(str(audio), "wb") as handle:
+            handle.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+            handle.writeframes(b"\0\0" * 4000)  # contract test, not a listening result
+        receipt = project / "source.json"
+        text_sha = _sha(line["narration"])
+        audio_sha = m5_production._sha256(audio)
+        timings = [{"start": 0, "duration": 0.5}]
+        material = m5_production._pronunciation_review_material(script, audio, timings)
+        review = {"method": "HUMAN_LISTENING", "decision": "ACCEPTED",
+                  "reviewer": "synthetic fixture", **material}
+        record = {"text_sha256": text_sha, "sha256": audio_sha,
+                  "lines": timings, "pronunciation_review": review}
+
+        def try_stage(provider="existing"):
+            return m5_production.stage_narration(project, script, provider=provider,
+                                                  narration_audio=audio, narration_receipt=receipt)
+
+        def refused(action, code):
+            try:
+                action()
+            except m5_production.M5Blocked as exc:
+                assert code in str(exc), str(exc)
+            else:
+                raise AssertionError("expected pronunciation gate to refuse")
+
+        target = project / "assets/voice/narration.wav"
+        refused(lambda: try_stage("minimax"), "PRONUNCIATION_NEEDS_HUMAN")
+        refused(lambda: try_stage("sapi"), "PRONUNCIATION_NEEDS_HUMAN")
+        line["pronunciation"][0]["anchor"] = "不在文中"
+        refused(try_stage, "PRONUNCIATION_ANCHOR_NOT_UNIQUE")
+        line.update(narration="哈哈哈", pronunciation=[{"anchor": "哈哈", "reading": "hā hā"}])
+        refused(try_stage, "PRONUNCIATION_ANCHOR_NOT_UNIQUE")
+        line.update(narration="只切这一行。", pronunciation=[{"anchor": "这一行", "reading": "háng"}])
+        review["method"] = "ASR"
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+        refused(try_stage, "PRONUNCIATION_NEEDS_HUMAN")
+        assert not target.exists()
+        review["method"] = "HUMAN_LISTENING"
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+        assert try_stage()["pronunciation_review"] == review
+        assert target.read_bytes() == audio.read_bytes()
+        record["lines"] = [{"start": 0, "duration": 0.4}]
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+        refused(try_stage, "PRONUNCIATION_NEEDS_HUMAN")
+        record["lines"] = timings
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+        line["pronunciation"][0]["reading"] = "xíng"
+        refused(try_stage, "PRONUNCIATION_NEEDS_HUMAN")
+        line["pronunciation"][0]["reading"] = "háng"
+        with wave.open(str(audio), "wb") as handle:
+            handle.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+            handle.writeframes(b"\x01\x00" * 4000)
+        refused(try_stage, "PRONUNCIATION_NEEDS_HUMAN")
+
+
+def test_producer_cannot_reuse_qc_before_required_pronunciation_review():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp) / "projects" / "voice-fixture"
+        (project / "script").mkdir(parents=True)
+        script = _script()
+        script["lines"][0]["pronunciation"] = [{"anchor": "第一句", "reading": "dì yī jù"}]
+        (project / "script/script.json").write_text(json.dumps(script), encoding="utf-8")
+        with mock.patch.object(produce_video, "ROOT", Path(temp)), \
+             mock.patch.object(produce_video, "_guard_checkout"), \
+             mock.patch.object(produce_video, "_prepare_brief_inputs", return_value={}), \
+             mock.patch.object(produce_video, "_reusable") as reuse:
+            try:
+                produce_video.produce(project, mode="AUTO", narration_provider="existing")
+            except m5_production.M5Blocked as exc:
+                assert "PRONUNCIATION_NEEDS_HUMAN" in str(exc)
+            else:
+                raise AssertionError("reuse must wait for current pronunciation review")
+            reuse.assert_not_called()
+
+
 def test_producer_reuses_current_qc_pass_without_rebuilding():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
@@ -2698,6 +2780,8 @@ def main() -> int:
              test_existing_narration_bound_to_another_script_is_refused,
              test_existing_narration_without_line_timings_is_refused,
              test_existing_narration_that_matches_is_reused_without_a_provider_call,
+             test_pronunciation_gate_binds_listened_audio_and_cue_before_reuse,
+             test_producer_cannot_reuse_qc_before_required_pronunciation_review,
              test_producer_reuses_current_qc_pass_without_rebuilding,
              test_producer_review_mode_renders_local_draft_for_review,
              test_provider_usage_counts_receipted_calls_and_keeps_quota_out_of_cash_cost,

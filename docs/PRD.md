@@ -3,6 +3,9 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
 > Last verified: 2026-12-19 — Video output preservation and digest-bound technical QC cover local delivery integrity, not rights approval, native checks, or owner acceptance.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.

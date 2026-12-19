@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -17,8 +18,39 @@ from contentops.workflow import shared_copy
 ENTRY_SCHEMA = "contentops.shared-graphic-offline/v1"
 BATCH_SCHEMA = "contentops.shared-graphic-batch/v1"
 REVIEW_STATUS = "AWAITING_PLATFORM_REVIEW"
+ZH_SPECIFIC_REVIEW = "LOCAL_AUTHOR_REVIEW"
 REF_PREFIX = "project://"
 SUPPORTED = {"wechat_article", "zhihu", "csdn", "juejin", "toutiao", "weibo"}
+
+
+def _zhihu_context(platforms, form, question):
+    """Project-local handoff intent only, not a confirmed question or approval."""
+    if form is None and question is None:
+        return None
+    if "zhihu" not in platforms or form not in {"answer", "article"}:
+        raise ValueError("explicit Zhihu form requires the zhihu target")
+    canonical = None
+    if form == "answer":
+        # Same question-path/hostname contract as the #286 offline operator.
+        try:
+            if (not isinstance(question, str) or len(question) > 1000
+                    or any(ord(c) < 33 or ord(c) == 127 for c in question)):
+                raise ValueError
+            url = urlsplit(question)
+            match = re.fullmatch(r"/question/([0-9]{1,30})/?", url.path)
+            if url.scheme != "https" or url.netloc.lower() not in {"www.zhihu.com", "zhihu.com"} or not match:
+                raise ValueError
+            canonical = "https://www.zhihu.com/question/" + match[1]
+        except ValueError:
+            raise ValueError("Zhihu answer requires a clean HTTPS question URL, not an article or answer URL") from None
+    elif question is not None:
+        raise ValueError("a Zhihu article cannot carry an answer question")
+    return {"form": form, "question_url": canonical,
+            "context_review": "NEEDS_OWNER_ACTION",
+            "target_confirmation_required": True, "native_handoff_ready": False,
+            "native_editor": "NOT_RUN",
+            "next_step": "OWNER_CHECK_QUESTION_THEN_OPEN_ANSWER_EDITOR" if form == "answer"
+                         else "OWNER_CHECK_ARTICLE_METADATA_THEN_OPEN_ARTICLE_EDITOR"}
 
 
 def verify_images(root, project, package):
@@ -48,7 +80,7 @@ def _verified_entry(project, key, platform):
     receipt = entry.get("receipt")
     if (
         entry.get("schema") != ENTRY_SCHEMA or entry.get("platform") != platform
-        or entry.get("status") != REVIEW_STATUS or entry.get("external_action") != "none"
+        or entry.get("status") not in {REVIEW_STATUS, ZH_SPECIFIC_REVIEW} or entry.get("external_action") != "none"
         or entry.get("publish_authorized") is not False or entry.get("production_ready") is not False
         or not isinstance(receipt, dict)
         or receipt.get("draft_ref") != REF_PREFIX + draft_path
@@ -58,6 +90,15 @@ def _verified_entry(project, key, platform):
     package = shared_copy.read(shared_copy.inside(project, "receipts/graphic-package.json"))
     if shared_copy.digest(package) != entry.get("source_package_sha256"):
         raise ValueError(f"offline draft source package changed: {platform}")
+    context = entry.get("zhihu_context")
+    if context is not None and (platform != "zhihu"
+                                or not isinstance(context, dict)
+                                or entry.get("status") != ZH_SPECIFIC_REVIEW
+                                or context != entry["draft"].get("zhihu_context")
+                                or context != _zhihu_context([platform], context.get("form"), context.get("question_url"))):
+        raise ValueError("offline Zhihu context changed")
+    if context is None and ("zhihu_context" in entry["draft"] or entry["status"] == ZH_SPECIFIC_REVIEW):
+        raise ValueError("offline Zhihu context missing")
     payload = shared_copy.read(shared_copy.inside(project, draft_path))
     digest = shared_copy.digest(payload)
     if not payload or digest != receipt.get("draft_file_sha256") or payload != shared_copy.json_bytes(entry["draft"]):
@@ -70,6 +111,7 @@ def _platform_result(entry, key):
     receipt = entry["receipt"]
     receipt_path, _ = _references(key, platform)
     return {
+        **({"zhihu_context": entry["zhihu_context"]} if "zhihu_context" in entry else {}),
         "platform": platform, "status": entry["status"],
         "native_format": receipt.get("native_format") or graphic_specs.spec(platform)["native_format"],
         "receipt_ref": REF_PREFIX + receipt_path,
@@ -81,12 +123,19 @@ def verify(root, project, key, platforms):
     shared_copy.project_ref(root, project)
     if not platforms or len(set(platforms)) != len(platforms):
         raise ValueError("select distinct configured platforms")
+    entries = [_verified_entry(project, key, p) for p in platforms]
+    if any("zhihu_context" in entry for entry in entries):
+        # A typed artifact is for current author review, not just a readable
+        # historical file. Recheck the shared approval/evidence and image rights.
+        package = shared_copy.document(shared_copy.inside(project, "receipts/graphic-package.json"))
+        shared_copy.verify_package(root, project, package)
+        verify_images(root, project, package)
     return {"schema": BATCH_SCHEMA, "batch": key,
-            "platforms": [_platform_result(_verified_entry(project, key, p), key) for p in platforms],
+            "platforms": [_platform_result(entry, key) for entry in entries],
             "external_action": "none", "publish_authorized": False}
 
 
-def build(root, project, platforms):
+def build(root, project, platforms, *, zhihu_form=None, zhihu_question=None):
     root, project = Path(root).resolve(), Path(project).resolve()
     shared_copy.project_ref(root, project)
     if not platforms or len(set(platforms)) != len(platforms):
@@ -94,6 +143,7 @@ def build(root, project, platforms):
     allowed = SUPPORTED.intersection(graphic_specs.platform_ids())
     if set(platforms) - allowed:
         raise ValueError("only existing non-X editorial targets; no Xiaohongshu image")
+    zhihu_context = _zhihu_context(platforms, zhihu_form, zhihu_question)
     package_file = shared_copy.inside(project, "receipts/graphic-package.json")
     package = shared_copy.document(package_file)
     lineage = shared_copy.verify_package(root, project, package)
@@ -120,6 +170,11 @@ def build(root, project, platforms):
                  "validation": validation.as_dict(), "receipt": receipt,
                  "status": REVIEW_STATUS if preview is not None else "BLOCKED",
                  "publish_authorized": False, "production_ready": False, "external_action": "none"}
+        if pid == "zhihu" and zhihu_context is not None:
+            entry["zhihu_context"] = zhihu_context
+            if entry["draft"] is not None:
+                entry["draft"]["zhihu_context"] = zhihu_context
+                entry["status"] = ZH_SPECIFIC_REVIEW
         outputs.append(entry)
     # Use semantic projections before adding transport references so the batch
     # path does not hash itself. The version tag avoids reusing legacy folders.
@@ -130,7 +185,7 @@ def build(root, project, platforms):
         file = shared_copy.inside(project, receipt_path)
         receipt = entry["receipt"]
         receipt.update(draft_ref=None, draft_file_sha256=None)
-        if entry["status"] == REVIEW_STATUS:
+        if entry["status"] in {REVIEW_STATUS, ZH_SPECIFIC_REVIEW}:
             payload = shared_copy.json_bytes(entry["draft"])
             receipt.update(draft_ref=REF_PREFIX + draft_path, draft_file_sha256=shared_copy.digest(payload))
             if file.exists():
@@ -149,10 +204,14 @@ def main(argv=None):
     p.add_argument("--project", required=True, type=Path)
     p.add_argument("--platform", action="append", required=True)
     p.add_argument("--verify-batch", help="Read only: verify existing draft files, without recreating them.")
+    p.add_argument("--zhihu-form", choices=("answer", "article"), help="local draft review target; never approval")
+    p.add_argument("--zhihu-question", help="existing question URL for an answer; not fetched")
     a = p.parse_args(argv)
+    if a.verify_batch is not None and (a.zhihu_form is not None or a.zhihu_question is not None):
+        p.error("verify reads the existing batch; cannot change its Zhihu context")
     try:
         result = (verify(ROOT, a.project, a.verify_batch, a.platform) if a.verify_batch is not None
-                  else build(ROOT, a.project, a.platform))
+                  else build(ROOT, a.project, a.platform, zhihu_form=a.zhihu_form, zhihu_question=a.zhihu_question))
         print(json.dumps(result, ensure_ascii=True, indent=2))
         return 0
     except (ValueError, OSError, RuntimeError, KeyError) as exc:

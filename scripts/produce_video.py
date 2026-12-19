@@ -646,6 +646,11 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         _record_brief_preparation_failure(project, mode, exc,
                                           prepare_started_at, prepare_started_clock)
         raise
+    current_script = m5_production._read_json_or_none(project / "script/script.json")
+    if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
+        m5_production._require_pronunciation_review(
+            current_script, narration_provider or (project_config.get("narration") or {}).get("provider")
+            or "sapi", narration_audio, narration_receipt)
     digest = _input_digest(
         project, assets_dir=assets_dir,
         narration_provider=narration_provider,
