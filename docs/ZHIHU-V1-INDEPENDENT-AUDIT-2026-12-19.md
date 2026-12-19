@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 独立验收报告
 
-> Last verified: 2026-12-19 — fixed code candidate `96849b00c985dfe0463c080ccdef0d6714b71692` (independent recheck: heuristic semantic findings stay advisory, preamble opening tightened; earlier candidates `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Real platform acceptance remains 0/15.
+> Last verified: 2026-12-19 — fixed code candidate `b8e49dd947ff9083b60374dccb2eb1685aeca1ee` (adds `public_search_result` provenance only; prior candidate `96849b00c985dfe0463c080ccdef0d6714b71692` fixed advisory heuristics/preamble; earlier `464df16a`/`2e0b4af3` retained). Report-only commits sit on top. Public candidate research was prepared for five real candidate questions (all `OBSERVE`, no signature/draft); real platform acceptance remains 0/15.
 
 审计基线：本对话提供的《知乎自媒体运营体系：完整需求与验收标准 V1.0》Z001–Z100、S01–S30、15 个真实平台验收格及 L1–L5 定义。本报告不改写或缩减原始验收标准，只记录独立核对结果；候选自报矩阵见 [ZHIHU-V1-ACCEPTANCE.md](ZHIHU-V1-ACCEPTANCE.md)，运行手册见 [ZHIHU-NATIVE-OPS.md](ZHIHU-NATIVE-OPS.md)。
 
@@ -13,9 +13,9 @@
 | `main` | `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — 已交付，不含任何知乎专属文件 | 不声称 main 已交付知乎能力 |
 | PR #285 `fix/graphic-v2-seven-platforms` | `736b9e4fba068195152b3c6e7ede458587c66908` — OPEN / Draft，base `main`，未合并 | 图文 V2.0 依赖；不含 `scripts/zhihu_ops.py` |
 | PR #286 `feat/zhihu-native-operations-v1` | `1d3479e82766ce62c3407035427738eb0f66c417` — OPEN / Draft，base #285 分支，未合并 | 初始知乎候选；仍为 #353 的 base |
-| PR #353 `fix/296-zhihu-audit-gaps` | 前轮 head `93faaf6b054abce8d7906668432f16d9e9ab5e43`（CI 成功）；本轮代码候选 `96849b00c985dfe0463c080ccdef0d6714b71692`；其上的文档/报告提交不改变代码逻辑 | 本轮唯一增量；PR #353 OPEN / Draft，未合并；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 |
+| PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`（其上文档/报告提交不改代码逻辑）；前轮候选 `96849b00`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮唯一增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；新增公开搜索来源标记与候选研究 |
 
-- 本轮工作在独立 worktree `D:\Temp\AI-Agents\claude\z19`（基于前轮 head `93faaf6b`；历史 `464df16a`/`2e0b4af3` 保留）；未改动主工作区 `dada3f3e` 上未提交的 `src/contentops/content_kernel/draft.py`、`tests/test_bundle_draft.py` 或既有 stash，也未改动其他 worktree。用户更新的 `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（含“最新复核：候选 93faaf6b”和“知乎原生创作核查”）随本轮文档提交同步并追加本轮复核记录。
+- 本轮工作在独立 worktree `D:\Temp\AI-Agents\claude\z19`（基于前轮 head `08780f78`；历史 `96849b00`/`464df16a`/`2e0b4af3` 保留）；未改动主工作区 `dada3f3e` 上未提交的 `src/contentops/content_kernel/draft.py`、`tests/test_bundle_draft.py` 或既有 stash，也未改动其他 worktree。Owner 在 19:48 更新了主工作区的 `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（新增“公开搜索补充”两个候选）；该最新文本已同步进 z19 并追加本轮独立复核，未修改主工作区文件。
 - 结论：**main 没有知乎能力；#286 含初始知乎候选；#353 在其上补审计修复与本轮缺口闭环；均未合并。** 本轮未代签、未登录、未付费、未投递草稿、未公开发布。
 
 ### 同 SHA CI 核对
@@ -31,15 +31,17 @@
 
 ### 本次实际运行的离线验证（无付费、无登录、无外部写入、无公开发布）
 
-- 在隔离 worktree `z19` 上对本轮代码候选 `96849b00` 运行：
-  - `python tests/test_zhihu_ops.py` — **24/24 pass**。新增覆盖：启发式误判/漏判（合理改写被标记但不阻断；仅关键词+链接空泛句可通过 blocking，记录为人工审核限制；个人数字经历被提示但不阻断）、前言“这是一个关于…”开头拒绝；并保留实质筛选、直答开口、回答/文章审查、上下文评论、claim evidence/来源快照、热点/claim/X 资产/7/14/30 复盘等测试。
+- 在隔离 worktree `z19` 上对本轮代码候选 `b8e49dd9` 运行：
+  - `python tests/test_zhihu_ops.py` — **25/25 pass**。新增 `test_public_search_result_is_an_operator_supplied_provenance` 验证公开搜索结果来源被接受且不触发任何外部动作；保留启发式误判/漏判（合理改写被标记但不阻断；仅关键词+链接空泛句可通过 blocking，记录为人工审核限制；个人数字经历被提示但不阻断）与前言拒绝测试；并保留实质筛选、直答开口、回答/文章审查、上下文评论、claim evidence/来源快照、热点/claim/X 资产/7/14/30 复盘等测试。
   - `python tests/test_platform_learning_loop.py` — **18/18 pass**，含 7/14/30 天窗口、缺失→unknown、重复/付费/错龄/晚于 as_of 快照过滤、topic 过滤。
-  - 受控正反例均使用合成项目/草稿，仅验证审查能指出受控缺陷；审查报告始终 `heuristic_only=true`、`human_review_required=true`、`content_quality_passed=false`，不证明真实内容质量通过。
-  - `python tests/test_graphic_project.py`（10）、`test_graphic_workflow.py`（21）、`test_precopy_research.py`（25）、`test_editorial_ops.py`（16）、`test_shared_copy.py`（9）、`test_bundle_two_formats.py`（16）、`test_copy_review_integrity.py`（26）、`test_graphic_platform_scope.py`（11）、`test_platform_registry.py`、`test_hotspot_sources.py`（51）、`test_account_discovery.py`（23）、`test_account_route.py`（12）、`test_editorial_inbox.py`、`test_editorial_experiments.py`、`test_platform_status_sync.py`、`test_doc_sync.py` 均通过。
-  - `python scripts/zhihu_ops.py comment --kind auto ...`、`python scripts/platform_learning_loop.py review ...` CLI smoke 通过；docs/i18n/freshness/repo policy 检查通过；`python scripts/dev_check.py` 11/11 PASS。
-- 合成链路核查（不写仓库）：`editorial_ops.import_hotspots --account x-superplay-zhihu-pilot` 接受同账号候选并跳过错账号；`zhihu_ops.hotspots --plan-only` 显示 `zhihu-hot` 为 `LIST_ONLY`；`hotspots --input` 仅接受同账号、相关性命中且未 REJECT 的候选并只保留问题 URL。
-- 真实公共来源实跑（只读、无登录）：2026-12-19 前轮运行 `hotspots --collect --limit 5` 返回 HTTP 500；本轮 11:24Z 再次运行 `hotspots --collect --limit 10`，同一公共列表源 `https://newsnow.busiyi.world/api/s?id=zhihu-hot` 仍返回 **HTTP 500**（3 次尝试失败），输出 `source_state=NOT_RUN`、`fetched=0`、`observations=[]`、`failures[0].error_code=SOURCE_UNAVAILABLE`。未伪造或缓存替代数据；真实来源发现仍为 **L4 BLOCKED**，因此 Agent 无法产出真实候选问题/已有回答研究/大纲，需 Owner 提供真实问题或授权合法来源。
-- 外部工具可复现性（隔离临时目录，不写入仓库）：从 GitHub API 读取固定提交 `420a19d305e67960ad1c4eaca651e5aca406f370` 的 `zhihu-validate/scripts/finalize_validate_json.py`，SHA-256 `6ad6940cd5b44579fcaa508f6256b04c9afcff192fc8bb945f779b0dd785630a`。直接运行结果：`article`/`question`/`pin` 符合 schema 退出 0；`answer` 退出 3 且 stderr 为 `JSON schema validation failed: type must be one of: article, question, pin`；非法 JSON 退出 2；失败后旧 `latest.json` 字节不变。该脚本只校验结构；未运行浏览器预览或发布；仓库根无 LICENSE，未内嵌代码。
+  - `python tests/test_copy_review_integrity.py` — **26/26 pass**；`test_precopy_research.py` — **25/25 pass**；`test_graphic_project.py` — **10/10 pass**；`test_graphic_workflow.py` — **21/21 pass**；`python scripts/dev_check.py` — **11/11 ALL CHECKS PASSED**（repo policy、subprocess、skill refs、docs、i18n、freshness、branch registry、governance ledger、basic tests、whitespace）。受控正反例均使用合成项目/草稿，不证明真实内容质量。
+- **公开候选研究（人工研究辅助，不是仓库搜索/热榜）**：
+  - Owner 更新 Spec 列出的候选：`https://www.zhihu.com/question/1999136031413384196`《Codex可以100%正式接管所有编程工作了吗？》（同题回答 `.../answer/2017030752542400599`，Owner Spec 记为讨论框架优化成败）与 `https://www.zhihu.com/question/2038938447092638635`《你日常生活中都在用哪些 AI 工具提升效率？》（同题回答 `.../answer/2041198303048683746`，Owner Spec 记为特定教学流程工具）。
+  - Agent 公开搜索补充：`https://www.zhihu.com/question/628670548`《大模型Agent的核心还是prompt? 目前有什么挑战?》、`https://www.zhihu.com/question/643138720`《在大模型应用中，如何提升RAG（检索增强生成）的能力？》、`https://www.zhihu.com/question/1894891236617332066`《大模型 Agent 是不是就是各种 Prompt 的堆叠?》。
+  - 采集时间 2026-12-19 19:56:25 +08:00（11:56:25Z）；直接打开五个知乎问题/回答页均返回 **HTTP 403**（未登录、未绕过）。因此只取得公开搜索索引/转载摘要：前两个候选的既有回答正文未由 Agent 独立核对（仅 Owner Spec 摘要）；后三个有公开转载摘要但非原页全文。所有候选均记录 `origin=public_search_result`、来源 URL、观察时间、二手摘要/限制、读者需求建议、未解缺口建议、可查公开证据（已打开核对的 arXiv/Anthropic/OpenAI 页面）与回答提纲；`owner_contribution` 全部留空。
+  - 运行 `python scripts/zhihu_ops.py discover --input projects/_local/zhihu-research-20261219/candidates.json`：5 个候选全部为 **OBSERVE**，`missing` 均含 `owner_contribution`，理由均含 `risk=low`；未伪造 ANSWER。研究笔记与候选 JSON 位于 gitignored `projects/_local/zhihu-research-20261219/`（未提交），不包含私有数据。
+  - 真实公共来源实跑：2026-12-19T11:58:57Z 再次只读运行 `python scripts/zhihu_ops.py hotspots --collect --limit 5`，允许公共列表源 `https://newsnow.busiyi.world/api/s?id=zhihu-hot` 仍返回 **HTTP 500**（3 次尝试失败），输出 `source_state=NOT_RUN`、`fetched=0`、`observations=[]`、`error_code=SOURCE_UNAVAILABLE`。因此真实热榜/站内搜索仍为 **L4 BLOCKED**；公开网页检索仅是仓库外人工研究辅助，不冒称仓库能力。
+- 外部工具可复现性沿用前轮固定记录（本轮未重跑）：从 GitHub API 读取固定提交 `420a19d305e67960ad1c4eaca651e5aca406f370` 的 `zhihu-validate/scripts/finalize_validate_json.py`，SHA-256 `6ad6940cd5b44579fcaa508f6256b04c9afcff192fc8bb945f779b0dd785630a`；前轮隔离临时目录结果为 article/question/pin 退出 0、answer 退出 3、非法 JSON 退出 2、失败时旧 `latest.json` 字节不变；根目录无 LICENSE、未内嵌；未运行浏览器预览或发布。
 - 仍为合成的证据：上述测试全部使用临时/合成输入，仅证明 L1/L2 工程行为；没有任何真实知乎题、真实 X 资产、真实评论、真实指标或公开 URL 被记为验收通过。
 
 ## 2. 复用与平台隔离核查（不只看文件名）
@@ -83,6 +85,20 @@
 - 复核发现：`zhihu_review.py` 把语义类启发式（词项重叠判答非所问、数字/研究句式判无依据、与已有回答摘要包含度判复述）作为 `blocking`，会使合理改写或为纠错引用已有回答的有效草稿被误阻断，也把关键词/链接存在当作语义与依据证明。已降为 `review_required`；`export` 仅对客观结构项（直答开头缺失、无可见 HTTPS 链接、文章元数据缺失、claim evidence 未验证等）阻断。`answer_opening` 增补拒绝“这是一个关于…的问题/本文/下面/接下来”等前言。新增误判/漏判测试（合理改写不阻断；仅关键词+链接空泛句可通过 blocking，必须人工判断；个人数字经历被提示但不阻断）；报告新增 `limitations`，恒为 `heuristic_only=true`、`human_review_required=true`、`content_quality_passed=false`。
 - 复核结论：启发式不能证明语义相关性、事实真实性、原创质量或评论价值；测试仅记录已知边界，真实回答/文章/评论仍需本人审核。真实公共来源本轮再次 HTTP 500/`NOT_RUN`，无真实候选问题或已有回答数据；不将其称为站内搜索或真实热榜。`SourceArtifact`/`ClaimLedger`/Bundle/X 资产/图文/人工审核的实际调用链与本地来源快照变化已核对；外部事实变化仍无自动监控（Z035 L2 PARTIAL）。
 
+### 本轮续作：公开来源、候选研究与独立核对（代码候选 `b8e49dd9`）
+
+1. **合法发现/搜索/已有回答路径核对**：`zhihu_ops hotspots --plan-only` 的 source plan 明确 `zhihu-hot` 为 `LIST_ONLY`（本地过滤，不是站内搜索）；2026-12-19T11:58:57Z `--collect --limit 5` 仍以 HTTP 500 失败并正确返回 `SOURCE_UNAVAILABLE`/`NOT_RUN`、0 条观察；出错后不伪造、不写外部。仓库仍无官方搜索或已有回答读取适配器，账号 ACL/额度/费用未知；本次公开网页搜索由 Agent 在仓库外使用公开搜索/转载页完成，未登录、未绕过 403，不能算作仓库实现。
+2. **最小范围内修复（来源标记缺口）**：核对发现已有 `ORIGINS` 只有 `owner_manual` / `official_operator_export` / `authorized_public_excerpt` / `public_hotspot_export`，无法准确标注“操作者/Agent 根据公开搜索结果人工整理的候选摘要”，若硬套会造成来源误称。已在 `zhihu.py` 增加 `public_search_result`，仅在本地 `discover` 输入中作为来源元数据，不新增抓取/搜索代码；同步 runbook 与 Skill，新增正向测试 `test_public_search_result_is_an_operator_supplied_provenance`；运行 `tests/test_zhihu_ops.py` 25/25 通过。该标记明确“不是仓库站内搜索/真实热榜、不代表平台授权”，仍要求链接、时间、限制与人工核对。
+3. **真实候选问题预备（公开资料层，不是正式稿）**：对 Owner Spec 两个候选（Codex 100% 接管编程工作；日常 AI 工具提效）及 Agent 公开搜索补充的三个候选（Agent 的核心还是 Prompt 吗；如何提升 RAG；Agent 是否 Prompt 堆叠）完成：（a）公开检索可得的同题回答 URL/二手摘要与“未取得完整回答列表”的限制；（b）读者需求与未解缺口建议；（c）已打开核对的公开证据（OpenAI《Harness engineering》2026-02-11 与《Introducing Codex》2025-05-16、Anthropic《Building effective agents》2024-12-19、RAG 原论文 arXiv:2005.11401、RAGAS arXiv:2309.15217、ReAct arXiv:2210.03629、Reflexion arXiv:2303.11366、Agent 评测综述 arXiv:2503.16416）；（d）逐题回答提纲。直接知乎页面均返回 HTTP 403；前两个候选的既有回答正文未独立核对，后三个仅有转载摘要，不能声称完整竞争分析。所有候选 `owner_contribution` 留空；`discover` 结果全部为 `OBSERVE`（缺本人真实经历、`risk=low`），没有把公开资料冒称 `ANSWER`、没有签署研究或写正式稿。
+4. **回答/文章/想法逐形态核对**：实际调用链 `start → claims/preresearch → copy_review → export` 对三形态均复用现有图文门；测试覆盖 answer（直答开头、主题/依据/复述/增量提示）、article（title/summary/cover/topic/audience/content_value/core_thesis、结构/论据/边界）与 pin（空值、350 字/9 行项目建议、TXT 本地包）；均为合成输入，无真实成品。`zhihu_review` 只做词项/标记启发式，语义、事实、原创性与版权仍须人工审核，且报告恒 `content_quality_passed=false`；pin 仅做空值和明显事实句提示，不能证明观点质量。
+5. **评论/X/指标/经验/宿主/外部变化核对**：
+   - 评论：`comment_advice`/`comment_batch` 支持原回答与 thread 上下文、占位草稿、纠错 `NOT_VERIFIED`、`outbound=false`、不推断购买意向；有合成测试。真实评论未取得，L4 仍 `NOT_RUN`；关键词/词项匹配不等于语义理解。
+   - X 双向复用：`x-assets` 只读索引授权本地 X 项目，`x-import` 需 `--confirm --owner-attested` 冻结为研究引用并保留 SHA/来源，`x-topic` 仅写便携候选、不自动路由/照搬；有 fixture 测试。没有真实授权 X 资产或前后对照，跨平台 L5 仍 `NOT_RUN`，不能称已完成真实双向复用。
+   - 真实指标/经验召回：`platform_learning_loop.py review` 的 T+7/14/30 窗口、缺失→unknown、过滤重复/付费/错龄/晚于 as_of 快照有 18 项测试；无可比真实同龄数据 → L5 `INSUFFICIENT_DATA`。知乎经验条目与跨会话召回/改稿前后对照都没有，L5 `NOT_RUN`。
+   - 三宿主：本轮只在 Claude Code 环境做代码/测试审计，未在 Claude Code、Codex、OpenCode 全新会话中实际运行自然语言启动/恢复；三者真实结果保持 `BLOCKED`，不能用仓库 Skill/CLAUDE 文件替代。
+   - 外部事实变化：`claim_evidence pin/recheck` 只比较本地冻结来源的 SHA-256/字节，`recheck` 明确 `network_used=false`、`auto_monitor=false`；`copy_review` 会因本地 `claims/sources/*` 变化使旧审批失效，但外部网页变化不会主动触发。Z035 保持 L2 PARTIAL，须本人重新取证、更新快照、pin/check 并重审。
+6. **剩余工程缺口（已证实、本轮未声称解决）**：官方热榜/搜索/已有回答 API 适配及账号 ACL/额度/费用核实；外部网页变化自动监测（当前只有本地快照）；语义级相关性/事实/原创/评论理解与查重（当前启发式有已知误判和漏判）；三宿主新会话真实行为与工具调用轨迹；任何真实平台发布/指标/跨平台运行证据。只修本次证实的来源标记缺口，不因缺少真实数据扩建系统。
+
 ## 4. 验收深度定义（原文）
 
 - **L1 需求与架构验收**：需求覆盖、模块职责、复用关系、平台能力边界清楚。
@@ -103,7 +119,7 @@
 | Z004 | 真实用户需求、商业价值和专业信任优先于单纯粉丝数量 | L1 PASS | DNA mission/promise + `zhihu.candidates` | 发现逻辑按主题匹配/风险/增量，不含粉丝或热度门槛；test_zhihu_ops 通过 | 真实运营按此执行由本人负责 |
 | Z005 | 有运营时间预算、阶段目标及停止条件，不挤占核心求职任务 | L1 PARTIAL | DNA `pilot.experiment_suggestion_only` / `pilot.stop` | 配置 30 天、30 分钟建议与停止条件；明确为建议值 | 预算、阶段目标、求职优先级须本人确认；到期复盘由本人负责 |
 | Z006 | 核查知乎官方开放平台、CLI、MCP 的真实能力及限制 | L1 PARTIAL | `docs/ZHIHU-NATIVE-OPS.md` 选型表；上游固定 `420a19d` 只读核对（含官方 `POST /openapi/publish` 文档） | 官方文档列出开放平台/网关 MCP/额度/价格；固定提交文档记录发布 OpenAPI 需 App Key/Secret + HMAC 与账号授权；账号 ACL/额度/价格未实测 | 本人登录核对官方权限/额度/费用；未建立或调用 API 适配器 |
-| Z007 | 核查 ZhihuSync 的内容类型、格式、校验、预览和发布能力 | L2 PARTIAL | 隔离复现 `420a19d` 的 `zhihu-validate/scripts/finalize_validate_json.py`（SHA-256 `6ad6940c…`）；runbook 记录 | 2026-12-19 隔离临时目录运行：article/question/pin 退出 0；answer 退出 3（`type must be one of: article, question, pin`）；非法 JSON 退出 2；失败时旧 `latest.json` 字节不变。根目录无 LICENSE，不内嵌；浏览器预览与发布未运行 | 只证明固定校验脚本的本地 schema 行为，不证明远程草稿/发布；正式采用需本人评估许可并重跑留脱敏回执 |
+| Z007 | 核查 ZhihuSync 的内容类型、格式、校验、预览和发布能力 | L2 PARTIAL | 隔离复现 `420a19d` 的 `zhihu-validate/scripts/finalize_validate_json.py`（SHA-256 `6ad6940c…`）；runbook 记录 | 前轮 2026-12-19 隔离临时目录运行（本轮未重跑）：article/question/pin 退出 0；answer 退出 3（`type must be one of: article, question, pin`）；非法 JSON 退出 2；失败时旧 `latest.json` 字节不变。根目录无 LICENSE，不内嵌；浏览器预览与发布未运行 | 只证明固定校验脚本的本地 schema 行为，不证明远程草稿/发布；正式采用需本人评估许可并重跑留脱敏回执 |
 | Z008 | 核查 Wechatsync、zhihu-search 等第三方项目的可复用能力 | L1 PASS | runbook 选型表 + 外部仓库核对 | GitHub API：Wechatsync GPL-3.0；zhihu-search LICENSE 为 SATA 2.0；两仓仍在维护；文档说明边界 | 真实使用需另行许可评估；不作为默认通道 |
 | Z009 | 对候选项目的维护状态、许可证、费用、安全性、稳定性进行评估 | L1 PARTIAL | runbook 选型表 + 固定提交核对 | 维护时间/许可证已核对；官方发布额度/价格、当前账号权限、稳定性无实证；标注未知 | 费用/稳定性需真实环境验证；本人确认后再考虑接入 |
 | Z010 | 形成采用、备选、借鉴、不采用的决策，并说明理由；不得仅凭 README 宣称集成成功 | L1 PASS | runbook 选型表 + `graphic-platforms.yaml` | 官方只读/人工导入优先，Third-party 备用，浏览器桥不采用；代码无未经许可的投递；配置改为 native_manual | 无真实账号权限，不宣称集成官方工具 |
@@ -117,22 +133,22 @@
 | Z018 | X 和知乎共享个人品牌及真实经历，不强制共享平台表达风格 | L5 NOT_RUN | 无共享个人品牌/经历资产；DNA 声明只用本人认可真实故事 | 仅配置说明；无跨平台实证 | 本人确认共享身份/真实经历；未建立跨平台历史资产 |
 | Z019 | 账号策略变更能够被实际创作和选题流程读取 | L2 PASS | `current_profile` → `discover` keywords/指纹；`native_context.profile_sha256` → brief/route_context/resume/export | 修改配置会改变指纹并使旧项目 `STALE_PROFILE`；test_zhihu_ops 验证；discover 读取新关键词 | 既有项目无 rebind 命令，需新建 slug；由工程/本人决定是否补 |
 | Z020 | 修改知乎账号配置不会意外改变 X 的运营规则 | L2 PASS | 知乎配置在 `config/accounts/zhihu/`；`iter_accounts`/`list_account_slugs`/`video_accounts` 排除；X 路由不变 | test_zhihu_ops 断言账号扫描与 X route 不变；test_account_* 通过 | 本人改配置后按需复核 |
-| Z021 | 支持获取真实知乎热榜、问题推荐及搜索结果 | L2 PARTIAL / L4 BLOCKED | `zhihu_ops hotspots --plan-only/--input` 复用 `hotspot_route` 计划与候选校验；`discover` 读本地/导出观察；`editorial_ops.import-hotspots` 支持知乎账号 | 2026-12-19 `hotspots --collect` 实跑：允许公共列表源 `zhihu-hot` HTTP 500 三次失败 → `source_state=NOT_RUN`、0 条观察；测试覆盖计划/离线导入/错账号/非问题 URL 跳过；未伪造数据 | 官方热榜/合法导出需本人提供或授权；真实候选待本人选定 |
-| Z022 | 支持根据 AI、工作、学习、商业等主题进行主动搜索 | L4 BLOCKED | 无官方搜索适配器；现有 `zhihu-hot` 计划明确标注 `LIST_ONLY` 与本地过滤 | 未调用官方搜索；未获账号权限/额度；测试只验证离线导入与本地过滤 | 本人授权官方接口与额度后再实现/验证；当前不可称支持站内搜索 |
-| Z023 | 支持获取已有回答或官方提供的回答摘要 | L2 PARTIAL | `existing_answers` 只接受同题 URL + 人工核对摘要 | 同题 URL 校验、跨题拒绝在 test 通过；摘要由人工填入；无抓取或账号读取 | 官方摘要/真实回答获取由本人授权；工程无采集实现 |
+| Z021 | 支持获取真实知乎热榜、问题推荐及搜索结果 | L2 PARTIAL / L4 BLOCKED | `zhihu_ops hotspots --plan-only/--input` 复用 `hotspot_route` 计划与候选校验；`discover` 读本地/导出观察；`editorial_ops.import-hotspots` 支持知乎账号 | 2026-12-19T11:58:57Z `hotspots --collect --limit 5` 实跑：允许公共列表源 `zhihu-hot` HTTP 500 三次失败 → `source_state=NOT_RUN`、0 条观察；测试覆盖计划/离线导入/错账号/非问题 URL 跳过；公开网页搜索仅在仓库外作人工研究辅助，5 个真实候选均为 OBSERVE，未伪造热榜 | 官方热榜/合法导出需本人提供或授权；真实候选待本人选定；公开搜索不冒称仓库能力 |
+| Z022 | 支持根据 AI、工作、学习、商业等主题进行主动搜索 | L4 BLOCKED | 无官方搜索适配器；现有 `zhihu-hot` 计划明确标注 `LIST_ONLY` 与本地过滤 | 未调用官方搜索；未获账号权限/额度；测试只验证离线导入与本地过滤；本轮公开搜索结果由 Agent 以 `origin=public_search_result` 记录，仓库仍无搜索实现 | 本人授权官方接口与额度后再实现/验证；当前不可称支持站内搜索 |
+| Z023 | 支持获取已有回答或官方提供的回答摘要 | L2 PARTIAL | `existing_answers` 只接受同题 URL + 人工核对摘要 | 同题 URL 校验、跨题拒绝在 test 通过；摘要由人工填入；无抓取或账号读取。本轮 5 个候选直接页 HTTP 403，前两个既有回答正文未独立核对，后三个仅有转载摘要 | 官方摘要/真实回答获取由本人授权；竞争分析需本人核实当前页面 |
 | Z024 | 能够复用现有热点发现机制以及 X 研究结果 | L2 PASS（共享机制）/ L5 NOT_RUN | 复用 `contentops.routing.hotspot_route` 与 `editorial_ops.import_hotspots`（知乎账号路径）；`zhihu_x_assets` 可只读索引授权本地 X 记录 | 测试覆盖 source plan（`zhihu-hot` LIST_ONLY）、离线候选导入、account mismatch 跳过、editorial import 1 added/1 skipped；X 索引/导入测试通过 | 真实 X 研究资产与跨平台前后对照未运行；不读取默认私有目录 |
-| Z025 | 搜索结果具备来源、链接、获取时间及去重机制；失败时不伪造数据 | L2 PASS | `zhihu.candidates` / `zhihu.text` / `https` / `_stamp` / `unique`；hotspot 导入保留 provenance | test 验证 URL/时间/来源校验、重复题去重、同时间冲突拒绝、未来时间拒绝、空输入 NOT_RUN；hotspot 只保留问题 URL；无网络伪造 | 真实数据输入由本人/授权导出 |
+| Z025 | 搜索结果具备来源、链接、获取时间及去重机制；失败时不伪造数据 | L2 PASS | `zhihu.candidates` / `zhihu.text` / `https` / `_stamp` / `unique`；`ORIGINS` 新增 `public_search_result`；hotspot 导入保留 provenance | test 验证 URL/时间/来源校验、重复题去重、同时间冲突拒绝、未来时间拒绝、空输入 NOT_RUN；新增 `test_public_search_result_is_an_operator_supplied_provenance` 验证公开搜索来源可记录且 `external_action=none`；5 个候选全部 OBSERVE，不伪造 ANSWER | 真实数据输入与限制说明由本人核对；公开搜索来源不表示仓库搜索或平台授权 |
 | Z026 | 判断问题与目标受众、账号定位的匹配程度 | L2 PARTIAL | `zhihu.candidates` 标题关键词仅为提示（`matched_terms`/`keyword_hints_only`），以 `question_detail`/`reader_need`/`owner_fit` 与账号定位匹配说明补充；关键词不再单独决定 | test：无关键词+owner_fit+实质字段齐全→ANSWER；无关键词且无 owner_fit→OBSERVE；缺 reader_need 进入 missing | 语义匹配与最终适配由本人确认；关键词只是提示 |
-| Z027 | 分析现有回答质量、竞争情况及尚未解决的问题 | L2 PARTIAL | `existing_answers` 人工同题摘要 + `unanswered`/`reader_need` 记录缺口；不自动抓取/核验摘要；review 以词项包含度提示重复 | test 验证字段缺失→OBSERVE/missing；review `REPETITION_SIGNAL` 反例；无真实竞争分析 | 真实公开摘要/竞争判断由本人填；自动竞争分析未实现 |
-| Z028 | 判断本人是否具备真实经验、可靠证据和原创增量 | L2 PARTIAL | `owner_contribution`/`evidence_urls` 必填，`owner_fit` 说明定位匹配；review 检查草稿是否体现本人增量 | test 验证缺增量/证据拒绝；review `ORIGINAL_INCREMENT_MISSING`；不验证经历真实性 | 真实经历与贡献由本人填写/确认，不得代签 |
-| Z029 | 输出 ANSWER、OBSERVE、SKIP 等明确决策与简洁理由 | L2 PASS | `zhihu.candidates` 三态决策、理由与 `missing` 缺项列表 | 正反例 test 覆盖 ANSWER/OBSERVE/SKIP、缺项与关键词提示语义；discover CLI 输出 | 真实题选择由本人确认 |
+| Z027 | 分析现有回答质量、竞争情况及尚未解决的问题 | L2 PARTIAL | `existing_answers` 人工同题摘要 + `unanswered`/`reader_need` 记录缺口；不自动抓取/核验摘要；review 以词项包含度提示重复 | test 验证字段缺失→OBSERVE/missing；review `REPETITION_SIGNAL` 反例；5 个公开候选仅有公开搜索/二手摘要，直接页 403，无完整竞争分析 | 真实公开摘要/竞争判断由本人填；自动竞争分析未实现 |
+| Z028 | 判断本人是否具备真实经验、可靠证据和原创增量 | L2 PARTIAL | `owner_contribution`/`evidence_urls` 必填，`owner_fit` 说明定位匹配；review 检查草稿是否体现本人增量 | test 验证缺增量/证据拒绝；review `ORIGINAL_INCREMENT_MISSING`；公开候选均未代填 `owner_contribution`，不验证经历真实性 | 真实经历与贡献由本人填写/确认，不得代签 |
+| Z029 | 输出 ANSWER、OBSERVE、SKIP 等明确决策与简洁理由 | L2 PASS | `zhihu.candidates` 三态决策、理由与 `missing` 缺项列表 | 正反例 test 覆盖 ANSWER/OBSERVE/SKIP、缺项与关键词提示语义；5 个真实候选经 `discover` 均 OBSERVE（缺 owner_contribution、risk=low） | 真实题选择由本人确认 |
 | Z030 | 不仅依据热度筛选，不虚构曝光预测，不强制回答数量 | L2 PASS | 候选结构无热度/曝光预测/数量强制；risk high → SKIP | test 验证高风险 SKIP，结构仅含匹配词/理由/来源；无预测字段 | 持续真实运营由本人 |
 | Z031 | 复用 SourceArtifact、ClaimLedger 和 Content Bundle 等已有能力 | L2 PASS（工程）/ L3 NEEDS_OWNER_ACTION | 新增 `src/contentops/workflow/claim_evidence.py` 复用 `SourceArtifact`/`ClaimLedger`；`zhihu_ops start` 初始化模板，`export`/`graphic_offline.read_current` 校验，`copy_review` 指纹包含 claims；`handoff.json` 记录 ledger SHA | 正反例：有效引文 VERIFIED；缺引文/权限 NONE/越界路径/SHA 不符/空 claims INVALID；篡改 claims 使旧审批失效或导出被拒；合成整链 export 记录 claim_evidence VERIFIED | 真实知乎 claim 与来源字节快照须由本人填写并核对 |
 | Z032 | 支持官方文档、GitHub、论文、实际实验等证据来源 | L2 PARTIAL | evidence-pack/预研究/Bundle 接受 https/repo://；claim evidence 冻结官方文档/代码/论文摘录；review 提示无依据句子 | 模板/解析/claim 校验与 `UNSUPPORTED_CLAIM_SIGNAL` 正反例通过；无真实论文/实验采集或真实知乎证据包 | 实际论文/实验来源由本人选择并填摘要 |
 | Z033 | 事实、个人观点、合理推断及未验证信息明确区分 | L2 PARTIAL | 草稿模板提示事实/判断分离；claim ledger 要求逐字引文；review 对研究/数据型句子要求链接或 claim id | 工程要求引文/链接可核，未自动区分观点/推断；无真实知乎稿 | 真实知乎稿由本人审查；工程可后续细化 |
 | Z034 | 不虚构使用体验、收入、实验结果或个人经历 | L2 PARTIAL | 模板/复制审查/具名审批；`zhihu_review` 检查量化/研究型句子引用与本人增量提示；`native_body` 不生成内容 | 未发现自动生成/伪造路径；无自动识别虚构真实经历；test 覆盖 AI 声明与结构门 | 本人对真实经历负责；真实稿待审 |
 | Z035 | 核心事实变化能够触发关联内容的重新校验 | L2 PARTIAL | `claim_evidence.pin/recheck` 固定/核对本地来源快照 SHA；`copy_review` 指纹纳入 claims 与 `claims/sources/*` 字节；导出拒绝失效审批 | test：修改 draft/ledger/来源快照后审批失效、recheck 报 CHANGED、旧审批/导出被拒；不轮询外部网页 | 外部网页主动监控未实现；核心外部事实变化须本人重新取证、pin/recheck 并重审 |
-| Z036 | 支持针对指定知乎问题进行回答创作 | L3 NEEDS_OWNER_ACTION | `zhihu_ops start --format answer --select` → `graphic_project` → `resume` → `export` | 合成真实形状整链通过测试；`start` 要求 observation 为 ANSWER 且 `--select`；尚无真实问题/初稿 | 本人选择真实问题、签研究、写稿；不必等其余 99 项 |
+| Z036 | 支持针对指定知乎问题进行回答创作 | L3 NEEDS_OWNER_ACTION | `zhihu_ops start --format answer --select` → `graphic_project` → `resume` → `export` | 合成真实形状整链通过测试；5 个公开候选已完成公开资料与大纲预备但均 OBSERVE（缺本人经历/风险），尚无真实初稿 | 本人选择真实问题、确认经历/风险、签研究、写稿；不必等其余 99 项 |
 | Z037 | 支持独立主题的知乎长文创作 | L2 PASS | `zhihu_ops start --format article --title --source` → article 导出 | test 合成 article 链通过；导出 title/summary/cover/body；无真实文章 | 真实文章与平台元数据由本人验证（见 Z057） |
 | Z038 | 支持适合短观点表达的知乎想法 | L2 PASS | `zhihu_ops start --format pin` → `zhihu-pin.txt` | test 合成 pin 链通过；限制为项目轻量规则（350 字/9 行）；无真实想法 | 真实想法由本人创作/发布验证 |
 | Z039 | 内容包含本人真实判断、经验、实验或原创转化，不仅是第三方信息复述 | L3 NEEDS_OWNER_ACTION | `start` 要求 `--thesis`；`zhihu_review` 检查草稿是否体现 `owner_contribution` 与核心论点；复制审查由具名人工 | 工程仅能给词项/结构信号，无法自动证明原创/真实经历；合成测试通过；无真实稿 | 本人真实判断/经验与审查由本人完成 |
@@ -167,7 +183,7 @@
 | Z068 | 不支持的交付能力明确标记 UNSUPPORTED，提供人工操作路径 | L2 PASS | `zhihu_ops.export` 的 `official_remote_draft`、`native_editor`、`native_qc=NOT_RUN` | test 断言 `UNSUPPORTED`、人工编辑器目标、本地文件；无虚假投递 | 人工编辑器操作由本人执行 |
 | Z069 | 登录、草稿投递、公开发布分别遵循授权边界；未知执行结果不得自动重发 | L2 PASS | 知乎模块无登录/网络/投递代码；export 写一次不可变、无重试 | 代码检索无外部写；test 验证 export 幂等/冲突拒绝；文档区分授权 | 登录/草稿/发布授权与执行均由本人决定 |
 | Z070 | 只有人工确认公开发布并登记真实可访问 URL 后，才记录 PUBLISHED | L2 PASS（共享机制）/ L4 NEEDS_OWNER_ACTION | `editorial_inbox.bind-publication` → `publication_binding`；`platform_learning_loop` 的发布状态校验 | 合成验证 bind/lead 需要具名 reviewer 与 HTTPS URL；无真实知乎发布 URL，导出不改 PUBLISHED | 本人发布后登记真实 URL、版本与时间；未取得前不得称 PUBLISHED |
-| Z071 | 支持分析本人回答、文章下的真实评论 | L2 PARTIAL / L4 NEEDS_OWNER_ACTION | `zhihu_ops comment --text/--input [--answer-file|--slug]` 接受本人脱敏评论并匹配原回答上下文；`editorial_inbox` 手工记录 | test 覆盖单条/批量、原回答匹配/未匹配、纠错未核实、无发送与 SHA；无真实评论 | 真实评论尚无，需本人提供授权样本 |
+| Z071 | 支持分析本人回答、文章下的真实评论 | L2 PARTIAL / L4 NEEDS_OWNER_ACTION | `zhihu_ops comment --text/--input [--answer-file 或 --slug]` 接受本人脱敏评论并匹配原回答上下文；`editorial_inbox` 手工记录 | test 覆盖单条/批量、原回答匹配/未匹配、纠错未核实、无发送与 SHA；无真实评论 | 真实评论尚无，需本人提供授权样本 |
 | Z072 | 能够区分真实问题、纠错、专业讨论、普通反馈及垃圾评论 | L2 PARTIAL | 确定性关键词 `signals/suggested_kind` + 原回答词项匹配 `context`（matched/unknown）；显式人工 `kind` 优先；不冒充语义分类 | test 覆盖问题/纠错/讨论/反馈/垃圾信号、上下文匹配与未匹配 unknown | 真实评论分类与上下文判断由本人确认 |
 | Z073 | 对值得互动的内容提供有实际增量的自然回复建议 | L2 PARTIAL / L4 NOT_RUN | 对需回复文本生成 `reply_draft`：匹配原回答时引用对应段落并带 `<待本人…>` 占位；纠错 `verification_status=NOT_VERIFIED` | test 验证追问引用原回答、纠错先核对、未匹配保持 unknown/占位、OBSERVE/SKIP 无草稿、outbound=false；无真实评论 | 真实评论需本人提供并修改草稿；不能自动声称已核实/已回复 |
 | Z074 | 支持多轮交流判断，能够识别何时继续、何时结束 | L2 PASS | `comment_advice` 的 `question_unsolved`/`added_value`/`exchange_ended` | test 验证 spam→SKIP、correction→REPLY_SUGGESTION、讨论结束→OBSERVE；人工判定 | 真实多轮由本人决定 |
@@ -194,8 +210,8 @@
 | Z095 | 记录典型任务真实耗时、模型调用或可获得的消耗数据，能够定位效率瓶颈 | L5 NOT_RUN | 无耗时/模型消耗记录机制或数据 | 未实现/未测量；测试耗时不能替代业务耗时 | 本人真实运营后补数据；工程按需最小采集 |
 | Z096 | 官方接口调用前核查权限、额度及费用，禁止未经授权扣费 | L2 PARTIAL | 知乎代码无官方接口调用；共享 billing guard 未触碰；文档要求调用前查权限/额度/价格 | 代码检索无付费/外部调用；无 ACL/额度实测 | 本人授权并核对官方额度/费用；未授权不调用 |
 | Z097 | 密钥、登录态及真实私有运营数据不得进入 Git | L2 PASS | 无密钥/登录态代码；配置为公开 pilot DNA；测试不读私有数据 | `test_receipt_secrets.py` 29 通过；`check_subprocess_policy`/`repo_policy`/`dev_check` 通过；未读取 `.env`/登录态 | 真实评论/账号数据仍由本人放在 ignored/私有位置 |
-| Z098 | 复用现有安全、审批、计费、素材权利及状态恢复机制 | L2 PASS | 复用 copy review、rights gate、media validation、不可变写入、profile/context 校验 | test_zhihu_ops 24/24（含本报告修复）、共享套件与 dev_check 通过；无新付费路径 | 真实审批/登录仍须本人 |
-| Z099 | 新功能具有正反例测试和实际运行证据，不能破坏 X 与其他图文、视频能力 | L2 PARTIAL | `tests/test_zhihu_ops.py` 24 项（含启发式误判/漏判）；平台复盘/图文/预研究/编辑/热点/账号回归；dev_check 与同 SHA CI | 本地定向套件与 dev_check 11/11 通过（详见 §1）；同头 PR #353 Checks 以最终 head 为准；真实平台 0/15 | 真实平台证据由本人积累；CI 不等于 L4 |
+| Z098 | 复用现有安全、审批、计费、素材权利及状态恢复机制 | L2 PASS | 复用 copy review、rights gate、media validation、不可变写入、profile/context 校验 | test_zhihu_ops 25/25（含本报告修复）、共享套件通过；无新付费路径 | 真实审批/登录仍须本人 |
+| Z099 | 新功能具有正反例测试和实际运行证据，不能破坏 X 与其他图文、视频能力 | L2 PARTIAL | `tests/test_zhihu_ops.py` 25 项（含公开搜索来源与启发式误判/漏判）；平台复盘/图文/预研究/编辑/热点/账号回归；dev_check 与同 SHA CI | 本轮 `test_zhihu_ops` 25/25、`test_platform_learning_loop` 18/18、copy-review 26/26、precopy 25/25、graphic-project 10/10、graphic-workflow 21/21 通过；同头 PR #353 Checks 以最终 head 为准；真实平台 0/15 | 真实平台证据由本人积累；CI 不等于 L4 |
 | Z100 | 需求、实现、测试、真实验收和未完成事项逐项对应，禁止通过修改状态或降低标准伪造完成 | L2 PASS | 候选 `docs/ZHIHU-V1-ACCEPTANCE.md` + 本独立报告 + `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md`（含原生创作核查与最新复核） | 本报告逐项核对并区分固定代码 SHA、本地合成测试、真实平台 0/15 与阻断；修正 Z012 矛盾与 Z035 外部变化表述，记录启发式误判/漏判；不冒充 L4/L5 | 真实证据由本人完成；后续变更继续按层级记录 |
 
 ## 6. S01–S30 端到端场景验收
@@ -203,13 +219,13 @@
 | 场景 | 验收内容（原文） | 独立结论 | 验证方法与实际结果 | 证据/剩余问题 |
 |---|---|---|---|---|
 | S01 | 新会话识别知乎运营任务 | L4 BLOCKED | 仓库有 Skill/路由，未做新会话宿主测试 | 本人/宿主要求实测；见 S29 |
-| S02 | 从真实知乎热榜发现选题 | L4 BLOCKED | `zhihu_ops hotspots` 计划显示 `zhihu-hot` 为 LIST_ONLY；2026-12-19 `--collect` 实跑 HTTP 500 → NOT_RUN；无官方热榜权限 | 本人合法导出/授权官方接口后可验证；不读取登录态 |
-| S03 | 根据指定主题搜索真实问题 | L4 BLOCKED | 无官方搜索适配器/额度；现有列表源明确本地过滤，不称站内搜索 | 本人授权官方接口后实现/验证；当前不可称支持 |
-| S04 | 筛选多个候选知乎问题 | L2 PASS | test_zhihu_ops 覆盖多候选去重、风险/关键词/增量分支，决策 ANSWER/OBSERVE/SKIP | 合成样本；真实题由本人 |
-| S05 | 分析已有回答及原创增量 | L2 PARTIAL | existing_answers 摘要 + unanswered/owner_contribution 人工填写；test 验证必填门 | 真实公开摘要/竞争对照由本人填 |
+| S02 | 从真实知乎热榜发现选题 | L4 BLOCKED | `zhihu_ops hotspots` 计划显示 `zhihu-hot` 为 LIST_ONLY；2026-12-19T11:58:57Z `--collect --limit 5` 实跑 HTTP 500 → NOT_RUN；无官方热榜权限 | 本人合法导出/授权官方接口后可验证；不读取登录态；公开网页搜索仅为人工研究辅助，不冒称热榜 |
+| S03 | 根据指定主题搜索真实问题 | L4 BLOCKED | 无官方搜索适配器/额度；现有列表源明确本地过滤，不称站内搜索；本轮 Agent 在仓库外做公开网页搜索并记录 5 个候选（OBSERVE） | 本人授权官方接口后实现/验证；当前不可称支持站内搜索 |
+| S04 | 筛选多个候选知乎问题 | L2 PASS | test_zhihu_ops 覆盖多候选去重、风险/关键词/增量分支，决策 ANSWER/OBSERVE/SKIP；5 个真实候选经 discover 均 OBSERVE | 合成样本 + 公开候选研究；真实题由本人 |
+| S05 | 分析已有回答及原创增量 | L2 PARTIAL | existing_answers 摘要 + unanswered/owner_contribution 人工填写；test 验证必填门；5 个公开候选仅有搜索/转载摘要，直接页 403 | 真实公开摘要/竞争对照与本人增量由本人填 |
 | S06 | 正确拒绝低价值、高风险问题 | L2 PASS | test 验证 risk high→SKIP，缺匹配/回答/增量→OBSERVE，跨题/未来/污染输入拒绝 | 合成正反例通过 |
-| S07 | 对选定问题开展证据研究 | L3 NEEDS_OWNER_ACTION | 预研究门/证据包共享；无真实选定问题 | 本人选择真实题并签 pre-copy research |
-| S08 | 针对指定问题制作原创回答 | L3 NEEDS_OWNER_ACTION | 合成 answer 从 start/resume/签审/export 全链通过；无真实回答 | 本人定题、写稿、审签；勿等全项完成 |
+| S07 | 对选定问题开展证据研究 | L3 NEEDS_OWNER_ACTION | 预研究门/证据包共享；5 个公开候选已有公开资料、证据链接与大纲预备，均缺本人经历/风险确认 | 本人选择真实题、确认真实经历并签 pre-copy research |
+| S08 | 针对指定问题制作原创回答 | L3 NEEDS_OWNER_ACTION | 合成 answer 从 start/resume/签审/export 全链通过；公开候选未形成正式稿 | 本人定题、写稿、审签；勿等全项完成 |
 | S09 | 独立主题制作知乎长文 | L3 NOT_RUN | 合成 article 导出通过；无真实长文 | 在首个回答后按本人节奏做真实文章 |
 | S10 | 制作符合平台特点的想法 | L3 NOT_RUN | 合成 pin 导出通过；无真实想法 | 真实想法由本人创作/发布 |
 | S11 | X 短帖转化为知乎选题 | L5 NOT_RUN（工程索引可用） | x-assets 可检索授权 X 短帖；无真实短帖/互动样本 | 本人授权 X 资产后人工选题验证 |
@@ -249,7 +265,13 @@
 
 ## 8. 必须由本人完成的下一步（按顺序，先交付首个回答）
 
-1. **本人选定一个真实知乎问题并授权取证**（不等待 100 项）：打开知乎确认问题 URL、问题补充、读者需求、本人真实经验/证据、已有回答对照、未解之处与风险；在 ignored 本地 JSON 填写 `url/title/observed_at/origin/question_detail/reader_need/existing_answers/unanswered/owner_contribution/owner_fit/evidence_urls/risk`（关键词只作提示；关键词未命中须填写 `owner_fit`），可先 `python scripts/zhihu_ops.py hotspots --input <导出候选.json>` 导入同账号候选（当前为 `OBSERVE`），补齐后运行 `python scripts/zhihu_ops.py discover --input <该JSON>`，按返回的 `decision` 与 `missing` 补齐；确认为 `ANSWER` 后本人用 `--select` 起项目。若想用官方热榜/搜索，需本人先登录知乎开放平台确认 ACL、额度与费用，未经授权不调用。
+1. **本人选定一个真实知乎问题并授权取证**（不等待 100 项）：本轮已准备 5 个公开候选的公开资料、有限已有回答对照、读者需求建议、可查证据链接与回答提纲（本地 ignored `projects/_local/zhihu-research-20261219/`，未提交；直接知乎页均返回 HTTP 403，需本人打开核实当前内容与完整回答）：
+   - A（Owner Spec 已列）：[Codex可以100%正式接管所有编程工作了吗？](https://www.zhihu.com/question/1999136031413384196)，同题回答 `.../answer/2017030752542400599`（Owner Spec 记为讨论框架优化成败，待本人复核）。
+   - B（Owner Spec 已列）：[你日常生活中都在用哪些 AI 工具提升效率？](https://www.zhihu.com/question/2038938447092638635)，同题回答 `.../answer/2041198303048683746`（Owner Spec 记为特定教学流程工具，待本人复核）。
+   - C（Agent 补充）：[大模型Agent的核心还是prompt? 目前有什么挑战?](https://www.zhihu.com/question/628670548)，公开转载摘要引述同题回答 `.../answer/1999575175772016853`。
+   - D（Agent 补充）：[在大模型应用中，如何提升RAG（检索增强生成）的能力？](https://www.zhihu.com/question/643138720)，公开转载摘要引述同题回答 `.../answer/3495870046`。
+   - E（Agent 补充）：[大模型 Agent 是不是就是各种 Prompt 的堆叠?](https://www.zhihu.com/question/1894891236617332066)，公开转载摘要引述同题回答 `.../answer/1897665876154622135`。
+   请本人从 A–E（或自己的问题）中确认一题，核实当前问题/完整回答/竞争情况，补充 `owner_contribution`（本人真实经历或原创判断）、确认 `risk=low` 与可公开范围；5 个候选当前在 `discover` 中均为 `OBSERVE`（缺 `owner_contribution`、`risk=low`），不得由 Agent 代填经历。补齐后运行 `python scripts/zhihu_ops.py discover --input <该JSON>`，确认为 `ANSWER` 后本人用 `--select` 起项目。若想用官方热榜/搜索，需本人先登录知乎开放平台确认 ACL、额度与费用，未经授权不调用；公开网页搜索仅是人工研究辅助。
 2. **本人填写并复核 claim evidence**：`start` 后进入 `projects/_local/<slug>/claims/`，把可公开核查来源原文逐字粘入 `claims/sources/*.txt`；只有确认权利后才把 `permission` 从 `NONE` 改为 `OWNED`/`CREATED_BY_OWNER`/`LICENSED`；填写 `claims/claim-ledger.json` 的 claim id、artifacts 与逐字 quotes；运行 `python scripts/zhihu_ops.py claims check --slug <slug>` 至 `VERIFIED`，可用 `claims pin --slug <slug>` 固定本地快照后用 `claims recheck --slug <slug>` 复核。请在 copy review 前定稿，之后修改或来源快照变化会要求重新审核；外部网页不会被自动监控。
 3. **本人具名签署预研究与文案审查**：填写 `00_preresearch` 四个文件与 evidence-pack 引文，运行 `python scripts/preresearch.py status --project <slug>` 后由本人具名 `approve`；写 `draft.md`（回答在开头直接回答，可用 `## 直接回答` 小节或直接回答首段，不能以背景/前言开头；文章补齐主题、读者需求 `audience`、内容价值 `content_value`、论点 `core_thesis`、结构/论据与适用边界）；运行 `python scripts/zhihu_ops.py review --slug <slug>` 查看 blocking 与 review_required 项（blocking 为客观结构项；语义类提示可能误判/漏判，仅作人工审核辅助，`content_quality_passed=false`）；设置 `zhihu_native.ai_assistance` 为本人核实的 `yes`/`no`（仅本地记录，平台声明须本人在编辑器设置）；运行 `python scripts/copy_review.py <slug> --approve-graphic-bundle --reviewer "<本人>" --opinion "<理由>" --confirm` 与 `python scripts/zhihu_ops.py export --slug <slug>`。`resume` 应到达 `READY_FOR_LOCAL_EXPORT`。
 4. **本人在知乎原生编辑器检查并发布**：在桌面端与 App 逐项检查标题、封面、摘要、图片、代码块、公式、引用、链接、表格、AI 辅助声明；记录内容指纹、检查时间、账号与授权状态；人工发布后只登记真实可访问 URL，才能记录 PUBLISHED。不得让 Agent 替本人登录/投递/发布；发布后可运行 `python scripts/zhihu_ops.py x-topic --slug <slug> --source-url <真实公开 URL> --observed-at <时间> --insight "<观察>"` 作为回传 X 的人工候选（仍需本人用既有 X 入口原创）。
@@ -260,6 +282,32 @@
 9. **三宿主验收（S01/S29/Z091–Z095）**：本人分别在 Claude Code、Codex、OpenCode 全新会话粘贴同一自然语言任务并记录是否加载 `skills/zhihu-native-ops/SKILL.md`、能否恢复本地项目；未运行宿主保持 BLOCKED，不凭静态文件称通过。
 10. **X/跨平台复用验收（Z041–Z050）**：本人提供授权 X 短帖/长文/图片/研究资产，经 `x-assets`/`x-import` 引用到同一 Bundle 并人工完成知乎适配；记录一个真实前后对照案例后再宣称双向复用。停止条件：人工流程已足够高效时停止新增自动化；连续两轮选题调整仍无有效需求反馈时重评定位；显著挤占核心求职任务时暂停。
 
-## 9. 最终判定
+## 9. 四类事项汇总
 
-**非 OK。** 在固定代码候选 `96849b00c985dfe0463c080ccdef0d6714b71692`（保留前轮 `464df16a`/`2e0b4af3` 的工程修复）上，工程候选达到的主要是 L1/L2（离线、合成正反例、受控启发式审查及误判/漏判边界、本地来源快照复查、外部校验固定复现）；真实公共来源本轮再次 HTTP 500 → `NOT_RUN`，仍未取得任何 L4 真实平台证据或 L5 持续运营价值证据：真实 15 格 **0/15**；真实评论、真实指标、真实 X 资产、三宿主盲测、账号 ACL/额度、平台声明/资格与发布均未完成。任何未取得真实 URL、真人审核、平台展示和真实运营数据的事项保持 NOT_RUN / NEEDS_OWNER_ACTION / BLOCKED / INSUFFICIENT_DATA，不以自报矩阵、文件名、README、合成 fixture 或 CI 代替。所有需要本人完成的事项见 §8；本分支保持 Draft，不合并。
+### 已有充分证据的事项（工程/离线层）
+- 候选与 PR 状态、同 SHA CI 读取流程；仓库政策/文档/i18n/新鲜度/技能引用检查；目标测试稳定通过。
+- 真实调用链：知乎 `start/resume/export` 实际复用 `graphic_project`、`preresearch`、`claim_evidence`（`SourceArtifact`/`ClaimLedger`）、`copy_review`（含 claims/来源字节指纹）、`graphic_offline`/`graphic.package`/`media.rights_gate`/`multichannel`；`export` 输出不可变本地人工包并保持 `production_ready=false`、`publish_authorized=false`。
+- 来源/候选筛选：URL/时间/去重/未来时间/跨题回答/假来源校验；关键词仅提示；`owner_contribution`/证据/风险门；`public_search_result` 来源可记录且不触发外部动作；5 个真实候选 `discover` 均 OBSERVE。
+- 审查启发式：回答直答开头拒绝前言/空标题；回答/文章受控正反例；已完成语义类启发式降级为 `review_required`，并记录误判/漏判与 `content_quality_passed=false`、`human_review_required=true`。
+- 回答/文章/想法本地形状与交付：三种形式合成链、claims/预研究/文案审查/权利/指纹/不可变导出、本地预览；没有真实成品。
+- 评论：上下文词项匹配、三态建议、占位草稿、纠错 `NOT_VERIFIED`、`outbound=false`、批量上限；X 资产：只读索引、需确认+Owner attestation 的冻结导入、便携反向选题候选；指标：7/14/30 窗口、缺失→unknown、过滤规则与 `INSUFFICIENT_DATA`；本地快照：`pin/recheck` 及指纹失效；外部校验脚本固定复现记录。
+
+### 已证实且仍需处理的工程缺口
+- 官方热榜/站内搜索/已有回答读取适配器及账号 ACL/额度/费用核实（当前无权限/无适配器，公共 `zhihu-hot` 源 HTTP 500）。
+- 外部事实变化的自动监测（当前只检测本地冻结快照，不联网、不轮询）。
+- 语义级相关性/事实/原创性/低价值复述/评论理解与自动查重（当前仅确定性词项/标记启发式，已知误判与漏判）。
+- 三宿主新会话实际自然语言启动/恢复与工具调用轨迹；真实平台运行与真实运营数据采集仍需实际执行。
+
+### 需要本人确认或操作的事项
+- 从 A–E 或自己的问题中选题；打开知乎核实当前问题、完整回答与竞争；提供 `owner_contribution` 真实经历/判断、确认 `risk` 与可公开范围。
+- 填写 `claims/sources` 原文、权限与逐字 quotes；运行 claims check/pin/recheck；本人具名签署 pre-copy 研究与 copy review。
+- 写/修改真实稿并运行草稿审查；在知乎原生编辑器检查桌面/App 展示、AI 辅助与创作声明、发布资格/收益/致知资格；人工发布并登记真实 URL；提供授权评论、真实指标和授权 X 资产；在三宿主分别新会话实测。
+
+### 需要真实运营和时间积累的证据
+- 真实回答/文章/想法的 15 个平台验收格（当前 **0/15**）；真实内容质量/原创性/事实与版权人工审核；真实编辑器展示与发布 URL。
+- 真实评论/反馈、用户需求与商业意向、跨会话经验召回与改稿前后对照、X/知乎双向真实案例。
+- T+7/T+14/T+30 同龄真实指标、运营复盘、单变量实验与实际效果；在真实数据出现前保持 `NOT_RUN`/`NEEDS_OWNER_ACTION`/`BLOCKED`/`INSUFFICIENT_DATA`。
+
+## 10. 最终判定
+
+**非 OK。** 在固定代码候选 `b8e49dd947ff9083b60374dccb2eb1685aeca1ee`（保留前轮 `96849b00`/`464df16a`/`2e0b4af3` 的工程修复）上，工程候选达到的主要是 L1/L2（离线、合成正反例、受控启发式审查及误判/漏判边界、本地来源快照复查、公开搜索来源标记、外部校验固定复现）；本轮公共热榜源再次 HTTP 500 → `NOT_RUN`，未取得任何 L4 真实平台证据或 L5 持续运营价值证据：真实 15 格 **0/15**；公开网页搜索仅用于仓库外人工研究辅助，5 个真实候选均 OBSERVE（缺本人经历/风险），未形成真实回答/文章/想法；真实评论、真实指标、真实 X 资产、三宿主盲测、账号 ACL/额度、平台声明/资格与发布均未完成。任何未取得真实 URL、真人审核、平台展示和真实运营数据的事项保持 NOT_RUN / NEEDS_OWNER_ACTION / BLOCKED / INSUFFICIENT_DATA，不以自报矩阵、文件名、README、合成 fixture 或 CI 代替。所有需要本人完成的事项见 §8；本分支保持 Draft，不合并。
