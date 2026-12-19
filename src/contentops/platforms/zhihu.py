@@ -320,7 +320,10 @@ def validate_context(root, context):
 
 
 ANSWER_HEADING = re.compile(r"^#{1,3}\s*直接回答\s*$")
-ANSWER_PREAMBLE = re.compile(r"^(?:背景|前言|介绍|导读|概述|先做背景|先介绍|在回答之前|在开始之前)")
+ANSWER_PREAMBLE = re.compile(
+    r"^(?:背景|前言|介绍|导读|概述|先做背景|先介绍|在回答之前|在开始之前|"
+    r"这是一个关于|这是(?:一个)?(?:非常)?(?:好|经典)的?问题|本文|本回答|下面|接下来|"
+    r"今天|我们来|让我们|好问题)")
 ANSWER_MIN_OPENING = 20
 
 

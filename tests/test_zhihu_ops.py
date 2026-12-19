@@ -668,6 +668,7 @@ class ZhihuTests(unittest.TestCase):
         headed = "# 标题\n\n## 直接回答\n先给结论。\n\n展开说明。"
         self.assertEqual(zhihu.native_body(ctx, pkg, headed), headed)
         for bad in ("先做背景介绍，本文会从多个角度展开说明这个问题。",
+                    "这是一个关于 RAG 技术的问题，下面会详细说明。",
                     "## 直接回答", "## 背景\n\n这里介绍背景。", "太短"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "直接回答"):
                 zhihu.native_body(ctx, pkg, bad)
@@ -874,6 +875,69 @@ class ZhihuTests(unittest.TestCase):
         finally:
             if path.is_dir():
                 shutil.rmtree(path)
+
+    def test_heuristic_review_false_positives_and_false_negatives_are_advisory(self):
+        from contentops.platforms import zhihu_review
+        local = ROOT / "projects" / "_local"
+        local.mkdir(exist_ok=True)
+        path = local / ("test-zhihu-review-limits-" + uuid4().hex)
+        observation = {**FIXTURE,
+                       "title": "如何衡量检索增强生成系统的质量？",
+                       "question_detail": "",
+                       "reader_need": "读者想知道有哪些可复现的衡量办法",
+                       "owner_fit": "账号技术科普定位，本人长期维护评测样本",
+                       "existing_answers": [{"url": QUESTION + "/answer/999",
+                                             "summary": "只列出工具清单，没有说明怎样衡量效果"}]}
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "obs.json"
+            source.write_text(json.dumps([observation], ensure_ascii=False), encoding="utf-8")
+            try:
+                zhihu_ops.start(ROOT, SimpleNamespace(
+                    slug=path.name, format="answer", input=source,
+                    question=observation["url"], select=True, topic="评测",
+                    thesis="评测设计决定结论", title=None, source=[],
+                    image_channel="existing"))
+                _add_claims(path)
+                # False positive: a valid paraphrase with no shared term is flagged,
+                # but the heuristic no longer blocks the human review path.
+                (path / "draft.md").write_text(
+                    "先固定测试集，再用人工标注计算召回表现，最后与基线对照并说明局限。"
+                    " [一](https://example.invalid/one)\n", encoding="utf-8")
+                paraphrase = zhihu_review.review_project(path)
+                flagged = {item["code"]: item for item in paraphrase["findings"]}
+                self.assertIn("OFF_TOPIC_SIGNAL", flagged)
+                self.assertEqual(flagged["OFF_TOPIC_SIGNAL"]["severity"], "review_required")
+                self.assertTrue(paraphrase["ok"])
+                self.assertFalse(paraphrase["content_quality_passed"])
+                # False negative: keyword + link presence can pass every blocking check
+                # without proving relevance or quality; human review remains mandatory.
+                (path / "draft.md").write_text(
+                    "## 直接回答\n检索增强生成系统的质量取决于评测设计，这里先给结论。\n\n"
+                    "业内普遍认为这种方法效果很好。 [一](https://example.invalid/one)\n",
+                    encoding="utf-8")
+                keyword_only = zhihu_review.review_project(path)
+                codes = {item["code"] for item in keyword_only["findings"]}
+                self.assertTrue(keyword_only["ok"])
+                self.assertNotIn("OFF_TOPIC_SIGNAL", codes)
+                self.assertNotIn("UNSUPPORTED_CLAIM_SIGNAL", codes)
+                self.assertFalse(keyword_only["content_quality_passed"])
+                self.assertTrue(keyword_only["human_review_required"])
+                self.assertTrue(keyword_only["limitations"])
+                # False positive: a personal-experience number is flagged heuristically
+                # but is not treated as a blocking factual defect.
+                (path / "draft.md").write_text(
+                    "## 直接回答\n检索增强生成系统的质量取决于评测设计，"
+                    "我把自己的等待时间降低了 50%。\n\n[一](https://example.invalid/one)\n",
+                    encoding="utf-8")
+                personal = zhihu_review.review_project(path)
+                personal_flag = {item["code"]: item for item in personal["findings"]}
+                self.assertIn("UNSUPPORTED_CLAIM_SIGNAL", personal_flag)
+                self.assertEqual(personal_flag["UNSUPPORTED_CLAIM_SIGNAL"]["severity"],
+                                 "review_required")
+                self.assertTrue(personal["ok"])
+            finally:
+                if path.is_dir():
+                    shutil.rmtree(path)
 
 if __name__ == "__main__":
     unittest.main()

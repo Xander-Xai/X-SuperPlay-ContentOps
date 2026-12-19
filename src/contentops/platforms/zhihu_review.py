@@ -84,8 +84,9 @@ def _sentence_findings(draft: str, add) -> None:
             continue
         if "https://" in claim or CLAIM_REF.search(claim):
             continue
-        add("UNSUPPORTED_CLAIM_SIGNAL", "blocking",
-            "a factual-looking sentence has no visible HTTPS source or claim id",
+        add("UNSUPPORTED_CLAIM_SIGNAL", "review_required",
+            "possible unsupported factual sentence: no visible HTTPS source or claim id "
+            "(heuristic only; personal experience or a paraphrase may need human judgement)",
             _excerpt(claim, 140))
 
 
@@ -119,8 +120,9 @@ def _answer_checks(project: Path, data: Dict[str, Any], draft: str, add) -> Dict
     d_terms = zhihu.context_terms(draft)
     shared = sorted(q_terms & d_terms)
     if q_terms and not shared:
-        add("OFF_TOPIC_SIGNAL", "blocking",
-            "draft shares no meaningful term with the question title, reader need or detail",
+        add("OFF_TOPIC_SIGNAL", "review_required",
+            "possible off-topic signal: draft shares no meaningful term with the question "
+            "title, reader need or detail (term overlap is not semantic proof)",
             _excerpt(question_text, 120))
     for answer in question.get("existing_answers") or []:
         if not isinstance(answer, dict):
@@ -130,8 +132,9 @@ def _answer_checks(project: Path, data: Dict[str, Any], draft: str, add) -> Dict
         if len(summary) >= 20 and s_terms:
             ratio = len(s_terms & d_terms) / len(s_terms)
             if ratio >= 0.8:
-                add("REPETITION_SIGNAL", "blocking",
-                    f"draft closely repeats an existing answer summary ({answer.get('url')})",
+                add("REPETITION_SIGNAL", "review_required",
+                    "possible low-value repetition of an existing answer summary "
+                    f"({answer.get('url')}); quoting for correction is a legitimate reason to review",
                     _excerpt(summary, 120))
     contribution = str(question.get("owner_contribution") or "")
     c_terms = zhihu.context_terms(contribution)
@@ -234,6 +237,11 @@ def review_project(project: Path) -> Dict[str, Any]:
         "claim_evidence": {"state": claims["state"], "claims": claims["claims"]},
         "details": details,
         "heuristic_only": True,
+        "limitations": [
+            "Term overlap and markers cannot prove semantic relevance, factual truth or originality.",
+            "Mentioning keywords can pass relevance checks; any HTTPS link can satisfy visible-evidence presence.",
+            "Paraphrased repetition and qualitative unsupported statements may not be detected.",
+        ],
         "human_review_required": True,
         "content_quality_passed": False,
         "production_ready": False, "publish_authorized": False,
