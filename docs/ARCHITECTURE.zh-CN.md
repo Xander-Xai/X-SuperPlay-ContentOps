@@ -11,7 +11,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> 最后验证：2026-12-19——知乎审计后续：answer/pin 规划格式、复用热点导入、claim-evidence 绑定、X 资产溯源/反向选题、建议式评论分析、7/14/30 天复盘；不新增产线或外部写入路径。
+> 最后验证：2026-12-19——知乎原生创作后续：实质问题筛选、回答/文章草稿预审、直答开头放宽、上下文评论建议、来源快照 pin/recheck、资格区分；不新增产线或外部写入路径。
 > 最后验证：2026-12-18 (X long-form candidate). 仅保留 VIDEO 和 GRAPHIC_TEXT 两条生产线。X 有原生手动适配；统一生图选择与对账在公共媒体层，既有 Bundle 审批不变。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。

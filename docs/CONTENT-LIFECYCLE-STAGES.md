@@ -8,7 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
-> Last verified: 2026-12-19 — Zhihu audit follow-up: answer/pin planner formats, hotspot import, claim evidence, X asset provenance/backfeed, comment advice, 7/14/30-day review; stage order and no-publication boundary unchanged.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck, eligibility distinction; stage order and no-publication boundary unchanged.
 > Last verified: 2026-12-18 (X long-form candidate). The opt-in X Article adapter starts with the existing pre-copy gate, uses the shared visual layer, and stops at manual handoff. A URL supplied by an operator never establishes independent publication evidence. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

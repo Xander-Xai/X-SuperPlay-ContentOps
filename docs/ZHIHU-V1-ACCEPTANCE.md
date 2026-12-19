@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 候选验收
 
-> Last verified: 2026-12-19。真正的候选以承载本文件的 Draft PR 的 GitHub `head_sha` 和同一提交的 Checks 为准；不将历史 CI 借给本候选。本轮补上既有热点导入、X 资产溯源、claim evidence、评论建议与 7/14/30 天复盘；仍无真实账号、真实评论/指标或公开发布证据。
+> Last verified: 2026-12-19。真正的候选以承载本文件的 Draft PR 的 GitHub `head_sha` 和同一提交的 Checks 为准；不将历史 CI 借给本候选。本轮补上实质问题筛选、回答/文章草稿预审、上下文评论建议、来源快照 pin/recheck 与资格区分；仍无真实账号、真实评论/指标或公开发布证据。
 
 审计基线：`main f633d16bc5d03b873ec28db7f047eeffa1033ac9`、本候选依赖 Draft #285 `736b9e4fba068195152b3c6e7ede458587c66908` / #286 `1d3479e82766ce62c3407035427738eb0f66c417`。本次运行前述共享链，未触发付费、登录、外部写或公开发布。`zhihu-hot` 公共列表实跑 HTTP 500（`NOT_RUN`），真实候选题仍需本人合法导出/选定；**真实运营 0/15，不是 OK**。
 
@@ -21,7 +21,7 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z009 | L1 PARTIAL | 上游固定 420a19d 与只读/本地预览选型 | 稳定性非真实平台证据 | 工程；真实层由本人 |
 | Z010 | L1 PASS | 上游固定 420a19d 与只读/本地预览选型 | 官方优先/备用/停用均有依据 | 工程；真实层由本人 |
 | Z011 | L1 PASS | #285 / AGENTS / config/registry → workflow_routes | 复用 #285 双线约束 | 工程；真实层由本人 |
-| Z012 | L2 PASS | #285 / AGENTS / config/registry → workflow_routes | 调用现有研究、Bundle、素材、审核和打包 | 工程；真实层由本人 |
+| Z012 | L2 PASS | L2 PASS（实现路径） | `zhihu_ops.start/resume/export` → `graphic_project` → `preresearch` → `claim_evidence`（SourceArtifact/ClaimLedger）→ `copy_review` → `graphic_offline`/`graphic.package`/`media.rights_gate`/`multichannel`；`editorial_ops.account_allows` | 代码实际导入调用；test_zhihu_ops 覆盖合成整链、claim evidence、权利与指纹；dev_check 通过 | 真实内容与真实平台由本人 |
 | Z013 | L2 PARTIAL | #285 / AGENTS / config/registry → workflow_routes | 未获三宿主同形请求盲测 | 工程；真实层由本人 |
 | Z014 | L2 PASS | #285 / AGENTS / config/registry → workflow_routes | 无平行库或审批链 | 工程；真实层由本人 |
 | Z015 | L2 PARTIAL | #285 / AGENTS / config/registry → workflow_routes | 规则与 CLI 对齐；实际宿主未验 | 工程；真实层由本人 |
@@ -35,16 +35,16 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z023 | L2 PARTIAL | `existing_answers` 只接受同题 URL + 人工核对摘要，无抓取 | 官方回答/摘要读取仍待本人授权 | 工程；真实层由本人 |
 | Z024 | L2 PASS（共享机制）/ L5 NOT_RUN | 复用同一 `hotspot_route` 计划/候选与 `editorial_ops.import-hotspots`（知乎账号）；X 资产可经 `x-assets` 只读检索 | 真实 X 研究资产与跨平台对照未运行 | 工程；真实层由本人 |
 | Z025 | L2 PASS | zhihu_ops discover → candidates / existing answers | 带来源、题 ID、时间，去重和拒绝假数据 | 工程；真实层由本人 |
-| Z026 | L2 PASS | zhihu_ops discover → candidates / existing answers | 按独立 DNA 校验正/负词 | 工程；真实层由本人 |
-| Z027 | L2 PARTIAL | zhihu_ops discover → candidates / existing answers | 接现有回答对照；不声称自动估计竞争或曝光 | 工程；真实层由本人 |
-| Z028 | L2 PARTIAL | zhihu_ops discover → candidates / existing answers | 需要人工填增量与可查证据，不替本人作证 | 工程；真实层由本人 |
-| Z029 | L2 PASS | zhihu_ops discover → candidates / existing answers | 三态正反例通过 | 工程；真实层由本人 |
+| Z026 | L2 PASS | L2 PARTIAL | `zhihu.candidates` 用标题关键词作提示（`matched_terms`/`keyword_hints_only`），并以 `question_detail`/`reader_need`/`owner_fit` 与账号定位匹配说明补充；关键词不再单独决定 | test：无关键词但填写 owner_fit 且实质字段齐全仍 ANSWER；无 owner_fit 且无关键词 OBSERVE；缺 reader_need 进入 missing | 语义匹配与最终适配由本人判断；关键词只是提示 |
+| Z027 | L2 PARTIAL | L2 PARTIAL | `existing_answers` 需人工填写同题关注摘要；`unanswered`/`reader_need` 提供缺口与读者需求；不自动抓取或核验摘要 | test 验证字段缺失→OBSERVE 与缺项列表；review 对高度重复摘要发 `REPETITION_SIGNAL`；无真实竞争分析 | 真实公开摘要/竞争判断由本人填；自动竞争分析未实现 |
+| Z028 | L2 PARTIAL | L2 PARTIAL | `owner_contribution` 与可查 `evidence_urls` 必填；`owner_fit` 说明定位匹配；review 检查草稿是否体现本人增量 | test 验证缺增量/缺证据拒绝；review 在草稿未体现增量时发 `ORIGINAL_INCREMENT_MISSING`；不验证经历真实性 | 真实经历与贡献由本人填写/确认，不得代签 |
+| Z029 | L2 PASS | L2 PASS | `zhihu.candidates` 三态决策、理由与 `missing` 缺项列表 | 正反例 test 覆盖 ANSWER/OBSERVE/SKIP、缺项与关键词提示语义；discover CLI 输出 | 真实题选择由本人确认 |
 | Z030 | L2 PASS | zhihu_ops discover → candidates / existing answers | 没有热度计数、曝光预测和硬回帖量 | 工程；真实层由本人 |
 | Z031 | L2 PASS（工程）/ L3 NEEDS_OWNER_ACTION | `claim_evidence` 接入 `SourceArtifact`/`ClaimLedger`：`source-refs.json` + `claim-ledger.json` 逐字引文校验、文案指纹绑定、导出强制 `VERIFIED`；正反例测试 | 真实知乎 claim 与来源快照由本人填写/核对 | 工程；真实层由本人 |
 | Z032 | L2 PARTIAL | 预研究/Bundle 可引用 HTTPS 或 `repo://`；claim evidence 可冻结官方文档/代码/论文摘录 | 实际论文/实验来源由本人选择并填入 | 工程；真实层由本人 |
 | Z033 | L2 PARTIAL | 模板/预研究/claim ledger 要求事实引文与作者判断分开；未审真人知乎稿 | 真实稿事实/观点/推断边界由本人审查 | 工程；真实层由本人 |
 | Z034 | L2 PARTIAL | preresearch → copy_review → Bundle/handoff | 入口不会编造第一人称，缺真人事实审查 | 工程；真实层由本人 |
-| Z035 | L2 PASS | preresearch → copy_review → Bundle/handoff | 原文、内容与资产变动漏不掉旧审批 | 工程；真实层由本人 |
+| Z035 | L2 PASS | L2 PARTIAL | `claim_evidence.pin/recheck` 固定来源快照 SHA；`copy_review` 指纹纳入 `claims/` 与 `claims/sources/*` 字节；导出拒绝失效审批 | test：修改 draft/claim ledger/来源快照后审批失效、recheck 报 CHANGED、旧审批拒绝；不轮询外部网页 | 外部网页主动监控未实现；核心事实变化须本人重新取证、pin/recheck 并重审 |
 | Z036 | L3 NEEDS_OWNER_ACTION | zhihu_ops start/export → graphic_offline / native_body | 公开候选已找到；合成整链通过，真实初稿待定题 | 本人/宿主 |
 | Z037 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 标题、摘要、封面约束和本地包 | 工程；真实层由本人 |
 | Z038 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 独立轻观点和 TXT 产物 | 工程；真实层由本人 |
@@ -65,24 +65,24 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z053 | L2 PARTIAL | graphic package / graphics rights and media bytes | 沿用媒体权利与 AIGC 字段；无知乎实图 | 工程；真实层由本人 |
 | Z054 | L4 NOT_RUN | graphic package / graphics rights and media bytes | 移动端/桌面及裁切均未验 | 本人/宿主 |
 | Z055 | L3 PARTIAL | graphic package / graphics rights and media bytes | 合成可打开 HTML 文件；无真实编辑器证据 | 工程；真实层由本人 |
-| Z056 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 直答结构代码与反例已跑 | 工程；真实层由本人 |
-| Z057 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 文章分形态、题目摘要封面约束 | 工程；真实层由本人 |
+| Z056 | L2 PASS | L2 PASS | `question_url`/`selection` 绑定 + `answer_opening` 允许 `## 直接回答` 小节或直接回答首段，拒绝背景/前言开头；`zhihu_review` 检查主题相关 | test 覆盖自然直答首段通过、旧标题可用、长背景/空标题/非回答块拒绝；合成整链通过 | 真实回答内容与结构由本人审核 |
+| Z057 | L2 PASS | L2 PARTIAL | article 导出要求 title/summary/cover；`zhihu_review` 额外检查 topic/audience/content_value/core_thesis、结构、论据链接与适用边界 | test 覆盖完整文章通过、缺元数据/缺证据/结构弱/无论点/无边界被指出；平台编辑器元数据未验 | 本人或真实编辑器验证知乎平台元数据/标签/封面规则 |
 | Z058 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 项目短观点规则/区分 TXT | 工程；真实层由本人 |
 | Z059 | L4 NOT_RUN | zhihu_ops start/export → graphic_offline / native_body | 必须在原生看公式/表格/代码/图片/链接 | 本人/宿主 |
 | Z060 | L1 PARTIAL | zhihu_ops start/export → graphic_offline / native_body | 区分官方证据、第三方及项目值；真实编辑器限制未知 | 工程；真实层由本人 |
-| Z061 | L3 NEEDS_OWNER_ACTION | preresearch → copy_review → Bundle/handoff | 共享质量门；真人未核实际初稿 | 本人/宿主 |
-| Z062 | L2 PARTIAL | preresearch → copy_review → Bundle/handoff | 支持列已有回答间的实际缺口，不声称查重自动化 | 工程；真实层由本人 |
-| Z063 | L4 NEEDS_OWNER_ACTION | preresearch → copy_review → Bundle/handoff | 实际 AI 辅助声明须本人核对编辑器 | 本人/宿主 |
-| Z064 | L1 PARTIAL | preresearch → copy_review → Bundle/handoff | 公开说明分开，账号资格未知 | 工程；真实层由本人 |
+| Z061 | L3 NEEDS_OWNER_ACTION | L2 PARTIAL / L3 NEEDS_OWNER_ACTION | `preresearch`、具名 `copy_review`、`rights_gate`、`multichannel` 与 `zhihu_review` 启发式预审（块级阻塞，绝不自动判质量通过） | 受控正反例：答非所问/无依据/复述/文章缺论证与边界能被指出；`content_quality_passed=false`、人工审核必需；无真实初稿 | 本人完成真实初稿质量/事实/版权审查 |
+| Z062 | L2 PARTIAL | L2 PARTIAL | `existing_answers` 摘要输入 + `zhihu_review` 以字符词项包含度提示 `REPETITION_SIGNAL`；人工审核最终判断 | test：草稿重复已有回答摘要被标出；改写并加入本人增量不触发；非语义查重 | 自动语义查重未实现；真实对照由本人完成 |
+| Z063 | L4 NEEDS_OWNER_ACTION | L2 PASS（记录）/ L4 NEEDS_OWNER_ACTION | `zhihu_native.ai_assistance` 仅本地记录；`export` 明确 `creation_statement_local_only=true`、`platform_declaration=OWNER_MUST_SET_IN_EDITOR`；未知拒绝导出 | test 验证未知拒绝、导出保留本地声明标记且不冒充平台声明；未替本人声明 | 本人在知乎编辑器核对/设置实际 AI 辅助与创作声明 |
+| Z064 | L1 PARTIAL | L1 PARTIAL | runbook 引用创作者手册/科技创作者指南/致知计划规则，区分发布、AI 声明与收益/创作资格；导出 `account_eligibility=UNKNOWN` | 文档说明资格边界；无账号资格核查或回执；不把项目字段当平台资格 | 本人核对账号发布/收益/致知计划资格与最新规则；不得混淆 |
 | Z065 | L2 PASS | preresearch → copy_review → Bundle/handoff | 具名共享审批与内容/素材/模式指纹不脱钩 | 工程；真实层由本人 |
 | Z066 | L3 PARTIAL | zhihu_ops start/export → graphic_offline / native_body | 本地合成包与本地预览已验，真实 3 形态未验 | 工程；真实层由本人 |
 | Z067 | L2 PARTIAL / L4 BLOCKED | 上游文档固定官方 `POST /openapi/publish`（需 App Key/Secret 与账号授权）；本仓库未接入、未调用 | 官方 ACL/额度/费用未知；ZhihuSync 无许可证且只做本地校验 | 工程；真实层由本人 |
 | Z068 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 逐类型标官方远程草稿 UNSUPPORTED 和人工下一步 | 工程；真实层由本人 |
 | Z069 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 本路径无对外写，不会重试 | 工程；真实层由本人 |
 | Z070 | L4 NEEDS_OWNER_ACTION | zhihu_ops start/export → graphic_offline / native_body | 须本人登记真实公开 URL 和版本 | 本人/宿主 |
-| Z071 | L2 PARTIAL / L4 NEEDS_OWNER_ACTION | `zhihu_ops comment --text/--input` 接收本人提供的脱敏评论正文并输出建议；不抓取 | 真实评论尚无，需本人提供 | 工程；真实层由本人 |
-| Z072 | L2 PARTIAL | 确定性关键词 `signals/suggested_kind` + 显式人工 `kind`；不声称自动语义分类 | 真实评论分类由本人确认 | 工程；真实层由本人 |
-| Z073 | L2 PARTIAL / L4 NOT_RUN | 对问题/纠错/讨论建议生成带 `<待本人…>` 占位的 `reply_draft`，必须人工修改，绝不发送 | 无真实用户问题验证，需本人真实评论 | 工程；真实层由本人 |
+| Z071 | L2 PARTIAL / L4 NEEDS_OWNER_ACTION | L2 PARTIAL / L4 NEEDS_OWNER_ACTION | `zhihu_ops comment --text/--input [--answer-file|--slug]` 接受本人脱敏评论并匹配原回答上下文；`editorial_inbox` 手工记录 | test 覆盖单条/批量、原回答匹配/未匹配、纠错未核实、无发送与 SHA；无真实评论 | 真实评论尚无，需本人提供授权样本 |
+| Z072 | L2 PARTIAL | L2 PARTIAL | 确定性关键词 `signals/suggested_kind` + 原回答词项匹配 `context`（matched/unknown）；显式人工 `kind` 优先；不冒充语义分类 | test 覆盖问题/纠错/讨论/反馈/垃圾信号、上下文匹配与未匹配 unknown | 真实评论分类与上下文判断由本人确认 |
+| Z073 | L2 PARTIAL / L4 NOT_RUN | L2 PARTIAL / L4 NOT_RUN | 对需回复文本生成 `reply_draft`：匹配原回答时引用对应段落并带 `<待本人…>` 占位；纠错 `verification_status=NOT_VERIFIED` | test 验证追问引用原回答、纠错先核对、未匹配保持 unknown/占位、OBSERVE/SKIP 无草稿、outbound=false；无真实评论 | 真实评论需本人提供并修改草稿；不能自动声称已核实/已回复 |
 | Z074 | L2 PASS | zhihu_ops comment / Editorial inbox / lead 许可门 | 手工决策继续、观察、结束 | 工程；真实层由本人 |
 | Z075 | L2 PASS | zhihu_ops comment / Editorial inbox / lead 许可门 | 只建议，不自动互动、不强制条数 | 工程；真实层由本人 |
 | Z076 | L5 NOT_RUN | zhihu_ops comment / Editorial inbox / lead 许可门 | 没有真实知乎样本作需求发现 | 本人/宿主 |
@@ -108,7 +108,7 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z096 | L2 PARTIAL | 共享授权、测试及证据矩阵 | 官方权限额度合约已书面核实，未启用接口 | 工程；真实层由本人 |
 | Z097 | L2 PASS | 共享授权、测试及证据矩阵 | 只工作区存业务，测试不读密钥/登录态 | 工程；真实层由本人 |
 | Z098 | L2 PASS | 共享授权、测试及证据矩阵 | 复用审批、媒体和恢复，不调用付费 | 工程；真实层由本人 |
-| Z099 | L2 PARTIAL | 新增知乎 16 项离线测试与图文/平台复盘/编辑回归通过；同 SHA CI 见 PR Checks | 真实平台证据仍为 0/15；CI 不等于 L4 | 工程；真实层由本人 |
+| Z099 | L2 PARTIAL | L2 PARTIAL | `tests/test_zhihu_ops.py` 23 项；平台复盘/图文/预研究/编辑/热点/账号回归；dev_check 与同 SHA CI | 本地定向套件与 dev_check 11/11 通过（详见独立报告 §1）；同头 PR #353 Checks 以最终 head 为准；真实平台 0/15 | 真实平台证据由本人积累；CI 不等于 L4 |
 | Z100 | L2 PASS | 独立报告逐项记录固定 SHA、结果、证据、层级、状态与责任方，区分工程与真实平台 | 真实证据仍需本人完成，不降低标准 | 本人/宿主 |
 
 ## S01–S30
@@ -132,7 +132,7 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | S15 | L5 NOT_RUN | 未做实际知乎真实题反哺 X。 |
 | S16 | L2 PARTIAL | 复用真实媒体/版权门的合成验证；真实审核待办。 |
 | S17 | L3 PARTIAL | 本地证据文件生成；原生编辑器与真实稿未验。 |
-| S18 | L2 PASS | 正文变动拒绝旧包，图文版权/素材变更测试复用。 |
+| S18 | L2 PASS | 正文、claim ledger/来源快照变动使旧审批失效；无外部网页自动监控。 |
 | S19 | L4 NEEDS_OWNER_ACTION | 仅人工编辑器路线，未获授权/未实际打开账户草稿。 |
 | S20 | L4 NEEDS_OWNER_ACTION | 真人公开发布与可访问 URL 尚无。 |
 | S21 | L4 NEEDS_OWNER_ACTION | 未读取本人真实创作评论。 |

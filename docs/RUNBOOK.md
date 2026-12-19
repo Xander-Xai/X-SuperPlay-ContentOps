@@ -6,7 +6,7 @@ For Zhihu, use the [native local runbook](ZHIHU-NATIVE-OPS.md) (hotspot import, 
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-19 — Zhihu audit follow-up: answer/pin planner formats, hotspot import, claim evidence, X asset provenance/backfeed, comment advice, 7/14/30-day review; no real account, payment or publication path.
+> Last verified: 2026-12-19 — Zhihu native-creation follow-up: substance screening, answer/article draft review, relaxed direct-answer opening, context-aware comment advice, source pin/recheck, eligibility distinction; no real account, payment or publication path.
 > Last verified: 2026-12-18 (X long-form candidate). For an explicit Article, use `python scripts/make_content.py adapt --project <X-project> --platform x --x-format article --topic "Topic"`. The result starts/resumes a draft; it does not sign research or publish. See AGENTS.md for the conversational entry. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
