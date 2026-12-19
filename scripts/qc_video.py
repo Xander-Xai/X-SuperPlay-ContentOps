@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import sys
+from subprocess import TimeoutExpired
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -146,30 +147,122 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     return MIN_REAL_SOURCE_RATIO, "UNRESOLVED", content_type
 
 
-def audio_is_not_silence(path: Path) -> dict:
-    """Measure loudness so a silent track can't pass as 'has voice'."""
-    r = hidden_run(
-        ["ffmpeg", "-i", str(path), "-af", "volumedetect",
-         "-f", "null", "-"],
-        timeout=120,
-    )
-    text = r.stderr or ""
-    mean = None
-    peak = None
-    for line in text.splitlines():
-        if "mean_volume:" in line:
-            mean = line.split("mean_volume:")[1].strip()
-        if "max_volume:" in line:
-            peak = line.split("max_volume:")[1].strip()
-    def _db(v):
-        try:
-            return float(v.replace("dB", "").strip())
-        except Exception:
-            return None
-    mean_db, peak_db = _db(mean or ""), _db(peak or "")
-    ok = peak_db is not None and peak_db > -50.0
-    return {"ok": ok, "mean_volume_db": mean, "max_volume_db": peak,
-            "threshold_db": -50.0}
+def _audio_windows(path: Path) -> list[tuple[float, float]]:
+    """Decode the first audio stream to fixed 100ms stereo/mono energy windows."""
+    from array import array
+    from math import log10
+    from tempfile import TemporaryDirectory
+
+    def db(power: float) -> float:
+        return 10 * log10(max(power, 1e-12))
+
+    result = []
+    with TemporaryDirectory() as temp:
+        pcm = Path(temp) / "audio.raw"
+        decoded = hidden_run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(path), "-map", "0:a:0",
+             "-ac", "2", "-ar", "8000", "-f", "f32le", str(pcm)], timeout=120,
+        )
+        if decoded.returncode or not pcm.is_file():
+            return []
+        with pcm.open("rb") as stream:
+            for raw in iter(lambda: stream.read(6400), b""):
+                if len(raw) < 6400:
+                    break
+                samples = array("f")
+                samples.frombytes(raw)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                pairs = list(zip(samples[::2], samples[1::2]))
+                stereo = sum((l*l+r*r)/2 for l, r in pairs) / len(pairs)
+                mono = sum(((l+r)/2)**2 for l, r in pairs) / len(pairs)
+                result.append((db(stereo), db(mono)))
+    return result
+
+
+def _sustained(indices: list[int]) -> list[int]:
+    """At least three consecutive energetic windows, not a click or peak."""
+    from itertools import groupby
+    groups = (list(run) for _, run in groupby(enumerate(indices), lambda pair: pair[1] - pair[0]))
+    return [value for run in groups if len(run) >= 3 for _, value in run]
+
+
+def audio_is_not_silence(path: Path, project: Path | None = None,
+                         final_sha256: str | None = None) -> dict:
+    """Reject physical audio failures; never identify speech from energy alone."""
+    minimum_db = -48.0
+    max_mono_loss_db = 15.0
+
+    def report(state, *, ok=False, **extra):
+        return {"ok": ok, "state": state, "human_listen": "PENDING_FOUNDER_REVIEW",
+                "window_ms": 100, "technical_floor_dbfs": minimum_db, **extra}
+
+    try:
+        final_sha = final_sha256 or _file_sha256(path)
+        final = _audio_windows(path)
+        live = _sustained([n for n, (stereo, _) in enumerate(final) if stereo >= minimum_db])
+        audible = _sustained([n for n, (stereo, mono) in enumerate(final)
+                              if mono >= minimum_db and stereo - mono <= max_mono_loss_db])
+        if not live:
+            return report("NO_SUSTAINED_AUDIO", video_sha256=final_sha)
+        if not audible:
+            return report("MONO_CANCELLATION_OR_SILENCE", video_sha256=final_sha)
+
+        if project is None:
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        receipt = json.loads((project / "receipts" / "narration.json").read_text(encoding="utf-8"))
+        if not isinstance(receipt, dict) or receipt.get("schema") != "contentops.m5-narration/v1":
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        reference = receipt.get("audio")
+        if not isinstance(reference, str) or not reference:
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        source = (project / reference.removeprefix("project://")).resolve()
+        if (not source.is_relative_to(project.resolve()) or not source.is_file()
+                or _file_sha256(source) != receipt.get("sha256")):
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+
+        # Current bookend composites already bind their observed intro to final bytes.
+        offset = 0.0
+        bookend = project / "receipts" / "avatar-bookends.json"
+        if bookend.is_file():
+            composition = json.loads(bookend.read_text(encoding="utf-8")).get("composite") or {}
+            if composition and composition.get("state") == "COMPOSED":
+                if composition.get("video_sha256") != final_sha:
+                    return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+                offset = float(composition["intro_duration_s"])
+                if not (0 <= offset <= len(final) / 10):
+                    return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+        source_windows = _audio_windows(source)
+        lines = receipt.get("lines")
+        if not isinstance(lines, list) or not lines:
+            return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+        wanted = set()
+        previous = 0.0
+        for row in lines:
+            start = float(row["start"])
+            end = start + float(row["duration"])
+            if not previous <= start < end <= len(source_windows) / 10 + 0.11:
+                return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+            previous = end
+            wanted.update(i for i in range(round(start * 10), round(end * 10))
+                          if i < len(source_windows))
+        expected = _sustained([i for i, (_, mono) in enumerate(source_windows)
+                               if i in wanted and mono >= minimum_db])
+        if not expected:
+            return report("NARRATION_SOURCE_NOT_SUSTAINED", video_sha256=final_sha)
+        offset_windows = round(offset * 10)
+        available = set(audible)
+        retained = sum((i + offset_windows) in available for i in expected)
+        ratio = retained / len(expected)
+        if _file_sha256(source) != receipt["sha256"] or _file_sha256(path) != final_sha:
+            return report("AUDIO_INPUT_CHANGED")
+        return report("SIGNAL_OK_LISTEN_REQUIRED" if ratio >= 0.8 else "NARRATION_WINDOWS_MISSING",
+                      ok=ratio >= 0.8, coverage_ratio=round(ratio, 3),
+                      reference_active_windows=len(expected), matched_windows=retained,
+                      video_sha256=final_sha, narration_sha256=receipt["sha256"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, TimeoutExpired):
+        return report("NARRATION_UNVERIFIED")
+
 
 
 def ffprobe_meta(path: Path) -> dict:
@@ -383,62 +476,70 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     ]
 
 
-def _subtitles_burned(video: Path, sb: dict) -> dict:
-    """Decide whether subtitles are visible: a real subtitle stream, or burned in.
-
-    A subtitle file existing next to the video is NOT evidence that anything is
-    visible. When the storyboard declares a subtitle, sample a frame from the
-    middle of the video and check whether bright pixels appeared in the lower
-    band (the subtitle zone) compared with the source frames' own brightness.
-    """
-    meta = ffprobe_meta(video)
-    for s in meta.get("streams", []):
-        if s.get("codec_type") == "subtitle":
-            return {"ok": True, "method": "subtitle_stream"}
+def _subtitles_burned(video: Path, sb: dict, project: Path | None = None) -> dict:
+    """Treat decoded matching cues or version-bound Easel burn evidence as proof."""
+    from contentops.media.jianying_handoff import HandoffError, parse_srt
+    from contentops.paths import resolve_label
 
     declared = sb.get("subtitle")
-    if not declared:
-        return {"ok": False, "method": "none",
-                "note": "no subtitle declared and none present"}
+    if not isinstance(declared, str) or not declared or project is None:
+        return {"ok": False, "method": "subtitle_unverified", "note": "current subtitle source not declared"}
+    project = project.resolve()
+    declared = declared.removeprefix("project://")
+    expected = next((path for candidate in (project / declared, resolve_label(declared, ROOT))
+                     if (path := candidate.resolve()).is_relative_to(project) and path.is_file()), None)
+    if expected is None or expected.suffix.lower() != ".srt":
+        return {"ok": False, "method": "subtitle_unverified", "note": "current project SRT unavailable"}
+    try:
+        expected_cues = parse_srt(expected.read_text(encoding="utf-8"))
+        if any(a["start"] > b["start"] for a, b in zip(expected_cues, expected_cues[1:])):
+            raise ValueError
+    except (OSError, ValueError, HandoffError):
+        return {"ok": False, "method": "subtitle_unverified", "note": "current source has invalid cues"}
 
-    import tempfile
-    dur = float(meta.get("format", {}).get("duration", "0") or 0)
-    if dur <= 2:
-        return {"ok": False, "method": "unknown",
-                "note": "video too short to sample"}
-
-    # Sample several points, not just the midpoint: a single frame can land in a
-    # gap between cues and wrongly report "no subtitles".
-    # Examine the actual decoded canvas: a 16:9 source is not a 9:16 byte grid.
-    video_stream = next((stream for stream in meta.get("streams", [])
+    meta = ffprobe_meta(video)
+    source_video = next((stream for stream in meta.get("streams", [])
                          if stream.get("codec_type") == "video"), {})
-    frame_w = int(video_stream.get("width") or 0)
-    frame_h = int(video_stream.get("height") or 0)
-    if frame_w <= 0 or frame_h <= 0:
-        return {"ok": False, "method": "unknown", "note": "video geometry unavailable"}
-    band_start = int(frame_h * 0.82) * frame_w
-    expected = frame_w * frame_h
-    best, samples = 0.0, 0
-    with tempfile.TemporaryDirectory() as td:
-        for frac in (0.15, 0.3, 0.45, 0.6, 0.75, 0.9):
-            out = Path(td) / f"f{frac}.png"
-            r = hidden_run(
-                ["ffmpeg", "-y", "-ss", f"{dur * frac:.2f}", "-i", str(video),
-                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", str(out)],
-                timeout=120,
+    try:
+        playable = float(source_video.get("duration") or meta.get("format", {}).get("duration") or 0)
+        if (not (0 < playable < float("inf"))
+                or any(cue["start"] < 0 or cue["end"] > playable + 0.02 for cue in expected_cues)):
+            raise ValueError
+    except (ValueError, TypeError):
+        return {"ok": False, "method": "subtitle_unverified", "note": "cue ranges exceed the current video"}
+    try:
+        record = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
+        proof = record.get("subtitle_burn_evidence") or {}
+        if (record.get("status") == "OK" and proof.get("method") == "easel_ffmpeg_srt_burn/v1"
+                and proof.get("srt_sha256") == _file_sha256(expected)
+                and proof.get("video_sha256") == _file_sha256(video)):
+            return {"ok": True, "method": "easel_burn_bound_to_current_bytes",
+                    "note": "composition evidence, not human visual or sync review"}
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    for offset, _ in enumerate(s for s in meta.get("streams", [])
+                               if s.get("codec_type") == "subtitle"):
+        try:
+            decoded = hidden_run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
+                 "-map", f"0:s:{offset}", "-f", "srt", "-"],
+                capture_output=True, text=True, encoding="utf-8", timeout=30,
             )
-            if r.returncode != 0 or not out.exists():
+            if decoded.returncode != 0:
                 continue
-            data = out.read_bytes()
-            if len(data) < expected:
-                continue
-            samples += 1
-            band = data[band_start:expected]
-            bright = sum(1 for b in band if b > 200)
-            best = max(best, bright / max(len(band), 1))
-    ok = best > 0.002
-    return {"ok": ok, "method": "burned_in_scan",
-            "note": f"max bright-pixel ratio across {samples} samples = {best:.5f}"}
+            cues = parse_srt(decoded.stdout)
+        except (OSError, ValueError, HandoffError, TimeoutExpired):
+            continue
+        if len(cues) == len(expected_cues) and all(
+                actual["text"] == wanted["text"]
+                and abs(actual["start"] - wanted["start"]) <= 0.02
+                and abs(actual["end"] - wanted["end"]) <= 0.02
+                for actual, wanted in zip(cues, expected_cues)):
+            return {"ok": True, "method": "decoded_matching_subtitle_track",
+                    "note": "matching text and times; player visibility and spoken sync still need review"}
+    return {"ok": False, "method": "subtitle_unverified",
+            "note": "no matching decoded track or current burn evidence; brightness is not proof"}
 
 
 def _file_sha256(path: Path) -> str:
@@ -694,21 +795,29 @@ def qc(project: Path, target: str = "") -> dict:
         "value": engine or "unrecorded",
     })
 
-    # --- voice is actually audible --------------------------------------------
+    # Physical signal evidence is separate from human speech/listening approval.
     if final.exists():
-        vol = audio_is_not_silence(final)
+        vol = audio_is_not_silence(final, project, input_sha)
+        required_voice = bool(sb.get("narration") or (project / "receipts/narration.json").is_file())
         checks.append({
-            "id": "voice_not_silence", "ok": vol["ok"],
-            "severity": "WARN" if not vol["ok"] else "PASS",
-            "max_volume_db": vol["max_volume_db"],
-            "mean_volume_db": vol["mean_volume_db"],
+            **vol, "id": "voice_not_silence",
+            "severity": "PASS" if vol["ok"] else ("FAIL" if required_voice else "WARN"),
         })
+        if required_voice:
+            checks.append({"id": "narration_intelligibility", "ok": False,
+                           "severity": "INFO", "state": "NEEDS_HUMAN",
+                           "note": "Listen to the current final export; energy is not speech or sync evidence"})
+
 
     # --- subtitles are burned in ---------------------------------------------
-    burned = _subtitles_burned(final, sb)
+    burned = _subtitles_burned(final, sb, project)
+    subtitle_required = bool(sb.get("subtitle") or any(
+        isinstance(shot, dict) and (shot.get("caption") or shot.get("subtitle"))
+        for shot in sb.get("shots") or []
+    ))
     checks.append({
         "id": "subtitle_burned_or_track", "ok": burned["ok"],
-        "severity": "WARN" if not burned["ok"] else "PASS",
+        "severity": "PASS" if burned["ok"] else ("FAIL" if subtitle_required else "INFO"),
         "method": burned["method"],
         "note": burned.get("note", ""),
     })

@@ -1,10 +1,11 @@
 """Shared source and native graphic projection; synthetic fixtures only."""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
@@ -14,6 +15,7 @@ from contentops.content_kernel.handoff import build_handoff, write_handoff, VIDE
 from contentops.graphic import build_package, write_package, GraphicPackageError
 from contentops.platforms.multichannel import MultiChannelAdapter, AdapterError
 import graphic_offline
+from process_utils import hidden_run, python_executable
 from test_script_draft import _sandbox, _approved_topic, TOPIC
 from test_graphic_workflow import _project, _input
 
@@ -44,6 +46,12 @@ class SharedCopyTests(unittest.TestCase):
             {"id": "S2", "kind": "primary", "title": "Fixture two", "url": "https://example.org/b"},
             {"id": "S3", "kind": "official", "title": "Fixture three", "url": "https://example.org/c"}]})
         (folder / "boundary.md").write_text("# Boundary\n\nThis phase does not render or publish.\n- `production_ready: false`\n- `publish_authorized: false`\n- Research approval is not copy approval.\n", encoding="utf-8")
+        (self.source / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+            "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+            "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+            "boundary": "No real operating claims", "confirmed_by_author": True,
+            "intent_sha256": hashlib.sha256((self.source / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+        }), encoding="utf-8")
         preresearch.approve(self.source, reviewer="Fixture", opinion="synthetic research")
         self.text = "LangGraph uses a graph state."
         self.evidence = self.source / "script" / "evidence.txt"
@@ -102,6 +110,76 @@ class SharedCopyTests(unittest.TestCase):
             graphic_offline.build(self.root, self.graphic, ["x"])
         with self.assertRaises(ValueError):
             graphic_offline.build(self.root, self.graphic, ["xiaohongshu_image"])
+
+    def offline_cli(self, project, *args):
+        # Run the actual parser and exporter in a separate process with a
+        # synthetic repository root, not the installed/private projects tree.
+        launcher = ("import sys; from pathlib import Path; "
+                    "sys.path.insert(0, sys.argv.pop(1)); import graphic_offline as cli; "
+                    "cli.ROOT = Path(sys.argv.pop(1)); sys.exit(cli.main())")
+        return hidden_run(
+            [python_executable(), "-c", launcher, str(ROOT / "scripts"), str(self.root),
+             "--project", str(project), "--platform", "zhihu", "--platform", "csdn", *args],
+            cwd=self.root, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+            capture_output=True, text=False, check=False,
+        )
+
+    def test_offline_cli_receipt_resolves_current_files_after_move_and_blocks_drift(self):
+        self.package()
+        run = self.offline_cli(self.graphic)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        batch = json.loads(run.stdout)
+        self.assertEqual([r["platform"] for r in batch["platforms"]], ["zhihu", "csdn"])
+        paths = []
+        for row in batch["platforms"]:
+            self.assertEqual(row["status"], "AWAITING_PLATFORM_REVIEW")
+            relative = row["draft_ref"].removeprefix("project://")
+            self.assertTrue(relative.startswith(f"receipts/shared-graphic/{batch['batch']}/"))
+            self.assertNotIn(chr(92), relative)
+            self.assertFalse(PureWindowsPath(relative).is_absolute())
+            self.assertEqual(PureWindowsPath(relative).as_posix(), relative)
+            payload = (self.graphic / relative).read_bytes()
+            paths.append(relative)
+            self.assertEqual(hashlib.sha256(payload).hexdigest(), row["draft_file_sha256"])
+            receipt = json.loads((self.graphic / row["receipt_ref"].removeprefix("project://")).read_bytes())
+            self.assertEqual(json.loads(payload), receipt["draft"])
+            self.assertIn(self.text, json.loads(payload)["body"])
+            self.assertEqual(receipt["receipt"]["draft_ref"], row["draft_ref"])
+            self.assertEqual(receipt["receipt"]["draft_file_sha256"], row["draft_file_sha256"])
+            self.assertEqual(receipt["receipt"]["publication_state"], "NOT_PUBLISHED")
+            self.assertFalse(receipt["receipt"]["publish_authorized"])
+            self.assertFalse(receipt["production_ready"])
+        self.assertEqual(json.loads(self.offline_cli(self.graphic).stdout), batch)
+        verify_args = ("--verify-batch", batch["batch"])
+        renamed = self.graphic.with_name("moved local review 中文")
+        self.graphic.rename(renamed)
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["platforms"], batch["platforms"])
+        package = renamed / "receipts/graphic-package.json"
+        package_bytes = package.read_bytes()
+        package.write_bytes(package_bytes + b" ")
+        stale = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(stale.returncode, 4, stale.stderr)
+        self.assertIn(b"offline draft source package changed", stale.stderr)
+        package.write_bytes(package_bytes)
+        changed = renamed / paths[0]
+        original = changed.read_bytes()
+        changed.write_bytes(original + b" ")
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn(b"offline draft file changed", result.stderr)
+        self.assertEqual(changed.read_bytes(), original + b" ")
+        changed.write_bytes(original)
+        missing = renamed / paths[1]
+        missing.unlink()
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn(b"missing or oversized artifact", result.stderr)
+        self.assertFalse(missing.exists())
+        renamed.rename(self.graphic)
+        self.assertEqual(self.offline_cli(self.graphic).returncode, 4)
+        self.assertFalse((self.graphic / paths[1]).exists())
 
     def test_video_production_requires_converted_inputs(self):
         record, _ = self.package()

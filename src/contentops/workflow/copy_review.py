@@ -207,7 +207,7 @@ def status(project: Path) -> Dict[str, Any]:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
                 "copy_sha256": fingerprint, "asset_drift": drift,
                 "remedy": _remedy(project),
-                "detail": f"unrecognised review record {record!r}"[:300]}
+                "detail": "unrecognised review record format"}
     # A decision is only a decision if a person made it. The record has to be
     # the current schema and name the reviewer, the opinion and the time; a
     # matching hash alone is not an approval.
@@ -235,6 +235,15 @@ def status(project: Path) -> Dict[str, Any]:
                 "opinion": record.get("opinion"), "asset_drift": drift,
                 "remedy": _remedy(project),
                 "detail": "the reviewer asked for changes"}
+    from . import preresearch
+    if ("research_sha256" in record or preresearch.requires_author_binding(project)):
+        research = preresearch.check(project)
+        if (not preresearch.author_signed(project, research)
+                or record.get("research_sha256") != research["artifacts_sha256"]):
+            return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
+                    "copy_sha256": fingerprint, "asset_drift": drift,
+                    "remedy": _remedy(project),
+                    "detail": "the author-bound research changed or was not reviewed with this copy"}
     if drift:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "ASSET_DRIFT",
                 "copy_sha256": fingerprint, "reviewer": record.get("reviewer"),
@@ -306,6 +315,12 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
         "reviewed_at": reviewed_at,
         "copy_sha256": copy_fingerprint(project),
     }
+    from . import preresearch
+    if status_value == "APPROVED" and preresearch.requires_author_binding(project):
+        research = preresearch.check(project)
+        if not preresearch.author_signed(project, research):
+            raise ValueError("SIGNED_AUTHOR_DIRECTION_REQUIRED")
+        record["research_sha256"] = research["artifacts_sha256"]
     path = project / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -313,5 +328,5 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
 
 
 def _remedy(project: Path) -> str:
-    return (f"python scripts/copy_review.py {project.as_posix()} "
+    return ("python scripts/copy_review.py <project> "
             "--approve --reviewer <name> --opinion \"<what you decided>\" --confirm")

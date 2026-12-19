@@ -236,3 +236,6 @@ python scripts\qc_video.py projects\my-video
 | 升级 | 需要 Founder 批准 + 回归套件；上游 tag 曾被强制替换，身份以 commit + 树摘要为准 |
 
 完整策略见 [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md)。
+
+
+**双线本地合流验收：** 本地合流供审阅：图文签认写稿保留原路由 Brief，便携预览与回执校对实际字节；视频验收绑定已审成片。不新增生产授权或平台能力。

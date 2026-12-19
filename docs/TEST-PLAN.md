@@ -201,3 +201,6 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+
+**Local dual-line integration:** Run test_production_gates.py, test_graphic_workflow.py, test_video_platforms.py and test_m5_bundle_handoff.py on the same local code tree. Also rerun long-image pixel/reentry and shared-copy receipt cases after integration; CP1252 on Linux is not native Windows, and local decode/preview is not approval or platform UAT.

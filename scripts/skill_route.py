@@ -9,7 +9,8 @@ itself. This helper makes the routing step one command, so "which skill owns
 this deliverable?" is answered before any code or ffmpeg filter chain is
 written.
 
-It reads front matter only -- no dependency, no network, no provider call.
+Catalog discovery reads front matter. Explicit --authoring reads one opt-in local guide.
+No dependency, network or provider call.
 
 Usage
 -----
@@ -773,6 +774,40 @@ def _print_capability(result: Dict[str, Any]) -> None:
     print("  execution        NOT AUTHORIZED — resolution is a pointer, not a grant")
 
 
+def authoring_guide(name: str, stage: str, *, disabled: bool = False) -> Dict[str, Any]:
+    """Read exactly one repo-authored guide without probing any host or runtime."""
+    result = {"name": name, "stage": stage, "execution_authorized": False,
+              "host_discovery": "NOT_CHECKED"}
+    if disabled:
+        return {**result, "state": "SKIPPED", "reason": "AUTHORING_DISABLED"}
+    registry = load_registry()
+    rows = registry.get("authoring")
+    row = rows.get(name) if isinstance(rows, dict) else None
+    if not isinstance(row, dict):
+        return {**result, "state": "BLOCKED", "reason": "AUTHORING_NOT_DECLARED"}
+    if not stage or stage != row.get("stage"):
+        return {**result, "state": "BLOCKED", "reason": "OUT_OF_SCOPE"}
+    try:
+        relative = Path(row["guide"])
+        docs = ROOT / "docs"
+        path = (ROOT / relative).resolve()
+        if (relative.is_absolute() or path.parent != docs.resolve()
+                or path.suffix != ".md" or docs.is_symlink()):
+            raise ValueError("not a local guide")
+        guide = path.read_text(encoding="utf-8")
+        contract = f"Contract: {name}/{stage}"
+        version, upstream = row["version"], row["upstream"]
+        if (not isinstance(version, str) or not version.strip()
+                or not isinstance(upstream, str) or not upstream.startswith("https://")
+                or contract not in guide.splitlines() or f"Reference: {version}" not in guide.splitlines()
+                or sum(line.startswith("- ") and len(line) > 24 for line in guide.splitlines()) < 3):
+            raise ValueError("a usable authoring guide is required")
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        return {**result, "state": "BLOCKED", "reason": "AUTHORING_GUIDE_UNAVAILABLE"}
+    return {**result, "state": "GUIDE_READ", "source": relative.as_posix(),
+            "reference_version": version, "upstream": upstream, "guide": guide}
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -785,6 +820,10 @@ def main() -> int:
                         help="check catalog roots, duplicates, permissions and paths")
     parser.add_argument("--capabilities", action="store_true",
                         help="list declared capabilities and their verdicts")
+    parser.add_argument("--authoring", metavar="ENGINE",
+                        help="read one local authoring guide for the requested --stage")
+    parser.add_argument("--no-authoring", action="store_true",
+                        help="skip creative guide lookup entirely; cannot authorize execution")
     parser.add_argument("--resolve", default="",
                         help="resolve one exact skill name or declared capability")
     parser.add_argument("--account", default="", help="scope the resolution to an account")
@@ -793,6 +832,13 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--limit", type=int, default=5)
     args = parser.parse_args()
+    if args.authoring or args.no_authoring:
+        if args.resolve:
+            parser.error("--authoring/--no-authoring and --resolve are separate operations")
+        result = authoring_guide(args.authoring or "", args.stage, disabled=args.no_authoring)
+        print(json.dumps(result, ensure_ascii=True, indent=2))
+        return 2 if result["state"] == "BLOCKED" else 0
+
 
     if args.doctor:
         report = doctor()

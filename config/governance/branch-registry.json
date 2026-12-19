@@ -640,6 +640,102 @@
       "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/content-media-audition-20261218",
+      "pr": 289,
+      "created": "2026-12-18",
+      "purpose": "Draft audit of content-adaptive professional graphic and video workflow, including local-only BGM audition and the cross-host quality acceptance plan; no production routing changes or automatic merge.",
+      "status": "active",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/author-direction-grill-me-295",
+      "pr": 297,
+      "created": "2026-12-18",
+      "purpose": "Draft author-direction approval and guarded formal copy; narrowly stacked on #289 with no publication, spend or promotion of legacy review.",
+      "status": "active",
+      "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/302-303-304-content-entry-contract",
+      "pr": 328,
+      "created": "2026-12-19",
+      "purpose": "Stacked draft candidate for graphic byte bounds, route-to-copy agreement and distinct routing/graphic brief ownership; no platform or approval promotion.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/317-graphic-review-exit",
+      "pr": 340,
+      "created": "2026-12-19",
+      "purpose": "Draft local graphic packaging completion with paths that open, review and publication kept separate. Stacked on Draft #328; Refs #317.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/307-graphic-deliverable-prerequisites",
+      "pr": 344,
+      "created": "2026-12-19",
+      "purpose": "Draft per-deliverable graphic preflight chooses Markdown or pinned GZH HTML without enabling publishing. Stacked on Draft #340; Refs #307.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/310-offline-draft-ref",
+      "pr": 342,
+      "created": "2026-12-19",
+      "purpose": "Draft portable actual shared graphic draft references and file byte digests, with read-only drift checks. Refs #310.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/321-322-portable-graphic-previews",
+      "pr": 329,
+      "created": "2026-12-19",
+      "purpose": "Draft for portable local graphic review images and an input-safe repeat of long-image stitching; no publishing or approval.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/309-composite-transparent-long-image",
+      "pr": 348,
+      "created": "2026-12-19",
+      "purpose": "Draft reuses the retained transparency patch while preserving portable long-image reruns from #329; Refs #309.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/326-narration-mono-qc",
+      "pr": 339,
+      "created": "2026-12-19",
+      "purpose": "Draft: offline final-video mono and sustained signal checks, with named human listening separate; stacked on #336. Refs #326.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/318-narration-storyboard-alignment",
+      "pr": 346,
+      "created": "2026-12-19",
+      "purpose": "Draft measured narration identity and timing/visual alignment contract; stacked on #345, no external audio. Refs #318.",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "integration/dual-line-offline-uat-20261219",
+      "pr": 352,
+      "created": "2026-12-19",
+      "purpose": "Dual-line integration and reproducible local platform acceptance without publication (Refs #290 #251 #199 #296).",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "ci/dual-line-offline-uat-352",
+      "pr": 352,
+      "created": "2026-12-19",
+      "purpose": "CI-only ref of Draft #352, same exact commit; not an independent candidate.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

@@ -206,3 +206,6 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_shared_copy.py 增加审核后原生文件导出、重放、草稿/素材篡改阻断及 HTML 转义回归；仅合成数据。
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
+
+
+**双线本地合流验收：** 同一代码树跑 production、graphic workflow、video platforms、M5 handoff 四套；再复跑长图逐像素及防自包含、共享离线回执回归。Linux CP1252 不等于原生 Windows，本地解码和预览不等于作者审核与平台实机。

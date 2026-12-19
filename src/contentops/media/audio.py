@@ -88,7 +88,7 @@ class AudioMeasurements:
     loudness_range_lu: Optional[float] = None
 
 
-def measure_audio(path: Path) -> AudioMeasurements:
+def measure_audio(path: Path, *, local_files_only: bool = False) -> AudioMeasurements:
     """Measure container, format and loudness. Never raises for a media reason.
 
     Integrated loudness and true peak come from **ebur128**, which meters the
@@ -102,11 +102,12 @@ def measure_audio(path: Path) -> AudioMeasurements:
         return out
     out.bytes = path.stat().st_size
     tools = _tools_available()
+    protocol = ["-protocol_whitelist", "file"] if local_files_only else []
 
     if tools["ffprobe"]:
         result = hidden_run(
             [
-                "ffprobe", "-v", "error",
+                "ffprobe", "-v", "error", *protocol,
                 "-show_entries",
                 "stream=codec_name,codec_type,sample_rate,channels",
                 "-show_entries", "format=duration",
@@ -137,7 +138,7 @@ def measure_audio(path: Path) -> AudioMeasurements:
 
     if tools["ffmpeg"]:
         loud = hidden_run(
-            ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(path),
+            ["ffmpeg", "-hide_banner", "-nostdin", *protocol, "-i", str(path),
              "-af", "ebur128=peak=true", "-f", "null", "-"],
             timeout=180,
         )
@@ -154,7 +155,7 @@ def measure_audio(path: Path) -> AudioMeasurements:
             out.loudness_range_lu = float(match.group(1))
 
         vol = hidden_run(
-            ["ffmpeg", "-hide_banner", "-nostdin", "-i", str(path),
+            ["ffmpeg", "-hide_banner", "-nostdin", *protocol, "-i", str(path),
              "-af", "volumedetect", "-f", "null", "-"],
             timeout=180,
         )
