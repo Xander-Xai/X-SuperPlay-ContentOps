@@ -2453,15 +2453,23 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         assert not readiness["ok"], readiness
         assert any("Huashu motion runtime" in problem
                    for problem in readiness["problems"]), readiness
-        # An explicit motion:none is authoritative and needs no motion runtime.
+        assert any(problem.startswith("ONLINE_ASR_BLOCKED:")
+                   for problem in readiness["problems"]), readiness
+        # An explicit motion:none removes only motion prerequisites, not the
+        # separate audio authorization boundary for this account.
         (project / "project.yaml").write_text(
             "id: dna-motion\n"
             "account_slug: x-superplay-future-intelligence\n"
             "motion:\n  backend: none\n", encoding="utf-8")
-        with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
-                mock.patch.object(gates, "_env_has", return_value=True):
+        with mock.patch.object(gates, "_motion_runtime_present", return_value=False) as probe, \
+                mock.patch.object(gates, "_env_has", return_value=True) as has_key:
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["ok"], readiness
+        probe.assert_not_called()
+        has_key.assert_not_called()  # SAPI must not inspect provider credentials.
+        assert readiness["state"] == "RUNTIME_NOT_READY", readiness
+        assert not readiness["ok"], readiness
+        assert len(readiness["problems"]) == 1, readiness
+        assert readiness["problems"][0].startswith("ONLINE_ASR_BLOCKED:"), readiness
 
 
 def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():

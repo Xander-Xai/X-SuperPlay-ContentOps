@@ -10,6 +10,8 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-19（#320 候选）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
+
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -103,9 +105,10 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 阶段会转写旁白并与"实际朗读的脚本"比对。没有 `SILICONFLOW_API_KEY`
-时它报告 `SKIPPED` —— 那不是通过。覆盖率不达标会阻断人工审核；通过也从不构成批准。
-模型、端点覆盖与比对规则见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
+`asr_backcheck` 用检测证据与实际朗读稿比对。没有检测器时记录 `SKIPPED`、提示人工听，
+不会将旁白发给线上服务，也不自动退回到联网 CLI。账号绑定自动产线缺少检测证据
+仍然停止；诊断性人工试听不解除同一自动闸门，机检结果也不能批准成片。
+见 [ASR 回检边界](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
 
