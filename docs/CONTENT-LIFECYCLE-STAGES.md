@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
 > Last verified: 2026-12-19 — composition preserves the prior output until a candidate decodes; QC binds the actual media SHA and leaves approval and publication separate. Stage order is unchanged.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

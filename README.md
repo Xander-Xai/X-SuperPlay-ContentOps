@@ -4,6 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-20。X 长文纯文本预览复用现行签认与稿审，不核原生编辑资格或发帖权限。
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
 > Last verified: 2026-12-19。视频候选只有完整解码后才替换旧文件；工作台以实际视频 SHA-256 确认 QC。默认不发布；同名重渲需重验。
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).

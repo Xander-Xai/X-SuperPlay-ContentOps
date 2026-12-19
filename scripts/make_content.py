@@ -258,6 +258,99 @@ def cmd_check(args) -> int:
     return 0 if report["ok"] else BLOCKED_EXIT
 
 
+def cmd_x_longform_review(args) -> int:
+    """Read one already reviewed text-only X draft; never stage or post it."""
+    import re
+    from contentops.paths import trusted_project_root
+    from contentops.workflow import copy_review, preresearch
+
+    project = _project(args.project)
+    def blocked(code):
+        print(json.dumps({"state": "BLOCKED", "code": code, "publish_authorized": False}))
+        return BLOCKED_EXIT
+
+    trusted = trusted_project_root(project, ROOT)
+    if trusted is None or not project.is_relative_to(trusted):
+        return blocked("X_TRUSTED_PROJECT_REQUIRED")
+    project_parts = project.relative_to(trusted).parts
+    if not (len(project_parts) == 1 and project_parts != ("_local",)
+            or len(project_parts) == 2 and project_parts[0] == "_local"):
+        return blocked("X_TRUSTED_PROJECT_REQUIRED")
+    local_paths = [preresearch.RESEARCH_DIR, preresearch.RECEIPT, preresearch.BRIEF_FILE,
+                   preresearch.AUTHOR_DIRECTION, copy_review.RECORD, "00_brief", "receipts",
+                   "script", "motion", "script/storyboard.json", "00_brief/evidence-pack.json"]
+    local_paths += ([path for _, path in preresearch.ARTIFACTS] + list(copy_review.GRAPHIC_COPY_FILES)
+                    + list(copy_review.SOURCE_PATHS) + [Path("script") / n for n in copy_review.SOURCE_FILES])
+    try:
+        if any(not (project / path).resolve().is_relative_to(project) for path in local_paths):
+            return blocked("X_LOCAL_FILES_ONLY")
+        if any(not path.resolve().is_relative_to(project) for path in (project / "script").glob("*.srt")):
+            return blocked("X_LOCAL_FILES_ONLY")
+    except (OSError, RuntimeError):
+        return blocked("X_LOCAL_FILES_ONLY")
+    assets = project / copy_review.ASSET_MAP
+    if assets.exists():
+        try:
+            asset_record = json.loads(assets.read_bytes())
+            if not isinstance(asset_record, dict) or asset_record.get("assets") != {}:
+                return blocked("X_ONLY_TEXT_SUPPORTED")
+        except (OSError, ValueError):
+            return blocked("X_ONLY_TEXT_SUPPORTED")
+    draft, manifest = (project / rel for rel in copy_review.GRAPHIC_COPY_FILES)
+    if any(not f.is_file() or not f.resolve().is_relative_to(project.resolve()) for f in (draft, manifest)):
+        return blocked("X_SIGNED_INPUTS_REQUIRED")
+    try:
+        inputs = manifest.read_bytes()
+        body_bytes = draft.read_bytes()
+        if len(inputs) > 204800 or len(body_bytes) > 204800:
+            return blocked("X_LOCAL_INPUT_LIMIT")
+        request = json.loads(inputs)
+        body = body_bytes.decode("utf-8")
+    except (ValueError, OSError):
+        return blocked("X_SIGNED_INPUTS_UNREADABLE")
+    fields = {"platform_id", "x_format", "draft", "title", "images"}
+    if (not isinstance(request, dict) or request.get("platform_id") != "x"
+            or request.get("draft") != "draft.md"):
+        return blocked("X_SIGNED_INPUTS_REQUIRED")
+    if set(request) - fields or request.get("images") not in (None, []):
+        return blocked("X_ONLY_TEXT_SUPPORTED")
+    if (not any(line.strip() and not line.lstrip().startswith("#") for line in body.splitlines()) or re.search(r"!\[[^\n]*\]|<[!/?A-Za-z]", body)
+            or any(ord(c) < 32 and c not in "\n\r\t" for c in body)):
+        return blocked("X_ONLY_TEXT_SUPPORTED")
+    kind = request.get("x_format")
+    title = request.get("title")
+    if kind == "longer_post":
+        # #283's operating budget, not an X hard limit or eligibility test.
+        from contentops.publish import x_text
+        if title not in (None, "") or not 280 < x_text.parts_lengths([body])[0] <= 4000:
+            return blocked("X_LONGER_POST_LOCAL_BOUNDARY")
+        editor = "STANDARD_POST_COMPOSER"
+    elif kind == "article":
+        if (not isinstance(title, str) or not title.strip() or len(title) > 200
+                or any(ord(c) < 32 or ord(c) == 127 for c in title)):
+            return blocked("X_ARTICLE_TITLE_REQUIRED")
+        editor = "X_ARTICLES_EDITOR"
+    else:
+        return blocked("X_FORMAT_UNSUPPORTED")
+    research = preresearch.check(project)
+    review = gates.check_content(project)
+    if (not review["ok"] or review["format"] != "GRAPHIC_TEXT"
+            or research.get("intent_bound_to_brief") is not True
+            or not preresearch.author_signed(project, research)):
+        return blocked("X_CURRENT_CONTENT_REVIEW_REQUIRED")
+    if inputs != manifest.read_bytes() or body_bytes != draft.read_bytes():
+        return blocked("X_SIGNED_INPUTS_CHANGED")
+    print(json.dumps({
+        "state": "LOCAL_AUTHOR_REVIEW", "x_format": kind, "editor": editor,
+        "title": title if kind == "article" else None, "body": body,
+        "body_sha256": hashlib.sha256(body_bytes).hexdigest(),
+        "editor_eligibility": "UNKNOWN", "native_editor": "NOT_RUN",
+        "native_handoff_ready": False, "production_ready": False,
+        "publish_authorized": False, "external_action": "none",
+    }, ensure_ascii=True, indent=2))
+    return 0
+
+
 def cmd_status(args) -> int:
     project = _project(args.project)
     intent = gates.load_intent(project)
@@ -460,6 +553,10 @@ def build_parser():
     common(check)
     check.add_argument("--lane", choices=("L1", "L2", "L3"), help="optional editorial cost scope")
     check.set_defaults(func=cmd_check)
+
+    xlong = sub.add_parser("x-longform-review", help="read an approved text-only X long draft locally")
+    common(xlong)
+    xlong.set_defaults(func=cmd_x_longform_review)
 
     status = sub.add_parser("status", help="show intent and gate state")
     common(status)

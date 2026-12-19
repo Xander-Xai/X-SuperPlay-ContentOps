@@ -747,6 +747,59 @@ class GraphicLineTests(FixtureCase):
         self.assertEqual(report["state"], "CONTENT_APPROVED")
         runtime.assert_not_called()
 
+    def test_x_longform_review_only_outputs_current_signed_text_and_editor_choice(self):
+        from process_utils import hidden_run, python_executable
+        workspace = Path(self.tmp.name) / "workspace"
+        workspace.mkdir(exist_ok=True)
+        renamed = workspace / "review draft"
+        self.project.rename(renamed)
+        self.project = renamed
+        _write(self.project / preresearch.BRIEF_FILE, {
+            "intent": json.loads((self.project / preresearch.INTENT_FILE).read_bytes()),
+        })
+        _write(self.project / copy_review.ASSET_MAP, {"assets": {}})
+        target = self.project / "graphic-input.json"
+        record = {"platform_id": "x", "x_format": "article", "draft": "draft.md",
+                  "title": "离线文章审阅", "images": []}
+        def cli():
+            proc = hidden_run([python_executable(), str(ROOT / "scripts/make_content.py"),
+                               "x-longform-review", "--project", str(self.project)],
+                              capture_output=True, text=False, timeout=45,
+                              env=dict(os.environ, PYTHONIOENCODING="cp1252", CONTENTOPS_OUTPUT_ROOT=self.tmp.name))
+            return proc.returncode, json.loads(proc.stdout)
+        _write(target, record)
+        self.assertEqual(cli()[1]["code"], "X_CURRENT_CONTENT_REVIEW_REQUIRED")
+        self._approve()
+        code, article = cli()
+        self.assertEqual((code, article.get("editor")), (0, "X_ARTICLES_EDITOR"), article)
+        self.assertEqual(article["title"], record["title"])
+        self.assertEqual(article["body"].encode("utf-8"), (self.project / "draft.md").read_bytes())
+        self.assertEqual(article["state"], "LOCAL_AUTHOR_REVIEW")
+        self.assertFalse(article["native_handoff_ready"] or article["publish_authorized"])
+        self.assertEqual(article["editor_eligibility"], "UNKNOWN")
+        self.assertNotIn(str(self.project), json.dumps(article))
+        _write(target, {**record, "title": "Changed signed title"})
+        self.assertEqual(cli()[1]["code"], "X_CURRENT_CONTENT_REVIEW_REQUIRED")
+        longer = {**record, "title": None, "x_format": "longer_post"}
+        draft = self.project / "draft.md"
+        draft.write_bytes(draft.read_bytes() + ("\n" + "Longer synthetic words. " * 18).encode("utf-8"))
+        _write(target, longer)
+        self._approve()
+        code, post = cli()
+        self.assertEqual((code, post["editor"], post["title"]), (0, "STANDARD_POST_COMPOSER", None))
+        self.assertIn("https://arxiv.org", post["body"])
+        _write(target, {**longer, "images": [{"path": "assets/images/a.png"}]})
+        self._approve()
+        self.assertEqual(cli()[1]["code"], "X_ONLY_TEXT_SUPPORTED")
+        _write(target, longer)
+        draft = self.project / "draft.md"
+        draft.write_text(draft.read_text(encoding="utf-8") + "\n![cover](assets/images/a.png)", encoding="utf-8")
+        self._approve()
+        self.assertEqual(cli()[1]["code"], "X_ONLY_TEXT_SUPPORTED")
+        draft.write_text("中" * 3000, encoding="utf-8")
+        self._approve()
+        self.assertEqual(cli()[1]["code"], "X_LONGER_POST_LOCAL_BOUNDARY")
+
     def test_graphic_all_gates_pass(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)
