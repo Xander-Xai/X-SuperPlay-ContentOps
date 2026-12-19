@@ -554,8 +554,17 @@ path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
 creator UI yourself and run
 `video_deliver.py record --platform <id> --url <real-url>`, or run
 `video_deliver.py dispatch` with an operator grant and record the URL afterwards.
-`video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
-does not depend on the file name. A tool exit is not a publication; the URL is.
+`video_deliver.py pack` uses the target and SHA-256 from STRICT production and
+the matching CURRENT PASS QC receipt. It never guesses from other MP4s in
+final/. A byte replacement, a missing selected file, or stale cached package
+blocks selection rather than picking a backup. A local, technically verified
+package may still await human review. Record the named decision on the existing
+human-review.json for the exact video_target and video_sha256 before handoff;
+old path-only reviews cannot authorize it. A blurred horizontal carrier is only
+a diagnostic, not a differently reviewed delivery. For a local-only comparison
+use video_deliver.py plan --project <project> --diagnostic-video <filename.mp4>;
+it writes no derivatives and cannot be handed over. A tool exit is not a
+publication; the URL is.
 
 ## 7.1 X daily operations
 
