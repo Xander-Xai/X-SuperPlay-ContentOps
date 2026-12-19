@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-19，`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`（#278；PR #281 已合并为 `4164f6a5`）；整合后的草稿 PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）仍未合并；草稿 PR #279、#280 也仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 账号身份与经验反馈变更的独立宿主验收。
+> 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
 > 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（自 2026-12-11 未变），`integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` 领先其上：M1 X 日常运营切片已落地——`src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` 提供 `status`/`review`/`package`/`publish`/`metrics`/`discover`，`today_status` 返回队列、候选与缺失输入，发现环节以网络全部禁用为前提复用既有离线热点栈，`draft_post` 绑定 `ContentIntent` 并拒绝为改过的主题复用旧审批，`draft_reply` 仅作建议，长文为 `NOT_SUPPORTED`；`scripts/editorial_workspace.py --x-project` 只读渲染同一状态。P0 其余守卫也已落地：`routing/router.py` 在写入时强制迁移表，并拒绝与自身路由矛盾的已存状态；`copy_review` 要求 schema、具名审阅人、书面意见与 `reviewed_at`，`routing.handoff` 要求非空具名真人；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级（未知代码失败关闭），且仅 `approved` Bundle 能通过 handoff 接缝；被拒派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe）；每个证据 beat 写自己的回执；`produce_video`/`m5_production` 对未确认 bookend 失败关闭、尊重 `motion:none`、生产默认 `STRICT`。新增套件：`test_x_daily.py`、`test_paid_lease_hardening.py`。未发生真实付费调用、媒体渲染、发布或账号动作；所有轨道 `production_ready` 仍为 false。
@@ -62,7 +62,16 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
-### Git — 2026-12-19 于 `main` @ `f633d16b` 验证（#278；PR #281 已合并）
+### Git — 2026-12-19 于 `main` @ `16b73859` 验证（PR #282 已合并）
+
+| 项目 | 核对状态 |
+|---|---|
+| 默认分支 | `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282 于 2026-12-19T14:06:01Z 从 head `c54449259be7a1addc7584a44d30973dacc6ee4b` squash 合并（树 `399fd607e2848b67bc6bb57a795c0d88c80bcbb4`）；PR #278 合并为 `f633d16b`，PR #281 合并为 `4164f6a5`；只读远端指针与本地 fetch 一致 |
+| 必需检查 | `main` CI 运行 [50496728042](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50496728042)（`16b73859`）：`Tests (ubuntu-latest)`、`Tests (windows-latest)`、`Repo policy checks` 全部 SUCCESS（2026-12-19 用 `gh` 核对） |
+| 未合并草稿 | [草稿 PR #279](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/279) 与 [草稿 PR #280](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/280) 仍未合并；均不在 `main`。#354、#355 已作为被整合项关闭 |
+| 边界 | 未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。`production_ready` 仍为 false |
+
+### Git — 2026-12-19 于 `main` @ `f633d16b` 验证（#278；PR #281 已合并；#282 合入前历史快照）
 
 | 项目 | 核对状态 |
 |---|---|
