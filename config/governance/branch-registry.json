@@ -616,6 +616,14 @@
       "purpose": "Draft orientation bound to the actual selected and reviewed video with no silent alternative. Stacked on Draft #334; Refs #324.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/325-current-video-thumbnails",
+      "pr": 343,
+      "created": "2026-12-19",
+      "purpose": "Draft mechanical thumbnail extraction tied to the selected cut and anchor, with stale-frame refusal. Stacked on Draft #341; Refs #325.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
