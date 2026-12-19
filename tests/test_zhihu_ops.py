@@ -2,6 +2,7 @@
 """Zhihu local paths exercise real guards with synthetic data; no external services."""
 from __future__ import annotations
 
+import csv
 import json
 import tempfile
 import shutil
@@ -119,6 +120,38 @@ class ZhihuTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "直接回答"):
             zhihu.native_body(ctx, pkg, "先做背景介绍")
 
+    def test_editorial_planner_accepts_zhihu_native_formats_and_rejects_unknown(self):
+        import editorial_ops
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            editorial_ops.init(directory)
+            signal = {"signal_id": "hot-1", "topic": "zhihu-topic", "kind": "search",
+                      "source_url": QUESTION, "observed_at": "2026-01-05T11:00:00+08:00",
+                      "observation": "Synthetic signal"}
+            with (directory / "signals.csv").open("a", newline="", encoding="utf-8") as handle:
+                csv.DictWriter(handle, fieldnames=editorial_ops.FIELDS["signals.csv"]).writerow(signal)
+            def row(fmt, angle):
+                return {"topic": "zhihu-topic", "account": zhihu.PROFILE, "platform": "zhihu",
+                        "format": fmt, "audience": "dev", "angle": angle, "series": "s",
+                        "hook": "h", "cta": "c", "planned_date": "2026-01-06", "minutes": "10",
+                        "risk": "low", "reviewer": "Synthetic Reviewer", "demand": "8",
+                        "reach": "8", "fit": "8", "originality": "8", "evidence": "8",
+                        "commercial": "8"}
+            with (directory / "topics.csv").open("a", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=editorial_ops.FIELDS["topics.csv"])
+                for index, fmt in enumerate(("answer", "pin", "article")):
+                    writer.writerow(row(fmt, f"angle-{index}"))
+            plan = editorial_ops.plan(directory)
+            self.assertEqual({item["format"] for item in plan["queue"]},
+                             {"answer", "pin", "article"})
+            self.assertTrue(all(item["decision"] == "CANDIDATE" for item in plan["queue"]))
+            self.assertFalse(plan["publish_authorized"])
+            with (directory / "topics.csv").open("a", newline="", encoding="utf-8") as handle:
+                csv.DictWriter(handle, fieldnames=editorial_ops.FIELDS["topics.csv"]).writerow(
+                    row("short", "angle-unknown"))
+            with self.assertRaisesRegex(ValueError, "invalid format"):
+                editorial_ops.plan(directory)
+
     def test_comment_advice_never_sends_or_creates_buyer_signal(self):
         for kind, flags, action in (("spam", (True, True, False), "SKIP"),
                                     ("correction", (True, True, False), "REPLY_SUGGESTION"),
@@ -143,11 +176,13 @@ class ZhihuTests(unittest.TestCase):
                 try:
                     args = SimpleNamespace(slug=path.name, format=fmt, input=None, question=None,
                                            select=False, topic="技术", thesis="这是合成测例", title="一条可核技术观察",
-                                           source=["https://example.invalid/source"])
+                                           source=["https://example.invalid/source"],
+                                           image_channel="programmatic")
                     zhihu_ops.start(ROOT, args)
                     _review_fixture(path)
                     graphic = path / "graphic-input.json"
                     item = json.loads(graphic.read_text(encoding="utf-8"))
+                    self.assertEqual(item["image_channel"], "programmatic")
                     item["zhihu_native"]["ai_assistance"] = "no"
                     graphic.write_text(json.dumps(item), encoding="utf-8")
                     (path / "draft.md").write_text(

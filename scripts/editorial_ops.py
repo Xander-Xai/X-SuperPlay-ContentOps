@@ -25,7 +25,7 @@ FIELDS = {
 }
 WEIGHTS = dict(demand=25, reach=20, fit=15, originality=15, evidence=15, commercial=10)
 KINDS = {"hotspot", "search", "comment", "issue", "job", "buyer_request", "review", "rss"}
-FORMATS = {"text", "image", "article", "video"}
+FORMATS = {"text", "image", "article", "answer", "pin", "video"}
 
 
 def local_dir(path):

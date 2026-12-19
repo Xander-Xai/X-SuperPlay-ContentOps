@@ -111,7 +111,8 @@ def start(root, args):
         return resume(root, args.slug)
     graphic_project.new(SimpleNamespace(
         slug=args.slug, title=title, topic=args.topic, thesis=args.thesis, account="explorer",
-        platform="zhihu", source=refs, image_channel="existing", projects_dir=str(path.parent),
+        platform="zhihu", source=refs,
+        image_channel=getattr(args, "image_channel", "existing"), projects_dir=str(path.parent),
     ), editorial_profile=(profile.slug, profile.profile_version), native_context=ctx, emit=False)
     return resume(root, args.slug)
 
@@ -205,6 +206,10 @@ def main(argv=None):
     starter = subs.add_parser("start", help="start a native format in existing GRAPHIC_TEXT")
     starter.add_argument("--slug", required=True)
     starter.add_argument("--format", choices=zhihu.FORMATS, required=True)
+    starter.add_argument("--image-channel", default="existing",
+                         choices=("existing", "undecided", "minimax", "codex",
+                                  "chatgpt_manual", "programmatic"),
+                         help="record the existing image entry for the shared review/rights gate; does not generate or spend")
     starter.add_argument("--topic", required=True)
     starter.add_argument("--thesis", required=True)
     starter.add_argument("--title")
