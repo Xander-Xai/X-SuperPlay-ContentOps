@@ -229,6 +229,12 @@ def status(project: Path) -> Dict[str, Any]:
                 "copy_sha256": fingerprint, "reviewed_sha256": record.get("copy_sha256"),
                 "asset_drift": drift, "remedy": _remedy(project),
                 "detail": "the copy changed after it was reviewed"}
+    if ("evidence_pack_sha256" in record
+            and record["evidence_pack_sha256"] != evidence_pack_sha256(project)):
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
+                "copy_sha256": fingerprint, "asset_drift": drift,
+                "remedy": _remedy(project),
+                "detail": "the evidence pack changed after the copy and pack were reviewed"}
     if record["status"] != "APPROVED":
         return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                 "copy_sha256": fingerprint, "reviewer": record.get("reviewer"),
@@ -289,6 +295,12 @@ def require_if_brief_driven(project: Path) -> Optional[Dict[str, Any]]:
     return gate
 
 
+def evidence_pack_sha256(project: Path) -> str | None:
+    """Exact pack reviewed alongside the copy; not a substitute for source checks."""
+    pack = project / "00_brief" / "evidence-pack.json"
+    return _sha(pack.read_bytes()) if pack.is_file() else None
+
+
 def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
            reviewed_at: str) -> Dict[str, Any]:
     """Write a review record bound to the current copy fingerprint."""
@@ -305,6 +317,7 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
         "opinion": opinion.strip(),
         "reviewed_at": reviewed_at,
         "copy_sha256": copy_fingerprint(project),
+        "evidence_pack_sha256": evidence_pack_sha256(project),
     }
     path = project / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)

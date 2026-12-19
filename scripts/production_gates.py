@@ -330,41 +330,116 @@ def asset_sufficiency(project: Path) -> Dict[str, Any]:
                       else f"{len(missing_ids)} beat(s) have no declared asset"}
 
 
-def evidence_links(project: Path) -> Dict[str, Any]:
-    """Every cited evidence item needs a real link and a pinned digest."""
+def _citation_links(text: str) -> Dict[str, str]:
+    """Inline Markdown source destinations, excluding image links and code blocks."""
+    text = re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$", "", text)
+    text = re.sub(r"(?s)`[^`]*`|<!--.*?-->", "", text)
+    return {(match.group(2) or match.group(3)): match.group(1)
+            for match in re.finditer(r"(?<!!)\[([^\]\n]+)\]\((?:<([^>\n]+)>|([^)\s>]+))\)", text)}
+
+
+def evidence_links(project: Path, root: Path = ROOT, *, graphic: bool = False) -> Dict[str, Any]:
+    """Check current source identity; human review still determines relevance."""
+    from contentops.evidence import ClaimLedger, build_artifacts
+    from contentops.workflow import copy_review, m5_source_stages
+
+    def refuse(state: str, detail: str) -> Dict[str, Any]:
+        return {"ok": False, "state": state, "detail": detail}
+
+    def accepted(detail: str) -> Dict[str, Any]:
+        return {"ok": True, "state": "OK", "detail": detail}
+
     pack_path = project / "00_brief" / "evidence-pack.json"
     pack = _read_json(pack_path)
     if pack is None:
-        return {"ok": False, "state": "EVIDENCE_PACK_MISSING",
-                "detail": "00_brief/evidence-pack.json is absent; copy cannot be traced"}
-    items = pack.get("items") if isinstance(pack.get("items"), list) else []
-    broken = [str(item.get("evidence_id") or "(no id)") for item in items
-              if not isinstance(item, dict)
-              or not str(item.get("url") or "").strip()
-              or not str(item.get("sha256") or item.get("excerpt") or "").strip()]
-    if not items:
-        return {"ok": False, "state": "EVIDENCE_EMPTY",
-                "detail": "evidence pack has no items"}
+        return refuse("EVIDENCE_PACK_MISSING", "evidence pack is absent or unreadable")
+    items = pack.get("items")
+    if not isinstance(items, list) or not items:
+        return refuse("EVIDENCE_EMPTY", "evidence pack has no items")
+    by_id = {}
+    for item in items:
+        if (not isinstance(item, dict) or not isinstance(item.get("evidence_id"), str)
+                or not item["evidence_id"].strip() or not isinstance(item.get("url"), str)
+                or not item["url"].strip()
+                or not str(item.get("sha256") or item.get("excerpt") or "").strip()):
+            return refuse("EVIDENCE_INCOMPLETE", "an evidence item has no ID, link, or pinned content")
+        if item["evidence_id"] in by_id:
+            return refuse("EVIDENCE_DUPLICATE_ID", "evidence IDs must be unique")
+        by_id[item["evidence_id"]] = item
 
-    # A pack nobody cites does not prove the copy carries a citation. master.md
-    # is rewritten by M5 stage_script with one link per claim; count them.
-    master = project / "script" / "master.md"
-    claims_doc = _read_json(project / "script" / "claims.json") or {}
-    claim_count = len(claims_doc.get("claims") or [])
-    links = _markdown_links(master.read_text(encoding="utf-8")) if master.is_file() else 0
+    if graphic:
+        for item in items:
+            relative = item.get("document")
+            expected = item.get("sha256")
+            if item.get("kind") == "image_rights" or not (relative and expected):
+                continue
+            # Evidence packs use either a project-local snapshot or a repo source.
+            # Check only these roots and never fetch a remote citation.
+            in_scope = [(scope / str(relative)).resolve() for scope in (project, root)]
+            for scope, candidate in zip((project, root), in_scope):
+                if not candidate.is_relative_to(scope.resolve()) or not candidate.is_file():
+                    continue
+                if hashlib.sha256(candidate.read_bytes()).hexdigest() == expected:
+                    break
+            else:
+                return refuse("EVIDENCE_SOURCE_STALE", "a registered graphic evidence snapshot changed or is missing")
+        draft = project / "draft.md"
+        if not draft.is_file():
+            return refuse("COPY_MISSING", "draft.md is missing")
+        links = _citation_links(draft.read_text(encoding="utf-8"))
+        registered = {item["url"] for item in items if item.get("kind") != "image_rights"}
+        if len({url for url in links if url.startswith(("https://", "http://", "repo://"))
+                and url in registered}) < 3 or registered - links.keys():
+            return refuse("EVIDENCE_SOURCE_MISMATCH",
+                          "draft.md needs at least 3 distinct registered sources and must cite every text evidence item")
+    else:
+        claims_path = project / "script" / "claims.json"
+        if not claims_path.is_file():
+            return refuse("EVIDENCE_LEDGER_MISSING", "script/claims.json is missing")
+        try:
+            ledger = ClaimLedger.load(claims_path)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return refuse("EVIDENCE_LEDGER_INVALID", "script/claims.json is not a valid ClaimLedger")
+        script = _read_json(project / "script" / "script.json")
+        lines = script.get("lines") if script else None
+        if not isinstance(lines, list) or any(not isinstance(line, dict) for line in lines):
+            return refuse("EVIDENCE_SCRIPT_INVALID", "script/script.json lines are missing or invalid")
+        claims = ledger.by_id()
+        if {str(line["claim"]) for line in lines if line.get("claim")} != claims.keys():
+            return refuse("EVIDENCE_CLAIM_MISMATCH", "script lines and ClaimLedger claim IDs differ")
+        if not claims:
+            return accepted("no factual claims declared; registered pack entries are structurally valid")
+        try:
+            refs = m5_source_stages.declared_source_refs(
+                project, {"source_refs": _project_refs(project)}, blocked_error=ValueError)
+            refs_by_id = {str(ref["id"]): ref for ref in refs}
+            used = {artifact_id for claim in ledger.claims for artifact_id in claim.artifacts}
+            if used - by_id.keys() or used - refs_by_id.keys():
+                return refuse("EVIDENCE_SOURCE_MISMATCH", "a claimed source ID is absent from the evidence pack or source refs")
+            artifacts = build_artifacts((refs_by_id[key] for key in sorted(used)), repo_root=root)
+            if ledger.verify(artifacts, root):
+                return refuse("EVIDENCE_QUOTE_MISMATCH", "a ClaimLedger quote, source permission, or source file did not verify")
+        except (OSError, ValueError, TypeError, AttributeError):
+            return refuse("EVIDENCE_SOURCE_INVALID", "the declared ClaimLedger sources could not be verified")
+        master = project / "script" / "master.md"
+        links = _citation_links(master.read_text(encoding="utf-8")) if master.is_file() else {}
+        for key, artifact in artifacts.items():
+            ref, item = refs_by_id[key], by_id[key]
+            aliases = {str(ref["path"]), f"repo://{ref['path']}"}
+            if ref.get("url"):
+                aliases = {str(ref["url"])}
+            if item["url"] not in aliases or not aliases.intersection(links):
+                return refuse("EVIDENCE_SOURCE_MISMATCH", f"script/master.md does not cite the registered source for {key}")
+            if item.get("sha256") != artifact.sha256:
+                return refuse("EVIDENCE_SOURCE_STALE", f"registered bytes have changed for source {key}")
 
-    if not broken and claim_count and links < claim_count:
-        return {"ok": False, "state": "COPY_LINKS_MISSING", "items": len(items),
-                "claims": claim_count, "links": links,
-                "detail": (f"script/master.md has {links} citation link(s) for "
-                           f"{claim_count} claim(s); every claim needs [title](url)")}
+    review = copy_review.status(project)
+    record = copy_review.load(project) or {}
+    if (review["state"] != "APPROVED"
+            or record.get("evidence_pack_sha256") != copy_review.evidence_pack_sha256(project)):
+        return refuse("EVIDENCE_REVIEW_STALE", "review the current copy and evidence pack together with copy_review.py")
+    return accepted("current copy and registered evidence match the reviewed version")
 
-    ok = not broken
-    return {"ok": ok, "state": "OK" if ok else "EVIDENCE_INCOMPLETE",
-            "items": len(items), "incomplete": broken, "claims": claim_count,
-            "links": links,
-            "detail": ("every evidence item has a link and pinned content, and the "
-                       "copy cites them" if ok else f"incomplete: {broken}")}
 
 
 def minimax_policy(root: Path = ROOT) -> Dict[str, Any]:
@@ -487,6 +562,12 @@ def _project_refs(project: Path) -> List[Dict[str, Any]]:
             if isinstance(row, dict) and row.get("id") and row.get("path")]
 
 
+def _citation_index_sha(payload: Dict[str, Any]) -> str:
+    fields = {key: value for key, value in payload.items() if key != "generated_sha256"}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, ensure_ascii=False,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
 def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
     """Build ``00_brief/evidence-pack.json`` from project.yaml's source_refs.
 
@@ -496,13 +577,25 @@ def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
     """
     target = project / "00_brief" / "evidence-pack.json"
     existing = _read_json(target)
-    if existing and existing.get("items"):
-        return {"changed": False, "items": len(existing["items"])}
+    if target.exists() and existing is None:
+        return {"changed": False, "state": "EVIDENCE_PACK_INVALID"}
+    managed_graphic = bool(existing
+                           and existing.get("generated_by") == "contentops.draft-citation-index/v1"
+                           and existing.get("generated_sha256") == _citation_index_sha(existing))
+    if existing and not managed_graphic:
+        return {"changed": False, "items": len(existing.get("items") or []),
+                "state": "PRESERVED_EXTERNAL_PACK"}
     items = []
-    for ref in _project_refs(project):
-        relative = str(ref["path"])
-        source = root / relative
-        if not source.is_file():
+    from contentops.workflow import m5_source_stages
+    try:
+        refs = m5_source_stages.declared_source_refs(
+            project, {"source_refs": _project_refs(project)}, blocked_error=ValueError)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"changed": False, "state": "EVIDENCE_SOURCE_INVALID"}
+    for ref in refs:
+        relative = str(ref.get("path") or "")
+        source = (root / relative).resolve()
+        if not source.is_relative_to(root.resolve()) or not source.is_file():
             continue
         items.append({
             "evidence_id": str(ref["id"]),
@@ -513,25 +606,16 @@ def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
             "document": relative,
             "excerpt": "pinned by project.yaml source_refs",
         })
-    if not items:
-        # A GRAPHIC_TEXT project has no source_refs block; its citations live in
-        # draft.md. Derive the pack from those links so the same evidence gate
-        # applies to both lines.
+    generated_by = None
+    if not items or managed_graphic:
         draft = project / "draft.md"
         if draft.is_file():
-            for index, match in enumerate(
-                    re.finditer(r"\[([^\]]+)\]\((<?)([^)\s>]+)\2\)",
-                                draft.read_text(encoding="utf-8")), start=1):
-                title, url = match.group(1), match.group(3)
-                items.append({
-                    "evidence_id": f"E-{index:02d}",
-                    "kind": "link",
-                    "title": title.strip()[:120],
-                    "url": url,
-                    "sha256": "",
-                    "document": "",
-                    "excerpt": match.group(0)[:200],
-                })
+            generated_by = "contentops.draft-citation-index/v1"
+            items = [{
+                "evidence_id": f"E-{index:02d}", "kind": "link", "title": title.strip()[:120],
+                "url": url, "sha256": "", "document": "", "excerpt": "draft citation; not collected source content",
+            } for index, (url, title) in enumerate(
+                _citation_links(draft.read_text(encoding="utf-8")).items(), start=1)]
     if not items:
         # Last resort for a graphic package: every declared image carries its
         # own rights source, which is the evidence a reviewer can actually open.
@@ -557,7 +641,13 @@ def ensure_evidence_pack(project: Path, root: Path = ROOT) -> Dict[str, Any]:
         # Not fatal here: the check gate reports it as EVIDENCE_PACK_MISSING with
         # the remedy. Bootstrap must not crash before the operator can answer.
         return {"changed": False, "skipped": "no project.yaml source_refs resolve to a file"}
-    _write_json(target, {"schema": "contentops.evidence-pack/v1", "items": items})
+    payload = {"schema": "contentops.evidence-pack/v1", "items": items}
+    if generated_by:
+        payload["generated_by"] = generated_by
+        payload["generated_sha256"] = _citation_index_sha(payload)
+    if payload == existing:
+        return {"changed": False, "items": len(items)}
+    _write_json(target, payload)
     return {"changed": True, "items": len(items), "path": "00_brief/evidence-pack.json"}
 
 
@@ -597,10 +687,6 @@ def ensure_inputs(project: Path, root: Path = ROOT) -> Dict[str, Any]:
         "schema": "contentops.inputs-bootstrap/v1", "created_at": _now(), **result,
     })
     return result
-
-
-def _markdown_links(text: str) -> int:
-    return len(re.findall(r"\]\(<?(?:https?://|repo://|[^)\s]+\.md)", text))
 
 
 def _graphic_asset_rights(project: Path) -> Dict[str, Any]:
@@ -647,16 +733,8 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         "draft review APPROVED and fingerprint current" if review["ok"]
         else f"{review['state']}: {review['detail']}")
 
-    evidence = evidence_links(project)
-    draft = project / "draft.md"
-    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
-    ok = evidence["ok"] and draft.is_file() and links >= 3
-    detail = evidence["detail"]
-    if not draft.is_file():
-        detail += "; draft.md is missing"
-    elif links < 3:
-        detail += f"; draft.md has {links} citation link(s), need at least 3"
-    add("evidence_links", ok, detail)
+    evidence = evidence_links(project, root, graphic=True)
+    add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")
 
     rights = _graphic_asset_rights(project)
     add("asset_rights", rights["ok"],
@@ -777,8 +855,8 @@ def check(project: Path, *, root: Path = ROOT,
         else "copy review APPROVED and fingerprint current")
 
     # 3. Evidence links: copy must cite a real link and pinned content.
-    evidence = evidence_links(project)
-    add("evidence_links", evidence["ok"], evidence["detail"])
+    evidence = evidence_links(project, root)
+    add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")
 
     # 4. Asset sufficiency, including the explicit MiniMax consent gate.
     suff = asset_sufficiency(project)
