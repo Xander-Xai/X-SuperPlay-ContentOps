@@ -117,14 +117,18 @@ def unique(rows, field):
         raise ValueError("duplicate " + field)
 
 
-def account_allows(account, platform):
+def account_dna_path(account):
     name = slug(account) + ".json"
     base = ROOT / "config/accounts"
     # This pilot is a repo-local text identity only; it cannot enable a video
     # account or stand in for an authenticated platform account.
     is_zhihu = account == "x-superplay-zhihu-pilot"
-    path = (base / "zhihu" if is_zhihu else base) / name
-    dna = json.loads(path.read_text(encoding="utf-8"))
+    return (base / "zhihu" if is_zhihu else base) / name
+
+
+def account_allows(account, platform):
+    is_zhihu = account == "x-superplay-zhihu-pilot"
+    dna = json.loads(account_dna_path(account).read_text(encoding="utf-8"))
     allowed = (["zhihu"] if dna.get("text_platforms") == ["zhihu"] and not dna.get("platforms") else []) \
         if is_zhihu else dna.get("platforms", [])
     if dna.get("slug") != account or platform not in allowed:
@@ -274,7 +278,7 @@ def import_hotspots(directory, input_file, topic, account):
         raise ValueError("candidate export too large")
     slug(topic)
     # Account DNA must exist, but collection is not a platform action.
-    dna = json.loads((ROOT / "config/accounts" / (slug(account) + ".json")).read_text(encoding="utf-8"))
+    dna = json.loads(account_dna_path(account).read_text(encoding="utf-8"))
     if dna.get("slug") != account:
         raise ValueError("unknown account")
     data = json.loads(input_file.read_text(encoding="utf-8-sig"))

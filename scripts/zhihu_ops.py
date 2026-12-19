@@ -7,14 +7,15 @@ import html
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from contentops.platforms import zhihu
+from contentops.platforms import zhihu, zhihu_x_assets
 from contentops.routing.models import RoutingError
-from contentops.workflow import preresearch, shared_copy
+from contentops.workflow import claim_evidence, preresearch, shared_copy
 import graphic_offline
 import graphic_project
 
@@ -62,17 +63,27 @@ def resume(root, slug):
             or route.get("native_observation_sha256") != ctx["attention"]):
         raise ValueError("native format, question or source evidence changed; rebind research")
     research = preresearch.check(project)
+    claims = claim_evidence.check(project)
     package_ready = False
     if research["ok"]:
         try:
-            graphic_offline.read_current(root, project)
+            graphic_offline.read_current(root, project, validate_claims=False)
             package_ready = True
         except (OSError, ValueError, RuntimeError, KeyError):
             pass
+    if package_ready and claims["ok"]:
+        status = "READY_FOR_LOCAL_EXPORT"
+    elif package_ready:
+        status = "NEEDS_CLAIM_EVIDENCE"
+    elif research["ok"]:
+        status = "NEEDS_APPROVED_PACKAGE"
+    else:
+        status = "NEEDS_SIGNED_RESEARCH"
     return {"slug": slug, "platform": "zhihu", "native_format": ctx["format"],
             "question_url": ctx["question_url"], "research": research["state"],
-            "status": ("READY_FOR_LOCAL_EXPORT" if package_ready else "NEEDS_APPROVED_PACKAGE"
-                       if research["ok"] else "NEEDS_SIGNED_RESEARCH"),
+            "claims": claims["state"], "claims_checked": claims["claims"],
+            "claims_detail": "" if claims["ok"] else claims["detail"],
+            "status": status,
             "external_action": "none", "publish_authorized": False}
 
 
@@ -114,6 +125,7 @@ def start(root, args):
         platform="zhihu", source=refs,
         image_channel=getattr(args, "image_channel", "existing"), projects_dir=str(path.parent),
     ), editorial_profile=(profile.slug, profile.profile_version), native_context=ctx, emit=False)
+    claim_evidence.initialize(path)
     return resume(root, args.slug)
 
 
@@ -124,6 +136,7 @@ def export(root, slug):
     state = resume(root, slug)
     if state["status"] != "READY_FOR_LOCAL_EXPORT":
         raise ValueError(state["status"] + ": existing research, copy, Bundle and media gates are mandatory")
+    claims = claim_evidence.require(project)
     package_path, package, _ = graphic_offline.read_current(root, project)
     if (package.get("platform") or {}).get("platform_id") != "zhihu":
         raise ValueError("expected a reviewed Zhihu package")
@@ -157,6 +170,9 @@ def export(root, slug):
               "bundle_sha256": package["bundle_sha256"], "version": package["version"],
               "source_package_sha256": shared_copy.digest(package_path.read_bytes()),
               "portable_media_from_batch": True,
+              "claim_evidence": {"state": claims["state"], "claims": claims["claims"],
+                                 "artifact_ids": claims["artifact_ids"],
+                                 "ledger_sha256": claims["ledger_sha256"]},
               "native_qc": "NOT_RUN", "release": "NOT_RUN", "metrics": "UNKNOWN"}
     # Immutable under a binding that includes both the approved source and actual native bytes.
     key = zhihu.digest(zhihu.encode(result))[:24]
@@ -197,6 +213,89 @@ def export(root, slug):
     return {**result, "artifact_dir": out.relative_to(project).as_posix()}
 
 
+def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0):
+    """Reuse the existing account-scoped hotspot mechanism for Zhihu observations."""
+    profile, _ = zhihu.current_profile(root)
+    from contentops.routing import hotspot_route
+
+    plan = hotspot_route.make_plan(profile, freshness_hours=72, per_source_limit=limit)
+    summary = {
+        "plan_id": plan.get("plan_id"),
+        "summary": plan.get("summary"),
+        "estimated_cost": plan.get("estimated_cost"),
+        "sources": [{key: entry.get(key) for key in
+                     ("source_id", "name", "query_mode", "max_items", "capability_note", "why")}
+                    for entry in (plan.get("sources") or [])],
+        "rejected_sources": plan.get("rejected_sources") or [],
+    }
+    if not collect and input_path is None:
+        return {"schema": "contentops.zhihu-hotspot-plan/v1", "platform": "zhihu",
+                "source_state": "PLAN_ONLY", "source_plan": summary,
+                "network_used": False, "external_action": "none",
+                "publish_authorized": False}
+    skipped = {}
+    collection = None
+    if input_path is not None:
+        raw = _read_input(input_path)
+        if isinstance(raw, dict):
+            raw = raw.get("candidates") if "candidates" in raw else raw.get("items")
+        if not isinstance(raw, list) or len(raw) > 200:
+            raise ValueError("hotspot input must be a candidates JSON array")
+        candidates = []
+        for row in raw:
+            if not isinstance(row, dict):
+                skipped["malformed_candidate"] = skipped.get("malformed_candidate", 0) + 1
+                continue
+            if not isinstance(row.get("relevance"), dict) or row["relevance"].get("accepted") is not True:
+                skipped["off_profile_candidate"] = skipped.get("off_profile_candidate", 0) + 1
+                continue
+            if isinstance(row.get("quality"), dict) and row["quality"].get("verdict") == "REJECT":
+                skipped["rejected_quality_candidate"] = skipped.get("rejected_quality_candidate", 0) + 1
+                continue
+            expected = hotspot_route.candidate_id_for(profile, row)
+            if row.get("candidate_id") and row.get("candidate_id") != expected:
+                skipped["wrong_account_candidate"] = skipped.get("wrong_account_candidate", 0) + 1
+                continue
+            candidates.append(row)
+    else:
+        result = hotspot_route.collect(profile, plan, timeout=timeout)
+        candidates = result.candidates
+        collection = result.to_dict()
+    now = datetime.now(timezone.utc)
+    observations, provenance = [], []
+    for row in candidates:
+        url = row.get("url")
+        try:
+            question = zhihu.question_url(url)
+        except ValueError:
+            skipped["not_question_url"] = skipped.get("not_question_url", 0) + 1
+            continue
+        try:
+            title = zhihu.text(row.get("title"), "title", 300)
+        except ValueError:
+            skipped["malformed_title"] = skipped.get("malformed_title", 0) + 1
+            continue
+        observation = {"url": question, "title": title,
+                       "observed_at": now.isoformat(), "origin": "public_hotspot_export",
+                       "risk": "unknown", "existing_answers": [], "unanswered": "",
+                       "owner_contribution": "", "evidence_urls": []}
+        observations.append(observation)
+        provenance.append({"url": question, "title": title,
+                           "candidate_id": row.get("candidate_id"),
+                           "source_id": row.get("source_id"),
+                           "published_at": row.get("published_at"),
+                           "collected_at": row.get("collected_at"),
+                           "sources": row.get("sources") or []})
+    report = zhihu.candidates(root, observations)
+    return {"schema": "contentops.zhihu-hotspot-discovery/v1", "platform": "zhihu",
+            "source_state": report["source_state"], "source_plan": summary,
+            "collection": collection, "observations": observations,
+            "provenance": provenance, "report": report, "skipped": skipped,
+            "network_used": bool(collect),
+            "external_action": "read_only_public_fetch" if collect else "none",
+            "publish_authorized": False}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
@@ -219,10 +318,37 @@ def main(argv=None):
     starter.add_argument("--select", action="store_true", help="person has selected this exact observed real question, not a review")
     for cmd in ("resume", "export"):
         subs.add_parser(cmd).add_argument("--slug", required=True)
-    comments = subs.add_parser("comment", help="local advisory only")
-    comments.add_argument("--kind", choices=sorted(zhihu.COMMENT_KIND), required=True)
+    source = subs.add_parser("hotspots", help="reuse the existing hot-list plan/collector; no login")
+    source.add_argument("--plan-only", action="store_true", help="show the source plan without fetching")
+    source.add_argument("--collect", action="store_true", help="read the allowlisted public list; no write")
+    source.add_argument("--input", type=Path, help="offline candidates JSON exported from an approved local run")
+    source.add_argument("--limit", type=int, default=30)
+    source.add_argument("--timeout", type=float, default=12.0)
+    comments = subs.add_parser("comment", help="local advisory only; never sends")
+    comments.add_argument("--kind", choices=sorted(zhihu.COMMENT_KIND) + ["auto"], default="auto")
     for key in ("question-unsolved", "added-value", "exchange-ended"):
-        comments.add_argument("--" + key, choices=("yes", "no"), required=True)
+        comments.add_argument("--" + key, choices=("yes", "no"), default=None)
+    comments.add_argument("--text", default="", help="operator-supplied comment text; sanitized, not stored")
+    comments.add_argument("--comment-id", default="")
+    comments.add_argument("--input", type=Path, help="JSON array of comment rows for advisory batch review")
+    claims = subs.add_parser("claims", help="graphic claim evidence backed by ClaimLedger/SourceArtifact")
+    claims.add_argument("action", choices=("init", "check"))
+    claims.add_argument("--slug", required=True)
+    assets = subs.add_parser("x-assets", help="read-only search over an operator-named local X project")
+    assets.add_argument("--x-project", type=Path, required=True)
+    assets.add_argument("--query", default="")
+    assets.add_argument("--limit", type=int, default=100)
+    importer = subs.add_parser("x-import", help="copy one authorized X record into a draft Zhihu project")
+    importer.add_argument("--slug", required=True)
+    importer.add_argument("--x-project", type=Path, required=True)
+    importer.add_argument("--asset-id", required=True)
+    importer.add_argument("--confirm", action="store_true")
+    importer.add_argument("--owner-attested", action="store_true")
+    topic = subs.add_parser("x-topic", help="write a portable X topic candidate from a Zhihu project")
+    topic.add_argument("--slug", required=True)
+    topic.add_argument("--source-url", default="")
+    topic.add_argument("--observed-at", default="")
+    topic.add_argument("--insight", default="")
     args = parser.parse_args(argv)
     try:
         if args.command == "profile":
@@ -237,9 +363,47 @@ def main(argv=None):
             out = resume(ROOT, args.slug)
         elif args.command == "export":
             out = export(ROOT, args.slug)
+        elif args.command == "hotspots":
+            if args.plan_only and (args.collect or args.input):
+                raise ValueError("--plan-only cannot be combined with --collect or --input")
+            if args.collect and args.input:
+                raise ValueError("--collect and --input are mutually exclusive")
+            out = hotspots(ROOT, input_path=args.input, collect=args.collect,
+                           limit=args.limit, timeout=args.timeout)
+        elif args.command == "claims":
+            project = location(ROOT, args.slug)
+            out = claim_evidence.initialize(project) if args.action == "init" else claim_evidence.check(project)
+            print(json.dumps(out, ensure_ascii=True, indent=2))
+            return 0 if args.action == "init" or out.get("ok") else 4
+        elif args.command == "x-assets":
+            out = zhihu_x_assets.index_x_assets(args.x_project, query=args.query, limit=args.limit)
+        elif args.command == "x-import":
+            out = zhihu_x_assets.import_x_asset(
+                location(ROOT, args.slug), ROOT, args.x_project, args.asset_id,
+                confirmed=args.confirm, owner_attested=args.owner_attested)
+        elif args.command == "x-topic":
+            out = zhihu_x_assets.zhihu_to_x_topic(
+                ROOT, location(ROOT, args.slug), source_url=args.source_url,
+                observed_at=args.observed_at, insight=args.insight)
+        elif args.command == "comment":
+            if args.input is not None:
+                if args.text or any(value is not None for value in
+                                    (args.question_unsolved, args.added_value, args.exchange_ended)):
+                    raise ValueError("batch --input carries its own rows; omit single-comment flags")
+                rows = _read_input(args.input)
+                if isinstance(rows, dict):
+                    rows = rows.get("comments")
+                out = zhihu.comment_batch(ROOT, rows)
+            else:
+                if any(value is None for value in
+                       (args.question_unsolved, args.added_value, args.exchange_ended)):
+                    raise ValueError("single comment needs explicit question-unsolved, added-value and exchange-ended")
+                out = zhihu.comment_advice(
+                    kind=args.kind, question_unsolved=args.question_unsolved == "yes",
+                    added_value=args.added_value == "yes", exchange_ended=args.exchange_ended == "yes",
+                    text=args.text, comment_id=args.comment_id)
         else:
-            out = zhihu.comment_advice(kind=args.kind, question_unsolved=args.question_unsolved == "yes",
-                                       added_value=args.added_value == "yes", exchange_ended=args.exchange_ended == "yes")
+            raise ValueError("unknown command")
     except (OSError, ValueError, RuntimeError, KeyError, RoutingError) as error:
         print(json.dumps({"status": "BLOCKED", "reason": (str(error) if isinstance(error, (ValueError, KeyError, RoutingError)) and not isinstance(error, json.JSONDecodeError) else "local artifact unreadable or invalid"), "publish_authorized": False},
                          ensure_ascii=True), file=sys.stderr)

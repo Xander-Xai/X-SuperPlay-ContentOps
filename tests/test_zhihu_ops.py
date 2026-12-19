@@ -22,6 +22,30 @@ from contentops.platforms.registry import workflow_routes
 from contentops.workflow import copy_review, preresearch
 import zhihu_ops
 
+def _add_claims(project: Path) -> None:
+    """Synthetic frozen sources + ClaimLedger for an offline engineering test."""
+    folder = project / "claims"
+    (folder / "sources").mkdir(parents=True, exist_ok=True)
+    texts = {
+        "S1": "合成证据一：先判断证据是否足够，再给出直接回答。",
+        "S2": "合成证据二：只引用可核查的公开材料。",
+        "S3": "合成证据三：边界与限制要和结论一起写。",
+    }
+    for ident, body in texts.items():
+        (folder / "sources" / f"{ident.lower()}.txt").write_text(body, encoding="utf-8")
+    (folder / "source-refs.json").write_text(json.dumps({
+        "schema": "contentops.source-refs/v1",
+        "sources": [{"id": ident, "type": "public_source", "title": "Synthetic source",
+                     "path": f"claims/sources/{ident.lower()}.txt",
+                     "permission": "OWNED"} for ident in texts],
+    }, ensure_ascii=False), encoding="utf-8")
+    (folder / "claim-ledger.json").write_text(json.dumps({
+        "schema": "contentops.claim-ledger/v1",
+        "claims": [{"id": "C1", "text": "先判断证据是否足够",
+                    "artifacts": ["S1"], "quotes": ["先判断证据是否足够"]}],
+    }, ensure_ascii=False), encoding="utf-8")
+
+
 QUESTION = "https://www.zhihu.com/question/123"
 FIXTURE = {"url": QUESTION, "title": "如何评估 RAG 技术？",
            "observed_at": "2026-01-05T11:00:00+08:00", "origin": "owner_manual",
@@ -179,6 +203,7 @@ class ZhihuTests(unittest.TestCase):
                                            source=["https://example.invalid/source"],
                                            image_channel="programmatic")
                     zhihu_ops.start(ROOT, args)
+                    _add_claims(path)
                     _review_fixture(path)
                     graphic = path / "graphic-input.json"
                     item = json.loads(graphic.read_text(encoding="utf-8"))
@@ -235,6 +260,7 @@ class ZhihuTests(unittest.TestCase):
                 self.assertEqual(preresearch._validate_intent(path), [])
                 with self.assertRaisesRegex(ValueError, "NEEDS_SIGNED_RESEARCH"):
                     zhihu_ops.export(ROOT, slug)
+                _add_claims(path)
                 _review_fixture(path)
                 payload_path = path / "graphic-input.json"
                 payload = json.loads(payload_path.read_text(encoding="utf-8"))
@@ -260,7 +286,20 @@ class ZhihuTests(unittest.TestCase):
                 self.assertTrue((dest / out["body"]).is_file())
                 self.assertIn("不模拟知乎渲染", (dest / out["preview"]).read_text(encoding="utf-8"))
                 self.assertTrue((dest / out["images"][0]["preview_file"]).is_file())
+                self.assertEqual(out["claim_evidence"]["state"], "VERIFIED")
+                self.assertEqual(out["claim_evidence"]["claims"], 1)
                 self.assertEqual(out, zhihu_ops.export(ROOT, slug))
+                import graphic_offline
+                ledger = path / "claims" / "claim-ledger.json"
+                original_ledger = ledger.read_text(encoding="utf-8")
+                tampered = json.loads(original_ledger)
+                tampered["claims"][0]["quotes"] = ["不存在的原文"]
+                ledger.write_text(json.dumps(tampered, ensure_ascii=False), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "NEEDS_APPROVED_PACKAGE"):
+                    zhihu_ops.export(ROOT, slug)
+                with self.assertRaisesRegex(ValueError, "CLAIM_EVIDENCE_REQUIRED"):
+                    graphic_offline.read_current(ROOT, path)
+                ledger.write_text(original_ledger, encoding="utf-8")
                 (path / "draft.md").write_text("Changed content.", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "NEEDS_APPROVED_PACKAGE"):
                     zhihu_ops.export(ROOT, slug)
@@ -268,6 +307,305 @@ class ZhihuTests(unittest.TestCase):
                 if path.is_dir():
                     shutil.rmtree(path)
 
+
+    def test_claim_evidence_gate_reuses_source_artifact_and_claim_ledger(self):
+        from contentops.workflow import claim_evidence, copy_review
+        with tempfile.TemporaryDirectory() as raw:
+            project = Path(raw) / "claim-project"
+            (project / "00_brief").mkdir(parents=True)
+            (project / "00_brief" / "evidence-pack.json").write_text(json.dumps({
+                "schema": "contentops.evidence-pack/v1",
+                "items": [{"evidence_id": "E1", "url": "https://example.invalid/a", "title": "A"},
+                          {"evidence_id": "E2", "url": "https://example.invalid/b", "title": "B"}],
+            }), encoding="utf-8")
+            created = claim_evidence.initialize(project)
+            self.assertEqual(created["state"], "INITIALIZED")
+            self.assertFalse(claim_evidence.check(project)["ok"])
+            _add_claims(project)
+            verified = claim_evidence.check(project)
+            self.assertTrue(verified["ok"])
+            self.assertEqual(verified["state"], "VERIFIED")
+            self.assertEqual(verified["claims"], 1)
+            self.assertEqual(verified["artifacts"], 3)
+
+            ledger_path = project / "claims" / "claim-ledger.json"
+            original_ledger = ledger_path.read_text(encoding="utf-8")
+            ledger = json.loads(original_ledger)
+            ledger["claims"][0]["quotes"] = ["这句原文不存在"]
+            ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+            bad = claim_evidence.check(project)
+            self.assertFalse(bad["ok"])
+            self.assertTrue(any("no quote occurs" in item for item in bad["problems"]))
+            ledger_path.write_text(original_ledger, encoding="utf-8")
+
+            refs_path = project / "claims" / "source-refs.json"
+            original_refs = refs_path.read_text(encoding="utf-8")
+            refs = json.loads(original_refs)
+            refs["sources"][0]["permission"] = "NONE"
+            refs_path.write_text(json.dumps(refs, ensure_ascii=False), encoding="utf-8")
+            self.assertTrue(any("cannot back a claim" in item
+                                for item in claim_evidence.check(project)["problems"]))
+            refs = json.loads(original_refs)
+            refs["sources"][0]["path"] = "../outside.txt"
+            (project.parent / "outside.txt").write_text("先判断证据是否足够", encoding="utf-8")
+            refs_path.write_text(json.dumps(refs, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(claim_evidence.check(project)["ok"])
+            refs = json.loads(original_refs)
+            refs["sources"][0]["sha256"] = "0" * 64
+            refs_path.write_text(json.dumps(refs, ensure_ascii=False), encoding="utf-8")
+            self.assertTrue(any("source bytes differ" in item
+                                for item in claim_evidence.check(project)["problems"]))
+            refs_path.write_text(original_refs, encoding="utf-8")
+            self.assertTrue(claim_evidence.require(project)["ok"])
+
+            draft_project = Path(raw) / "fingerprint-project"
+            draft_project.mkdir()
+            (draft_project / "draft.md").write_text("draft", encoding="utf-8")
+            (draft_project / "graphic-input.json").write_text("{}", encoding="utf-8")
+            before = copy_review.copy_fingerprint(draft_project)
+            (draft_project / "claims").mkdir()
+            (draft_project / "claims" / "claim-ledger.json").write_text("{}", encoding="utf-8")
+            self.assertNotEqual(before, copy_review.copy_fingerprint(draft_project))
+
+    def test_comment_analysis_gives_advisory_reply_without_sending(self):
+        question = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="请问你用的 RAG 评测集是怎么构造的？", comment_id="c1")
+        self.assertEqual(question["kind"], "question")
+        self.assertEqual(question["action"], "REPLY_SUGGESTION")
+        self.assertTrue(question["draft_requires_human_edit"])
+        self.assertTrue(question["contains_placeholders"])
+        self.assertIn("待本人", question["reply_draft"])
+        self.assertIn("RAG 评测集", question["reply_draft"])
+        self.assertFalse(question["outbound"])
+        self.assertFalse(question["validated_demand"])
+        self.assertTrue(question["signals"]["deterministic"])
+        correction = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="这里不对，引用版本写错了", comment_id="c2")
+        self.assertEqual(correction["kind"], "correction")
+        self.assertIn("核对", correction["reply_draft"])
+        spam = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="加微信领取资料", comment_id="c3")
+        self.assertEqual(spam["kind"], "spam")
+        self.assertEqual(spam["action"], "SKIP")
+        self.assertIsNone(spam["reply_draft"])
+        ended = zhihu.comment_advice(
+            kind="question", question_unsolved=True, added_value=True, exchange_ended=True,
+            text="还有一个问题", comment_id="c4")
+        self.assertEqual(ended["action"], "OBSERVE")
+        self.assertIsNone(ended["reply_draft"])
+        mismatch = zhihu.comment_advice(
+            kind="feedback", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="这个怎么用？", comment_id="c5")
+        self.assertEqual(mismatch["kind"], "feedback")
+        self.assertEqual(mismatch["kind_source"], "human")
+        self.assertEqual(mismatch["signals"]["suggested_kind"], "question")
+        for kwargs in (
+                {"kind": "auto", "question_unsolved": True, "added_value": True,
+                 "exchange_ended": False, "text": ""},
+                {"kind": "auto", "question_unsolved": True, "added_value": True,
+                 "exchange_ended": False, "text": "x" * 4001},
+                {"kind": "unknown", "question_unsolved": True, "added_value": True,
+                 "exchange_ended": False}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                zhihu.comment_advice(**kwargs)
+        batch = zhihu.comment_batch(ROOT, [
+            {"comment_id": "c1", "text": "请问怎么验证？", "question_unsolved": True,
+             "added_value": True, "exchange_ended": False},
+            {"comment_id": "c2", "text": "已结束", "kind": "feedback",
+             "question_unsolved": False, "added_value": True, "exchange_ended": True},
+        ])
+        self.assertEqual(batch["count"], 2)
+        self.assertFalse(batch["outbound"])
+        self.assertEqual(batch["items"][0]["kind"], "question")
+        self.assertIn("comment_sha256", batch["items"][0])
+        self.assertNotIn("text", batch["items"][0])
+        for rows in (
+                [],
+                [{"comment_id": "c1", "text": "x", "question_unsolved": True,
+                  "added_value": True, "exchange_ended": False, "extra": "no"}],
+                [{"comment_id": "c1", "text": "x", "question_unsolved": "yes",
+                  "added_value": True, "exchange_ended": False}]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                zhihu.comment_batch(ROOT, rows)
+
+    def test_x_asset_index_import_and_zhihu_to_x_topic(self):
+        from contentops.platforms import zhihu_x_assets
+        from contentops.content_kernel.bundle import load_bundle, validate_bundle
+        with tempfile.TemporaryDirectory() as raw:
+            x_root = Path(raw) / "x-fixture"
+            (x_root / "posts").mkdir(parents=True)
+            (x_root / "longform").mkdir()
+            (x_root / "assets").mkdir()
+            (x_root / "sources").mkdir()
+            (x_root / "posts" / "20261219-001.json").write_text(json.dumps({
+                "schema": "contentops.x-post/v2", "content_id": "20261219-001",
+                "topic": "RAG evaluation harness", "language": "en", "post_format": "text",
+                "mode": "workflow_artifact", "status": "draft", "status_url": None,
+                "sources": ["https://example.invalid/x"], "audience_job": "evaluate retrieval",
+                "label": "WORKFLOW_ARTIFACT", "post_copy": {"parts": ["A RAG harness notes"]},
+                "theses": [{"thesis": "RAG eval needs a fixed sample"}],
+            }, ensure_ascii=False), encoding="utf-8")
+            (x_root / "longform" / "20261219-002.json").write_text(json.dumps({
+                "schema": "contentops.x-longform/v1", "content_id": "20261219-002",
+                "format": "article", "language": "en", "mode": "source_analysis",
+                "status": "draft", "topic": "Agent recovery",
+                "title": "Recovering an agent run", "body": {"sections": ["agent"]},
+            }, ensure_ascii=False), encoding="utf-8")
+            (x_root / "assets" / "diagram.png").write_bytes(b"synthetic-png-bytes")
+            (x_root / "sources" / "notes.md").write_text("RAG notes from the owner", encoding="utf-8")
+            index = zhihu_x_assets.index_x_assets(x_root, query="RAG")
+            ids = {item["asset_id"] for item in index["items"]}
+            self.assertIn("short:20261219-001", ids)
+            self.assertIn("research:sources/notes.md", ids)
+            self.assertNotIn("longform:20261219-002", ids)
+            self.assertFalse(index["network_used"])
+            self.assertNotIn(str(x_root), json.dumps(index, ensure_ascii=False))
+            self.assertEqual(zhihu_x_assets.index_x_assets(x_root, query="missing")["total"], 0)
+            with self.assertRaises(ValueError):
+                zhihu_x_assets.index_x_assets(Path(raw) / "missing")
+
+            local = ROOT / "projects" / "_local"
+            local.mkdir(exist_ok=True)
+            project = local / ("test-zhihu-x-" + uuid4().hex)
+            try:
+                args = SimpleNamespace(slug=project.name, format="article", input=None,
+                                       question=None, select=False, topic="技术",
+                                       thesis="这是合成测例", title="一条可核技术观察",
+                                       source=["https://example.invalid/source"],
+                                       image_channel="existing")
+                zhihu_ops.start(ROOT, args)
+                with self.assertRaises(ValueError):
+                    zhihu_x_assets.import_x_asset(project, ROOT, x_root, "short:20261219-001",
+                                                  confirmed=False, owner_attested=True)
+                imported = zhihu_x_assets.import_x_asset(
+                    project, ROOT, x_root, "short:20261219-001",
+                    confirmed=True, owner_attested=True)
+                self.assertEqual(imported["status"], "IMPORTED")
+                self.assertTrue(imported["imported_path"].startswith("00_research/x-assets/"))
+                self.assertTrue(imported["bundle_ref"].startswith("repo://projects/_local/"))
+                manifest_text = (project / imported["manifest"]).read_text(encoding="utf-8")
+                self.assertNotIn(str(x_root), manifest_text)
+                bundle = load_bundle(project / "bundle.json")
+                self.assertIn(imported["bundle_ref"], bundle["source"]["source_refs"])
+                self.assertIn(imported["bundle_ref"] + "#citation-only",
+                              bundle["source"]["permission_refs"])
+                self.assertEqual(validate_bundle(bundle, require_approved=False), [])
+                self.assertEqual(zhihu_x_assets.import_x_asset(
+                    project, ROOT, x_root, "short:20261219-001",
+                    confirmed=True, owner_attested=True)["status"], "DUPLICATE")
+                with self.assertRaises(ValueError):
+                    zhihu_x_assets.zhihu_to_x_topic(ROOT, project)
+                topic = zhihu_x_assets.zhihu_to_x_topic(
+                    ROOT, project, source_url="https://zhuanlan.zhihu.com/p/123456",
+                    observed_at="2026-12-19T10:00:00+08:00", insight="用于 X 的原创选题")
+                self.assertEqual(topic["schema"], "contentops.zhihu-to-x-topic/v1")
+                self.assertEqual(topic["status"], "CANDIDATE_FOR_X_HUMAN_ROUTING")
+                self.assertEqual(topic["source_url"], "https://zhuanlan.zhihu.com/p/123456")
+                self.assertIn(imported["bundle_ref"], topic["evidence_refs"])
+                self.assertFalse(topic["publish_authorized"])
+                self.assertTrue((project / topic["artifact"]).is_file())
+                with self.assertRaises(ValueError):
+                    zhihu_x_assets.zhihu_to_x_topic(ROOT, project, source_url="https://evil.invalid/p/1")
+                with self.assertRaises(ValueError):
+                    zhihu_x_assets.zhihu_to_x_topic(
+                        ROOT, project, source_url="https://zhuanlan.zhihu.com/p/1",
+                        observed_at="9999-01-01T00:00:00+00:00")
+            finally:
+                if project.is_dir():
+                    shutil.rmtree(project)
+
+    def test_hotspots_reuse_existing_mechanism_and_manual_import(self):
+        import editorial_ops
+        from contentops.routing import hotspot_route
+        profile, _ = zhihu.current_profile(ROOT)
+        row = {"title": "如何评估 RAG 系统的召回质量",
+               "url": "https://www.zhihu.com/question/123",
+               "source_id": "zhihu-hot", "published_at": "2026-12-19T00:00:00Z",
+               "collected_at": "2026-12-19T01:00:00Z",
+               "relevance": {"accepted": True, "matched_terms": ["RAG"]},
+               "quality": {"verdict": "KEEP"},
+               "sources": [{"source_id": "zhihu-hot", "url": "https://www.zhihu.com/question/123"}]}
+        row["candidate_id"] = hotspot_route.candidate_id_for(profile, row)
+        plan_only = zhihu_ops.hotspots(ROOT)
+        self.assertEqual(plan_only["source_state"], "PLAN_ONLY")
+        self.assertEqual(plan_only["source_plan"]["sources"][0]["source_id"], "zhihu-hot")
+        self.assertEqual(plan_only["source_plan"]["sources"][0]["query_mode"], "LIST_ONLY")
+        self.assertFalse(plan_only["network_used"])
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "candidates.json"
+            wrong = {**row, "candidate_id": "CAND-WRONG"}
+            article = {**row, "url": "https://zhuanlan.zhihu.com/p/123",
+                       "title": "一篇文章"}
+            article["candidate_id"] = hotspot_route.candidate_id_for(profile, article)
+            off = {**row, "relevance": {"accepted": False}, "candidate_id": "CAND-OFF"}
+            path.write_text(json.dumps([row, wrong, article, off], ensure_ascii=False),
+                            encoding="utf-8")
+            out = zhihu_ops.hotspots(ROOT, input_path=path)
+            self.assertFalse(out["network_used"])
+            self.assertEqual(len(out["observations"]), 1)
+            self.assertEqual(out["observations"][0]["origin"], "public_hotspot_export")
+            self.assertEqual(out["report"]["candidates"][0]["decision"], "OBSERVE")
+            self.assertEqual(out["skipped"].get("wrong_account_candidate"), 1)
+            self.assertEqual(out["skipped"].get("not_question_url"), 1)
+            self.assertEqual(out["skipped"].get("off_profile_candidate"), 1)
+
+            fake = SimpleNamespace(candidates=[row],
+                                   to_dict=lambda: {"fetched": 1, "candidates": 1, "failures": []})
+            with patch.object(hotspot_route, "collect", return_value=fake) as collect:
+                live = zhihu_ops.hotspots(ROOT, collect=True)
+                collect.assert_called_once()
+            self.assertTrue(live["network_used"])
+            self.assertEqual(live["external_action"], "read_only_public_fetch")
+            self.assertEqual(len(live["observations"]), 1)
+
+            directory = Path(raw) / "editorial"
+            editorial_ops.init(directory)
+            candidates = Path(raw) / "editorial-candidates.json"
+            candidates.write_text(json.dumps([row, wrong], ensure_ascii=False), encoding="utf-8")
+            imported = editorial_ops.import_hotspots(directory, candidates, "agent", zhihu.PROFILE)
+            self.assertEqual(imported["added"], 1)
+            self.assertEqual(imported["skipped"], 1)
+            with self.assertRaises(ValueError):
+                editorial_ops.account_allows(zhihu.PROFILE, "x")
+
+    def test_export_requires_verified_claim_evidence_before_native_handoff(self):
+        local = ROOT / "projects" / "_local"
+        local.mkdir(exist_ok=True)
+        path = local / ("test-zhihu-claims-" + uuid4().hex)
+        try:
+            args = SimpleNamespace(slug=path.name, format="article", input=None,
+                                   question=None, select=False, topic="技术",
+                                   thesis="这是合成测例", title="一条可核技术观察",
+                                   source=["https://example.invalid/source"],
+                                   image_channel="existing")
+            zhihu_ops.start(ROOT, args)
+            _review_fixture(path)
+            graphic = path / "graphic-input.json"
+            item = json.loads(graphic.read_text(encoding="utf-8"))
+            item["zhihu_native"]["ai_assistance"] = "no"
+            graphic.write_text(json.dumps(item), encoding="utf-8")
+            (path / "draft.md").write_text(
+                "这是技术观察。 [一](https://example.invalid/one)"
+                " [二](https://example.invalid/two) [三](https://example.invalid/three)\n",
+                encoding="utf-8")
+            copy_review.decide_graphic_bundle(path, reviewer="Synthetic Reviewer",
+                                             opinion="template claims reviewed",
+                                             reviewed_at="2026-12-18T00:01:00Z",
+                                             repo_root=ROOT)
+            handoff = write_handoff(path, _build(path, platform="zhihu"))
+            package = build_package(path, handoff, graphic, ROOT, ROOT, bundle_root=ROOT)
+            write_package(path, package, ROOT)
+            self.assertEqual(zhihu_ops.resume(ROOT, path.name)["status"], "NEEDS_CLAIM_EVIDENCE")
+            with self.assertRaisesRegex(ValueError, "NEEDS_CLAIM_EVIDENCE"):
+                zhihu_ops.export(ROOT, path.name)
+            _add_claims(path)
+            self.assertEqual(zhihu_ops.resume(ROOT, path.name)["status"], "NEEDS_APPROVED_PACKAGE")
+        finally:
+            if path.is_dir():
+                shutil.rmtree(path)
 
 if __name__ == "__main__":
     unittest.main()

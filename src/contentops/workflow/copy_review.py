@@ -71,7 +71,8 @@ SOURCE_PATHS = (Path("motion") / "timeline.json",)
 #: the image plan. Hashing them when present makes a graphic review mean
 #: something, and leaves a video project's fingerprint byte-identical because
 #: neither file exists there.
-GRAPHIC_COPY_FILES = (Path("draft.md"), Path("graphic-input.json"))
+GRAPHIC_COPY_FILES = (Path("draft.md"), Path("graphic-input.json"),
+                      Path("claims/source-refs.json"), Path("claims/claim-ledger.json"))
 
 #: Build products. Never hashed: they derive from the sources above, and hashing
 #: them would expire a review on every rebuild.

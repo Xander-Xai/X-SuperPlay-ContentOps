@@ -14,7 +14,8 @@ PROFILE = "x-superplay-zhihu-pilot"
 PROFILE_RELATIVE = Path("config/accounts/zhihu") / (PROFILE + ".json")
 FORMATS = ("answer", "article", "pin")
 FORM_LIMITS = {"answer": None, "article": None, "pin": 350}
-ORIGINS = {"owner_manual", "official_operator_export", "authorized_public_excerpt"}
+ORIGINS = {"owner_manual", "official_operator_export", "authorized_public_excerpt",
+           "public_hotspot_export"}
 FIELDS = {"url", "title", "observed_at", "origin", "existing_answers",
           "unanswered", "owner_contribution", "evidence_urls", "risk"}
 NATIVE = "contentops.zhihu-native/v1"
@@ -22,6 +23,32 @@ QUESTION = re.compile(r"/question/([0-9]{1,30})/?")
 ANSWER = re.compile(r"/question/([0-9]{1,30})/answer/([0-9]{1,30})/?")
 UNSAFE_BODY = re.compile(r"<[/!A-Za-z]|\]\(\s*(?!https://)|!\[", re.I)
 COMMENT_KIND = {"question", "correction", "discussion", "feedback", "spam"}
+COMMENT_SCHEMA = "contentops.zhihu-comment-advice/v1"
+COMMENT_BATCH_SCHEMA = "contentops.zhihu-comment-batch/v1"
+COMMENT_TEXT_MAX = 4000
+COMMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+COMMENT_BATCH_FIELDS = {"comment_id", "text", "kind", "question_unsolved",
+                        "added_value", "exchange_ended"}
+COMMENT_MARKERS = {
+    "question": ("？", "?", "怎么", "如何", "为什么", "是否", "能否", "能不能",
+                 "请问", "有没有", "哪里", "哪个"),
+    "correction": ("不对", "错了", "有误", "纠正", "实际上", "应该是", "并非",
+                   "写错", "事实"),
+    "discussion": ("同意", "不同意", "我觉得", "我认为", "但是", "不过",
+                   "另一种", "补充", "看法"),
+    "feedback": ("谢谢", "感谢", "有用", "帮助", "收藏", "点赞", "学到了", "支持"),
+    "spam": ("加微信", "加vx", "加v信", "私信我", "代写", "刷单", "返现",
+             "免费领取", "点击链接", "vx:", "v信:"),
+}
+COMMENT_DRAFTS = {
+    "question": "谢谢你的问题。关于「{excerpt}」这一点，我先确认：<待本人填写：回答中对应的证据或段落>。"
+                "如果方便，请补充<待本人确认的具体情况>，我再给出更具体的判断。",
+    "correction": "谢谢指正。我先核对「{excerpt}」提到的这一点；如果确实有误，"
+                  "我会在回答中更正并注明依据。",
+    "discussion": "你提到的「{excerpt}」值得展开。我的补充是："
+                  "<待本人填写：仅引用回答已有证据或本人真实经历>。",
+    "feedback": "谢谢反馈。",
+}
 
 
 def digest(data: bytes) -> str:
@@ -38,6 +65,9 @@ def text(value, name, maximum, *, required=True):
     if any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in value):
         raise ValueError(f"{name}: control character")
     return value.strip()
+
+
+_bounded_text = text
 
 
 def https(value):
@@ -208,16 +238,99 @@ def native_body(context, package, body):
     return body
 
 
-def comment_advice(*, kind, question_unsolved, added_value, exchange_ended):
-    if kind not in COMMENT_KIND or any(type(item) is not bool for item in
-                                       (question_unsolved, added_value, exchange_ended)):
+def comment_signals(body):
+    """Transparent keyword signals for a manual comment triage; never a verdict."""
+    lowered = body.casefold()
+    matched = {kind: [marker for marker in markers if marker.casefold() in lowered]
+               for kind, markers in COMMENT_MARKERS.items()}
+    matched = {kind: hits for kind, hits in matched.items() if hits}
+    if "spam" in matched:
+        suggested = "spam"
+    elif "question" in matched:
+        suggested = "question"
+    elif "correction" in matched:
+        suggested = "correction"
+    elif "discussion" in matched:
+        suggested = "discussion"
+    elif "feedback" in matched:
+        suggested = "feedback"
+    else:
+        suggested = "discussion"
+    confidence = "MEDIUM" if any(len(hits) >= 2 for hits in matched.values()) else "LOW"
+    return suggested, {"suggested_kind": suggested, "matched": matched,
+                       "confidence": confidence, "deterministic": True}
+
+
+def comment_advice(*, kind, question_unsolved, added_value, exchange_ended,
+                   text="", comment_id=""):
+    if any(type(item) is not bool for item in
+           (question_unsolved, added_value, exchange_ended)):
         raise ValueError("explicit manual discussion assessment required")
-    if kind == "spam":
+    if kind != "auto" and kind not in COMMENT_KIND:
+        raise ValueError("explicit manual discussion assessment required")
+    clean = _bounded_text(text, "comment text", COMMENT_TEXT_MAX) if text else ""
+    if kind == "auto" and not clean:
+        raise ValueError("auto comment kind requires comment text")
+    if comment_id:
+        clean_id = _bounded_text(comment_id, "comment_id", 80)
+        if not COMMENT_ID.fullmatch(clean_id):
+            raise ValueError("comment_id must be a short identifier")
+    signals = comment_signals(clean) if clean else None
+    final_kind = signals[1]["suggested_kind"] if kind == "auto" else kind
+    if final_kind == "spam":
         action = "SKIP"
     elif exchange_ended or not added_value or not question_unsolved:
         action = "OBSERVE"
     else:
         action = "REPLY_SUGGESTION"
-    return {"action": action, "kind": kind, "manual_only": True, "outbound": False,
-            "validated_demand": False,
-            "next": "仅在已授权本地 Editorial inbox 留脱敏观察；判断与发布分别由本人确认。"}
+    excerpt = " ".join(clean.split())[:60] if clean else ""
+    draft = None
+    if action == "REPLY_SUGGESTION" and final_kind in COMMENT_DRAFTS and clean:
+        draft = COMMENT_DRAFTS[final_kind].replace("{excerpt}", excerpt)
+    result = {
+        "schema": COMMENT_SCHEMA, "action": action, "kind": final_kind,
+        "manual_only": True, "outbound": False, "validated_demand": False,
+        "buyer_verified": False, "production_ready": False, "publish_authorized": False,
+        "text_provided": bool(clean), "comment_excerpt": excerpt or None,
+        "signals": signals[1] if signals else None,
+        "kind_source": "auto_suggestion" if kind == "auto" else "human",
+        "human_confirmation_required": True,
+        "reply_draft": draft, "draft_requires_human_edit": bool(draft),
+        "contains_placeholders": bool(draft and "待本人" in draft),
+        "next": "仅在已授权本地 Editorial inbox 留脱敏观察；判断、草稿修改与发布分别由本人确认。",
+    }
+    if comment_id:
+        result["comment_id"] = comment_id
+    return result
+
+
+def comment_batch(root, rows, *, now=None):
+    """Advisory batch over operator-supplied comment rows; no sending, no store."""
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 50:
+        raise ValueError("comment input must be a list with 1..50 observations")
+    items, seen = [], set()
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict) or not set(row) <= COMMENT_BATCH_FIELDS:
+            raise ValueError(f"comment[{index}] has unsupported fields")
+        comment_id = text(row.get("comment_id"), f"comment[{index}].comment_id", 80)
+        if not COMMENT_ID.fullmatch(comment_id) or comment_id in seen:
+            raise ValueError(f"comment[{index}] needs a unique short comment_id")
+        seen.add(comment_id)
+        for key in ("question_unsolved", "added_value", "exchange_ended"):
+            if type(row.get(key)) is not bool:
+                raise ValueError(f"comment[{index}].{key} must be an explicit boolean")
+        raw = row.get("text", "")
+        if raw is not None and not isinstance(raw, str):
+            raise ValueError(f"comment[{index}].text must be text")
+        advice = comment_advice(
+            kind=row.get("kind") or ("auto" if raw else "question"),
+            question_unsolved=row["question_unsolved"],
+            added_value=row["added_value"], exchange_ended=row["exchange_ended"],
+            text=raw or "", comment_id=comment_id)
+        if raw:
+            advice["comment_sha256"] = digest(raw.encode("utf-8"))
+        items.append(advice)
+    return {"schema": COMMENT_BATCH_SCHEMA, "platform": "zhihu", "items": items,
+            "count": len(items), "manual_only": True, "outbound": False,
+            "validated_demand": False, "external_action": "none",
+            "publish_authorized": False, "production_ready": False}

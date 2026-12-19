@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from platform_learning_loop import (  # noqa: E402
-    INDEX_COLUMNS, SNAPSHOT_COLUMNS, analyze, handoff, initialize,
+    INDEX_COLUMNS, SNAPSHOT_COLUMNS, analyze, handoff, initialize, review,
     _report_markdown,
 )
 
@@ -250,6 +250,92 @@ class CrossPlatformLearningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.review(metric_name="trending_score")
 
+
+    def test_calendar_review_7_14_30_uses_windows_and_unknowns(self):
+        published = "2026-11-01T00:00:00+08:00"
+        cid = "zh-1"
+        url = "https://www.zhihu.com/question/123/answer/456"
+        append(self.directory / "content-index.csv", INDEX_COLUMNS,
+               content_id=cid, platform="zhihu", account_alias="x-superplay-zhihu-pilot",
+               content_format="answer", discovery_source="hotspot",
+               topic_cluster="agent", experiment_id="", post_url=url,
+               publish_status="reported_published", published_at=published)
+        snapshots = [
+            ("m7", "2026-11-08T00:00:00+08:00", "700", "7", ""),
+            ("m14", "2026-11-15T00:00:00+08:00", "1400", "14", "20"),
+            ("m30", "2026-12-01T00:00:00+08:00", "3000", "30", "45"),
+        ]
+        for ident, observed, views, likes, saves in snapshots:
+            append(self.directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS,
+                   metric_snapshot_id=ident, content_id=cid, experiment_id="",
+                   platform="zhihu", observed_at=observed, published_at=published,
+                   post_url=url, account_alias="x-superplay-zhihu-pilot",
+                   content_format="answer", window="T+24H",
+                   metric_source="native_manual", metric_definition_version="native_v1",
+                   data_access="available", organic_paid="organic",
+                   views_or_reads=views, likes=likes, saves=saves, founder_hours="0.5")
+        result = review(self.directory, platform="zhihu",
+                        account="x-superplay-zhihu-pilot", content_format="answer",
+                        topic_cluster="agent", days=(7, 14, 30),
+                        as_of="2026-12-05T00:00:00+00:00")
+        self.assertEqual(result["status"], "DESCRIPTIVE_ONLY")
+        self.assertEqual(result["days"], [7, 14, 30])
+        windows = {entry["window"]: entry for entry in result["windows"]}
+        self.assertEqual(windows["T+7D"]["sample_count"], 1)
+        self.assertEqual(windows["T+7D"]["items"][0]["metrics"]["views_or_reads"], 700)
+        self.assertIsNone(windows["T+7D"]["metrics"]["saves"]["median"])
+        self.assertEqual(windows["T+7D"]["metrics"]["saves"]["missing"], 1)
+        self.assertEqual(windows["T+14D"]["metrics"]["saves"]["median"], 20)
+        self.assertEqual(windows["T+30D"]["metrics"]["likes"]["median"], 30)
+        self.assertEqual(result["metric_labels"]["likes"], "赞同")
+        self.assertEqual(result["data_origin"], "LOCAL_USER_SUPPLIED_UNVERIFIED")
+        self.assertFalse(result["network_used"])
+        self.assertFalse(result["handoff"]["production_authorized"])
+        self.assertTrue(result["report_id"].startswith("PLR-"))
+
+    def test_calendar_review_excludes_paid_wrong_age_duplicate_and_late_rows(self):
+        published = "2026-11-01T00:00:00+08:00"
+        cid, url = "zh-2", "https://www.zhihu.com/question/9/answer/9"
+        append(self.directory / "content-index.csv", INDEX_COLUMNS,
+               content_id=cid, platform="zhihu", account_alias="x-superplay-zhihu-pilot",
+               content_format="answer", discovery_source="hotspot",
+               topic_cluster="other", experiment_id="", post_url=url,
+               publish_status="reported_published", published_at=published)
+        base = dict(content_id=cid, experiment_id="", platform="zhihu", published_at=published,
+                    post_url=url, account_alias="x-superplay-zhihu-pilot",
+                    content_format="answer", window="T+7D",
+                    metric_definition_version="native_v1", data_access="available",
+                    organic_paid="organic", views_or_reads="100", likes="1")
+        append(self.directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS,
+               metric_snapshot_id="paid", observed_at="2026-11-08T00:00:00+08:00",
+               metric_source="native_manual", organic_paid="paid", **{
+                   k: v for k, v in base.items() if k != "organic_paid"})
+        append(self.directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS,
+               metric_snapshot_id="wrong-age", observed_at="2026-11-11T00:00:00+08:00",
+               metric_source="native_manual", **base)
+        for ident in ("dup-1", "dup-2"):
+            append(self.directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS,
+                   metric_snapshot_id=ident, observed_at="2026-11-15T00:00:00+08:00",
+                   metric_source="native_manual", **base)
+        append(self.directory / "metric-snapshots.csv", SNAPSHOT_COLUMNS,
+               metric_snapshot_id="late", observed_at="2026-12-01T00:00:00+08:00",
+               metric_source="native_manual", **base)
+        result = review(self.directory, platform="zhihu",
+                        account="x-superplay-zhihu-pilot", content_format="answer",
+                        topic_cluster="other", days=(7, 14, 30),
+                        as_of="2026-11-20T00:00:00+00:00")
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(result["skipped"].get("paid_or_unverifiable_snapshot"), 1)
+        self.assertEqual(result["skipped"].get("duplicate_snapshot"), 1)
+        self.assertEqual(result["skipped"].get("invalid_observation_time"), 1)
+        self.assertTrue(all(entry["sample_count"] == 0 for entry in result["windows"]))
+        filtered = review(self.directory, platform="zhihu",
+                          account="x-superplay-zhihu-pilot", content_format="answer",
+                          topic_cluster="agent", days=(7,), as_of="2026-11-20T00:00:00+00:00")
+        self.assertEqual(filtered["status"], "INSUFFICIENT_DATA")
+        with self.assertRaises(ValueError):
+            review(self.directory, platform="zhihu", account="x-superplay-zhihu-pilot",
+                   content_format="answer", days=(5,))
 
 if __name__ == "__main__":
     unittest.main()
