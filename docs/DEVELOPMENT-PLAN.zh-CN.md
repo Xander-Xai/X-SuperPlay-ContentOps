@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19 (#321/#322). #321/#322 本地验证移动整个项目和同目录重跑；远端 CI 与实际平台验收待验。
+
 # 开发计划
 
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)

@@ -14,7 +14,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
+from process_utils import hidden_run  # noqa: E402
 
 from contentops.graphic import long_image as li  # noqa: E402
 
@@ -196,6 +197,44 @@ class StitchTest(unittest.TestCase):
         li.stitch(cards, out)
 
         self.assertEqual(list(self.tmp.glob("*.partial*")), [])
+
+    def test_cli_does_not_consume_its_own_output_or_own_partial(self):
+        cards = self.tmp / "cards"
+        cards.mkdir()
+        _card(cards / "a.png", (4, 4), (40, 0, 0))
+        _card(cards / "b.png", (4, 4), (0, 40, 0))
+        out = cards / "joined.png"
+
+        def run(*args):
+            return hidden_run(
+                [sys.executable, str(ROOT / "scripts" / "graphic_long_image.py"),
+                 "--project", str(self.tmp), "--gap", "0", "--pad", "0", "--json", *args],
+                capture_output=True, text=True, check=False)
+
+        args = ["--cards-dir", str(cards), "--out", str(out)]
+        first = run(*args)
+        self.assertEqual(first.returncode, 0, first.stdout)
+        before = json.loads(first.stdout)
+        bits = out.read_bytes()
+        for interrupted in (False, True):
+            if interrupted:
+                (cards / "joined.partial.png").write_bytes(b"incomplete previous write")
+            again = run(*args)
+            self.assertEqual(again.returncode, 0, again.stdout)
+            after = json.loads(again.stdout)
+            self.assertEqual(after["card_count"], 2)
+            self.assertEqual(after["inputs"], before["inputs"])
+            self.assertEqual(after["canvas"], {"width": 4, "height": 8})
+            self.assertEqual(out.read_bytes(), bits)
+        mistaken = run("--cards", str(out), "--out", str(out))
+        self.assertNotEqual(mistaken.returncode, 0)
+        self.assertEqual(json.loads(mistaken.stdout)["error"], "INPUT_OUTPUT_OVERLAP")
+        self.assertEqual(out.read_bytes(), bits)
+        separate = self.tmp / "outside.png"
+        separate_run = run("--cards", str(cards / "a.png"), str(cards / "b.png"),
+                           "--out", str(separate))
+        self.assertEqual(separate_run.returncode, 0, separate_run.stdout)
+        self.assertEqual(separate.read_bytes(), bits)
 
     def test_jpeg_output_is_supported(self):
         cards = [_card(self.tmp / "a.png", (100, 100), (1, 1, 1))]

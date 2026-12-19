@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19 (#321/#322). 移动图文项目时保留 receipts 及预览素材。收据须为项目直属真实目录；长图目录扫描自动排除目标成品，不要把输出显式传作卡片输入。
+
 # 运行手册
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)

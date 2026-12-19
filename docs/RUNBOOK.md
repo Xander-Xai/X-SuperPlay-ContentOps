@@ -1,5 +1,7 @@
 # Runbook
 
+> Last verified: 2026-12-19 (#321/#322). Move the whole graphic project including receipts and preview assets. Use a real receipts directory, not an alias. Long-image directory scans exclude the selected output; do not explicitly pass that output as a card.
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > Real executable commands. Derived from actual script behavior, not assumptions.

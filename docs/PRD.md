@@ -1,5 +1,7 @@
 # PRD — X-SuperPlay ContentOps Runtime
 
+> Last verified: 2026-12-19 (#321/#322). A local review bundle can move with its images, but that neither authorizes publishing nor grants source-asset rights.
+
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
