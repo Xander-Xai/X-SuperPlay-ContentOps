@@ -113,10 +113,9 @@ python scripts\new_project.py --slug my-video --title "My Video Title"
 Creates: `projects/my-video/` with `project.yaml` and standard subdirs.
 Refuses to overwrite existing project.
 
-## 3.1 Pre-copy research gate (required before any copy)
+## 3.1 Research gate (required before copy approval)
 
-Every piece needs a signed research package before `script/master.md` or
-`02_draft/draft.md` exists. Contract `contentops.precopy-research/v1`; see
+Every piece needs a signed research package before copy approval or production handoff. After appropriate research, prepare an explicitly unapproved local draft for review without a separate preliminary signature. Contract `contentops.precopy-research/v1`; see
 [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md).
 
 ```powershell

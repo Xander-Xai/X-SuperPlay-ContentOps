@@ -60,10 +60,9 @@ python scripts/verify_easel_runtime.py --resolve-tag
 python scripts\new_project.py --slug my-video --title "My Video Title"
 ```
 
-## 3.1 写文案前的预研门禁（必做）
+## 3.1 文案审批前的预研门禁（必做）
 
-在 `script/master.md` 或 `02_draft/draft.md` 出现之前，每期内容都必须有一份
-经具名签字的预研包。契约 `contentops.precopy-research/v1`，详见
+每期内容在文案审批或正式交付之前都必须有具名签署的预研包。完成必要研究后，可以先准备明确标注未审批的本地初稿供本人审阅，不必为初稿单独签字。契约 `contentops.precopy-research/v1`，详见
 [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md)。
 
 ```powershell

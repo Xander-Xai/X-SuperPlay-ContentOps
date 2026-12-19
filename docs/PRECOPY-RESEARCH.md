@@ -4,15 +4,14 @@
 
 > Contract `contentops.precopy-research/v1`. Verified facts only.
 >
-> Last verified: 2026-11-12 on `main` at `c1da6dd`.
+> Last verified: 2026-12-20 — local unapproved drafts precede the unchanged approval and production gates.
 
 ## Why this exists
 
 `AGENTS.md` §1.3 requires **Evidence before Claim**. In practice, the fastest
 way to break that rule is to start drafting copy before anyone has read the
 repository or checked a source. This contract makes the research phase a
-fail-closed gate rather than a good intention: **no copy is authored or
-approved until a named human has signed the research package**.
+fail-closed gate rather than a good intention: **research must be approved before copy approval or production handoff**. After appropriate research, agents may prepare clearly unapproved local drafts before that signature so the owner can review concrete material.
 
 It applies to both production lines before they diverge — `VIDEO`
 (`script/master.md`) and `GRAPHIC_TEXT` (`02_draft/draft.md`). It is not a
@@ -84,7 +83,7 @@ python scripts\preresearch.py approve --project projects\my-video `
   --reviewer "Your Name" --opinion "Read the diff and verified the sources" --confirm
 ```
 
-Only then may copy be written and reviewed:
+An unapproved local draft may be prepared before step 5. Only after step 5 may a copy approval be recorded:
 
 ```powershell
 python scripts\copy_review.py projects\my-video --approve `

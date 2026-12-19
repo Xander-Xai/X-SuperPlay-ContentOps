@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-copy research gate: the mandatory step before any copy is authored.
+"""Pre-copy research gate: required before copy approval and production handoff.
 
 A content project may not reach ``make_content.py`` preflight or a copy review
 approval until five things exist and a named human has signed them:

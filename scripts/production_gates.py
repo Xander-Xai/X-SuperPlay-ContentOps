@@ -726,7 +726,7 @@ def _copy_review_state(project: Path) -> Dict[str, Any]:
 
 
 def _preresearch_state(project: Path) -> Dict[str, Any]:
-    """The gate that must pass before any copy is authored or approved."""
+    """The gate that must pass before copy approval or production."""
     from contentops.workflow import preresearch
 
     gate = preresearch.check(project)
@@ -858,7 +858,7 @@ def check(project: Path, *, root: Path = ROOT,
 
     # 8. Pre-copy research: reading the project, verifying authoritative
     # sources, an outline, an evidence list and a signed boundary statement
-    # must all exist before copy is authored. No force switch.
+    # must all exist before approval or production. No force switch.
     research = _preresearch_state(project)
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]

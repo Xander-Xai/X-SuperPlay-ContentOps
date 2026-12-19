@@ -10,11 +10,11 @@ translation_status: synced
 
 > 契约 `contentops.precopy-research/v1`。只记录已核实事实。
 >
-> 最后验证：2026-11-12，`main` 的 `c1da6dd`。
+> 最后验证：2026-12-20——可先准备未审批本地初稿，审批与生产门禁保持不变。
 
 ## 为什么要有这一环
 
-`AGENTS.md` §1.3 要求 **Evidence before Claim（证据先于断言）**。实际操作中最容易破坏这条规则的方式，就是在没人读过仓库、没核对过来源之前就开始写文案。本契约把「预研」变成不可绕过的门禁，而不是一句倡议：**没有具名人工签字，就不允许写文案，也不允许签文案审核**。
+`AGENTS.md` §1.3 要求 **Evidence before Claim（证据先于断言）**。实际操作中最容易破坏这条规则的方式，就是在没人读过仓库、没核对过来源之前就开始写文案。本契约保留不可绕过的证据门：**文案审批和正式交付前必须完成具名预研签署**。完成必要研究后可以先准备标明未审批的本地初稿，让本人审阅具体内容，不必先为初稿单独签署。
 
 它在两条产线分叉之前生效，同时覆盖 `VIDEO`（`script/master.md`）与 `GRAPHIC_TEXT`（`02_draft/draft.md`）。它不是第三条产线，也不新增账号或平台。
 
@@ -69,7 +69,7 @@ python scripts\preresearch.py approve --project projects\my-video `
   --reviewer "你的名字" --opinion "已看过 diff 并核对来源" --confirm
 ```
 
-此后才允许写文案并做文案审核：
+第 5 步前可以准备未审批的本地初稿；第 5 步后才可记录文案审批：
 
 ```powershell
 python scripts\copy_review.py projects\my-video --approve `
