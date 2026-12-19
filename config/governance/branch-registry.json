@@ -776,6 +776,14 @@
       "purpose": "Draft dual-line ContentOps offline/UAT integration against current main; no merge, platform authorization or publication.",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/291-narration-pronunciation-review",
+      "pr": 359,
+      "created": "2026-12-20",
+      "purpose": "Draft cue pronunciation review using local audio and current human listening evidence only; no external provider or publication (Refs #291).",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
