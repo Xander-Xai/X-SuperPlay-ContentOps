@@ -608,6 +608,14 @@
       "purpose": "Draft: bind real subtitle intervals and current output evidence on the #327 artifact safety chain. Refs #301, no publication authority.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/326-narration-mono-qc",
+      "pr": 339,
+      "created": "2026-12-19",
+      "purpose": "Draft: offline final-video mono and sustained signal checks, with named human listening separate; stacked on #336. Refs #326.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
