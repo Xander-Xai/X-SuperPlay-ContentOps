@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-19 — Re-read the Zhihu account allowlist/TrendRadar read-only diff; only Zhihu graphic hot-topic discovery changed, not the recording/video account scope.
 > Last verified: 2026-12-18 — Reviewed the Zhihu DNA addition: graphic/text only, no change to the two recording/video accounts.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.

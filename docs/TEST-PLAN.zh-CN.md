@@ -4,7 +4,7 @@ language: zh-CN
 translation_status: synced
 ---
 
-`tests/test_zhihu_ops.py`（25 项）覆盖离线分流与实质筛选、公开搜索来源标记、直答开头、回答/文章启发式草稿审查（受控正反例及已记录的误判/漏判边界）、带上下文的建议式评论、claim evidence/来源快照 pin-recheck、X 资产溯源/反向选题与本地原生格式；`tests/test_platform_learning_loop.py` 覆盖 7/14/30 天复盘。编辑器、宿主发现和本人发布仍需实测。
+`tests/test_zhihu_ops.py`（26 项）覆盖离线分流与实质筛选、公开搜索来源标记、只读 TrendRadar SQLite 路径/平台过滤/过期/缺失处理、直答开头、回答/文章启发式草稿审查（受控正反例及已记录的误判/漏判边界）、带上下文的建议式评论、claim evidence/来源快照 pin-recheck、X 资产溯源/反向选题与本地原生格式；`tests/test_hotspot_sources.py` 覆盖 TrendRadar 平台过滤与来源失败；`tests/test_platform_learning_loop.py` 覆盖 7/14/30 天复盘。编辑器、宿主发现和本人发布仍需实测。
 
 # 测试计划
 
