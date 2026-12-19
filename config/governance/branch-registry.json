@@ -600,6 +600,14 @@
       "purpose": "Draft #313 for checkout-local reconciliation across the three Wechatsync draft entry points; no direct API change, spend or publication.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/313-official-wechat-draft-reconciliation",
+      "pr": 331,
+      "created": "2026-12-19",
+      "purpose": "Stacked #313 official WeChat draft reconciliation candidate, separate from #330 Wechatsync transport; fake-client checks only.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
