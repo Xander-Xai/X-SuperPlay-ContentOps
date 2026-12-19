@@ -620,6 +620,63 @@ def test_stage_subtitles_refuses_poor_coverage() -> None:
     print("[ok] 17. subtitle coverage below 0.8 blocks the run")
 
 
+def test_subtitle_malformed_revision_preserves_prior_srt_and_receipt() -> None:
+    work = _project()
+    script = {"lines": [{"id": "l1", "caption": "One"}, {"id": "l2", "caption": "Two"}]}
+    a = {"line_id": "l1", "start": 0, "duration": 4}
+    b = {"line_id": "l2", "start": 4, "duration": 5}
+    valid = {"duration_s": 10, "lines": [a, b]}
+    result = m5_production.stage_subtitles(work, script, valid)
+    assert result["coverage_ratio"] == 0.9
+    paths = [work / result["path"], work / "receipts/subtitles.json"]
+    previous = [p.read_bytes() for p in paths]
+    variants = [
+        (script, {"duration_s": 10, "lines": [a, {**b, "duration": 7}]}),
+        (script, {"duration_s": 10, "lines": [b, a]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "start": 3}]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "line_id": "l1"}]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "duration": float("nan")}]}),
+        ({"lines": script["lines"][:1]}, valid),
+        ({"lines": [script["lines"][0], {"id": "l2", "caption": "  "}]}, valid),
+        ({"lines": script["lines"][:1]},
+         {"duration_s": 10, "lines": [{"line_id": "l1", "start": 0, "duration": 1}]}),
+    ]
+    for text, timing in variants:
+        _raises(m5_production.M5Blocked, m5_production.stage_subtitles, work, text, timing)
+        assert [p.read_bytes() for p in paths] == previous
+
+
+def test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels() -> None:
+    import qc_video
+    from process_utils import hidden_run
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP subtitle media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    work = _project()
+    expected = work / "expected.srt"
+    expected.write_text("1\n00:00:00,200 --> 00:00:01,700\nExpected words\n", encoding="utf-8")
+    other = work / "other.srt"
+    other.write_text(expected.read_text(encoding="utf-8").replace("Expected", "Unrelated"),
+                     encoding="utf-8")
+    late = work / "late.srt"
+    late.write_text(expected.read_text(encoding="utf-8").replace("00:00:00,200", "00:00:00,600"),
+                    encoding="utf-8")
+    for name, source, match in (("bright", None, False), ("wrong", other, False),
+                                ("late", late, False), ("right", expected, True)):
+        out = work / f"{name}.mp4"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=white:s=160x96:d=2"]
+        if source is not None:
+            cmd += ["-i", str(source), "-map", "0:v", "-map", "1:s", "-c:s", "mov_text"]
+        result = hidden_run([*cmd, "-c:v", "mpeg4", str(out)], timeout=30)
+        assert result.returncode == 0, result.stderr
+        check = qc_video._subtitles_burned(out, {"subtitle": expected.name}, work)
+        assert check["ok"] is match, check
+        if match:
+            assert check["method"] == "decoded_matching_subtitle_track"
+
+
 # --- subtitle timing ---------------------------------------------------------
 
 def test_ass_timestamps_are_centiseconds_and_match_the_srt() -> None:
@@ -917,6 +974,8 @@ TESTS = [
     test_stage_script_refuses_duplicate_ids_and_empty_narration,
     test_stage_subtitles_writes_legacy_srt_and_receipt,
     test_stage_subtitles_refuses_poor_coverage,
+    test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
+    test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels,
     test_ass_timestamps_are_centiseconds_and_match_the_srt,
     test_storyboard_timeline_covers_the_pauses_between_lines,
     test_a_screen_recording_is_classified_as_video_not_a_still,

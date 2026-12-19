@@ -837,3 +837,9 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Verify subtitles on the final video (#301)
+
+M5 keeps a single narration-caption lane. Each script line needs a nonempty cue and an ordered, nonoverlapping timing inside the actual narration. Older receipts with no line IDs can be matched positionally only with equal counts; current receipts carry IDs. Coverage is the duration of written cue intervals divided by total narration duration (including pauses), with the existing 80% minimum. Failed validation leaves the previous SRT and its receipt intact.
+
+Final QC requires declared subtitles to have a matching decoded text/timing track or the existing Easel composition receipt bound to both current SRT and final MP4 bytes. A plain bright band, a different track, an old receipt, or a sidecar alone never proves subtitles. If editing or concatenation changes the MP4, the old burn receipt cannot approve it. Findings do not replace human review of readability or sync to speech.

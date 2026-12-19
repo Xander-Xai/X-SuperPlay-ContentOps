@@ -577,3 +577,9 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 验证最终视频字幕（#301）
+
+M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际旁白内的时间段。只有旧收据全部缺行 ID 且行数完全一致才按位置匹配。覆盖率是实际写出的字幕时段并集除以含停顿的旁白总时长，沿用 80% 下限；校验失败不覆盖旧字幕和收据。
+
+最终 QC 对明确要求的字幕需解码出匹配的正文和时间，或读取同时绑定当前 SRT 与最终 MP4 字节的 Easel 合成收据。亮底带、其他字幕轨、旧收据或单独 SRT 均不能通过。拼接或修改 MP4 后不能继承旧烧录证明；可读性、真实口播同步仍需人工核验。

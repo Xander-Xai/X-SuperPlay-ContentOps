@@ -421,13 +421,18 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             sub_path = generated_subtitle
 
         ass_path = Path(td) / "sub.ass"
+        source_digest = None
         try:
             if sub_path.suffix.lower() == ".ass":
                 # Upstream accepts authored ASS directly. Keep its styles and
                 # still use a relative filename for Windows FFmpeg escaping.
                 shutil.copyfile(sub_path, ass_path)
             else:
-                _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
+                source_bytes = sub_path.read_bytes()
+                source_digest = hashlib.sha256(source_bytes).hexdigest()
+                snapshot = Path(td) / "source.srt"
+                snapshot.write_bytes(source_bytes)
+                _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
                             max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
@@ -447,6 +452,18 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:]}
 
+        proof = None
+        if source_digest:
+            digest = hashlib.sha256()
+            try:
+                with staged_mp4.open("rb") as handle:
+                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                        digest.update(chunk)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "subtitle_burn",
+                        "reason": "staged video could not be fingerprinted"}
+            proof = {"method": "easel_ffmpeg_srt_burn/v1", "srt_sha256": source_digest,
+                     "video_sha256": digest.hexdigest()}
         refused = _promote_render(staged_mp4, out_mp4, env=env)
         if refused:
             return refused
@@ -455,6 +472,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         "status": "OK",
         "video": str(out_mp4),
         "subtitles_burned": True,
+        "subtitle_burn_evidence": proof,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
     }
