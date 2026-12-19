@@ -2,6 +2,21 @@
 
 > 状态：非 OK；本文件是后续工作清单，不是完成证明。核对日期：2026-12-20。
 
+## 2026-12-20 后续：七候选比较与首题推荐（无代码改动；代码候选 `9641d5e2`）
+
+- 状态刷新：PR #353 远端 head `a245ed5b7f5f9666e2e97aed5994aa2fdbbe8808`（本轮只在其上补文档）；代码候选仍 `9641d5e21fda404a1bad7dfed2bcb2292fc832ca`；`main` `1d1d78de`、#285 `0f9da7ac` CLEAN、#286 `1d3479e8` UNSTABLE 沿用前节。未改代码、未重跑已验证的 TrendRadar 采集/三宿主只读/专项回归；未推 main、未合并 PR，主工作区未提交修改/stash/其他 worktree 未触碰。
+- **七候选比较**：将既有 5 个公开候选（A–E）与 2026-12-20 新鲜 TrendRadar 2 条真实候选（F、G）按账号定位、读者需求、证据可获得性、原创增量、时效/风险对照，详见 ignored `projects/_local/zhihu-research-20261220/research-notes.md`（未提交）：
+  - A《Codex可以100%正式接管所有编程工作了吗？》：定位最匹配、一手公开资料可查、切口清晰，仍需 Owner 真实 Codex/Agent 经历补原创增量。
+  - B 依赖本人大量日常记录且易清单化；C/D 分别为 Agent 工程/评测与 RAG 的技术备选，需本人真实实验数据；E 与 C 重叠。
+  - F《如何看待诺奖得主 David Baker 用 AI 自查实验室论文，结果发现 4 篇有问题的论文？》：真实热点候选，但启发式仅匹配 “AI”（`audience_value=0`、`evidence_availability=3.0`、`originality_potential=2.0`、总分 3.65），一手来源未定位（2026-12-19T17:52Z 公开搜索无结果/额度错误），事实与已有回答 **unknown**；账号领域匹配弱，不作首题。
+  - G《网传「本质哥」张林患双相情感障碍，真实情况如何？AI 行业极速内卷，会给从业者带来怎样的心理压力？》：真实热点候选，但含具名个人健康“网传”信息；不推断诊断、不重复为事实；隐私/伦理/平台风险高且账号无相关专业定位，不作首题。
+- **推荐**：仍推荐 **A**（`https://www.zhihu.com/question/1999136031413384196`）。可查证据：OpenAI《Harness engineering》(2026-02-11，约 100 万行/1500 PR、0 行人工代码，但明确仓库特定/长期架构未知/不保证推广，且 Humans steer. Agents execute.)、OpenAI《Introducing Codex》(2025-05-16，研究预览、需人工审查所有生成代码、部分内容过时)、Anthropic《Building effective agents》(2024-12-19，workflow 与 agent 边界、成本与错误累积)；六段回答大纲与各来源限制见上述研究笔记。限制：A 的问题页与同题回答 `.../answer/2017030752542400599` 直接打开仍为 HTTP 403，只有 Owner Spec 摘要“框架优化的成功与失败”，回答正文/票数/完整回答列表/当前补充 **unknown**；`owner_contribution` 留空、`risk=unknown`。
+- **分类边界**：
+  - **已验证的真实热点候选交接**：2026-12-20 新鲜 TrendRadar 库 → `zhihu_ops hotspots` 2 条真实 `OBSERVE` → Editorial Ops `added=2`（仅观察线索；未生成正式图文项目/成品，`start --select` 被拒）。
+  - **尚未完成的真实内容与平台验收**：首个真实回答/文章/想法、真实评论、T+7/14/30 指标、真实 X 资产与跨平台案例、三宿主交互式完整项目起稿/恢复、真实平台发布；真实 15 格仍 **0/15**。
+  - **仍需处理的工程或权限问题**：官方知乎热榜/搜索/已有回答 API 及账号 ACL/额度/费用；外部事实自动监测（当前仅本地快照 `pin/recheck`）；语义级内容/评论审查与查重（启发式仅作提示）；三宿主交互式完整流程与环境警告；`zhihu-hot` 仍 HTTP 500。
+- **下一步仅需 Owner**：亲自打开 A（或改选 B–G/自己的问题）的知乎页面，核实当前问题补充、完整回答与竞争；确认选题、本人真实经历/原创判断 `owner_contribution`、可公开范围、`owner_fit`、证据链接和 `risk=low`。确认后 Agent 才运行 `discover`、按现有门创建本地回答项目并准备 `claims`/预研究材料；**正式母稿前等待本人具名签署预研究**。不代签、不登录、不付费、不投递、不发布。
+
 ## 2026-12-20 后续：PR #285 冲突处理、TrendRadar 新鲜实测与真实候选转接
 
 - 状态刷新：`main` 开始 `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`，并发推进至 `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（#356，文档/治理同步；main CI 50511190476 success）；#286 `1d3479e8`（OPEN/Draft，base #285 分支，`MERGEABLE/UNSTABLE`）；#353 代码候选 `9641d5e2`（后续文档提交见 PR final head）；#353 OPEN/Draft，未合并。主工作区未提交修改/`AGENTS.md` 并发修改/stash/其他 worktree 未触碰。

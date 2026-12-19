@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 候选验收
 
-> Last verified: 2026-12-20 — 2026-12-20 现有固定 TrendRadar 入口成功采集 `2026-12-20.db`（254 行、20 条知乎问题行、20 唯一 URL）；`zhihu_ops hotspots` 过滤得 2 条真实 `OBSERVE` 候选，18 条无账号词拒绝；真实输出导入 Editorial Ops `added=2`，`start --select` 退出 4 未创建项目。`zhihu-hot` 仍 HTTP 500；旧 `2026-11-11.db` 仍 stale 全部拒绝。PR #285 DIRTY 冲突已在独立 worktree 只做治理/日期冲突处理（head `0f9da7ac`，CI success，MERGEABLE/CLEAN）；main 并发至 `1d1d78de`；未推 main、未合并 PR。三宿主只读证据保留不重跑、仅 L4 PARTIAL。真实平台仍 0/15。
+> Last verified: 2026-12-20 — 2026-12-20 现有固定 TrendRadar 入口成功采集 `2026-12-20.db`（254 行、20 条知乎问题行、20 唯一 URL）；`zhihu_ops hotspots` 过滤得 2 条真实 `OBSERVE` 候选，18 条无账号词拒绝；真实输出导入 Editorial Ops `added=2`，`start --select` 退出 4 未创建项目。`zhihu-hot` 仍 HTTP 500；旧 `2026-11-11.db` 仍 stale 全部拒绝。PR #285 DIRTY 冲突已在独立 worktree 只做治理/日期冲突处理（head `0f9da7ac`，CI success，MERGEABLE/CLEAN）；main 并发至 `1d1d78de`；未推 main、未合并 PR。三宿主只读证据保留不重跑、仅 L4 PARTIAL。**2026-12-20 续**：五个公开候选与两条新鲜真实 TrendRadar 候选（F、G）逐项比较后仍推荐 A《Codex可以100%正式接管所有编程工作了吗？》待 Owner 核实/确认；F 事实未核实，G 涉具名个人健康“网传”信息、不推断诊断且不作首题；七候选均未建项目或签研究，未改代码、未重跑已证事项。真实平台仍 0/15。
 > Last verified: 2026-12-19。真正的候选以承载本文件的 Draft PR 的 GitHub `head_sha` 和同一提交的 Checks 为准；不将历史 CI 借给本候选。独立复核将语义类启发式发现降为 `review_required`（避免词项/链接误判阻断），补充前言开头拒绝与误判/漏判测试；新增 `origin=public_search_result` 用于记录由公开搜索结果人工整理的候选摘要（不是仓库站内搜索/真实热榜）；5 个公开候选完成公开资料与大纲预备并经 `discover` 均为 `OBSERVE`（缺本人经历与风险确认），后续比较推荐 A《Codex可以100%正式接管所有编程工作了吗？》待 Owner 核实/确认，直接知乎页面返回 HTTP 403 且只有二手/索引摘要。本轮将 Zhihu pilot 接入只读 TrendRadar SQLite（平台过滤后再限流、显式 `--trendradar-db`，并输出 `hotspot_candidates` 供 Editorial Ops 导入观察）；主工作区最新库为 2026-11-11、调度任务不存在，25 条知乎行均因 stale 被拒、0 当前观察。三宿主只读非交互新会话启动/resume 实测通过但仅 L4 PARTIAL。仍无真实账号、真实评论/指标或公开发布证据。
 
 审计基线：`main 1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（期间从 `16b73859` 并发推进）、本候选依赖 Draft #285 `0f9da7ac079b7bc68facfca61fb17343ea93ba30`（冲突处理后） / #286 `1d3479e82766ce62c3407035427738eb0f66c417`。本次运行前述共享链，未触发付费、登录、外部写或公开发布。2026-12-20 新鲜 TrendRadar 公开列表经 `zhihu_ops hotspots --collect --trendradar-db` 验证；`zhihu-hot` 公共列表仍 HTTP 500（`SOURCE_UNAVAILABLE`）；公开搜索/TrendRadar 清单过滤未冒称官方站内搜索；**真实运营 0/15，不是 OK**。
@@ -33,7 +33,7 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z020 | L2 PASS | Account DNA → load_profile → start/resume | 知乎 profile/规则未变更 X | 工程；真实层由本人 |
 | Z021 | L2 PASS（公开 TrendRadar 清单）+ L3 PARTIAL / L4 BLOCKED | `zhihu_ops hotspots --collect --trendradar-db` 复用 `TrendRadarSqliteAdapter`/`hotspot_route`；allowlist 含 `zhihu-hot`、`trendradar-sqlite`；2026-12-20 现有 `router_schedule.py run` 成功生成新鲜 `2026-12-20.db`（254 行、20 条知乎问题行、20 唯一 URL）；`hotspots --collect --limit 30 --timeout 8` 得 2 条真实 `OBSERVE`、18 条 `NO_ACCOUNT_TERM` 拒绝、非 stale；`zhihu-hot` 仍 HTTP 500；旧库 25 条 stale 全拒绝 | 官方热榜/搜索/推荐 ACL/额度未接入；真实候选待 Owner 选题；不把列表过滤当站内搜索 | 工程；真实层由本人 |
 | Z022 | L4 BLOCKED | `zhihu-hot`/`trendradar-sqlite` 均为 `LIST_ONLY` 本地过滤，不是站内搜索；TrendRadar 新鲜 20 行只做本地账号词过滤（2 候选）；公开网页搜索由 Agent 记录为 `public_search_result`，仓库无搜索适配器；未调用官方搜索/无账号额度 | 本人授权官方接口后再验证；当前只有列表过滤与手工导入 | 本人/宿主 |
-| Z023 | L2 PARTIAL | `existing_answers` 只接受同题 URL + 人工核对摘要，无抓取；本轮公开候选仅取得公开搜索/转载摘要，直接页 HTTP 403，旧回答正文未独立核对；2026-12-20 新鲜 TrendRadar 观察不含已有回答 | 官方回答/摘要读取仍待本人授权；2 条新鲜真实候选缺 `existing_answers` 等全部研究字段；Owner 需核实当前页面与完整回答 | 工程；真实层由本人 |
+| Z023 | L2 PARTIAL | `existing_answers` 只接受同题 URL + 人工核对摘要，无抓取；公开候选仅取得公开搜索/转载摘要，直接页 HTTP 403，旧回答正文未独立核对；2026-12-20 新鲜 TrendRadar 2 条真实候选仅标题/URL/排名/时间，缺 `existing_answers` 等全部研究字段；F 一手事实未定位（搜索无结果/额度错误），G 个人健康“网传”信息不推断、不重复为事实 | 官方回答/摘要读取仍待本人授权；Owner 需核实当前页面、完整回答与 F/G 风险 | 工程；真实层由本人 |
 | Z024 | L2 PASS（共享机制）/ L5 NOT_RUN | 复用同一 `hotspot_route` 计划/候选与 `editorial_ops.import-hotspots`（知乎账号）；X 资产可经 `x-assets` 只读检索 | 真实 X 研究资产与跨平台对照未运行 | 工程；真实层由本人 |
 | Z025 | L2 PASS | zhihu_ops discover → candidates；TrendRadar 平台过滤、stale/缺失状态、非问题 URL 计数及 `hotspot_candidates` → Editorial Ops 桥；2026-12-20 新鲜真实输出 20 唯一知乎问题 URL、2 候选、18 无账号词拒绝，来源/抓取时间/收集时间完整；真实输出 Editorial Ops `added=2`；旧库 stale 拒绝；公开搜索来源标记不是仓库搜索 | 真实数据输入与限制说明由本人核对；候选仍需 Owner 研究/选择 | 工程；真实层由本人 |
 | Z026 | L2 PARTIAL | `zhihu.candidates` 用标题关键词作提示（`matched_terms`/`keyword_hints_only`），并以 `question_detail`/`reader_need`/`owner_fit` 与账号定位匹配说明补充；关键词不再单独决定；验证：test：无关键词但填写 owner_fit 且实质字段齐全仍 ANSWER；无 owner_fit 且无关键词 OBSERVE；缺 reader_need 进入 missing | 语义匹配与最终适配由本人判断；关键词只是提示 | 本人/宿主 |
@@ -46,7 +46,7 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | Z033 | L2 PARTIAL | 模板/预研究/claim ledger 要求事实引文与作者判断分开；未审真人知乎稿 | 真实稿事实/观点/推断边界由本人审查 | 工程；真实层由本人 |
 | Z034 | L2 PARTIAL | preresearch → copy_review → Bundle/handoff | 入口不会编造第一人称，缺真人事实审查 | 工程；真实层由本人 |
 | Z035 | L2 PARTIAL | `claim_evidence.pin/recheck` 固定来源快照 SHA；`copy_review` 指纹纳入 `claims/` 与 `claims/sources/*` 字节；导出拒绝失效审批；test：修改 draft/claim ledger/来源快照后审批失效、recheck 报 CHANGED、旧审批拒绝；不轮询外部网页。changedetection.io（Apache-2.0，维护中）已评估但未接入，提醒不等于事实核验 | 外部网页主动监控未实现；核心事实变化须本人重新取证、pin/recheck 并重审 | 本人/宿主 |
-| Z036 | L3 NEEDS_OWNER_ACTION | zhihu_ops start/export → graphic_offline / native_body | 5 个公开候选已有公开资料与大纲预备；2 条 2026-12-20 新鲜真实候选均 OBSERVE、缺研究字段，`start --select` exit 4 拒绝、未建项目；真实初稿待本人定题 | 本人/宿主 |
+| Z036 | L3 NEEDS_OWNER_ACTION | zhihu_ops start/export → graphic_offline / native_body | 7 个候选（5 公开 + 2 新鲜真实 TrendRadar）已比较并整理证据/大纲（推荐 A 待确认）；均 OBSERVE、缺本人经历/研究字段，`start --select` exit 4 拒绝、未建项目；真实初稿待本人定题 | 本人/宿主 |
 | Z037 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 标题、摘要、封面约束和本地包 | 工程；真实层由本人 |
 | Z038 | L2 PASS | zhihu_ops start/export → graphic_offline / native_body | 独立轻观点和 TXT 产物 | 工程；真实层由本人 |
 | Z039 | L3 NEEDS_OWNER_ACTION | zhihu_ops start/export → graphic_offline / native_body | 真实增量及语境必须真人认可 | 本人/宿主 |
@@ -120,10 +120,10 @@ L1 架构/需求，L2 工程和合成正反例，L3 真实输入的本地贯通�
 | S02 | L3 PARTIAL / L4 BLOCKED | 现有 TrendRadar 入口 2026-12-20 成功采集新鲜库（20 知乎问题行、20 唯一 URL），`zhihu_ops` 过滤得 2 条真实 OBSERVE（18 无账号词拒绝）；`zhihu-hot` 仍 HTTP 500；旧库 stale 全拒绝；无 Owner 选题。 |
 | S03 | L4 BLOCKED | 仅列表源本地过滤，非站内搜索；官方搜索无权限/额度；公开网页检索及 TrendRadar 清单过滤不是仓库搜索实现。 |
 | S04 | L2 PASS | 合成候选正反例、去重、三态通过；5 个公开候选经 discover 均 OBSERVE，未伪造 ANSWER。 |
-| S05 | L2 PARTIAL | 支持既有回答对照；5 个公开候选仅有公开搜索/二手摘要，直接页 HTTP 403，真实竞争分析待本人。 |
+| S05 | L2 PARTIAL | 支持既有回答对照；5 个公开候选仅有公开搜索/二手摘要，直接页 HTTP 403；2 条新鲜真实 TrendRadar 候选无已有回答数据，F 事实未核实、G 个人健康信息不从传闻推断；真实竞争分析待本人。 |
 | S06 | L2 PASS | 高风险、缺证据、跨问题和污染输入被阻止。 |
-| S07 | L3 NEEDS_OWNER_ACTION | 已有图文研究/证据门；5 个公开候选已有资料与大纲预备，真实题与本人经历待确认/签署。 |
-| S08 | L3 NEEDS_OWNER_ACTION | 合成选题到正式本地交接通过；5 个公开候选及 2 条新鲜真实 TrendRadar 候选均 OBSERVE、缺本人经历/研究，未形成正式稿。 |
+| S07 | L3 NEEDS_OWNER_ACTION | 已有图文研究/证据门；7 个候选已比较，推荐 A 并整理可查证据/大纲，真实题与本人经历待确认/签署。 |
+| S08 | L3 NEEDS_OWNER_ACTION | 合成选题到正式本地交接通过；5 个公开候选及 2 条新鲜真实 TrendRadar 候选均 OBSERVE、缺本人经历/研究，未形成正式稿；真实热点候选交接仅到 Editorial Ops 观察（added=2），未建正式图文项目。 |
 | S09 | L3 NOT_RUN | 本地合成文章可测，未做真实原生稿。 |
 | S10 | L3 NOT_RUN | 本地合成想法可测，未做真实原生成品。 |
 | S11 | L5 NOT_RUN（工程索引可用） | `x-assets`/`x-topic` 路径可运行；无授权 X 短帖真实样本。 |

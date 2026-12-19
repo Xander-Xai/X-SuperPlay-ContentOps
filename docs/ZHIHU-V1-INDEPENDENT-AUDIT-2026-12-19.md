@@ -1,6 +1,6 @@
 # 知乎运营 V1.0 独立验收报告
 
-> Last verified: 2026-12-20 — code candidate `9641d5e21fda404a1bad7dfed2bcb2292fc832ca` (prior `9dc3d71c` TrendRadar path/filter and `b8e49dd9` public-search provenance retained). Fresh public TrendRadar crawl succeeded via the existing pinned entry (254 rows, 20 Zhihu question rows, 2 `OBSERVE` candidates); PR #285 DIRTY conflict was resolved in an isolated worktree and pushed to its branch without merging or touching `main`; real platform acceptance remains 0/15.
+> Last verified: 2026-12-20 — code candidate `9641d5e21fda404a1bad7dfed2bcb2292fc832ca` (prior `9dc3d71c` TrendRadar path/filter and `b8e49dd9` public-search provenance retained). Fresh public TrendRadar crawl succeeded via the existing pinned entry (254 rows, 20 Zhihu question rows, 2 `OBSERVE` candidates); PR #285 DIRTY conflict was resolved in an isolated worktree and pushed to its branch without merging or touching `main`; the five public candidates were compared with the two fresh real TrendRadar candidates and A《Codex可以100%正式接管所有编程工作了吗？》 remains the recommended first question pending Owner confirmation; F's facts are unverified and G concerns a named person's “网传” health information (no diagnosis inferred); real platform acceptance remains 0/15.
 
 审计基线：本对话提供的《知乎自媒体运营体系：完整需求与验收标准 V1.0》Z001–Z100、S01–S30、15 个真实平台验收格及 L1–L5 定义。本报告不改写或缩减原始验收标准，只记录独立核对结果；候选自报矩阵见 [ZHIHU-V1-ACCEPTANCE.md](ZHIHU-V1-ACCEPTANCE.md)，运行手册见 [ZHIHU-NATIVE-OPS.md](ZHIHU-NATIVE-OPS.md)。
 
@@ -155,6 +155,21 @@
    - 真实候选两项：`https://www.zhihu.com/question/2117572483922633444`《如何看待诺奖得主 David Baker 用 AI 自查实验室论文，结果发现 4 篇有问题的论文？》与 `https://www.zhihu.com/question/2117276225890807907`《网传「本质哥」张林患双相情感障碍，真实情况如何？AI 行业极速内卷，会给从业者带来怎样的心理压力？》。二者 `discover` 均为 `OBSERVE`，缺 `existing_answers/evidence_urls/unanswered/owner_contribution/reader_need`，`risk=unknown`；尝试 `zhihu_ops.py start --select` 被拒绝（exit 4 `this observed question is not ready to answer`），未创建项目。故真实候选可进入研究观察队列，但**不能自动交接到正式图文项目**。
    - Editorial Ops 真实导入：把原输出 JSON 复制到 ignored `.local/zhihu-fresh-editorial-20261220/`，运行 `editorial_ops.py init` 与 `import-hotspots --input ... --topic fresh-hotspot-20261220 --account x-superplay-zhihu-pilot`，结果 `added=2, skipped=0`；`signals.csv` 记录两个真实问题 URL/标题/采集时间；`plan` 显示 `ADVISORY_ONLY: 0 variants`，未生成 `ContentIntent`、图文项目或成品。此前旧库过期拒绝与回归测试仍有效。
    - 五个公开候选的公开资料/大纲已在前轮准备并继续保留（推荐 A 仍待 Owner 确认）；本轮未改代码，未再次运行三宿主（保留前轮只读启动/恢复证据，完整项目仍 `PARTIAL/BLOCKED`）。
+
+### 2026-12-20 续作：七个候选比较与 A 题推荐（无代码改动；代码候选 `9641d5e2`）
+
+1. **本轮范围与状态**：只在 PR #353 当前分支 `fix/296-zhihu-audit-gaps` head `a245ed5b7f5f9666e2e97aed5994aa2fdbbe8808` 上补文档；代码候选仍 `9641d5e21fda404a1bad7dfed2bcb2292fc832ca`。未重复运行已验证的 TrendRadar 采集、Editorial Ops 导入、三宿主只读启动/恢复或专项回归测试，未改代码；未签研究、未登录、未付费、未投递、未发布。`main` `1d1d78de`、#285 `0f9da7ac` (CLEAN)、#286 `1d3479e8` (UNSTABLE) 沿用前节。
+2. **比较对象**：既有五个公开候选（A–E，`origin=public_search_result`，直接知乎页 HTTP 403，仅有 Owner Spec 摘要或公开搜索/二手转载摘要）与 2026-12-20 新鲜 TrendRadar 真实候选两条（F、G，`origin=public_hotspot_export`，仅有标题/URL/排名/时间元数据及 `crawl_count=1`）。比较维度：账号定位与受众、读者需求、证据可获得性、原创增量及本人依赖、时效/竞争、风险。完整对照表、来源限制和 A 题证据/大纲保存在 ignored `projects/_local/zhihu-research-20261220/research-notes.md`（未提交，不含私有数据）。
+3. **推荐 A**：《Codex可以100%正式接管所有编程工作了吗？》`https://www.zhihu.com/question/1999136031413384196`。定位最贴合 AI 工具提效/技术科普与 AI 应用开发者受众；“100% 代码生成 ≠ 100% 工作接管”切口清晰；可查一手公开来源：OpenAI《Harness engineering》（2026-02-11：内部 beta 实验约 100 万行/1500 PR、0 行人工代码，同时明确仓库特定、前期环境投入、不保证推广、长期架构未知，原则 “Humans steer. Agents execute.”）、OpenAI《Introducing Codex》（2025-05-16：研究预览、需人工审查/验证所有生成代码、页面注明部分过时）、Anthropic《Building effective agents》（2024-12-19：workflow 与 agent 边界、先简单、成本与错误累积）；ReAct 仅可选背景。限制不变：A 的问题页与同题回答 `.../answer/2017030752542400599` 直接页仍 HTTP 403，回答正文/票数/排序/完整回答列表/问题当前补充 **unknown**，Owner Spec 摘要仅“框架优化的成功与失败”；`owner_contribution` 留空、`risk=unknown`，需 Owner 真实经历与当前页面核实。
+4. **其他候选结论**：B 依赖 Owner 大量真实日常记录、公开证据弱且易清单化；C（Agent 核心/Prompt）与 D（RAG）是技术备选，但需 Owner 真实 Agent 工程/评测或 RAG 实验数据，否则易泛化；E 与 C 重叠且公开回答较早；均竞争/当前热度 **unknown**。
+5. **两条新鲜真实 TrendRadar 候选**：
+   - **F** `https://www.zhihu.com/question/2117572483922633444`《如何看待诺奖得主 David Baker 用 AI 自查实验室论文，结果发现 4 篇有问题的论文？》（rank 12，`2026-12-19T16:39:09Z` 采集，`crawl_count=1`、单来源、无 rank history）。启发式 `OBSERVE` 总分 3.65，仅匹配账号词 “AI”，`audience_value=0`，`evidence_availability=3.0`（“report with no primary artifact”），`originality_potential=2.0`，freshness 10，non-repetition 10；账号方向为 AI 工具提效/Agent/RAG 工程，AI for Science/科研诚信领域匹配弱。未能定位实验室声明、论文清单或期刊/出版商通知；2026-12-19T17:52Z 左右公开搜索无结果且 MiniMax 返回额度上限错误（未付费升级）。事实、已有回答、竞争、风险均 **unknown**；不作首题，保留 OBSERVE。
+   - **G** `https://www.zhihu.com/question/2117276225890807907`《网传「本质哥」张林患双相情感障碍，真实情况如何？AI 行业极速内卷，会给从业者带来怎样的心理压力？》（rank 16，同为 2026-12-19T16:39:09Z 采集、单来源）。含具名个人健康“网传”信息；Agent 不检索、不推断、不重复个人诊断；账号无心理健康/医学专业定位，隐私/伦理/平台风险高，现有回答与事实 **unknown**；不作首题，保持 OBSERVE（可由人工标 SKIP）。如 Owner 要写 AI 行业压力，应另选不含个人健康传闻且来源可核查的题目。
+6. **分类边界（未改变 0/15）**：
+   - **已验证的真实热点候选交接**：新鲜 TrendRadar 库 → `zhihu_ops hotspots` 2 条真实 `OBSERVE` → Editorial Ops `added=2`，仅观察线索；`start --select` exit 4、未创建正式图文项目或成品。
+   - **尚未完成的真实内容与平台验收**：首个真实回答/文章/想法、真实评论、T+7/14/30 指标、授权 X 资产/跨平台案例、三宿主交互式完整项目起稿/恢复、真实平台发布。
+   - **仍需处理的工程或权限问题**：官方热榜/搜索/已有回答 API 与账号 ACL/额度/费用；外部事实自动监测（仅本地快照 `pin/recheck`）；语义级内容/评论审查与查重（启发式仅为提示）；三宿主交互式完整流程与环境警告；`zhihu-hot` 仍 HTTP 500。
+7. **下一步仅需 Owner**：亲自打开 A（或改选）当前知乎页面核实问题补充/完整回答/竞争；确认选题、真实经历/`owner_contribution`、原创判断、可公开范围、`owner_fit`、证据链接与 `risk=low`。确认后 Agent 才运行 `discover`、创建本地回答项目、准备 claims/预研究材料；正式母稿前等待本人具名签署预研究。当前真实平台 15 格仍 **0/15**，判定非 OK。
 
 ## 4. 验收深度定义（原文）
 
