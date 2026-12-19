@@ -15,6 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证： 2026-12-19（#313 候选）：三个 Wechatsync 草稿入口共用本地尝试记录；独立的公众号官方接口与真实平台验收状态不变。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
