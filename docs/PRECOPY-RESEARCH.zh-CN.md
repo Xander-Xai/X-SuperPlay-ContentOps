@@ -28,7 +28,7 @@ translation_status: synced
 | `00_preresearch/content-intent.json` | 本次预研所服务的、router 产出的 `contentops.content-intent/v1` 文档，逐字拷贝 | `schema` 匹配；`route_mode` ∈ {`USER_TOPIC`、`HOTSPOT_DISCOVERY`}；`topic`、`account_id`、`account_profile_version` 非空；`route_context.topic_origin` 与模式一致；`HOTSPOT_DISCOVERY` 还必须有 `candidate_id` 与 `search_plan_id` |
 | `00_preresearch/project-reading.md` | 实际读了本仓库哪些文件、从中得到哪些事实，附路径与行号 | 有章节标题、达到最小长度、至少 3 个不同的仓库内路径 |
 | `00_preresearch/outline.md` | 在写正式文案之前先产出大纲 / 手册 | 至少 3 条大纲项或标题、达到最小长度 |
-| `00_preresearch/evidence-list.json` | 可追溯、可打开的权威信源，按类型分级 | 至少 3 条；每条需 `id`、`title`、`kind`（`primary` / `official` / `interpretation`）与 `http(s)://` 或 `repo://` URL；至少一条 `primary` 或 `official` |
+| `00_preresearch/evidence-list.json` | 可追溯、可打开的权威信源，按类型分级 | 至少一份；每条需 `id`、`title`、`kind`（`primary` / `official` / `interpretation`）与 `http(s)://` 或 `repo://` URL；至少一条 `primary` 或 `official` |
 | `00_preresearch/boundary.md` | 诚实边界：核实了什么、没核实什么、本阶段不产出什么 | 必须写明 `production_ready: false` 与 `publish_authorized: false` |
 | `receipts/precopy-research.json` | 绑定指纹的人工签字 | `status: APPROVED`、具名 `reviewer`、书面 `opinion`、`approved_at`、`artifacts_sha256` |
 
@@ -114,3 +114,10 @@ python scripts\make_content.py check --project projects\my-video
 幂等、两条入口的 intent 绑定、改路由失效、证据与边界校验、具名审核人要求、
 指纹漂移、CLI 的 `init → intent → check → approve`，以及 `copy_review.py`
 的拒绝行为。该套件已在 `.github/workflows/ci.yml` 具名注册。
+
+
+### Source identity / 来源计数（#308）
+
+同一 SourceArtifact.id、已知 DOI 表示、原文段落或常用追踪参数不凑独立来源。原条目保留；报告中的条目序号保留原稿顺序，不返回私有源标识。仅有一份权威来源时，在原 evidence-list.json 的 single_source_limit 写清支撑范围与未核实项；字段存在只供人审，不证明充分。差异 URL 只是候选不同，仍须人核独立性。
+
+[W3C PROV provenance](https://www.w3.org/TR/prov-dm/#term-Quotation) · [Crossref DOI display](https://www.crossref.org/display-guidelines/).

@@ -7,6 +7,7 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 > Draft #289: python scripts/make_content.py content-check --project <project> reports the first formal content blocker. For a local read-through after current research sign-off but before copy approval, use python scripts/make_content.py rehearse --project <project>. Read the [content-first baseline](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序) for version-bound feedback and the private-output boundary.
 
+> Last verified: 2026-12-19, Local #308 groups excerpts by candidate source and keeps an explicit single-source boundary for human review; no new permissions or network lookup.
 > Last verified: 2026-12-18 For opt-in local audition only, use `python scripts/audition_bgm.py --help` and the [approved-input procedure](../research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md); output is under private `.verify-tmp/`, never an M5 deliverable.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`

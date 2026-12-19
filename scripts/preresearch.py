@@ -82,7 +82,7 @@ TEMPLATES: Dict[str, str] = {
 """,
     "evidence-list.json": """{
   "schema": "contentops.precopy-research-evidence/v1",
-  "note": "每条必须是可打开核实的真实来源；占位不算证据。至少 3 条，且至少一条 kind 为 primary 或 official。",
+  "note": "同一来源可有多个摘录但不算多源；有 SourceArtifact 时可写 source_artifact_id。至少一份 primary 或 official；若只用一份，在 single_source_limit 写适用边界。独立复核由人决定。",
   "items": []
 }
 """,

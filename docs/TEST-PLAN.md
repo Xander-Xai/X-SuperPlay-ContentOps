@@ -6,6 +6,7 @@
 >
 > Content-first tests also cover a local video/text rehearsal, same-project feedback, input drift while receiving feedback, and the fact that a revision invalidates an old sign-off. They preserve the existing bootstrap and full preflight. These are local controls, not acceptance of creative quality, a real reviewer, a platform or a new host.
 
+> Last verified: 2026-12-19, Local #308 groups excerpts by candidate source and keeps an explicit single-source boundary for human review; no new permissions or network lookup.
 > Last verified: 2026-12-18 Existing BGM suite now includes a real FFmpeg signal test and CLI audition using synthetic local WAVs when FFmpeg is available; this does not count as editorial or host acceptance.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.

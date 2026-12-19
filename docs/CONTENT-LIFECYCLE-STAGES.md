@@ -9,6 +9,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-19, Local #308 groups excerpts by candidate source and keeps an explicit single-source boundary for human review; no new permissions or network lookup.
 > Last verified: 2026-12-18 An optional music audition is a production-local preview; it creates no lifecycle transition or publishable receipt.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

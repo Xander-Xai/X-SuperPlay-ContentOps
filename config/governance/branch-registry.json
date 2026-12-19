@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-18T19:48:48+08:00",
+  "verified_at": "2026-12-19",
   "policy": {
     "persistent": [
       "main"
@@ -608,6 +608,14 @@
       "purpose": "Draft author-direction approval and guarded formal copy; narrowly stacked on #289 with no publication, spend or promotion of legacy review.",
       "status": "active",
       "expires": "2027-01-17"
+    },
+    {
+      "name": "fix/308-research-source-groups",
+      "pr": 338,
+      "created": "2026-12-19",
+      "purpose": "Draft: distinguish source candidates from repeated excerpts within existing #297 author/research gate; no automatic validation or publishing. Refs #308.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

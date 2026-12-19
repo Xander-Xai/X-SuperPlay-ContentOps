@@ -260,6 +260,50 @@ class ResearchGateCase(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertEqual(report["state"], "INCOMPLETE")
 
+    def test_cli_counts_sources_and_accepts_documented_single_source_for_review(self):
+        _valid_artifacts(self.project)
+        cli = _preresearch_cli()
+        artifact = self.project / preresearch.EVIDENCE_FILE
+        rows = [
+            {"url": "https://example.org/spec?edition=1#part-a", "kind": "official", "title": "first"},
+            {"url": "https://example.org/spec?edition=1&utm_source=test#part-b", "kind": "official",
+             "title": "second", "source_artifact_id": "SRC-E1"},
+            {"url": "https://example.net/mirror", "kind": "official", "title": "third",
+             "source_artifact_id": "SRC-E1"},
+        ]
+
+        def run(evidence):
+            artifact.write_text(json.dumps(evidence), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["check", "--project", str(self.project)])
+            self.assertEqual(code, 4)
+            self.assertFalse((self.project / preresearch.RECEIPT).exists())
+            return json.loads(out.getvalue())
+
+        merged = run({"items": rows})
+        self.assertEqual(merged["state"], "INCOMPLETE")
+        sources = merged["evidence_sources"]
+        self.assertEqual(sources["source_groups"], [[1, 2, 3]])
+        self.assertEqual(sources["same_source_additional_items"], 2)
+        self.assertEqual(sources["independent_cross_check"], "NOT_EVIDENCED")
+        single = run({"items": [rows[0]], "single_source_limit": "接口定义，不证实运行表现"})
+        self.assertEqual(single["state"], "AWAITING_APPROVAL")
+        self.assertTrue(single["evidence_sources"]["single_source_limit_recorded"])
+        self.assertFalse(single["production_ready"] or single["publish_authorized"])
+        two = run({"items": [rows[0], {**rows[1], "url": "https://example.org/spec?edition=2"}]})
+        self.assertEqual(two["state"], "AWAITING_APPROVAL")
+        self.assertEqual(two["evidence_sources"]["candidate_source_count"], 2)
+        self.assertEqual(two["evidence_sources"]["independent_cross_check"], "HUMAN_REVIEW_REQUIRED")
+
+    def test_source_identity_handles_repo_fragments_and_known_doi_aliases(self):
+        key = preresearch._source_key
+        self.assertEqual(key("repo://docs/README.md#L10"), key("repo://docs/README.md#L27"))
+        self.assertNotEqual(key("repo://Docs/README.md"), key("repo://docs/README.md"))
+        self.assertNotEqual(key("https://example.org/spec?edition"), key("https://example.org/spec?edition="))
+        self.assertEqual(key("https://doi.org/10.1000/ABC#chapter"), key("http://dx.doi.org/10.1000/abc"))
+
+
     def test_boundary_must_state_non_production_claims(self):
         _valid_artifacts(self.project)
         _write_text(self.project / preresearch.RESEARCH_DIR / "boundary.md",
