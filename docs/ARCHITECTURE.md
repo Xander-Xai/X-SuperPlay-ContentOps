@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-19, Local #308 groups excerpts by candidate source and keeps an explicit single-source boundary for human review; no new permissions or network lookup.
 > Last verified: 2026-12-18 The optional audition reuses the rights gate, BGM planner and installed FFmpeg. It does not change M5 composition, provider authorization, or publication.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.

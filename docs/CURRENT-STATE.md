@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`。Local #308 groups excerpts by candidate source and keeps an explicit single-source boundary for human review; no new permissions or network lookup.
 > Last verified: 2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (#278); offline audition and cross-host protocol are in unmerged Draft #289. No production, owner quota, or real platform test.
 > Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
@@ -58,6 +59,12 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-19 research source scope
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
 
 ### Git — 2026-12-18 professional media audit
 

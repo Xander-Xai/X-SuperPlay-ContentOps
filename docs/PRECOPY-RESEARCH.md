@@ -28,7 +28,7 @@ Related: [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md),
 | `00_preresearch/content-intent.json` | The router's `contentops.content-intent/v1` document this research serves, copied verbatim | `schema` matches; `route_mode` ∈ {`USER_TOPIC`, `HOTSPOT_DISCOVERY`}; non-empty `topic`, `account_id`, `account_profile_version`; `route_context.topic_origin` consistent with the mode; `HOTSPOT_DISCOVERY` additionally needs `candidate_id` and `search_plan_id` |
 | `00_preresearch/project-reading.md` | Which repository files were actually read, and the facts taken from them, with paths/line numbers | headings, minimum length, at least 3 distinct repository paths |
 | `00_preresearch/outline.md` | The outline / handbook for this piece, before any final copy exists | at least 3 outline items or headings, minimum length |
-| `00_preresearch/evidence-list.json` | Authoritative, followable sources, graded by kind | at least 3 items; each needs `id`, `title`, `kind` (`primary` / `official` / `interpretation`) and a `http(s)://` or `repo://` URL; at least one `primary` or `official` |
+| `00_preresearch/evidence-list.json` | Authoritative, followable sources, graded by kind | at least one source; each item needs `id`, `title`, `kind` (`primary` / `official` / `interpretation`) and a `http(s)://` or `repo://` URL; at least one `primary` or `official` |
 | `00_preresearch/boundary.md` | Honest scope: what was verified, what was not, and what this phase does not produce | must state `production_ready: false` and `publish_authorized: false` |
 | `receipts/precopy-research.json` | Fingerprint-bound human sign-off | `status: APPROVED`, named `reviewer`, written `opinion`, `approved_at`, `artifacts_sha256` |
 
@@ -144,3 +144,10 @@ fingerprint drift, CLI `init → intent → check → approve`, and the
 3. 用 python scripts/preresearch.py check --project <项目> 查看准备状态，审阅所涉材料后，用 approve --reviewer <姓名> --opinion <理由> --for-sha <已审 artifacts_sha256> --confirm 具名签署。旧 hash、缺材料、未确认、跨项或指纹变化时不签。不要自动替作者作签认。
 4. 把正式稿的 UTF-8 内容通过 stdin 送入 python scripts/preresearch.py write-copy --project <项目> --format VIDEO（写 script/master.md）或 --format GRAPHIC_TEXT（写项目根 draft.md）。此命令独占创建、不覆盖，结果待文案审批。试读是现有文案之后的独立行为；导演、素材、配音、渲染仍走原入口。署名研究审批绝不变成稿件已审/制作授权。
 5. 作者判断或证据变动后复查、重签；新签研究不能复活旧文案审批。已生效的旧回执可回顾、可按原指纹使用，不准作为新签稿或新写稿凭据。已经使用作者绑定的新项目删除作者卡不会回退到旧机制。
+
+
+### Source identity / 来源计数（#308）
+
+Use source_artifact_id for an existing SourceArtifact.id when available. The check groups candidate sources without rewriting the source items or reaching the network. A fragment, a common tracking parameter or a DOI display alias does not create a separate source. For one authoritative source, single_source_limit records scope and what remains unverified; its presence is not proof of sufficiency. Separate addresses remain candidates for human review.
+
+[W3C PROV provenance](https://www.w3.org/TR/prov-dm/#term-Quotation) · [Crossref DOI display](https://www.crossref.org/display-guidelines/).
