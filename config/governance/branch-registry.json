@@ -776,6 +776,14 @@
       "purpose": "Draft dual-line ContentOps offline/UAT integration against current main; no merge, platform authorization or publication.",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "feat/296-zhihu-offline-author-review",
+      "pr": 358,
+      "created": "2026-12-20",
+      "purpose": "Draft local author review for distinct Zhihu answer and article artifacts; no native handoff or publication. Refs #296.",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
