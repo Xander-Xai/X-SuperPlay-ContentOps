@@ -4,7 +4,7 @@ language: zh-CN
 translation_status: synced
 ---
 
-知乎走[本地原生运行手册](ZHIHU-NATIVE-OPS.md)，回答、文章和想法不使用第三方文章桥。
+知乎走[本地原生运行手册](ZHIHU-NATIVE-OPS.md)（热点导入、claim evidence、X 资产溯源、评论建议、7/14/30 天复盘），回答、文章和想法不使用第三方文章桥。
 
 # 运行手册
 
@@ -12,7 +12,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-19——知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
+> 最后验证：2026-12-19——知乎审计后续：answer/pin 规划格式、热点导入、claim evidence、X 资产溯源/反向选题、评论建议、7/14/30 天复盘；无真实账号、付费或发布路径。
 > 最后验证：2026-12-18 (X long-form candidate). 明确指定 Articles 时，按 AGENTS.md 调用 `make_content.py adapt --platform x --x-format article` 并保留内容 ID。先研究再人工签署，不自动发布。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`

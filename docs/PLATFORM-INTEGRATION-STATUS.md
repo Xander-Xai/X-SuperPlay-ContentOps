@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-19 — Zhihu follow-up adds platform-local modules only (`zhihu_x_assets.py`, claim-evidence and review paths reuse shared contracts); registry rows, account status and manual-delivery boundary are unchanged (Zhihu remains `PLANNED` / local manual package only).
 > Last verified: 2026-12-18 (X long-form candidate). X text and Articles are opt-in GRAPHIC_TEXT, while X video belongs to VIDEO; this assigns ownership, not a live capability or distribution grant. Default graphic batch unchanged; X remains MANUAL_ONLY. Native long-form specs/account permission are not editor-verified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the

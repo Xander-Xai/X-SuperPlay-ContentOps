@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-19，`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`——知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
+> 最后验证：2026-12-19，`main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`——知乎审计后续：answer/pin 规划格式；复用热点计划/导入；claim evidence 门禁；X 资产溯源/反向选题；建议式评论分析；7/14/30 天复盘。公共 `zhihu-hot` 实跑 HTTP 500；无真实账号、评论、指标、付费或发布路径。
 > 最后验证：2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). 本候选移植长文和共用媒体的必要模块，提供显式 X 图文草稿入口；较早日期为历史快照。平台编辑器、真人审核与发布仍未验证。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17，`main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd`（#272）；X 账号身份和私有经验台账在尚未合入的[草稿 PR #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281)。未运行独立宿主或真实平台。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
@@ -34,7 +34,7 @@ translation_status: synced
 > “分层状态”表之后的小节是历史里程碑记录，说明某项能力当时如何被证明，
 > 不代表当前状态。
 
-本候选只在 Draft #285 上补知乎本地选题、签名图文与人工原生交接；远程草稿、真实指标和发布均未验。[证据](ZHIHU-V1-ACCEPTANCE.md)。
+本候选在 Draft #285 上补知乎本地选题、既有热点计划/导入、claim evidence 绑定、已授权 X 资产溯源与反向选题候选、建议式评论分析、7/14/30 天复盘与人工原生交接；真实账号、远程草稿、真实指标和发布均未验，真实验收仍 0/15。[证据](ZHIHU-V1-ACCEPTANCE.md)。
 
 ## 分层状态（2026-11-12）
 

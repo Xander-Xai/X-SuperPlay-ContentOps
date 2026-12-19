@@ -1,6 +1,6 @@
 # Documentation Index
 
-[Zhihu native local operations](ZHIHU-NATIVE-OPS.md) and [V1 candidate acceptance](ZHIHU-V1-ACCEPTANCE.md). Independent audit: [Zhihu V1 independent audit](ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md).
+[Zhihu native local operations](ZHIHU-NATIVE-OPS.md), [V1 candidate acceptance](ZHIHU-V1-ACCEPTANCE.md) and [V1 remaining-work spec](ZHIHU-V1-REMAINING-WORK-SPEC.md). Independent audit: [Zhihu V1 independent audit](ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md).
 
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 

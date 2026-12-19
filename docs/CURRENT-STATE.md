@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — Zhihu audit follow-up re-read: shared editorial planner accepts native answer/pin formats; zhihu_ops records an optional existing image channel; no new network, account, payment or publication path.
+> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — Zhihu audit follow-up: answer/pin planner formats; hotspot plan/import reuse; claim-evidence gate; X asset provenance/backfeed; advisory comment analysis; 7/14/30-day review. Public `zhihu-hot` fetch returned HTTP 500; no real account, comments, metrics, payment or publication path.
 > Last verified: 2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). This candidate imports the scoped long-form and media modules, adds an explicit X graphic draft entry and keeps the six default outputs. Earlier dates below are history. Live editor, operator sign-off, and publication remain unverified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
@@ -28,7 +28,7 @@
 > Sections below the "Layer status" table are historical milestone records;
 > they describe how a capability was proven, not what is current.
 
-This candidate adds only local Zhihu operations on top of Draft #285: scoped topic selection, signed graphic inputs and a manual native handoff. No remote draft, metrics or published sample. [Evidence](ZHIHU-V1-ACCEPTANCE.md).
+This candidate adds local Zhihu operations on top of Draft #285: scoped topic selection, existing-hotspot plan/import, claim-evidence binding, authorized X asset provenance and reverse topic candidate, advisory comment analysis, 7/14/30-day review and a manual native handoff. No real account, remote draft, metrics or published sample; real acceptance remains 0/15. [Evidence](ZHIHU-V1-ACCEPTANCE.md).
 
 ## Layer status (2026-11-12)
 

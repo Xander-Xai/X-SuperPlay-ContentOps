@@ -1,11 +1,11 @@
 # Architecture
 
-Zhihu is a native GRAPHIC_TEXT route: its local pilot DNA and manual handoff reuse the same ContentIntent, Bundle, media rights and signed copy; there is no separate workflow or external write. [Boundary](ZHIHU-NATIVE-OPS.md).
+Zhihu is a native GRAPHIC_TEXT route: its local pilot DNA and manual handoff reuse the same ContentIntent, Bundle, media rights, signed copy and SourceArtifact/ClaimLedger evidence; hotspot import, X asset provenance and review reuse existing modules, with no separate workflow or external write. [Boundary](ZHIHU-NATIVE-OPS.md).
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
-> Last verified: 2026-12-19 — Zhihu audit follow-up re-read: shared editorial planner accepts native answer/pin formats; zhihu_ops records an optional existing image channel; no new network, account, payment or publication path.
+> Last verified: 2026-12-19 — Zhihu audit follow-up: answer/pin planner formats, hotspot import reuse, claim-evidence binding, X asset provenance/backfeed, advisory comment analysis and 7/14/30-day review; no new production line or external write path.
 > Last verified: 2026-12-18 (X long-form candidate). Only VIDEO and GRAPHIC_TEXT are production lines. X has a manual editorial adapter on GRAPHIC_TEXT; X video is a VIDEO target. Per-task image choice and reconciliation live in the shared media module. The existing Bundle gate is unchanged. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.

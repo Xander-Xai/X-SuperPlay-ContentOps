@@ -1,12 +1,12 @@
 # X-SuperPlay-ContentOps
 
-知乎运营候选是图文平台入口，不是第三条产线；由本地候选筛选到人工编辑器交接，未验真实账号或运营。见 [知乎手册](docs/ZHIHU-NATIVE-OPS.md)。
+知乎运营候选是图文平台入口，不是第三条产线；由本地候选/热点导入、签名研究、claim evidence 与人工编辑器交接推进，另含 X 资产溯源、评论建议和 7/14/30 天复盘。真实账号、评论、指标与发布仍未验收；见 [知乎手册](docs/ZHIHU-NATIVE-OPS.md)。
 
 > 证据优先、多平台的内容运营运行时，为 Xander-Xai 服务。
 
 简体中文 | [English](README.en.md)
 
-> Last verified: 2026-12-19 — 知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
+> Last verified: 2026-12-19 — 知乎审计后续：共享选题规划器接受 answer/pin；zhihu_ops 增加热点导入、claim evidence 门禁、X 资产溯源/反向选题、评论建议与 7/14/30 天复盘；公共列表源实跑 HTTP 500，无真实账号、付费或发布路径。
 > Last verified: 2026-12-18 (X long-form candidate). 候选变更仅保留 VIDEO 与 GRAPHIC_TEXT 两条产线，X 长文走显式图文适配，不进入默认六平台批次。本轮尚无真实编辑器或 Provider 验收。 [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).

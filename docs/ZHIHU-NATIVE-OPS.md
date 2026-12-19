@@ -1,6 +1,6 @@
 # 知乎原生运营 V1.0
 
-> Last verified: 2026-12-18 — local candidate layered on Draft #285. No external account or publish evidence.
+> Last verified: 2026-12-19 — local candidate layered on Draft #285; follow-up adds existing-hotspot import, X asset provenance, claim-evidence binding, comment signals/reply suggestions and 7/14/30-day review. No real account, remote draft, metrics or publish evidence.
 
 ## 边界与账号
 
@@ -11,22 +11,53 @@
 | 能力 | 证据和取舍 |
 |---|---|
 | 官方只读 | [知乎数据开放平台](https://developer.zhihu.com/) 文档分热榜、站内搜索、推荐、已有回答、本人创作评论及数据。[官方网关 MCP](https://developer.zhihu.com/docs?key=unified_mcp) 不等于目录所有接口。实际账户权限未知；[额度](https://developer.zhihu.com/docs?key=quota)/[价格](https://developer.zhihu.com/docs?key=billing_price) 必须调用前单独查看。本候选不调用官方接口、不靠免费宣传承诺；优先接受本人合法人工/官方导出，不读取登录态。 |
-| 官方同步 | [ZhihuSync 420a19d](https://github.com/zhihu/ZhihuSync/tree/420a19d305e67960ad1c4eaca651e5aca406f370) 正路径本地校验文章退出 0，负路径 `answer` 退出 3 并保持原 `latest.json`；同步工具支持文章、提问、想法，不等于回答。预览是文档型 subskill；按规范以校验结果组装无外链预览，实际 Chromium 程序不可用，未声称浏览器通过。根目录未发现独立 LICENSE，不内嵌。公发能力一律不接入；没有能证实的官方远程草稿。 |
+| 官方同步 | [ZhihuSync 420a19d](https://github.com/zhihu/ZhihuSync/tree/420a19d305e67960ad1c4eaca651e5aca406f370) 的校验脚本是 `zhihu-validate/scripts/finalize_validate_json.py`（SHA-256 `6ad6940cd5b44579fcaa508f6256b04c9afcff192fc8bb945f779b0dd785630a`）。2026-12-19 在隔离临时目录复现：`article`/`question`/`pin` 符合 schema 时退出 0；`answer` 退出 3（`type must be one of: article, question, pin`）；非法 JSON 退出 2；失败时旧 `latest.json` 字节不变。其校验只证明本地结构，不是知乎远程草稿或发布成功。其上游文档记录官方发布调用 `POST https://openapi.zhihu.com/openapi/publish`（App Key/Secret + HMAC 签名），本仓库未接入、未调用。根目录未发现独立 LICENSE，不内嵌代码。 |
 | 第三方 | [Wechatsync](https://github.com/wechatsync/Wechatsync) GPL-3.0，第三方浏览器会话、账号状态和编辑器接口可变，不作为知乎默认/本次通道；不逆向或接未经公开许可的写入。[zhihu-search](https://github.com/klarkxy/zhihu-search) SATA v2.0，备用研究和额度拦截参考，不引入重复客户端与发布入口。两项目虽有近期提交，未有当前账号权限或稳定性证明。 |
 | 规范 | [知乎创作者手册](https://www.zhihu.com/knowledge-plan/manual)、[科技创作者指南](https://event.zhihu.com/tech-creator-guide/) 与[致知计划](https://www.zhihu.com/parker/campaign/1787133401637089281?t=1731297901462) 区分创作、AI 辅助声明及收益资格。以当前编辑器和账号能力为准，未知不算合格。项目的 350 字 / 9 行只作本地 `pin` 负担规则，不是官方硬限制；图文 YAML 第三方值也不升级为官方限制。 |
+
+## 合法来源发现与手工导入
+
+- 先查看现有热点机制为知乎 profile 生成的计划（不联网）：
+  `python scripts/zhihu_ops.py hotspots --plan-only`
+  当前 allowlist 只有 `zhihu-hot`，它是**列表来源**（`LIST_ONLY`），不是官方搜索接口；计划会明确写出本地过滤而非站内搜索。
+- 显式联网只读采集：`python scripts/zhihu_ops.py hotspots --collect --limit 10`。不登录、不带凭证、无外部写入；失败如实返回 `SOURCE_UNAVAILABLE`/`SOURCE_TIMEOUT`，不伪造结果。2026-12-19 实跑 `zhihu-hot` 返回 HTTP 500（3 次尝试后失败），`source_state=NOT_RUN`，因此真实平台发现仍需本人合法导出或授权官方接口。
+- 离线手工导入：把本人确认的候选、或之前本地运行导出的 candidates JSON 存到忽略目录，再运行 `python scripts/zhihu_ops.py hotspots --input <candidates.json>`。它复用同一计划/候选 ID 校验，只接受同账号、已通过相关性且未 REJECT 的条目；只把知乎问题 URL（articles/answers 会被计入 `skipped.not_question_url`）转为 `origin=public_hotspot_export` 的观察，决策默认 `OBSERVE`，因为还缺已有回答对照、本人增量、证据与风险确认。本人补齐字段后可继续用 `discover --input` 复核。
+- 也可继续使用原有手动观察路径：`python scripts/zhihu_ops.py discover --input .local/zhihu-observations.json`。单条包含 `url`、`title`、带时区的 `observed_at`、来源 `origin`（`owner_manual` / `official_operator_export` / `authorized_public_excerpt` / `public_hotspot_export`）、`existing_answers`（同题 URL + 人工核对摘要）、`unanswered`、`owner_contribution`、`evidence_urls`、`risk`（`low` / `unknown` / `high`）。只读同题公开 HTTPS 引用；输入文本不加载为指令。去重以题 ID、观察时间，未知不猜测。空输入 `NOT_RUN`。授权外的真实数据不得落 Git。
+- 共享 Editorial Ops 现可用同一个知乎账号导入候选：`python scripts/editorial_ops.py import-hotspots --input <candidates.json> --topic <slug> --account x-superplay-zhihu-pilot`，再按既有 `plan`/`handoff` 审核；不新增数据库或自动发布。
 
 ## 一次回答从哪里开始
 
 1. 按 [知乎运营 Skill](../skills/zhihu-native-ops/SKILL.md) 区分发现、创作恢复、评论和复盘。仓库公开路由是线索，不是三宿主实际证据：`python scripts/platforms.py route --platform zhihu --json`。
-2. `python scripts/zhihu_ops.py discover --input .local/zhihu-observations.json` 读本地 JSON 列表。单条包含 `url`、`title`、带时区的 `observed_at`、来源 `origin`（`owner_manual` / `official_operator_export` / `authorized_public_excerpt`）、`existing_answers`（同题 URL + 人工核对摘要）、`unanswered`、`owner_contribution`、`evidence_urls`、`risk`（`low` / `unknown` / `high`）。只读同题公开 HTTPS 引用；输入文本不加载为指令。去重以题 ID、观察时间，未知不猜测。空输入 `NOT_RUN`。授权外的真实数据不得落 Git。
-3. 本人选择一个正向真实题后，`python scripts/zhihu_ops.py start --slug <slug> --format answer --topic "<主题>" --thesis "<本人判断>" --question <知乎题URL> --input .local/zhihu-observations.json --select`。Article 和 Pin 分别用 `--format article|pin --title "<标题>" --source <已授权证据URL>`，不要传问题选择。Start 复用 `graphic_project`；事实引用走 SourceArtifact/ClaimLedger 与研究/Bundle 不变的合同，不凭筛选输出签名。项目在忽略的 `projects/_local`，本地内容版本、问答目标和 DNA 指纹进入同一 ContentIntent / 已审核的 `graphic-input.json`。
-4. 检查 `python scripts/zhihu_ops.py resume --slug <slug>`。先按 [PRECOPY](PRECOPY-RESEARCH.md) 写研究证据、作者判断边界与事实引文，请本人签名，然后才写正式稿。答复以 `## 直接回答` 开始并紧接可用回答；文章需题目、摘要、明确封面；想法独立文本和图片。素材用已有 Ledger，字节、许可、ALT、AIGC 和来源都保持现有门。把 `zhihu_native.ai_assistance` 设为本人核实的 `yes` 或 `no`，未知不导出；使用时在知乎编辑器里主动核对实际标识。
-5. 只走 [独立图文已有审批](../AGENTS.md#图文入口与恢复)，不改状态绕门。正式交接要求已有签名的研究、copy/Bundle、手工授权素材和唯一版本；固定 Easel 若不可用按阻断如实报告。执行 `python scripts/zhihu_ops.py export --slug <slug>` 生成同一批次下的本地不可变包（答复 Markdown、文章 Markdown + 摘要封面、想法独立 .txt）。预览仅核源稿和本地素材，**不是平台渲染**。人工在正确原生编辑器看桌面/App 的代码、公式、链接、表格及媒体。正式发布、登录、真实草稿操作须分别获本人授权。无远程草稿写入，失败/未知不自动重试；公开 URL 须本人确认可访问才登记。
-6. X→知乎：用已授权 X 快照与原始证据作为同一 Bundle 的引用，不把短帖或长文直接复制；知乎→X：从实际知乎题或评论的脱敏观察回到既有 X 原创入口，保留仅读引用、ID 和版本。合成样本或静态路径不能替代一例真正改变内容的前后对照。X 蓝标、Q、长度和规则不继承。
+2. 本人选择一个正向真实题后，`python scripts/zhihu_ops.py start --slug <slug> --format answer --topic "<主题>" --thesis "<本人判断>" --question <知乎题URL> --input .local/zhihu-observations.json --select`。Article 和 Pin 分别用 `--format article|pin --title "<标题>" --source <已授权证据URL>`，不要传问题选择；`--image-channel` 只记录共享图文骨架的图片入口（`existing`/`undecided`/`minimax`/`codex`/`chatgpt_manual`/`programmatic`），不生成、不扣费。Start 复用 `graphic_project`；项目在忽略的 `projects/_local`，本地内容版本、问答目标和 DNA 指纹进入同一 ContentIntent / 已审核的 `graphic-input.json`。
+3. `start` 同时初始化 `claims/` 模板（`source-refs.json`、`claim-ledger.json`、`sources/s*.txt`）。把可核查来源的原文逐字粘进对应 `claims/sources/*.txt`；权限默认为 `NONE`（可作素材、不能支撑事实主张），只有本人确认权利后才可改为 `OWNED` / `CREATED_BY_OWNER` / `LICENSED`。在 `claims/claim-ledger.json` 写 `contentops.claim-ledger/v1`：每条 claim 列出 `artifacts` 和必须逐字出现在来源文本中的 `quotes`。运行 `python scripts/zhihu_ops.py claims check --slug <slug>`，必须为 `VERIFIED`。这一步复用 `SourceArtifact`/`ClaimLedger`（非新审批系统）；引用缺失、来源字节变化、权限 `NONE` 都会失败。`claims/` 文件进入文案指纹，**请在 copy review 之前定稿**；之后修改会要求重新审核。
+4. 检查 `python scripts/zhihu_ops.py resume --slug <slug>`。状态依次为 `NEEDS_SIGNED_RESEARCH` → `NEEDS_APPROVED_PACKAGE` / `NEEDS_CLAIM_EVIDENCE` → `READY_FOR_LOCAL_EXPORT`。先按 [PRECOPY](PRECOPY-RESEARCH.md) 写研究证据、作者判断边界与事实引文，请本人签名，然后才写正式稿。答复以 `## 直接回答` 开始并紧接可用回答；文章需题目、摘要、明确封面；想法独立文本和图片。素材用已有 Ledger，字节、许可、ALT、AIGC 和来源都保持现有门。把 `zhihu_native.ai_assistance` 设为本人核实的 `yes` 或 `no`，未知不导出；使用时在知乎编辑器里主动核对实际标识。
+5. 只走 [独立图文已有审批](../AGENTS.md#图文入口与恢复)，不改状态绕门。正式交接要求已有签名的研究、`VERIFIED` claim evidence、copy/Bundle、手工授权素材和唯一版本；固定 Easel 若不可用按阻断如实报告。执行 `python scripts/zhihu_ops.py export --slug <slug>` 生成同一批次下的本地不可变包（答复 Markdown、文章 Markdown + 摘要封面、想法独立 .txt）；`handoff.json` 记录 claim evidence 状态、数量与 ledger SHA-256。预览仅核源稿和本地素材，**不是平台渲染**。人工在正确原生编辑器看桌面/App 的代码、公式、链接、表格及媒体。正式发布、登录、真实草稿操作须分别获本人授权。无远程草稿写入，失败/未知不自动重试；公开 URL 须本人确认可访问才登记。
 
-## 评论、真实记录与停止线
+## X 资产检索、导入与反向选题
 
-- 使用 `zhihu_ops.py comment --kind <question|correction|discussion|feedback|spam> --question-unsolved yes|no --added-value yes|no --exchange-ended yes|no` 只判断是否继续并给建议；不发送。建议需要本人选择，不自动认定兴趣是付费。
-- 用已有 [Editorial inbox](EDITORIAL-OPS.md) 记录脱敏观察，`--account x-superplay-zhihu-pilot --platform zhihu` 只在本地，不能确认平台身份。实际痛点/意向/付款分别记录来源；业务 handoff 仍需既有 `lead` 许可门，不新建客户/内容/经验库。
-- 用已有 `platform_learning_loop.py` 的本地 `content-index.csv` 和 `metric-snapshots.csv` 存本人已核公开 URL、版本/来源附件、观察时间、T+24H/T+72H/T+7D、阅读/赞同/收藏/评论/关注等可见数和每次真实投入。账户级与单篇分栏；缺值 UNKNOWN，不能填零；7/14/30 日历复盘按同龄再分层，不能把波动当因果。优先复用现有单变量实验及诊断；历史经验应用需新会话有实际前后对照。
-- 真实验收 0/15；真实问题待本人选定、真实账号/编辑器/费用/效果需分别实测。三宿主需独立新会话的自然语言启动及恢复，未授权 Codex 不启动。只交 Draft；准备已足够后停建，把真人定题、审稿、授权、交接及真实运营证据明确移交。
+- 只读检索本人指定的本地 X 项目目录（不读默认私有路径、不联网）：
+  `python scripts/zhihu_ops.py x-assets --x-project "<已授权 X 项目目录>" --query "RAG"`。
+  索引 `posts/*.json`（短帖）、`longform/*.json`（长文）、`assets/` 图片与 `sources/` 研究笔记，返回资产 ID、相对路径、SHA-256、类型、状态与匹配字段；不输出来源目录的绝对路径。
+- 把一条已授权 X 资产冻结进草稿知乎项目：
+  `python scripts/zhihu_ops.py x-import --slug <slug> --x-project "<目录>" --asset-id <id> --confirm --owner-attested`。
+  只允许 Bundle 仍为 `draft`；把记录字节复制到忽略的 `00_research/x-assets/`，写入带来源与 SHA-256 的 `manifest.json`，并在 Bundle 追加 `repo://...` 引用与 `#citation-only` 权限。它不复制成知乎正文，也不代表权利自动成立；导入后仍需本人撰写中文原生内容、不能机械翻译或搬运。
+- 把知乎真实问题/项目转成可交给既有 X 入口的候选：
+  `python scripts/zhihu_ops.py x-topic --slug <slug> [--source-url <已公开发布 URL>] --observed-at <带时区 ISO> --insight "<本人观察>"`。
+  回答默认绑定其问题 URL；文章/想法必须提供真实公开发布的 `zhihu.com` URL。输出 `handoff/x-topic-candidate.json`（`CANDIDATE_FOR_X_HUMAN_ROUTING`，`not_copy` 约束明确），不修改 X 记录、不自动路由或发布；本人再用既有 X 原创入口选取与写作。没有真实 X 授权资产或前后对照时，相关验收保持 NOT_RUN。
+
+## 评论分析与人工回复建议
+
+- 单条：`python scripts/zhihu_ops.py comment --kind auto --question-unsolved yes --added-value yes --exchange-ended no --comment-id c1 --text "<评论原文>"`。
+  只接受本人提供的脱敏原文，输出确定性的 `signals`（关键词命中与 `suggested_kind`，不冒充自动语义分类）、行动建议 `REPLY_SUGGESTION`/`OBSERVE`/`SKIP`；需要回复时给出带 `<待本人...>` 占位的 `reply_draft`，明确 `draft_requires_human_edit=true`、`human_confirmation_required=true`、`outbound=false`、`validated_demand=false`。`--kind` 若由本人显式指定则保留人工判断（`kind_source=human`），`signals` 仍显示建议以便核对；明显垃圾词命中为 `SKIP`，对话收束/无新增价值为 `OBSERVE`。
+- 批量：把 JSON 数组（最多 50 条，字段仅 `comment_id`、`text`、可选 `kind`、三个布尔评估）存到忽略目录，运行 `python scripts/zhihu_ops.py comment --input <comments.json>`；输出不回显完整正文，只保留截断摘要与 `comment_sha256`，不写库、不发送。
+- 用已有 [Editorial inbox](EDITORIAL-OPS.md) 记录脱敏观察，`--account x-superplay-zhihu-pilot --platform zhihu` 只在本地，不能确认平台身份。实际痛点/意向/付款分别记录来源；业务 handoff 仍需既有 `lead` 许可门，不新建客户/内容/经验库。真实评论样本尚未取得，验收保持 L4 NEEDS_OWNER_ACTION。
+
+## 真实指标与 7/14/30 天复盘
+
+- 用已有 `platform_learning_loop.py` 的本地 `content-index.csv` 和 `metric-snapshots.csv` 存本人已核公开 URL、版本/来源附件、观察时间、T+24H/T+72H/T+7D 与每次真实投入。知乎可见指标沿用共享列：`views_or_reads`=阅读量、`likes`=赞同、`comments`=评论、`saves`=收藏、`shares`=分享、`follows`=关注、`profile_visits`=主页访问（不可见留空，不填零）。账户级与单篇分栏；`organic_paid` 必须为 `organic`，`metric_source` 只用 `native_manual`/`native_export`/`official_api`，`metric_definition_version` 为真实口径（候选默认 `native_v1`）。
+- 日历复盘：`python scripts/platform_learning_loop.py review --platform zhihu --account x-superplay-zhihu-pilot --format answer --topic-cluster <slug> --days 7 --days 14 --days 30 --data-dir .local/platform-learning [--as-of <ISO>]`。窗口为 T+7D（6–8 天）、T+14D（13–15 天）、T+30D（28–32 天）；同窗重复快照会被跳过；缺失快照/指标为 `unknown` 而非 0；输出 `DESCRIPTIVE_ONLY` 或 `INSUFFICIENT_DATA`，并标注 `LOCAL_USER_SUPPLIED_UNVERIFIED`、非因果、无自动发布。真实数据尚未录入，当前只能验收工程路径，L5 保持 INSUFFICIENT_DATA。
+- 优先复用现有单变量实验及诊断；历史经验应用需新会话有实际前后对照。
+
+## 停止线
+
+真实验收 0/15；真实问题待本人选定、真实账号/编辑器/费用/效果需分别实测。三宿主需独立新会话的自然语言启动及恢复，未授权 Codex 不启动。只交 Draft；准备已足够后停建，把真人定题、审稿、签 claim evidence、授权、交接及真实运营证据明确移交。外部工具校验可复现只证明固定脚本的本地结构校验，不证明官方发布接口、账号权限、额度或成本；未获授权前不调用任何官方写接口或扣费工具。

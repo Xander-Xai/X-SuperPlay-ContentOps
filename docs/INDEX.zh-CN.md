@@ -4,7 +4,7 @@ language: zh-CN
 translation_status: synced
 ---
 
-[知乎原生本地运营手册](ZHIHU-NATIVE-OPS.md)和 [V1 候选验收](ZHIHU-V1-ACCEPTANCE.md)。独立验收：[知乎 V1 独立验收报告](ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md)。
+[知乎原生本地运营手册](ZHIHU-NATIVE-OPS.md)、[V1 候选验收](ZHIHU-V1-ACCEPTANCE.md)和 [V1 剩余工作 Spec](ZHIHU-V1-REMAINING-WORK-SPEC.md)。独立验收：[知乎 V1 独立验收报告](ZHIHU-V1-INDEPENDENT-AUDIT-2026-12-19.md)。
 
 # 文档索引
 

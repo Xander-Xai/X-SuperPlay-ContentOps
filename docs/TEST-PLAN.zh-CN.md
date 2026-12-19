@@ -4,7 +4,7 @@ language: zh-CN
 translation_status: synced
 ---
 
-`tests/test_zhihu_ops.py` 覆盖离线分流、签名门、失效和本地原生格式；编辑器、宿主发现和本人发布仍需实测。
+`tests/test_zhihu_ops.py` 覆盖离线分流、签名门、失效、本地原生格式、热点导入复用、claim evidence、X 资产溯源/反向选题与建议式评论分析；`tests/test_platform_learning_loop.py` 覆盖 7/14/30 天复盘。编辑器、宿主发现和本人发布仍需实测。
 
 # 测试计划
 
@@ -13,7 +13,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-19——知乎审计后续复核：共享选题规划器接受 answer/pin 原生格式，zhihu_ops 可记录已有图片入口；不新增网络、账号、付费或发布路径。
+> 最后验证：2026-12-19——知乎审计后续：answer/pin 规划格式、热点导入、claim evidence、X 资产溯源/反向选题、评论建议、7/14/30 天复盘；合成夹具保持离线，不替代真实平台证据。
 > 最后验证：2026-12-18 (X long-form candidate). 候选 CI 增列长文、图像选择及执行套件。样例为离线验证，不代替真实宿主、编辑器、Provider 或运营数据。 [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
