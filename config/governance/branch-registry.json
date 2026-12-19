@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/315-316-preserve-graphic-comparisons-and-links",
+      "pr": 337,
+      "created": "2026-12-19",
+      "purpose": "Draft: preserve mathematical comparisons and traceable citations in offline graphic platform drafts. Refs #315 and #316; no native editor or publication authorization.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
