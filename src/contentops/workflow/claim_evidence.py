@@ -110,6 +110,7 @@ def initialize(project: Path) -> Dict[str, Any]:
             url = str(item.get("url") or "").strip()
             sources.append({"id": ident, "type": "public_source", "title": title,
                             "path": relative, "permission": "NONE",
+                            "source_url": url,
                             "notes": f"Paste verbatim text from {url}; set permission only when rights are clear"})
             target = project / relative
             if not target.exists():
@@ -205,6 +206,115 @@ def check(project: Path) -> Dict[str, Any]:
         "source_refs_sha256": _digest(refs_path.read_bytes()) if refs_path.is_file() else None,
         "problems": problems, "production_ready": False, "publish_authorized": False,
     }
+
+
+def _source_file(project: Path, relative: Any):
+    text = str(relative or "").strip().replace("\\", "/")
+    if not text or text.startswith("/") or ".." in text.split("/"):
+        return None
+    path = (project / text).resolve()
+    try:
+        path.relative_to(project.resolve())
+    except ValueError:
+        return None
+    return path
+
+
+def pin(project: Path) -> Dict[str, Any]:
+    """Freeze the current bytes of each claim source into source-refs.json.
+
+    Pinning is a local operator action, not a fact check or approval. It records
+    the SHA-256/byte count so a later local snapshot change is detectable by
+    ``recheck`` and by ``ClaimLedger.verify``.
+    """
+    project = Path(project).resolve()
+    refs_path = project / SOURCE_REFS
+    refs_doc = _read_json(refs_path, SOURCE_REFS.as_posix())
+    if not isinstance(refs_doc, dict) or refs_doc.get("schema") != SOURCE_REFS_SCHEMA:
+        raise ValueError(f"source-refs.json schema must be {SOURCE_REFS_SCHEMA}")
+    sources = refs_doc.get("sources")
+    if not isinstance(sources, list) or not sources or len(sources) > MAX_SOURCES:
+        raise ValueError(f"source-refs.json needs 1..{MAX_SOURCES} sources")
+    pinned = []
+    for raw in sources:
+        if not isinstance(raw, dict):
+            raise ValueError("each source ref must be an object")
+        path = _source_file(project, raw.get("path"))
+        if path is None or not path.is_file() or path.is_symlink():
+            raise ValueError(f"{raw.get('id')}: source file is missing or unsafe")
+        raw = dict(raw)
+        raw["sha256"] = _digest(path.read_bytes())
+        raw["bytes"] = path.stat().st_size
+        pinned.append(raw)
+    refs_doc["sources"] = pinned
+    temp = refs_path.with_name(".source-refs.tmp")
+    with temp.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(refs_doc, ensure_ascii=False, indent=2) + "\n")
+    try:
+        temp.replace(refs_path)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"schema": SCHEMA, "state": "PINNED", "sources": len(pinned),
+            "source_refs_sha256": _digest(refs_path.read_bytes()),
+            "network_used": False, "production_ready": False,
+            "publish_authorized": False}
+
+
+def recheck(project: Path) -> Dict[str, Any]:
+    """Low-cost local recheck of pinned source snapshots; never fetches URLs."""
+    project = Path(project).resolve()
+    refs_path = project / SOURCE_REFS
+    if not refs_path.is_file():
+        return {"schema": SCHEMA, "state": "NOT_PROVIDED", "ok": False,
+                "detail": "claims/source-refs.json is missing", "sources": [],
+                "network_used": False, "auto_monitor": False,
+                "production_ready": False, "publish_authorized": False}
+    refs_doc = _read_json(refs_path, SOURCE_REFS.as_posix())
+    if not isinstance(refs_doc, dict) or refs_doc.get("schema") != SOURCE_REFS_SCHEMA:
+        raise ValueError(f"source-refs.json schema must be {SOURCE_REFS_SCHEMA}")
+    items = refs_doc.get("sources")
+    if not isinstance(items, list) or not items:
+        raise ValueError("source-refs.json has no sources")
+    results = []
+    counts = {"UNCHANGED": 0, "CHANGED": 0, "UNPINNED": 0, "MISSING": 0, "INVALID": 0}
+    for raw in items:
+        if not isinstance(raw, dict):
+            results.append({"id": None, "state": "INVALID"})
+            counts["INVALID"] += 1
+            continue
+        path = _source_file(project, raw.get("path"))
+        declared = str(raw.get("sha256") or "").strip().lower()
+        if path is None or not path.is_file() or path.is_symlink():
+            state, actual = "MISSING", None
+        else:
+            actual = _digest(path.read_bytes())
+            if not declared:
+                state = "UNPINNED"
+            elif declared != actual:
+                state = "CHANGED"
+            else:
+                declared_bytes = raw.get("bytes")
+                if declared_bytes is not None and str(declared_bytes) != str(path.stat().st_size):
+                    state = "CHANGED"
+                else:
+                    state = "UNCHANGED"
+        counts[state] += 1
+        results.append({"id": raw.get("id"), "path": raw.get("path"),
+                        "source_url": raw.get("source_url"),
+                        "state": state, "declared_sha256": declared or None,
+                        "actual_sha256": actual})
+    if counts["CHANGED"] or counts["MISSING"] or counts["INVALID"]:
+        state = "CHANGED"
+    elif counts["UNPINNED"]:
+        state = "UNPINNED"
+    else:
+        state = "UNCHANGED"
+    return {"schema": SCHEMA, "state": state, "ok": state == "UNCHANGED",
+            "counts": counts, "sources": results,
+            "note": "Local snapshot recheck only; external web pages are not polled. "
+                    "Re-capture the source text, pin it, re-check claims and re-review copy.",
+            "network_used": False, "auto_monitor": False,
+            "production_ready": False, "publish_authorized": False}
 
 
 def require(project: Path) -> Dict[str, Any]:

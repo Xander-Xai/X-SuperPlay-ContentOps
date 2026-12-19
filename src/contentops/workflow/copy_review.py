@@ -127,6 +127,14 @@ def copy_fingerprint(project: Path) -> str:
         if source.is_file():
             parts.append(b"graphic\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
+    claim_sources = project / "claims" / "sources"
+    if claim_sources.is_dir() and not claim_sources.is_symlink():
+        for source in sorted(claim_sources.rglob("*")):
+            if not source.is_file() or source.is_symlink():
+                continue
+            relative = source.relative_to(project).as_posix()
+            parts.append(b"claimsource\0" + relative.encode("utf-8") + b"\0"
+                         + source.read_bytes())
     return _sha(b"\n".join(parts))
 
 

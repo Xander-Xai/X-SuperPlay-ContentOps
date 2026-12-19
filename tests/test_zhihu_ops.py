@@ -48,6 +48,8 @@ def _add_claims(project: Path) -> None:
 
 QUESTION = "https://www.zhihu.com/question/123"
 FIXTURE = {"url": QUESTION, "title": "如何评估 RAG 技术？",
+           "question_detail": "希望了解可复现的 RAG 召回质量评估方法",
+           "reader_need": "读者需要可复现的 RAG 评估方法与证据",
            "observed_at": "2026-01-05T11:00:00+08:00", "origin": "owner_manual",
            "unanswered": "需要对照测试", "owner_contribution": "维护一组样本",
            "existing_answers": [{"url": QUESTION + "/answer/567", "summary": "给出通用方法"}],
@@ -209,11 +211,24 @@ class ZhihuTests(unittest.TestCase):
                     item = json.loads(graphic.read_text(encoding="utf-8"))
                     self.assertEqual(item["image_channel"], "programmatic")
                     item["zhihu_native"]["ai_assistance"] = "no"
+                    if fmt == "article":
+                        item["audience"] = "需要复核方法的读者"
+                        item["content_value"] = "给出可核查的合成技术观察"
                     graphic.write_text(json.dumps(item), encoding="utf-8")
-                    (path / "draft.md").write_text(
-                        "这是技术观察。 [一](https://example.invalid/one)"
-                        " [二](https://example.invalid/two) [三](https://example.invalid/three)\n",
-                        encoding="utf-8")
+                    if fmt == "article":
+                        (path / "draft.md").write_text(
+                            "# 一条可核技术观察\n\n"
+                            "这是合成测例，核心判断是技术观察需要证据与适用边界。"
+                            " [一](https://example.invalid/one)"
+                            " [二](https://example.invalid/two) [三](https://example.invalid/three)\n\n"
+                            "## 论证\n\n基于公开材料说明判断依据与取舍。\n\n"
+                            "## 适用边界\n\n仅用于合成测试，不代表真实平台验证。\n",
+                            encoding="utf-8")
+                    else:
+                        (path / "draft.md").write_text(
+                            "这是技术观察。 [一](https://example.invalid/one)"
+                            " [二](https://example.invalid/two) [三](https://example.invalid/three)\n",
+                            encoding="utf-8")
                     copy_review.decide_graphic_bundle(path, reviewer="Synthetic Reviewer",
                                                      opinion="new fixture", reviewed_at="2026-12-18T00:01:00Z",
                                                      repo_root=ROOT)
@@ -267,7 +282,8 @@ class ZhihuTests(unittest.TestCase):
                 payload["zhihu_native"]["ai_assistance"] = "yes"
                 payload_path.write_text(json.dumps(payload), encoding="utf-8")
                 (path / "draft.md").write_text(
-                    "## 直接回答\n先判断证据是否足够。\n\n合成例子："
+                    "## 直接回答\n先判断证据是否足够，再按 RAG 评估方法核对证据。\n\n"
+                    "合成例子，维护一组样本："
                     " [一](https://example.invalid/one) [二](https://example.invalid/two)"
                     " [三](https://example.invalid/three)\n", encoding="utf-8")
                 copy_review.decide_graphic_bundle(
@@ -288,6 +304,11 @@ class ZhihuTests(unittest.TestCase):
                 self.assertTrue((dest / out["images"][0]["preview_file"]).is_file())
                 self.assertEqual(out["claim_evidence"]["state"], "VERIFIED")
                 self.assertEqual(out["claim_evidence"]["claims"], 1)
+                self.assertTrue(out["creation_statement_local_only"])
+                self.assertEqual(out["platform_declaration"], "OWNER_MUST_SET_IN_EDITOR")
+                self.assertEqual(out["account_eligibility"], "UNKNOWN")
+                self.assertTrue(out["draft_review"]["human_review_required"])
+                self.assertFalse(out["draft_review"]["content_quality_passed"])
                 self.assertEqual(out, zhihu_ops.export(ROOT, slug))
                 import graphic_offline
                 ledger = path / "claims" / "claim-ledger.json"
@@ -587,9 +608,15 @@ class ZhihuTests(unittest.TestCase):
             item = json.loads(graphic.read_text(encoding="utf-8"))
             item["zhihu_native"]["ai_assistance"] = "no"
             graphic.write_text(json.dumps(item), encoding="utf-8")
+            item["audience"] = "需要复核方法的读者"
+            item["content_value"] = "给出可核查的合成技术观察"
+            graphic.write_text(json.dumps(item), encoding="utf-8")
             (path / "draft.md").write_text(
-                "这是技术观察。 [一](https://example.invalid/one)"
-                " [二](https://example.invalid/two) [三](https://example.invalid/three)\n",
+                "# 一条可核技术观察\n\n这是合成测例，核心判断是技术观察需要证据与适用边界。"
+                " [一](https://example.invalid/one)"
+                " [二](https://example.invalid/two) [三](https://example.invalid/three)\n\n"
+                "## 论证\n\n基于公开材料说明判断依据与取舍。\n\n"
+                "## 适用边界\n\n仅用于合成测试，不代表真实平台验证。\n",
                 encoding="utf-8")
             copy_review.decide_graphic_bundle(path, reviewer="Synthetic Reviewer",
                                              opinion="template claims reviewed",
@@ -603,6 +630,247 @@ class ZhihuTests(unittest.TestCase):
                 zhihu_ops.export(ROOT, path.name)
             _add_claims(path)
             self.assertEqual(zhihu_ops.resume(ROOT, path.name)["status"], "NEEDS_APPROVED_PACKAGE")
+        finally:
+            if path.is_dir():
+                shutil.rmtree(path)
+
+    def test_question_screening_uses_substance_and_treats_keywords_as_hints(self):
+        report = zhihu.candidates(ROOT, [FIXTURE])
+        candidate = report["candidates"][0]
+        self.assertEqual(candidate["decision"], "ANSWER")
+        self.assertTrue(candidate["keyword_hints_only"])
+        self.assertEqual(candidate["fit_basis"], "keyword_hint")
+        self.assertEqual(candidate["missing"], [])
+        no_keyword = {**FIXTURE, "title": "怎样整理一套个人知识管理流程？",
+                      "question_detail": "希望长期复用",
+                      "reader_need": "读者需要能落地的整理流程与例子",
+                      "owner_fit": "本人长期维护知识库，能提供真实实践与边界",
+                      "owner_contribution": "本人长期维护一组知识库模板",
+                      "with_kw": False}
+        no_keyword.pop("with_kw")
+        result = zhihu.candidates(ROOT, [no_keyword])["candidates"][0]
+        self.assertEqual(result["matched_terms"], [])
+        self.assertEqual(result["decision"], "ANSWER")
+        self.assertEqual(result["fit_basis"], "owner_fit")
+        missing = zhihu.candidates(ROOT, [{**FIXTURE, "reader_need": ""}])["candidates"][0]
+        self.assertEqual(missing["decision"], "OBSERVE")
+        self.assertIn("reader_need", missing["missing"])
+        no_fit = zhihu.candidates(ROOT, [{**FIXTURE, "title": "水果怎么保存？"}])["candidates"][0]
+        self.assertEqual(no_fit["decision"], "OBSERVE")
+        self.assertEqual(no_fit["fit_basis"], "none")
+
+    def test_answer_opening_accepts_direct_paragraph_and_rejects_preamble(self):
+        ctx = {**zhihu.native_context(ROOT, "answer", question=QUESTION, selection="0" * 64),
+               "ai_assistance": "no"}
+        pkg = {"title": "如何评估 RAG 技术？", "summary": "", "cover": None}
+        natural = "评估 RAG 系统时应先固定样本，再对照召回质量与证据。\n\n补充说明：[一](https://example.invalid/one)"
+        self.assertEqual(zhihu.native_body(ctx, pkg, natural), natural)
+        headed = "# 标题\n\n## 直接回答\n先给结论。\n\n展开说明。"
+        self.assertEqual(zhihu.native_body(ctx, pkg, headed), headed)
+        for bad in ("先做背景介绍，本文会从多个角度展开说明这个问题。",
+                    "## 直接回答", "## 背景\n\n这里介绍背景。", "太短"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "直接回答"):
+                zhihu.native_body(ctx, pkg, bad)
+
+    def test_answer_review_flags_off_topic_unsupported_repetition_and_missing_increment(self):
+        from contentops.platforms import zhihu_review
+        local = ROOT / "projects" / "_local"
+        local.mkdir(exist_ok=True)
+        path = local / ("test-zhihu-review-a-" + uuid4().hex)
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "obs.json"
+            fixture = {**FIXTURE,
+                       "existing_answers": [{"url": QUESTION + "/answer/567",
+                                             "summary": "先按固定样本划分召回集，再以人工标注计算召回率和精确率，最后对照基线"}]}
+            source.write_text(json.dumps([fixture], ensure_ascii=False), encoding="utf-8")
+            try:
+                zhihu_ops.start(ROOT, SimpleNamespace(
+                    slug=path.name, format="answer", input=source, question=QUESTION,
+                    select=True, topic="RAG 评估", thesis="固定样本加人工标注更可靠",
+                    title=None, source=[], image_channel="existing"))
+                _add_claims(path)
+                good = ("## 直接回答\n评估 RAG 应固定样本，维护一组样本并按召回质量对照证据。\n\n"
+                        "可核查来源：[一](https://example.invalid/one) [二](https://example.invalid/two)。\n")
+                (path / "draft.md").write_text(good, encoding="utf-8")
+                ok = zhihu_review.review_project(path)
+                self.assertTrue(ok["ok"])
+                self.assertFalse(ok["content_quality_passed"])
+                self.assertTrue(ok["human_review_required"])
+                self.assertEqual(ok["status"], "READY_FOR_HUMAN_REVIEW")
+
+                (path / "draft.md").write_text(
+                    "## 直接回答\n今天天气不错，适合去公园散步和晒太阳。\n\n"
+                    "[一](https://example.invalid/one)\n", encoding="utf-8")
+                off = zhihu_review.review_project(path)
+                self.assertIn("OFF_TOPIC_SIGNAL", {item["code"] for item in off["findings"]})
+
+                (path / "draft.md").write_text(good + "\n研究表明，该方法能提升 50% 的召回率。\n",
+                                               encoding="utf-8")
+                unsupported = zhihu_review.review_project(path)
+                self.assertIn("UNSUPPORTED_CLAIM_SIGNAL",
+                              {item["code"] for item in unsupported["findings"]})
+                (path / "draft.md").write_text(
+                    good + "\n研究表明，该方法能提升 50% 的召回率"
+                    " [来源](https://example.invalid/paper)。\n", encoding="utf-8")
+                supported = zhihu_review.review_project(path)
+                self.assertNotIn("UNSUPPORTED_CLAIM_SIGNAL",
+                                 {item["code"] for item in supported["findings"]})
+
+                (path / "draft.md").write_text(
+                    "## 直接回答\n" + fixture["existing_answers"][0]["summary"] + "。"
+                    " [一](https://example.invalid/one)\n", encoding="utf-8")
+                repeated = zhihu_review.review_project(path)
+                codes = {item["code"] for item in repeated["findings"]}
+                self.assertIn("REPETITION_SIGNAL", codes)
+                (path / "draft.md").write_text(
+                    "## 直接回答\n评估 RAG 应固定流程并按召回质量对照证据。\n\n"
+                    "[一](https://example.invalid/one)\n", encoding="utf-8")
+                missing_increment = zhihu_review.review_project(path)
+                self.assertIn("ORIGINAL_INCREMENT_MISSING",
+                              {item["code"] for item in missing_increment["findings"]})
+            finally:
+                if path.is_dir():
+                    shutil.rmtree(path)
+
+    def test_article_review_checks_context_argument_evidence_structure_and_boundary(self):
+        from contentops.platforms import zhihu_review
+        local = ROOT / "projects" / "_local"
+        local.mkdir(exist_ok=True)
+        path = local / ("test-zhihu-review-art-" + uuid4().hex)
+        try:
+            zhihu_ops.start(ROOT, SimpleNamespace(
+                slug=path.name, format="article", input=None, question=None, select=False,
+                topic="RAG 评估方法", thesis="可核技术观察需要证据与适用边界",
+                title="RAG 评估：样本、证据与边界",
+                source=["https://example.invalid/source"], image_channel="existing"))
+            _add_claims(path)
+            graphic = path / "graphic-input.json"
+            item = json.loads(graphic.read_text(encoding="utf-8"))
+            item.update({"summary": "说明 RAG 评估需要证据与边界",
+                         "audience": "需要评估方法的开发者",
+                         "content_value": "给出可复核的评估框架与边界",
+                         "cover": {"asset_id": "c1"}})
+            graphic.write_text(json.dumps(item, ensure_ascii=False), encoding="utf-8")
+            good = ("# RAG 评估：样本、证据与边界\n\n"
+                    "可核技术观察需要证据与适用边界，而不仅是单一指标。"
+                    " [一](https://example.invalid/one) [二](https://example.invalid/two)\n\n"
+                    "## 论点与证据\n\n固定样本并核对来源后，再比较召回质量。\n\n"
+                    "## 适用边界\n\n方法只适用于可标注样本，结果不代表所有线上流量。\n")
+            (path / "draft.md").write_text(good, encoding="utf-8")
+            ok = zhihu_review.review_project(path)
+            self.assertTrue(ok["ok"])
+            self.assertNotIn("ARTICLE_BOUNDARY_MISSING",
+                             {entry["code"] for entry in ok["findings"]})
+
+            (path / "draft.md").write_text("这个工具很好用，值得关注。", encoding="utf-8")
+            item["summary"] = ""
+            item["audience"] = ""
+            item["content_value"] = ""
+            item["cover"] = None
+            graphic.write_text(json.dumps(item, ensure_ascii=False), encoding="utf-8")
+            bad = zhihu_review.review_project(path)
+            codes = {entry["code"] for entry in bad["findings"]}
+            self.assertFalse(bad["ok"])
+            for code in ("ARTICLE_METADATA_MISSING", "NO_VISIBLE_EVIDENCE",
+                         "ARTICLE_STRUCTURE_WEAK", "ARTICLE_THESIS_MISSING",
+                         "ARTICLE_BOUNDARY_MISSING"):
+                self.assertIn(code, codes)
+        finally:
+            if path.is_dir():
+                shutil.rmtree(path)
+
+    def test_comment_advice_uses_answer_context_and_correction_stays_unverified(self):
+        answer = "## 直接回答\nRAG 评测集需要固定样本与人工标注。\n\n召回率按标注计算为 0.85。"
+        follow = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="你的 RAG 评测集是怎么做的？", comment_id="q1", answer_text=answer)
+        self.assertEqual(follow["kind"], "question")
+        self.assertTrue(follow["context"]["answer_provided"])
+        self.assertTrue(follow["context"]["answer_matched"])
+        self.assertIn("原回答中的", follow["reply_draft"])
+        self.assertIn("RAG", follow["context"]["answer_excerpt"])
+        self.assertTrue(follow["draft_requires_human_edit"])
+        self.assertFalse(follow["outbound"])
+        correction = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="召回率 0.85 这个数字不对", comment_id="c1", answer_text=answer)
+        self.assertEqual(correction["kind"], "correction")
+        self.assertTrue(correction["context"]["answer_matched"])
+        self.assertTrue(correction["correction_verification_required"])
+        self.assertEqual(correction["verification_status"], "NOT_VERIFIED")
+        self.assertIn("核对", correction["reply_draft"])
+        off = zhihu.comment_advice(
+            kind="auto", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="请问前端页面怎么布局？", comment_id="c2", answer_text=answer)
+        self.assertFalse(off["context"]["answer_matched"])
+        self.assertIn("answer_context_not_matched", off["context"]["unknowns"])
+        no_context = zhihu.comment_advice(
+            kind="question", question_unsolved=True, added_value=True, exchange_ended=False,
+            text="请问怎么用？", comment_id="c3")
+        self.assertIn("answer_not_provided", no_context["context"]["unknowns"])
+        batch = zhihu.comment_batch(
+            ROOT, [{"comment_id": "c1", "text": "RAG 评测集怎么做的？",
+                    "question_unsolved": True, "added_value": True, "exchange_ended": False}],
+            answer_text=answer, thread=["上一轮的追问：请说明样本量"])
+        self.assertTrue(batch["items"][0]["context"]["answer_matched"])
+        self.assertEqual(batch["items"][0]["context"]["thread_turns"], 1)
+        with self.assertRaises(ValueError):
+            zhihu.comment_advice(kind="question", question_unsolved=True, added_value=True,
+                                 exchange_ended=False, text="x", thread=["t"] * 11)
+
+    def test_claim_evidence_pin_and_recheck_detect_local_snapshot_change(self):
+        from contentops.workflow import claim_evidence, copy_review
+        with tempfile.TemporaryDirectory() as raw:
+            project = Path(raw) / "claim-project"
+            (project / "00_brief").mkdir(parents=True)
+            (project / "draft.md").write_text("draft", encoding="utf-8")
+            (project / "graphic-input.json").write_text("{}", encoding="utf-8")
+            claim_evidence.initialize(project)
+            _add_claims(project)
+            unpinned = claim_evidence.recheck(project)
+            self.assertEqual(unpinned["state"], "UNPINNED")
+            pinned = claim_evidence.pin(project)
+            self.assertEqual(pinned["state"], "PINNED")
+            self.assertEqual(claim_evidence.recheck(project)["state"], "UNCHANGED")
+            before = copy_review.copy_fingerprint(project)
+            source = project / "claims" / "sources" / "s1.txt"
+            source.write_text(source.read_text(encoding="utf-8") + "补充一句新事实。",
+                              encoding="utf-8")
+            changed = claim_evidence.recheck(project)
+            self.assertEqual(changed["state"], "CHANGED")
+            self.assertEqual(changed["counts"]["CHANGED"], 1)
+            self.assertNotEqual(before, copy_review.copy_fingerprint(project))
+            self.assertFalse(claim_evidence.check(project)["ok"])
+            self.assertFalse(changed["network_used"])
+            self.assertFalse(changed["auto_monitor"])
+
+
+    def test_export_blocks_on_draft_review_findings_even_after_copy_review(self):
+        local = ROOT / "projects" / "_local"
+        local.mkdir(exist_ok=True)
+        path = local / ("test-zhihu-review-gate-" + uuid4().hex)
+        try:
+            zhihu_ops.start(ROOT, SimpleNamespace(
+                slug=path.name, format="article", input=None, question=None, select=False,
+                topic="RAG 评估方法", thesis="可核技术观察需要证据与适用边界",
+                title="RAG 评估：样本、证据与边界",
+                source=["https://example.invalid/source"], image_channel="existing"))
+            _add_claims(path)
+            _review_fixture(path)
+            graphic = path / "graphic-input.json"
+            item = json.loads(graphic.read_text(encoding="utf-8"))
+            item["zhihu_native"]["ai_assistance"] = "no"
+            graphic.write_text(json.dumps(item, ensure_ascii=False), encoding="utf-8")
+            (path / "draft.md").write_text("这个工具很好用，值得关注。", encoding="utf-8")
+            copy_review.decide_graphic_bundle(
+                path, reviewer="Synthetic Reviewer", opinion="synthetic off-topic fixture",
+                reviewed_at="2026-12-18T00:02:00Z", repo_root=ROOT)
+            handoff = write_handoff(path, _build(path, platform="zhihu"))
+            package = build_package(path, handoff, graphic, ROOT, ROOT, bundle_root=ROOT)
+            write_package(path, package, ROOT)
+            self.assertEqual(zhihu_ops.resume(ROOT, path.name)["status"], "NEEDS_DRAFT_REVIEW")
+            with self.assertRaisesRegex(ValueError, "NEEDS_DRAFT_REVIEW"):
+                zhihu_ops.export(ROOT, path.name)
         finally:
             if path.is_dir():
                 shutil.rmtree(path)

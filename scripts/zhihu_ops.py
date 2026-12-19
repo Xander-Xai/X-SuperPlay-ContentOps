@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from contentops.platforms import zhihu, zhihu_x_assets
+from contentops.platforms import zhihu, zhihu_review, zhihu_x_assets
 from contentops.routing.models import RoutingError
 from contentops.workflow import claim_evidence, preresearch, shared_copy
 import graphic_offline
@@ -62,8 +62,21 @@ def resume(root, slug):
             or route.get("account_rules_sha256") != ctx["profile_sha256"]
             or route.get("native_observation_sha256") != ctx["attention"]):
         raise ValueError("native format, question or source evidence changed; rebind research")
+    if ctx["format"] == "answer":
+        question_path = project / "00_brief" / "zhihu-question.json"
+        if (not question_path.is_file() or question_path.is_symlink()
+                or zhihu.digest(question_path.read_bytes()) != ctx["attention"]):
+            raise ValueError("selected question observation is missing or changed; rebind research")
     research = preresearch.check(project)
     claims = claim_evidence.check(project)
+    try:
+        review = zhihu_review.review_project(project)
+    except (OSError, ValueError) as error:
+        review = {"ok": False, "status": "NEEDS_REVISION",
+                  "blocking": [{"code": "REVIEW_UNREADABLE", "severity": "blocking",
+                                "message": str(error)}],
+                  "review_required": [], "human_review_required": True,
+                  "content_quality_passed": False}
     package_ready = False
     if research["ok"]:
         try:
@@ -71,8 +84,10 @@ def resume(root, slug):
             package_ready = True
         except (OSError, ValueError, RuntimeError, KeyError):
             pass
-    if package_ready and claims["ok"]:
+    if package_ready and claims["ok"] and review["ok"]:
         status = "READY_FOR_LOCAL_EXPORT"
+    elif package_ready and claims["ok"]:
+        status = "NEEDS_DRAFT_REVIEW"
     elif package_ready:
         status = "NEEDS_CLAIM_EVIDENCE"
     elif research["ok"]:
@@ -83,6 +98,11 @@ def resume(root, slug):
             "question_url": ctx["question_url"], "research": research["state"],
             "claims": claims["state"], "claims_checked": claims["claims"],
             "claims_detail": "" if claims["ok"] else claims["detail"],
+            "draft_review": {"ok": review["ok"], "status": review["status"],
+                             "blocking": [item["code"] for item in review.get("blocking", [])],
+                             "review_required": [item["code"] for item in review.get("review_required", [])],
+                             "heuristic_only": True, "human_review_required": True,
+                             "content_quality_passed": False},
             "status": status,
             "external_action": "none", "publish_authorized": False}
 
@@ -126,6 +146,9 @@ def start(root, args):
         image_channel=getattr(args, "image_channel", "existing"), projects_dir=str(path.parent),
     ), editorial_profile=(profile.slug, profile.profile_version), native_context=ctx, emit=False)
     claim_evidence.initialize(path)
+    if fmt == "answer":
+        question_path = shared_copy.inside(path, "00_brief/zhihu-question.json")
+        shared_copy.write_once(question_path, zhihu.encode(found))
     return resume(root, args.slug)
 
 
@@ -137,6 +160,7 @@ def export(root, slug):
     if state["status"] != "READY_FOR_LOCAL_EXPORT":
         raise ValueError(state["status"] + ": existing research, copy, Bundle and media gates are mandatory")
     claims = claim_evidence.require(project)
+    review = zhihu_review.require(project)
     package_path, package, _ = graphic_offline.read_current(root, project)
     if (package.get("platform") or {}).get("platform_id") != "zhihu":
         raise ValueError("expected a reviewed Zhihu package")
@@ -166,7 +190,16 @@ def export(root, slug):
               "summary": package["summary"] if fmt == "article" else None,
               "body": body_file, "body_sha256": zhihu.digest(raw), "preview": "local-preview.html",
               "images": images, "cover": cover,
-              "ai_assistance": ctx["ai_assistance"], "aigc_provenance": artifact["aigc_provenance"],
+              "ai_assistance": ctx["ai_assistance"],
+              "creation_statement_local_only": True,
+              "platform_declaration": "OWNER_MUST_SET_IN_EDITOR",
+              "account_eligibility": "UNKNOWN",
+              "draft_review": {"status": review["status"],
+                               "blocking": [item["code"] for item in review["blocking"]],
+                               "review_required": [item["code"] for item in review["review_required"]],
+                               "heuristic_only": True, "human_review_required": True,
+                               "content_quality_passed": False},
+              "aigc_provenance": artifact["aigc_provenance"],
               "bundle_sha256": package["bundle_sha256"], "version": package["version"],
               "source_package_sha256": shared_copy.digest(package_path.read_bytes()),
               "portable_media_from_batch": True,
@@ -331,9 +364,13 @@ def main(argv=None):
     comments.add_argument("--text", default="", help="operator-supplied comment text; sanitized, not stored")
     comments.add_argument("--comment-id", default="")
     comments.add_argument("--input", type=Path, help="JSON array of comment rows for advisory batch review")
+    comments.add_argument("--answer-file", type=Path, help="original answer markdown for context matching")
+    comments.add_argument("--slug", help="local project slug whose draft.md is the original answer")
     claims = subs.add_parser("claims", help="graphic claim evidence backed by ClaimLedger/SourceArtifact")
-    claims.add_argument("action", choices=("init", "check"))
+    claims.add_argument("action", choices=("init", "check", "pin", "recheck"))
     claims.add_argument("--slug", required=True)
+    review_cmd = subs.add_parser("review", help="advisory draft review against question/sources/claims")
+    review_cmd.add_argument("--slug", required=True)
     assets = subs.add_parser("x-assets", help="read-only search over an operator-named local X project")
     assets.add_argument("--x-project", type=Path, required=True)
     assets.add_argument("--query", default="")
@@ -372,9 +409,27 @@ def main(argv=None):
                            limit=args.limit, timeout=args.timeout)
         elif args.command == "claims":
             project = location(ROOT, args.slug)
-            out = claim_evidence.initialize(project) if args.action == "init" else claim_evidence.check(project)
+            if args.action == "init":
+                out = claim_evidence.initialize(project)
+            elif args.action == "pin":
+                out = claim_evidence.pin(project)
+            elif args.action == "recheck":
+                out = claim_evidence.recheck(project)
+            else:
+                out = claim_evidence.check(project)
             print(json.dumps(out, ensure_ascii=True, indent=2))
-            return 0 if args.action == "init" or out.get("ok") else 4
+            if args.action == "recheck":
+                return 0 if out.get("state") == "UNCHANGED" else 4
+            return 0 if args.action in ("init", "pin") or out.get("ok") else 4
+        elif args.command == "review":
+            project = location(ROOT, args.slug)
+            report = zhihu_review.review_project(project)
+            receipt = shared_copy.inside(project, "receipts/zhihu-draft-review.json")
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            receipt.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                                encoding="utf-8")
+            print(json.dumps(report, ensure_ascii=True, indent=2))
+            return 0 if report["ok"] else 4
         elif args.command == "x-assets":
             out = zhihu_x_assets.index_x_assets(args.x_project, query=args.query, limit=args.limit)
         elif args.command == "x-import":
@@ -386,6 +441,17 @@ def main(argv=None):
                 ROOT, location(ROOT, args.slug), source_url=args.source_url,
                 observed_at=args.observed_at, insight=args.insight)
         elif args.command == "comment":
+            if args.answer_file and args.slug:
+                raise ValueError("use either --answer-file or --slug for context, not both")
+            answer_text = ""
+            if args.answer_file:
+                file = Path(args.answer_file)
+                if not file.is_file() or file.stat().st_size > 200_000:
+                    raise ValueError("missing or oversized answer context file")
+                answer_text = file.read_text(encoding="utf-8-sig")
+            elif args.slug:
+                project = location(ROOT, args.slug)
+                answer_text = shared_copy.inside(project, "draft.md").read_text(encoding="utf-8")
             if args.input is not None:
                 if args.text or any(value is not None for value in
                                     (args.question_unsolved, args.added_value, args.exchange_ended)):
@@ -393,7 +459,7 @@ def main(argv=None):
                 rows = _read_input(args.input)
                 if isinstance(rows, dict):
                     rows = rows.get("comments")
-                out = zhihu.comment_batch(ROOT, rows)
+                out = zhihu.comment_batch(ROOT, rows, answer_text=answer_text)
             else:
                 if any(value is None for value in
                        (args.question_unsolved, args.added_value, args.exchange_ended)):
@@ -401,7 +467,7 @@ def main(argv=None):
                 out = zhihu.comment_advice(
                     kind=args.kind, question_unsolved=args.question_unsolved == "yes",
                     added_value=args.added_value == "yes", exchange_ended=args.exchange_ended == "yes",
-                    text=args.text, comment_id=args.comment_id)
+                    text=args.text, comment_id=args.comment_id, answer_text=answer_text)
         else:
             raise ValueError("unknown command")
     except (OSError, ValueError, RuntimeError, KeyError, RoutingError) as error:
