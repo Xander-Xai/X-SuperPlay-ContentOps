@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-19T02:15:36+08:00",
+  "verified_at": "2026-12-20",
   "policy": {
     "persistent": [
       "main"
