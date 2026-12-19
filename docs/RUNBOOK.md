@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -553,8 +554,17 @@ path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
 creator UI yourself and run
 `video_deliver.py record --platform <id> --url <real-url>`, or run
 `video_deliver.py dispatch` with an operator grant and record the URL afterwards.
-`video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
-does not depend on the file name. A tool exit is not a publication; the URL is.
+`video_deliver.py pack` uses the target and SHA-256 from STRICT production and
+the matching CURRENT PASS QC receipt. It never guesses from other MP4s in
+final/. A byte replacement, a missing selected file, or stale cached package
+blocks selection rather than picking a backup. A local, technically verified
+package may still await human review. Record the named decision on the existing
+human-review.json for the exact video_target and video_sha256 before handoff;
+old path-only reviews cannot authorize it. A blurred horizontal carrier is only
+a diagnostic, not a differently reviewed delivery. For a local-only comparison
+use video_deliver.py plan --project <project> --diagnostic-video <filename.mp4>;
+it writes no derivatives and cannot be handed over. A tool exit is not a
+publication; the URL is.
 
 ## 7.1 X daily operations
 
@@ -836,3 +846,24 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Require a specific video orientation (#324)
+
+`video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
+
+The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
+
+### Extract a frame from the current video revision (#325)
+
+Use `video_deliver.py pack --project <project> --thumbnails` to crop three mechanical, not designed, cover candidates from the current first-caption endpoint (or the start if none is recorded). If the time is outside the actual video track or FFmpeg produces no image, the package contains no cover from that attempt. The previous output remains historical. The package records source video SHA, requested time, and image SHA and dimensions. Status and dispatch reject stale or legacy thumbnail mappings without matching provenance; re-pack rather than reusing old cover paths. Changing the caption anchor requires re-packing even if the video bytes did not change. This offline operation does not prove that a platform accepted the cover.
+
+### Move a video delivery package (#323)
+
+Move or copy the complete project directory. The package stores project-relative video, thumbnail, caption source and diagnostic carrier references. Status and dispatch resolve them against the project supplied now, not the original workspace. Unchanged reviewed bytes keep their identity; stale/missing media still blocks, and a changed caption or cover requires repacking. Older absolute-path packages must be replaced with `video_deliver.py pack`; they are not guessed or migrated automatically. Dispatch command receipts describe one invocation and may show then-current absolute arguments. They are not portable or replayable plans.
+
+### Check the actual display aspect (#312)
+
+The video plan measures exact display aspect from decoded stream metadata: coded width/height times sample aspect ratio, then rotation. Display dimensions shown as integer pixels are for readability only; exact ratio checks never round 3:4 into 9:16. An absent/unspecified sample aspect uses the standard square-pixel default; invalid metadata, unsupported rotation or zero dimensions block. This does not change platform settings or the orientation you requested. Repack an older package if its aspect evidence is missing or disagrees with the current file.
+
+
+**Local dual-line integration:** Use the signed TEXT_ARTICLE route and preresearch.py write-copy --format GRAPHIC_TEXT; reconcile other-line input on CONTENT_ROUTE_CONFLICT. Rebuild/check graphic-brief.json after a routed Brief change; never infer the route from the legacy graphic summary. make_content.py check, run --dry-run and run share one deliverable choice: default Markdown reviews locally; explicitly requested WeChat HTML requires its file and pinned toolchain. graphic_offline.py --verify-batch checks the actual draft and source package without recreating either. Video still requires its exact reviewed render and current QC; the separate external authorization gates remain.

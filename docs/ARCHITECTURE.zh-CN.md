@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-19——合成适配器在同目录暂存并解码候选后提升；质检消费者复核上游记录的视频 SHA，名称与路径相同不再推断成片版本。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。
@@ -364,3 +365,6 @@ FORK        → 最后手段
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 仍开放，等待真实双格式验收。
+
+
+**双线本地合流验收：** 已签 TEXT_ARTICLE 写稿与预检共用 GRAPHIC_TEXT 路由。图文摘要独立落盘并绑定原 Brief 摘要，离线产物使用可移动引用与实际草稿哈希；视频仍独立绑定现行成片、音画字幕质检及人工审核。

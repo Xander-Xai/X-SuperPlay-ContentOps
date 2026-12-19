@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-19 — Video output preservation and digest-bound technical QC cover local delivery integrity, not rights approval, native checks, or owner acceptance.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops slice realizes the manual-only X track operations (status, review, package, URL recording, offline metrics) without adding publication or automatic metric collection; the remaining P0 guards (router transitions and named-human/input-hash approval binding, file-verified media type, per-beat evidence, bookend/motion, STRICT production) close the V1–V10 requirements without changing product scope.
@@ -252,3 +253,6 @@ M0 → M1 → M2.0 → M2-M4 → M5 → M6
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+
+
+**Local dual-line integration:** Local graphic acceptance requires a readable package and preview; 204800 is a UTF-8 byte budget checked before writing. VIDEO acceptance still requires current render evidence and independent review. No platform editor, account or host readiness is implied.

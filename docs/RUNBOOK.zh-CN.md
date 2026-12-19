@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -394,8 +395,12 @@ python scripts/check_skill_references.py --json
 V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
 （跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
 （`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 取 `final/` 下第一个非 `before` 的
-`*.mp4`，因此不依赖文件名。人工上传后执行
+`final/<slug>.mp4`。`video_deliver.py pack` 只选严格生产记录中明确指定的成片，要求当前 QC 的目标和
+SHA-256 与该文件一致，不按名称寻找备份。缺片、同名替换、QC 不符或旧包均需重新
+核对。可以先离线打包供本人审阅，但 handoff 前必须在已有 human-review.json 记录
+绑定当前 video_target / video_sha256 的具名决定；只认路径的旧审核须复审。模糊补边的
+横版只供诊断，不能替代需要独立审核的横版成片。未审稿件只用 plan --diagnostic-video
+<文件名.mp4> 做只读检查，不生成衍生文件或进入交付。人工上传后执行
 `python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
 登记；工具退出码不是发布，URL 才是。
 
@@ -576,3 +581,24 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 显式指定交接视频方向（#324）
+
+`video_deliver.py plan --project <项目> --variant horizontal` 要求当前已选择的版本是具名审核通过、带原生素材质检的 1920×1080 横版。以实际显示尺寸和完整可解码性为准，不遍历备选文件；显式选 `--variant vertical` 同样拒绝横版。仅查看未审阅版本可用 `plan --diagnostic-video <文件.mp4> --variant horizontal`，结果标记为诊断。省略方向参数仍是原有精确选版规则；模糊填边载体仅诊断，不得代替原生版本。想换版本，先制作、质检和审核，不等同于发布授权。
+
+计算展示方向时先把像素宽高比应用到编码尺寸，再处理旋转。显式交接在生成命令前可能重新完整解码，不把缓存包当作当前成片仍可读的证明。
+
+### 从当前成片版本截取封面候选（#325）
+
+用 `video_deliver.py pack --project <项目> --thumbnails` 从当前首条字幕结束时刻机械裁切三种比例的静帧候选。没有字幕时从起点取；时间超出视频轨或 FFmpeg 没输出新图时不交接旧图。历史候选保留，当前包记录来源视频摘要、请求时刻及各新图的摘要和尺寸。仅改字幕锚点也要重打包；状态和交接拒绝无匹配来源的旧包或变化过的图片。机械截图不等于设计过的封面，不代表平台已接受。
+
+### 移动视频交接包（#323）
+
+整体复制或移动项目。包内视频、封面、字幕来源及诊断载体使用项目相对引用，状态和交接按本次指定的项目读取，不再使用旧路径。同一已审内容字节仍可核验；文件改变、缺失或字幕／封面变更会阻断旧交接。历史绝对路径包须用 `video_deliver.py pack` 重新打包，不猜路径、不自动迁移。交接命令回执可能包含当次解析出的绝对参数，仅作历史记录，不是可重放计划。
+
+### 核对成片的实际显示画幅（#312）
+
+用视频流编码宽高和像素宽高比求精确显示比例，再应用旋转。以整数展示的像素尺寸只是说明，校验不把 3:4 四舍五入成 9:16。像素比例未声明时用标准方形像素默认值；数据无效、旋转不支持或尺寸为零会阻断。不会更改平台配置或你选的横竖方向。旧包缺画幅证据或实测不一致时重新打包。
+
+
+**双线本地合流验收：** 签认 TEXT_ARTICLE 后使用 preresearch.py write-copy --format GRAPHIC_TEXT；遇 CONTENT_ROUTE_CONFLICT 先处理另一产线输入。路由 Brief 改动后须重建并复核 graphic-brief.json，不能从历史图文摘要推断路由。make_content.py check、run --dry-run 和 run 使用同一交付选择：默认 Markdown 供本地审阅，明确选公众号 HTML 必须有文件和固定工具。graphic_offline.py --verify-batch 核实际草稿及来源包，不自动补写。视频仍须现行 QC 与已审成片；外部授权各自独立。

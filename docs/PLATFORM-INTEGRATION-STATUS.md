@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-19. Local video planning now uses the exact FFprobe display ratio, with sample aspect and rotation, and refuses unknown geometry. A cached package without current aspect evidence must be repacked. Platform requirements are unchanged; no native account check, upload or publication was performed.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
@@ -157,3 +158,6 @@ a second production system.
 ## #219 shared copy (merged)
 
 Merged via PR #219 (12f9065d): six-platform offline package projection from reviewed shared copy. It does not create platform drafts, authorize publication, or change registry status or publication counts. Real-account operator acceptance remains pending; #211/#208 stay open for that.
+
+
+**Local dual-line integration:** This integration changes local graphic and video artifact contracts only. It neither verifies nor upgrades any platform, account capability, approval or remote adapter status.

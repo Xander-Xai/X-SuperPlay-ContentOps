@@ -251,6 +251,26 @@ def test_an_unchanged_bundle_keeps_no_revocation_marker():
     assert review["bundle_sha256"] == same
 
 
+def test_m5_review_records_current_bytes_without_approving_a_new_render():
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        receipts = project / "receipts"
+        receipts.mkdir()
+        target = "project://final/bundle-video.mp4"
+        (receipts / "human-review.json").write_text(json.dumps({
+            "reviewer": "synthetic reviewer", "decision": "APPROVE",
+            "video_target": target, "video_sha256": "a" * 64,
+        }), encoding="utf-8")
+        review = m5_production.stage_review(project, "bundle-video", {"report": {
+            "overall": "PASS", "graded_target": target, "graded_video_sha256": "b" * 64,
+        }})
+    assert review["review_revoked_reason"] == "VIDEO_CHANGED_OR_UNBOUND"
+    assert review["video_sha256"] == "b" * 64
+    assert review["video_target"] == target
+    assert review["state"] == "PENDING_FOUNDER_REVIEW"
+    assert review["decision"] is None and not review["production_ready"]
+
+
 def test_planned_video_platform_blocks_before_production():
     """A handoff that records a blocker must stop M5, not silently proceed."""
     with tempfile.TemporaryDirectory() as tmp:

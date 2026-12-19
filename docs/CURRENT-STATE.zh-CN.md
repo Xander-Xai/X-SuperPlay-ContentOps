@@ -11,7 +11,9 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`. 已读只读基线：#282 已合并、#356 同步登记。#352 双线是尚未合并的远端 Draft 输入，不是 main 的产线状态。组合树 CI、宿主及真实平台尚未验证。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
+> 历史视频候选实测：视频合成在目标同目录暂存，通过完整解码后原子替换；工作台及正式生产不沿用旧片或换片后的质检结果。本次未做原生账号验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
 > 最后验证：2026-12-12，`main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f`（自 2026-12-11 未变），`integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` 领先其上：M1 X 日常运营切片已落地——`src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` 提供 `status`/`review`/`package`/`publish`/`metrics`/`discover`，`today_status` 返回队列、候选与缺失输入，发现环节以网络全部禁用为前提复用既有离线热点栈，`draft_post` 绑定 `ContentIntent` 并拒绝为改过的主题复用旧审批，`draft_reply` 仅作建议，长文为 `NOT_SUPPORTED`；`scripts/editorial_workspace.py --x-project` 只读渲染同一状态。P0 其余守卫也已落地：`routing/router.py` 在写入时强制迁移表，并拒绝与自身路由矛盾的已存状态；`copy_review` 要求 schema、具名审阅人、书面意见与 `reviewed_at`，`routing.handoff` 要求非空具名真人；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级（未知代码失败关闭），且仅 `approved` Bundle 能通过 handoff 接缝；被拒派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe）；每个证据 beat 写自己的回执；`produce_video`/`m5_production` 对未确认 bookend 失败关闭、尊重 `motion:none`、生产默认 `STRICT`。新增套件：`test_x_daily.py`、`test_paid_lease_hardening.py`。未发生真实付费调用、媒体渲染、发布或账号动作；所有轨道 `production_ready` 仍为 false。
@@ -61,6 +63,26 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-20 本地创作指引
+
+| 项目 | 已核验状态 |
+|---|---|
+| 默认分支 | `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` |
+| 范围 | #282/#356 已在 main。#352 是未合并的整合输入，原候选本地 Skill 32 项通过；合流 CI、宿主和真实平台未验。 |
+
+### Git — 2026-12-19 双线本地合流候选
+
+| 项目 | 已核验状态 |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| 范围 | 仅合流候选：代码树 c07bf1bb 已本机通过生产 55、图文 26、视频平台 44、M5 交接 10，共 135 项。真实 Windows 宿主及平台另行验收。 |
+
+### Git — 2026-12-19 视频候选基线（远端只读核对）
+
+| Item | Observed |
+|---|---|
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
 
 ### Git — 2026-12-19 于 `main` @ `16b73859` 验证（PR #282 已合并）
 
@@ -1127,3 +1149,6 @@ QC 回执在被提交前会经过一道净化边界（`contentops.qc_canonical`�
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 已于 2026-12-09 在离线 AC 复核后关闭，真实双格式验收由 #199 跟踪。
+
+
+**双线本地合流验收：** 仅合流候选：代码树 c07bf1bb 已本机通过生产 55、图文 26、视频平台 44、M5 交接 10，共 135 项。真实 Windows 宿主及平台另行验收。

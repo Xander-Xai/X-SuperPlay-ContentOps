@@ -391,6 +391,90 @@ def test_one_measured_narration_segment_can_cover_multiple_visual_shots():
         assert aligned[1]["narration"] == ""
 
 
+def test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals():
+    from copy import deepcopy
+    from PIL import Image
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory(prefix="分镜 test ") as temp:
+        project = Path(temp).resolve()
+        audio = project / "fixture.wav"
+        measured = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                               "sine=frequency=440:duration=2", str(audio)], timeout=30)
+        assert measured.returncode == 0, measured.stderr
+        audio_length = m5_production._duration(audio)
+        assert audio_length == 2.0
+        titles = ["第一段", "第二段"]
+        script = {"lines": [{"id": key, "narration": title, "caption": title, "asset_id": asset}
+                            for key, title, asset in zip(("a", "b"), titles, ("one", "three"))],
+                  "visual_shots": [{"shot_id": "v1", "segment_id": "a", "asset_id": "one", "visual_role": "explain"},
+                                   {"shot_id": "v2", "segment_id": "a", "asset_id": "two", "visual_role": "explain"},
+                                   {"shot_id": "v3", "segment_id": "b", "asset_id": "three", "visual_role": "explain"}]}
+        assets = {}
+        for asset, colour in (("one", "red"), ("two", "blue"), ("three", "green")):
+            plate = project / f"{asset}.png"
+            Image.new("RGB", (160, 90), colour).save(plate)
+            assets[asset] = {"repo_path": str(plate), "type": "REAL_SCREENSHOT"}
+        good = [{"line_id": "a", "start": 0.0, "duration": 0.599},
+                {"line_id": "b", "start": 0.8, "duration": 0.9}]
+        source_receipt = project / "fixture.json"
+        def voice(timings):
+            source_receipt.write_text(json.dumps({"sha256": m5_production._sha256(audio),
+                "text_sha256": m5_production._text_sha("\n".join(titles)), "lines": timings}),
+                encoding="utf-8")
+            return m5_production.stage_narration(project, script, provider="existing",
+                                                  narration_audio=audio, narration_receipt=source_receipt)
+
+        good_voice = voice(good)
+        storyboard = m5_production.stage_storyboard(project, {}, script, good_voice, {}, assets)
+        shots = storyboard["storyboard"]["shots"]
+        assert [(row["shot_id"], row["start"], row["end"]) for row in shots] == [
+            ("v1", 0.0, 0.4), ("v2", 0.4, 0.8), ("v3", 0.8, 1.7)]
+        assert [row["narration"] for row in shots] == ["第一段", "", "第二段"]
+        saved = [project / "assets/voice/narration.wav", project / "receipts/narration.json",
+                 project / "script/storyboard.json"]
+        before = [item.read_bytes() for item in saved]
+        for times in ([good[0], {**good[1], "line_id": "a"}], good[::-1], good[:1],
+                      [good[0], {**good[1], "line_id": "unknown"}],
+                      [good[0], {**good[1], "line_id": None}],
+                      [good[0], {**good[1], "start": 0.3}],
+                      [good[0], {**good[1], "end": 1.2}],
+                      [good[0], {**good[1], "duration": 1.5}]):
+            try:
+                voice(times)
+            except m5_production.M5Blocked:
+                pass
+            else:
+                raise AssertionError("invalid time receipt reached storyboard")
+            assert [item.read_bytes() for item in saved] == before
+        for order in ((2, 0, 1), (0, 2, 1), (0, 0, 2), (0, 1)):
+            altered = {**script, "visual_shots": [script["visual_shots"][i] for i in order]}
+            try:
+                m5_production.stage_storyboard(project, {}, altered, good_voice, {}, assets)
+            except m5_production.M5Blocked:
+                pass
+            else:
+                raise AssertionError("bad authored order reached storyboard")
+            assert [item.read_bytes() for item in saved] == before
+
+        weighted = [{"shot_id": "a1", "segment_id": "a", "duration_weight": 1},
+                    {"shot_id": "a2", "segment_id": "a", "duration_weight": 2},
+                    {"shot_id": "b1", "segment_id": "b", "duration_weight": 0}]
+        unchanged = deepcopy(weighted)
+        try:
+            m5_production._align_shots_to_narration(weighted, good)
+        except m5_production.M5Blocked:
+            assert weighted == unchanged
+        else:
+            raise AssertionError("bad suffix partially aligned the earlier shots")
+        weighted[-1]["duration_weight"] = 1
+        float_boundary = [{**good[0], "duration": 0.801},
+                          {**good[1], "duration": 1.201}]
+        final = m5_production._align_shots_to_narration(weighted, float_boundary, duration_s=2.0)
+        assert final[0]["end"] == final[1]["start"] == 0.267
+        assert final[1]["end"] == final[2]["start"] == 0.8 and final[-1]["end"] == 2.0
+
+
 def test_proof_visual_shot_requires_an_evidence_reference():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -632,7 +716,7 @@ def test_the_same_asset_can_support_multiple_timeline_placements():
 
 
 def _script():
-    return {"lines": _lines()}
+    return {"lines": [{**_lines()[0], "id": "line-1"}]}
 
 
 def test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi():
@@ -1020,7 +1104,7 @@ def test_existing_narration_that_matches_is_reused_without_a_provider_call():
         receipt = project / "narration.json"
         receipt.write_text(json.dumps({
             "engine": "speech-2.8-hd", "voice": "fixture",
-            "text_sha256": _sha(text), "lines": _timings(0.5),
+            "text_sha256": _sha(text), "lines": [{"start": 0, "duration": 0.5}],
         }), encoding="utf-8")
         payload = m5_production.stage_narration(
             project, _script(), provider="existing",
@@ -1059,8 +1143,13 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
             build_options.append(options)
             local_assets.import_local_assets(options["assets_dir"], target, repo_root=root)
             (target / "final").mkdir(parents=True, exist_ok=True)
-            (target / "final" / "demo-project.mp4").write_bytes(b"rendered bytes")
-            report = {"overall": "PASS", "graded_target": "project://final/demo-project.mp4"}
+            video = target / "final" / "demo-project.mp4"
+            video.write_bytes(b"rendered bytes")
+            report = {
+                "overall": "PASS",
+                "graded_target": "project://final/demo-project.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            }
             (target / "receipts").mkdir(exist_ok=True)
             (target / "receipts" / "qc-report-demo-project.json").write_text(
                 json.dumps(report), encoding="utf-8")
@@ -1137,6 +1226,7 @@ def test_producer_review_mode_renders_local_draft_for_review():
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(json.dumps({
                 "graded_target": f"project://final/{target.name}.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                 "overall": "PASS"}), encoding="utf-8")
             return {"stages": {"visual_qc": {"state": "PASS"}},
                     "stage_timings_seconds": {"motion": 1.0},
@@ -1164,56 +1254,102 @@ def test_producer_review_mode_renders_local_draft_for_review():
 
 
 def test_local_motion_runs_each_placement_and_accepts_cache_reuse():
+    from process_utils import hidden_run
+    from unittest.mock import patch
+    from hashlib import sha256
+
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
         plan = {"shots": [
             {"id": "line-1", "asset_id": "motion-A1", "spec": "motion/one.json"},
             {"id": "line-2", "asset_id": "motion-A2", "spec": "motion/two.json"},
         ]}
-        plan_path = project / "motion" / "plan.json"
+        plan_path = project / "motion/plan.json"
         plan_path.parent.mkdir()
         plan_path.write_text(json.dumps(plan), encoding="utf-8")
-        script_path = project / "script" / "script.json"
+        script_path = project / "script/script.json"
         script_path.parent.mkdir()
-        original_script = {"lines": [{"id": "line-1", "asset_id": "A1"},
-                                      {"id": "line-2", "asset_id": "A2"}]}
-        script_path.write_text(json.dumps(original_script), encoding="utf-8")
-        commands = []
-        old_run = m5_production.hidden_run
+        script = {"lines": [{"id": "line-1", "asset_id": "A1"}, {"id": "line-2", "asset_id": "A2"}]}
+        script_path.write_text(json.dumps(script), encoding="utf-8")
+        for color in ("blue", "red"):
+            encoded = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                                  f"color={color}:s=160x96:d=1", "-c:v", "mpeg4", str(project / f"{color}.mp4")],
+                                 timeout=30)
+            assert encoded.returncode == 0, encoded.stderr
+        baseline = (project / "blue.mp4").read_bytes()
+        revised = (project / "red.mp4").read_bytes()
 
-        def fake_run(command, **_options):
-            commands.append(command)
-            payload = {"execution": {"state": "EXECUTED" if len(commands) == 1 else "REUSED",
-                                     "reused": len(commands) > 1,
-                                     "adapter_receipt": {"asset_id": "ok"}},
-                       "receipt": "receipts/executions/test.json"}
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        for backend in ("remotion", "huashu-art-motion", "huashu-motion"):
+            target, sidecar, canonical, index, *_ = m5_production._forced_render_paths(
+                project, backend, "motion-A1")
+            peer = target.with_name("motion-A2.mp4")
+            for path, data in ((target, baseline), (peer, baseline), (canonical, b"previous receipt"),
+                               (sidecar, b"old sidecar"), (index, b"old index")):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            commands = []
+            simulated = ["REUSED"]
+            expected = sha256(revised).hexdigest()
+            result_ref = "project://" + canonical.relative_to(project).as_posix()
 
-        m5_production.hidden_run = fake_run
-        try:
-            result = m5_production.stage_motion(
-                project, {"motion": {"backend": "huashu-art-motion",
-                                     "shot_plan": "motion/plan.json"}},
-                {"lines": [{"id": "line-1", "asset_id": "A1"},
-                           {"id": "line-2", "asset_id": "A2"}]},
-                require_copy_review=False, rerender_shots=("line-1",))
-            assert result == {"state": "OK", "backend": "huashu-art-motion", "shots": 2}
-            assert len(commands) == 2
-            assert all("--mode" in command and command[command.index("--mode") + 1] == "AUTO"
-                       for command in commands)
-            assert "--force-render" in commands[0]
-            assert "--force-render" not in commands[1]
-            receipt = json.loads((project / "receipts" / "motion-stage.json").read_text())
-            assert [row["placement_id"] for row in receipt["shots"]] == ["line-1", "line-2"]
-            assert [row["execution_state"] for row in receipt["shots"]] == [
-                "EXECUTED", "REUSED"]
-            assert [row["reused_render"] for row in receipt["shots"]] == [False, True]
-            assert receipt["forced_rerender_placements"] == ["line-1"]
-            assert json.loads(script_path.read_text()) == original_script
-            assert [command[command.index("--asset-id") + 1] for command in commands] == [
-                "motion-A1", "motion-A2"]
-        finally:
-            m5_production.hidden_run = old_run
+            def fake_run(command, **_options):
+                commands.append(command)
+                if command[command.index("--placement-id") + 1] != "line-1":
+                    return SimpleNamespace(returncode=0, stdout=json.dumps({
+                        "execution": {"state": "REUSED", "reused": True}}), stderr="")
+                if simulated[0] != "REUSED":
+                    target.write_bytes(revised)
+                    index.write_bytes(b"partial registration" if simulated[0] == "FAILED" else b"new index")
+                    canonical.write_text(json.dumps({"placement_id": "line-1", "asset_id": "motion-A1",
+                        "output_path": "project://" + target.relative_to(project).as_posix(),
+                        "sha256": expected}), encoding="utf-8")
+                payload = {"execution": {"state": simulated[0], "reused": simulated[0] == "REUSED"},
+                           "receipt": result_ref}
+                return SimpleNamespace(returncode=int(simulated[0] == "FAILED"),
+                                       stdout=json.dumps(payload), stderr="synthetic adapter failure")
+
+            def run(force=True):
+                return m5_production.stage_motion(
+                    project, {"motion": {"backend": backend, "shot_plan": "motion/plan.json"}},
+                    script, require_copy_review=False, rerender_shots=("line-1",) if force else ())
+            with patch.object(m5_production, "hidden_run", side_effect=fake_run):
+                run(force=False)
+                assert all("--force-render" not in command for command in commands)
+                commands.clear()
+                historical = (project / "receipts/motion-stage.json").read_bytes()
+                for failed in ("REUSED", "FAILED"):
+                    simulated[0] = failed
+                    try:
+                        run()
+                    except m5_production.M5Blocked:
+                        pass
+                    else:
+                        raise AssertionError("false or failed forced render was accepted")
+                    assert (project / "receipts/motion-stage.json").read_bytes() == historical
+                    assert target.read_bytes() == baseline and peer.read_bytes() == baseline
+                    assert canonical.read_bytes() == b"previous receipt" and index.read_bytes() == b"old index"
+                commands.clear()
+                simulated[0] = "EXECUTED"
+                result = run()
+                assert result == {"state": "OK", "backend": backend, "shots": 2}
+                assert len(commands) == 2 and "--force-render" in commands[0] and "--force-render" not in commands[1]
+                receipt = json.loads((project / "receipts/motion-stage.json").read_text())
+                assert receipt["shots"][0]["forced_render_state"] == "RENDERED"
+                assert receipt["shots"][0]["output_sha256"] == expected
+                assert receipt["shots"][1]["execution_state"] == "REUSED"
+                assert target.read_bytes() == revised and peer.read_bytes() == baseline
+                assert json.loads(script_path.read_text()) == script
+
+        with patch.object(m5_production, "hidden_run") as process:
+            try:
+                m5_production.stage_motion(project, {"motion": {"backend": "manim",
+                    "shot_plan": "motion/plan.json"}}, script,
+                    require_copy_review=False, rerender_shots=("line-2",))
+            except m5_production.M5Blocked as exc:
+                assert "forced render unsupported" in str(exc)
+            else:
+                raise AssertionError("unsupported force request passed")
+            process.assert_not_called()
 
 
 def test_shot_rerender_request_has_a_distinct_production_digest():
@@ -2535,6 +2671,7 @@ def main() -> int:
              test_huashu_source_cta_requires_all_prior_claims_in_verified_inventory,
              test_storyboard_preserves_each_narration_pause_inside_its_own_shot,
              test_one_measured_narration_segment_can_cover_multiple_visual_shots,
+             test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals,
              test_proof_visual_shot_requires_an_evidence_reference,
              test_reused_asset_needs_distinct_explanatory_variations_within_a_segment,
              test_visual_qc_flags_adjacent_duplicate_assets_and_requires_visual_evidence,

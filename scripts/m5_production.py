@@ -631,6 +631,46 @@ def _ocr_local_asset_for_placement(project: Path, placement_id: str,
     return mapped_id
 
 
+def _forced_render_paths(project: Path, backend: str, asset: str) -> list[Path]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", asset):
+        raise M5Blocked("forced re-render needs a filename-safe asset identifier")
+    group, prefix, manifest = {
+        "remotion": ("remotion", "animation", "remotion"),
+        "huashu-art-motion": ("huashu", "huashu", "huashu"),
+        "huashu-motion": ("huashu-motion", "huashu-motion", None),
+    }[backend]
+    video = project / "assets" / "generated" / group / f"{asset}.mp4"
+    paths = [video, video.with_suffix(".mp4.receipt.json"),
+             project / "receipts" / f"{prefix}-{asset}.json",
+             project / "sources/assets.json", project / "script/assets.json"]
+    if manifest:
+        paths.append(project / "work/m45" / f"{manifest}-media-manifest.json")
+    return paths
+
+
+def _forced_render_digest(project: Path, result: Dict[str, Any],
+                          placement: str, asset: str) -> str:
+    """Tie a completed forced render to its own canonical clip bytes."""
+    ref = result.get("receipt")
+    base = project.resolve()
+    if not isinstance(ref, str) or not ref.startswith("project://receipts/"):
+        raise M5Blocked(f"{placement}: forced render has no current clip receipt")
+    receipt_path = (base / ref.removeprefix("project://")).resolve()
+    if receipt_path.parent != base / "receipts":
+        raise M5Blocked(f"{placement}: forced render receipt is outside project receipts")
+    receipt = _read_json_or_none(receipt_path) or {}
+    output = receipt.get("output_path") or (receipt.get("output") or {}).get("path")
+    digest = receipt.get("sha256") or receipt.get("output_sha256")
+    if (not isinstance(output, str) or not output.startswith("project://assets/generated/")
+            or receipt.get("placement_id") != placement or receipt.get("asset_id") != asset):
+        raise M5Blocked(f"{placement}: forced render receipt does not identify this shot")
+    file = (base / output.removeprefix("project://")).resolve()
+    if (not file.is_relative_to(base / "assets" / "generated")
+            or not file.is_file() or not digest or _sha256(file) != digest):
+        raise M5Blocked(f"{placement}: forced render clip bytes do not match the receipt")
+    return digest
+
+
 def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], *,
                  require_copy_review: bool,
                  narration: Optional[Dict[str, Any]] = None,
@@ -913,6 +953,18 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
     if unknown_rerenders:
         raise M5Blocked("unknown motion placement requested for re-render: "
                         + ", ".join(unknown_rerenders))
+    if rerender_set:
+        selected = [row for row in shots if isinstance(row, dict)]
+        assets = [str(row.get("asset_id") or row.get("placement_id") or row.get("id") or "") for row in selected]
+        for row, asset in zip(selected, assets):
+            placement = str(row.get("placement_id") or row.get("id") or "")
+            if placement not in rerender_set:
+                continue
+            backend = _select_motion_backend(row, default_backend)
+            if backend not in {"remotion", "huashu-motion", "huashu-art-motion"}:
+                raise M5Blocked(f"{placement}: forced render unsupported by {backend}")
+            if assets.count(asset) != 1:
+                raise M5Blocked(f"{placement}: forced render needs an asset_id unique to this placement")
     seen_placements = set()
     adapter = ROOT / "scripts" / "huashu_motion_adapter.py"
     motion_adapter = ROOT / "scripts" / "huashu_motion_backend.py"
@@ -960,6 +1012,8 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                        str(project), "--render", "--backend", shot_backend,
                        "--spec", spec, "--placement-id", placement_id,
                        "--asset-id", asset_id, "--account", account_id, "--json"]
+            if placement_id in rerender_set:
+                command.append("--force-render")
             if str(shot.get("purpose") or "") == "test":
                 command.extend(["--purpose", "test"])
         elif shot_backend == "huashu-motion":
@@ -979,18 +1033,29 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                        "--asset-id", asset_id, "--json"]
             if placement_id in rerender_set:
                 command.append("--force-render")
-        proc = hidden_run(command, timeout=3600, cwd=str(ROOT),
-                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
-        try:
-            result = json.loads(proc.stdout or "{}")
-        except ValueError:
-            result = {}
-        execution = result.get("execution") or {}
-        if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
-            detail = (execution.get("error") or
-                      (result.get("decision") or {}).get("detail") or
-                      (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
-            raise M5Blocked(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
+        from contextlib import nullcontext
+        from contentops.media.generated_clip import restore_clip_files_on_error
+
+        preservation = (restore_clip_files_on_error(project, _forced_render_paths(project, shot_backend, asset_id))
+                        if placement_id in rerender_set else nullcontext())
+        with preservation:
+            proc = hidden_run(command, timeout=3600, cwd=str(ROOT),
+                              env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+            try:
+                result = json.loads(proc.stdout or "{}")
+            except ValueError:
+                result = {}
+            execution = result.get("execution") or {}
+            if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
+                detail = (execution.get("error") or
+                          (result.get("decision") or {}).get("detail") or
+                          (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
+                raise M5Blocked(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
+            forced_digest = None
+            if placement_id in rerender_set:
+                if execution.get("state") != "EXECUTED" or execution.get("reused") is not False:
+                    raise M5Blocked(f"{placement_id}: forced render did not execute; cached output cannot complete it")
+                forced_digest = _forced_render_digest(project, result, placement_id, asset_id)
         results.append({"placement_id": placement_id, "asset_id": asset_id,
                         "source_asset_id": shot.get("source_asset_id", line.get("asset_id")),
                         "segment_id": shot.get("segment_id", line.get("segment_id") or placement_id),
@@ -1000,6 +1065,8 @@ def stage_motion(project: Path, config: Dict[str, Any], script: Dict[str, Any], 
                         "backend": shot_backend,
                         "motion_syntax": shot.get("motion_syntax", "explicit-shot-plan"),
                         "execution_state": execution.get("state"),
+                        **({"forced_render_state": "RENDERED", "output_sha256": forced_digest}
+                           if forced_digest else {}),
                         "reused_render": execution.get("reused") is True,
                         "duration_s": shot.get("duration_s"),
                         "source_refs": shot.get("source_refs", []),
@@ -1139,6 +1206,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             f"narration provider {provider!r} is not reachable in this build; "
             f"refusing to fall back to the offline SAPI voice")
 
+    from contentops.workflow.m5_storyboard_stage import validate_script_visual_order
+    validate_script_visual_order(script, blocked_error=M5Blocked)
     text = "\n".join(line["narration"] for line in script["lines"])
     text_sha = _text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
@@ -1353,6 +1422,10 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             raise M5Blocked(
                 "the narration receipt carries no usable per-line timings; subtitles "
                 "cannot be aligned to this audio")
+        from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+        measured_duration = round(_duration(audio), 3)
+        validate_storyboard_inputs(script, {"lines": lines, "duration_s": measured_duration},
+                                   blocked_error=M5Blocked)
         if audio.resolve() != target.resolve():
             shutil.copyfile(audio, target)
         payload = {
@@ -1365,7 +1438,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             "audio": target.relative_to(project).as_posix(),
             "sha256": _sha256(target),
             "text_sha256": text_sha,
-            "duration_s": round(_duration(target), 3),
+            "duration_s": measured_duration,
             "lines": lines,
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
@@ -1378,6 +1451,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
         shutil.rmtree(work)
     wavs = _synthesize_windows(script["lines"], work)
     timings = _concat_with_pauses(wavs, target, work)
+    if len(timings) != len(script["lines"]):
+        raise M5Blocked("NARRATION_ALIGNMENT_INVALID: SAPI timing count differs from script")
     payload = {
         "schema": "contentops.m5-narration/v1",
         "engine": "windows_sapi",
@@ -1389,7 +1464,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
         "sha256": _sha256(target),
         "text_sha256": text_sha,
         "duration_s": round(_duration(target), 3),
-        "lines": timings,
+        "lines": [{**timing, "line_id": line["id"]}
+                  for line, timing in zip(script["lines"], timings, strict=True)],
         "quality_note": "local SAPI voice; robotic, not a production-grade voice track",
     }
     _write_json(project / "receipts" / "narration.json", payload)
@@ -1433,12 +1509,13 @@ def stage_subtitles(project: Path, script: Dict[str, Any], narration: Dict[str, 
 
 
 def _align_shots_to_narration(shots: List[Dict[str, Any]],
-                              narration_lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                              narration_lines: List[Dict[str, Any]],
+                              *, duration_s: float | None = None) -> List[Dict[str, Any]]:
     """Compatibility facade for storyboard timeline alignment."""
     from contentops.workflow import m5_storyboard_stage
 
     return m5_storyboard_stage.align_shots_to_narration(
-        shots, narration_lines, blocked_error=M5Blocked)
+        shots, narration_lines, blocked_error=M5Blocked, duration_s=duration_s)
 
 
 def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, Any],
@@ -2155,6 +2232,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                           narration_model=narration_model,
                           temporary_voice=temporary_voice,
                           cost_budget_cny=cost_budget_cny)
+    from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+    run_stage("narration_timeline", validate_storyboard_inputs, script["script"], narration,
+              blocked_error=M5Blocked)
     stages["narration"] = {"duration_s": narration["duration_s"],
                            "engine": narration["engine"],
                            "provider": narration.get("voice_provider", provider)}

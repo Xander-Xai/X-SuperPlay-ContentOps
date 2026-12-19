@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-19 — a current technical QC result binds the measured video SHA-256. A same-name replacement or a legacy receipt without bytes requires a fresh check; this is not human approval.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -301,3 +302,6 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+
+**Local dual-line integration:** Validate graphic preview portability and exact offline artifact bytes separately from publication quality. Verify video audio, timed subtitles, aspect ratio and reviewed render identity; synthetic negatives and signal checks do not replace human viewing/listening.

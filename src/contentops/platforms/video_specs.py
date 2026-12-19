@@ -338,10 +338,14 @@ def check(
             f"{float(size_mb):.1f}MB > {r['max_file_mb']}MB", str(row.get("max_file_mb_basis") or ""),
         ))
 
-    if aspect and str(aspect) != r["aspect_required"]:
+    if aspect == "UNKNOWN":
+        issues.append(_issue("ASPECT_UNVERIFIED", ISSUE_BLOCKER, "aspect",
+                             "未能测量成片显示画幅；请重新探测文件",
+                             str(row.get("aspect_basis") or "")))
+    elif aspect and str(aspect) != r["aspect_required"]:
         issues.append(_issue(
             "ASPECT_MISMATCH", ISSUE_BLOCKER, "aspect",
-            f"{aspect} != {r['aspect_required']}；本平台线只接受竖版成片",
+            f"{aspect} != {r['aspect_required']}；此交付路径需要配置的画幅",
             str(row.get("aspect_basis") or ""),
         ))
 

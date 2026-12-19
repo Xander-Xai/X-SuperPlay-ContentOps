@@ -43,6 +43,45 @@ def _registry(*entries):
     return {"schema": sr.REGISTRY_SCHEMA, "skills": list(entries)}
 
 
+class AuthoringGuideTests(unittest.TestCase):
+    def test_chooses_only_one_local_guide_without_execution_probe(self):
+        with mock.patch.object(sr, "resolve_capability") as adapter:
+            for name, stage in (("hyperframes", "timeline"), ("remotion", "react-clip")):
+                out = sr.authoring_guide(name, stage)
+                self.assertEqual(out["state"], "GUIDE_READ")
+                self.assertIn(f"Contract: {name}/{stage}", out["guide"])
+                self.assertFalse(out["execution_authorized"])
+                self.assertEqual(out["host_discovery"], "NOT_CHECKED")
+        adapter.assert_not_called()
+
+    def test_disabled_does_not_read_registry_and_wrong_scope_does_not_read_guide(self):
+        with mock.patch.object(sr, "load_registry") as registry:
+            self.assertEqual(sr.authoring_guide("hyperframes", "timeline", disabled=True)["state"], "SKIPPED")
+        registry.assert_not_called()
+        registry_data = sr.load_registry()
+        with mock.patch.object(sr, "load_registry", return_value=registry_data), \
+                mock.patch.object(Path, "read_text", side_effect=AssertionError("unexpected guide read")):
+            out = sr.authoring_guide("hyperframes", "react-clip")
+        self.assertEqual(out["reason"], "OUT_OF_SCOPE")
+        self.assertNotIn("guide", out)
+
+    def test_missing_empty_and_outside_guides_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs").mkdir()
+            (root / "docs" / "empty.md").write_text("# Pointer only", encoding="utf-8")
+            outside = root / "outside.md"
+            outside.write_text("not a guide", encoding="utf-8")
+            for path in ("docs/missing.md", "docs/empty.md", str(outside)):
+                data = {"authoring": {"hyperframes": {"stage": "timeline", "guide": path,
+                        "version": "0.8.222", "upstream": "https://example.com"}}}
+                with self.subTest(path=path), mock.patch.object(sr, "ROOT", root), \
+                        mock.patch.object(sr, "load_registry", return_value=data):
+                    out = sr.authoring_guide("hyperframes", "timeline")
+                    self.assertEqual(out["reason"], "AUTHORING_GUIDE_UNAVAILABLE")
+                    self.assertNotIn("guide", out)
+
+
 class MediaUseRegistrationTests(unittest.TestCase):
     def test_media_use_is_declared_in_the_committed_registry(self) -> None:
         data = sr.load_registry()

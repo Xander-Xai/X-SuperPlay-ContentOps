@@ -15,12 +15,14 @@ invoke a producer until every gate passes.
 Directly running ``produce_video.py`` or ``m5_production.py`` remains a
 diagnostic path; it is not gate-checked. Use this entry for real production.
 
-Exit codes: 0 ok, 2 usage, 4 blocked by a gate or the producer, 1 unexpected.
+Exit codes: 0 requested step finished (a graphic package still needs human
+review), 2 usage, 4 blocked by a gate or the producer, 1 incomplete/unexpected.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -154,6 +156,98 @@ def require_editorial_lane(project: Path, lane: str | None):
             "production_ready": False, "publish_authorized": False}
 
 
+def cmd_content_check(args) -> int:
+    project = _project(args.project)
+    report = gates.check_content(project)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["ok"] else BLOCKED_EXIT
+
+
+def cmd_rehearse(args) -> int:
+    """Read one local excerpt; attach feedback to the exact researched copy."""
+    from contentops.paths import trusted_project_root
+    from contentops.workflow import copy_review, preresearch
+
+    project = _project(args.project)
+    root = trusted_project_root(project, ROOT)
+    parts = project.relative_to(root).parts if root is not None else ()
+    if not (len(parts) == 1 and parts != ("_local",)
+            or len(parts) == 2 and parts[0] == "_local"):
+        raise gates.GateError("REHEARSAL_PROJECT_REQUIRED", "Choose a trusted content project.")
+
+    def stay_in_project(paths):
+        try:
+            local = all((project / path).resolve().is_relative_to(project) for path in paths)
+        except (OSError, RuntimeError):
+            local = False
+        if not local:
+            raise gates.GateError("REHEARSAL_LOCAL_FILES_ONLY",
+                                  "Rehearsal inputs must stay inside the selected project.")
+
+    def current_state():
+        # Guard every path read by the existing research and copy helpers.
+        stay_in_project((preresearch.RESEARCH_DIR, "00_brief", "receipts", "script", "motion"))
+        stay_in_project([path for _, path in preresearch.ARTIFACTS]
+                        + [preresearch.BRIEF_FILE, preresearch.RECEIPT,
+                           Path("script/storyboard.json")]
+                        + [Path("script") / name for name in copy_review.SOURCE_FILES]
+                        + list(copy_review.GRAPHIC_COPY_FILES) + list(copy_review.SOURCE_PATHS)
+                        + list((project / "script").glob("*.srt")))
+        research = preresearch.check(project)
+        if not research["ok"]:
+            raise gates.GateError("REHEARSAL_RESEARCH_REQUIRED",
+                                  f"Pre-copy research: {research['state']}. Recheck and approve it first.")
+        return research["artifacts_sha256"], copy_review.copy_fingerprint(project)
+
+    try:
+        research_sha, copy_sha = current_state()
+        graphic = gates._is_graphic_line(project)
+        relative = Path("draft.md" if graphic else "script/master.md")
+        path = project / relative
+        if not path.is_file():
+            raise gates.GateError("REHEARSAL_COPY_REQUIRED",
+                                  f"Prepare a text draft in {relative.as_posix()} first.")
+        excerpt = path.read_text(encoding="utf-8-sig").strip()
+        if not any(row.strip() and not row.lstrip().startswith("#")
+                   for row in excerpt.splitlines()):
+            raise gates.GateError("REHEARSAL_COPY_REQUIRED", "Add actual copy, not just a heading.")
+        # A local session ID; bind the project too without printing its path.
+        token = hashlib.sha256(f"{project}\0{research_sha}\0{copy_sha}".encode("utf-8")).hexdigest()
+        feedback = None
+        if args.for_preview is not None:
+            if args.for_preview != token:
+                raise gates.GateError("REHEARSAL_STALE",
+                                      "Project, research or copy changed. Read the current version first.")
+            raw = sys.stdin.read(602)
+            feedback = raw.strip()
+            if len(raw) == 602 or not 1 <= len(feedback) <= 600:
+                raise gates.GateError("REHEARSAL_FEEDBACK_REQUIRED",
+                                      "Give one short observation (1–600 characters) on standard input.")
+        # The operator may have modified the project while reading or typing.
+        if current_state() != (research_sha, copy_sha):
+            raise gates.GateError("REHEARSAL_STALE", "The research or copy changed. Try the current draft.")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise gates.GateError("REHEARSAL_INPUT_INVALID",
+                              "Check that the local draft and research files can be read.") from exc
+
+    print(json.dumps({
+        "state": "REHEARSAL_FEEDBACK_LOCAL" if feedback is not None else "REHEARSAL_LOCAL_ONLY",
+        "project": project.name, "format": "GRAPHIC_TEXT" if graphic else "VIDEO",
+        "preview_id": token, "source": relative.as_posix(), "copy_sha256": copy_sha,
+        "excerpt": excerpt[:1200], "excerpt_truncated": len(excerpt) > 1200,
+        "feedback": feedback,
+        "production_ready": False, "publish_authorized": False,
+        "next_step": (
+            "Revise the source manually. Re-check research if claims or sources change. "
+            "Then have the owner sign the current copy; feedback is not review."
+            if feedback is not None else
+            "Read this excerpt aloud or sketch it offline. Check the promise, clarity and evidence. "
+            "For feedback on this version, pass --for-preview with its ID and give one note on stdin."
+        ),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_check(args) -> int:
     project = _project(args.project)
     lane = require_editorial_lane(project, getattr(args, "lane", None))
@@ -192,10 +286,10 @@ def _render_article(project: Path, html: Path) -> str:
         write_receipt(receipt, project)
         return str(receipt.get("status"))
     except ArticleError as exc:
-        return f"BLOCKED: {exc}"
+        return f"BLOCKED:{exc.code}"
 
 
-def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
+def _produce_graphic(project: Path, delivery: Dict[str, Any]) -> Dict[str, Any]:
     """The gated producer for a GRAPHIC_TEXT project.
 
     Calling produce_video here (the 2026-11-12 acceptance bug) blocked the run
@@ -210,19 +304,51 @@ def _produce_graphic(project: Path, intent: Dict[str, Any]) -> Dict[str, Any]:
     from contentops.graphic import (GraphicPackageError, build_package,
                                     write_package)
 
+    from contentops.graphic.package import plan_delivery
+
     try:
+        if plan_delivery(project, ROOT) != delivery:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "local graphic output selection changed after preflight")
         package = build_package(project, handoff,
                                 project / "graphic-input.json", ROOT, ROOT,
                                 bundle_root=ROOT)
-        write_package(project, package, ROOT)
+        if package["platform"]["platform_id"] != delivery["platform_id"]:
+            raise gates.GateError("GRAPHIC_DELIVERY_STALE", "packaged platform differs from preflight")
+        artifacts = write_package(project, package, ROOT)
     except GraphicPackageError as exc:
-        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}")
+        raise gates.GateError("GRAPHIC_PACKAGE_BLOCKED", f"{exc.code}: {exc.detail}") from None
+    except (OSError, ValueError):
+        raise gates.GateError("GRAPHIC_PACKAGE_WRITE_FAILED",
+                              "Could not write the local graphic package.") from None
 
-    result: Dict[str, Any] = {"state": package.get("status"),
-                              "package": "receipts/graphic-package.json"}
-    article = project / "assets" / "article" / "article-gzh.html"
-    if article.is_file():
-        result["article"] = _render_article(project, article)
+    # An in-memory status is not evidence that the requested output opens.
+    # Inspect the existing writer's paired JSON package and text preview.
+    package_rel = Path("receipts/graphic-package.json")
+    preview_rel = Path("receipts/graphic-preview.md")
+    try:
+        current = json.loads((project / package_rel).read_text(encoding="utf-8"))
+        preview = (project / preview_rel).read_text(encoding="utf-8")
+        complete = (artifacts.get("package") == project.resolve() / package_rel
+                    and artifacts.get("preview") == project.resolve() / preview_rel
+                    and current == package and bool(preview.strip()))
+    except (OSError, ValueError, AttributeError):
+        complete = False
+    if not complete or package.get("status") != "AWAITING_MANUAL_REVIEW":
+        raise gates.GateError("GRAPHIC_PACKAGE_INCOMPLETE",
+                              "The package and its review preview could not both be verified.")
+
+    result: Dict[str, Any] = {"state": package["status"],
+                              "package": package_rel.as_posix(),
+                              "preview": preview_rel.as_posix()}
+    if delivery["format"] == "gzh-html":
+        result["article"] = _render_article(project, project / delivery["article"])
+        if result["article"] != "AWAITING_MANUAL_REVIEW":
+            raise gates.GateError(
+                "GRAPHIC_ARTICLE_BLOCKED",
+                "The base package is local, but the requested article preview failed. "
+                "Open the local article receipt or rerun the article validator.",
+                report={"article": result["article"],
+                        "package": result["package"], "preview": result["preview"]})
     return result
 
 
@@ -230,6 +356,11 @@ def cmd_run(args) -> int:
     project = _project(args.project)
     try:
         lane = require_editorial_lane(project, getattr(args, "lane", None))
+        content = gates.check_content(project, before_bootstrap=True)
+        if not content["ok"] and not content["bootstrap_allowed"]:
+            print(json.dumps({**content, "code": "CONTENT_PREFLIGHT_BLOCKED"},
+                             ensure_ascii=False, indent=2))
+            return BLOCKED_EXIT
         gates.ensure_inputs(project, ROOT)
         report = gates.require(project, root=ROOT)
         intent = gates.load_intent(project)
@@ -240,8 +371,9 @@ def cmd_run(args) -> int:
             print(json.dumps({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report},
                              ensure_ascii=False, indent=2))
             return 0
-        if gates._is_graphic_line(project):
-            result = _produce_graphic(project, intent)
+        graphic = gates._is_graphic_line(project)
+        if graphic:
+            result = _produce_graphic(project, report["graphic_delivery"])
         else:
             import produce_video
 
@@ -282,9 +414,13 @@ def cmd_run(args) -> int:
     }
     if lane is not None:
         receipt["editorial_lane"] = report["editorial_lane"]
+    if graphic:
+        receipt.update({key: result.get(key) for key in ("package", "preview")})
+        receipt["graphic_delivery"] = report["graphic_delivery"]
     gates._write_json(project / RUN_RECEIPT, receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
-    return 0 if result.get("state") == "QC_PASSED" else 1
+    expected_state = "AWAITING_MANUAL_REVIEW" if graphic else "QC_PASSED"
+    return 0 if result.get("state") == expected_state else 1
 
 
 def build_parser():
@@ -309,6 +445,16 @@ def build_parser():
     answer.add_argument("--reviewer", help="named person answering the gates")
     answer.add_argument("--opinion", help="written rationale")
     answer.set_defaults(func=cmd_answer)
+
+    content_check = sub.add_parser(
+        "content-check", help="read-only research, copy and citation check before production")
+    common(content_check)
+    content_check.set_defaults(func=cmd_content_check)
+
+    rehearse = sub.add_parser("rehearse", help="local read-through before copy review; no render or approval")
+    common(rehearse)
+    rehearse.add_argument("--for-preview", metavar="ID", help="bind a short stdin note to the exact preview")
+    rehearse.set_defaults(func=cmd_rehearse)
 
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
