@@ -36,12 +36,11 @@ def current(root, project, platform):
     package = shared_copy.document(package_path)
     lineage = shared_copy.verify_package(root, project, package)
     source = shared_copy.inside(root, lineage["source_project"])
-    canonical = shared_copy.verify_video(root, source)
     beats = shared_copy.document(shared_copy.inside(source, "script/lines.json"))["beats"]
-    if len(beats) != len(canonical["claim_lineage"]):
+    if len(beats) != len(lineage["claim_lineage"]):
         raise ValueError("canonical beat count changed")
     rows = []
-    for beat, claim in zip(beats, canonical["claim_lineage"]):
+    for beat, claim in zip(beats, lineage["claim_lineage"]):
         if (beat["claim_id"] != claim["claim_id"] or
                 shared_copy.digest(beat["text"].encode("utf-8")) != claim["text_sha256"]):
             raise ValueError("canonical beat changed")
@@ -56,7 +55,7 @@ def current(root, project, platform):
             "binding": {"shared_copy_id": lineage["shared_copy_id"],
                         "copy_sha256": lineage["copy_sha256"],
                         "package_sha256": shared_copy.digest(package_path.read_bytes())},
-            "original_title": canonical["title"], "title": canonical["title"],
+            "original_title": package["title"], "title": package["title"],
             "title_review_note": "", "claims": rows,
             "reviewer": None, "status": "DRAFT_ONLY",
             "production_ready": False, "publish_authorized": False}

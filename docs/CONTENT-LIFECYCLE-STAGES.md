@@ -9,6 +9,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > Last verified: 2026-12-18 An optional music audition is a production-local preview; it creates no lifecycle transition or publishable receipt.
 > Last verified: 2026-12-17 (X local candidate). Experience application receipts are private program records, not human approval, actual publication or proof of growth.
 > Last verified: 2026-12-13 — billable provider stages now have a supported recovery step (orphan, then evidence-gated reconcile or claim) and never an automatic second create; stage order unchanged.

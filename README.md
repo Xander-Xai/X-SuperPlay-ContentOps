@@ -4,6 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
+> 最后验证：2026-12-19 #305 候选将具名共享文案绑定到共用内容，图文只不依赖视频专属 motion/timeline.json；不新增生产或发布权限。
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > 最后验证：2026-12-18 草稿 #289 新增离线配乐试听，不新增生产或投递路由。见[制作工作流审计](research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md)。 签认预研后的本地文字试读见[内容先行验收](docs/CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序)，不等同文案审批。
 > Last verified: 2026-12-18 Draft #289 adds an offline BGM audition command, not a new production or delivery route. See the [workflow audit](research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md).
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。

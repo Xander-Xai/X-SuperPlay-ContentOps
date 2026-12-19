@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > Last verified: 2026-12-18 Draft #289 adds an offline BGM audition command, not a new production or delivery route. See the [workflow audit](research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md). A [local text rehearsal](docs/CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序) can follow signed research without granting copy approval.
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.

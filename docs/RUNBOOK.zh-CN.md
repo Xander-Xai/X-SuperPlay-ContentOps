@@ -13,6 +13,7 @@ translation_status: synced
 > 真实可执行命令。从实际脚本行为推导，非假设。
 > Draft #289：python scripts/make_content.py content-check --project <项目> 报告正式内容门的第一项阻断。预研签认在有效期内、文案尚未审批时，如需本地试读用 python scripts/make_content.py rehearse --project <项目>。如何按同版收反馈及保护私稿，见[内容先行验收基线](CONTENT-FIRST-ACCEPTANCE-2026-12-18.md#4-试读与验收顺序)。
 
+> 最后验证：2026-12-19 #305 候选将具名共享文案绑定到共用内容，图文只不依赖视频专属 motion/timeline.json；不新增生产或发布权限。
 > 最后验证：2026-12-18 可选离线试听用 `python scripts/audition_bgm.py --help`，输入要求见[制作工作流调研](../research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md)；只写私有 `.verify-tmp/`，不生成 M5 交付。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`

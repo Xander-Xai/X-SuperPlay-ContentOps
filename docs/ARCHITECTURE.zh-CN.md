@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-19 #305 候选将具名共享文案绑定到共用内容，图文只不依赖视频专属 motion/timeline.json；不新增生产或发布权限。
 > 最后验证：2026-12-18 可选配乐试听复用权利门、BGM planner 和已安装的 FFmpeg，不改变 M5 合成、供应商授权或发布。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
@@ -365,3 +366,7 @@ FORK        → 最后手段
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 仍开放，等待真实双格式验收。
+
+### 共享文案 v2：审核作用域
+
+具名视频文案审批在原回执绑定共用文案、主张及证据和许可记录，仍需现行的作者方向和预研签认。首次派生仍需完整视频审批与双方 handoff。已绑定的图文仅遇视频专属 `motion/timeline.json` 改动时可按原共用范围验证，即使视频仍需单独重审；其他稿件、分镜和素材改动保守失效。共用事实、证据、许可、审批撤回会阻断，图文自己的编辑与交付门独立。旧 v1 不自动升级，只有原完整审核可精确回算时才继续，不能回算须本人重审后明确重新绑定。

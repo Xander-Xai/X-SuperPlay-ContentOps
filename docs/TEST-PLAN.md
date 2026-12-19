@@ -6,6 +6,7 @@
 >
 > Content-first tests also cover a local video/text rehearsal, same-project feedback, input drift while receiving feedback, and the fact that a revision invalidates an old sign-off. They preserve the existing bootstrap and full preflight. These are local controls, not acceptance of creative quality, a real reviewer, a platform or a new host.
 
+> Last verified: 2026-12-19 Candidate #305 scopes a named shared-copy review to common content: only video motion/timeline.json is excluded from the graphic dependency. No new production or publication authority.
 > Last verified: 2026-12-18 Existing BGM suite now includes a real FFmpeg signal test and CLI audition using synthetic local WAVs when FFmpeg is available; this does not count as editorial or host acceptance.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
@@ -202,3 +203,5 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+#305 fixtures compare bytes from the real shared, native and offline CLI before/after timeline-only edits and after renewed video review; shared authority changes and explicit withdrawal block. Windows code page simulated, platform delivery not tested.
