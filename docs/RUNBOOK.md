@@ -515,9 +515,15 @@ python scripts\graphic_deliver.py --all
 - A valid locator returned by the bridge is recorded by fingerprint in ignored
   `.runtime/`, without retaining the title or URL. The receipt shows a short
   attempt ID and `bridge_reported`, not independent account or platform
-  verification or permission to publish. The guard does not cross checkouts
-  or include the separate `wechat_draft.py` official-API route. Do not clear
-  pending state to retry.
+  verification or permission to publish. Do not clear pending state to retry.
+- The separate `wechat_draft.py` official-API path has its own local attempt
+  record keyed on the configured AppID fingerprint, draft payload, and actual
+  cover bytes. The `publish` command creates a draft only. If it previously
+  received an official draft ID, rerunning returns that ID but makes no
+  API call; verify separately only with explicit authorization. If it lacks
+  a usable result, check the account's draft list manually. These protections
+  do not match drafts between official API and bridge, work across checkouts,
+  or prove SDK-internal or service-level exactly-once behavior.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 

@@ -65,7 +65,7 @@
 | Item | Verified state |
 |---|---|
 | Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; matched by read-only GitHub ref lookup |
-| Scope | The #313 Draft keeps a pending result from being re-submitted through a different graphic bridge entry in the same checkout. No live account verification, login, submission, spend or publication. |
+| Scope | Draft #330 covers the three graphic bridge entries; a stacked #313 candidate adds a separate pre-send attempt record and readback boundary for the official WeChat API. No shared cross-channel account identity, live login, submission, spend or publication. |
 
 ### Git — 2026-12-17 X closeout baseline and Draft #281 registry
 
