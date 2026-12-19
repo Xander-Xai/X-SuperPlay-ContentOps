@@ -624,6 +624,14 @@
       "purpose": "Draft mechanical thumbnail extraction tied to the selected cut and anchor, with stale-frame refusal. Stacked on Draft #341; Refs #325.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/323-portable-video-delivery",
+      "pr": 349,
+      "created": "2026-12-19",
+      "purpose": "Draft project-relative reviewed video, thumbnail and caption paths plus migration verification; stacked on #343. Refs #323.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
