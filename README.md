@@ -6,7 +6,7 @@
 
 简体中文 | [English](README.en.md)
 
-> Last verified: 2026-12-20 — 复核只读 TrendRadar → 知乎热点（按 `zhihu` 平台先过滤再限流）、`hotspot_candidates` → Editorial Ops 观察桥与三宿主只读启动/恢复探测；固定库已过期、无新鲜当前热榜/成品，真实账号、付费与发布仍未验证。
+> Last verified: 2026-12-20 — 复核只读 TrendRadar → 知乎热点（按 `zhihu` 平台先过滤再限流）、`hotspot_candidates` → Editorial Ops 观察桥与三宿主只读启动/恢复探测；现有固定入口成功取得新鲜公开列表 `2026-12-20.db`（254 行、20 条知乎问题行）并产生 2 条 `OBSERVE` 候选，导入 Editorial Ops 2 条观察但未成图文项目；无真实账号、付费或发布路径，真实验收 0/15。
 > Last verified: 2026-12-19 — 知乎原生创作后续：实质问题筛选（关键词仅提示）、回答/文章草稿预审、直答开头放宽、上下文评论建议、来源快照 pin/recheck、资格区分；公共列表源实跑 HTTP 500，无真实账号、付费或发布路径。
 > Last verified: 2026-12-18 (X long-form candidate). 候选变更仅保留 VIDEO 与 GRAPHIC_TEXT 两条产线，X 长文走显式图文适配，不进入默认六平台批次。本轮尚无真实编辑器或 Provider 验收。 [Acceptance](docs/X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。

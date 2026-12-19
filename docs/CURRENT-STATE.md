@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-20 — Zhihu audit follow-up on Draft #353: read-only TrendRadar SQLite filtered by `zhihu` before limit, explicit `--trendradar-db`, `hotspot_candidates` → Editorial Ops observation bridge, and three-host read-only start/resume probes. The pinned DB is 2026-11-11 and stale; the scheduled task is absent; no fresh hotspots, real output, account, payment or publication path. Concurrent `main` advanced to `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` (#282) without Zhihu capability.
+> Last verified: 2026-12-20 — Zhihu audit follow-up on Draft #353: read-only TrendRadar SQLite filtered by `zhihu` before limit, explicit `--trendradar-db`, `hotspot_candidates` → Editorial Ops observation bridge, and three-host read-only start/resume probes. The existing pinned entry produced fresh `2026-12-20.db` via existing public crawl (254 rows, 20 Zhihu question rows, 20 unique URLs); Zhihu path yielded 2 real `OBSERVE` candidates, 18 `NO_ACCOUNT_TERM` rejects; Editorial Ops imported added=2 observations only. `zhihu-hot` still HTTP 500; no selected real answer, graphic project, account, payment or publication path. Concurrent `main` is `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` (#356 docs/governance sync, no Zhihu capability); #285 conflict resolved in isolated worktree and pushed. Real acceptance 0/15.
 > Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — Zhihu native-creation follow-up: substance screening; answer/article advisory draft review; relaxed direct-answer opening; context-aware comment advice; source pin/recheck; eligibility distinction; prior hotspot/claim/X/review paths retained. Public `zhihu-hot` fetch returned HTTP 500; no real account, comments, metrics, payment or publication path.
 > Last verified: 2026-12-18, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` (Draft #283 candidate). This candidate imports the scoped long-form and media modules, adds an explicit X graphic draft entry and keeps the six default outputs. Earlier dates below are history. Live editor, operator sign-off, and publication remain unverified. [Acceptance](X-LONGFORM-UNIFIED-MEDIA-ACCEPTANCE.md)
 > Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
@@ -67,8 +67,8 @@ This candidate adds local Zhihu operations on top of Draft #285: substance-based
 
 | Item | State |
 |---|---|
-| Default branch | `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` (#282 merged concurrently; no Zhihu capability) |
-| Stack | Draft #285 is DIRTY after main advanced; Draft #286 is based on #285; Draft #353 is based on #286. None merged. Real acceptance 0/15; no account action. |
+| Default branch | `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` (#356 docs/governance sync; no Zhihu capability) |
+| Stack | Draft #285 DIRTY conflict was resolved in an isolated worktree and pushed as `0f9da7ac` (mergeable/clean, checks success); Draft #286 and #353 are based on the stack; none merged. Real acceptance 0/15; no account action. |
 
 ### Git — 2026-12-19 Zhihu audit follow-up (Drafts #285/#286 unmerged)
 

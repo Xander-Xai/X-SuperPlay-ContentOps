@@ -1,6 +1,15 @@
 # 知乎运营 V1.0：剩余工作 Spec
 
-> 状态：非 OK；本文件是后续工作清单，不是完成证明。核对日期：2026-12-19。
+> 状态：非 OK；本文件是后续工作清单，不是完成证明。核对日期：2026-12-20。
+
+## 2026-12-20 后续：PR #285 冲突处理、TrendRadar 新鲜实测与真实候选转接
+
+- 状态刷新：`main` 开始 `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`，并发推进至 `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（#356，文档/治理同步；main CI 50511190476 success）；#286 `1d3479e8`（OPEN/Draft，base #285 分支，`MERGEABLE/UNSTABLE`）；#353 代码候选 `9641d5e2`（后续文档提交见 PR final head）；#353 OPEN/Draft，未合并。主工作区未提交修改/`AGENTS.md` 并发修改/stash/其他 worktree 未触碰。
+- **#285 冲突处理**：独立 worktree `D:\Temp\AI-Agents\claude\pr285-audit-20261220` 核查原 `736b9e4f` 对 main 的 `DIRTY/CONFLICTING`，仅 `config/governance/branch-registry.json`、`docs/CURRENT-STATE.md`、`docs/CURRENT-STATE.zh-CN.md` 三份治理/日期文档冲突，无代码/测试冲突。保留 main 最新治理快照/登记与 #285 条目后，第二次并入 main #356 并推送 `0f9da7ac079b7bc68facfca61fb17343ea93ba30` 到 #285 分支；worktree `dev_check.py` 11/11 PASS；#285 同头 CI 50511893858/50511889267 全绿、`MERGEABLE/CLEAN`。merge-tree 已验证 #285→#286、#286→#353 无冲突；未推 main、未合并 PR。
+- **新鲜 TrendRadar 数据（现有入口）**：2026-12-19T16:37:52Z–16:41:46Z 运行 `python scripts/router_schedule.py run --home <隔离状态> --trendradar-home <固定 runtime> --account x-superplay-1024 --crawl-timeout 240 --interval-hours 24 --json`，exit 0；crawl exit 0、83.9s；写 `output/news/2026-12-20.db`（254 行、254 有 URL；20 条 `platform_id=zhihu`、20 唯一问题 URL、20 唯一标题；`created_at=2026-12-20 00:39:09` UTC+8 / `2026-12-19T16:39:09Z`；`stale=false`）与 `output/rss/2026-12-20.db`。无需登录/付费/消息；通知与 AI 关闭；未安装新抓取器。
+- **验证与转接**：`zhihu_ops hotspots --collect --limit 30 --timeout 8 --trendradar-db 2026-12-20.db`（16:42Z 左右）：`zhihu-hot` 仍 HTTP 500；`trendradar-sqlite` 过滤得 20 条知乎行、`NO_ACCOUNT_TERM` 拒绝 18 条、保留 2 条真实 `OBSERVE` 候选且 `hotspot_candidates`/observations 均 2 条、来源/抓取/收集时间完整。真实候选：`question/2117572483922633444`（David Baker AI 自查论文）与 `question/2117276225890807907`（AI 行业心理压力）；`discover` 缺 `existing_answers/evidence_urls/unanswered/owner_contribution/reader_need`、`risk=unknown`；`start --select` exit 4 `this observed question is not ready to answer` 且未创建项目。真实输出经 Editorial Ops `import-hotspots` `added=2`（仅观察，`plan` 0 variants）；**未交接成正式图文项目或成品**。旧 `2026-11-11.db` stale 拒绝逻辑仍保留，前轮测试（26/53/72/10/21/16/23）不重跑。
+- 三宿主只读启动/恢复证据保留不重跑（仍 `L4 PARTIAL`）；五公开候选/大纲保留，推荐 A 仍待 Owner 确认。完整真实回答/文章/想法、评论、指标、X 资产、三宿主完整项目与平台发布仍缺；真实 15 格 **0/15**，非 OK。
+- 下一步：Owner 从 A–E 或 2 条新鲜真实候选/自己的问题中选题，核实当前完整回答并补真实经历、证据、`risk=low`/公开范围；确认后才建项目/签研究/审稿/发布。是否持续运行现有 TrendRadar 入口或采用官方数据接口由本人决定并授权；不把清单过滤称站内搜索，不把历史库当当前热榜。
 
 ## TrendRadar 链路核查、最小修复与 Editorial Ops 桥：候选 9641d5e2
 
