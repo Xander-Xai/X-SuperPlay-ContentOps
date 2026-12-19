@@ -776,6 +776,14 @@
       "purpose": "Draft dual-line ContentOps offline/UAT integration against current main; no merge, platform authorization or publication.",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/275-x-longform-local-review",
+      "pr": 360,
+      "created": "2026-12-20",
+      "purpose": "Draft text-only offline X Longer Post and Article author review (Refs #275); no platform eligibility, native handoff or publication.",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
