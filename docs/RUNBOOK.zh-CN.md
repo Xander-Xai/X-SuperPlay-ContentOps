@@ -10,6 +10,8 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-19（#313） 三个图文草稿桥接入口用短尝试号和回执指纹对账，不自动重投未知结果。
+
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -316,10 +318,15 @@ python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-gr
 python scripts\graphic_deliver.py --all
 ```
 
-- `dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
-  缺任一项时它只打印将要执行的 argv。
-- `graphic_deliver.py` 让一个桥接进程在整个批次中存活，只有 CLI 打出 `✓` **且**返回
-  URL 才算该平台交付成功。每次调用都只创建草稿。
+- 视频的 `video_deliver.py dispatch` 需要 `--execute` 和运营授权（`--grant`），
+  缺任一项只给计划，不上传。
+- 批量图文、`platform_delivery.py dispatch`、现有登录后投递共用一份工作树内的草稿
+  尝试记录，按已注册平台、实际正文、标题与可选封面指纹识别。结果不明时停止该稿件；
+  由本人到平台草稿箱核对。同工作树换入口、换桥接会话或换回执位置都不会重投相同稿件。
+- 桥接器返回有效定位符时，在 Git 忽略的 `.runtime/` 只记录回执指纹，不保存
+  标题或 URL。结果给出短尝试号及 `bridge_reported`，不等于账号或平台验证，
+  也不是发布授权。保护不跨工作树，不含独立的 `wechat_draft.py` 官方 API
+  路径。不要清除待核记录来重试。
 - 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，
   绝不被导入。
 

@@ -4,6 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19（#313） All graphic draft bridge entries reconcile by short attempt ID and a receipt fingerprint without re-sending an unknown result.
+
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -502,11 +504,20 @@ python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-gr
 python scripts\graphic_deliver.py --all
 ```
 
-- `dispatch` runs an external uploader and requires `--execute` **and** an
-  operator grant (`--grant`); without both it prints the argv it would run.
-- `graphic_deliver.py` keeps one bridge process alive for the whole batch and
-  counts a platform as delivered only when the CLI printed `✓` **and** a URL came
-  back. Every call creates a draft.
+- `video_deliver.py dispatch` requires `--execute` and an operator grant
+  (`--grant`); without either it reports the plan instead of uploading.
+- Graphic batch delivery, `platform_delivery.py dispatch`, and the existing
+  login-assisted delivery path share one checkout-local draft attempt record.
+  The key is the registered platform and the actual article, title, and
+  optional cover bytes. An unclear result stops that submission and requires
+  the operator to inspect the platform draft list. Switching entry points,
+  bridge sessions, or output reports does not resend that payload.
+- A valid locator returned by the bridge is recorded by fingerprint in ignored
+  `.runtime/`, without retaining the title or URL. The receipt shows a short
+  attempt ID and `bridge_reported`, not independent account or platform
+  verification or permission to publish. The guard does not cross checkouts
+  or include the separate `wechat_draft.py` official-API route. Do not clear
+  pending state to retry.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 

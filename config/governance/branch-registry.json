@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-17T11:12:18+08:00",
+  "verified_at": "2026-12-19",
   "policy": {
     "persistent": [
       "main"
@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/313-shared-graphic-draft-reconciliation",
+      "pr": 330,
+      "created": "2026-12-19",
+      "purpose": "Draft #313 for checkout-local reconciliation across the three Wechatsync draft entry points; no direct API change, spend or publication.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
