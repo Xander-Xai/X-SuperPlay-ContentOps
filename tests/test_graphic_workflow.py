@@ -167,7 +167,7 @@ def test_cover_is_selected_by_role_independent_of_scope_and_order():
                                         _input(project, cover_asset_id="cover", images=rows),
                                         ROOT, repo)
                 selected = resolve_cover(package, project, repo)
-                assert selected[0] == expected
+                assert selected[0] == expected.resolve()
                 assert cover_report(selected, "wechat_article")["state"] == state
         assert resolve_cover({"images": package["images"]}, project, repo) is None
         assert cover_report(None, "wechat_article", no_cover=True)["reason"] == "EXPLICIT_NO_COVER"
