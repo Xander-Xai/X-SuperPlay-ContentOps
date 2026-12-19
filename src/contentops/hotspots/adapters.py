@@ -543,8 +543,16 @@ class TrendRadarSqliteAdapter:
     OPTIONAL_COLUMNS = ("url", "created_at", "first_crawl_time", "crawl_count")
 
     def __init__(self, db_path: Optional[str] = None, *,
+                 platforms: Optional[Tuple[str, ...]] = None,
                  stale_after_hours: float = TRENDRADAR_STALE_HOURS) -> None:
         self.db_path = db_path
+        if isinstance(platforms, str):
+            raise ValueError("platforms must be a sequence of platform ids, not a string")
+        cleaned = tuple(dict.fromkeys(
+            str(item).strip() for item in (platforms or ()) if str(item).strip()))
+        if len(cleaned) > 50:
+            raise ValueError("too many platform filters")
+        self.platforms = cleaned
         self.stale_after_hours = stale_after_hours
 
     def _resolve_path(self) -> Optional[str]:
@@ -648,8 +656,15 @@ class TrendRadarSqliteAdapter:
                     ("title", "platform_id", "rank") + self.OPTIONAL_COLUMNS
                     if name in lowered]
         order = f"{lowered['platform_id']}, {lowered['rank']}"
+        where = ""
+        params: Tuple[str, ...] = ()
+        if self.platforms:
+            placeholders = ", ".join("?" for _ in self.platforms)
+            where = f" WHERE {lowered['platform_id']} IN ({placeholders})"
+            params = self.platforms
         rows = connection.execute(
-            f"SELECT {', '.join(selected)} FROM {table} ORDER BY {order}").fetchall()
+            f"SELECT {', '.join(selected)} FROM {table}{where} ORDER BY {order}",
+            params).fetchall()
 
         db_date = _date_from_filename(path)
         items: List[RawItem] = []
@@ -746,12 +761,13 @@ class FixtureAdapter:
                            requested=limit)
 
 
-def adapter_for(source: Source, *, trendradar_db: Optional[str] = None) -> Any:
+def adapter_for(source: Source, *, trendradar_db: Optional[str] = None,
+                trendradar_platforms: Optional[Tuple[str, ...]] = None) -> Any:
     """The adapter that speaks to a source."""
     if source.adapter == "github_search":
         return GitHubSearchAdapter()
     if source.adapter == "trendradar_sqlite":
-        return TrendRadarSqliteAdapter(trendradar_db)
+        return TrendRadarSqliteAdapter(trendradar_db, platforms=trendradar_platforms)
     return NewsNowAdapter()
 
 

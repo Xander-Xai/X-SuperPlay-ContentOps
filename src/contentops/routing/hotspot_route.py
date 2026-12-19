@@ -88,6 +88,7 @@ def make_plan(profile: AccountProfile, *, pillar: Optional[str] = None,
 def collect(profile: AccountProfile, plan: Dict[str, Any], *,
             adapters: Optional[Dict[str, Callable[..., FetchResult]]] = None,
             trendradar_db: Optional[str] = None,
+            trendradar_platforms: Optional[Tuple[str, ...]] = None,
             timeout: float = 12.0,
             prior_appearances: Optional[Callable[[str], int]] = None,
             quality_fetcher: Optional[Any] = None,
@@ -119,7 +120,8 @@ def collect(profile: AccountProfile, plan: Dict[str, Any], *,
         if adapters is not None:
             adapter = adapters.get(source_id)
         if adapter is None:
-            adapter = adapter_for(source, trendradar_db=trendradar_db)
+            adapter = adapter_for(source, trendradar_db=trendradar_db,
+                                  trendradar_platforms=trendradar_platforms)
         result = adapter.fetch(source, limit=limit, timeout=timeout, query=query)
         fetch_results.append(result)
         items.extend(result.items)

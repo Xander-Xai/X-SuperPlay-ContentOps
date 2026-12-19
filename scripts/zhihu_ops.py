@@ -246,7 +246,8 @@ def export(root, slug):
     return {**result, "artifact_dir": out.relative_to(project).as_posix()}
 
 
-def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0):
+def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0,
+             trendradar_db=None):
     """Reuse the existing account-scoped hotspot mechanism for Zhihu observations."""
     profile, _ = zhihu.current_profile(root)
     from contentops.routing import hotspot_route
@@ -291,7 +292,9 @@ def hotspots(root, *, input_path=None, collect=False, limit=30, timeout=12.0):
                 continue
             candidates.append(row)
     else:
-        result = hotspot_route.collect(profile, plan, timeout=timeout)
+        result = hotspot_route.collect(
+            profile, plan, trendradar_db=trendradar_db,
+            trendradar_platforms=("zhihu",), timeout=timeout)
         candidates = result.candidates
         collection = result.to_dict()
     now = datetime.now(timezone.utc)
@@ -354,6 +357,8 @@ def main(argv=None):
     source = subs.add_parser("hotspots", help="reuse the existing hot-list plan/collector; no login")
     source.add_argument("--plan-only", action="store_true", help="show the source plan without fetching")
     source.add_argument("--collect", action="store_true", help="read the allowlisted public list; no write")
+    source.add_argument("--trendradar-db", default=None,
+                        help="read-only TrendRadar SQLite database or its directory; only zhihu rows are read")
     source.add_argument("--input", type=Path, help="offline candidates JSON exported from an approved local run")
     source.add_argument("--limit", type=int, default=30)
     source.add_argument("--timeout", type=float, default=12.0)
@@ -405,8 +410,11 @@ def main(argv=None):
                 raise ValueError("--plan-only cannot be combined with --collect or --input")
             if args.collect and args.input:
                 raise ValueError("--collect and --input are mutually exclusive")
+            if args.trendradar_db and not args.collect:
+                raise ValueError("--trendradar-db applies only with --collect")
             out = hotspots(ROOT, input_path=args.input, collect=args.collect,
-                           limit=args.limit, timeout=args.timeout)
+                           limit=args.limit, timeout=args.timeout,
+                           trendradar_db=args.trendradar_db)
         elif args.command == "claims":
             project = location(ROOT, args.slug)
             if args.action == "init":

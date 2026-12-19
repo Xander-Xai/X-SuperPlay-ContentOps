@@ -21,7 +21,7 @@
     "profile_source": "config/accounts/zhihu/x-superplay-zhihu-pilot.json",
     "language": ["zh"],
     "content_formats": ["answer", "article", "pin"],
-    "source_allowlist": ["zhihu-hot"],
+    "source_allowlist": ["zhihu-hot", "trendradar-sqlite"],
     "keywords_positive": [
       {"term": "AI", "language": "zh", "origin": {"kind": "pillar_name", "pillar": "AI 工具提效"}},
       {"term": "Agent", "language": "zh", "origin": {"kind": "pillar_scope", "pillar": "AI 工具提效"}},

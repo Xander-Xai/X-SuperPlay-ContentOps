@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import csv
 import json
+import sqlite3
 import tempfile
 import shutil
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import unittest
 import sys
@@ -44,6 +46,26 @@ def _add_claims(project: Path) -> None:
         "claims": [{"id": "C1", "text": "先判断证据是否足够",
                     "artifacts": ["S1"], "quotes": ["先判断证据是否足够"]}],
     }, ensure_ascii=False), encoding="utf-8")
+
+
+def _trendradar_db(path: Path, rows, *, created_at: str) -> Path:
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        "CREATE TABLE platforms (id TEXT PRIMARY KEY, name TEXT NOT NULL);"
+        "CREATE TABLE news_items ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " title TEXT NOT NULL, platform_id TEXT NOT NULL, rank INTEGER NOT NULL,"
+        " url TEXT DEFAULT '', created_at TIMESTAMP, first_crawl_time TEXT);")
+    connection.execute("INSERT INTO platforms VALUES ('zhihu','知乎')")
+    connection.execute("INSERT INTO platforms VALUES ('baidu','百度热搜')")
+    for index, (title, platform, rank, url) in enumerate(rows, start=1):
+        connection.execute(
+            "INSERT INTO news_items (title, platform_id, rank, url, created_at, "
+            "first_crawl_time) VALUES (?, ?, ?, ?, ?, ?)",
+            (title, platform, rank, url, created_at, "17-44"))
+    connection.commit()
+    connection.close()
+    return path
 
 
 QUESTION = "https://www.zhihu.com/question/123"
@@ -560,8 +582,10 @@ class ZhihuTests(unittest.TestCase):
         row["candidate_id"] = hotspot_route.candidate_id_for(profile, row)
         plan_only = zhihu_ops.hotspots(ROOT)
         self.assertEqual(plan_only["source_state"], "PLAN_ONLY")
-        self.assertEqual(plan_only["source_plan"]["sources"][0]["source_id"], "zhihu-hot")
-        self.assertEqual(plan_only["source_plan"]["sources"][0]["query_mode"], "LIST_ONLY")
+        self.assertEqual([row["source_id"] for row in plan_only["source_plan"]["sources"]],
+                         ["zhihu-hot", "trendradar-sqlite"])
+        self.assertTrue(all(row["query_mode"] == "LIST_ONLY"
+                            for row in plan_only["source_plan"]["sources"]))
         self.assertFalse(plan_only["network_used"])
         with tempfile.TemporaryDirectory() as raw:
             path = Path(raw) / "candidates.json"
@@ -599,6 +623,58 @@ class ZhihuTests(unittest.TestCase):
             self.assertEqual(imported["skipped"], 1)
             with self.assertRaises(ValueError):
                 editorial_ops.account_allows(zhihu.PROFILE, "x")
+
+    def test_hotspots_read_only_trendradar_for_zhihu_platform(self):
+        from contentops.hotspots.adapters import FixtureAdapter
+        from contentops.routing import hotspot_route
+        with tempfile.TemporaryDirectory() as raw:
+            local = datetime.now(timezone(timedelta(hours=8)))
+            db = _trendradar_db(
+                Path(raw) / (local.strftime("%Y-%m-%d") + ".db"),
+                [("RAG 百度热搜不应进入", "baidu", 1, QUESTION + "777"),
+                 ("RAG 栏目文章链接不是问题", "zhihu", 1,
+                  "https://zhuanlan.zhihu.com/p/555"),
+                 ("RAG 检索增强生成如何评估？", "zhihu", 2, QUESTION + "555")],
+                created_at=(local - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"))
+            original_collect = hotspot_route.collect
+
+            def collect_with_empty_public(profile, plan, **kwargs):
+                return original_collect(
+                    profile, plan, adapters={"zhihu-hot": FixtureAdapter({"zhihu-hot": []})},
+                    **kwargs)
+
+            with patch.object(hotspot_route, "collect", side_effect=collect_with_empty_public) as collect:
+                out = zhihu_ops.hotspots(ROOT, collect=True, limit=5, timeout=1.0,
+                                         trendradar_db=str(db))
+            self.assertEqual(collect.call_args.kwargs["trendradar_db"], str(db))
+            self.assertEqual(collect.call_args.kwargs["trendradar_platforms"], ("zhihu",))
+            self.assertEqual([row["url"] for row in out["observations"]], [QUESTION + "555"])
+            self.assertEqual(out["skipped"].get("not_question_url"), 1)
+            self.assertEqual(out["collection"]["stale_sources"], [])
+            self.assertEqual(out["report"]["candidates"][0]["decision"], "OBSERVE")
+            self.assertTrue(all("百度" not in row["title"] for row in out["report"]["candidates"]))
+
+            stale = _trendradar_db(
+                Path(raw) / "2020-01-01.db",
+                [("RAG 旧数据", "zhihu", 1, QUESTION + "556")],
+                created_at="2020-01-01 09:00:00")
+            with patch.object(hotspot_route, "collect", side_effect=collect_with_empty_public):
+                stale_out = zhihu_ops.hotspots(ROOT, collect=True, limit=5, timeout=1.0,
+                                               trendradar_db=str(stale))
+            self.assertEqual(stale_out["observations"], [])
+            self.assertEqual(stale_out["collection"]["stale_sources"], ["trendradar-sqlite"])
+            self.assertGreater(stale_out["collection"]["rejected_by_reason"].get("STALE_SOURCE", 0), 0)
+            self.assertEqual(stale_out["report"]["source_state"], "NOT_RUN")
+
+            missing = Path(raw) / "missing.db"
+            with patch.object(hotspot_route, "collect", side_effect=collect_with_empty_public):
+                missing_out = zhihu_ops.hotspots(ROOT, collect=True, limit=5, timeout=1.0,
+                                                 trendradar_db=str(missing))
+            self.assertEqual(missing_out["observations"], [])
+            self.assertEqual(missing_out["report"]["source_state"], "NOT_RUN")
+            self.assertTrue(any(item.get("source_id") == "trendradar-sqlite" and
+                                item.get("error_code") == "SOURCE_UNAVAILABLE_STATE"
+                                for item in missing_out["collection"]["failures"]))
 
     def test_export_requires_verified_claim_evidence_before_native_handoff(self):
         local = ROOT / "projects" / "_local"
