@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/310-offline-draft-ref",
+      "pr": 342,
+      "created": "2026-12-19",
+      "purpose": "Draft portable actual shared graphic draft references and file byte digests, with read-only drift checks. Refs #310.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
