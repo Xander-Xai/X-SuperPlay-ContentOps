@@ -43,6 +43,7 @@ def main() -> int:
     parser.add_argument("--hold", type=int, default=900, help="保持窗口秒数")
     parser.add_argument("--then-deliver", action="store_true",
                         help="窗口关闭或 hold 结束后，自动对已登录的平台投递草稿并出回执")
+    parser.add_argument("--no-cover", action="store_true")
     parser.add_argument("--output", default=str(ROOT / ".runtime" / "login-deliver.json"))
     args = parser.parse_args()
 
@@ -109,13 +110,13 @@ def main() -> int:
                 print("HOLD_EXPIRED", flush=True)
 
             if args.then_deliver:
-                _deliver(context, ids, args.output)
+                _deliver(context, ids, args.output, no_cover=args.no_cover)
         finally:
             context.close()
     return 0
 
 
-def _deliver(context, ids, output_path) -> None:
+def _deliver(context, ids, output_path, *, no_cover=False) -> None:
     """Run the delivery pass inside the same browser session, then write a receipt."""
     from contentops.platforms.wcs_bridge import read_token, run_cli
 
@@ -136,6 +137,14 @@ def _deliver(context, ids, output_path) -> None:
     package_file = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
     package = _json.loads(package_file.read_text(encoding="utf-8"))
     package["_package_root"] = str(package_file.parent.parent)
+    from contentops.graphic.cover import CoverError, cover_report, resolve_cover, snapshot_matches
+    selected = None
+    cover_error = None
+    try:
+        if not no_cover:
+            selected = resolve_cover(package, package_file.parent.parent, ROOT)
+    except CoverError as exc:
+        cover_error = str(exc)
     results = []
     for pid in ids:
         try:
@@ -163,6 +172,9 @@ def _deliver(context, ids, output_path) -> None:
             results.append({"platform_id": pid, "status": "refused_by_gate", "ok": False,
                             "reason": "; ".join(gate.reasons), "gate": gate.to_dict()})
             continue
+        if cover_error:
+            results.append({"platform_id": pid, "status": "blocked", "ok": False, "reason": cover_error})
+            continue
         title = draft.title or draft.title_hint
 
         def prepare(directory):
@@ -174,17 +186,21 @@ def _deliver(context, ids, output_path) -> None:
             return article
 
         try:
-            with staged_draft(prepare) as (article, _cover):
+            with staged_draft(prepare, selected[0] if selected else None) as (article, snapshot):
+                if selected and not snapshot_matches(snapshot, selected[1]):
+                    raise OSError("cover changed while staging")
                 argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
+                if snapshot is not None:
+                    argv.extend(["--cover", str(snapshot)])
                 result = submit_draft_once(
                     state_root=ATTEMPT_ROOT, platform=pid, article=article,
-                    title=title, cover=None,
+                    title=title, cover=snapshot,
                     send=lambda: run_cli(argv, timeout_ms=70_000, token=token),
                 )
         except OSError:
             result = {"ok": False, "status": "draft_staging_unavailable",
                       "reason": "无法准备草稿文件；请查本地尝试记录"}
-        results.append({"platform_id": pid, **result})
+        results.append({"platform_id": pid, "cover": cover_report(selected, pid, no_cover=no_cover), **result})
         print(f"[{'OK  ' if result['ok'] else 'FAIL'}] {pid}: {result['status']}", flush=True)
 
     ok = sum(1 for r in results if r["ok"])
