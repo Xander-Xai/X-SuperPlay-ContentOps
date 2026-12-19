@@ -1206,6 +1206,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             f"narration provider {provider!r} is not reachable in this build; "
             f"refusing to fall back to the offline SAPI voice")
 
+    from contentops.workflow.m5_storyboard_stage import validate_script_visual_order
+    validate_script_visual_order(script, blocked_error=M5Blocked)
     text = "\n".join(line["narration"] for line in script["lines"])
     text_sha = _text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
@@ -1420,6 +1422,10 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             raise M5Blocked(
                 "the narration receipt carries no usable per-line timings; subtitles "
                 "cannot be aligned to this audio")
+        from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+        measured_duration = round(_duration(audio), 3)
+        validate_storyboard_inputs(script, {"lines": lines, "duration_s": measured_duration},
+                                   blocked_error=M5Blocked)
         if audio.resolve() != target.resolve():
             shutil.copyfile(audio, target)
         payload = {
@@ -1432,7 +1438,7 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
             "audio": target.relative_to(project).as_posix(),
             "sha256": _sha256(target),
             "text_sha256": text_sha,
-            "duration_s": round(_duration(target), 3),
+            "duration_s": measured_duration,
             "lines": lines,
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
@@ -1445,6 +1451,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
         shutil.rmtree(work)
     wavs = _synthesize_windows(script["lines"], work)
     timings = _concat_with_pauses(wavs, target, work)
+    if len(timings) != len(script["lines"]):
+        raise M5Blocked("NARRATION_ALIGNMENT_INVALID: SAPI timing count differs from script")
     payload = {
         "schema": "contentops.m5-narration/v1",
         "engine": "windows_sapi",
@@ -1456,7 +1464,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
         "sha256": _sha256(target),
         "text_sha256": text_sha,
         "duration_s": round(_duration(target), 3),
-        "lines": timings,
+        "lines": [{**timing, "line_id": line["id"]}
+                  for line, timing in zip(script["lines"], timings, strict=True)],
         "quality_note": "local SAPI voice; robotic, not a production-grade voice track",
     }
     _write_json(project / "receipts" / "narration.json", payload)
@@ -1500,12 +1509,13 @@ def stage_subtitles(project: Path, script: Dict[str, Any], narration: Dict[str, 
 
 
 def _align_shots_to_narration(shots: List[Dict[str, Any]],
-                              narration_lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                              narration_lines: List[Dict[str, Any]],
+                              *, duration_s: float | None = None) -> List[Dict[str, Any]]:
     """Compatibility facade for storyboard timeline alignment."""
     from contentops.workflow import m5_storyboard_stage
 
     return m5_storyboard_stage.align_shots_to_narration(
-        shots, narration_lines, blocked_error=M5Blocked)
+        shots, narration_lines, blocked_error=M5Blocked, duration_s=duration_s)
 
 
 def stage_storyboard(project: Path, config: Dict[str, Any], script: Dict[str, Any],
@@ -2222,6 +2232,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                           narration_model=narration_model,
                           temporary_voice=temporary_voice,
                           cost_budget_cny=cost_budget_cny)
+    from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+    run_stage("narration_timeline", validate_storyboard_inputs, script["script"], narration,
+              blocked_error=M5Blocked)
     stages["narration"] = {"duration_s": narration["duration_s"],
                            "engine": narration["engine"],
                            "provider": narration.get("voice_provider", provider)}

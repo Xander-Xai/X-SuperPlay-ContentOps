@@ -391,6 +391,90 @@ def test_one_measured_narration_segment_can_cover_multiple_visual_shots():
         assert aligned[1]["narration"] == ""
 
 
+def test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals():
+    from copy import deepcopy
+    from PIL import Image
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory(prefix="分镜 test ") as temp:
+        project = Path(temp).resolve()
+        audio = project / "fixture.wav"
+        measured = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                               "sine=frequency=440:duration=2", str(audio)], timeout=30)
+        assert measured.returncode == 0, measured.stderr
+        audio_length = m5_production._duration(audio)
+        assert audio_length == 2.0
+        titles = ["第一段", "第二段"]
+        script = {"lines": [{"id": key, "narration": title, "caption": title, "asset_id": asset}
+                            for key, title, asset in zip(("a", "b"), titles, ("one", "three"))],
+                  "visual_shots": [{"shot_id": "v1", "segment_id": "a", "asset_id": "one", "visual_role": "explain"},
+                                   {"shot_id": "v2", "segment_id": "a", "asset_id": "two", "visual_role": "explain"},
+                                   {"shot_id": "v3", "segment_id": "b", "asset_id": "three", "visual_role": "explain"}]}
+        assets = {}
+        for asset, colour in (("one", "red"), ("two", "blue"), ("three", "green")):
+            plate = project / f"{asset}.png"
+            Image.new("RGB", (160, 90), colour).save(plate)
+            assets[asset] = {"repo_path": str(plate), "type": "REAL_SCREENSHOT"}
+        good = [{"line_id": "a", "start": 0.0, "duration": 0.599},
+                {"line_id": "b", "start": 0.8, "duration": 0.9}]
+        source_receipt = project / "fixture.json"
+        def voice(timings):
+            source_receipt.write_text(json.dumps({"sha256": m5_production._sha256(audio),
+                "text_sha256": m5_production._text_sha("\n".join(titles)), "lines": timings}),
+                encoding="utf-8")
+            return m5_production.stage_narration(project, script, provider="existing",
+                                                  narration_audio=audio, narration_receipt=source_receipt)
+
+        good_voice = voice(good)
+        storyboard = m5_production.stage_storyboard(project, {}, script, good_voice, {}, assets)
+        shots = storyboard["storyboard"]["shots"]
+        assert [(row["shot_id"], row["start"], row["end"]) for row in shots] == [
+            ("v1", 0.0, 0.4), ("v2", 0.4, 0.8), ("v3", 0.8, 1.7)]
+        assert [row["narration"] for row in shots] == ["第一段", "", "第二段"]
+        saved = [project / "assets/voice/narration.wav", project / "receipts/narration.json",
+                 project / "script/storyboard.json"]
+        before = [item.read_bytes() for item in saved]
+        for times in ([good[0], {**good[1], "line_id": "a"}], good[::-1], good[:1],
+                      [good[0], {**good[1], "line_id": "unknown"}],
+                      [good[0], {**good[1], "line_id": None}],
+                      [good[0], {**good[1], "start": 0.3}],
+                      [good[0], {**good[1], "end": 1.2}],
+                      [good[0], {**good[1], "duration": 1.5}]):
+            try:
+                voice(times)
+            except m5_production.M5Blocked:
+                pass
+            else:
+                raise AssertionError("invalid time receipt reached storyboard")
+            assert [item.read_bytes() for item in saved] == before
+        for order in ((2, 0, 1), (0, 2, 1), (0, 0, 2), (0, 1)):
+            altered = {**script, "visual_shots": [script["visual_shots"][i] for i in order]}
+            try:
+                m5_production.stage_storyboard(project, {}, altered, good_voice, {}, assets)
+            except m5_production.M5Blocked:
+                pass
+            else:
+                raise AssertionError("bad authored order reached storyboard")
+            assert [item.read_bytes() for item in saved] == before
+
+        weighted = [{"shot_id": "a1", "segment_id": "a", "duration_weight": 1},
+                    {"shot_id": "a2", "segment_id": "a", "duration_weight": 2},
+                    {"shot_id": "b1", "segment_id": "b", "duration_weight": 0}]
+        unchanged = deepcopy(weighted)
+        try:
+            m5_production._align_shots_to_narration(weighted, good)
+        except m5_production.M5Blocked:
+            assert weighted == unchanged
+        else:
+            raise AssertionError("bad suffix partially aligned the earlier shots")
+        weighted[-1]["duration_weight"] = 1
+        float_boundary = [{**good[0], "duration": 0.801},
+                          {**good[1], "duration": 1.201}]
+        final = m5_production._align_shots_to_narration(weighted, float_boundary, duration_s=2.0)
+        assert final[0]["end"] == final[1]["start"] == 0.267
+        assert final[1]["end"] == final[2]["start"] == 0.8 and final[-1]["end"] == 2.0
+
+
 def test_proof_visual_shot_requires_an_evidence_reference():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -632,7 +716,7 @@ def test_the_same_asset_can_support_multiple_timeline_placements():
 
 
 def _script():
-    return {"lines": _lines()}
+    return {"lines": [{**_lines()[0], "id": "line-1"}]}
 
 
 def test_minimax_narration_requires_an_explicit_voice_and_never_uses_sapi():
@@ -1020,7 +1104,7 @@ def test_existing_narration_that_matches_is_reused_without_a_provider_call():
         receipt = project / "narration.json"
         receipt.write_text(json.dumps({
             "engine": "speech-2.8-hd", "voice": "fixture",
-            "text_sha256": _sha(text), "lines": _timings(0.5),
+            "text_sha256": _sha(text), "lines": [{"start": 0, "duration": 0.5}],
         }), encoding="utf-8")
         payload = m5_production.stage_narration(
             project, _script(), provider="existing",
@@ -2581,6 +2665,7 @@ def main() -> int:
              test_huashu_source_cta_requires_all_prior_claims_in_verified_inventory,
              test_storyboard_preserves_each_narration_pause_inside_its_own_shot,
              test_one_measured_narration_segment_can_cover_multiple_visual_shots,
+             test_storyboard_rejects_bad_ids_and_time_before_writing_and_keeps_multiple_visuals,
              test_proof_visual_shot_requires_an_evidence_reference,
              test_reused_asset_needs_distinct_explanatory_variations_within_a_segment,
              test_visual_qc_flags_adjacent_duplicate_assets_and_requires_visual_evidence,
