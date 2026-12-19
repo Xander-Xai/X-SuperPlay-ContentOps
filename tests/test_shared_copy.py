@@ -24,6 +24,8 @@ def write(path, payload):
 
 
 class SharedCopyTests(unittest.TestCase):
+    fixture_text = "LangGraph uses a graph state."
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -45,7 +47,7 @@ class SharedCopyTests(unittest.TestCase):
             {"id": "S3", "kind": "official", "title": "Fixture three", "url": "https://example.org/c"}]})
         (folder / "boundary.md").write_text("# Boundary\n\nThis phase does not render or publish.\n- `production_ready: false`\n- `publish_authorized: false`\n- Research approval is not copy approval.\n", encoding="utf-8")
         preresearch.approve(self.source, reviewer="Fixture", opinion="synthetic research")
-        self.text = "LangGraph uses a graph state."
+        self.text = self.fixture_text
         self.evidence = self.source / "script" / "evidence.txt"
         self.evidence.parent.mkdir(exist_ok=True)
         self.evidence.write_text(self.text, encoding="utf-8")
@@ -210,6 +212,74 @@ class SharedCopyTests(unittest.TestCase):
         out = native.review(self.root, self.graphic, "wechat_article", draft)
         self.assertNotIn("<script>", out["native_preview"]["body"])
         self.assertIn("&lt;script&gt;", out["native_preview"]["body"])
+
+
+class TechnicalBlocksExportTests(unittest.TestCase):
+    def test_real_shared_html_retains_code_indentation_and_quote(self):
+        from html.parser import HTMLParser
+
+        class Fixture(SharedCopyTests):
+            fixture_text = (
+                "参数边界保留。\n\n"
+                "```python\nif count < 3:\n    print(count)\n```\n\n"
+                "> 注意：仅在小于 3 时输出。\n\n"
+                "```text extra metadata\n保留字面。\n```\n\n"
+                "```text\n未闭合仍保留。"
+            )
+
+        class Parsed(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+                self.text = []
+                self.code = ""
+                self.inside_code = False
+
+            def handle_starttag(self, tag, attrs):
+                self.tags.append((tag, attrs))
+                if tag == "code":
+                    self.inside_code = True
+
+            def handle_endtag(self, tag):
+                if tag == "code":
+                    self.inside_code = False
+
+            def handle_data(self, text):
+                self.text.append(text)
+                if self.inside_code:
+                    self.code += text
+
+        import graphic_offline
+
+        fixture = Fixture()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        record, package = fixture.package()
+        package_path = fixture.graphic / "receipts/graphic-package.json"
+        before = package_path.read_bytes()
+        for platform in ("wechat_article", "toutiao", "juejin"):
+            with self.subTest(platform=platform):
+                batch = graphic_offline.build(fixture.root, fixture.graphic, [platform])
+                target = fixture.graphic / "receipts/shared-graphic" / batch["batch"] / (platform + ".json")
+                receipt = json.loads(target.read_text(encoding="utf-8"))
+                draft = receipt["draft"]
+                self.assertEqual(receipt["shared_copy_id"], record["shared_copy_id"])
+                self.assertFalse(receipt["publish_authorized"] or receipt["production_ready"])
+                if platform == "juejin":
+                    self.assertIn("```python\nif count < 3:\n    print(count)", draft["body"])
+                    continue
+                html = Parsed()
+                html.feed(draft["body"])
+                self.assertIn(("pre", []), html.tags)
+                self.assertIn(("code", []), html.tags)
+                self.assertIn(("blockquote", []), html.tags)
+                self.assertEqual(html.code, "if count < 3:\n    print(count)\n")
+                self.assertIn("注意：仅在小于 3 时输出。", html.text)
+                self.assertIn("参数边界保留。", html.text)
+                self.assertIn("未闭合仍保留。", "".join(html.text))
+                self.assertIn("```text extra metadata", "".join(html.text))
+                self.assertTrue(any(w.startswith("SHARED_HTML_BLOCK_LITERAL") for w in draft["warnings"]))
+        self.assertEqual(package_path.read_bytes(), before)
 
 
 if __name__ == "__main__":
