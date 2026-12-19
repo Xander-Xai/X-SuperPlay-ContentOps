@@ -800,6 +800,14 @@
       "purpose": "Draft text-only offline X Longer Post and Article author review (Refs #275); no platform eligibility, native handoff or publication.",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "feat/dual-line-local-review-sync-20261220",
+      "pr": 361,
+      "created": "2026-12-20",
+      "purpose": "Draft integration of the Zhihu author-review, local narration pronunciation and X text-only author-review candidates; no native acceptance or publication.",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
