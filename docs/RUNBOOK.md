@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19. See the #311 single-placement rerender and failure recovery instructions below.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -836,3 +837,9 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Force rerender of a motion placement (#311)
+
+Use `produce_video.py --rerender-shot <placement-id>` with the usual project and mode. Only the requested placement bypasses its cache; other valid clips reuse their cache. The M5 result is `RENDERED` only after the adapter reports actual non-reused execution and the named clip's project receipt matches current output bytes. Remotion and the two existing Huashu lanes understand the request; Manim and Motion Canvas do not, and stop before starting a render. The new clip may have the same SHA if rendering is deterministic.
+
+A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.

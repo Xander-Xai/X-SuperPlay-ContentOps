@@ -212,6 +212,48 @@ def test_render_cache_hit_reports_reused_only_after_consistent_audit():
         assert out[0][0]["registration"]["state"] == "CONSISTENT", out
 
 
+def test_force_render_cli_bypasses_cache_and_never_accepts_an_older_raw_file():
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        _fixture(project)
+        spec = project / "motion"
+        spec.mkdir()
+        (spec / "spec.json").write_text(json.dumps({
+            "backend": "remotion", "template": TEMPLATE, "shot_type": "title_card",
+            "duration_s": 3, "props": {"conflict": "冲突", "stakes": "结果"},
+        }, ensure_ascii=False), encoding="utf-8")
+        final = project / "assets/generated/remotion" / f"{ASSET}.mp4"
+        final.parent.mkdir(parents=True, exist_ok=True)
+        media = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                            "color=blue:s=160x96:d=1", "-c:v", "mpeg4", str(final)], timeout=30)
+        assert media.returncode == 0, media.stderr
+        previous = final.read_bytes()
+        ghost = project / "work/animation" / f"{ASSET}.raw.mp4"
+        ghost.parent.mkdir(parents=True, exist_ok=True)
+        ghost.write_bytes(previous)
+        out = []
+
+        def no_new_output(command, **_):
+            assert Path(command[5]) != ghost
+            assert not Path(command[5]).exists()
+            return SimpleNamespace(returncode=0, stdout="simulated renderer exited", stderr="")
+
+        with mock.patch.object(ar, "_trusted_cache_hit") as cache, \
+             mock.patch.object(ar, "skill_readiness", return_value=True), \
+             mock.patch.object(ar, "environment_probe", return_value={"node": True}), \
+             mock.patch.object(ar, "preflight", return_value={"state": "READY"}), \
+             mock.patch.object(ar, "hidden_run", side_effect=no_new_output), \
+             mock.patch.object(ar, "_emit", side_effect=lambda payload, code: out.append(payload) or code):
+            code = ar.main([str(project), "--render", "--spec", "motion/spec.json",
+                            "--placement-id", PLACEMENT, "--asset-id", ASSET,
+                            "--account", ab.ACCOUNT_FUTURE, "--purpose", "test", "--force-render"])
+        cache.assert_not_called()
+        assert code == 1 and out[0]["decision"]["code"] == "RENDER_FAILED"
+        assert final.read_bytes() == previous and ghost.read_bytes() == previous
+
+
 def test_render_cache_hit_blocks_on_tampered_receipt():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
