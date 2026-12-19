@@ -1,4 +1,6 @@
 ---
+
+> 最后验证：2026-12-19——既有图文测试套件验证微博和公众号本地 CLI 交付包的数学比较、引用可见与降级（#315/#316），未测真人原生编辑器或帐号。
 translation_of: docs/TEST-PLAN.md
 language: zh-CN
 translation_status: synced

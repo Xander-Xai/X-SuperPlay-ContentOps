@@ -32,8 +32,10 @@ import re
 import sys
 import unicodedata
 from functools import lru_cache
+from html import escape, unescape
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
@@ -233,12 +235,12 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     if fmt == "text":
         # Short-post platforms have no title field at all. Fold the title into
         # the body head so the meaning survives, then drop the title.
-        body = _to_plain_text(body)
+        body = _to_plain_text(body, source_format, blockers)
         if title and not body.startswith(title):
             body = f"{title} {body}".strip() if body else title
         title = ""
     elif fmt == "html" and source_format == "markdown":
-        body = _markdown_to_html(body)
+        body = _markdown_to_html(body, warnings, report_native_links=(platform_id == "wechat_article"))
     elif fmt == "markdown" and source_format == "html":
         warnings.append("HTML_SOURCE_FOR_MARKDOWN_TARGET:未做反向转换，保留原文")
 
@@ -349,40 +351,102 @@ _MD_BULLET = re.compile(r"^\s*[-*+]\s+(.*)$", re.M)
 _MD_ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
 _MD_CODE_FENCE = re.compile(r"^```(.*)$")
 _MD_INLINE_CODE = re.compile(r"`([^`]+)`")
-_MD_BOLD = re.compile(r"\*\*([^*]+)\*\*")
+
+
+# This is the existing lightweight shaper, not a CommonMark implementation.
+# Accept ordinary inline Markdown citations, including one nested URL pair.
+_LINK = r"(?<![!\\])\[(?P<label>[^\[\]\n]+)\]\((?P<dest>[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)"
+_AUTOLINK = r"<(?P<auto>https?://[^<>\s]+)>"
+_INLINE = re.compile(r"\x60(?P<code>[^\x60]+)\x60|\*\*(?P<bold>[^*\n]+)\*\*|" + _LINK + "|" + _AUTOLINK, re.I)
+_LINK_LIKE = re.compile(r"(?<![!\\])\[[^\]\n]+\]\(")
+# Match well-formed, known presentation tags only. A less-than sign in
+# prose (1<2, x<y), not an HTML token, must never start a destructive span.
+_TAG_NAME = r"(?:p|div|h[1-6]|ul|ol|li|br|b|strong|i|em|span|code|pre|a|blockquote|table|thead|tbody|tr|th|td|hr|img|del|s|sub|sup|figure|figcaption)"
+_TAG = re.compile(r"</?(?P<tag>" + _TAG_NAME
+                  + r""")(?=[\s/>])(?:\s+[A-Za-z_:][-\w.:]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))*\s*/?>""",
+                  re.I)
+_NON_TEXT_HTML = re.compile(r"<(script|style)(?=[\s>])[^>]*>.*?(?:</\1\s*>|\Z)", re.I | re.S)
+_MATH_BLOCK = re.compile(r"^\s*\$\$|\\\[|\\begin\{|<math(?:\s|>)", re.M | re.I)
 
 
 def _detect_format(body: str) -> str:
-    if re.search(r"^#{1,6}\s", body, re.M) or re.search(r"^```", body, re.M):
+    if re.search(r"^#{1,6}\s", body, re.M) or re.search(r"^\x60{3}", body, re.M):
         return "markdown"
     if re.search(r"<(p|div|h[1-6]|ul|ol|li|br)\b", body, re.I):
         return "html"
+    if _LINK_LIKE.search(body) or re.search(_AUTOLINK, body, re.I):
+        return "markdown"
     return "text"
 
 
 def _escape_html(text: str) -> str:
-    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return escape(text, quote=False)
 
 
-def _inline(text: str) -> str:
-    out = _escape_html(text)
-    out = _MD_INLINE_CODE.sub(lambda m: f"<code>{m.group(1)}</code>", out)
-    out = _MD_BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", out)
-    return out
+def _link_destination(destination: str) -> str | None:
+    url = unescape(destination.strip())
+    if url.startswith("<") and url.endswith(">"):
+        url = url[1:-1]
+    if not url or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '<>"\\'
+                      for c in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        parsed.port  # Reject malformed explicit ports as well.
+    except ValueError:
+        return None
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+        return None
+    return url
 
 
-def _markdown_to_html(body: str) -> str:
-    """Minimal, deterministic Markdown → HTML for platform editors.
+def _inline(text: str, warnings: list[str], *, report_native_links: bool) -> str:
+    parts: list[str] = []
+    offset = 0
 
-    Deliberately narrow: headings, bullet/ordered lists, fenced code, inline
-    code, bold, paragraphs. Anything outside this subset is passed through as
-    escaped text rather than guessed at, because a wrong guess in a delivered
-    article is worse than plain text.
-    """
+    def emit_text(segment: str) -> None:
+        if _LINK_LIKE.search(segment):
+            warnings.append("HTML_LINK_DEGRADED:复杂引用保留为文本，需编辑复核")
+        parts.append(_escape_html(segment))
+
+    for match in _INLINE.finditer(text):
+        emit_text(text[offset:match.start()])
+        if match.group("code") is not None:
+            parts.append(f"<code>{_escape_html(match.group('code'))}</code>")
+        elif match.group("bold") is not None:
+            inner = _inline(match.group("bold"), warnings, report_native_links=report_native_links)
+            parts.append(f"<strong>{inner}</strong>")
+        else:
+            auto = match.group("auto")
+            label = _escape_html(unescape(auto or match.group("label")))
+            url = _link_destination(auto or match.group("dest"))
+            if url is None:
+                warnings.append("HTML_LINK_DEGRADED:无效、非公开网页或不支持的来源链接未激活")
+                parts.append(f"{label}（来源链接未激活，请核对原稿）")
+            else:
+                parts.append(f'<a href="{escape(url, quote=True)}">{label}</a>')
+                if report_native_links:
+                    # A file can preserve an offline citation while the
+                    # native editor can still remove or refuse an outer link.
+                    warnings.append("WECHAT_NATIVE_LINKS_UNVERIFIED:仅本地可点，原生外链需人工复核")
+                    if auto is None:
+                        parts.append(f" <span>（来源：{_escape_html(url)}）</span>")
+        offset = match.end()
+    emit_text(text[offset:])
+    return "".join(parts)
+
+
+def _markdown_to_html(body: str, warnings: list[str], *, report_native_links: bool = False) -> str:
+    """Render the existing narrow Markdown subset plus safe inline citations."""
     lines = body.splitlines()
     out: list[str] = []
     list_kind: str | None = None
     in_code = False
+    inline_warnings: list[str] = []
+
+    def inline(text: str) -> str:
+        return _inline(text, inline_warnings, report_native_links=report_native_links)
 
     def close_list() -> None:
         nonlocal list_kind
@@ -399,7 +463,7 @@ def _markdown_to_html(body: str) -> str:
             else:
                 close_list()
                 lang = fence.group(1).strip()
-                cls = f' class="language-{lang}"' if lang else ""
+                cls = f' class="language-{lang}"' if re.fullmatch(r"[A-Za-z0-9_+-]{1,32}", lang) else ""
                 out.append(f"<pre><code{cls}>")
                 in_code = True
             continue
@@ -415,7 +479,7 @@ def _markdown_to_html(body: str) -> str:
         if heading:
             close_list()
             level = len(heading.group(1))
-            out.append(f"<h{level}>{_inline(heading.group(2).strip())}</h{level}>")
+            out.append(f"<h{level}>{inline(heading.group(2).strip())}</h{level}>")
             continue
 
         bullet = _MD_BULLET.match(raw)
@@ -427,29 +491,62 @@ def _markdown_to_html(body: str) -> str:
                 out.append(f"<{want}>")
                 list_kind = want
             text = (bullet or ordered).group(1).strip()
-            out.append(f"<li>{_inline(text)}</li>")
+            out.append(f"<li>{inline(text)}</li>")
             continue
 
         close_list()
-        out.append(f"<p>{_inline(raw.strip())}</p>")
+        out.append(f"<p>{inline(raw.strip())}</p>")
 
     close_list()
     if in_code:
         out.append("</code></pre>")
+    warnings.extend(dict.fromkeys(inline_warnings))
     return "\n".join(out)
 
 
-def _to_plain_text(body: str) -> str:
-    """Flatten Markdown/HTML to plain text, keeping line breaks meaningful."""
-    text = body
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+def _to_plain_text(body: str, source_format: str, blockers: list[str]) -> str:
+    """Flatten presentation without interpreting comparison operators as tags."""
+    lines: list[str] = []
+    in_fence = False
+    for line in body.splitlines():
+        if _MD_CODE_FENCE.match(line.strip()) and line.strip().startswith("\x60\x60\x60"):
+            if not in_fence:
+                if "PLAIN_TEXT_CODE_REMOVED:代码段需编辑确认或等义改写" not in blockers:
+                    blockers.append("PLAIN_TEXT_CODE_REMOVED:代码段需编辑确认或等义改写")
+            in_fence = not in_fence
+        elif not in_fence:
+            lines.append(line)
+    text = "\n".join(lines)
+    if _MATH_BLOCK.search(text):
+        blockers.append("PLAIN_TEXT_MATH_REVIEW:公式未原生渲染，请核对或提供等义表达")
     text = _MD_HEADING.sub(lambda m: m.group(2).strip(), text)
     text = _MD_BULLET.sub(lambda m: m.group(1).strip(), text)
     text = _MD_ORDERED.sub(lambda m: m.group(1).strip(), text)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = _MD_INLINE_CODE.sub(lambda m: m.group(1), text)
-    text = _MD_BOLD.sub(lambda m: m.group(1), text)
-    text = text.replace("**", "").replace("`", "")
+
+    def flatten(chunk: str) -> str:
+        chunk, removed = _NON_TEXT_HTML.subn(" ", chunk)
+        block = "PLAIN_TEXT_HTML_BLOCK_REVIEW:原 HTML 块的结构或素材需编辑确认"
+        if removed and block not in blockers:
+            blockers.append(block)
+        closed = {m.group("tag").casefold() for m in _TAG.finditer(chunk)
+                  if m.group().startswith("</")}
+
+        def remove_tag(match: re.Match[str]) -> str:
+            tag = match.group("tag").casefold()
+            if source_format == "html" or tag in closed or tag in {"br", "hr", "img"}:
+                if tag in {"pre", "table", "img"}:
+                    if block not in blockers:
+                        blockers.append(block)
+                return " " if tag in {"p", "div", "br", "li", "hr", "tr"} else ""
+            return match.group()
+
+        stripped = _TAG.sub(remove_tag, chunk).replace("**", "")
+        return unescape(stripped) if source_format == "html" else stripped
+
+    # Protect literal code spans (< tokens are data in this context).
+    text = "".join(part if i % 2 else flatten(part)
+                   for i, part in enumerate(_MD_INLINE_CODE.split(text)))
+    text = text.replace("\x60", "")
     parts = [p.strip() for p in re.split(r"\s{2,}|\n+", text) if p.strip()]
     return " ".join(parts)
 

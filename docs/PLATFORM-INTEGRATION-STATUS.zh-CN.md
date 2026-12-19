@@ -1,4 +1,6 @@
 ---
+
+> 最后验证：2026-12-19——离线实包核对微博比较表达和公众号 HTML 引用（#315/#316）；不涉及平台操作或权限调整。
 translation_of: docs/PLATFORM-INTEGRATION-STATUS.md
 language: zh-CN
 translation_status: synced
@@ -141,3 +143,9 @@ python tests/test_platform_registry.py
 ## #219 共享文案（已合并）
 
 已通过 PR #219（12f9065d）合并：接入同源文案及六平台离线打包，禁止平台草稿创建或发布；平台登记状态和发布数量不变。真实账号人工验收仍待完成，#211/#208 因此保持开放。
+
+### 本地验收：保留比较符和引用（#315 / #316）
+
+- 微博纯文本包保留带空格、不带空格的数学比较；真正的排版标签单独去掉。围栏代码、公式块或复杂 HTML 无法保真时留审阅阻断，先改用等义表达，不当成可发稿。
+- 公众号本地 HTML 只把受支持的绝对 HTTP(S) 引用安全转成可点击链接，并保留可阅读的来源地址。空链接、相对地址与其他未支持形式不激活，保留可复核文本和提示。原生编辑器外链、账号和权限仍未核验；不解锁素材审核或发布。共享文案的既有严格字面路径不改。
+- 参考 [CommonMark 原规范](https://spec.commonmark.org/spec#raw-html)、[Markdown 原作者说明](https://daringfireball.net/projects/markdown/syntax#autoescape)、[markdown-it 安全说明](https://github.com/markdown-it/markdown-it/blob/master/docs/safety.md)以及 [Markdown Nice 作者的脚注实践](https://product.mdnice.com/article/intro/battle-with-wechat/)。借鉴明确的格式边界和可阅读降级，不安装或引入这几个工具。
