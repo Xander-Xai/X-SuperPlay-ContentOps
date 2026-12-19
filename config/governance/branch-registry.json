@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-17T11:12:18+08:00",
+  "verified_at": "2026-12-19T20:55:18+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -581,25 +581,41 @@
       "name": "docs/x-creator-case-learning-20261214",
       "pr": 278,
       "created": "2026-12-14",
-      "purpose": "Anonymized supplemental creator case: hook promise delivery and manual follow-up hypotheses; no runtime or rule changes; PR #278",
-      "status": "active",
+      "purpose": "Anonymized supplemental creator case: hook promise delivery and manual follow-up hypotheses; no runtime or rule changes; merged via PR #278 as f633d16b",
+      "status": "merged",
       "expires": "2027-01-13"
     },
     {
       "name": "fix/262-x-local-closeout-1424416",
       "pr": 281,
       "created": "2026-12-17",
-      "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
-      "status": "active",
+      "purpose": "Unified X account identity and private writing-experience feedback candidate; merged via PR #281 as 4164f6a5; independent host acceptance and actual operations pending.",
+      "status": "merged",
       "expires": "2027-01-16"
     },
     {
       "name": "fix/251-x-interaction-privacy-boundary-20261218",
       "pr": 282,
       "created": "2026-12-18",
-      "purpose": "Draft documentation-only fix from independent X-interaction acceptance at candidate f633d16b: add private-record and host-memory boundary to AGENTS/CLAUDE/Growth Operator Skill/Interaction V1 after a fresh Claude Code review leaked the private operating-record path; no code, schema, ledger or runtime change",
-      "status": "open",
+      "purpose": "Consolidated documentation/governance candidate from independent X-interaction acceptance at f633d16b: add private-record and host-memory boundary to AGENTS/CLAUDE/Growth Operator Skill/Interaction V1; reconcile merged branch-registry entries #278/#281; sync CURRENT-STATE EN/ZH; no code, schema, ledger or runtime change",
+      "status": "active",
       "expires": "2027-01-17"
+    },
+    {
+      "name": "chore/251-x-interaction-registry-sync-20261219",
+      "pr": 354,
+      "created": "2026-12-19",
+      "purpose": "Reconcile merged X branch registry entries #278 and #281 after their PRs landed; no code, rule, test or runtime change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact)",
+      "status": "closed",
+      "expires": "2027-01-18"
+    },
+    {
+      "name": "docs/251-current-state-281-sync-20261219",
+      "pr": 355,
+      "created": "2026-12-19",
+      "purpose": "Sync CURRENT-STATE EN/ZH current facts for merged PR #281 and main f633d16b, preserving the 2026-12-17 snapshot as historical; no code change; consolidated into PR #282 and closed as superseded on 2026-12-19 (no merge, branch left intact)",
+      "status": "closed",
+      "expires": "2027-01-18"
     }
   ]
 }
