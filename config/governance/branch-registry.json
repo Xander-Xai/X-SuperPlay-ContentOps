@@ -600,6 +600,14 @@
       "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/318-narration-storyboard-alignment",
+      "pr": 346,
+      "created": "2026-12-19",
+      "purpose": "Draft measured narration identity and timing/visual alignment contract; stacked on #345, no external audio. Refs #318.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
