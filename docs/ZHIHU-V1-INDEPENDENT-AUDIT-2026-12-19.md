@@ -10,8 +10,8 @@
 
 | 对象 | 固定 SHA / 状态 | 与本次验收的关系 |
 |---|---|---|
-| `main` | `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — 已交付，不含任何知乎专属文件 | 不声称 main 已交付知乎能力 |
-| PR #285 `fix/graphic-v2-seven-platforms` | `736b9e4fba068195152b3c6e7ede458587c66908` — OPEN / Draft，base `main`，未合并 | 图文 V2.0 依赖；不含 `scripts/zhihu_ops.py` |
+| `main` | 开始核对时 `f633d16bc5d03b873ec28db7f047eeffa1033ac9`；收尾刷新时并发推进到 `16b7385970d4c4a2f95aecbcf577b4627ebaed8e`（#282，X 私有边界/registry/current-state；不含知乎能力） | 不声称 main 已交付知乎能力；未合并我们的分支；主工作区被其他进程修改的 `AGENTS.md` 未被本工作改动 |
+| PR #285 `fix/graphic-v2-seven-platforms` | `736b9e4fba068195152b3c6e7ede458587c66908` — OPEN / Draft，base `main`，未合并；main 推进后 GitHub `mergeStateStatus=DIRTY` | 图文 V2.0 依赖；不含 `scripts/zhihu_ops.py` |
 | PR #286 `feat/zhihu-native-operations-v1` | `1d3479e82766ce62c3407035427738eb0f66c417` — OPEN / Draft，base #285 分支，未合并 | 初始知乎候选；仍为 #353 的 base |
 | PR #353 `fix/296-zhihu-audit-gaps` | 本轮代码候选 `9dc3d71cb47f6cdcd96e90d8a149cc2333cf047d`；前轮代码候选 `b8e49dd9`；最终 head 与同 SHA Checks 以 GitHub PR #353 为准 | 本轮唯一增量；PR #353 OPEN / Draft，base `feat/zhihu-native-operations-v1`（#286 分支），未合并；接入只读 TrendRadar → 知乎热点，保留历史/过期数据拒绝与来源边界 |
 
