@@ -728,6 +728,14 @@
       "purpose": "Dual-line integration and reproducible local platform acceptance without publication (Refs #290 #251 #199 #296).",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "ci/dual-line-offline-uat-352",
+      "pr": 352,
+      "created": "2026-12-19",
+      "purpose": "CI-only ref of Draft #352, same exact commit; not an independent candidate.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
