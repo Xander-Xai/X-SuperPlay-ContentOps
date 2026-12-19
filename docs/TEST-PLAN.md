@@ -1,5 +1,7 @@
 # Test Plan
 
+> Last verified: 2026-12-19 — existing graphic workflow suite covers real offline Weibo / WeChat pack output, comparison/operator and citation fallbacks (#315/#316). No native editor, uploader or account.
+
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.

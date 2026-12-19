@@ -1,5 +1,7 @@
 # Platform Integration Status
 
+> Last verified: 2026-12-19 — offline Weibo and WeChat graphic shape tests (#315/#316); no platform access or permission changes.
+
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
 
 > What this repository can actually do per platform. Data lives in
@@ -157,3 +159,9 @@ a second production system.
 ## #219 shared copy (merged)
 
 Merged via PR #219 (12f9065d): six-platform offline package projection from reviewed shared copy. It does not create platform drafts, authorize publication, or change registry status or publication counts. Real-account operator acceptance remains pending; #211/#208 stay open for that.
+
+### Offline citation and comparison fidelity (#315 / #316)
+
+- Weibo's plain-text package preserves comparisons with or without spaces. It removes recognized presentation markup without treating angle-bracket operators as tags. Unsupported fenced code, formula blocks and HTML structures lose native formatting or content only with a local review blocker; the editor should provide equivalent words or move lengthy technical detail to another format.
+- WeChat local HTML preserves ordinary absolute HTTP(S) citations (including ordinary URL query strings) as escaped clickable links and keeps their destination as visible source text. Empty, relative and unsupported references stay inactive or as reviewable text. The warning means native editor or account authorization has **not** been verified; this neither enables links in a platform draft nor grants the rights/publication checks. The stricter existing shared-copy literal path remains unchanged.
+- Design references: [CommonMark raw HTML](https://spec.commonmark.org/spec#raw-html) and [John Gruber's Markdown source notes](https://daringfireball.net/projects/markdown/syntax#autoescape) separate normal symbols, markup and escaping; [markdown-it safety](https://github.com/markdown-it/markdown-it/blob/master/docs/safety.md) distinguishes raw HTML and link schemes; [Markdown Nice's creator account](https://product.mdnice.com/article/intro/battle-with-wechat/) uses visible footnotes as an editorial fallback, not proof of present account rules. No external renderer is installed or copied.

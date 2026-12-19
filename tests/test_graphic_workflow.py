@@ -21,7 +21,7 @@ from contentops.graphic import (  # noqa: E402
     build_package,
     write_package,
 )
-from contentops.platforms import delivery_gate  # noqa: E402
+from contentops.platforms import delivery_gate, graphic_specs  # noqa: E402
 from contentops.workflow.contract import (  # noqa: E402
     GRAPHIC_CONTRACT_ID,
     load_workflow,
@@ -583,6 +583,71 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
         receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
         assert receipt["delivered"] == 1, receipt
         assert receipt["published"] is False, receipt
+
+
+def test_weibo_keeps_comparisons_and_flags_unsupported_code_or_formula():
+    text = "结果：1 < 2 且 3 > 2。1<2; 3>2; a<b && c>d。"
+    shaped = graphic_specs.shape("weibo", "比较", text)
+    assert text in shaped["body"] and not shaped["blockers"], shaped
+    html = "<p>比较 <strong>重点</strong> 1 &lt; 2，3 &gt; 2，\x60a&lt;b\x60。</p>"
+    shaped = graphic_specs.shape("weibo", "", html)
+    assert "重点 1 < 2，3 > 2，a&lt;b。" in shaped["body"], shaped
+    assert "<p>" not in shaped["body"] and "<strong>" not in shaped["body"]
+    shaped = graphic_specs.shape("weibo", "", "内联 \x60a<b>c\x60\n\x60\x60\x60python\nf()\n\x60\x60\x60\n$$x<y$$")
+    assert "a<b>c" in shaped["body"] and "$$x<y$$" in shaped["body"]
+    assert "f()" not in shaped["body"]
+    assert {"PLAIN_TEXT_CODE_REMOVED", "PLAIN_TEXT_MATH_REVIEW"} <= {
+        item.split(":", 1)[0] for item in shaped["blockers"]
+    }
+
+
+def test_local_platform_pack_preserves_comparisons_and_usable_sources():
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.hrefs = []
+            self.text = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.hrefs.append(dict(attrs)["href"])
+
+        def handle_data(self, data):
+            self.text.append(data)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        from process_utils import hidden_run
+        project = _project(Path(tmp)).resolve()
+        draft_page = (
+            "# 本地测试\\n\\n1 < 2 且 3 > 2，且 a<b && c>d。\\n\\n"
+            "来源：[说明](https://example.org/docs?q=2&amp;v=3) 及 <https://example.com/guide>。"
+            "保留普通（括号）与 [空]()、[未确认路径](/preview)。\\n\\n"
+            "\x60[代码字面](https://example.net/not-a-link)\x60\\n"
+        ).replace("\\n", "\n")
+        (project / "draft.md").write_text(draft_page, encoding="utf-8")
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        package_path = write_package(project, package)["package"]
+        out = project / "offline-output"
+        run = hidden_run([sys.executable, str(ROOT / "scripts" / "platform_delivery.py"), "pack",
+                          "--package", str(package_path), "--platforms", "wechat_article,weibo",
+                          "--out", str(out)], capture_output=True, text=True,
+                         encoding="utf-8", timeout=50)
+        index = json.loads(run.stdout)
+        assert not index["network_called"] and not index["published"], index
+        result = json.loads((out / "wechat_article.draft.json").read_text(encoding="utf-8"))
+        assert 'href="https://example.org/docs?q=2&amp;v=3"' in result["body"], result
+        parser = Links()
+        parser.feed(result["body"])
+        assert parser.hrefs == ["https://example.org/docs?q=2&v=3", "https://example.com/guide"], parser.hrefs
+        visible = " ".join(parser.text)
+        assert "说明" in visible and "https://example.org/docs?q=2&v=3" in visible
+        assert "保留普通（括号）" in visible and "来源链接未激活" in visible
+        assert any(x.startswith("WECHAT_NATIVE_LINKS_UNVERIFIED") for x in result["warnings"])
+        assert any(x.startswith("HTML_LINK_DEGRADED") for x in result["warnings"])
+        weibo = json.loads((out / "weibo.draft.json").read_text(encoding="utf-8"))
+        assert "1 < 2 且 3 > 2，且 a<b && c>d。" in weibo["body"], weibo
 
 
 TESTS = [value for name, value in sorted(globals().items())
