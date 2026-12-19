@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/298-current-copy-evidence-binding",
+      "pr": 333,
+      "created": "2026-12-19",
+      "purpose": "Draft: bind named copy review to current graphic citation index or video ClaimLedger evidence; preserve human-reviewed records and no publication authority. Refs #298.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
