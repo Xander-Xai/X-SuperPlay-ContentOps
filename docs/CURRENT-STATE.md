@@ -1,5 +1,7 @@
 # Current State
 
+> Last verified: 2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`. The portable graphic preview and long-image rerun fixes are local candidates, not platform acceptance.
+
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > What runs today. Verified facts only. No aspirations, no stale claims.
@@ -57,6 +59,12 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-19 local graphic preview candidate
+
+| Item | Evidence |
+| --- | --- |
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
 
 ### Git — 2026-12-17 X closeout baseline and Draft #281 registry
 

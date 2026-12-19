@@ -8,6 +8,8 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
+from urllib.parse import unquote
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -131,6 +133,70 @@ def test_package_writes_preview_and_receipt_inside_the_project():
         preview = paths["preview"].read_text(encoding="utf-8")
         assert "A one-pixel test cover" in preview
         assert "publish authorized: **no**" in preview
+
+
+def test_write_package_rejects_aliased_receipts_before_any_output():
+    from unittest.mock import patch
+    from contentops.graphic.package import PACKAGE_SCHEMA
+
+    with tempfile.TemporaryDirectory() as directory:
+        project = Path(directory).resolve()
+        receipts = project / "receipts"
+        real_resolve = Path.resolve
+
+        def resolved(path, *args, **kwargs):
+            if path == receipts:
+                return project / "unselected"
+            return real_resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", resolved), patch.object(Path, "mkdir") as mkdir:
+            try:
+                write_package(project, {"schema": PACKAGE_SCHEMA})
+            except GraphicPackageError as exc:
+                assert exc.code == "PATH_INVALID"
+            else:
+                raise AssertionError("aliased receipts should be rejected")
+            mkdir.assert_not_called()
+        assert not receipts.exists()
+
+
+def test_preview_links_resolve_after_moving_project_and_keep_source_identity():
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        project = _project(base / "before")
+        image = project / "assets" / "含 空格#(图).png"
+        image.write_bytes(PNG_1X1)
+        repo = base / "source-repo"
+        repo.mkdir()
+        (repo / "shared.png").write_bytes(PNG_1X1)
+        payload = json.loads(_input(project).read_text(encoding="utf-8"))
+        sample = payload["images"][0]
+        data = _input(project, images=[
+            dict(sample, path="assets/" + image.name, alt="项目图"),
+            dict(sample, asset_id="repo", path="repo://shared.png", alt="共享图")])
+        package = build_package(project, _handoff(project), data, ROOT, repo)
+        paths = write_package(project, package, repo)
+        new = base / "after"
+        project.rename(new)
+        (repo / "shared.png").unlink()  # portable preview cannot depend on the checkout
+        preview = new / paths["preview"].relative_to(project)
+        pairs = re.findall(r"!\[([^\]]+)\]\(([^)]+)\)", preview.read_text(encoding="utf-8"))
+        assert [alt for alt, _ in pairs] == ["项目图", "共享图"]
+        for _, ref in pairs:
+            assert (preview.parent / unquote(ref)).read_bytes() == PNG_1X1
+        manifest = json.loads((new / paths["package"].relative_to(project)).read_text("utf-8"))
+        assert [x["path"] for x in manifest["images"]] == ["assets/" + image.name,
+                                                          "repo://shared.png"]
+        assert manifest["publish_authorized"] is False
+
+
+def test_vanished_image_blocks_before_writing_review_receipt():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        (project / "assets" / "cover.png").unlink()
+        _raises("FILE_MISSING", lambda: write_package(project, package))
+        assert not (project / "receipts" / "graphic-package.json").exists()
 
 
 def test_missing_rights_block_is_refused():

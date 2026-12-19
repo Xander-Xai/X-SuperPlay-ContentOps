@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19 (#321/#322). 图文定向测试覆盖搬迁预览素材、拒绝非直属收据父目录、自身输入冲突和长图重复生成。
+
 # 测试计划
 
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)

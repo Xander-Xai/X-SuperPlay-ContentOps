@@ -1,5 +1,7 @@
 # Content Lifecycle Stages
 
+> Last verified: 2026-12-19 (#321/#322). The local review preview keeps project-relative image paths and refuses an aliased receipts folder; it does not advance production or publish state.
+
 > Canonical stage model for the content lifecycle. It maps each stage to its
 > input, output, owner, current implementation state and receipt.
 >

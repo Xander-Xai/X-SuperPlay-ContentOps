@@ -1,5 +1,7 @@
 # Development Plan
 
+> Last verified: 2026-12-19 (#321/#322). Local evidence for #321/#322 covers moving an entire project and rerunning with a co-located output; remote CI and actual platform acceptance are pending.
+
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > Milestone-based execution. Every milestone has an exit criterion.

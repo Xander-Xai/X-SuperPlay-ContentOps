@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19 (#321/#322). 本地图文审阅包可连同图片搬迁，但不授予发布权或源素材权利。
+
 # PRD — X-SuperPlay ContentOps 运行时
 
 

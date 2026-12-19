@@ -1,5 +1,7 @@
 # Test Plan
 
+> Last verified: 2026-12-19 (#321/#322). Targeted graphic tests cover preview asset relocation, receipt-parent rejection before writing, self-input conflicts, and repeated long-image output.
+
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.

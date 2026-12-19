@@ -1,5 +1,7 @@
 # X-SuperPlay-ContentOps
 
+> Last verified: 2026-12-19 (#321/#322). The #321/#322 review candidate keeps image references usable after moving the project and prevents long-image reruns from ingesting their output.
+
 > Evidence-first, multi-platform content operations runtime for Xander-Xai.
 
 [简体中文](README.md) | English

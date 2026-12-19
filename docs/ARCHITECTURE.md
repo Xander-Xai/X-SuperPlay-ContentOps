@@ -1,5 +1,7 @@
 # Architecture
 
+> Last verified: 2026-12-19 (#321/#322). Markdown preview links are resolved relative to the receipt; repo-scope assets get a local hash-named review copy while the manifest retains canonical source identity.
+
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 

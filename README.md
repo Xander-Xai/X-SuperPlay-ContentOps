@@ -1,5 +1,8 @@
 # X-SuperPlay-ContentOps
 
+> 最后验证：2026-12-19 (#321/#322). #321/#322 候选让移动项目后的预览图片可用，并防止长图重跑吃入自身成品。
+> Last verified: 2026-12-19 (#321/#322). Local checks covered portable graphic previews and repeat-safe stitching.
+
 > 证据优先、多平台的内容运营运行时，为 Xander-Xai 服务。
 
 简体中文 | [English](README.en.md)

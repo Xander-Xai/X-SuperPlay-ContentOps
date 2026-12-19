@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19, `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`. 便携图文预览及长图重跑修复仅为本地候选，不是平台验收。
+
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
@@ -61,6 +63,12 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-19 图文预览本地候选
+
+| 项目 | 证据 |
+| --- | --- |
+| 默认分支 | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
 
 ### Git — 2026-12-17 X 收尾基线与草稿 PR #281 登记
 

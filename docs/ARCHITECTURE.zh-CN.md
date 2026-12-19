@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> 最后验证：2026-12-19 (#321/#322). 预览图片相对收据解析；仓库素材生成本地摘要命名的预览副本，清单仍保留原始来源标识。
+
 # 架构
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)

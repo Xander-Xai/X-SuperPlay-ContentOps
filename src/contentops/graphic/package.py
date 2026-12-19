@@ -4,6 +4,10 @@ This is not a WeChat or Xiaohongshu publisher. It is the fail-closed step that
 turns an approved draft and its real images into a reviewable package: copy,
 image facts, rights records, ALT text and explicit pending review state.
 
+The Markdown review file resolves project images relative to itself and keeps
+a hash-addressed review copy of referenced repository images beside it. Move
+the project as a unit; the manifest keeps its original logical asset references.
+
 Nothing here renders HTML, logs in to a platform, writes a draft box or
 publishes. The package is always ``AWAITING_MANUAL_REVIEW``.
 """
@@ -12,8 +16,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 from contentops.content_kernel.handoff import (
     GRAPHIC_TEXT,
@@ -345,17 +351,47 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
     return target
 
 
+def _preview_image(project: Path, receipts: Path, image: Dict[str, Any],
+                   repo_root: Optional[Path]) -> str:
+    """Build a Markdown target relative to the preview, not to the project root."""
+    source, scope = _inside(project, image["path"], "preview image", repo_root)
+    data = source.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != image["sha256"]:
+        raise GraphicPackageError("IMAGE_CHANGED", "preview image differs from reviewed package input")
+    target = source
+    if scope == "repo":
+        # Keep the canonical repo:// ref in the manifest; the movable review copy
+        # must not require the recipient's checkout or expose its local path.
+        ext = {"png": "png", "jpeg": "jpg"}.get(image["facts"]["format"])
+        if not ext:
+            raise GraphicPackageError("IMAGE_UNDECODABLE", "unknown preview image format")
+        assets = receipts / "preview-assets"
+        target = assets / f"{digest}.{ext}"
+        if assets.is_symlink() or target.is_symlink():
+            raise GraphicPackageError("PATH_INVALID", "preview assets must be project-local")
+        assets.mkdir(exist_ok=True)
+        target.write_bytes(data)
+    relative = Path(os.path.relpath(target, receipts)).as_posix()
+    return quote(relative, safe="/")
+
+
 def write_package(project_dir: Path, package: Dict[str, Any],
                   repo_root: Optional[Path] = None) -> Dict[str, Path]:
     project = Path(project_dir).resolve()
     if package.get("schema") != PACKAGE_SCHEMA:
         raise GraphicPackageError("PACKAGE_SCHEMA_INVALID", f"expected {PACKAGE_SCHEMA}")
     receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
+    # A package always lives in the project's actual receipts directory.
+    # Do not follow an existing alias, including a resolved Windows junction.
+    try:
+        local = not receipts.is_symlink() and receipts.resolve() == receipts
+    except (OSError, RuntimeError):
+        local = False
+    if not local or (receipts.exists() and not receipts.is_dir()):
+        raise GraphicPackageError("PATH_INVALID", "receipts must be a real directory directly under the project")
+    receipts.mkdir(exist_ok=True)
     package_path = receipts / "graphic-package.json"
-    package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8")
-
     draft_path = package["draft"]["path"]
     if draft_path.startswith("repo://"):
         if repo_root is None:
@@ -369,7 +405,9 @@ def write_package(project_dir: Path, package: Dict[str, Any],
     for image in package.get("images") or []:
         lines.append(f"- `{image['asset_id']}` — {image['facts']['width']}x"
                      f"{image['facts']['height']} {image['facts']['format']}")
-        lines.append(f"  ![{image['alt']}]({image['path']})")
+        href = _preview_image(project, receipts, image, repo_root)
+        alt = image["alt"].replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+        lines.append(f"  ![{alt}]({href})")
     lines.extend([
         "",
         "## Review state",
@@ -380,6 +418,8 @@ def write_package(project_dir: Path, package: Dict[str, Any],
     ])
     preview_path = receipts / "graphic-preview.md"
     preview_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
     workflow_path = write_workflow(project, package, draft)
     return {"package": package_path, "preview": preview_path, "workflow": workflow_path}
 
