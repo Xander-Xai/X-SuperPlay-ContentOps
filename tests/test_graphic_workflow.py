@@ -162,7 +162,8 @@ def test_write_package_rejects_aliased_receipts_before_any_output():
 
 def test_preview_links_resolve_after_moving_project_and_keep_source_identity():
     with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
+        # Windows TEMP may use a short name while write_package resolves it.
+        base = Path(tmp).resolve()
         project = _project(base / "before")
         image = project / "assets" / "含 空格#(图).png"
         image.write_bytes(PNG_1X1)
