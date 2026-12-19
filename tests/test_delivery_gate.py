@@ -225,6 +225,8 @@ def test_login_deliver_refuses_before_run_cli() -> None:
 
 
 def test_login_delivery_shares_bulk_unresolved_attempt_without_resending() -> None:
+    from contextlib import redirect_stdout
+    from io import BytesIO, TextIOWrapper
     from types import SimpleNamespace
     from unittest.mock import patch
     from contentops.platforms import multichannel, wcs_bridge, wcs_login
@@ -257,12 +259,16 @@ def test_login_delivery_shares_bulk_unresolved_attempt_without_resending() -> No
             patch.object(wcs_bridge, "run_cli", side_effect=forbidden_send)
         ):
             context = SimpleNamespace(new_page=lambda: None)  # no real browser
-            wcs_login._deliver(context, ["csdn"], out)
+            with TextIOWrapper(BytesIO(), encoding="cp1252") as console, redirect_stdout(console):
+                wcs_login._deliver(context, ["csdn"], out)
+                console.flush()
+                assert b"reconciliation_required" in console.buffer.getvalue()
 
         result = json.loads(out.read_text(encoding="utf-8"))
         assert result["platform_verified"] is False
         assert result["results"][0]["status"] == "reconciliation_required", result
         assert result["results"][0]["attempt_id"] == first["attempt_id"]
+        assert not result["results"][0]["reason"].isascii()
         assert calls == ["bulk"]
 
 

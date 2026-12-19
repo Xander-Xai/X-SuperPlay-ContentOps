@@ -185,7 +185,7 @@ def _deliver(context, ids, output_path) -> None:
             result = {"ok": False, "status": "draft_staging_unavailable",
                       "reason": "无法准备草稿文件；请查本地尝试记录"}
         results.append({"platform_id": pid, **result})
-        print(f"[{'OK  ' if result['ok'] else 'FAIL'}] {pid}: {result.get('reason', '')}", flush=True)
+        print(f"[{'OK  ' if result['ok'] else 'FAIL'}] {pid}: {result['status']}", flush=True)
 
     ok = sum(1 for r in results if r["ok"])
     payload = {"schema": "contentops.login-deliver/v1", "attempted": len(results),
