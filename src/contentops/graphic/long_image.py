@@ -267,7 +267,13 @@ def stitch(
     try:
         for card, offset in zip(p.cards, p.offsets):
             with Image.open(card) as image:
-                canvas.paste(image.convert("RGB"), (p.pad, offset))
+                if "A" in image.getbands() or "transparency" in image.info:
+                    # PNG alpha (including a palette transparency index) blends
+                    # onto the declared background instead of exposing hidden RGB.
+                    rgba = image.convert("RGBA")
+                    canvas.paste(rgba, (p.pad, offset), rgba.getchannel("A"))
+                else:
+                    canvas.paste(image.convert("RGB"), (p.pad, offset))
     except Exception as exc:
         raise LongImageError("PASTE_FAILED", str(exc)) from exc
 
