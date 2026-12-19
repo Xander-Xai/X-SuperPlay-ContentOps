@@ -592,6 +592,14 @@
       "purpose": "Draft review of the unified X account identity and private writing-experience feedback candidate; prior candidate CI passed, merge, independent host acceptance and actual operations pending.",
       "status": "active",
       "expires": "2027-01-16"
+    },
+    {
+      "name": "fix/320-default-offline-asr-backcheck",
+      "pr": 332,
+      "created": "2026-12-19",
+      "purpose": "Draft #320 keeps narration ASR offline without independent transfer and cost authorization, preserving the existing review evidence gate.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
