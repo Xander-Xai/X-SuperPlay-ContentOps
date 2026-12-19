@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-19 #310 候选的图文离线回执绑定项目相对草稿文件及实际 SHA-256；未验平台交付。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -576,3 +577,8 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+
+### 校验共享离线草稿
+
+从图文项目根目录解析 `draft_ref`（与终端的当前目录无关）；`draft_file_sha256` 是实际文件字节的摘要，不等于适配器的 `draft_sha256`。搬移整个审阅目录后可运行 `python scripts/graphic_offline.py --project projects/<graphic> --platform zhihu --verify-batch <batch>`。草稿和绑定的原图文包必须仍匹配已记摘要。缺件或字节改动会阻断；校验不重写文件，也不重新认定上游审批。回执仅表示本地审阅，不是平台草稿、批准或发布。旧回执只作历史证据；必要时从当前仍有效的审核输入重新生成带引用的新批次。

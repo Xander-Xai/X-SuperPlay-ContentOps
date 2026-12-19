@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-19 Candidate #310 binds offline graphic receipts to readable project-relative draft JSON and verifies its exact bytes; no native platform delivery.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -836,3 +837,8 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+
+### Checking a shared offline draft
+
+Open `draft_ref` from the graphic project root (not the working directory); `draft_file_sha256` hashes the file bytes, unlike the adapter's `draft_sha256`. Verify after moving the whole review folder: `python scripts/graphic_offline.py --project projects/<graphic> --platform zhihu --verify-batch <batch>`. The draft and its recorded source graphic package must still match their stored digests. Missing or changed files block review; verification neither rebuilds files nor revalidates upstream approval. The receipt remains local-only; it does not represent a native draft, approval or publication. Legacy receipts without real file references remain historical; generate a new referenced batch from still-current approved inputs if needed.
