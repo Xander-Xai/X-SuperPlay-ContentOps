@@ -14,6 +14,7 @@ track, and a sidechain duck reacts to the actual voice, not to a constant.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,10 +51,12 @@ DEFAULT_TRUE_PEAK_CEILING_DB = NORMALISATION_TRUE_PEAK_DB
 class TrackRecord:
     asset_id: str
     path: Path
+    relative_path: str = ""
     sha256: str = ""
     license_id: str = ""
     author: str = ""
     source_url: str = ""
+    attribution: str = ""
     moods: List[str] = field(default_factory=list)
     duration_s: Optional[float] = None
     integrated_lufs: Optional[float] = None
@@ -65,9 +68,11 @@ class TrackRecord:
 
     def as_dict(self) -> Dict[str, Any]:
         return {
-            "asset_id": self.asset_id, "path": self.path.name, "sha256": self.sha256,
+            "asset_id": self.asset_id, "path": self.path.name, "relative_path": self.relative_path,
+            "sha256": self.sha256,
             "license_id": self.license_id, "author": self.author,
-            "source_url": self.source_url, "moods": list(self.moods),
+            "source_url": self.source_url, "attribution": self.attribution,
+            "moods": list(self.moods),
             "duration_s": self.duration_s, "integrated_lufs": self.integrated_lufs,
             "true_peak_db": self.true_peak_db, "peak_db": self.peak_db,
             "rights_state": self.rights_state, "usable": self.usable,
@@ -93,7 +98,8 @@ def _sha256(path: Path) -> str:
 
 def index_local_tracks(project_dir: Path, *,
                        manifest_path: Optional[Path] = None,
-                       measure: Optional[Callable[[Path], AudioMeasurements]] = None
+                       measure: Optional[Callable[[Path], AudioMeasurements]] = None,
+                       project_local_only: bool = False
                        ) -> Dict[str, Any]:
     """Index rights-cleared local BGM tracks and their measured loudness.
 
@@ -128,7 +134,8 @@ def index_local_tracks(project_dir: Path, *,
         candidate = (project / rel) if rel else None
         if candidate is None or not rel.lower().endswith(AUDIO_SUFFIXES):
             continue
-        if not candidate.is_file() and (project.parent.parent / rel).is_file():
+        if (not project_local_only and not candidate.is_file()
+                and (project.parent.parent / rel).is_file()):
             candidate = project.parent.parent / rel
         record = TrackRecord(asset_id=str(row.get("id") or candidate.name),
                              path=candidate,
@@ -137,6 +144,17 @@ def index_local_tracks(project_dir: Path, *,
                              author=str(row.get("author") or ""),
                              source_url=str(row.get("source_url") or ""),
                              moods=_moods_from(row, candidate))
+        if project_local_only:
+            try:
+                record.relative_path = candidate.resolve().relative_to(project).as_posix()
+            except ValueError:
+                record.reasons.append("reject: audio is outside the project")
+                records.append(record)
+                continue
+            if not record.sha256:
+                record.reasons.append("reject: project-local audition requires a declared SHA-256")
+                records.append(record)
+                continue
         if not candidate.is_file():
             record.reasons.append("reject: audio file missing")
             records.append(record)
@@ -154,7 +172,12 @@ def index_local_tracks(project_dir: Path, *,
         record.sha256 = actual
 
         try:
-            validate_declared_asset(dict(row), project)
+            rights = validate_declared_asset(dict(row), project)
+            if rights.get("evidence_only") or rights.get("media_use_authorized") is False:
+                raise RightsError("asset is evidence-only")
+            record.source_url = rights.get("source_url") or record.source_url
+            record.attribution = rights.get("attribution") or ""
+            record.license_id = rights.get("license_id") or record.license_id
             record.rights_state = "CLEARED_LOCAL"
         except RightsError as exc:
             record.rights_state = "PENDING_HUMAN_REVIEW"
@@ -167,6 +190,11 @@ def index_local_tracks(project_dir: Path, *,
         record.integrated_lufs = metrics.integrated_lufs
         record.true_peak_db = metrics.true_peak_db
         record.peak_db = metrics.peak_db
+        if project_local_only and (metrics.integrated_lufs is None or metrics.true_peak_db is None
+                                   or metrics.duration_s is None or metrics.duration_s <= 0):
+            record.reasons.append("reject: duration, loudness or true peak not measurable")
+            records.append(record)
+            continue
         if metrics.true_peak_db is not None and metrics.true_peak_db > -1.0:
             record.reasons.append(
                 f"warn: true peak {metrics.true_peak_db:.1f} dBTP is above -1.0 dBTP")
@@ -199,8 +227,8 @@ def select_track(index: Mapping[str, Any], *, account_slug: str,
     preferred: List[str] = []
     if mood:
         preferred.append(mood)
-    preferred.extend(ACCOUNT_MOOD_PREFERENCE.get(account_slug, ()))
     preferred.extend(CONTENT_MOOD_PREFERENCE.get(content_type, ()))
+    preferred.extend(ACCOUNT_MOOD_PREFERENCE.get(account_slug, ()))
     order = {name: i for i, name in enumerate(dict.fromkeys(preferred))}
 
     scored: List[Dict[str, Any]] = []
@@ -238,13 +266,26 @@ def build_mix_plan(voice: AudioMeasurements, track: AudioMeasurements, *,
     either side is unmeasured: a fixed percentage masquerading as a mix is
     exactly the failure this replaces.
     """
-    if voice.integrated_lufs is None or track.integrated_lufs is None:
+    if (voice.integrated_lufs is None or not math.isfinite(voice.integrated_lufs)
+            or track.integrated_lufs is None or not math.isfinite(track.integrated_lufs)):
         return {
             "schema": SCHEMA, "state": "UNMEASURED_AUDIO",
             "reason": "integrated LUFS is missing for voice or music; "
                       "measure both before mixing (no fixed volume fallback)",
             "bgm_enabled": False,
         }
+    if not math.isfinite(target_duration_s) or target_duration_s <= 0:
+        raise ValueError("target duration must be finite and positive")
+    if not math.isfinite(max_db_below_voice) or max_db_below_voice < 0:
+        raise ValueError("BGM headroom must be finite and nonnegative")
+    if not math.isfinite(true_peak_ceiling_db) or not -20 <= true_peak_ceiling_db < 0:
+        raise ValueError("peak ceiling must be in [-20, 0) dB")
+    if any(not math.isfinite(v) or v < 0 for v in (fade_in_s, fade_out_s)):
+        raise ValueError("fades must be finite and nonnegative")
+    if fade_in_s + fade_out_s > target_duration_s:
+        scale = target_duration_s / (fade_in_s + fade_out_s)
+        fade_in_s *= scale
+        fade_out_s *= scale
     voice_lufs = float(voice.integrated_lufs)
     track_lufs = float(track.integrated_lufs)
     target_lufs = voice_lufs - float(max_db_below_voice)
@@ -262,30 +303,39 @@ def build_mix_plan(voice: AudioMeasurements, track: AudioMeasurements, *,
     if voice.true_peak_db is not None and voice.true_peak_db > -1.0:
         checks.append(f"voice true peak {voice.true_peak_db:.1f} dBTP needs review")
 
-    # Duck depth follows the measured voice/music distance and the voice's own
-    # dynamic range. A constant reduction would be a fixed percentage in disguise.
-    loudness_gap = max(0.0, voice_lufs - track_lufs)
-    voice_range = max(0.0, float(voice.loudness_range_lu or 0.0))
-    duck_db = round(max(4.0, min(12.0, 4.0 + loudness_gap * 0.4 + voice_range * 0.2)), 2)
-    threshold_db = round(voice_lufs - 6.0, 2)
+    # The voice drives downward compression. No makeup gain: that would boost
+    # the music during pauses and undo the measured music level. Use a linear
+    # threshold as required by FFmpeg's sidechaincompress filter.
+    threshold_db = round(max(-60.0, min(-1.0, voice_lufs - 6.0)), 2)
+    threshold = 10 ** (threshold_db / 20)
     track_duration = track.duration_s or 0.0
-    loop = track_duration > 0 and track_duration < target_duration_s - fade_out_s
+    loop = 0 < track_duration < target_duration_s
     trim = max(0.0, target_duration_s - fade_in_s - fade_out_s)
-
-    # A short track is looped at the *input* (-stream_loop -1), which works for
-    # any sample rate; an in-filter aloop would need an exact sample count.
-    filters = [
-        f"[1:a]volume={gain_db}dB",
-        f"atrim=0:{max(0.0, target_duration_s):.3f}",
-        f"afade=t=in:st=0:d={fade_in_s:.3f}",
-        f"afade=t=out:st={max(0.0, target_duration_s - fade_out_s):.3f}:d={fade_out_s:.3f}",
-    ]
-    music_chain = ",".join(filters) + "[music]"
-    duck_chain = (
-        f"[music][0:a]sidechaincompress=threshold={threshold_db}dB:ratio=4:"
-        f"attack=20:release=400:makeup={duck_db}dB[ducked]"
+    duration = f"{target_duration_s:.6f}"
+    voice_chain = (
+        f"[0:a]aresample=48000,aformat=channel_layouts=stereo,"
+        f"apad=whole_dur={duration},atrim=duration={duration},asplit=2[voice][key]"
     )
-    mix_chain = "[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=0,alimiter=limit=0.95[mixed]"
+    music_filters = [f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain_db}dB",
+                     f"atrim=duration={duration}"]
+    if fade_in_s:
+        music_filters.append(f"afade=t=in:st=0:d={fade_in_s:.6f}")
+    if fade_out_s:
+        music_filters.append(
+            f"afade=t=out:st={target_duration_s - fade_out_s:.6f}:d={fade_out_s:.6f}")
+    music_chain = ",".join(music_filters) + "[music]"
+    duck_chain = (
+        f"[music][key]sidechaincompress=threshold={threshold:.8f}:ratio=4:"
+        "attack=20:release=400:makeup=1[ducked]"
+    )
+    # No amix normalization: keep narration at its established gain. Disable
+    # the limiter's auto makeup and account for its lookahead latency. This is
+    # sample-peak protection; measure the rendered output for true peak.
+    sample_limit = 10 ** ((true_peak_ceiling_db - 0.5) / 20)
+    mix_chain = (
+        f"[voice][ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+        f"alimiter=limit={sample_limit:.8f}:level=0:latency=1[mixed]"
+    )
     return {
         "schema": SCHEMA, "state": "PLANNED", "bgm_enabled": True,
         "track_asset_id": track_asset_id,
@@ -295,16 +345,16 @@ def build_mix_plan(voice: AudioMeasurements, track: AudioMeasurements, *,
         "gain_db": gain_db,
         "gain_basis": "measured voice LUFS minus max_db_below_voice minus measured track LUFS",
         "duck": {"threshold_db": threshold_db, "ratio": 4,
-                 "attack_ms": 20, "release_ms": 400, "makeup_db": duck_db,
+                 "attack_ms": 20, "release_ms": 400, "makeup_db": 0.0,
                  "key": "measured narration track",
-                 "basis": "measured voice/music LUFS gap + measured voice loudness range"},
+                 "basis": "voice integrated LUFS proxy; attenuation reacts to live voice"},
         "fades": {"fade_in_s": fade_in_s, "fade_out_s": fade_out_s},
         "input": {"stream_loop": -1 if loop else 0,
                   "note": "short tracks loop at input; long tracks are trimmed by atrim"},
         "duration": {"target_s": target_duration_s, "track_s": track_duration,
                      "loop": loop, "trim_s": round(trim, 3)},
         "loudness_checks": checks,
-        "ffmpeg_filter_complex": ";".join((music_chain, duck_chain, mix_chain)),
+        "ffmpeg_filter_complex": ";".join((voice_chain, music_chain, duck_chain, mix_chain)),
         "note": "describes the mix for the existing composer; no audio is rendered here",
     }
 
@@ -321,9 +371,10 @@ def attribution_manifest(selection: Mapping[str, Any]) -> Dict[str, Any]:
         "author": chosen.get("author") or "unknown local author",
         "license_id": chosen.get("license_id") or "unrecorded",
         "source_url": chosen.get("source_url") or "",
+        "required_credit": chosen.get("attribution") or "",
         "sha256": chosen.get("sha256"),
     }
-    parts = [f"Music: {item['title']} by {item['author']}"]
+    parts = [item["required_credit"] or f"Music: {item['title']} by {item['author']}"]
     if item["license_id"] != "unrecorded":
         parts.append(f"Licence: {item['license_id']}")
     if item["source_url"]:

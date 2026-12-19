@@ -14,9 +14,11 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -76,6 +78,12 @@ def _seed_preresearch(project: Path) -> None:
         "# Boundary\n\nThis phase does not render or publish.\n"
         "- `production_ready: false`\n- `publish_authorized: false`\n"
         "- Research approval is not copy approval.\n", encoding="utf-8")
+    (project / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+        "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+        "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+        "boundary": "No real operating claims", "confirmed_by_author": True,
+        "intent_sha256": hashlib.sha256((project / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+    }), encoding="utf-8")
     preresearch.approve(project, reviewer="Fixture Reviewer",
                         opinion="research reviewed for the CLI fixture")
 
@@ -483,6 +491,49 @@ def test_copy_review_cli_records_a_confirmed_approval_bound_to_current_copy():
         assert record["copy_sha256"] == copy_review.copy_fingerprint(project)
 
 
+def test_copy_review_cli_approves_external_workspace_without_path_leak():
+    cli = _copy_review_cli()
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp) / "repo"
+        root.mkdir()
+        output = Path(temp) / "private-output"
+        project = output / "workspace" / "copy-review-test"
+        (project / "script").mkdir(parents=True)
+        (project / "script" / "master.md").write_text("Test fixture copy.", encoding="utf-8")
+        _seed_preresearch(project)
+        cli.ROOT = root
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": str(output)}),                 contextlib.redirect_stdout(out):
+            result = cli.main([str(project), "--approve", "--reviewer", "Fixture",
+                               "--opinion", "Synthetic input", "--confirm", "--json"])
+        payload = json.loads(out.getvalue())
+        assert result == 0 and payload["state"] == "APPROVED", payload
+        assert payload["project"] == "workspace/copy-review-test", payload
+        assert str(output) not in out.getvalue()
+        assert (project / "receipts" / "script-review.json").is_file()
+        receipt = project / "receipts" / "script-review.json"
+        old = receipt.read_bytes()
+        author = project / preresearch.AUTHOR_DIRECTION
+        changed = json.loads(author.read_text(encoding="utf-8"))
+        changed["thesis"] = "New evidence changes the statement"
+        author.write_text(json.dumps(changed), encoding="utf-8")
+        blocked = io.StringIO()
+        with mock.patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": str(output)}), contextlib.redirect_stdout(blocked):
+            result = cli.main([str(project), "--approve", "--reviewer", "Fixture",
+                               "--opinion", "Needs a new signature", "--confirm", "--json"])
+        payload = json.loads(blocked.getvalue())
+        assert result == 1 and payload["state"] == "BLOCKED", payload
+        assert payload["project"] == "workspace/copy-review-test", payload
+        assert str(output) not in blocked.getvalue()
+        assert receipt.read_bytes() == old
+        checked = io.StringIO()
+        with mock.patch.dict(os.environ, {"CONTENTOPS_OUTPUT_ROOT": str(output)}), contextlib.redirect_stdout(checked):
+            result = cli.main([str(project), "--check", "--json"])
+        assert result == 1 and json.loads(checked.getvalue())["state"] == "STALE"
+        assert str(output) not in checked.getvalue()
+        assert receipt.read_bytes() == old
+
+
 def test_copy_review_cli_records_changes_requested_without_approving():
     cli = _copy_review_cli()
     with tempfile.TemporaryDirectory() as temp:
@@ -559,6 +610,7 @@ def main() -> int:
              test_copy_review_cli_check_is_read_only_and_fails_closed,
              test_copy_review_cli_requires_explicit_confirmation_for_decisions,
              test_copy_review_cli_records_a_confirmed_approval_bound_to_current_copy,
+             test_copy_review_cli_approves_external_workspace_without_path_leak,
              test_copy_review_cli_records_changes_requested_without_approving,
              test_copy_review_cli_refuses_projects_outside_the_repository_projects_root,
              test_copy_review_cli_refuses_nested_paths_inside_a_project)

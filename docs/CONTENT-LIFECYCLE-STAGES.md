@@ -180,3 +180,8 @@ script, hotspot and platform code is present; it is not an unmerged layer.
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+
+
+**Local dual-line integration:** From one routed topic, GRAPHIC_TEXT writes its own reviewed projection, while VIDEO retains selected-render and QC evidence. No local package changes a publication state.
+
+同一路由主题下，图文与视频分别保留审核投影、选定成片和质检证据。本地打包不会改变发布状态。

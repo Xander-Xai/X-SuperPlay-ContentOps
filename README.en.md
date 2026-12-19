@@ -235,3 +235,6 @@ python scripts\qc_video.py projects\my-video
 | Upgrade | Requires Founder approval + regression suite; the upstream tag was force-replaced, so identity is commit + tree digest |
 
 See [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) for full policy.
+
+
+**Local dual-line integration:** Local integration for review: signed graphic writing preserves the routed Brief, portable review output is byte-bound, and VIDEO inspection is bound to the reviewed render. No platform or new production authority.

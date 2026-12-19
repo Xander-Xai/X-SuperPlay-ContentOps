@@ -9,8 +9,9 @@ media, silently degraded. This module turns the conditions into a fail-closed
 contract:
 
     answer  -> receipts/production-intent.json (+ idempotent project.yaml blocks)
-    check   -> eight VIDEO / six GRAPHIC_TEXT gates, all must pass
-    run     -> check, then delegate to the existing produce_video.produce()
+    content-check -> ordered, read-only research and copy status
+    check         -> full VIDEO / GRAPHIC_TEXT preflight, all must pass
+    run           -> signed content first, then full preflight and production
 
 It calls no provider, starts no host, spends no quota and publishes nothing.
 A green check is not a production approval: the receipt keeps
@@ -338,7 +339,8 @@ def evidence_links(project: Path) -> Dict[str, Any]:
         return {"ok": False, "state": "EVIDENCE_PACK_MISSING",
                 "detail": "00_brief/evidence-pack.json is absent; copy cannot be traced"}
     items = pack.get("items") if isinstance(pack.get("items"), list) else []
-    broken = [str(item.get("evidence_id") or "(no id)") for item in items
+    broken = [str(item.get("evidence_id") or "(no id)") if isinstance(item, dict)
+              else "(invalid item)" for item in items
               if not isinstance(item, dict)
               or not str(item.get("url") or "").strip()
               or not str(item.get("sha256") or item.get("excerpt") or "").strip()]
@@ -350,7 +352,11 @@ def evidence_links(project: Path) -> Dict[str, Any]:
     # is rewritten by M5 stage_script with one link per claim; count them.
     master = project / "script" / "master.md"
     claims_doc = _read_json(project / "script" / "claims.json") or {}
-    claim_count = len(claims_doc.get("claims") or [])
+    claims = claims_doc.get("claims")
+    if claims is not None and not isinstance(claims, list):
+        return {"ok": False, "state": "COPY_CLAIMS_INVALID",
+                "detail": "script/claims.json must contain a claims list"}
+    claim_count = len(claims or [])
     links = _markdown_links(master.read_text(encoding="utf-8")) if master.is_file() else 0
 
     if not broken and claim_count and links < claim_count:
@@ -411,10 +417,14 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
 
 
 def _graphic_validator_present(root: Path = ROOT) -> bool:
-    """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
-                 / "gzh-design" / "scripts" / "validate_gzh_html.py")
-    return validator.is_file()
+    """Use the existing article producer's complete pinned-runtime resolver."""
+    from contentops.graphic.articles import ArticleError, ArticleTools
+
+    try:
+        ArticleTools.resolve(root / ".runtime" / "easel")
+        return True
+    except ArticleError:
+        return False
 
 
 def runtime_readiness(project: Path, intent: Dict[str, Any],
@@ -467,11 +477,33 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                        else "cannot execute: " + "; ".join(problems))}
 
 
+def delivery_format(target: Any) -> Optional[str]:
+    """Translate the canonical router's intent into the production vocabulary."""
+    if target == "TEXT_ARTICLE":
+        return "GRAPHIC_TEXT"
+    if target == "VIDEO":
+        return "VIDEO"
+    return None
+
+
 def _is_graphic_line(project: Path) -> bool:
-    """A GRAPHIC_TEXT project has no M5 script; this preflight only covers VIDEO."""
-    return (not (project / "script" / "script.json").is_file()
-            and ((project / "draft.md").is_file()
-                 or (project / "graphic-input.json").is_file()))
+    from contentops.workflow import preresearch
+
+    video_inputs = (project / "script/script.json").is_file()
+    graphic_inputs = any((project / name).is_file() for name in ("draft.md", "graphic-input.json"))
+    if preresearch.requires_author_binding(project):
+        plan = preresearch.check(project)
+        if not preresearch.author_signed(project, plan):
+            raise GateError("SIGNED_AUTHOR_DIRECTION_REQUIRED", "Resolve the current signed content direction.")
+        intent = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+        target = delivery_format(intent.get("target_pipeline"))
+        if target is None:
+            raise GateError("CONTENT_ROUTE_UNKNOWN", "Bind a supported router intent.")
+        if (target == "GRAPHIC_TEXT" and video_inputs) or (target == "VIDEO" and graphic_inputs):
+            raise GateError("CONTENT_ROUTE_CONFLICT", "Resolve inputs from the other production line.")
+        return target == "GRAPHIC_TEXT"
+    # Existing records predating author-direction retain their historical behavior.
+    return not video_inputs and graphic_inputs
 
 
 def _project_refs(project: Path) -> List[Dict[str, Any]]:
@@ -603,6 +635,98 @@ def _markdown_links(text: str) -> int:
     return len(re.findall(r"\]\(<?(?:https?://|repo://|[^)\s]+\.md)", text))
 
 
+def _copy_evidence(project: Path, *, graphic: bool) -> Dict[str, Any]:
+    """The same citation checks for the content queue and full preflight."""
+    evidence = evidence_links(project)
+    if not evidence["ok"] or not graphic:
+        return evidence
+    draft = project / "draft.md"
+    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
+    if links < 3:
+        return {"ok": False, "state": "COPY_LINKS_MISSING",
+                "detail": f"draft.md has {links} citation link(s); at least 3 are required"}
+    return evidence
+
+
+def _has_copy(project: Path, *, graphic: bool) -> bool:
+    """Require actual words, not an approval for an empty scaffold."""
+    relative = "draft.md" if graphic else "script/master.md"
+    path = project / relative
+    if path.is_file() and any(line.strip() and not line.lstrip().startswith("#")
+                              for line in path.read_text(encoding="utf-8").splitlines()):
+        return True
+    if graphic:
+        return False
+    for relative in ("script/script.json", "script/lines.json"):
+        document = _read_json(project / relative)
+        rows = (document or {}).get("lines") or (document or {}).get("beats")
+        if isinstance(rows, list) and any(
+                isinstance(row, dict) and any(
+                    isinstance(row.get(key), str) and row[key].strip()
+                    for key in ("narration", "text"))
+                for row in rows):
+            return True
+    return False
+
+
+def check_content(project: Path, *, before_bootstrap: bool = False) -> Dict[str, Any]:
+    """A single next step for signed content, with no writes or runtime probes.
+
+    A separate, full preflight checks evidence after a permitted derived-input
+    bootstrap. That bootstrap may run only after research and human copy review.
+    A skipped evidence-materialization check is never reported as PASS.
+    """
+    common = {"schema": "contentops.content-first-check/v1",
+              "project": project.name, "format": None,
+              "production_ready": False, "publish_authorized": False,
+              "bootstrap_allowed": False}
+    stages: List[Dict[str, Any]] = []
+
+    def stage(name: str, state: str, ok: bool, next_step: str) -> Dict[str, Any]:
+        stages.append({"stage": name, "state": state, "ok": ok})
+        return {**common, "ok": ok, "state": state, "stages": list(stages),
+                "next_step": next_step}
+
+    research = _preresearch_state(project)
+    result = stage("precopy_research", research["state"], research["ok"],
+                   "Prepare the existing topic, source list and outline; have the owner "
+                   "review and approve the current pre-copy research.")
+    if not research["ok"]:
+        return result
+    try:
+        graphic = _is_graphic_line(project)
+    except GateError as exc:
+        return stage("content_route", exc.code, False, exc.detail)
+    common["format"] = "GRAPHIC_TEXT" if graphic else "VIDEO"
+
+    if not _has_copy(project, graphic=graphic):
+        return stage("copy_input", "COPY_MISSING", False,
+                     "Write the article or spoken draft from the approved research before review.")
+    stage("copy_input", "COPY_PRESENT", True, "")
+
+    evidence = _copy_evidence(project, graphic=graphic)
+    needs_bootstrap = (before_bootstrap
+                       and evidence["state"] in {"EVIDENCE_PACK_MISSING", "EVIDENCE_EMPTY"})
+    if not evidence["ok"] and not needs_bootstrap:
+        return stage("evidence_links", evidence["state"], False,
+                     "Resolve the evidence pack and cited sources for this exact copy.")
+    if not needs_bootstrap:
+        stage("evidence_links", "CHECKED", True, "")
+    else:
+        stages.append({"stage": "evidence_links", "state": "PENDING_BOOTSTRAP", "ok": None})
+
+    review = _copy_review_state(project)
+    if not review["ok"]:
+        return stage("copy_review", review["state"], False,
+                     "Have the owner review and approve the current copy and assets; "
+                     "resolve any stale, rejected or changed inputs first.")
+    stage("copy_review", "APPROVED", True, "")
+    return {**common, "ok": not needs_bootstrap, "bootstrap_allowed": needs_bootstrap,
+            "state": ("CONTENT_APPROVED_PENDING_EVIDENCE" if needs_bootstrap else "CONTENT_APPROVED"),
+            "stages": stages,
+            "next_step": "Run the full production preflight; this grants no production permission."}
+
+
 def _graphic_asset_rights(project: Path) -> Dict[str, Any]:
     data = _read_json(project / "graphic-input.json") or {}
     images = data.get("images") if isinstance(data.get("images"), list) else []
@@ -647,29 +771,30 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         "draft review APPROVED and fingerprint current" if review["ok"]
         else f"{review['state']}: {review['detail']}")
 
-    evidence = evidence_links(project)
-    draft = project / "draft.md"
-    links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
-    ok = evidence["ok"] and draft.is_file() and links >= 3
-    detail = evidence["detail"]
-    if not draft.is_file():
-        detail += "; draft.md is missing"
-    elif links < 3:
-        detail += f"; draft.md has {links} citation link(s), need at least 3"
-    add("evidence_links", ok, detail)
+    evidence = _copy_evidence(project, graphic=True)
+    add("evidence_links", evidence["ok"], evidence["detail"])
 
     rights = _graphic_asset_rights(project)
     add("asset_rights", rights["ok"],
         f"{rights['images']} image(s) with ALT, licence and file" if rights["ok"]
         else "; ".join(rights["problems"][:4]) or "no images declared")
 
+    from contentops.graphic.package import GraphicPackageError, plan_delivery
+
+    delivery = None
     problems: List[str] = []
-    if not (project / "graphic-input.json").is_file():
-        problems.append("graphic-input.json is missing")
-    if not _graphic_validator_present(root):
-        problems.append("gzh-design validator is absent from the pinned runtime")
+    blocked_code = None
+    try:
+        delivery = plan_delivery(project, root)
+        if delivery["format"] == "gzh-html" and not _graphic_validator_present(root):
+            blocked_code = "ARTICLE_UPSTREAM_TOOL_MISSING"
+            problems.append("selected GZH HTML requires the pinned gzh-design toolchain")
+    except GraphicPackageError as exc:
+        blocked_code = exc.code
+        problems.append(exc.detail)
     add("runtime_readiness", not problems,
-        "graphic runtime prerequisites present" if not problems else "; ".join(problems))
+        "selected local output prerequisites present" if not problems else "; ".join(problems),
+        code=blocked_code)
 
     research = _preresearch_state(project)
     add("precopy_research", research["ok"],
@@ -679,6 +804,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
             "checked_at": _now(), "format": "GRAPHIC_TEXT", "gates": rows,
+            "graphic_delivery": delivery,
             "production_ready": False, "publish_authorized": False,
             "note": "A green preflight is not a publication approval."}
 
@@ -755,7 +881,14 @@ def check(project: Path, *, root: Path = ROOT,
 
     # GRAPHIC_TEXT has no M5 script; it gets its own gate set rather than a
     # misleading video result or a blanket refusal.
-    if _is_graphic_line(project):
+    try:
+        graphic = _is_graphic_line(project)
+    except GateError as exc:
+        add("content_route", False, exc.detail, state=exc.code)
+        return {"schema": CHECK_SCHEMA, "ok": False, "project": project.name,
+                "checked_at": _now(), "gates": results,
+                "production_ready": False, "publish_authorized": False}
+    if graphic:
         return check_graphic(project, intent, root)
 
     # 1. Account: the single field that makes DNA-driven capabilities fire.

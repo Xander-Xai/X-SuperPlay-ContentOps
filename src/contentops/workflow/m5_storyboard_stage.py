@@ -3,8 +3,114 @@
 from __future__ import annotations
 
 import json
+import math
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+
+def _measured_lines(narration_lines, blocked_error, *, expected_ids=None, duration_s=None):
+    """Validate the ordered single narration lane before grouping any visuals."""
+    def refuse(detail):
+        raise blocked_error(f"NARRATION_ALIGNMENT_INVALID: {detail}")
+
+    if (not isinstance(narration_lines, list) or not narration_lines
+            or any(not isinstance(row, dict) for row in narration_lines)):
+        refuse("measured narration rows are missing or invalid")
+
+    ids = []
+    tagged = any("line_id" in row or "segment_id" in row for row in narration_lines)
+    for index, row in enumerate(narration_lines, 1):
+        keys = [row[key] for key in ("line_id", "segment_id") if key in row]
+        if tagged and (not keys or any(not isinstance(key, str) or not key.strip() for key in keys)
+                       or len(set(keys)) != 1):
+            refuse(f"line {index} has missing or conflicting ID")
+        ids.append(keys[0] if keys else None)
+    if tagged and len(set(ids)) != len(ids):
+        refuse("duplicate narration line ID")
+    if expected_ids is not None:
+        if (len(expected_ids) != len(ids)
+                or any(not isinstance(value, str) or not value.strip() for value in expected_ids)
+                or len(set(expected_ids)) != len(expected_ids)):
+            refuse("unique script line IDs and every measured narration row are required")
+        if tagged and ids != expected_ids:
+            refuse("measured IDs must match current script IDs in order")
+
+    def number(value):
+        if isinstance(value, bool):
+            raise ValueError
+        value = float(value)
+        if not math.isfinite(value):
+            raise ValueError
+        return value
+
+    bounds = []
+    try:
+        limit = number(duration_s) if duration_s is not None else None
+        if limit is not None and limit <= 0:
+            raise ValueError
+        for row in narration_lines:
+            start, duration = number(row["start"]), number(row["duration"])
+            end = start + duration
+            if start < 0 or duration <= 0 or not math.isfinite(end):
+                raise ValueError
+            if "end" in row and abs(number(row["end"]) - end) > 0.001000001:
+                raise ValueError
+            # Measurements are independently rounded to ms; tolerate only their
+            # one-ms boundary noise, not an overlapping/different narration lane.
+            if bounds and (round(start * 1000) <= round(bounds[-1][0] * 1000)
+                           or start + 0.001000001 < bounds[-1][1]):
+                raise ValueError
+            if limit is not None and end > limit + 0.001000001:
+                raise ValueError
+            end = min(end, limit) if limit is not None else end
+            if round(end * 1000) <= round(start * 1000):
+                raise ValueError
+            bounds.append((start, end))
+    except (KeyError, ValueError, TypeError, OverflowError):
+        refuse("measured times must be finite, ordered, nonoverlapping and within audio duration")
+    return ids, bounds
+
+
+def _visual_groups(shots, expected, blocked_error):
+    segments = [row.get("segment_id") for row in shots]
+    if any(not isinstance(value, str) or not value.strip() for value in segments):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: a visual placement has no segment ID")
+    groups = [(value, list(rows)) for value, rows in groupby(shots, key=lambda row: row["segment_id"])]
+    order = [value for value, _ in groups]
+    if len(set(order)) != len(order) or (expected is not None and order != expected):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: visual segments must cover each narration ID in order")
+    return groups
+
+
+def validate_script_visual_order(script, *, blocked_error):
+    """Refuse malformed authored IDs before a provider or visual engine starts."""
+    rows = script.get("lines") if isinstance(script, dict) else None
+    if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: script lines must be objects")
+    expected = [row.get("id") for row in rows]
+    if (any(not isinstance(value, str) or not value.strip() for value in expected)
+            or len(set(expected)) != len(expected)):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: script line IDs must be unique")
+    authored = script.get("visual_shots")
+    if authored is not None:
+        if not isinstance(authored, list) or any(not isinstance(row, dict) for row in authored):
+            raise blocked_error("NARRATION_ALIGNMENT_INVALID: visual plan must contain placements")
+        shot_ids = [row.get("shot_id") or row.get("placement_id") for row in authored]
+        if (any(not isinstance(key, str) or not key.strip() for key in shot_ids)
+                or len(set(shot_ids)) != len(shot_ids)):
+            raise blocked_error("NARRATION_ALIGNMENT_INVALID: authored visual shot IDs must be unique")
+        _visual_groups(authored, expected, blocked_error)
+    return expected
+
+
+def validate_storyboard_inputs(script, narration, *, blocked_error):
+    """Check caller-owned timing and authored visual order without opening assets."""
+    expected = validate_script_visual_order(script, blocked_error=blocked_error)
+    if not isinstance(narration, dict):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: measured narration record required")
+    _measured_lines(narration.get("lines"), blocked_error, expected_ids=expected,
+                    duration_s=narration.get("duration_s"))
 
 
 def align_shots_to_narration(
@@ -12,64 +118,52 @@ def align_shots_to_narration(
     narration_lines: List[Dict[str, Any]],
     *,
     blocked_error: type[Exception],
+    duration_s: float | None = None,
 ) -> List[Dict[str, Any]]:
-    """Align visual placements to measured narration, retaining legacy behavior."""
-    if not shots or not narration_lines:
-        return shots
-    segment_ids = [str(line.get("line_id") or line.get("segment_id") or "")
-                   for line in narration_lines]
-    has_segment_ids = any(shot.get("segment_id") for shot in shots)
-    if has_segment_ids and any(not value for value in segment_ids):
-        ordered_segments = list(dict.fromkeys(str(shot.get("segment_id") or "")
-                                              for shot in shots))
-        if (any(not value for value in segment_ids)
-                and all(not value for value in segment_ids)
-                and len(ordered_segments) == len(narration_lines)):
-            segment_ids = ordered_segments
-        else:
-            raise blocked_error("measured narration lines need line_id to align multi-shot segments")
-    if not has_segment_ids and len(shots) != len(narration_lines):
-        raise blocked_error("storyboard shots do not match measured narration lines")
+    """Align visual placements; update caller rows only after every check passes."""
+    ids, bounds = _measured_lines(narration_lines, blocked_error, duration_s=duration_s)
+    if not shots or any(not isinstance(row, dict) for row in shots):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: storyboard visual placements missing or invalid")
+    shot_ids = [row.get("shot_id") for row in shots if row.get("shot_id") is not None]
+    if any(not isinstance(value, str) or not value.strip() for value in shot_ids) or len(set(shot_ids)) != len(shot_ids):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: duplicate or invalid visual shot ID")
+    if any("segment_id" in row for row in shots):
+        groups = _visual_groups(shots, ids if ids[0] else None, blocked_error)
+    else:
+        groups = [(value or str(index + 1), [row])
+                  for index, (value, row) in enumerate(zip(ids, shots))]
+    if len(groups) != len(bounds) or sum(len(rows) for _, rows in groups) != len(shots):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: every measured line needs its visual placements")
 
-    grouped: Dict[str, List[Dict[str, Any]]] = {}
-    if has_segment_ids:
-        for shot in shots:
-            segment_id = str(shot.get("segment_id") or "")
-            if segment_id not in segment_ids:
-                raise blocked_error(f"storyboard references unknown narration segment {segment_id!r}")
-            grouped.setdefault(segment_id, []).append(shot)
-    for index, line in enumerate(narration_lines):
-        segment_id = segment_ids[index]
-        rows = grouped.get(segment_id, []) if has_segment_ids else [shots[index]]
-        if not rows:
-            raise blocked_error(f"narration segment {segment_id or index + 1!r} has no visual shot")
-        start = float(line.get("start") or 0.0)
-        if index + 1 < len(narration_lines):
-            end = float(narration_lines[index + 1].get("start") or 0.0)
-        else:
-            end = start + float(line.get("duration") or 0.0)
-        span = end - start
-        if span <= 0:
-            raise blocked_error(f"narration line {index + 1} has a non-positive timeline span")
+    updates = []
+    for index, ((segment, rows), (start, speech_end)) in enumerate(zip(groups, bounds)):
+        end = bounds[index + 1][0] if index + 1 < len(bounds) else speech_end
         weights = []
-        for shot in rows:
+        for row in rows:
             try:
-                weight = float(shot.get("duration_weight") or shot.get("duration") or 1.0)
-            except (TypeError, ValueError):
-                weight = 0.0
-            if weight <= 0:
-                raise blocked_error(f"shot {shot.get('shot_id')!r} has a non-positive timeline weight")
+                weight = float(row.get("duration_weight", row.get("duration", 1.0)))
+                if not math.isfinite(weight) or weight <= 0:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                raise blocked_error("NARRATION_ALIGNMENT_INVALID: visual weight must be positive and finite") from None
             weights.append(weight)
-        cursor = start
-        for row_index, (shot, weight) in enumerate(zip(rows, weights)):
-            shot_end = end if row_index == len(rows) - 1 else cursor + span * weight / sum(weights)
-            duration = shot_end - cursor
-            shot["segment_id"] = segment_id or str(line.get("line_id") or index + 1)
-            shot["start"] = round(cursor, 3)
-            shot["end"] = round(shot_end, 3)
-            shot["duration"] = round(duration, 3)
-            shot["duration_s"] = round(duration, 3)
-            cursor = shot_end
+        scale = max(weights)
+        weights = [value / scale for value in weights]
+        cursor = round(start * 1000)
+        running = 0.0
+        for j, (row, weight) in enumerate(zip(rows, weights)):
+            running += weight
+            boundary = end if j == len(rows) - 1 else start + (end - start) * (running / sum(weights))
+            boundary_ms = round(boundary * 1000)
+            if boundary_ms <= cursor:
+                raise blocked_error("NARRATION_ALIGNMENT_INVALID: a visual placement collapses at millisecond precision")
+            duration = (boundary_ms - cursor) / 1000
+            updates.append((row, {"segment_id": segment, "start": cursor / 1000,
+                                  "end": boundary_ms / 1000, "duration": duration,
+                                  "duration_s": duration}))
+            cursor = boundary_ms
+    for row, values in updates:
+        row.update(values)
     return shots
 
 
@@ -87,11 +181,12 @@ def stage_storyboard(
     payload_sha256: Callable[[Dict[str, Any]], str],
     relative_label: Callable[[Path], str],
     write_json: Callable[[Path, Dict[str, Any]], None],
-    align: Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], List[Dict[str, Any]]],
+    align: Callable[..., List[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
     from contentops.media.storyboard_adapter import StoryboardContractError, build_shots
 
+    validate_storyboard_inputs(script, narration, blocked_error=blocked_error)
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
     motion_configured = (config.get("motion") or {}).get("backend") in {
@@ -157,7 +252,7 @@ def stage_storyboard(
                             visual_shots=storyboard_visuals)
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
-    shots = align(shots, narration["lines"])
+    shots = align(shots, narration["lines"], duration_s=narration.get("duration_s"))
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
         str(shot.get("asset_id")) for shot in shots
