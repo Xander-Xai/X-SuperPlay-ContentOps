@@ -8,6 +8,7 @@ no platform and no renderer is involved.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,38 @@ class GeometryTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
+
+    def test_cli_flattens_rgba_and_palette_on_chosen_background(self):
+        from PIL import Image
+
+        project = self.tmp / "图文 审阅"
+        project.mkdir()
+        rgba = Image.new("RGBA", (3, 1))
+        rgba.putdata([(255, 0, 0, 0), (200, 0, 0, 128), (3, 10, 90, 255)])
+        rgba.save(project / "a.png")
+        palette = Image.new("P", (3, 1))
+        palette.putpalette([0, 255, 0, 0, 0, 200, 17, 23, 41] + [0] * 759)
+        palette.putdata([0, 1, 2])
+        palette.save(project / "b.png", transparency=bytes([0, 128, 255]))
+        out = project / "long.png"
+        for bg, expected in [
+            ("255,255,255", [(255,255,255),(227,127,127),(3,10,90),(255,255,255),(127,127,227),(17,23,41)]),
+            ("20,40,60", [(20,40,60),(110,20,30),(3,10,90),(20,40,60),(10,20,130),(17,23,41)]),
+        ]:
+            result = hidden_run(
+                [sys.executable, str(ROOT / "scripts/graphic_long_image.py"), "--project", str(project),
+                 "--cards-dir", str(project), "--out", str(out), "--background", bg,
+                 "--pad", "0", "--gap", "0", "--json"], capture_output=True, text=False,
+                env={**os.environ, "PYTHONIOENCODING": "cp1252"}, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(result.stdout.decode("utf-8"))
+            self.assertEqual(receipt["card_count"], 2)
+            self.assertEqual(receipt["canvas"], {"width": 3, "height": 2})
+            self.assertFalse(receipt["authoritative"])
+            with Image.open(out) as flattened:
+                self.assertEqual(flattened.mode, "RGB")
+                pixels = [flattened.getpixel((x, y)) for y in range(2) for x in range(3)]
+                self.assertEqual(pixels, expected)
 
     def test_height_formula(self):
         cards = [
@@ -165,6 +198,33 @@ class StitchTest(unittest.TestCase):
             canvas = Image.open(out).convert("RGB")
             # the gap row between the two cards is background, not a card
             self.assertEqual(canvas.getpixel((10, 10 + 100 + 10)), li.DEFAULT_BACKGROUND)
+
+    def test_alpha_composites_against_configured_background(self):
+        from PIL import Image
+
+        card = self.tmp / "alpha.png"
+        with Image.new("RGBA", (3, 1)) as image:
+            image.putdata([(10, 20, 30, 0), (100, 200, 0, 128), (10, 20, 30, 255)])
+            image.save(card)
+        out = self.tmp / "out.png"
+        li.stitch([card], out, gap=0, pad=0, background=(200, 100, 100))
+        with Image.open(out) as image:
+            self.assertEqual(image.mode, "RGB")
+            self.assertEqual([image.getpixel((x, 0)) for x in range(3)],
+                             [(200, 100, 100), (150, 150, 50), (10, 20, 30)])
+
+    def test_paletted_png_transparency_is_respected(self):
+        from PIL import Image
+
+        card = self.tmp / "palette.png"
+        with Image.new("P", (2, 1)) as image:
+            image.putpalette([244, 0, 5, 1, 222, 3] + [0] * (256 * 3 - 6))
+            image.putdata([0, 1])
+            image.save(card, transparency=0)
+        out = self.tmp / "out.png"
+        li.stitch([card], out, gap=0, pad=0, background=(255, 255, 255))
+        with Image.open(out) as image:
+            self.assertEqual([image.getpixel((x, 0)) for x in range(2)], [(255, 255, 255), (1, 222, 3)])
 
     def test_receipt_binds_inputs_and_output_by_digest(self):
         cards = [
