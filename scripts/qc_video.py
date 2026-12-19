@@ -147,30 +147,122 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     return MIN_REAL_SOURCE_RATIO, "UNRESOLVED", content_type
 
 
-def audio_is_not_silence(path: Path) -> dict:
-    """Measure loudness so a silent track can't pass as 'has voice'."""
-    r = hidden_run(
-        ["ffmpeg", "-i", str(path), "-af", "volumedetect",
-         "-f", "null", "-"],
-        timeout=120,
-    )
-    text = r.stderr or ""
-    mean = None
-    peak = None
-    for line in text.splitlines():
-        if "mean_volume:" in line:
-            mean = line.split("mean_volume:")[1].strip()
-        if "max_volume:" in line:
-            peak = line.split("max_volume:")[1].strip()
-    def _db(v):
-        try:
-            return float(v.replace("dB", "").strip())
-        except Exception:
-            return None
-    mean_db, peak_db = _db(mean or ""), _db(peak or "")
-    ok = peak_db is not None and peak_db > -50.0
-    return {"ok": ok, "mean_volume_db": mean, "max_volume_db": peak,
-            "threshold_db": -50.0}
+def _audio_windows(path: Path) -> list[tuple[float, float]]:
+    """Decode the first audio stream to fixed 100ms stereo/mono energy windows."""
+    from array import array
+    from math import log10
+    from tempfile import TemporaryDirectory
+
+    def db(power: float) -> float:
+        return 10 * log10(max(power, 1e-12))
+
+    result = []
+    with TemporaryDirectory() as temp:
+        pcm = Path(temp) / "audio.raw"
+        decoded = hidden_run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(path), "-map", "0:a:0",
+             "-ac", "2", "-ar", "8000", "-f", "f32le", str(pcm)], timeout=120,
+        )
+        if decoded.returncode or not pcm.is_file():
+            return []
+        with pcm.open("rb") as stream:
+            for raw in iter(lambda: stream.read(6400), b""):
+                if len(raw) < 6400:
+                    break
+                samples = array("f")
+                samples.frombytes(raw)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                pairs = list(zip(samples[::2], samples[1::2]))
+                stereo = sum((l*l+r*r)/2 for l, r in pairs) / len(pairs)
+                mono = sum(((l+r)/2)**2 for l, r in pairs) / len(pairs)
+                result.append((db(stereo), db(mono)))
+    return result
+
+
+def _sustained(indices: list[int]) -> list[int]:
+    """At least three consecutive energetic windows, not a click or peak."""
+    from itertools import groupby
+    groups = (list(run) for _, run in groupby(enumerate(indices), lambda pair: pair[1] - pair[0]))
+    return [value for run in groups if len(run) >= 3 for _, value in run]
+
+
+def audio_is_not_silence(path: Path, project: Path | None = None,
+                         final_sha256: str | None = None) -> dict:
+    """Reject physical audio failures; never identify speech from energy alone."""
+    minimum_db = -48.0
+    max_mono_loss_db = 15.0
+
+    def report(state, *, ok=False, **extra):
+        return {"ok": ok, "state": state, "human_listen": "PENDING_FOUNDER_REVIEW",
+                "window_ms": 100, "technical_floor_dbfs": minimum_db, **extra}
+
+    try:
+        final_sha = final_sha256 or _file_sha256(path)
+        final = _audio_windows(path)
+        live = _sustained([n for n, (stereo, _) in enumerate(final) if stereo >= minimum_db])
+        audible = _sustained([n for n, (stereo, mono) in enumerate(final)
+                              if mono >= minimum_db and stereo - mono <= max_mono_loss_db])
+        if not live:
+            return report("NO_SUSTAINED_AUDIO", video_sha256=final_sha)
+        if not audible:
+            return report("MONO_CANCELLATION_OR_SILENCE", video_sha256=final_sha)
+
+        if project is None:
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        receipt = json.loads((project / "receipts" / "narration.json").read_text(encoding="utf-8"))
+        if not isinstance(receipt, dict) or receipt.get("schema") != "contentops.m5-narration/v1":
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        reference = receipt.get("audio")
+        if not isinstance(reference, str) or not reference:
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+        source = (project / reference.removeprefix("project://")).resolve()
+        if (not source.is_relative_to(project.resolve()) or not source.is_file()
+                or _file_sha256(source) != receipt.get("sha256")):
+            return report("NARRATION_UNVERIFIED", video_sha256=final_sha)
+
+        # Current bookend composites already bind their observed intro to final bytes.
+        offset = 0.0
+        bookend = project / "receipts" / "avatar-bookends.json"
+        if bookend.is_file():
+            composition = json.loads(bookend.read_text(encoding="utf-8")).get("composite") or {}
+            if composition and composition.get("state") == "COMPOSED":
+                if composition.get("video_sha256") != final_sha:
+                    return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+                offset = float(composition["intro_duration_s"])
+                if not (0 <= offset <= len(final) / 10):
+                    return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+        source_windows = _audio_windows(source)
+        lines = receipt.get("lines")
+        if not isinstance(lines, list) or not lines:
+            return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+        wanted = set()
+        previous = 0.0
+        for row in lines:
+            start = float(row["start"])
+            end = start + float(row["duration"])
+            if not previous <= start < end <= len(source_windows) / 10 + 0.11:
+                return report("NARRATION_ALIGNMENT_UNVERIFIED", video_sha256=final_sha)
+            previous = end
+            wanted.update(i for i in range(round(start * 10), round(end * 10))
+                          if i < len(source_windows))
+        expected = _sustained([i for i, (_, mono) in enumerate(source_windows)
+                               if i in wanted and mono >= minimum_db])
+        if not expected:
+            return report("NARRATION_SOURCE_NOT_SUSTAINED", video_sha256=final_sha)
+        offset_windows = round(offset * 10)
+        available = set(audible)
+        retained = sum((i + offset_windows) in available for i in expected)
+        ratio = retained / len(expected)
+        if _file_sha256(source) != receipt["sha256"] or _file_sha256(path) != final_sha:
+            return report("AUDIO_INPUT_CHANGED")
+        return report("SIGNAL_OK_LISTEN_REQUIRED" if ratio >= 0.8 else "NARRATION_WINDOWS_MISSING",
+                      ok=ratio >= 0.8, coverage_ratio=round(ratio, 3),
+                      reference_active_windows=len(expected), matched_windows=retained,
+                      video_sha256=final_sha, narration_sha256=receipt["sha256"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, TimeoutExpired):
+        return report("NARRATION_UNVERIFIED")
+
 
 
 def ffprobe_meta(path: Path) -> dict:
@@ -703,15 +795,19 @@ def qc(project: Path, target: str = "") -> dict:
         "value": engine or "unrecorded",
     })
 
-    # --- voice is actually audible --------------------------------------------
+    # Physical signal evidence is separate from human speech/listening approval.
     if final.exists():
-        vol = audio_is_not_silence(final)
+        vol = audio_is_not_silence(final, project, input_sha)
+        required_voice = bool(sb.get("narration") or (project / "receipts/narration.json").is_file())
         checks.append({
-            "id": "voice_not_silence", "ok": vol["ok"],
-            "severity": "WARN" if not vol["ok"] else "PASS",
-            "max_volume_db": vol["max_volume_db"],
-            "mean_volume_db": vol["mean_volume_db"],
+            **vol, "id": "voice_not_silence",
+            "severity": "PASS" if vol["ok"] else ("FAIL" if required_voice else "WARN"),
         })
+        if required_voice:
+            checks.append({"id": "narration_intelligibility", "ok": False,
+                           "severity": "INFO", "state": "NEEDS_HUMAN",
+                           "note": "Listen to the current final export; energy is not speech or sync evidence"})
+
 
     # --- subtitles are burned in ---------------------------------------------
     burned = _subtitles_burned(final, sb, project)

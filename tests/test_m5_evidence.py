@@ -677,6 +677,66 @@ def test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels() -> Non
             assert check["method"] == "decoded_matching_subtitle_track"
 
 
+def test_final_audio_rejects_click_cancellation_and_missing_narration_windows() -> None:
+    import qc_video
+    from process_utils import hidden_run
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP audio media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    project = _project()
+    source = project / "voice.wav"
+    tone = "0.3*sin(2*PI*375*t)"
+    active = f"if(lt(t,1),{tone},if(gte(t,2),{tone},0))"
+    positive = f"aevalsrc={active.replace(',', chr(92) + ',')}:s=16000:d=3"
+
+    def run(*arguments):
+        result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", *arguments], timeout=30)
+        assert result.returncode == 0, result.stderr
+
+    run("-f", "lavfi", "-i", positive, str(source))
+    receipt = project / "receipts/narration.json"
+    receipt.parent.mkdir(exist_ok=True)
+    receipt.write_text(json.dumps({
+        "schema": "contentops.m5-narration/v1", "audio": source.name,
+        "sha256": qc_video._file_sha256(source),
+        "lines": [{"start": 0, "duration": 1}, {"start": 2, "duration": 1}],
+    }), encoding="utf-8")
+    click = "if(lt(t\\,0.001)\\,0.9\\,0)"
+    for key, fixture, state in (
+        ("ok", positive, "SIGNAL_OK_LISTEN_REQUIRED"),
+        ("silent", "anullsrc=r=16000:d=3", "NO_SUSTAINED_AUDIO"),
+        ("click", f"aevalsrc={click}:s=16000:d=3", "NO_SUSTAINED_AUDIO"),
+        ("cancel", f"aevalsrc={tone}|-{tone}:s=16000:d=3", "MONO_CANCELLATION_OR_SILENCE"),
+        ("missing", f"aevalsrc=if(lt(t\\,1)\\,{tone}\\,0):s=16000:d=3",
+         "NARRATION_WINDOWS_MISSING"),
+    ):
+        final = project / f"{key}.mp4"
+        run("-f", "lavfi", "-i", "color=black:s=160x96:d=3", "-f", "lavfi", "-i", fixture,
+            "-c:v", "mpeg4", "-c:a", "aac", str(final))
+        result = qc_video.audio_is_not_silence(final, project)
+        assert result["state"] == state, result
+        assert result["human_listen"] == "PENDING_FOUNDER_REVIEW"
+        if key == "ok":
+            assert result["coverage_ratio"] == 1.0 and result["ok"], result
+            good_video = final
+    # An unrelated continuous tone can retain every technical energy window,
+    # but the official QC path must not grade it as intelligible narration.
+    deliverable = project / "final" / "easel.mp4"
+    deliverable.parent.mkdir(exist_ok=True)
+    run("-f", "lavfi", "-i", "color=black:s=160x96:d=3", "-f", "lavfi", "-i",
+        "sine=frequency=880:sample_rate=16000:duration=3", "-c:v", "mpeg4", "-c:a", "aac",
+        str(deliverable))
+    qc = qc_video.qc(project)
+    checked = {row["id"]: row for row in qc["checks"]}
+    assert checked["voice_not_silence"]["state"] == "SIGNAL_OK_LISTEN_REQUIRED"
+    assert checked["narration_intelligibility"]["state"] == "NEEDS_HUMAN"
+    assert not checked["narration_intelligibility"]["ok"]
+    source.write_bytes(b"changed source")
+    assert qc_video.audio_is_not_silence(good_video, project)["state"] == "NARRATION_UNVERIFIED"
+
+
 # --- subtitle timing ---------------------------------------------------------
 
 def test_ass_timestamps_are_centiseconds_and_match_the_srt() -> None:
@@ -976,6 +1036,7 @@ TESTS = [
     test_stage_subtitles_refuses_poor_coverage,
     test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
     test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels,
+    test_final_audio_rejects_click_cancellation_and_missing_narration_windows,
     test_ass_timestamps_are_centiseconds_and_match_the_srt,
     test_storyboard_timeline_covers_the_pauses_between_lines,
     test_a_screen_recording_is_classified_as_video_not_a_still,
