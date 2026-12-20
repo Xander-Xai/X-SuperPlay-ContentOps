@@ -323,6 +323,134 @@ def _looped_bgm_span(path: Path, *, env: dict) -> dict:
             "missing_head_s": round(head, 6), "missing_tail_s": round(tail, 6)}
 
 
+def _active_mix_effects(storyboard: dict) -> list:
+    """Keep only real effects; unrelated author modes retain the pinned route."""
+    return [item for item in (storyboard.get("sfx") or [])
+            if isinstance(item, dict) and item.get("file")
+            and not (type(item.get("volume")) in (int, float) and item["volume"] == 0)]
+
+
+def _needs_native_tail_mix(storyboard: dict, fixed_v030: bool) -> bool:
+    shots = storyboard.get("shots") or []
+    return (fixed_v030 and bool(storyboard.get("narration"))
+            and any(shot.get("audio_mode") == "native" for shot in shots)
+            and all(type(shot.get("duration")) in (int, float)
+                    and math.isfinite(shot["duration"]) and shot["duration"] > 0 for shot in shots)
+            and bool(storyboard.get("bgm") or _active_mix_effects(storyboard)))
+
+
+def _native_mix_file(value: str) -> Path:
+    item = Path(value)
+    path = item if item.is_absolute() else ROOT / item
+    if not path.is_file():
+        raise ValueError("declared audio input is not available")
+    return path.resolve()
+
+
+def _ffmpeg_mix_graph(inputs: list, graph: list, output: Path, args: list, *, env: dict) -> None:
+    process = hidden_run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-filter_complex_threads", "1",
+         *inputs, "-filter_complex", ";".join(graph), *args, str(output)],
+        cwd=str(ROOT), env=env, timeout=900,
+    )
+    if process.returncode or not output.is_file() or output.stat().st_size <= 0:
+        raise ValueError("local FFmpeg audio stage failed")
+
+
+def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -> dict:
+    """Keep Easel's rendered picture and native bed, but mix explicit audio buses.
+
+    Do not run accompaniment as amix's first/duration anchor. Normalize ducking
+    inputs without EOF at the cutoff, bound the output to the exact picture
+    samples and check its own length. No already-mixed output is silence-padded.
+    """
+    inspection = _looped_bgm_span(base, env=env)
+    if not inspection["ok"]:
+        raise ValueError("pinned Easel native picture/bed span could not be verified")
+    rate = 48000
+    # The candidate's cue origin is zero; keep duration measured from picture,
+    # not container/voice. Preserve AAC rounding tolerance at final verification.
+    duration = inspection["picture_end_s"] - inspection["picture_start_s"]
+    samples = round(duration * rate)
+    if samples <= 0:
+        raise ValueError("invalid native timeline duration")
+    grain = 1024
+    normal = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    # Separate ducking from the final mix. The normalized buffer grain and
+    # bounded guard prevent a short key's EOF from cutting the native bed.
+    duck_src = f"{normal},asetpts=N/SR/TB,apad,asetnsamples=n={grain}:p=1"
+    voice = _native_mix_file(storyboard["narration"])
+    ducked = output.with_name("native-ducked.wav")
+    _ffmpeg_mix_graph(
+        ["-i", str(base), "-i", str(voice)],
+        [f"[0:a:0]{duck_src}[native]", f"[1:a:0]{duck_src}[key]",
+         "[native][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300,"
+         f"atrim=end_sample={samples}[ducked]"],
+        ducked, ["-map", "[ducked]", "-t", f"{samples / rate:.9f}",
+                 "-c:a", "pcm_f32le"], env=env,
+    )
+    check = hidden_run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+         "stream=duration_ts,time_base", "-of", "json", str(ducked)],
+        env=env, timeout=120,
+    )
+    if check.returncode:
+        raise ValueError("could not read separated native audio")
+    try:
+        stem = json.loads(check.stdout)["streams"][0]
+        precise = Fraction(stem["time_base"]) * int(stem["duration_ts"])
+    except (IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise ValueError("could not read separated native audio") from exc
+    if precise != Fraction(samples, rate):
+        raise ValueError("separated native audio does not cover the picture")
+
+    inputs = ["-i", str(base), "-i", str(ducked), "-i", str(voice)]
+    graph = [f"[1:a:0]{normal}[native]", f"[2:a:0]{normal},atrim=end_sample={samples}[voice]"]
+    mix = ["[native]", "[voice]"]
+    if storyboard.get("bgm"):
+        i = len(mix) + 1
+        bgm = _native_mix_file(storyboard["bgm"])
+        volume = float(storyboard.get("bgm_volume") or 0.25)
+        if not math.isfinite(volume) or volume < 0:
+            raise ValueError("invalid music gain")
+        inputs.extend(["-stream_loop", "-1", "-i", str(bgm)])
+        graph.append(f"[{i}:a:0]{normal},volume={volume},atrim=end_sample={samples}[music]")
+        mix.append("[music]")
+    for item in _active_mix_effects(storyboard):
+        i = len(mix) + 1
+        delay = float(item.get("at") or 0.0)
+        volume = float(item.get("volume") if item.get("volume") is not None else 0.9)
+        if not math.isfinite(delay) or delay < 0 or not math.isfinite(volume) or volume < 0:
+            raise ValueError("invalid sound effect time or gain")
+        effect = _native_mix_file(item["file"])
+        milliseconds = round(delay * 1000)
+        if milliseconds >= samples * 1000 / rate:
+            continue  # explicit cue outside the rendered video, as on the pinned route
+        inputs.extend(["-i", str(effect)])
+        graph.append(f"[{i}:a:0]{normal},volume={volume},adelay={milliseconds}:all=1,"
+                     f"atrim=end_sample={samples}[sfx{i}]")
+        mix.append(f"[sfx{i}]")
+    graph.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=longest:normalize=0,"
+                 f"atrim=end_sample={samples}[mix]")
+    _ffmpeg_mix_graph(inputs, graph, output,
+                      ["-map", "0:v:0", "-map", "[mix]", "-c:v", "copy", "-c:a", "aac"],
+                      env=env)
+    return {"mode": "PINNED_NATIVE_BED_LOCAL_MIX", "sample_rate": rate, "samples": samples}
+
+
+def _replace_verified_mix(source: Path, destination: Path) -> bool:
+    # Windows and split-drive project outputs cannot replace a /tmp file
+    # directly. Stage the complete, verified file on the destination device.
+    try:
+        with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+            staged = Path(temporary) / "verified.mp4"
+            shutil.copyfile(source, staged)
+            os.replace(staged, destination)
+    except OSError:
+        return False
+    return True
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
               workbench_runtime: bool = False, candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
@@ -412,7 +540,14 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 return {"status": "BLOCKED", "reason": f"caption timing invalid: {exc}"}
             for shot, duration in zip(no_sub["shots"], durations):
                 shot["duration"] = duration
-        tmp_sb.write_text(json.dumps(no_sub, ensure_ascii=False), encoding="utf-8")
+        # This predicate is specific to the already verified v0.3 recipe.
+        # Leave the unrelated rollback recipe or unanalyzed inputs untouched.
+        remix = _needs_native_tail_mix(
+            no_sub, workbench_runtime or _engine_block().get("tag") == "v0.3.0",
+        )
+        render_plan = ({key: value for key, value in no_sub.items() if key not in
+                        {"narration", "bgm", "bgm_volume", "sfx"}} if remix else no_sub)
+        tmp_sb.write_text(json.dumps(render_plan, ensure_ascii=False), encoding="utf-8")
         try:
             proc = hidden_run(
                 [python_executable(), str(upstream_assemble), "assemble",
@@ -429,25 +564,49 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "upstream_assemble",
                     "reason": (proc.stderr or proc.stdout or "")[-800:]}
 
+        media = upstream_out
+        remix_origin = {"upstream": str(upstream_assemble)} if remix else {}
+        audio_mix = None
+        if remix:
+            media = Path(td) / "native-mix.mp4"
+            try:
+                audio_mix = _mix_native_tail(upstream_out, media, no_sub, env=env)
+            except (OSError, TimeoutExpired, TypeError, ValueError, OverflowError):
+                return {"status": "BLOCKED", "stage": "native_tail_mix",
+                        "reason": "separate native audio mix could not be verified", **remix_origin}
+
         # The pinned composer loops declared BGM to the picture timeline.
         # A narration-only/video-only project has no such coverage promise.
         # Check before either the direct copy or the subtitle burn can replace
         # a previous output; those passes do not restore omitted source audio.
         bgm_timeline = None
-        if no_sub.get("bgm"):
-            bgm_timeline = _looped_bgm_span(upstream_out, env=env)
-            if not bgm_timeline["ok"]:
-                return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
-                        "reason": bgm_timeline["code"], "bgm_timeline": bgm_timeline}
+        if no_sub.get("bgm") or remix:
+            span = _looped_bgm_span(media, env=env)
+            if no_sub.get("bgm"):
+                bgm_timeline = span
+            if remix:
+                audio_mix["timeline"] = {**span, "code": span["code"].replace("BGM_", "MIX_", 1)}
+            if not span["ok"]:
+                if bgm_timeline is not None:
+                    return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
+                            "reason": span["code"], "bgm_timeline": span, **remix_origin}
+                return {"status": "BLOCKED", "stage": "native_tail_mix",
+                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix, **remix_origin}
 
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
         final_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = final_dir / f"{out_name}.mp4"
 
         if not sub_rel and not has_captions:
-            shutil.copyfile(upstream_out, out_mp4)
+            if remix:
+                if not _replace_verified_mix(media, out_mp4):
+                    return {"status": "BLOCKED", "stage": "native_tail_mix_output",
+                            "reason": "verified composition could not be installed", **remix_origin}
+            else:
+                shutil.copyfile(media, out_mp4)
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble),
+                    **({"audio_mix": audio_mix} if audio_mix is not None else {}),
                     **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {})}
 
         # --- our one extra pass: burn subtitles (upstream's step that breaks on Windows)
@@ -456,7 +615,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             candidates = [raw] if raw.is_absolute() else [project / raw, ROOT / raw]
             sub_path = next((c for c in candidates if c.is_file()), None)
             if sub_path is None:
-                return {"status": "BLOCKED", "reason": f"subtitle not found: {sub_rel}"}
+                return {"status": "BLOCKED", "reason": f"subtitle not found: {sub_rel}", **remix_origin}
         else:
             sub_path = generated_subtitle
 
@@ -471,21 +630,38 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                             max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
-                    "reason": f"subtitle conversion failed: {str(exc)[:300]}"}
+                    "reason": f"subtitle conversion failed: {str(exc)[:300]}", **remix_origin}
 
+        staged_burn = Path(td) / "burned.mp4" if remix else out_mp4
         try:
             burn = hidden_run(
-                ["ffmpeg", "-y", "-i", str(upstream_out),
-                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(out_mp4)],
+                ["ffmpeg", "-y", "-i", str(media),
+                 "-vf", "subtitles=filename='sub.ass'", "-c:a", "copy", str(staged_burn)],
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
-            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out"}
+            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out",
+                    **remix_origin}
         except OSError:
-            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started"}
-        if burn.returncode != 0 or not out_mp4.exists():
+            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started",
+                    **remix_origin}
+        if burn.returncode != 0 or not staged_burn.is_file():
             return {"status": "BLOCKED", "stage": "subtitle_burn",
-                    "reason": (burn.stderr or "")[-800:]}
+                    "reason": (burn.stderr or "")[-800:], **remix_origin}
+        if remix:
+            span = _looped_bgm_span(staged_burn, env=env)
+            audio_mix["timeline"] = {**span, "code": span["code"].replace("BGM_", "MIX_", 1)}
+            if no_sub.get("bgm"):
+                bgm_timeline = span
+            if not span["ok"]:
+                if bgm_timeline is not None:
+                    return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
+                            "reason": span["code"], "bgm_timeline": span, **remix_origin}
+                return {"status": "BLOCKED", "stage": "native_tail_mix",
+                        "reason": audio_mix["timeline"]["code"], "audio_mix": audio_mix, **remix_origin}
+            if not _replace_verified_mix(staged_burn, out_mp4):
+                return {"status": "BLOCKED", "stage": "native_tail_mix_output",
+                        "reason": "verified composition could not be installed", **remix_origin}
 
     return {
         "status": "OK",
@@ -493,6 +669,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         "subtitles_burned": True,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
+        **({"audio_mix": audio_mix} if audio_mix is not None else {}),
         **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {}),
     }
 
@@ -874,6 +1051,8 @@ def run(project: Path, out_name: str = "easel", *,
     }
     if result.get("bgm_timeline") is not None:
         record["bgm_timeline"] = result["bgm_timeline"]
+    if result.get("audio_mix") is not None:
+        record["audio_mix"] = result["audio_mix"]
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"
     try:
         with receipt.open("x", encoding="utf-8", newline="\n") as stream:

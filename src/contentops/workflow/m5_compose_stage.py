@@ -49,6 +49,7 @@ def stage_compose(
         "easel": engine_block or None,
         "reason": result.get("reason"),
         "bgm_timeline": result.get("bgm_timeline"),
+        **({"audio_mix": result["audio_mix"]} if result.get("audio_mix") is not None else {}),
     }
     receipt = {key: value for key, value in receipt.items() if value is not None}
     write_json(project / "receipts" / "compose.json", receipt)

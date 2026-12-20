@@ -30,6 +30,8 @@
 ### Audio coverage for declared looping BGM
 This check applies only when the current composition explicitly declares non-muted background music. The fixed Easel composer intends a loop to cover the timeline; compare the intermediate file's picture and actual audio stream boundaries, not container duration. Missing audio, unverifiable bounds, or more than 0.12 seconds of missing head/tail block before burning captions or replacing the previous final. No-BGM, narration-only and intentionally silent output require no such coverage. A passing span cannot verify the presence, loudness, style or human acceptance of the selected music.
 
+The fixed v0.3 adapter separates native ducking and mixing only for explicitly timed shots with native sound, narration and non-muted music or a sound effect. Easel still renders the picture and native bed. The local adapter checks the ducked source sample count, mixes the declared tracks at their existing gains and cue times, then rechecks the final stream span before installing it atomically (including after subtitle burn). No padding is applied to the final mixed output. For effects-only mixes see the neutral `audio_mix.timeline` receipt; it does not imply music. Existing no-track/voice-only routes are unchanged. This guard does not change narration-to-shot alignment, verify audible content, or approve publication.
+
 ## Content (automated + human)
 
 - 3-second hook with result/conclusion
