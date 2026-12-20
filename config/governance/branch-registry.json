@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/easel-subtitle-size-override",
+      "pr": 374,
+      "created": "2026-12-20",
+      "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }
