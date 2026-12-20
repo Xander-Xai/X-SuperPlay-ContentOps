@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -205,11 +206,16 @@ def test_picture_timeline_matches_actual_media_for_both_qc_paths():
         assert iv.video_timeline["decoded_frames"] == 4, iv.as_dict()
         assert iv.video_timeline["uncovered_tail_s"] > 24.0, iv.as_dict()
         assert iv.video_timeline["code"] == "VIDEO_TIMELINE_INCOMPLETE"
+        # Windows CI may pipe the child through a legacy code page. Force
+        # that starting condition even on UTF-8 hosts; JSON must still be UTF-8.
+        env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
         cmd = qc_video.hidden_run([sys.executable, str(ROOT / "scripts" / "qc_video.py"),
                                   str(project), "--video", short.name],
-                                 capture_output=True, encoding="utf-8", timeout=45)
-        assert cmd.returncode == 1, cmd.stderr
+                                 capture_output=True, encoding="utf-8", errors="strict",
+                                 timeout=45, env=env)
+        assert cmd.returncode == 1 and cmd.stdout.strip() and "Traceback" not in cmd.stderr, cmd.stderr
         formal = json.loads(cmd.stdout)
+        assert project.name in formal["project"], formal["project"]
         item = next(row for row in formal["checks"] if row["id"] == "video_timeline_coverage")
         assert item == iv.video_timeline and formal["overall"] == "FAIL", formal
         assert qc_video._file_sha256(short) == before

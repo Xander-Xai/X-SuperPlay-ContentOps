@@ -866,6 +866,9 @@ def _md_value(value, project: Path):
 
 
 def main() -> int:
+    # This CLI emits UTF-8 JSON even when piped from a legacy console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--video", default="",
