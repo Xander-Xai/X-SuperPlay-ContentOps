@@ -1,5 +1,6 @@
 ---
 translation_of: docs/DEVELOPMENT-PLAN.md
+> Last verified: 2026-12-20 — 直接组装的作者 SRT 采用单字幕轨：原始毫秒重叠或 ASS 厘秒量化后区间为空时，转换在调用组装前拒绝；相接时间合法。不是整片可读性或 VFR 证明。
 language: zh-CN
 translation_status: synced
 ---

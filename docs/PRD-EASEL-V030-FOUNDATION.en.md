@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-20 — Direct assembly rejects authored SRT overlap before invoking the pinned renderer; the pin and QC authority are unchanged.
 > Last verified: 2026-12-13 (post-merge #259). Re-checked `easel/driver.py`, `produce_video.py` and `platforms/delivery_gate.py` on `main`: the STRICT production default, the explicit `--diagnostic` exemption for AUTO/REVIEW, bookend fail-closed and permission-classified delivery blockers are all as described below; status stays **Proposed**. Note: the "Current pin v0.2.1" row in §0 is the baseline snapshot from when this PRD was written; the effective engine is whatever `runtime/easel-pins.json` declares (v0.3.0 active, v0.2.1 the rollback tree).
 > Last verified: 2026-12-12 (integration branch). Re-checked against the current `easel/driver.py`, `produce_video.py` and `platforms/delivery_gate.py`: a production video step must run `--mode STRICT` (the driver refuses a non-STRICT produce step), `produce_video` defaults to STRICT and AUTO/REVIEW need explicit `--diagnostic`, a recorded bookend intent fails closed when unconfirmed, and delivery blockers are classified by permission. Status stays **Proposed**; the pin is unchanged.
 > Last verified: 2026-11-16 on `main`. Status: **Proposed** — awaiting Founder approval.

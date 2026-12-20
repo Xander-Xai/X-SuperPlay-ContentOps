@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops slice realizes the manual-only X track operations (status, review, package, URL recording, offline metrics) without adding publication or automatic metric collection; the remaining P0 guards (router transitions and named-human/input-hash approval binding, file-verified media type, per-beat evidence, bookend/motion, STRICT production) close the V1–V10 requirements without changing product scope.
