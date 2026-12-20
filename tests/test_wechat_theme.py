@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.graphic.wechat_theme import render_markdown_to_wechat_html
+from contentops.graphic.wechat_theme import render_markdown_to_wechat_html, render_wechat_cover_html
 
 
 def test_external_links_become_numbered_footnotes() -> None:
@@ -34,7 +34,22 @@ def test_callout_and_table_header_have_valid_leaf_spans() -> None:
     assert "<div" not in out
 
 
+def test_editorial_cover_has_1x1_safe_zone_and_multiply_art() -> None:
+    html = render_wechat_cover_html(
+        title="别把 Prompt\n当流水线",
+        kicker="AI 工程拆解 · NO.01",
+        subtitle="Muse 多平台自媒体 4 层门禁实录",
+        art_uri="data:image/png;base64,AAA",
+    )
+    assert "width:1800px;height:766px" in html
+    assert "width:766px;height:766px" in html
+    assert "#F5F4F0" in html
+    assert "mix-blend-mode:multiply" in html
+    assert "data:image/png;base64,AAA" in html
+
+
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
+    test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
     print("All wechat_theme tests passed.")

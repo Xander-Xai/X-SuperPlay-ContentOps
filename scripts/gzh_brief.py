@@ -27,6 +27,9 @@ def build_brief(
     pillar: str,
     title: str = "",
     digest: str = "",
+    cover_hook: str = "",
+    cover_subtitle: str = "",
+    cover_art: str = "",
     highlights: list[str] | None = None,
 ) -> dict[str, Any]:
     dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
@@ -45,6 +48,10 @@ def build_brief(
         "forbidden": list((dna.get("brand") or {}).get("forbidden_effects") or []),
         "title": (title or topic).strip(),
         "digest": digest.strip(),
+        "cover_title": (cover_hook or title or topic).strip(),
+        "cover_kicker": f"{pillar} · NO.01",
+        "cover_subtitle": cover_subtitle.strip(),
+        "cover_art": cover_art.strip(),
         "highlights": highlights or [],
     }
 
@@ -56,6 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pillar", default="AI 工程拆解", help="Account content pillar")
     parser.add_argument("--title", default="", help="Article title (defaults to topic)")
     parser.add_argument("--digest", default="", help="Article summary (<=120 chars)")
+    parser.add_argument("--cover-hook", default="", help="Short 4-8 char cover conflict hook (distinct from title)")
+    parser.add_argument("--cover-subtitle", default="", help="1-line cover sub-hook")
+    parser.add_argument("--cover-art", default="", help="Project-relative PNG for multiply-blended cover art")
     parser.add_argument("--highlight", action="append", default=[], help="Up to 3 key takeaways")
     parser.add_argument("--out", required=True, help="Output brief.json path")
     args = parser.parse_args(argv)
@@ -66,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
         pillar=args.pillar,
         title=args.title,
         digest=args.digest,
+        cover_hook=args.cover_hook,
+        cover_subtitle=args.cover_subtitle,
+        cover_art=args.cover_art,
         highlights=args.highlight[:3],
     )
     out_path = Path(args.out).expanduser().resolve()

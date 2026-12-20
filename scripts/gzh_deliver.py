@@ -98,14 +98,45 @@ def main(argv: list[str] | None = None) -> int:
     if not title:
         return _fail("brief_check", "brief.json 缺少 title", project_dir)
 
+    md_text = md_path.read_text(encoding="utf-8")
+    if len(md_text.strip()) < 200:
+        return _fail("markdown_check", "article.md 正文过短（<200 字符），不符合可验收交付标准", project_dir)
+
+    # Render Markdown -> WeChat-safe inline-CSS HTML
+    html_text = render_markdown_to_wechat_html(
+        md_text,
+        account_slug=account_slug,
+        highlights=[str(h) for h in highlights] if highlights else None,
+    )
+    html_path = project_dir / "article.html"
+    html_path.write_text(html_text, encoding="utf-8")
+
+    # Pre-check all inline local images exist before calling validator or API
+    inline_refs = wechat_draft_mod.extract_local_image_refs(html_text)
+    missing_imgs: list[str] = []
+    for ref in inline_refs:
+        p = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        if not p.is_file():
+            missing_imgs.append(ref)
+    if missing_imgs:
+        return _fail("inline_images_check", f"正文插图缺失: {', '.join(missing_imgs)}", project_dir)
+
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-235.png")
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
         cover_path.parent.mkdir(parents=True, exist_ok=True)
+        art_uri = ""
+        art_ref = str(brief.get("cover_art") or (inline_refs[0] if inline_refs else "")).strip()
+        if art_ref:
+            art_file = Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)
+            if art_file.is_file():
+                import base64
+                art_uri = "data:image/png;base64," + base64.b64encode(art_file.read_bytes()).decode("ascii")
         cover_html = render_wechat_cover_html(
             title=str(brief.get("cover_title") or title),
-            kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程拆解"),
+            kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程拆解 · NO.01"),
             subtitle=str(brief.get("cover_subtitle") or ""),
             account_slug=account_slug,
+            art_uri=art_uri,
         )
         import os
         from playwright.sync_api import sync_playwright
@@ -121,28 +152,6 @@ def main(argv: list[str] | None = None) -> int:
             b.close()
     if not cover_path.is_file():
         return _fail("cover_check", f"缺少封面图: {cover_path}", project_dir)
-
-    md_text = md_path.read_text(encoding="utf-8")
-    if len(md_text.strip()) < 200:
-        return _fail("markdown_check", "article.md 正文过短（<200 字符），不符合可验收交付标准", project_dir)
-
-    # Render Markdown -> WeChat-safe inline-CSS HTML
-    html_text = render_markdown_to_wechat_html(
-        md_text,
-        account_slug=account_slug,
-        highlights=[str(h) for h in highlights] if highlights else None,
-    )
-    html_path = project_dir / "article.html"
-    html_path.write_text(html_text, encoding="utf-8")
-
-    # Pre-check all inline local images exist before calling validator or API
-    missing_imgs: list[str] = []
-    for ref in wechat_draft_mod.extract_local_image_refs(html_text):
-        p = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-        if not p.is_file():
-            missing_imgs.append(ref)
-    if missing_imgs:
-        return _fail("inline_images_check", f"正文插图缺失: {', '.join(missing_imgs)}", project_dir)
 
     # Validate HTML against WeChat editor rules
     if not VALIDATOR.is_file():
