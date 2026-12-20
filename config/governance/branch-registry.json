@@ -856,6 +856,14 @@
       "purpose": "Review one traceable offline graphic/video integration path while preserving all existing approvals and artifact boundaries",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/316-shared-editorial-citations-20261220",
+      "pr": 378,
+      "created": "2026-12-20",
+      "purpose": "Draft stacked on #367: retain source citations in shared offline WeChat and Toutiao HTML without changing manuscript bytes, permissions or platform acceptance (#316).",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
