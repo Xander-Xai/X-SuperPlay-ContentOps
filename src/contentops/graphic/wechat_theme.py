@@ -432,64 +432,83 @@ def render_markdown_to_wechat_html(
 def render_wechat_cover_html(
     *,
     title: str,
-    kicker: str = "AI 工程拆解",
+    kicker: str = "AI ENGINEERING · NO.01",
     subtitle: str = "",
     account_slug: str = "x-superplay-future-intelligence",
+    art_uri: str = "",
 ) -> str:
-    """Render a 1800x766 (2.35:1) WeChat cover with a strict 1:1 (766x766) center safe zone.
+    """Render an Editorial x Swiss 1800x766 (2.35:1) WeChat cover with a 1:1 (766x766) safe zone.
 
-    Follows GitHub wechatcover / wx_upload_cover_tool best practices: all critical
-    title typography sits inside the center 766x766 square so Moments / share-card
-    1:1 cropping never clips text.
+    Uses warm editorial paper (#F5F4F0), crisp Swiss grid rules, a short
+    conflict hook (never repeating the full article title), and optional
+    multiply-blended X-SuperPlay hand-drawn ink art inside the 1:1 safe zone.
     """
     t = _theme(account_slug)
-    safe_kicker = html.escape(kicker.strip() or "AI 工程拆解")
-    # Split long title cleanly onto two balanced lines if no explicit newline is given
+    safe_kicker = html.escape(kicker.strip() or "AI ENGINEERING · NO.01")
     raw_title = title.strip()
-    if "\n" not in raw_title and "：" in raw_title:
+    if "\n" in raw_title:
+        lines_html = "<br>".join(html.escape(part.strip()) for part in raw_title.splitlines() if part.strip())
+    elif "：" in raw_title:
         head, tail = raw_title.split("：", 1)
         lines_html = f"{html.escape(head)}<br>{html.escape(tail)}"
-    elif "\n" in raw_title:
-        lines_html = "<br>".join(html.escape(part.strip()) for part in raw_title.splitlines() if part.strip())
+    elif len(raw_title) > 7:
+        mid = len(raw_title) // 2
+        lines_html = f"{html.escape(raw_title[:mid])}<br>{html.escape(raw_title[mid:])}"
     else:
         lines_html = html.escape(raw_title)
 
     sub_html = (
-        f'<div style="margin-top:26px;font-size:24px;color:#94A3B8;line-height:1.5;font-weight:400;">'
+        f'<div style="margin-top:20px;font-size:21px;color:#52525B;line-height:1.5;font-weight:500;">'
         f'{html.escape(subtitle.strip())}</div>'
         if subtitle.strip()
+        else ""
+    )
+
+    art_html = (
+        f'<img src="{html.escape(art_uri)}" '
+        f'style="position:absolute;right:8px;bottom:4px;width:360px;height:auto;'
+        f'mix-blend-mode:multiply;opacity:0.94;pointer-events:none;">'
+        if art_uri
         else ""
     )
 
     return f"""<!doctype html>
 <html>
 <head><meta charset="utf-8"></head>
-<body style="margin:0;width:1800px;height:766px;background:{t["code_bg"]};font-family:{FONT_STACK};overflow:hidden;position:relative;">
-  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(56,189,248,0.06) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.06) 1px,transparent 1px);background-size:48px 48px;"></div>
-  <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 50%, rgba(21,127,139,0.22) 0%, rgba(15,17,23,0) 62%);"></div>
+<body style="margin:0;width:1800px;height:766px;background:#F5F4F0;font-family:{FONT_STACK};overflow:hidden;position:relative;color:#18181B;">
+  <!-- Subtle Swiss editorial paper grid -->
+  <div style="position:absolute;inset:0;background-image:linear-gradient(#E8E6DF 1px,transparent 1px),linear-gradient(90deg,#E8E6DF 1px,transparent 1px);background-size:64px 64px;"></div>
 
-  <!-- Left & right decorative wings outside the 766x766 center safe zone -->
-  <div style="position:absolute;left:70px;top:140px;bottom:140px;width:340px;border-left:2px solid rgba(56,189,248,0.22);padding-left:24px;display:flex;flex-direction:column;justify-content:space-between;">
-    <div style="font-family:{MONO_STACK};font-size:15px;color:rgba(148,163,184,0.45);letter-spacing:2px;">01 // BRIEF<br>02 // ISOLATION</div>
-    <div style="width:120px;height:2px;background:linear-gradient(90deg,rgba(56,189,248,0.5),transparent);"></div>
+  <!-- Left & right editorial wings outside the 766x766 center safe zone -->
+  <div style="position:absolute;left:72px;top:72px;bottom:72px;width:360px;border-top:1px solid #D4D0C5;border-bottom:1px solid #D4D0C5;padding:24px 0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div style="font-family:{MONO_STACK};font-size:13px;color:#8C887D;letter-spacing:2px;">EDITORIAL<br>EDITION</div>
+    <div style="font-family:{MONO_STACK};font-size:13px;color:#8C887D;letter-spacing:2px;">2.35 : 1 FEED<br>1 : 1 SAFE ZONE</div>
   </div>
-  <div style="position:absolute;right:70px;top:140px;bottom:140px;width:340px;border-right:2px solid rgba(56,189,248,0.22);padding-right:24px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;text-align:right;">
-    <div style="width:120px;height:2px;background:linear-gradient(270deg,rgba(56,189,248,0.5),transparent);"></div>
-    <div style="font-family:{MONO_STACK};font-size:15px;color:rgba(148,163,184,0.45);letter-spacing:2px;">03 // RENDER<br>04 // READBACK</div>
+  <div style="position:absolute;right:72px;top:72px;bottom:72px;width:360px;border-top:1px solid #D4D0C5;border-bottom:1px solid #D4D0C5;padding:24px 0;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;text-align:right;">
+    <div style="font-family:{MONO_STACK};font-size:13px;color:#8C887D;letter-spacing:2px;">ONE SOURCE<br>MULTI-PLATFORM</div>
+    <div style="font-family:{MONO_STACK};font-size:13px;color:#8C887D;letter-spacing:2px;">BUILD<br>DELIVERABLE</div>
   </div>
 
   <!-- Strict 1:1 center safe zone (766x766) -->
-  <div style="position:absolute;left:517px;top:0;width:766px;height:766px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:56px 48px;box-sizing:border-box;">
-    <div style="display:inline-block;padding:8px 20px;border:1.5px solid rgba(56,189,248,0.55);background:rgba(21,127,139,0.18);border-radius:999px;color:{t["accent_bright"]};font-size:20px;font-weight:700;letter-spacing:2px;margin-bottom:32px;">
-      {safe_kicker}
+  <div style="position:absolute;left:517px;top:0;width:766px;height:766px;padding:64px 56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;background:rgba(245,244,240,0.85);border-left:1px solid #E2DFD7;border-right:1px solid #E2DFD7;">
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:2.5px solid #18181B;">
+        <span style="font-size:18px;font-weight:800;letter-spacing:1.5px;color:#18181B;">{html.escape(t["brand_name"])}</span>
+        <span style="font-family:{MONO_STACK};font-size:14px;font-weight:700;letter-spacing:1.5px;color:{t["accent"]};">{safe_kicker}</span>
+      </div>
+      <div style="margin-top:44px;font-size:66px;font-weight:900;color:#18181B;line-height:1.18;letter-spacing:-0.5px;">
+        {lines_html}
+      </div>
+      <div style="width:72px;height:6px;background:{t["accent"]};margin-top:26px;"></div>
+      {sub_html}
     </div>
-    <div style="font-size:46px;font-weight:800;color:#F8FAFC;line-height:1.35;letter-spacing:0.5px;">
-      {lines_html}
-    </div>
-    <div style="width:88px;height:4px;background:{t["accent_bright"]};border-radius:2px;margin-top:30px;"></div>
-    {sub_html}
-    <div style="margin-top:36px;font-size:18px;font-weight:600;color:#64748B;letter-spacing:3px;">
-      {html.escape(t["brand_name"])}
+
+    <div style="position:relative;height:210px;">
+      <div style="position:absolute;left:0;bottom:24px;font-family:{MONO_STACK};font-size:14px;color:#71717A;letter-spacing:1.5px;line-height:1.7;">
+        NO PROMPT-ONLY CHAOS<br>
+        GATED CONTENTOPS
+      </div>
+      {art_html}
     </div>
   </div>
 </body>
