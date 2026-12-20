@@ -21,7 +21,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.graphic.wechat_theme import render_markdown_to_wechat_html  # noqa: E402
+from contentops.graphic.wechat_theme import render_markdown_to_wechat_html, render_wechat_cover_html  # noqa: E402
 from contentops.platforms import wechat_draft as wechat_draft_mod  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
@@ -77,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
     parser.add_argument("--cover", default="", help="Cover image path (defaults to assets/cover-235.png in project)")
+    parser.add_argument("--regen-cover", action="store_true", help="Render 1800x766 (2.35:1 + 1:1 safe zone) cover from brief.json")
     parser.add_argument("--env", default="", help="Out-of-repo wechat.env credential path")
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
@@ -98,6 +99,26 @@ def main(argv: list[str] | None = None) -> int:
         return _fail("brief_check", "brief.json 缺少 title", project_dir)
 
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-235.png")
+    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+        cover_path.parent.mkdir(parents=True, exist_ok=True)
+        cover_html = render_wechat_cover_html(
+            title=str(brief.get("cover_title") or title),
+            kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程拆解"),
+            subtitle=str(brief.get("cover_subtitle") or ""),
+            account_slug=account_slug,
+        )
+        import os
+        from playwright.sync_api import sync_playwright
+        if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+            default_pw = Path.home() / "AppData" / "Local" / "ms-playwright"
+            if default_pw.is_dir():
+                os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(default_pw)
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            page = b.new_page(viewport={"width": 1800, "height": 766}, device_scale_factor=1)
+            page.set_content(cover_html)
+            page.screenshot(path=str(cover_path))
+            b.close()
     if not cover_path.is_file():
         return _fail("cover_check", f"缺少封面图: {cover_path}", project_dir)
 

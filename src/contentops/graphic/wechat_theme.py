@@ -427,3 +427,70 @@ def render_markdown_to_wechat_html(
         f'color:{t["body"]};line-height:1.8;letter-spacing:0.3px;overflow-x:hidden;">'
         f'{"".join(blocks)}{footnote_html}{footer}</section>'
     )
+
+
+def render_wechat_cover_html(
+    *,
+    title: str,
+    kicker: str = "AI 工程拆解",
+    subtitle: str = "",
+    account_slug: str = "x-superplay-future-intelligence",
+) -> str:
+    """Render a 1800x766 (2.35:1) WeChat cover with a strict 1:1 (766x766) center safe zone.
+
+    Follows GitHub wechatcover / wx_upload_cover_tool best practices: all critical
+    title typography sits inside the center 766x766 square so Moments / share-card
+    1:1 cropping never clips text.
+    """
+    t = _theme(account_slug)
+    safe_kicker = html.escape(kicker.strip() or "AI 工程拆解")
+    # Split long title cleanly onto two balanced lines if no explicit newline is given
+    raw_title = title.strip()
+    if "\n" not in raw_title and "：" in raw_title:
+        head, tail = raw_title.split("：", 1)
+        lines_html = f"{html.escape(head)}<br>{html.escape(tail)}"
+    elif "\n" in raw_title:
+        lines_html = "<br>".join(html.escape(part.strip()) for part in raw_title.splitlines() if part.strip())
+    else:
+        lines_html = html.escape(raw_title)
+
+    sub_html = (
+        f'<div style="margin-top:26px;font-size:24px;color:#94A3B8;line-height:1.5;font-weight:400;">'
+        f'{html.escape(subtitle.strip())}</div>'
+        if subtitle.strip()
+        else ""
+    )
+
+    return f"""<!doctype html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0;width:1800px;height:766px;background:{t["code_bg"]};font-family:{FONT_STACK};overflow:hidden;position:relative;">
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(56,189,248,0.06) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.06) 1px,transparent 1px);background-size:48px 48px;"></div>
+  <div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 50%, rgba(21,127,139,0.22) 0%, rgba(15,17,23,0) 62%);"></div>
+
+  <!-- Left & right decorative wings outside the 766x766 center safe zone -->
+  <div style="position:absolute;left:70px;top:140px;bottom:140px;width:340px;border-left:2px solid rgba(56,189,248,0.22);padding-left:24px;display:flex;flex-direction:column;justify-content:space-between;">
+    <div style="font-family:{MONO_STACK};font-size:15px;color:rgba(148,163,184,0.45);letter-spacing:2px;">01 // BRIEF<br>02 // ISOLATION</div>
+    <div style="width:120px;height:2px;background:linear-gradient(90deg,rgba(56,189,248,0.5),transparent);"></div>
+  </div>
+  <div style="position:absolute;right:70px;top:140px;bottom:140px;width:340px;border-right:2px solid rgba(56,189,248,0.22);padding-right:24px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;text-align:right;">
+    <div style="width:120px;height:2px;background:linear-gradient(270deg,rgba(56,189,248,0.5),transparent);"></div>
+    <div style="font-family:{MONO_STACK};font-size:15px;color:rgba(148,163,184,0.45);letter-spacing:2px;">03 // RENDER<br>04 // READBACK</div>
+  </div>
+
+  <!-- Strict 1:1 center safe zone (766x766) -->
+  <div style="position:absolute;left:517px;top:0;width:766px;height:766px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:56px 48px;box-sizing:border-box;">
+    <div style="display:inline-block;padding:8px 20px;border:1.5px solid rgba(56,189,248,0.55);background:rgba(21,127,139,0.18);border-radius:999px;color:{t["accent_bright"]};font-size:20px;font-weight:700;letter-spacing:2px;margin-bottom:32px;">
+      {safe_kicker}
+    </div>
+    <div style="font-size:46px;font-weight:800;color:#F8FAFC;line-height:1.35;letter-spacing:0.5px;">
+      {lines_html}
+    </div>
+    <div style="width:88px;height:4px;background:{t["accent_bright"]};border-radius:2px;margin-top:30px;"></div>
+    {sub_html}
+    <div style="margin-top:36px;font-size:18px;font-weight:600;color:#64748B;letter-spacing:3px;">
+      {html.escape(t["brand_name"])}
+    </div>
+  </div>
+</body>
+</html>"""
