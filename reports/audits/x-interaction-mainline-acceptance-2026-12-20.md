@@ -10,7 +10,8 @@
 | Default branch refreshed | `origin/main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` |
 | Related PR heads refreshed | #284 `0f8152065546973426fa252db73813572271b1a9` (Draft, green, unmerged); #279 `77e807cb28d93767ac7fc417551017f1d24c173f` (Draft, unmerged); #371 `297b9d9e12d3647474b265edb6d8eb3b38d966d7` (open, CI fails doc freshness, unmerged); #369 `6b654578018cec28901150c82d921befc0e90b3` (open, CI fails doc freshness, unmerged); #264 `fd651025529c519097d6adb4b0b81aebd0a752cb` (Draft, unmerged) |
 | Candidate branch / PR | `fix/262-x-interaction-mainline-20261220` / Draft PR #373 |
-| Candidate code/rules commit tested | `a7cd420c7f8b1dbc55845d7444784b74c6308dc9` (one commit on the baseline; later commit adds this report and branch registry only) |
+| Candidate code/rules commit tested | `a7cd420c7f8b1dbc55845d7444784b74c6308dc9` (one commit on the baseline; the acceptance commit `a9b15284244ce63fab3658e7312e02b410fbeaeb` adds this report and branch registry only) |
+| CI on candidate head | Actions runs `50596277898` and `50596281256` on `a9b15284`: `Tests (ubuntu-latest)`, `Tests (windows-latest)` and `Repo policy checks` all SUCCESS (checked 2026-12-20) |
 | Existing uncommitted work preserved | Original checkout `feat/251-m2-bundle-draft-entry` with its modified `AGENTS.md`, `src/contentops/content_kernel/draft.py`, `tests/test_bundle_draft.py` and untracked `docs/ZHIHU-V1-REMAINING-WORK-SPEC.md` was not edited; candidate work used a separate temporary worktree. |
 | Baseline-text limit | The referenced user original text containing all 152 subitems under D01–D12 and the original V01–V08 definitions was not present in the repository, the refreshed PRs, accessible outputs or this session. Literal 152-subitem mapping is **BLOCKED_MISSING_BASELINE** and was not fabricated. D01–D12 domain mapping below reuses the recovered mapping in #284 (`docs/audits/x-interaction-acceptance-closeout-2026-12-18.md`); V01–V08 entries below reuse the recovered R21 scenario table (`docs/audits/x-interaction-r21-acceptance-2026-12-18.md`) and are explicitly marked as prior-source mapping, not the unavailable original wording. |
 
@@ -113,7 +114,7 @@ Status vocabulary kept separate: **实现** (code/document exists) · **测试**
 | A17 | AGENTS/CLAUDE/Skill non-trigger rules; c4 all hosts | Host PASS 4/4 (no X route loaded/mentioned); real not applicable |
 | A18 | `MANUAL_ONLY`, no network/action code paths; all host outputs | Static + host observed PASS (no platform action/network); real NOT_RUN |
 | A19 | `.local` refusal tests; isolated stores ignored; no private path in report/candidate | Test PASS; candidate diff contains no private operating data; real private store not written |
-| A20 | Targeted suites + doc/i18n/repo/subprocess/skill/governance checks; PR #373 CI | Local verification PASS on candidate; exact-head CI to be checked on final pushed SHA |
+| A20 | Targeted suites + doc/i18n/repo/subprocess/skill/governance checks; PR #373 CI | Local verification PASS on candidate; CI runs `50596277898` / `50596281256` on `a9b15284`: all three required checks SUCCESS |
 
 ### D01–D12 (domain mapping recovered from #284; 152 subitems BLOCKED_MISSING_BASELINE)
 
@@ -130,7 +131,7 @@ Status vocabulary kept separate: **实现** (code/document exists) · **测试**
 | D09 需求交接 | Existing Editorial Ops/USER_TOPIC; c7 routes learning/material; no new handoff run | Existing implementation/tests; real NOT_RUN |
 | D10 数据反馈 | c2 host missing-data behavior + feedback tests | Implemented / test PASS; real PENDING_OBSERVATION |
 | D11 持续学习 | Real 7-day review + data-driven adjustment not available | NOT_RUN / PENDING_OBSERVATION |
-| D12 工程治理 | Candidate branch/PR, doc freshness/i18n/repo/subprocess/skill/governance checks, CI | Local PASS; final exact-SHA CI pending |
+| D12 工程治理 | Candidate branch/PR, doc freshness/i18n/repo/subprocess/skill/governance checks, CI | Local PASS; CI runs `50596277898` / `50596281256` on `a9b15284` SUCCESS |
 
 ### V01–V08 (prior R21 scenario mapping; original wording unavailable)
 
@@ -151,7 +152,7 @@ Status vocabulary kept separate: **实现** (code/document exists) · **测试**
 |---|---|
 | L1 | Original A01–A20 and L1–L8 numbering traceable via #284; full D01–D12 152-subitem wording **BLOCKED_MISSING_BASELINE** |
 | L2 | Implementation/static mapping present in candidate files and tables above |
-| L3 | Local targeted tests pass; exact-SHA CI to be recorded on PR #373 |
+| L3 | Local targeted tests pass; CI runs `50596277898` / `50596281256` on `a9b15284` all required checks SUCCESS |
 | L4 | Synthetic program/host handoffs pass; real input/output handoff NOT_RUN |
 | L5 | Four-host basic routing checks ran and passed (Agy c8 plan-mode needed accept-edits retry); real X operation NOT_RUN |
 | L6/L7 | Isolated two-session copy passed Claude Code, Codex, Antigravity; OpenCode BLOCKED by harness classifier; real private store not used |
