@@ -287,7 +287,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
 
     # Upstream requires the output to live under outputs/<topic>/; keep it there,
     # then copy into the project so the project owns its deliverable.
-    # The shared resolver supports both v0.2 openclaw and v0.3 builtin layouts.
+    # v0.3.0 is the single runtime layout (skills/builtin).
     easel_dir = upstream_assemble.parents[4]
     topic_out = ((candidate_dir / "outputs" / project.name) if candidate_dir is not None
                  else (easel_dir / "outputs" / project.name))

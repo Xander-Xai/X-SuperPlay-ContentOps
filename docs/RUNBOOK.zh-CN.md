@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-20（单一 Easel 版本迁移）。`.runtime/easel-v030` 的 v0.3.0 是唯一运行时，v0.2.1 已退役；`easel_engine.py`、卡片/文章/宿主默认开关均为单引擎。未渲染媒体、未调用付费、未发布。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -45,8 +46,12 @@ python scripts/resolve_easel.py --bootstrap
 
 ## 2. 验证 Easel 运行时
 
+唯一固定版本为 v0.3.0（`.runtime/easel-v030`）；v0.2.1 已于 2026-12-20 退役。
+
 ```powershell
-python scripts/verify_easel_runtime.py --resolve-tag
+python scripts/easel_engine.py show
+python scripts/easel_engine.py verify v0.3.0
+python scripts/resolve_easel.py --offline
 ```
 
 ## 3. 创建新项目
@@ -545,7 +550,7 @@ python scripts\m5_production.py projects\m5-media-use
 ### 隔离 Easel 演示不等于原始运行时
 
 media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功与 QC `WARN` **不**表示
-原始 `.runtime/easel` 检出已健康或已恢复；那仍是一个独立的完整性问题是。
+当时的生产 `.runtime/easel` 检出健康不能由该演示证明；v0.2.1 已于 2026-12-20 退役，`.runtime/easel-v030` 是唯一运行时。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

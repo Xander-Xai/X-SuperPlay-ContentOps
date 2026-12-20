@@ -36,15 +36,19 @@ class SkillDoctorTests(unittest.TestCase):
         self.assertEqual(sr._catalog_label(sr.CATALOG_ROOTS[0]), "repo-owned")
         self.assertEqual(sr.CATALOG_RIGHTS["repo-owned"], "repo-owned-unverified")
 
-    def test_easel_catalog_includes_v02_and_v03_skill_layers(self) -> None:
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / ".runtime" / "easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "openclaw", sr.CATALOG_ROOTS)
-        self.assertIn(ROOT / "Easel" / "skills" / "builtin", sr.CATALOG_ROOTS)
+    def test_easel_catalog_includes_only_the_v03_builtin_layer(self) -> None:
+        self.assertIn(ROOT / ".runtime" / "easel-v030" / "skills" / "builtin", sr.CATALOG_ROOTS)
+        for retired in (
+            ROOT / ".runtime" / "easel" / "skills" / "openclaw",
+            ROOT / ".runtime" / "easel" / "skills" / "builtin",
+            ROOT / "Easel" / "skills" / "openclaw",
+            ROOT / "Easel" / "skills" / "builtin",
+        ):
+            self.assertNotIn(retired, sr.CATALOG_ROOTS)
 
     def test_catalog_discovers_a_v03_builtin_skill(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".runtime" / "easel" / "skills" / "builtin"
+            root = Path(tmp) / ".runtime" / "easel-v030" / "skills" / "builtin"
             skill = _write_skill(root, "new-skill", "easel-new-skill")
             with mock.patch.object(sr, "CATALOG_ROOTS", (root,)):
                 items, selected_root = sr.catalog()

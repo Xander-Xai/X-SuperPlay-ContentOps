@@ -27,8 +27,8 @@ from .path_safety import is_linklike
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 7861
 DEFAULT_OFFLINE_TASK_PORT = 7862
-HOST_APP = Path(".runtime") / "easel" / "web" / "app.py"
-HOST_CLI = Path(".runtime") / "easel" / "easel" / "cli.py"
+HOST_APP = Path(".runtime") / "easel-v030" / "web" / "app.py"
+HOST_CLI = Path(".runtime") / "easel-v030" / "easel" / "cli.py"
 LOCK = Path("runtime") / "easel.lock.json"
 WORKBENCH_BUILD_MANIFEST = Path("runtime") / "easel-workbench-frontend-build.json"
 
@@ -171,24 +171,24 @@ def verify_runtime_bytes(root: Path, verifier: Any = None,
     to be imported is the code the lock names. ``UNVERIFIABLE`` (offline, no
     ``gh``) is not a pass.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``. A
+    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel-v030``. A
     workbench instance has a tuning overlay on top of the same upstream code, so
     it is verified through the verifier's overlay mode instead of the strict
     baseline comparison — that is what lets a *declared* tuning pass while an
     undeclared edit still fails.
     """
     root = Path(root)
-    runtime_tree = Path(tree) if tree is not None else root / ".runtime" / "easel"
+    runtime_tree = Path(tree) if tree is not None else root / ".runtime" / "easel-v030"
     try:
         module = verifier or _load_verifier(root)
     except Exception as exc:  # noqa: BLE001 - a missing verifier blocks the host
         return {"state": "UNVERIFIABLE", "detail": f"{type(exc).__name__}: {exc}"}
     try:
+        record_path = root / "runtime" / "easel-workbench-overlay.json"
         if tree is not None:
             pin = _workbench_pin(root)
             if not pin:
                 return {"state": "MISMATCH", "detail": "workbench identity does not match the planned v0.3.0 commit"}
-            record_path = root / "runtime" / "easel-workbench-overlay.json"
             overlay = module.load_overlay(record_path)
             if not overlay.get("readable"):
                 return {"state": "UNVERIFIABLE", "detail": "workbench record unreadable"}
@@ -201,7 +201,17 @@ def verify_runtime_bytes(root: Path, verifier: Any = None,
             if Path(result.get("workbench_path") or "").resolve() != runtime_tree.resolve():
                 return {"state": "MISMATCH", "detail": "verifier returned a different runtime path"}
         else:
-            result = module.verify(runtime_tree)
+            # The single v0.3.0 tree is the declared overlay instance. Verify it
+            # through the overlay record when that record names this tree;
+            # otherwise use the strict upstream comparison.
+            overlay = None
+            if record_path.is_file() and hasattr(module, "load_overlay") and _workbench_pin(root):
+                overlay = module.load_overlay(record_path)
+            if (isinstance(overlay, dict) and overlay.get("readable")
+                    and module.workbench_path(overlay).resolve() == runtime_tree.resolve()):
+                result = module.verify_overlay(record_path, profile_mode="generated")
+            else:
+                result = module.verify(runtime_tree)
     except Exception as exc:  # noqa: BLE001 - never turn a crash into a pass
         return {"state": "UNVERIFIABLE", "detail": f"{type(exc).__name__}: {exc}"}
     state = str(result.get("status") or "UNVERIFIED")
@@ -221,7 +231,7 @@ def host_status(root: Path, *, verify_bytes: bool = False,
     """Report whether the pinned host can be served, without starting it.
 
     ``tree`` names the runtime tree to inspect; it defaults to
-    ``.runtime/easel``. A workbench instance passes its own path so the status
+    ``.runtime/easel-v030``. A workbench instance passes its own path so the status
     describes what ``serve`` would actually load.
     """
     root = Path(root)
@@ -315,10 +325,10 @@ def _display_path(path: Path, root: Path) -> str:
 def load_upstream_app(root: Path, tree: Optional[Path] = None):
     """Import the upstream ASGI app. Never called by a status check.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``.
+    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel-v030``.
     """
     root = Path(root).resolve()
-    runtime_tree = Path(tree).resolve() if tree is not None else root / ".runtime" / "easel"
+    runtime_tree = Path(tree).resolve() if tree is not None else root / ".runtime" / "easel-v030"
     app_path = runtime_tree / "web" / "app.py"
     if not app_path.is_file():
         raise HostError("HOST_APP_MISSING", app_path.as_posix())
@@ -343,7 +353,7 @@ def serve(root: Path, port: int = DEFAULT_PORT, policy: Optional[HostPolicy] = N
           verifier: Any = None, tree: Optional[Path] = None) -> None:
     """Serve the guarded host on loopback. This function blocks.
 
-    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel``. A
+    ``tree`` selects the runtime tree; it defaults to ``.runtime/easel-v030``. A
     workbench instance passes its path, and its bytes are verified in overlay
     mode (upstream baseline proven, declared tuning reported) before serving.
     """

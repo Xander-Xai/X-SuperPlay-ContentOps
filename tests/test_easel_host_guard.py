@@ -355,13 +355,13 @@ def test_unknown_scope_is_not_forwarded():
 
 
 def _fake_root(tmp: Path) -> Path:
-    (tmp / ".runtime" / "easel" / "web").mkdir(parents=True)
-    (tmp / ".runtime" / "easel" / "easel").mkdir(parents=True)
-    (tmp / ".runtime" / "easel" / "web" / "app.py").write_text("app = None\n", encoding="utf-8")
-    (tmp / ".runtime" / "easel" / "easel" / "cli.py").write_text("", encoding="utf-8")
+    (tmp / ".runtime" / "easel-v030" / "web").mkdir(parents=True)
+    (tmp / ".runtime" / "easel-v030" / "easel").mkdir(parents=True)
+    (tmp / ".runtime" / "easel-v030" / "web" / "app.py").write_text("app = None\n", encoding="utf-8")
+    (tmp / ".runtime" / "easel-v030" / "easel" / "cli.py").write_text("", encoding="utf-8")
     (tmp / "runtime").mkdir()
     (tmp / "runtime" / "easel.lock.json").write_text(
-        json.dumps({"tag": "v0.2.1", "commit": "3fe2d99"}), encoding="utf-8")
+        json.dumps({"tag": "v0.3.0", "commit": "bb3c8ff"}), encoding="utf-8")
     return tmp
 
 
@@ -502,13 +502,13 @@ def test_host_status_names_every_module_the_app_imports():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         # Lay out a fake runtime tree so only a dependency can block.
-        (root / ".runtime" / "easel" / "web").mkdir(parents=True)
-        (root / ".runtime" / "easel" / "web" / "app.py").write_text("")
-        (root / ".runtime" / "easel" / "easel").mkdir(parents=True)
-        (root / ".runtime" / "easel" / "easel" / "cli.py").write_text("")
+        (root / ".runtime" / "easel-v030" / "web").mkdir(parents=True)
+        (root / ".runtime" / "easel-v030" / "web" / "app.py").write_text("")
+        (root / ".runtime" / "easel-v030" / "easel").mkdir(parents=True)
+        (root / ".runtime" / "easel-v030" / "easel" / "cli.py").write_text("")
         (root / "runtime").mkdir(parents=True)
         (root / "runtime" / "easel.lock.json").write_text(
-            json.dumps({"tag": "v0.2.1", "commit": "x"}))
+            json.dumps({"tag": "v0.3.0", "commit": "x"}))
 
         original = host_mod.HOST_IMPORT_MODULES
         host_mod.HOST_IMPORT_MODULES = ("definitely_absent_mod",)

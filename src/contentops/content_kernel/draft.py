@@ -23,6 +23,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from contentops.evidence.source_artifact import EVIDENCE_CAPABLE_PERMISSIONS
+from contentops.media.rights_gate import LICENCES, SOFTWARE_LICENCES, NONCOMMERCIAL_PREFIXES
+from contentops.evidence.claim_ledger import Claim, ClaimLedger
+from contentops.evidence.source_artifact import SourceArtifact
+from contentops.evidence.text_matching import quote_occurs
+
 from .bundle import (
     ACCOUNT_TREATMENTS,
     BUNDLE_ID,
@@ -37,6 +43,7 @@ from .bundle import (
 
 DRAFT_STATUS = "draft"
 PROOF_LEVELS = ("direct", "documented", "inferred")
+STRATEGY_TEMPLATE_SHA256 = "73fbf748d4cbc6bd2a72b74d95326a1bdd41fa3f"
 
 #: The Strategy template's top-level keys, in order. A draft that omits one is
 #: not the template, and a consumer that widened to accept the omission would be
@@ -92,7 +99,7 @@ def _sources(spec: Dict[str, Any]) -> List[Dict[str, str]]:
     raw = spec.get("sources")
     if not isinstance(raw, list) or not raw:
         raise DraftError("DRAFT_SOURCES_REQUIRED",
-                         "at least one public source with a stated permission is required")
+                         "at least one source with an explicit permission is required")
     sources: List[Dict[str, str]] = []
     for index, item in enumerate(raw):
         where = f"sources[{index}]"
@@ -100,37 +107,65 @@ def _sources(spec: Dict[str, Any]) -> List[Dict[str, str]]:
             raise DraftError("DRAFT_SOURCE_INVALID", f"{where} must be a mapping")
         ref = _text(item.get("ref"), f"{where}.ref")
         permission = _text(item.get("permission"), f"{where}.permission")
+        if permission not in EVIDENCE_CAPABLE_PERMISSIONS:
+            raise DraftError("DRAFT_PERMISSION_INVALID",
+                             f"{where}.permission={permission!r} cannot support a factual claim")
+        if permission == "LICENSED":
+            license_id = _text(item.get("license_id"), f"{where}.license_id")
+            lowered = license_id.lower()
+            if lowered in SOFTWARE_LICENCES or lowered.upper().startswith(NONCOMMERCIAL_PREFIXES) \
+                    or license_id not in LICENCES:
+                raise DraftError("DRAFT_LICENSE_INVALID",
+                                 f"{where}.license_id={license_id!r} is not an accepted media licence")
         proof = str(item.get("proof_level") or "documented").strip()
         if proof not in PROOF_LEVELS:
             raise DraftError("DRAFT_SOURCE_INVALID",
                              f"{where}.proof_level={proof!r} is not one of {list(PROOF_LEVELS)}")
-        sources.append({"ref": ref, "permission": permission, "proof_level": proof})
+        sources.append({"ref": ref, "permission": permission, "proof_level": proof,
+                        "license_id": str(item.get("license_id") or ""),
+                        "rights_review": str(item.get("rights_review") or "PENDING")})
     return sources
 
 
-def _claims(spec: Dict[str, Any], source_refs: List[str]) -> List[str]:
+def _claims(spec: Dict[str, Any], sources: List[Dict[str, str]]) -> List[Dict[str, str]]:
     raw = spec.get("claims")
     if not isinstance(raw, list) or not raw:
-        raise DraftError("DRAFT_CLAIMS_REQUIRED",
-                         "at least one claim id is required; a Bundle with no claim is a mood, not a plan")
-    claim_ids: List[str] = []
+        raise DraftError("DRAFT_CLAIMS_REQUIRED", "at least one evidence-backed claim is required")
+    source_map = {source["ref"]: source for source in sources}
+    claims: List[Dict[str, str]] = []
+    ids = set()
     for index, item in enumerate(raw):
         where = f"claims[{index}]"
-        if isinstance(item, dict):
-            claim_id = _text(item.get("claim_id"), f"{where}.claim_id")
-            source_ref = item.get("source_ref")
-            if source_ref is not None:
-                source_ref = str(source_ref).strip()
-                if source_ref not in source_refs:
-                    raise DraftError("DRAFT_CLAIM_UNSOURCED",
-                                     f"{where} cites source {source_ref!r}, which is not in "
-                                     "the source list")
-        else:
-            claim_id = _text(item, where)
-        if claim_id in claim_ids:
+        if not isinstance(item, dict):
+            raise DraftError("DRAFT_CLAIM_INVALID", f"{where} must be a mapping with text and evidence")
+        claim_id = _text(item.get("claim_id"), f"{where}.claim_id")
+        text = _text(item.get("text"), f"{where}.text")
+        source_ref = _text(item.get("source_ref"), f"{where}.source_ref")
+        quote = _text(item.get("quote") or item.get("evidence"), f"{where}.quote")
+        boundary = _text(item.get("boundary"), f"{where}.boundary")
+        source = source_map.get(source_ref)
+        if source is None:
+            raise DraftError("DRAFT_CLAIM_UNSOURCED", f"{where} cites unknown source {source_ref!r}")
+        if source["permission"] not in EVIDENCE_CAPABLE_PERMISSIONS:
+            raise DraftError("DRAFT_PERMISSION_INVALID", f"{where} source is not evidence-capable")
+        path = source_ref.removeprefix("repo://")
+        if path.startswith("/") or ".." in path.replace("\\", "/").split("/"):
+            raise DraftError("DRAFT_SOURCE_INVALID", f"{where} source path is unsafe")
+        target = Path(__file__).resolve().parents[4] / path
+        try:
+            resolved = target.resolve(strict=True)
+            resolved.relative_to(Path(__file__).resolve().parents[4])
+            source_text = resolved.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            raise DraftError("DRAFT_SOURCE_INVALID", f"{where} source is missing or outside repository")
+        if not quote_occurs(quote, source_text, resolved.name):
+            raise DraftError("DRAFT_CLAIM_EVIDENCE_INVALID", f"{where} quote does not occur in source")
+        if claim_id in ids:
             raise DraftError("DRAFT_CLAIM_DUPLICATE", f"claim id {claim_id!r} is repeated")
-        claim_ids.append(claim_id)
-    return claim_ids
+        ids.add(claim_id)
+        claims.append({"claim_id": claim_id, "text": text, "source_ref": source_ref,
+                       "quote": quote, "boundary": boundary})
+    return claims
 
 
 def _asset_requirements(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -190,6 +225,40 @@ def _account_treatments(spec: Dict[str, Any], claim_ids: List[str]) -> Dict[str,
     }
 
 
+def _existing_ids(project_dir: Any) -> set:
+    if not project_dir:
+        return set()
+    root = Path(project_dir).resolve()
+    if not root.exists():
+        return set()
+    if root.is_symlink():
+        raise DraftError("DRAFT_PROJECT_LINK", "project directory must not be a symlink")
+    found = set()
+    for path in root.glob("**/*.json"):
+        if path.is_symlink():
+            continue
+        try:
+            data = path.read_text(encoding="utf-8")
+            if len(data) > 2_000_000:
+                continue
+            import json
+            record = json.loads(data)
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if isinstance(record, dict):
+            for key in ("bundle_id", "source_id", "claim_id", "id"):
+                value = record.get(key)
+                if isinstance(value, str):
+                    found.add(value)
+            source = record.get("source")
+            if isinstance(source, dict) and isinstance(source.get("source_id"), str):
+                found.add(source["source_id"])
+            for claim in record.get("claims", []):
+                if isinstance(claim, dict) and isinstance(claim.get("claim_id"), str):
+                    found.add(claim["claim_id"])
+    return found
+
+
 def build_bundle_draft(spec: Dict[str, Any], *, created_at: str) -> Dict[str, Any]:
     """Turn a research spec into a draft Bundle of the Strategy template shape.
 
@@ -210,7 +279,8 @@ def build_bundle_draft(spec: Dict[str, Any], *, created_at: str) -> Dict[str, An
 
     sources = _sources(spec)
     source_refs = [source["ref"] for source in sources]
-    claims = _claims(spec, source_refs)
+    claim_records = _claims(spec, sources)
+    claims = [claim["claim_id"] for claim in claim_records]
 
     bundle_id = str(spec.get("bundle_id") or f"CB-{token}-001").strip()
     if not BUNDLE_ID.match(bundle_id):
@@ -220,6 +290,14 @@ def build_bundle_draft(spec: Dict[str, Any], *, created_at: str) -> Dict[str, An
     if not SOURCE_ID.match(source_id):
         raise DraftError("DRAFT_SOURCE_ID_INVALID",
                          f"source_id must match SRC-YYYYMMDD-NNN, got {source_id!r}")
+
+    existing_ids = _existing_ids(spec.get("project_dir"))
+    if bundle_id in existing_ids or source_id in existing_ids:
+        raise DraftError("DRAFT_ID_CONFLICT",
+                         f"bundle/source id conflicts with an existing record: {bundle_id}/{source_id}")
+    requested_ids = [claim["claim_id"] for claim in claim_records]
+    if len(requested_ids) != len(set(requested_ids)):
+        raise DraftError("DRAFT_CLAIM_DUPLICATE", "claim ids must be unique")
 
     document: Dict[str, Any] = {
         "schema_version": 1,
@@ -232,7 +310,15 @@ def build_bundle_draft(spec: Dict[str, Any], *, created_at: str) -> Dict[str, An
             "source_refs": source_refs,
             "topic_thesis": thesis,
             "claim_refs": claims,
-            "permission_refs": [f"{source['ref']}#{source['permission']}" for source in sources],
+            "claims": claim_records,
+            "permission_refs": [f"{source['ref']}#{source['permission']}"
+                                for source in sources],
+            "rights_declarations": [
+                {"source_ref": source["ref"], "permission": source["permission"],
+                 "license_id": source["license_id"],
+                 "rights_review": source["rights_review"]}
+                for source in sources
+            ],
             "proof_level": sources[0]["proof_level"],
         },
         "account_treatments": _account_treatments(spec, claims),

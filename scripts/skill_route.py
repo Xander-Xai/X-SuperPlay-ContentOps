@@ -55,18 +55,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CATALOG_ROOTS: Tuple[Path, ...] = (
     ROOT / "skills",
-    ROOT / ".runtime" / "easel" / "skills" / "openclaw",
-    ROOT / ".runtime" / "easel" / "skills" / "builtin",
-    ROOT / "Easel" / "skills" / "openclaw",
-    ROOT / "Easel" / "skills" / "builtin",
+    ROOT / ".runtime" / "easel-v030" / "skills" / "builtin",
     ROOT / "vendor" / "gzh-thinktank" / "gzh_未来智能" / "skills",
 )
 
-#: Read order is priority order: repo-owned, pinned runtime, working checkout,
-#: then vendored track. Each shadowed copy is reported.
+#: Read order is priority order: repo-owned, pinned v0.3.0 runtime, then the
+#: vendored gzh track. Each shadowed copy is reported.
 CATALOG_LABELS: Dict[str, str] = {
     ".runtime": "easel-pinned",
-    "Easel": "easel-checkout",
     "gzh_未来智能": "gzh",
 }
 

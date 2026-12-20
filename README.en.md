@@ -4,6 +4,7 @@
 
 [简体中文](README.md) | English
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 (`.runtime/easel-v030/`) is the only pinned engine; v0.2.1 was retired and removed on 2026-12-20, with no rollback tree or dual-engine switch. Card/article/host defaults all use v0.3.0; no media render, paid call or publication.
 > Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.
 > Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
@@ -40,7 +41,7 @@ The table describes the `main` baseline. Code existence, historical renders and 
 
 | Item | Layer | Status (verified 2026-12-08) |
 |---|---|---|
-| Easel runtime | `main` | **v0.3.0 is the production engine** (commit `bb3c8ff`, switched 2026-11-15; 1071 upstream baseline blobs plus the declared overlay, 1073 tree blobs total, see `runtime/easel-pins.json`). v0.2.1 is the rollback tree |
+| Easel runtime | `main` | **v0.3.0 is the single production engine** (commit `bb3c8ff`; 1071 upstream baseline blobs plus the declared overlay, 1073 tree blobs total, see `runtime/easel-pins.json`). v0.2.1 was retired on 2026-12-20 and is no longer installed or supported |
 | Stable production entry (`make_content.py`, `production_gates.py`) | `main` | Implemented: eight fail-closed VIDEO gates (including the signed pre-copy research gate) and six GRAPHIC_TEXT gates. Running `m5_production.py` / `produce_video.py` directly stays a *diagnostic* path and is not gate-checked |
 | Video pipeline (`run_v1.py`) | `main` | Implemented (`easel` + diagnostic `fallback`); `production_ready: false` |
 | M5 evidence-first chain (`m5_production.py`) | `main` | Implemented and integration-verified on `projects/m5-media-use`; optional ASR backcheck; `production_ready: false`, `PENDING_FOUNDER_REVIEW` |
@@ -226,11 +227,11 @@ python scripts\qc_video.py projects\my-video
 | Property | Value |
 |---|---|
 | Repo | https://github.com/ZJU-REAL/Easel |
-| Tag | v0.3.0 (production); v0.2.1 (rollback) |
+| Tag | v0.3.0 (single pinned version) |
 | Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
-| Local path | `.runtime/easel-v030/`; rollback tree `.runtime/easel/` |
+| Local path | `.runtime/easel-v030/` (the only runtime tree) |
 | Source of truth | `runtime/easel-pins.json` — code reads its `active` engine instead of carrying a commit |
 | Lock file | `runtime/easel.lock.json` (derived from the pins) |
-| Upgrade | Requires Founder approval + regression suite; the upstream tag was force-replaced, so identity is commit + tree digest |
+| Upgrade | Single version, no rollback tree; requires Founder approval + regression suite; the upstream tag was force-replaced, so identity is commit + tree digest |
 
 See [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) for full policy.

@@ -56,11 +56,11 @@ def _engine(**over) -> dict:
     entry = {
         "role": "production",
         "repo": "https://github.com/ZJU-REAL/Easel.git",
-        "tag": "v0.0.1",
+        "tag": "v0.3.0",
         "commit": "a" * 40,
-        "layout": "openclaw",
-        "skill_root": "skills/openclaw",
-        "root": ".runtime/easel",
+        "layout": "builtin",
+        "skill_root": "skills/builtin",
+        "root": ".runtime/easel-v030",
     }
     entry.update(over)
     return entry
@@ -68,16 +68,14 @@ def _engine(**over) -> dict:
 
 # --- registry shape ----------------------------------------------------------
 
-def test_registry_loads_and_declares_two_engines():
+def test_registry_loads_and_declares_only_v030():
     registry = pins.load()
     assert registry.path.name == "easel-pins.json", registry.path
-    assert set(registry.engines) == {"v0.2.1", "v0.3.0"}, sorted(registry.engines)
-    # After the 2026-11-15 switch v0.3.0 is production and v0.2.1 is the
-    # rollback tree. The roles must follow `active`, or a reader cannot tell
-    # which engine a receipt is talking about.
+    assert set(registry.engines) == {"v0.3.0"}, sorted(registry.engines)
+    assert "v0.2.1" not in registry.engines
     assert registry.active_id == "v0.3.0", registry.active_id
     assert registry.active.role == "production", registry.active.role
-    assert registry.engines["v0.2.1"].role == "rollback"
+    assert registry.active.layout == "builtin", registry.active.layout
     assert registry.workbench_id == "v0.3.0", registry.workbench_id
 
 
@@ -99,19 +97,19 @@ def test_engine_without_a_commit_is_rejected():
             raise AssertionError("a tag-only entry was accepted as an identity")
 
 
-def test_duplicate_commit_is_rejected():
+def test_multiple_engines_are_rejected():
     with tempfile.TemporaryDirectory() as td:
         _write_registry(
             Path(td),
-            {"a": _engine(), "b": _engine(tag="v0.0.2")},
+            {"a": _engine(), "b": _engine(commit="b" * 40, tag="v0.0.2")},
             active="a",
         )
         try:
             pins.load(td)
         except pins.PinError as exc:
-            assert "one commit must map to one engine" in str(exc), str(exc)
+            assert "exactly one engine" in str(exc), str(exc)
         else:
-            raise AssertionError("two engines sharing a commit were accepted")
+            raise AssertionError("two engines were accepted; only v0.3.0 may be declared")
 
 
 def test_absolute_root_is_rejected():
@@ -231,7 +229,7 @@ def test_resolution_reports_the_engine_it_used():
 
 def test_verifier_refuses_without_a_pin():
     with mock.patch.object(ver, "PINNED_COMMIT", None):
-        result = ver.verify(ROOT / ".runtime" / "easel", commit=None)
+        result = ver.verify(ROOT / ".runtime" / "easel-v030", commit=None)
     assert result["status"] == "UNVERIFIED", result
     assert "pin registry unreadable" in result["reason"], result["reason"]
 

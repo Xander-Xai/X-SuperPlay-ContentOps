@@ -181,6 +181,17 @@ def test_wechat_error_surfaces_the_hint_but_never_guesses() -> None:
     assert "38." not in plain and "微信看到的出口 IP" not in plain
 
 
+def test_build_articles_accepts_delivery_body_field() -> None:
+    dna = {"account": "X-SuperPlay-1024"}
+    shaped = wechat_draft.build_articles(
+        {"title": "测试标题", "body": "<p>来自 06_delivery 的正文</p>"},
+        dna,
+        thumb_media_id="thumb-123",
+    )
+    assert shaped["state"] == "READY_FOR_DRAFT"
+    assert shaped["article"]["content"] == "<p>来自 06_delivery 的正文</p>"
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

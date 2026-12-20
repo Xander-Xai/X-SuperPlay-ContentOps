@@ -5,11 +5,10 @@
     python scripts/render_cards.py projects/my-note --html assets/cards/cards.html \\
         --width 1080 --height 1440 --scale 1
     python scripts/render_cards.py projects/my-note --json
-    python scripts/render_cards.py projects/my-note --workbench-runtime
 
 What it runs (nothing else):
-    1. ``.runtime/easel/skills/shared/scripts/render_card.py``  — HTML -> PNG
-    2. ``.runtime/easel/skills/{openclaw|builtin}/card-design/scripts/card_audit.py`` — density gate
+    1. ``.runtime/easel-v030/skills/shared/scripts/render_card.py``  — HTML -> PNG
+    2. ``.runtime/easel-v030/skills/builtin/card-design/scripts/card_audit.py`` — density gate
 
 and writes ``projects/<slug>/receipts/card-render.json``.
 
@@ -46,7 +45,7 @@ from contentops.graphic.cards import (  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+RUNTIME_ROOT = ROOT / ".runtime" / "easel-v030"
 
 
 def _card_python() -> str:
@@ -81,7 +80,7 @@ def main(argv=None) -> int:
     parser.add_argument("--scale", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--workbench-runtime", action="store_true",
-                        help="use v0.3 only after upstream, overlay and profile verification")
+                        help="workbench-mode card rendering (requires the isolated-browser check)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 

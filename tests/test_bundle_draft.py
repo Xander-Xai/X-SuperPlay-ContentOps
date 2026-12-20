@@ -109,6 +109,18 @@ def test_a_human_approved_copy_is_consumable():
         assert handoff["publish_authorized"] is False
 
 
+def test_source_permission_must_be_known_and_evidence_capable():
+    for permission in ("MYSTERY", "NONE"):
+        spec = _spec()
+        spec["sources"][0]["permission"] = permission
+        try:
+            build_bundle_draft(spec, created_at=CREATED_AT)
+        except DraftError as exc:
+            assert exc.code == "DRAFT_PERMISSION_INVALID", (permission, exc.code)
+        else:  # pragma: no cover
+            raise AssertionError(f"{permission} must not be accepted as a claim source")
+
+
 def test_an_unlicensed_source_is_refused():
     spec = _spec()
     spec["sources"] = [{"ref": "https://example.com/x"}]
@@ -118,6 +130,45 @@ def test_an_unlicensed_source_is_refused():
         assert exc.code == "DRAFT_FIELD_MISSING", exc.code
     else:  # pragma: no cover
         raise AssertionError("a source with no stated permission must be refused")
+
+
+def test_claims_require_text_and_a_verified_source_binding():
+    invalid_claims = [
+        [{"claim_id": "CLM-1", "source_ref": "repo://docs/DOC-SYNC.md"}],
+        [{"claim_id": "CLM-1", "text": "A factual statement"}],
+        [{"claim_id": "CLM-1", "text": "A factual statement", "source_ref": "repo://missing"}],
+        [{"claim_id": "CLM-1", "text": "A factual statement", "source_ref": ""}],
+    ]
+    for claims in invalid_claims:
+        spec = _spec()
+        spec["claims"] = claims
+        try:
+            build_bundle_draft(spec, created_at=CREATED_AT)
+        except DraftError as exc:
+            assert exc.code in {"DRAFT_CLAIM_INVALID", "DRAFT_CLAIM_UNSOURCED"}, exc.code
+        else:  # pragma: no cover
+            raise AssertionError(f"invalid claim accepted: {claims!r}")
+
+    valid = _spec()
+    valid["claims"] = [{"claim_id": "CLM-1", "text": "The gate compares dates.",
+                        "source_ref": valid["sources"][0]["ref"],
+                        "evidence": "The freshness check parses commit timestamps.",
+                        "boundary": "This is specific to this repository's check."}]
+    assert build_bundle_draft(valid, created_at=CREATED_AT)["source"]["claim_refs"] == ["CLM-1"]
+
+
+def test_review_packet_includes_claim_text_evidence_and_boundary():
+    spec = _spec()
+    spec["claims"] = [{"claim_id": "CLM-1", "text": "The gate compares dates.",
+                       "source_ref": spec["sources"][0]["ref"],
+                       "evidence": "The freshness check parses commit timestamps.",
+                       "boundary": "This is specific to this repository's check."}]
+    document = build_bundle_draft(spec, created_at=CREATED_AT)
+    packet = draft_review_markdown(document, topic=spec["topic"])
+    for expected in ("The gate compares dates.", "check_doc_freshness.py",
+                     "The freshness check parses commit timestamps.",
+                     "specific to this repository"):
+        assert expected in packet, expected
 
 
 def test_a_claim_citing_an_unknown_source_is_refused():
@@ -195,6 +246,9 @@ def main() -> int:
         test_default_validation_refuses_the_draft,
         test_draft_is_not_consumable_by_the_handoff,
         test_a_human_approved_copy_is_consumable,
+        test_source_permission_must_be_known_and_evidence_capable,
+        test_claims_require_text_and_a_verified_source_binding,
+        test_review_packet_includes_claim_text_evidence_and_boundary,
         test_an_unlicensed_source_is_refused,
         test_a_claim_citing_an_unknown_source_is_refused,
         test_direct_evidence_must_be_claim_bound,

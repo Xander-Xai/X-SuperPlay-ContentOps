@@ -63,7 +63,7 @@ def _expect_error(fn, code: str):
 
 def _fake_runtime(tmp: Path) -> Path:
     """A runtime root whose gzh-design tools exist but are empty stubs."""
-    scripts = tmp / "easel" / "skills" / "openclaw" / "gzh-design" / "scripts"
+    scripts = tmp / "easel" / "skills" / "builtin" / "gzh-design" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     for name in ("validate_gzh_html.py", "wrap_preview.py", "component_lint.py"):
         (scripts / name).write_text("# stub\n", encoding="utf-8")
@@ -108,10 +108,7 @@ def test_plan_refuses_missing_upstream_tools():
 def test_article_tools_resolve_v03_builtin_skill_layout():
     with tempfile.TemporaryDirectory() as d:
         runtime = _fake_runtime(Path(d))
-        legacy = runtime / "skills" / "openclaw" / "gzh-design"
         builtin = runtime / "skills" / "builtin" / "gzh-design"
-        builtin.parent.mkdir(parents=True)
-        legacy.rename(builtin)
         resolved = plan(_project(Path(d)), runtime_root=runtime)
         # plan() resolves its runtime root; the expectation must be resolved too, or the
         # comparison fails wherever the platform hands back a different path form.

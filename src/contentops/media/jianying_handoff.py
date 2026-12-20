@@ -2,7 +2,7 @@
 
 What this is
 ------------
-A **handoff**, not a composer. Easel v0.2.1 already produces the finished film
+A **handoff**, not a composer. Easel v0.3.0 already produces the finished film
 (``final/<slug>.mp4``). This module exists for the one thing that pipeline cannot
 do: give the Founder an editable timeline in 剪映 so a person can adjust a cut, a
 caption or a shot order and then publish it themselves.

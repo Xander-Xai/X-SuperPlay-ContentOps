@@ -5,6 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` — single Easel version migration (v0.3.0 at `.runtime/easel-v030/` is the only runtime; v0.2.1 retired and removed; card/article/host defaults and `easel_engine.py` single-engine). Local fetch matched; #356 CI not queried; no media render, paid call or publication.
 > Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
@@ -57,6 +58,15 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-20 on `main` @ `1d1d78de` (post-#356 docs sync)
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` — PR #356 ("docs: sync post-merge registry and CURRENT-STATE for PR #282") commit; read-only local fetch matched; this entry records the local ref, not a GitHub query |
+| Required checks | **NOT_RUN** for #356 in this entry — not queried; this entry only syncs the offline ledger after the single-Easel migration |
+| Single Easel runtime | `.runtime/easel-v030/` (v0.3.0, `bb3c8ff`); v0.2.1 retired/removed; `runtime/easel-pins.json` declares one engine; card/article/host defaults resolve v0.3.0 |
+| Boundary | No real-platform run, paid call, publication or media render; migration changes are uncommitted until reviewed |
 
 ### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
 
@@ -387,21 +397,17 @@ human-gated change.
 
 | Property | Value |
 |---|---|
-| Version | **v0.3.0 (production)** |
+| Version | **v0.3.0 (the only production engine)** |
 | Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
-| Path | `.runtime/easel-v030/` |
-| Rollback tree | v0.2.1 / `3fe2d99` at `.runtime/easel/`; `python scripts/easel_engine.py switch v0.2.1` |
+| Path | `.runtime/easel-v030/` (the only runtime tree) |
+| Retired version | v0.2.1 was retired on 2026-12-20; its tree, per-engine provenance and switch record were removed. No rollback tree or switch command remains |
 | Acquisition | Rebuilt from the pinned v0.3.0 archive into `.runtime/easel-v030` by `scripts/easel_engine.py install`, which compares every file against the upstream tree index (or the overlay record, for tuning) before copying |
-| Verified | **1071 baseline blobs matched the upstream tree plus 14 declared overlay files matched their recorded digests**, tree digest `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8` (`scripts/easel_engine.py verify v0.3.0`, 2026-11-15) |
-| Re-verified | 2026-11-15: overlay mode VERIFIED against the local pinned tree cache, license Apache-2.0 VERIFIED |
+| Verified | **1071 baseline blobs matched the upstream tree plus 14 declared overlay files matched their recorded digests**, tree digest `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8`; `scripts/easel_engine.py verify v0.3.0` (re-verified 2026-12-20: overlay + generated profiles `VERIFIED`) |
 | Line endings | A Windows checkout with `core.autocrlf=true` yields **847 blob mismatches** while `resolve_easel.py --offline` still reports `OK`, because that command proves git HEAD, not content. Verify content before trusting the runtime |
-| Executed surface | `skills/builtin/auto-short-video/scripts/assemble.py` (composition) and `skills/shared/scripts/tts.py` (V1 narration only; M5 uses Windows SAPI) |
-| Independent cross-check | 2026-10-31 against the official `v0.2.1` release archive: 982 files, 0 missing, 0 mismatch |
-| Local extras | `outputs/` and `__pycache__/` only; no tracked file differs from upstream |
-| Lock file | `runtime/easel.lock.json` — a projection of the active engine in `runtime/easel-pins.json`, re-derived by the switcher |
-| Switch record | `runtime/easel-engine-switch.json` — append-only history; three entries on 2026-11-15 (v0.3.0, rollback drill to v0.2.1, back to v0.3.0) |
-| Provenance | `runtime/easel-runtime.json` |
-| Upstream stable | v0.3.0 (2026-10-12) — **adopted as the active production pin on 2026-11-15** (skills moved to `skills/builtin/`, `assemble.py` changed, and the tag was force-replaced upstream, so identity is commit + tree digest in `runtime/easel-pins.json`) |
+| Executed surface | `skills/builtin/auto-short-video/scripts/assemble.py` (composition), `skills/shared/scripts/tts.py` (V1 narration only; M5 uses Windows SAPI), and the `skills/builtin` card/article tools via `.runtime/easel-v030` |
+| Lock file | `runtime/easel.lock.json` — a projection of the single active engine in `runtime/easel-pins.json` |
+| Provenance | `runtime/easel-runtime.json` (single active-engine record) |
+| Upstream stable | v0.3.0 (2026-10-12) — **adopted 2026-11-15; the only engine since 2026-12-20** (skills under `skills/builtin/`, tag force-replaced upstream, so identity is commit + tree digest in `runtime/easel-pins.json`) |
 
 ## TrendRadar Runtime (2026-11-04)
 
@@ -434,7 +440,7 @@ a verified integration yet.
 | Previous blockers, resolved | `HOST_DEPENDENCY_MISSING:sse_starlette` (deps installed 2026-11-16) and `HOST_FRONTEND_MISMATCH` (the workbench instance record now points at `.runtime/easel-v030`, where the frontend was rebuilt) |
 | Dependency set checked | `fastapi`, `uvicorn`, `pydantic`, `sse_starlette` (`HOST_IMPORT_MODULES`). The earlier check named only the first two, so it could report `HOST_READY` for a host that failed on first import — fixed 2026-11-12 |
 | Pin reported | v0.3.0 / `bb3c8ff` |
-| Runtime install in this worktree | `python scripts/resolve_easel.py --offline` → `BLOCKED: no Easel runtime found`; the separate main checkout still resolves its `.runtime/easel` at the pinned commit |
+| Runtime install in this worktree | `python scripts/resolve_easel.py --offline` → `OK` at `.runtime/easel-v030` (single v0.3.0 engine; v0.2.1 removed) |
 | Runtime bytes | `status --verify-bytes` → `VERIFIED`, 982/982 blobs (run 2026-11-02); `serve` always performs this comparison |
 | Bind | `127.0.0.1` only |
 | Methods | `GET`, `HEAD`, `OPTIONS` |
@@ -445,6 +451,8 @@ a verified integration yet.
 | What was not done | this verification did not start or stop a host, log into an account or publish. A pre-existing workbench process owns loopback port 7899 (PID 71960, parent PID 46704, parent executable `D:\Projects\Easel-Workbench\.venv\Scripts\python.exe`; command `scripts/easel_host.py serve --workbench --port 7899`, launched 2026-11-12); it was not restarted or used as evidence for the current code |
 
 ### Easel Workbench (2026-11-12)
+
+> Historical snapshot (2026-11-12/13): statements below about v0.2.1 describe that date. v0.2.1 was retired on 2026-12-20 and removed; `.runtime/easel-v030` (v0.3.0) is the single runtime.
 
 The Owner's decision (2026-11-12) is that Easel is the *mature base* to tune on,
 not only a library to call. That needs a runnable instance, which `.runtime/easel`

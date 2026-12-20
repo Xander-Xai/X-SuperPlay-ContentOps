@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Resolve (and if necessary acquire) the pinned Easel runtime.
+"""Resolve (and if necessary acquire) the single pinned Easel runtime.
 
 AGENTS.md §1.6 forbids silently running anything other than the pinned engine.
 The pin itself is not written here: it lives in `runtime/easel-pins.json` and is
-read through `contentops.easel.pins`. This module decides which directory is the
-production engine:
+read through `contentops.easel.pins`. v0.3.0 is the only declared engine; its
+tree lives at `<root>/<pin.root>` (`.runtime/easel-v030` by default):
 
-  1. `.runtime/easel` with `.git`      -> remote MUST be ZJU-REAL/Easel (§3) and
-                                          HEAD MUST equal the pinned commit.
-  2. `.runtime/easel` without `.git`   -> a release archive; identity is proven
-                                          by content hash against the upstream
-                                          tree (verify_easel_runtime), never by
-                                          .git metadata (§2).
-  3. `Easel/` (legacy working clone)   -> only accepted when it actually sits at
-                                          the pinned commit; an unpinned clone is
-                                          reported, never silently selected.
+  1. the root with `.git`      -> remote MUST be ZJU-REAL/Easel (§3) and
+                                  HEAD MUST equal the pinned commit.
+  2. the root without `.git`   -> a release archive; identity is proven by
+                                  content hash against the upstream tree
+                                  (verify_easel_runtime), never by .git metadata (§2).
 
-Anything else is BLOCKED with an explicit reason — the pipeline must not fall
+Anything else is BLOCKED with an explicit reason — the pipeline never falls
 back to "whatever Easel-looking directory is lying around".
 
 `bootstrap()` implements the acquisition ladder from the V1 spec:
@@ -24,8 +20,8 @@ back to "whatever Easel-looking directory is lying around".
   Strategy B  GitHub release tarball via `gh api`, extract, content-verify
   BLOCKED     both failed — report why, acquire nothing
 
-A `.runtime/easel` whose remote is not ZJU-REAL/Easel is moved aside (never
-deleted) before re-acquisition, so the bad state stays auditable (§3).
+An existing unusable runtime directory is moved aside (never deleted) before
+re-acquisition, so the bad state stays auditable (§3).
 """
 
 import json
@@ -42,14 +38,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PROVENANCE_FILE = ROOT / "runtime" / "easel-runtime.json"
 
 def _required_paths(layout: str | None) -> tuple[str, ...]:
-    """Paths the pipeline itself needs, in the layer this engine actually uses.
+    """Paths the pipeline itself needs, in the single v0.3.0 layout.
 
-    v0.2.1 keeps its skills under ``skills/openclaw``; v0.3.0 moved them to
-    ``skills/builtin``. Checking the wrong layer reports "required scripts
-    missing" on a perfectly good tree — which is what happened the first time
-    v0.3.0 was made active.
+    v0.3.0 stores built-in skills under ``skills/builtin``; the retired v0.2.1
+    ``skills/openclaw`` layer is not accepted.
     """
-    layer = layout or "openclaw"
+    layer = layout or "builtin"
     return (
         "pyproject.toml",
         f"skills/{layer}/auto-short-video/scripts/assemble.py",
@@ -59,7 +53,7 @@ def _required_paths(layout: str | None) -> tuple[str, ...]:
 
 # Kept for callers that do not pass a layout (bootstrap, tests); the active
 # layer comes from the registry at call time via ``_required_paths``.
-REQUIRED_PATHS = _required_paths("openclaw")
+REQUIRED_PATHS = _required_paths("builtin")
 
 
 def _pins():
@@ -119,26 +113,14 @@ def _usable(easel_dir: Path, layout: str | None = None) -> bool:
     return all((easel_dir / rel).is_file() for rel in _required_paths(layout))
 
 
-def _provenance(root: Path, engine_id: str | None = None) -> dict:
-    """Recorded verification for one engine.
-
-    The per-engine record (`runtime/easel-runtime-<engine>.json`) wins over the
-    legacy single-file record, because two coexisting trees cannot both be
-    described by one document: before this, verifying v0.3.0 overwrote the only
-    evidence that v0.2.1 had been verified.
-    """
-    candidates = []
-    if engine_id:
-        candidates.append(root / "runtime" / f"easel-runtime-{engine_id}.json")
-    candidates.append(root / "runtime" / "easel-runtime.json")
-    for path in candidates:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if isinstance(data, dict) and data:
-            return data
-    return {}
+def _provenance(root: Path) -> dict:
+    """Recorded verification for the single active engine."""
+    path = root / "runtime" / "easel-runtime.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _write_provenance(root: Path, data: dict) -> None:
@@ -208,7 +190,7 @@ def _check_candidate(easel_dir: Path, label: str, pin: dict,
         if not _usable(easel_dir, pin.get("layout")):
             return {**base, "ok": False,
                     "reason": "pinned commit but required pipeline scripts missing"}
-        prov = _provenance(root, pin.get("engine_id"))
+        prov = _provenance(root)
         content_proved = bool(prov.get("content_verified")) and \
             prov.get("content_verified_commit") == pin["commit"]
         return {**base, "ok": True, "acquisition": "git_checkout",
@@ -248,7 +230,7 @@ def _check_candidate(easel_dir: Path, label: str, pin: dict,
                               f"{v.get('reason', '')} — refusing to run a tampered tree"}
         # UNVERIFIED (offline / no gh): fall through to recorded provenance.
 
-    prov = _provenance(root, pin.get("engine_id"))
+    prov = _provenance(root)
     recorded = (prov.get("content_verified") or prov.get("commit_matches_pin")
                 or prov.get("verified"))
     if (recorded and prov.get("expected_commit") == pin["commit"]
@@ -264,8 +246,7 @@ def _check_candidate(easel_dir: Path, label: str, pin: dict,
                       f"verification unavailable — cannot prove this is {pin['tag']}"}
 
 
-def resolve_easel(root: Path = ROOT, live: bool = True,
-                  engine_id: str | None = None) -> dict:
+def resolve_easel(root: Path = ROOT, live: bool = True) -> dict:
     """Resolve the production Easel runtime.
 
     Returns {"status": "OK", easel_dir, acquisition, commit, ...} or
@@ -274,7 +255,7 @@ def resolve_easel(root: Path = ROOT, live: bool = True,
     result with `PINS_UNREADABLE`, not a default version.
     """
     try:
-        pin = load_pin() if engine_id is None else _pin_from_engine(_pins().get(engine_id))
+        pin = load_pin()
     except Exception as exc:  # noqa: BLE001 - an unreadable pin must refuse, not guess
         return {
             "status": "BLOCKED",
@@ -282,11 +263,8 @@ def resolve_easel(root: Path = ROOT, live: bool = True,
             "remedy": "restore runtime/easel-pins.json; this resolver has no fallback pin",
         }
 
-    engine_root = root / pin["root"] if pin.get("root") else root / ".runtime" / "easel"
-    candidates = [
-        (engine_root, "runtime"),
-        (root / "Easel", "legacy"),
-    ]
+    engine_root = root / pin["root"]
+    candidates = [(engine_root, "runtime")]
     reasons, rejected = [], False
     for path, label in candidates:
         rec = _check_candidate(path, label, pin, root, live)
@@ -319,11 +297,11 @@ def resolve_easel(root: Path = ROOT, live: bool = True,
 
 
 def resolve_easel_workbench(root: Path = ROOT) -> dict:
-    """Resolve the separate v0.3.0 workbench only after full overlay verification.
+    """Verify the v0.3.0 workbench/overlay instance and return its runtime directory.
 
-    This never participates in production selection. It follows the repository
-    overlay manifest (including its explicit per-process path override) and
-    verifies the generated profiles before returning a runtime directory.
+    The single production tree is the verified overlay instance. This helper
+    follows the repository overlay manifest (including its explicit per-process
+    path override) and verifies the generated profiles for host/sandbox callers.
     """
     root = Path(root).resolve()
     record_path = root / "runtime" / "easel-workbench-overlay.json"
@@ -434,9 +412,9 @@ def _strategy_release_archive(root: Path, pin: dict, target: Path) -> dict:
 
 
 def bootstrap(root: Path = ROOT) -> dict:
-    """Acquire the pinned runtime. Existing bad state is moved aside, never deleted."""
+    """Acquire the single pinned runtime. Existing bad state is moved aside, never deleted."""
     pin = load_pin(root)
-    runtime_dir = root / ".runtime" / "easel"
+    runtime_dir = root / pin["root"]
 
     existing = resolve_easel(root, live=True)
     if existing["status"] == "OK" and existing.get("source") == "runtime":
@@ -458,7 +436,7 @@ def bootstrap(root: Path = ROOT) -> dict:
                 "release": pin["tag"],
                 "expected_commit": pin["commit"],
                 "acquisition": res["acquisition"],
-                "installed_at": ".runtime/easel",
+                "installed_at": pin["root"],
                 "has_git_metadata": (runtime_dir / ".git").exists(),
                 "commit_matches_pin": True,
                 "content_verified": bool(res.get("verified_blobs")),
@@ -483,15 +461,12 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--bootstrap", action="store_true",
                    help="acquire the pinned runtime if missing/broken (git -> archive -> BLOCKED)")
-    p.add_argument("--engine", default=None,
-                   help="resolve a declared engine instead of the active one "
-                        "(a rollback drill, not a switch)")
     p.add_argument("--offline", action="store_true",
                    help="skip live content verification; use recorded provenance")
     args = p.parse_args()
 
     result = (bootstrap() if args.bootstrap
-              else resolve_easel(live=not args.offline, engine_id=args.engine))
+              else resolve_easel(live=not args.offline))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result.get("status") == "OK" else 1
 

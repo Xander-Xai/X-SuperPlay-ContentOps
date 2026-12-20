@@ -350,7 +350,7 @@ def test_a_repo_relative_script_must_exist():
 
 def _easel_catalog_present() -> bool:
     import check_account_dna
-    return any(root.name == "openclaw" and root.is_dir()
+    return any(root.name == "builtin" and root.is_dir()
                for root in check_account_dna.CATALOG_ROOTS)
 
 
@@ -469,7 +469,7 @@ def test_yaml_export_uses_the_central_easel_pin():
 
 def test_yaml_export_refuses_account_pin_that_disagrees_with_registry():
     dna = _clone(EXPLORE)
-    dna["render"]["runtime_pin"] = "Easel v0.2.1 / 3fe2d99"
+    dna["render"]["runtime_pin"] = "Easel v0.9.9 / ffffff"
     try:
         render_easel_yaml(dna, root=ROOT)
     except ValueError as exc:

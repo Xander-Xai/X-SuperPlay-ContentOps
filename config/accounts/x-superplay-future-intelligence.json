@@ -340,19 +340,19 @@
     {
       "step": "script",
       "skill": "video-script",
-      "script": "skills/openclaw/video-script",
+      "script": "skills/builtin/video-script",
       "why": "owns the hook variants, the second-by-second script and the cover wording"
     },
     {
       "step": "architecture_animation",
       "skill": "infographic",
-      "script": "skills/openclaw/infographic/scripts/gif_chart.py",
+      "script": "skills/builtin/infographic/scripts/gif_chart.py",
       "why": "owns the vector chain and metric visuals; hand-rolled ffmpeg chains are not allowed"
     },
     {
       "step": "card_design",
       "skill": "card-design",
-      "script": "skills/openclaw/card-design/scripts/card_audit.py",
+      "script": "skills/builtin/card-design/scripts/card_audit.py",
       "why": "owns the palette, the type hierarchy and the density gate for every card and cover"
     },
     {
@@ -365,7 +365,7 @@
     {
       "step": "compose",
       "skill": "auto-short-video",
-      "script": "skills/openclaw/auto-short-video/scripts/assemble.py",
+      "script": "skills/builtin/auto-short-video/scripts/assemble.py",
       "why": "the pinned composition path; called through assemble_easel.py, never modified"
     },
     {

@@ -32,10 +32,10 @@ translation_status: synced
 | Commit | ```bb3c8ff0463f36c202454d74171682ba6e470cb1``` |
 | 树摘要 | ```c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8```（1073 blob） |
 | 发布日期 | 2026-10-12 |
-| 采纳时间 | 2026-11-15（```scripts/easel_engine.py switch v0.3.0```） |
+| 采纳时间 | 2026-11-15；自 2026-12-20 起为唯一引擎（`scripts/easel_engine.py verify v0.3.0`） |
 | 锁文件 | ```runtime/easel.lock.json``` —— 由下方注册表**派生**；不要手工编辑 |
 | 唯一来源 | ```runtime/easel-pins.json``` —— 它的 ```active``` 引擎就是锁文件的内容，代码读它而不是各自携带 commit |
-| 本地路径 | ```.runtime/easel-v030/```（生产）；```.runtime/easel/``` 是 v0.2.1 回滚树 |
+| 本地路径 | ```.runtime/easel-v030/```（唯一运行时树） |
 | 验证 | 1071 个 baseline blob 匹配上游 + 14 个 overlay 文件匹配登记摘要（overlay 模式，本地 pinned 树缓存） |
 | 上游稳定版 | v0.3.0（2026-10-12）—— 已于 2026-11-15 采用（按摘要，见下文） |
 
@@ -49,6 +49,9 @@ translation_status: synced
 5. **变更流程（仅在 Founder 点名某处上游改动时）：** 先明确要变什么、本产线为什么需要，
    只读那一处改动而不是整片扫入；跑回归与黄金项目；更新注册表再派生 lock，两者同一改动
    完成；把理由写进切换回执。没有这条指令时，「上游有新版本」的正确答案是：什么都不做。
+6. **单一活动引擎。** `.runtime/easel-v030/`（v0.3.0）是唯一安装的运行时。v0.2.1 回滚树
+   已于 2026-12-20 退役并移除；`runtime/easel-pins.json` 不再声明第二个版本，也没有切换
+   命令。`scripts/easel_engine.py` 只校验和安装这一个已声明引擎。
 
 ## Easel 兼容矩阵
 
@@ -67,8 +70,8 @@ translation_status: synced
 
 | 上游 | ContentOps | 决策 |
 |---|---|---|
-| Easel v0.2.1 | 固定，已安装 | 自 2026-11-15 起为回滚树 |
-| Easel v0.3.0 | **2026-11-15 已采用** | 生产；按摘要而非 tag 采用（ADR-012 D3） |
+| Easel v0.2.1 | 2026-12-20 退役 | 不再安装或支持；运行时树已移除 |
+| Easel v0.3.0 | **2026-11-15 已采用** | 唯一生产引擎；按摘要而非 tag 采用（ADR-012 D3） |
 | Easel main | 监控 | 不消费为生产 |
 | 下一个 release | 待定 | 兼容门控 |
 
@@ -85,8 +88,8 @@ translation_status: synced
 
 1. **Skill 路径迁移。** 全部 Skill 从 `skills/openclaw/` 迁到 `skills/builtin/`，
    `auto-short-video/scripts/assemble.py` 也已变更。ContentOps 合成、卡片、文章和
-   skill 目录适配器现已同时支持两个根目录，生产 pin 优先使用 `openclaw`。路径与守卫
-   定向测试通过，但这不代表渲染或运行时验收通过。
+   skill 目录适配器现在只使用 `skills/builtin` 根目录；v0.2.1 的 `openclaw` 层已退役。
+   路径与守卫定向测试通过，但这不代表渲染或运行时验收通过。
 2. **tag 被强制替换。** 上游先发布 v0.3.0，随后在保持版本号不变的前提下替换了它。
    可被替换的 tag 不是固定版本。未来采用时必须记录**内容摘要**，而不只是 tag。
 3. **影响面大。** 该版本加入多 Agent 执行引擎（OpenClaw / Codex / OpenCode / ACP /
@@ -99,22 +102,10 @@ v0.3.0 的 `web/app.py` 还新增设置／bootstrap、gateway 重启、本地 Ag
 v0.3.0 依赖清单新增 `requests>=2.32,<3` 及广泛的媒体／运行时依赖；候选尚未安装完整依赖，
 也未通过 `pip check` 验证。
 
-候选本地合成、卡片审计、文章校验均提供显式 `--workbench-runtime` 开关，共用
-`resolve_easel_workbench()`；只有上游、overlay 源文件和生成画像验证通过才会返回候选路径。
-实测当时默认命令仍选择 v0.2.1 runtime；自 2026-11-15 起默认是 v0.3.0。
-
-Windows 候选入口：
-
-```powershell
-python scripts/assemble_easel.py projects/<项目> --workbench-runtime --out-name easel
-python scripts/render_article.py projects/<项目> --workbench-runtime
-```
-
-候选视频写入项目内 `work/easel-v030-candidate/<运行编号>/final/`，文章预览写入
-`work/easel-v030-article/<运行编号>/`；回执分别写入项目的 `receipts/`。命令要求已有
-项目输入以及校验通过的候选 runtime。当前修改尚未执行或验收；候选输出仍须经过 QC 和
-人工审核，保持 `production_ready=false`、`publish_authorized=false`。这些命令不证明
-Windows Agent 隔离或执行能力。
+默认的合成、卡片、文章与宿主命令都解析 `.runtime/easel-v030/` 这一个 v0.3.0 运行时，
+不需要候选或切换开关。`resolve_easel_workbench()` 供宿主和沙箱辅助程序做 overlay 与
+画像校验。输出仍须经过 QC 和人工审核，保持 `production_ready=false`、
+`publish_authorized=false`；这些命令不证明 Windows Agent 隔离或执行能力。
 
 ## 升级门控
 
@@ -144,8 +135,8 @@ Founder 批准
 
 ## 宿主接管（ADR-016，2026-11-02）
 
-Owner 已把完整 Easel 系统定为生产底座。这改变了**目标**面，但不改变当时的固定版本：
-v0.2.1 当时仍只读；v0.3.0 的采用在之后于 2026-11-15 完成（见「当前固定版本」）。宿主只能通过 `src/contentops/easel/`
+Owner 已把完整 Easel 系统定为生产底座（ADR-016）。v0.3.0 于 2026-11-15 采用，并于
+2026-12-20 成为唯一引擎（v0.2.1 退役）。宿主只能通过 `src/contentops/easel/`
 在回环地址上以只读白名单启动；上游 `0.0.0.0`/`CORS *` 入口不会被直接执行。
 上游存在某项能力，仍不等于本仓库已验证它。
 
@@ -159,21 +150,21 @@ python scripts/check_easel_upstream.py
 
 ## 工作台实例
 
-Owner 2026-11-12 的决定是用一套成熟的 Easel 作底座并在此基础上微调，而不是继续把
-固定的 v0.2.1 当库调用。当前候选于 2026-11-13 从完整 commit 归档重建；此前的解压实例
-作为历史快照原样保留：
+Owner 2026-11-12 的决定是用一套成熟的 Easel 作底座并在此基础上微调。唯一活动实例是
+`.runtime/easel-v030/`，按 v0.3.0 完整 commit 归档重建，并以 overlay/画像摘要校验通过。
+v0.2.1 已于 2026-12-20 退役移除；仓库外的历次重建快照原样保留：
 
 ```
-D:\Projects\_worktrees\easel-v030-rebuild-20261113b  清单记录的 v0.3.0 候选 + 调优层
+D:\Projects\_worktrees\easel-v030-rebuild-20261113b  记录的 v0.3.0 重建快照
 D:\Projects\Easel-Workbench                         此前的解压快照，保留
-.runtime/easel                                       （本仓库）回滚树，v0.2.1（生产引擎是 .runtime/easel-v030）
+.runtime/easel-v030                                  （本仓库）唯一活动且已校验的实例
 ```
 
 | 属性 | 值 |
 |---|---|
 | 版本 | v0.3.0，commit `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
 | 上游树摘要 | `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8` |
-| skill 根 | `skills/builtin/`（v0.3.0 已从 `skills/openclaw/` 迁出） |
+| skill 根 | `skills/builtin/`（单一 v0.3.0 布局；`skills/openclaw/` 已退役） |
 | 调优层记录在 | `runtime/easel-workbench-overlay.json` |
 | 校验命令 | `python scripts/verify_easel_runtime.py --overlay` |
 | 干净重建 | `python scripts/rebuild_easel_workbench.py --destination <新的绝对路径>` |
@@ -193,10 +184,8 @@ D:\Projects\Easel-Workbench                         此前的解压快照，保�
 `python scripts/cache_easel_upstream_tree.py` 从公开网络生成，命令不会覆盖现有索引。
 新增索引后的离线启动路径尚未实际运行。
 
-**两棵树、两个角色。** 自 2026-11-15 起 `.runtime/easel-v030/`（v0.3.0）是流水线调用、所有回执锚定的
-**生产引擎**；`.runtime/easel/`（v0.2.1）是**回滚树**。`D:\Projects\_worktrees\easel-v030-rebuild-20261113b` 是清单记录的 v0.3.0
-**工作台候选**，此前的 `D:\Projects\Easel-Workbench` 快照仍原样保留。两者刻意分开：调优工作台
-绝不能挪动生产 pin，挪动生产 pin 必须走完整升级门。
+**单一活动引擎。** `.runtime/easel-v030/`（v0.3.0）是唯一安装的运行时，所有回执锚定在它上面。
+v0.2.1 回滚树已于 2026-12-20 退役移除。仓库外的历史快照原样保留，但不参与解析或生产。
 
 **为什么用校验模式而不是「放宽比对」。** 逐字节比对无法表达「上游加上我的改动」：
 任何本地差异都是 MISMATCH；而放宽比对会让未登记的改动变得不可见。所以 overlay 模式

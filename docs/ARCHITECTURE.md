@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030/` is the only engine; v0.2.1 is retired; card/article/host defaults point to v0.3.0. No media render, paid call or publication.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
@@ -42,7 +43,7 @@ X-SuperPlay-ContentOps  ← THIS REPO
     └── Receipts (full provenance)         (implemented)
     │
     ▼
-Easel v0.3.0 (pinned upstream, guarded; v0.2.1 kept as rollback)
+Easel v0.3.0 (single pinned upstream, guarded)
 = Content Production Host (target base, ADR-016)
     ├── EXECUTED HERE TODAY
     │   ├── auto-short-video/scripts/assemble.py   ← composition
@@ -65,13 +66,13 @@ FFmpeg / deterministic tools
 ## Host Adoption (ADR-016)
 
 The Owner decided on 2026-11-02 to adopt the full Easel system as the
-production base, superseding ADR-015 D1. The verified runtime today is still
-the pinned v0.2.1 checkout; the workbench/agent surface is **target**, not a
+production base, superseding ADR-015 D1. The single runtime is the pinned v0.3.0
+checkout (`.runtime/easel-v030/`); the workbench/agent surface is **target**, not a
 running integration.
 
 | Fact | State |
 |---|---|
-| Pinned upstream | v0.3.0, commit `bb3c8ff`, read-only; v0.2.1 / `3fe2d99` is the rollback tree |
+| Pinned upstream | v0.3.0, commit `bb3c8ff`, read-only (the only engine; v0.2.1 retired 2026-12-20) |
 | Host entry point | `scripts/easel_host.py` only |
 | Bind | `127.0.0.1`; upstream `0.0.0.0` is not used |
 | Methods | `GET`, `HEAD`, `OPTIONS` only |

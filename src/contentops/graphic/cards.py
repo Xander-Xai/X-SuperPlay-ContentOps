@@ -134,9 +134,13 @@ def plan(
     renderer = runtime_root / "skills" / "shared" / "scripts" / "render_card.py"
     from contentops.easel.skill_paths import resolve_skill_dir
     try:
-        auditor = resolve_skill_dir(runtime_root, "card-design") / "scripts" / "card_audit.py"
-    except FileNotFoundError:
-        auditor = runtime_root / "skills" / "openclaw" / "card-design" / "scripts" / "card_audit.py"
+        auditor = (resolve_skill_dir(runtime_root, "card-design", layout="builtin")
+                   / "scripts" / "card_audit.py")
+    except FileNotFoundError as exc:
+        raise CardRenderError(
+            "UPSTREAM_TOOL_MISSING",
+            f"auditor not found under {runtime_root.as_posix()}: {exc}; the pinned "
+            "Easel runtime is required and is never copied into this repository") from exc
     for label, tool in (("renderer", renderer), ("auditor", auditor)):
         if not tool.is_file():
             raise CardRenderError(

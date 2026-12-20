@@ -206,7 +206,7 @@ def test_no_platform_claims_a_verified_host_capability_yet():
     for entry in load_platforms(ROOT).values():
         assert entry.easel_verified_here is False, entry.platform_id
         for path in entry.easel_evidence:
-            assert path.startswith("skills/openclaw/"), (entry.platform_id, path)
+            assert path.startswith("skills/builtin/"), (entry.platform_id, path)
 
 
 def test_workflow_routes_connect_tracked_commands_without_publish():

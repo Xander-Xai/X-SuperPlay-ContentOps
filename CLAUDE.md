@@ -120,7 +120,7 @@ Composition must reuse the pinned Easel through `scripts/assemble_easel.py` (`as
 
 ### Pinned upstream
 
-- `.runtime/easel-v030/` is the active production engine (Easel v0.3.0, commit `bb3c8ff`), gitignored and **read-only**; `.runtime/easel/` is the v0.2.1 rollback tree. `Easel/` is a local working clone and is also gitignored.
+- `.runtime/easel-v030/` is the single Easel runtime (v0.3.0, commit `bb3c8ff`), gitignored and **read-only**. v0.2.1 was retired on 2026-12-20 and is not installed; there is no rollback tree or dual-engine switch.
 - `runtime/easel-pins.json` is the single source of truth (active engine, commit and tree digest); `runtime/easel.lock.json` is its projection. `scripts/resolve_easel.py` resolves it and `scripts/verify_easel_runtime.py` verifies blob hashes.
 - `assemble_easel.py` is an **adapter** (orchestration plus the Windows subtitle-burn workaround), not an upstream patch.
 
@@ -149,7 +149,7 @@ These require reading multiple files to learn and are enforced in code or tests:
 - Do not work directly on `main`
 - Do not create random root files
 - Do not invent provider capabilities without a capability spike
-- Do not modify `.runtime/easel/` (or the local `Easel/` clone)
+- Do not modify `.runtime/easel-v030/` or install a second Easel version
 - Do not commit local/private provider research (`docs/ai-provider-selection.md`, `.verify-tmp/`, `.private/`, `assert/`, `vendor/`, etc.)
 - Do not add a dependency without answering: why is stdlib insufficient?
 - Do not skip tests required by the change's risk level in `docs/TEST-PLAN.md`; report unrun checks honestly, and do not add a suite without wiring it into `.github/workflows/ci.yml`.

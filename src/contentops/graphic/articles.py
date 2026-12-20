@@ -17,8 +17,8 @@ A validation PASS leaves ``production_ready: false`` and
 
 Upstream reuse
 --------------
-Reuses ``gzh-design`` tools from the pinned Easel runtime (v0.2
-``skills/openclaw/gzh-design`` or v0.3 ``skills/builtin/gzh-design``):
+Reuses ``gzh-design`` tools from the pinned Easel v0.3.0 runtime
+(``skills/builtin/gzh-design``):
 - ``validate_gzh_html.py``: checks forbidden tags, inline styles, and <span leaf=""> wrapping
 - ``wrap_preview.py``: wraps verified section HTML into browser preview with copy button
 - ``component_lint.py``: scans component source references for anti-patterns
@@ -71,12 +71,12 @@ class ArticleTools:
 
     @classmethod
     def resolve(cls, runtime_root: Optional[Path] = None) -> "ArticleTools":
-        base = runtime_root or (Path(__file__).resolve().parents[3] / ".runtime" / "easel")
+        base = runtime_root or (Path(__file__).resolve().parents[3] / ".runtime" / "easel-v030")
         from contentops.easel.skill_paths import resolve_skill_dir
         try:
-            gzh_dir = resolve_skill_dir(base, "gzh-design")
-        except FileNotFoundError:
-            gzh_dir = base / "skills" / "openclaw" / "gzh-design"
+            gzh_dir = resolve_skill_dir(base, "gzh-design", layout="builtin")
+        except FileNotFoundError as exc:
+            raise ArticleError("ARTICLE_UPSTREAM_TOOL_MISSING", str(exc)) from exc
         scripts_dir = gzh_dir / "scripts"
 
         validator = scripts_dir / "validate_gzh_html.py"
@@ -88,7 +88,7 @@ class ArticleTools:
             raise ArticleError(
                 "ARTICLE_UPSTREAM_TOOL_MISSING",
                 f"missing upstream tools under {scripts_dir}: {', '.join(missing)}; "
-                "verify runtime/easel.lock.json and .runtime/easel checkout",
+                "verify runtime/easel.lock.json and .runtime/easel-v030 checkout",
             )
         return cls(
             validator=validator,

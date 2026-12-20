@@ -110,9 +110,10 @@ def build_articles(
 ) -> dict[str, Any]:
     """Shape one article into a WeChat draft payload plus the issues found.
 
-    ``article`` carries ``title``, ``content`` (HTML) and optionally ``digest``
-    and ``source_url``. The result is data: nothing is uploaded, nothing is
-    claimed, and every adjustment is recorded.
+    ``article`` carries ``title``, ``content`` (HTML, or ``body`` from
+    delivery drafts) and optionally ``digest`` and ``source_url``. The result is
+    data: nothing is uploaded, nothing is claimed, and every adjustment is
+    recorded.
     """
     rules = graphic_specs.rules(PLATFORM)
     issues: list[dict[str, Any]] = []
@@ -133,7 +134,7 @@ def build_articles(
             "detail": f"{len(title_raw)} > {rules['title_max_soft']} 字符（约定值）",
         })
 
-    content = str(article.get("content") or "")
+    content = str(article.get("content") or article.get("body") or "")
     if not normalise_html(content):
         issues.append({
             "code": "CONTENT_EMPTY", "severity": "blocker",

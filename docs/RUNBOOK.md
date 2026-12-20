@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030` is the only runtime; v0.2.1 is retired; card/article/host defaults and `easel_engine.py` are single-engine. No media render, paid call or publication.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -29,7 +30,7 @@
 python scripts/doctor.py
 ```
 
-Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (v0.3.0 active; v0.2.1 rollback), repo layout.
+Checks: Python ≥3.10, Node ≥22, FFmpeg, ffprobe, git, Easel checkout (single v0.3.0), repo layout.
 
 Expected: all OK. If Easel checkout fails, run bootstrap (§1).
 
@@ -56,7 +57,7 @@ Which engine is production is a registry fact, so start there:
 python scripts/easel_engine.py show
 ```
 
-Expected (2026-11-15): `active: v0.3.0`, with `v0.2.1` listed as the rollback tree.
+Expected: `active: v0.3.0` (the single engine; `v0.2.1` was retired on 2026-12-20).
 
 Verify the active engine. This compares the tree against the pinned upstream tree
 and, for an instance that carries declared tuning, against the overlay record
@@ -66,16 +67,15 @@ instead — the strongest proof available, and the method used is reported:
 python scripts/easel_engine.py verify v0.3.0
 ```
 
-Expected: `VERIFIED · matched: 1071 · recorded_at: runtime/easel-runtime-v0.3.0.json`
+Expected: `VERIFIED · matched: 1071 · recorded_at: runtime/easel-runtime.json`
 
-Offline resolution (no network), with per-engine provenance:
+Offline resolution (no network), using the single provenance record:
 
 ```text
 python scripts/resolve_easel.py --offline
-python scripts/resolve_easel.py --offline --engine v0.2.1
 ```
 
-### 2.1 Install another declared engine (never downloads)
+### 2.1 Install the single pinned engine (never downloads)
 
 ```text
 python scripts/easel_engine.py install v0.3.0 --from <prepared-tree>
@@ -85,19 +85,13 @@ Every file is compared with `runtime/easel-workbench-upstream-tree.json` (or the
 overlay record, for tuning) before anything is copied, and an existing non-empty
 target is refused. A refusal leaves no partial tree.
 
-### 2.2 Move the production engine, and undo it
+### 2.2 Single engine — no switch or rollback
 
-```text
-python scripts/easel_engine.py switch v0.3.0 --dry-run   # report only
-python scripts/easel_engine.py switch v0.3.0             # verify, then write
-python scripts/easel_engine.py switch v0.2.1             # rollback
-```
-
-`switch` verifies the target *before* it writes, then updates
-`runtime/easel-pins.json`, re-derives `runtime/easel.lock.json` and appends to
-`runtime/easel-engine-switch.json`. A target that is not installed, or that fails
-verification, is refused and nothing changes. Then re-render a golden project and
-compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
+v0.2.1 was retired on 2026-12-20; `runtime/easel-engine-switch.json` and the
+v0.2.1 provenance file were removed. There is no second installed engine and
+`scripts/easel_engine.py` has no `switch` command: it only shows, verifies and
+installs the one declared v0.3.0 engine. Re-run `verify v0.3.0` (and the golden
+render comparison) after any runtime change.
 
 ## 3. Create a new project
 
@@ -803,9 +797,10 @@ run with exit code `4` / `BLOCKED`. A project whose `project.yaml` has no
 
 ### Isolated Easel demo is not the original runtime
 
-The media-use demo composes through a separate, verified Easel runtime. A
-successful demo and QC `WARN` do **not** mean the original `.runtime/easel`
-checkout is healthy or restored; that remains a separate integrity question.
+The media-use demo once composed through a separate verified Easel runtime
+candidate; a successful demo and QC `WARN` did **not** mean the then-production
+`.runtime/easel` checkout was healthy. v0.2.1 is now retired (2026-12-20), and
+`.runtime/easel-v030` is the single runtime.
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 

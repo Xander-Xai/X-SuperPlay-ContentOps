@@ -4,11 +4,10 @@
     python scripts/render_article.py projects/my-article
     python scripts/render_article.py projects/my-article --html assets/article/article.html
     python scripts/render_article.py projects/my-article --json
-    python scripts/render_article.py projects/my-article --workbench-runtime
 
 What it runs (nothing else):
-    1. ``.runtime/easel/skills/{openclaw|builtin}/gzh-design/scripts/validate_gzh_html.py`` — WeChat HTML validation
-    2. ``.runtime/easel/skills/{openclaw|builtin}/gzh-design/scripts/wrap_preview.py`` — wrap preview with copy button
+    1. ``.runtime/easel-v030/skills/builtin/gzh-design/scripts/validate_gzh_html.py`` — WeChat HTML validation
+    2. ``.runtime/easel-v030/skills/builtin/gzh-design/scripts/wrap_preview.py`` — wrap preview with copy button
 
 and writes ``projects/<slug>/receipts/gzh-article.json``.
 
@@ -47,7 +46,7 @@ from process_utils import hidden_run  # noqa: E402
 from contentops.easel.path_safety import is_linklike as linked  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+RUNTIME_ROOT = ROOT / ".runtime" / "easel-v030"
 
 
 def _article_python() -> str:
@@ -77,9 +76,9 @@ def main(argv=None) -> int:
     parser.add_argument("--html", help="override relative or absolute path to article.html")
     parser.add_argument("--preview", help="override path to output preview html")
     parser.add_argument("--input", dest="input_file", help="project-relative or absolute path to article-input.json")
-    parser.add_argument("--runtime-root", help="override .runtime/easel root directory")
+    parser.add_argument("--runtime-root", help="override the v0.3.0 runtime root directory (default .runtime/easel-v030)")
     parser.add_argument("--workbench-runtime", action="store_true",
-                        help="use v0.3 only after upstream, overlay and profile verification")
+                        help="write a separate workbench-mode receipt after overlay and profile verification")
     parser.add_argument("--json", action="store_true", help="print receipt JSON to stdout")
     args = parser.parse_args(argv)
 
@@ -214,8 +213,7 @@ def main(argv=None) -> int:
                         "candidate_run_id": candidate_id, "production_ready": False,
                         "publish_authorized": False, "human_review": "PENDING",
                         "image_rights": "NOT_VERIFIED", "overlay_record_sha256": overlay_digest})
-        # The shared article receipt defaults to the production v0.2.1 pin.
-        # This run used the verified candidate, so identify that runtime here.
+        # The workbench-mode receipt identifies the verified runtime explicitly.
         receipt["tools"]["easel_runtime_commit"] = candidate_commit
         receipt["cannot"].append("local image presence and hashes do not establish usage rights")
         receipt_target = p.project / "receipts" / f"gzh-article-v030-{candidate_id}.json"

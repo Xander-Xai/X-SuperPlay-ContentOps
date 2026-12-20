@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030` is the only Easel engine; v0.2.1 is retired. No media render, paid call or publication.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
@@ -121,7 +122,7 @@ would force a false one. GitHub's role is recorded here instead.
 
 ## Easel upstream coverage
 
-Easel v0.3.0 (active production pin, `bb3c8ff`; v0.2.1 is the rollback tree)
+Easel v0.3.0 (single active production engine, `bb3c8ff`; v0.2.1 retired 2026-12-20)
 names login, adaptation and publishing support for several platforms. That is an
 upstream statement, not a verified capability here. Each registry row records
 the binding as `easel_capability`: `UPSTREAM_DECLARED` with the upstream skill

@@ -115,7 +115,7 @@ def test_default_composer_still_resolves_only_the_production_pin():
 
     with tempfile.TemporaryDirectory() as tmp:
         easel_root = Path(tmp) / "pinned"
-        expected = (easel_root / "skills" / "openclaw" / "auto-short-video"
+        expected = (easel_root / "skills" / "builtin" / "auto-short-video"
                     / "scripts" / "assemble.py")
         expected.parent.mkdir(parents=True)
         expected.write_text("# pinned fixture\n", encoding="utf-8")

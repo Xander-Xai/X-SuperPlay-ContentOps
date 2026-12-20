@@ -15,7 +15,7 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-douyin-upload/SKILL.md"
+          "skills/builtin/skill-douyin-upload/SKILL.md"
         ],
         "verified_here": false
       },
@@ -42,7 +42,7 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-bilibili-upload/SKILL.md"
+          "skills/builtin/skill-bilibili-upload/SKILL.md"
         ],
         "verified_here": false
       },
@@ -69,7 +69,7 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-xhs-publisher/SKILL.md"
+          "skills/builtin/skill-xhs-publisher/SKILL.md"
         ],
         "verified_here": false
       },
@@ -96,7 +96,7 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-channels-upload/SKILL.md"
+          "skills/builtin/skill-channels-upload/SKILL.md"
         ],
         "verified_here": false
       },
@@ -123,8 +123,8 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-wechat-publisher/SKILL.md",
-          "skills/openclaw/gzh-design/SKILL.md"
+          "skills/builtin/skill-wechat-publisher/SKILL.md",
+          "skills/builtin/gzh-design/SKILL.md"
         ],
         "verified_here": false
       },
@@ -201,8 +201,8 @@
       "easel_capability": {
         "status": "UPSTREAM_DECLARED",
         "evidence": [
-          "skills/openclaw/skill-zhihu-publisher/SKILL.md",
-          "skills/openclaw/skill-zhihu-answer/SKILL.md"
+          "skills/builtin/skill-zhihu-publisher/SKILL.md",
+          "skills/builtin/skill-zhihu-answer/SKILL.md"
         ],
         "verified_here": false
       },

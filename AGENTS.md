@@ -23,6 +23,7 @@ If not → don't do it now.
 6. **Frozen engine, no upstream following.** New upstream releases, tags and `main`
    commits are information only. A change to the engine happens when the Founder asks for
    that specific change, and then through the process in `docs/UPSTREAM-EASEL.md`.
+   v0.2.1 is retired (2026-12-20); do not install or keep a second Easel version.
 7. **FAIL is FAIL.** Never silently degrade to pass QC. Fallback marks `production_ready: false`.
 8. **Keep review and execution separate.** Local, non-paid Huashu draft rendering may run in `AUTO` and `REVIEW` without per-project execution grants or copy approval. It must stay project-local, use the pinned installed runtime and authorized assets, and keep `production_ready: false` / `publish_authorized: false` until required human review. Paid/network actions, unclear asset rights, and external publication retain their own gates; never bypass them.
 9. **No direct push to main.** All changes via PR. `main` is **PROTECTED** (enabled 2026-10-31): required checks `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks`; PR required; no force push; no deletion; linear history. Required approval count is 0 while the owner works solo; raise it to 1 when a second reviewer exists.
@@ -35,7 +36,10 @@ If not → don't do it now.
     Tier-1 doc means classifying it in the config in the same PR. Procedure:
     [docs/DOC-SYNC.md](docs/DOC-SYNC.md).
 11. **Each change carries risk-appropriate verification.** Use the L0–L3 policy in `docs/TEST-PLAN.md`; do not run unrelated checks. `doctor.py` is for environment/runtime/install/deployment changes, and `qc_video.py` is for actual video artifacts or video-QC behavior. Run `python scripts/dev_check.py` once as the complete local gate when preparing a PR, not after every small edit. `--quick` only skips the repository policy check; it is not a targeted test mode.
-12. **Research before copy.** Every content piece must pass the signed pre-copy research gate (`contentops.precopy-research/v1`) before `script/master.md`, `02_draft/draft.md` or any copy approval: bind the router's `ContentIntent`, read the relevant project files, verify authoritative sources, write an outline, an evidence list and a boundary statement, then have a named human sign with `--confirm`. The gate is fail-closed, has no `--force`, and any edit to the research artifacts makes the approval `STALE`. Because the intent is one of the fingerprinted artifacts and must match `00_brief/brief.json`, an approval can never be carried over to a re-routed topic. Procedure: [docs/PRECOPY-RESEARCH.md](docs/PRECOPY-RESEARCH.md).
+12. **Research before copy approval.** For every track bind the real `ContentIntent`, read relevant project files, verify authoritative sources, and prepare an outline, evidence list and boundary statement. The agent records source checks and limitations with `preresearch.py agent-check`; its fingerprint-bound `AGENT_CHECKED` receipt is not a human signature or publication approval. Existing human research approvals remain valid; source or topic changes invalidate the check. Prepare local drafts without preliminary signature requests. Final content approval, rights and publication retain their own gates. Procedure: [docs/PRECOPY-RESEARCH.md](docs/PRECOPY-RESEARCH.md).
+13. **Reuse mature solutions before inventing.** For any new capability, workflow, prompt pattern or fix, first look for an existing proven solution — maintained GitHub projects and best-practice write-ups shared on major social and creator platforms (X, 小红书, 知乎, 公众号, B站, YouTube, etc.). Adopt or adapt (ADAPTER first, see §2) rather than writing rules or a bespoke implementation from scratch; build our own only when no credible, maintained, licence- and rights-compatible option fits, and state that reason in the PR or receipt. Reuse never bypasses the existing gates (pinned runtime, capability spike, licence/rights checks, human review); always cite the source reused and check its licence before copying code.
+
+14. **Respect the owner's instructions and time.** Existing explicit authorization persists: proceed with authorized research, local reversible preparation, and fixes without repeated confirmation. Resolve routine choices yourself; ask only for missing facts, public scope, consequential decisions, or authorization that is actually required. Present concrete material for review first. Prepare unsigned, clearly labelled local provisional copy for review across all platforms without waiting for a separate research signature; do not invent their identity or a signed receipt. Such copy is not approved or publishable: a current agent-checked or human-approved research receipt applies to copy approval and handoff, and rights, paid actions and publication retain their own gates. When an owner changes a process rule, make the entry points and actual behavior consistent instead of merely restating a conflicting rule.
 
 ## X interaction entry (2026-12-10)
 
@@ -78,7 +82,7 @@ Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaro
 ### Allowed
 
 - "Official implements X" (cite README / source)
-- "v0.2.1 release shows Y"
+- "v0.3.0 release shows Y"
 - "Doctor output shows A" (with receipt)
 
 ### Forbidden
@@ -122,9 +126,9 @@ No receipt = task not done.
 
 ## 6. File Discipline
 
-- Don't modify Easel source (`.runtime/easel/`).
+- Don't modify Easel source (`.runtime/easel-v030/`).
 - Don't commit `.runtime/`, `Easel/`, `.env`, `.verify-tmp/`, `docs/ai-provider-selection.md`.
-- Use helper scripts, not bare `cd .runtime/easel && python ...`.
+- Use helper scripts, not bare `cd .runtime/easel-v030 && python ...`.
 - Don't copy Easel source code into the repo.
 
 ## 7. Canonical Docs Map

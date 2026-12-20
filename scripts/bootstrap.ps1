@@ -1,7 +1,7 @@
 # Bootstrap X-SuperPlay-ContentOps runtime on Windows PowerShell.
 #
 # - Checks git, python>=3.10, node>=22.19, ffmpeg, ffprobe
-# - Clones Easel into .runtime/easel/ at the pinned commit
+# - Clones Easel into .runtime/easel-v030/ at the pinned commit
 # - Verifies HEAD matches runtime/easel.lock.json
 # - Does NOT auto-upgrade upstream
 
@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = Resolve-Path (Join-Path $ScriptDir '..')
 $Lock = Join-Path $Root 'runtime/easel.lock.json'
-$EaselDir = Join-Path $Root '.runtime/easel'
+$EaselDir = Join-Path $Root '.runtime/easel-v030'
 
 function Write-Section($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Write-Ok($msg)     { Write-Host "  OK    $msg" -ForegroundColor Green }

@@ -1,23 +1,14 @@
-"""Resolve Easel skills across upstream's v0.2/v0.3 layout transition."""
+"""Resolve Easel skills from the single v0.3 builtin layout."""
 
 from pathlib import Path
 
-#: Layer names upstream has used for bundled skills, in the order the
-#: compatibility resolver tries them. A caller that knows which engine it is
-#: talking to must pass `layout` instead of relying on this order.
-LAYERS = ("openclaw", "builtin")
+#: Only v0.3.0 is declared now; its bundled skills live under ``skills/builtin``.
+#: The retired v0.2.1 ``skills/openclaw`` layer is no longer resolved.
+LAYERS = ("builtin",)
 
 
 def resolve_skill_dir(runtime_root: Path, skill_name: str, *, layout: str | None = None) -> Path:
-    """Return a skill directory from a known Easel layout, without escaping root.
-
-    v0.2.x stores bundled skills under ``skills/openclaw``; v0.3.x moved them to
-    ``skills/builtin``. Passing ``layout`` reads exactly that layer — which is
-    what an engine-aware caller should do, because "try both and take the first
-    hit" silently resolves against the wrong tree when a checkout happens to
-    contain both. Omitting ``layout`` keeps the historical compatibility order
-    so existing callers behave identically.
-    """
+    """Return a skill directory from the declared Easel layout, without escaping root."""
     root = Path(runtime_root).resolve()
     if not skill_name or Path(skill_name).name != skill_name or skill_name in {".", ".."}:
         raise ValueError("invalid Easel skill name")

@@ -1,5 +1,7 @@
 # Easel Capability Inventory
 
+> **2026-12-20 update (superseded reference):** the only installed Easel runtime is v0.3.0 (`bb3c8ff`, `.runtime/easel-v030`, `skills/builtin`). The v0.2.1 snapshot described in the body was retired and removed on 2026-12-20. See [the 2026-12-20 usage audit and PENDING backlog](../research/easel-capability-usage-backlog-2026-12-20.md) for the current used/unused inventory and unfinished adoption items.
+
 > Reference document. It records what the pinned Easel runtime contains, what this
 > repository actually calls, and what has actually run here.
 >

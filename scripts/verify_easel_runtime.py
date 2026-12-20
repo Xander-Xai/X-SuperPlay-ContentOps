@@ -2,15 +2,15 @@
 """Prove the local Easel runtime is byte-identical to upstream at the pinned commit.
 
 A GitHub release archive carries no `.git`, so `git rev-parse HEAD` cannot answer
-"which commit is this?" for `.runtime/easel`. This script answers the question
+"which commit is this?" for `.runtime/easel-v030`. This script answers the question
 from content instead: every local file is hashed the way git hashes a blob
 (sha1 of `"blob <len>\\0" + bytes`) and compared against the upstream tree API
 for the pinned commit.
 
 That keeps the pin falsifiable without .git metadata. A swapped, patched or
 half-extracted tree yields MISSING / MISMATCH / EXTRA entries instead of a
-silent pass — which matters because AGENTS.md §1.6 pins Easel at v0.2.1 and
-forbids upgrading it without the Founder's explicit consent.
+silent pass — which matters because AGENTS.md §1.6 pins Easel at v0.3.0 and
+forbids upgrading or adding another version without the Founder's explicit consent.
 
 Exit codes:  0 verified   1 not verified   3 could not verify (offline / API unavailable)
 
@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 from contentops.easel.path_safety import is_linklike as _linklike  # noqa: E402
-RUNTIME = ROOT / ".runtime" / "easel"
+RUNTIME = ROOT / ".runtime" / "easel-v030"
 OVERLAY_RECORD = ROOT / "runtime" / "easel-workbench-overlay.json"
 WORKBENCH_TREE_CACHE = ROOT / "runtime" / "easel-workbench-upstream-tree.json"
 FRONTEND_BUILD_POLICY = ROOT / "runtime" / "easel-workbench-build-policy.json"
@@ -390,7 +390,7 @@ def _is_generated(rel: str) -> bool:
         return True
     # outputs/ is the pipeline's write area, but the shipped outputs/.gitkeep is
     # a real upstream file — keep it in the comparison so the blob count covers
-    # the entire upstream tree (982 for v0.2.1).
+    # the entire upstream tree (1071 baseline blobs for v0.3.0).
     return rel.startswith(GENERATED_PREFIXES) and rel != "outputs/.gitkeep"
 
 

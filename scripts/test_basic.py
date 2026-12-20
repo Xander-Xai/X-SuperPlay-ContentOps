@@ -92,17 +92,13 @@ def _scripts_imports():
 
 
 def _fake_easel_tree(base: Path) -> Path:
-    """Build a stub tree at the *active* engine's root and layout.
-
-    Both are registry facts now, so a fixture that hardcodes `.runtime/easel`
-    and `skills/openclaw` tests the previous engine, not the one under test.
-    """
+    """Build a stub tree at the active engine's root and layout."""
     sys.path.insert(0, str(ROOT / "scripts"))
     import resolve_easel as rez
 
     pin = rez.load_pin()
-    easel = base / (pin.get("root") or ".runtime/easel")
-    layer = pin.get("layout") or "openclaw"
+    easel = base / pin["root"]
+    layer = pin["layout"]
     (easel / "skills" / layer / "auto-short-video" / "scripts").mkdir(parents=True)
     (easel / "skills" / "shared" / "scripts").mkdir(parents=True)
     (easel / "pyproject.toml").write_text('[project]\nversion = "stub"\n', encoding="utf-8")
@@ -174,7 +170,7 @@ def test_verify_generated_exclusion():
 
 
 def test_resolver_rejects_foreign_remote():
-    """§3: a .runtime/easel whose origin is not ZJU-REAL/Easel is refused."""
+    """§3: a runtime tree whose origin is not ZJU-REAL/Easel is refused."""
     rez, ver = _scripts_imports()
     with tempfile.TemporaryDirectory() as td:
         fake_root = Path(td)
@@ -186,7 +182,7 @@ def test_resolver_rejects_foreign_remote():
         assert res["status"] == "BLOCKED", res
         assert res.get("rejected_foreign_checkout") is True, res
         assert any("not ZJU-REAL/Easel" in r for r in res["reasons"]), res["reasons"]
-    print("[ok] resolver rejects a foreign remote at .runtime/easel")
+    print("[ok] resolver rejects a foreign remote at the active runtime root")
 
 
 def test_resolver_accepts_archive_with_recorded_provenance():
