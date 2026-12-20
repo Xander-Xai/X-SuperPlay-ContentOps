@@ -247,6 +247,11 @@ def test_status_reports_queue_and_missing_inputs_honestly():
         assert state["candidates"]["count"] == 0, state["candidates"]
         assert state["candidates"]["domains"] == [], state["candidates"]
 
+        # A project inside the repo is a public template, never the real
+        # operating queue (mechanism audit 2026-12-20).
+        assert state["data_source"]["kind"] == "public_template", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
+
         missing = _codes(state["missing_inputs"])
         assert "ACCOUNT_HANDLE_UNCONFIRMED" in missing, state["missing_inputs"]
         assert "EDITORIAL_WORKSPACE_NOT_CONFIGURED" in missing, state["missing_inputs"]
