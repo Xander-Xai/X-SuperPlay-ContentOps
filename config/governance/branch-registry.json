@@ -632,6 +632,14 @@
       "purpose": "Draft: block truncated mixes for explicitly looping BGM; preserve zero gain, previous output and all existing production/review gates (#294).",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/294-native-audio-tail-20261220",
+      "pr": 377,
+      "created": "2026-12-20",
+      "purpose": "Draft stacked on #376: preserve late music and effects with a bounded local native-bed mix while keeping the pinned video renderer and review gates (#294).",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
