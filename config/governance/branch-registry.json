@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "chore/repo-governance-readme-spec",
+      "pr": 381,
+      "created": "2026-12-20",
+      "purpose": "Big-tech README overhaul (ZH/EN), active Spec baseline (docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md), CI policy fixes for codex_imagegen.py and new test suites, and doc-freshness sync to 2026-12-20",
+      "status": "open",
+      "expires": "2027-01-19"
     }
   ]
 }
