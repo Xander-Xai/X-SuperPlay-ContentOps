@@ -45,6 +45,7 @@ REAL EXECUTION RECEIPT
 | Animation 18-project selection × dual-account DNA (2026-11-17) | RESEARCH / NOT IMPLEMENTATION PROOF | [animation/2026-11-17-18-projects-dna-roadmap.md](animation/2026-11-17-18-projects-dna-roadmap.md) |
 | MiniMax capability audit | VERIFIED (speech + image), H3 BLOCKED | `providers/minimax-mplan-explore-capability.md` |
 | MiniMax sanitized receipt | CURRENT | `providers/receipts/minimax-mplan-explore-capability-2026-10-04.sanitized.json` |
+| Easel v0.3.0 capability usage audit & unused-capability backlog (2026-12-20) | **PENDING / 待处理**（调研记录，未接入、未验收） | [easel-capability-usage-backlog-2026-12-20.md](easel-capability-usage-backlog-2026-12-20.md) |
 
 ## Archived
 

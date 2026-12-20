@@ -366,7 +366,7 @@ def test_pinned_easel_requires_group_id():
     If a future Easel upgrade drops GroupId this test fails, which is the point:
     the architecture decision must be revisited rather than silently inherited.
     """
-    script = ROOT / ".runtime" / "easel" / "skills" / "shared" / "scripts" / "voice_clone.py"
+    script = ROOT / ".runtime" / "easel-v030" / "skills" / "shared" / "scripts" / "voice_clone.py"
     if not script.is_file():
         print("[skip] 13. pinned Easel runtime not present on this host")
         return

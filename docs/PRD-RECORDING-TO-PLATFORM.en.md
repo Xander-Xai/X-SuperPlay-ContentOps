@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030` is the only Easel engine; v0.2.1 is retired. No media render, paid call or publication.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.
@@ -203,7 +204,7 @@ FULL_AUTO`, authorised per platform, Douyin stays `UNCONDITIONALLY_REFUSED`.
 | ID | Requirement | Acceptance signal | Risk | Milestone |
 |---|---|---|---|---|
 | FR-CLN-01 | Before `Easel/` is cleaned, the two uncommitted modifications are diffed and the conclusion recorded; deletion or archiving needs Founder confirmation item by item | a diff conclusion plus a confirmation record | L3 | R4 |
-| FR-CLN-02 | The v0.2.1 rollback tree is kept for one full release cycle after R2, then may be archived | registry row still says `role: rollback` | L2 | R4 |
+| FR-CLN-02 | v0.2.1 was retired and removed on 2026-12-20; only the single v0.3.0 engine remains | registry declares only v0.3.0; no rollback tree | L2 | R4 |
 | FR-DOC-01 | This document and its mirror are paired with working bidirectional language links and tracked by `doc-freshness` | `check_i18n.py` / `check_doc_freshness.py` green | L0 | R1 |
 
 ---
@@ -245,7 +246,7 @@ without `account_slug` is `BLOCKED` with no default fallback.
 | 2 | ~~Archive or delete `Easel/` (2.2 GB)~~ | **Decided**: deleted (2026-11-16) |
 | 3 | First `DRAFT_AUTO` platform: `wechat_article` or Xiaohongshu | Founder |
 | 4 | May a recording contain third-party AI product UI (compliance boundary) | Founder + legal |
-| 5 | Retention deadline for the v0.2.1 rollback tree | Founder |
+| 5 | ~~Retention deadline for the v0.2.1 rollback tree~~ | **Decided (2026-12-20)**: v0.2.1 retired and removed; only v0.3.0 remains |
 
 ---
 

@@ -384,7 +384,7 @@ class HostProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             self.assertFalse(gates._graphic_validator_present(root))
-            validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
+            validator = (root / ".runtime" / "easel-v030" / "skills" / "builtin"
                          / "gzh-design" / "scripts" / "validate_gzh_html.py")
             validator.parent.mkdir(parents=True, exist_ok=True)
             validator.write_text("# stub validator\n", encoding="utf-8")

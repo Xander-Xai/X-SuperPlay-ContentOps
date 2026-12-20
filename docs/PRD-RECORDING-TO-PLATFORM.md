@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030` is the only Easel engine; v0.2.1 is retired. No media render, paid call or publication.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
@@ -196,7 +197,7 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|
 | FR-CLN-01 | `Easel/` 清理前先 diff 那 2 处未提交修改，结论写进回执；清理用归档或删除，**必须 Founder 逐条确认** | 一份 `diff` 结论 + 一次确认记录 | L3 | R4 |
-| FR-CLN-02 | v0.2.1 回滚树在 R2 验收后再保留一个完整发布周期，之后才可归档 | 注册表 `role: rollback` 仍在 | L2 | R4 |
+| FR-CLN-02 | v0.2.1 已于 2026-12-20 退役并移除；只保留单一 v0.3.0 引擎 | 注册表仅声明 v0.3.0，无回滚树 | L2 | R4 |
 | FR-DOC-01 | 本文与英文镜像成对，双向语言切换有效；纳入 `doc-freshness` 跟踪 | `check_i18n.py` / `check_doc_freshness.py` 全绿 | L0 | R1 |
 
 ---
@@ -240,7 +241,7 @@ R1 的退出条件（可机器核验）：
 | 2 | ~~`Easel/`（2.2 GB）归档还是删除~~ | **已决**：删除（2026-11-16） |
 | 3 | 首个 `DRAFT_AUTO` 平台是 `wechat_article` 还是先做小红书 | Founder |
 | 4 | 录屏是否允许包含第三方 AI 产品界面（合规边界） | Founder + 法务 |
-| 5 | v0.2.1 回滚树的保留截止日 | Founder |
+| 5 | ~~v0.2.1 回滚树的保留截止日~~ | **已决（2026-12-20）**：v0.2.1 退役移除，只保留 v0.3.0 |
 
 ---
 

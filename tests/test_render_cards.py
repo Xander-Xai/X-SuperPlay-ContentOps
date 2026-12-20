@@ -66,7 +66,7 @@ def _project(tmp: Path, *, html: bool = True) -> Path:
     return project
 
 
-def _runtime(tmp: Path, *, tools: bool = True, layer: str = "openclaw") -> Path:
+def _runtime(tmp: Path, *, tools: bool = True, layer: str = "builtin") -> Path:
     runtime = tmp / "runtime"
     if tools:
         (runtime / "skills" / "shared" / "scripts").mkdir(parents=True)
@@ -362,7 +362,7 @@ def test_live_render_if_the_runtime_is_available():
     """
     import shutil
 
-    runtime = ROOT / ".runtime" / "easel"
+    runtime = ROOT / ".runtime" / "easel-v030"
     renderer = runtime / "skills" / "shared" / "scripts" / "render_card.py"
     if not renderer.is_file():
         print("     [skip] pinned Easel runtime is absent")

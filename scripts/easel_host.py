@@ -14,12 +14,11 @@ not install FastAPI, uvicorn, OpenClaw or
 browser dependencies; a missing dependency is reported as HOST_BLOCKED, not
 silently installed.
 
-`--workbench` reports or serves the workbench instance named by
-`runtime/easel-workbench-overlay.json` (or the path in CONTENTOPS_EASEL_WORKBENCH)
-instead of `.runtime/easel`. The workbench is the same upstream code plus a
-declared tuning layer, so its bytes are verified in overlay mode: the upstream
-baseline must match the pinned commit, and the recorded tuning is reported
-separately.
+`--workbench` reports or serves the workbench-mode instance named by
+`runtime/easel-workbench-overlay.json` (or CONTENTOPS_EASEL_WORKBENCH). The single
+v0.3.0 runtime at `.runtime/easel-v030` is the declared overlay instance: upstream
+code plus a tuning layer, verified in overlay mode (baseline against the pinned
+commit, tuning against recorded digests).
 """
 
 from __future__ import annotations
@@ -80,13 +79,13 @@ def main() -> int:
                         help="also compare the runtime tree with the pinned upstream commit "
                              "(uses a pinned local index when available; serve always does this)")
     status.add_argument("--workbench", action="store_true",
-                        help="report the workbench instance instead of .runtime/easel")
+                        help="report the workbench-mode instance instead of the read-only default")
     status.add_argument("--offline-tasks-only", action="store_true",
                         help="report readiness for the isolated ContentOps offline panel")
     run = sub.add_parser("serve", help="serve the guarded host on 127.0.0.1")
     run.add_argument("--port", type=int)
     run.add_argument("--workbench", action="store_true",
-                     help="serve the workbench instance instead of .runtime/easel")
+                     help="serve the workbench-mode instance instead of the read-only default")
     run.add_argument("--offline-tasks-only", action="store_true",
                      help="serve only the ContentOps offline panel/API, without importing Easel")
     args = parser.parse_args()

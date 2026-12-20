@@ -1,37 +1,18 @@
 #!/usr/bin/env python3
-"""Move the production engine between declared Easel versions, on the record.
+"""
+Inspect, verify and install the single pinned Easel engine (v0.3.0).
 
-Why a script and not an edit
-----------------------------
-Changing `runtime/easel-pins.json` by hand is one line and two consequences: the
-lock projection must follow, and every later receipt will name a different
-engine. Doing it by hand is how a repository ends up asserting "v0.3.0" while
-the resolver still verifies `3fe2d99`. This tool makes the change explicit,
-refuses it when the target is not proven, and writes down what happened.
-
-Order of operations, which is the whole point
----------------------------------------------
-    read registry -> check target installed -> verify target live
-        -> refuse or: rewrite `active` -> re-derive lock -> append receipt
-
-Verification comes *before* the switch. A switch that verifies afterwards can
-leave production pointing at an unproven tree, which is precisely what the
-upgrade gate exists to prevent.
-
-What it does not do
--------------------
-It does not download, install or build anything: `verify` proves what is on
-disk, and an absent tree is `NOT_INSTALLED`, not an invitation to fetch. It does
-not touch `runtime/easel-runtime.json` (the v0.2.1 provenance record) — each
-engine gets its own `runtime/easel-runtime-<engine_id>.json` so switching back
-does not overwrite evidence.
+`runtime/easel-pins.json` is the only identity registry and `runtime/easel.lock.json`
+is its projection. This tool proves what is on disk and writes the single
+`runtime/easel-runtime.json` provenance record; it never downloads, installs from
+the network, or switches between multiple installed versions. v0.2.1 was retired
+on 2026-12-20.
 
 Usage
 -----
     python scripts/easel_engine.py show
     python scripts/easel_engine.py verify v0.3.0
-    python scripts/easel_engine.py switch v0.3.0 --dry-run
-    python scripts/easel_engine.py switch v0.2.1
+    python scripts/easel_engine.py install v0.3.0 --from <prepared-tree>
 """
 
 from __future__ import annotations
@@ -39,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,11 +30,6 @@ from contentops.easel import pins  # noqa: E402
 
 REGISTRY = ROOT / "runtime" / "easel-pins.json"
 LOCK = ROOT / "runtime" / "easel.lock.json"
-SWITCH_RECEIPT = ROOT / "runtime" / "easel-engine-switch.json"
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def _engine_root(engine: pins.Engine) -> Path | None:
@@ -64,11 +39,7 @@ def _engine_root(engine: pins.Engine) -> Path | None:
     return ROOT / engine.root
 
 
-def _provenance_file(engine_id: str) -> Path:
-    return ROOT / "runtime" / f"easel-runtime-{engine_id}.json"
-
-
-def _baseline_provenance() -> Path:
+def _provenance_file() -> Path:
     return ROOT / "runtime" / "easel-runtime.json"
 
 
@@ -136,7 +107,10 @@ def _git_head(root: Path) -> str:
 
 def _record_provenance(engine: pins.Engine, result: dict) -> Path:
     """Keep per-engine evidence so a switch never overwrites another version's."""
-    path = _provenance_file(engine.engine_id)
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    path = _provenance_file()
     _write_json(path, {
         "schema": "contentops.easel-runtime-provenance/v1",
         "engine_id": engine.engine_id,
@@ -149,85 +123,16 @@ def _record_provenance(engine: pins.Engine, result: dict) -> Path:
         "acquisition": "release_archive",
         "verified": result.get("status") == "VERIFIED",
         "verification_method": result.get("method") or "blob_sha1_tree_compare",
-        "verified_at": _now(),
+        "verified_at": now,
         "content_verified": result.get("status") == "VERIFIED",
         "content_verified_files": result.get("matched"),
         "content_verified_commit": engine.commit if result.get("status") == "VERIFIED" else None,
-        "content_verified_at": _now() if result.get("status") == "VERIFIED" else None,
+        "content_verified_at": now if result.get("status") == "VERIFIED" else None,
         "commit_matches_pin": True,
-        "note": "Written by scripts/easel_engine.py verify. This is the record "
-                "resolve_easel(live=False) trusts for this engine only.",
+        "note": "Written by scripts/easel_engine.py verify. This is the single "
+                "record resolve_easel(live=False) trusts for v0.3.0.",
     })
     return path
-
-
-# --- registry mutation -------------------------------------------------------
-
-def _rewrite_pointer(path: Path, key: str, value: str) -> None:
-    """Replace one top-level string pointer, preserving the file's formatting.
-
-    A full json.dump would reorder nothing but would rewrite every line, which
-    makes the diff of a one-word change look like a new file. The pointer is a
-    single unambiguous token, so a targeted replace is both smaller and easier
-    to review. The result is re-parsed before it is written.
-    """
-    text = path.read_text(encoding="utf-8")
-    marker = f'"{key}":'
-    if text.count(marker) != 1:
-        raise SystemExit(f"refusing to rewrite {path.name}: {marker} is not unique")
-    start = text.index(marker) + len(marker)
-    end = text.index("\n", start)
-    segment = text[start:end]
-    if not segment.strip().startswith('"'):
-        raise SystemExit(f"refusing to rewrite {path.name}: {key} is not a string literal")
-    updated = text[:start] + f' "{value}",' + text[end:]
-    parsed = json.loads(updated)
-    if parsed.get(key) != value:
-        raise SystemExit(f"refusing to rewrite {path.name}: verification of the edit failed")
-    path.write_bytes(updated.encode("utf-8"))
-
-
-def _derive_lock(engine: pins.Engine, previous: dict) -> dict:
-    """Project the active engine into the lock, keeping its reader contract."""
-    lock = {}
-    try:
-        lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        lock = {"repo": engine.repo, "checked_in_at": _now()[:10]}
-    lock.update({
-        "repo": engine.repo,
-        "tag": engine.tag,
-        "commit": engine.commit,
-        "derived_from": "runtime/easel-pins.json",
-        "derived_at": _now(),
-    })
-    lock.setdefault("checked_in_at", _now()[:10])
-    lock["notes"] = (
-        "Do NOT auto-upgrade. Re-verify HEAD after every bootstrap. This file is a "
-        "projection of the active engine in runtime/easel-pins.json; edit the registry "
-        "through scripts/easel_engine.py, never this file. tests/test_easel_pins.py "
-        "fails when the two disagree."
-    )
-    return lock
-
-
-def _append_switch_receipt(entry: dict) -> None:
-    history = []
-    if SWITCH_RECEIPT.is_file():
-        try:
-            prior = json.loads(SWITCH_RECEIPT.read_text(encoding="utf-8"))
-            if isinstance(prior.get("history"), list):
-                history = prior["history"]
-        except (OSError, ValueError):
-            history = []
-    history.append(entry)
-    _write_json(SWITCH_RECEIPT, {
-        "schema": "contentops.easel-engine-switch/v1",
-        "note": "Append-only. Each entry records one deliberate change of the active "
-                "engine, with the verification that preceded it.",
-        "current": entry["to"],
-        "history": history,
-    })
 
 
 # --- commands ----------------------------------------------------------------
@@ -289,61 +194,6 @@ def cmd_verify(args) -> int:
                 print(f"  {key}: {payload[key]}")
     return 0 if result.get("status") == "VERIFIED" else (3 if result.get("status") in
                                                         {"MISSING", "NOT_INSTALLED", "UNVERIFIED"} else 1)
-
-
-def cmd_switch(args) -> int:
-    registry = pins.load()
-    target = pins.get(args.engine)
-    if target.engine_id == registry.active_id:
-        print(f"{target.engine_id} is already active; nothing to do")
-        return 0
-
-    root = _engine_root(target)
-    if root is None or not root.is_dir():
-        print(f"REFUSED: {target.engine_id} is not installed at {target.root}; "
-              f"install it first, this tool never downloads", file=sys.stderr)
-        return 4
-
-    result = _verify(target)
-    if result.get("status") != "VERIFIED":
-        print(f"REFUSED: {target.engine_id} did not verify ({result.get('status')}): "
-              f"{result.get('reason', 'unknown')}", file=sys.stderr)
-        return 5
-
-    previous = pins.active()
-    entry = {
-        "at": _now(),
-        "from": previous.engine_id,
-        "from_identity": previous.identity,
-        "to": target.engine_id,
-        "to_identity": target.identity,
-        "verification": {
-            "status": result.get("status"),
-            "method": result.get("method"),
-            "matched": result.get("matched"),
-            "expected_commit": result.get("expected_commit"),
-        },
-        "dry_run": bool(args.dry_run),
-    }
-    if args.dry_run:
-        print(json.dumps({"would_switch": entry}, indent=2, ensure_ascii=False))
-        return 0
-
-    provenance = _record_provenance(target, result)
-    _rewrite_pointer(REGISTRY, "active", target.engine_id)
-    _write_json(LOCK, _derive_lock(target, previous.raw))
-    entry["provenance"] = str(provenance.relative_to(ROOT))
-    _append_switch_receipt(entry)
-
-    if args.json:
-        print(json.dumps(entry, indent=2, ensure_ascii=False))
-    else:
-        print(f"switched {previous.engine_id} -> {target.engine_id} "
-              f"({target.identity}); verification {result.get('status')}, "
-              f"{result.get('matched')} blobs matched")
-        print(f"  provenance: {entry['provenance']}")
-        print(f"  receipt:    {SWITCH_RECEIPT.relative_to(ROOT)}")
-    return 0
 
 
 def cmd_install(args) -> int:
@@ -475,13 +325,6 @@ def main() -> int:
                          help="directory holding the prepared tree (never downloaded here)")
     install.add_argument("--json", action="store_true")
     install.set_defaults(func=cmd_install)
-
-    switch = sub.add_parser("switch", help="make one verified engine the active one")
-    switch.add_argument("engine")
-    switch.add_argument("--dry-run", action="store_true",
-                        help="report what would change without writing anything")
-    switch.add_argument("--json", action="store_true")
-    switch.set_defaults(func=cmd_switch)
 
     args = parser.parse_args()
     try:

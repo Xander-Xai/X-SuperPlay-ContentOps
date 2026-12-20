@@ -36,7 +36,7 @@ def stage_compose(
             engine_block = {}
     stamp = engine_block.get("tag") or "unrecorded"
     upstream_path = Path(result.get(
-        "upstream", "skills/openclaw/auto-short-video/scripts/assemble.py"
+        "upstream", "skills/builtin/auto-short-video/scripts/assemble.py"
     )).as_posix()
     upstream_suffix = (upstream_path.split("/skills/", 1)[-1]
                        if "/skills/" in upstream_path else

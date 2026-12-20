@@ -30,8 +30,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from process_utils import hidden_run, python_executable  # noqa: E402
 
-RENDER_CARD = ROOT / ".runtime" / "easel" / "skills" / "shared" / "scripts" / "render_card.py"
-CARD_AUDIT = ROOT / ".runtime" / "easel" / "skills" / "openclaw" / "card-design" / "scripts" / "card_audit.py"
+RENDER_CARD = ROOT / ".runtime" / "easel-v030" / "skills" / "shared" / "scripts" / "render_card.py"
+CARD_AUDIT = ROOT / ".runtime" / "easel-v030" / "skills" / "builtin" / "card-design" / "scripts" / "card_audit.py"
 
 REVIEW_DIMENSIONS = [
     ("hook", 15), ("information_density", 15), ("evidence_quality", 15),
@@ -141,9 +141,9 @@ def render_cover(project: Path, png_rel: Path = Path("assets/covers/cover.png"),
         return {}
     _run([_card_python(), str(RENDER_CARD), "--html", str(html),
           "--out", str(png), "--full-page", "--scale", "1",
-          "--width", "1080", "--height", "1440"], ROOT / ".runtime" / "easel")
+          "--width", "1080", "--height", "1440"], ROOT / ".runtime" / "easel-v030")
     audit = _run([_card_python(), str(CARD_AUDIT), "audit", "-f", str(png)],
-                 ROOT / ".runtime" / "easel")
+                 ROOT / ".runtime" / "easel-v030")
     passed = "✅" in audit or "PASS" in audit
     receipt = {
         "schema": "contentops.cover-receipt/v1",

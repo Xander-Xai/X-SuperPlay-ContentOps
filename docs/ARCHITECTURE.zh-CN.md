@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-20（单一 Easel 版本迁移）。`.runtime/easel-v030/` 的 v0.3.0 是唯一引擎，v0.2.1 已退役；卡片/文章/宿主默认均指向 v0.3.0。未渲染媒体、未调用付费、未发布。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。
@@ -48,7 +49,7 @@ X-SuperPlay-ContentOps  ← 本仓库
     └── 凭证（完整来源链）            （已实现）
     │
     ▼
-Easel v0.2.1（固定上游，受门禁保护）
+Easel v0.3.0（唯一固定上游，受门禁保护）
 = 内容生产宿主（目标底座，ADR-016）
     ├── 今天实际执行
     │   ├── auto-short-video/scripts/assemble.py   ← 合成
@@ -71,11 +72,11 @@ FFmpeg / 确定性工具
 ## 宿主接管（ADR-016）
 
 Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR-015 D1。
-今天已验证的运行时仍是固定的 v0.2.1；工作台/Agent 面是**目标**，不是已接通能力。
+当前唯一运行时是固定的 v0.3.0（`.runtime/easel-v030/`）；工作台/Agent 面是**目标**，不是已接通能力。
 
 | 事实 | 状态 |
 |---|---|
-| 固定上游 | v0.2.1，commit `3fe2d99`，只读 |
+| 固定上游 | v0.3.0，commit `bb3c8ff`，只读（唯一引擎；v0.2.1 已于 2026-12-20 退役） |
 | 宿主入口 | 只有 `scripts/easel_host.py` |
 | 监听 | `127.0.0.1`；不使用上游的 `0.0.0.0` |
 | 方法 | 仅 `GET`、`HEAD`、`OPTIONS` |

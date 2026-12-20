@@ -187,7 +187,7 @@ def _render_article(project: Path, html: Path) -> str:
         return hidden_run(argv, timeout=timeout, check=False, env=env)
 
     try:
-        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel")
+        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel-v030")
         receipt = run(p, runner=runner, article_python=sys.executable)
         write_receipt(receipt, project)
         return str(receipt.get("status"))

@@ -15,6 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-20（单一 Easel 版本迁移）。`.runtime/easel-v030` 的 v0.3.0 是唯一 Easel 引擎；v0.2.1 已退役。未渲染媒体、未调用付费、未发布。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
@@ -111,7 +112,7 @@ loader 要求三者都有值，写一行就等于强行填假值。GitHub 的角
 
 ## Easel 上游覆盖
 
-Easel v0.3.0（当前生产固定版本，`bb3c8ff`；v0.2.1 为回滚树）声明支持若干平台的登录、
+Easel v0.3.0（单一生产引擎，`bb3c8ff`；v0.2.1 已于 2026-12-20 退役）声明支持若干平台的登录、
 适配与发布。那是上游的陈述，不是本仓库已验证的能力。每条注册表记录现在携带
 `easel_capability`：`UPSTREAM_DECLARED` 并给出上游 Skill 路径，或 `ABSENT`。
 没有任何一行为 `verified_here: true`；宿主本身受门禁保护，其可用性取决于解释器已装的包

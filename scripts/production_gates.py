@@ -412,7 +412,7 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
 
 def _graphic_validator_present(root: Path = ROOT) -> bool:
     """True when the pinned GZH HTML validator exists in the runtime tree."""
-    validator = (root / ".runtime" / "easel" / "skills" / "openclaw"
+    validator = (root / ".runtime" / "easel-v030" / "skills" / "builtin"
                  / "gzh-design" / "scripts" / "validate_gzh_html.py")
     return validator.is_file()
 

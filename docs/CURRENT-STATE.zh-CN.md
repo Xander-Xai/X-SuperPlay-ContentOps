@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-20，`main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` —— 单一 Easel 版本迁移（`.runtime/easel-v030/` 的 v0.3.0 是唯一运行时；v0.2.1 已退役并移除；卡片/文章/宿主默认与 `easel_engine.py` 均为单引擎）。本地 fetch 一致；本次未查询 #356 CI；未渲染媒体、未调用付费、未发布。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
@@ -61,6 +62,15 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-20 于 `main` @ `1d1d78de` 验证（#356 文档同步后）
+
+| 项目 | 核对状态 |
+|---|---|
+| 默认分支 | `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` —— PR #356（"docs: sync post-merge registry and CURRENT-STATE for PR #282"）提交；只读本地 fetch 一致；本行记录本地 ref，不是 GitHub 查询 |
+| 必需检查 | 本次未查询 #356 的 CI（**NOT_RUN**）；本条目仅在单一 Easel 迁移后同步离线台账 |
+| 单一 Easel 运行时 | `.runtime/easel-v030/`（v0.3.0，`bb3c8ff`）；v0.2.1 已退役/移除；`runtime/easel-pins.json` 只声明一个引擎；卡片/文章/宿主默认均解析到 v0.3.0 |
+| 边界 | 未运行真实平台、未付费调用、未发布、未渲染媒体；迁移改动在评审前未提交 |
 
 ### Git — 2026-12-19 于 `main` @ `16b73859` 验证（PR #282 已合并）
 
@@ -302,19 +312,17 @@ translation_status: synced
 
 | 属性 | 值 |
 |---|---|
-| 版本 | **v0.3.0（生产）** |
-| Commit | ```3fe2d9904c1619281ef57f81d9ee0b7854998399``` |
-| 路径 | ```.runtime/easel/``` |
-| 获取方式 | Git clone 固定 tag，并以 ```core.autocrlf=false```、```core.eol=lf``` 检出 |
-| 验证 | 982/982 blob SHA-1 匹配上游 tree（```scripts/verify_easel_runtime.py```） |
-| 复核 | 2026-11-01：982 个文件，缺失 0，不一致 0，多余 0 |
-| 换行风险 | Windows 默认 ```core.autocrlf=true``` 的检出会产生 **847 个 blob 不一致**，而 ```resolve_easel.py --offline``` 仍报 ```OK```（它只证明 git HEAD，不证明内容）。必须先验证内容再信任运行时 |
-| 实际执行面 | ```skills/openclaw/auto-short-video/scripts/assemble.py```（合成）与 ```skills/shared/scripts/tts.py```（仅 V1 旁白；M5 用 Windows SAPI） |
-| 独立交叉校验 | 2026-10-31 对照官方 ```v0.2.1``` Release 归档：982 个文件，缺失 0，不一致 0 |
-| 本地多出文件 | 仅 ```outputs/``` 与 ```__pycache__/```；没有任何受跟踪文件与上游不同 |
-| 锁文件 | ```runtime/easel.lock.json``` |
-| 来源记录 | ```runtime/easel-runtime.json``` |
-| 上游稳定版 | v0.3.0（2026-10-12）—— **已于 2026-11-15 采用为生产固定版本**（Skill 从 ```skills/openclaw/``` 迁至 ```skills/builtin/```，```assemble.py``` 变更，且上游强制替换过该 tag；因此身份以 `runtime/easel-pins.json` 中的 commit + 树摘要为准） |
+| 版本 | **v0.3.0（唯一生产引擎）** |
+| Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
+| 路径 | `.runtime/easel-v030/`（唯一运行时树） |
+| 已退役版本 | v0.2.1 已于 2026-12-20 退役；其运行时树、按引擎来源记录和切换记录均已移除，不再有回滚树或切换命令 |
+| 获取方式 | 由 `scripts/easel_engine.py install` 从固定 v0.3.0 归档重建到 `.runtime/easel-v030`，复制前逐文件对照上游树索引（或调优 overlay 记录） |
+| 验证 | **1071 个 baseline blob 匹配上游 + 14 个 overlay 文件匹配登记摘要**，树摘要 `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8`；`scripts/easel_engine.py verify v0.3.0`（2026-12-20 复核：overlay + 生成画像 `VERIFIED`） |
+| 换行风险 | Windows 默认 `core.autocrlf=true` 的检出会产生 **847 个 blob 不一致**，而 `resolve_easel.py --offline` 仍报 `OK`（它只证明 git HEAD，不证明内容）。必须先验证内容再信任运行时 |
+| 实际执行面 | `skills/builtin/auto-short-video/scripts/assemble.py`（合成）、`skills/shared/scripts/tts.py`（仅 V1 旁白；M5 用 Windows SAPI），以及经 `.runtime/easel-v030` 调用的 `skills/builtin` 卡片/文章工具 |
+| 锁文件 | `runtime/easel.lock.json` —— `runtime/easel-pins.json` 中单一 active 引擎的投影 |
+| 来源记录 | `runtime/easel-runtime.json`（单一 active 引擎记录） |
+| 上游稳定版 | v0.3.0（2026-10-12）—— **2026-11-15 采用；2026-12-20 起为唯一引擎**（Skill 位于 `skills/builtin/`，上游 tag 曾被强制替换，身份以 `runtime/easel-pins.json` 的 commit + 树摘要为准） |
 
 ## TrendRadar 运行时（2026-11-04）
 
@@ -345,7 +353,7 @@ Owner 已决定把完整 Easel 系统作为生产底座（ADR-016）。本节只
 | 本机 `status` 结果 | **`HOST_BLOCKED`** —— `HOST_DEPENDENCY_MISSING:sse_starlette`；工作台候选还要求存在可信前端构建清单 |
 | 检查的依赖集 | `fastapi`、`uvicorn`、`pydantic`、`sse_starlette`（`HOST_IMPORT_MODULES`）。早先只查前两个，会为「导入即失败」的宿主报告 `HOST_READY`——2026-11-12 修复 |
 | 报告的固定版本 | v0.3.0 / `bb3c8ff` |
-| 此 worktree 的 runtime 安装状态 | `python scripts/resolve_easel.py --offline` → `BLOCKED: no Easel runtime found`；独立主工作区仍可解析其固定 commit 下的 `.runtime/easel` |
+| 此 worktree 的 runtime 安装状态 | `python scripts/resolve_easel.py --offline` → `OK`，路径 `.runtime/easel-v030`（单一 v0.3.0 引擎；v0.2.1 已移除） |
 | 运行时字节 | `status --verify-bytes` → `VERIFIED`，982/982 blob（2026-11-02 实测）；`serve` 总是执行该比对 |
 | 监听 | 仅 `127.0.0.1` |
 | 方法 | `GET`、`HEAD`、`OPTIONS` |
@@ -356,6 +364,8 @@ Owner 已决定把完整 Easel 系统作为生产底座（ADR-016）。本节只
 | 未做的事 | 本次核查没有启动或停止宿主、登录账号或发布。回环端口 7899 仍由预存工作台进程监听（PID 71960，父 PID 46704，父进程路径 `D:\Projects\Easel-Workbench\.venv\Scripts\python.exe`；命令 `scripts/easel_host.py serve --workbench --port 7899`，2026-11-12 启动）；没有重启该进程，也未把它作为当前代码的验证证据 |
 
 ### Easel 工作台（2026-11-12）
+
+> 历史快照（2026-11-12/13）：下方关于 v0.2.1 的陈述仅描述当时状态。v0.2.1 已于 2026-12-20 退役移除；`.runtime/easel-v030`（v0.3.0）是唯一运行时。
 
 Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只是被调用的库。那需要一个
 可运行实例，而 `.runtime/easel` 不是（它从没有过前端构建、OpenClaw profile 或账号画像）。
@@ -402,7 +412,7 @@ Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只�
 | Skill 目录名 | v0.2.1 的 `skills/openclaw` 和 v0.3.0 的 `skills/builtin` 均有 114 个目录，名称集合完全相同 |
 | 关键文件相同 | `auto-short-video/scripts/assemble.py`、`skills/shared/scripts/tts.py`、`skills/shared/scripts/render_card.py`、`card-design/scripts/card_audit.py`、`gzh-design/scripts/{validate_gzh_html,wrap_preview}.py` 的 SHA-256 一致 |
 | Skill 指引变化 | `auto-short-video/SKILL.md` 将合成器示例路径从 `skills/openclaw` 改为 `skills/builtin`；`tts-voiceover/SKILL.md` 更新共享脚本路径。对比的 `auto-subtitle/SKILL.md` 字节完全相同 |
-| ContentOps 路径耦合 | 合成、卡片审计、文章校验及技能发现现支持两个 skill 根目录；生产 pin 仍通过 v0.2.1 resolver 选择。`assemble_easel.py`、`render_cards.py` 和 `render_article.py` 都提供独立的 `--workbench-runtime` 开关，经共享 resolver 验证上游树、overlay 源文件和生成画像后才返回 v0.3。`m5_production` 仍走生产 resolver，并记录实际合成器路径 |
+| ContentOps 路径耦合 | 合成、卡片审计、文章校验及技能发现现支持两个 skill 根目录；生产 pin 仍通过 v0.2.1 resolver 选择。`assemble_easel.py`、`render_cards.py` 和 `render_article.py` 曾提供独立的 `--workbench-runtime` 开关，经共享 resolver 验证上游树、overlay 源文件和生成画像后才返回 v0.3（历史；该旧开关已于 2026-12-20 移除，单一 v0.3.0 运行时即默认路径）。`m5_production` 仍走生产 resolver，并记录实际合成器路径 |
 | v0.3 工作台路由差异 | 新增的设置、gateway 重启、本地 Agent／模型选择和制品归档 API 仍被默认拒绝宿主封锁。新增回归覆盖代表性 v0.3 路由；API 守卫测试不等于 Agent／工具隔离证明 |
 | 依赖差异 | v0.3.0 声明 `requests>=2.32,<3` 及完整运行时／媒体依赖。候选副本只安装有限的宿主／导入环境；未安装全部上游依赖，也未执行 `pip check` |
 | 迁移结论 | 路径兼容之外，切换本身已完成并留下回执（`runtime/easel-engine-switch.json`）；产物逐字节等同，因此切换没有改变输出。工作台接管（M2）与发布分级（M4）仍未开始 |

@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 at `.runtime/easel-v030/` is the only engine; v0.2.1 is retired and no rollback tree or switch remains. No media render, paid call or publication.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops slice realizes the manual-only X track operations (status, review, package, URL recording, offline metrics) without adding publication or automatic metric collection; the remaining P0 guards (router transitions and named-human/input-hash approval binding, file-verified media type, per-beat evidence, bookend/motion, STRICT production) close the V1–V10 requirements without changing product scope.
@@ -106,9 +107,9 @@ is not a delivery record. This is a placeholder, not a publishing capability.
 
 Verified 2026-12-08 on `main` @ `7afd0c9d`:
 
-- Easel v0.3.0 is the active production pin (commit `bb3c8ff`, tree digest and
-  blob counts recorded in `runtime/easel-pins.json`); v0.2.1 is the rollback
-  tree. Upstream stays unmodified.
+- Easel v0.3.0 is the single production engine (commit `bb3c8ff`, tree digest and
+  blob counts recorded in `runtime/easel-pins.json`); v0.2.1 was retired on
+  2026-12-20. Upstream stays unmodified.
 - The Owner adopted the full Easel system as the production base (ADR-016).
   The host is served only through a loopback, read-only guard; host readiness
   depends on the interpreter's installed packages (FastAPI/uvicorn are present
@@ -189,10 +190,10 @@ See [MEDIA-PROVIDER-CONTRACT.md](MEDIA-PROVIDER-CONTRACT.md).
 ## 14. Easel Integration
 
 - Pinned **v0.3.0** since 2026-11-15 (commit `bb3c8ff`, 1071 baseline blobs + 14 overlay
-  files verified); v0.2.1 stays installed as the rollback tree. The pin lives in
-  `runtime/easel-pins.json`; `runtime/easel.lock.json` is a projection of its
-  `active` engine and code carries no commit literal. `scripts/easel_engine.py`
-  moves `active` and records each move in `runtime/easel-engine-switch.json`
+  files verified) and the **only** installed engine since 2026-12-20. The pin lives in
+  `runtime/easel-pins.json`; `runtime/easel.lock.json` is its projection and code
+  carries no commit literal. `scripts/easel_engine.py` verifies/installs this single
+  engine (no multi-engine switch or rollback tree)
 - Extension priority: ADAPTER > EXTENSION > CUSTOM SKILL > PATCH > FORK
 - No upstream source modification
 - Upgrade requires Founder approval + regression suite

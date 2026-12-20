@@ -27,15 +27,15 @@ works. What we need from here is our own tuning, not their next release.
 | Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
 | Tree digest | `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8` (1073 blobs) |
 | Release date | 2026-10-12 |
-| Adopted | 2026-11-15 (`scripts/easel_engine.py switch v0.3.0`) |
+| Adopted | 2026-11-15; the only engine since 2026-12-20 (`scripts/easel_engine.py verify v0.3.0`) |
 | Lock file | `runtime/easel.lock.json` — **derived** from the registry below; do not edit by hand |
 | Source of truth | `runtime/easel-pins.json` — its `active` engine is what the lock projects, and code reads it instead of carrying a commit |
-| Provenance | `runtime/easel-runtime-v0.3.0.json` (per-engine; the legacy single file stays v0.2.1's) |
+| Provenance | `runtime/easel-runtime.json` (single active engine) |
 | Local path | `.runtime/easel-v030/` (gitignored) |
 | Acquisition | Pinned archive rebuild, installed by `scripts/easel_engine.py install`, which compares every file against `runtime/easel-workbench-upstream-tree.json` (or the overlay record for tuning) before copying |
 | Verification | 1071 baseline blobs matched upstream + 14 overlay files matched their recorded digests, verified in overlay mode against the local pinned tree cache |
-| Rollback tree | v0.2.1 / `3fe2d99` at `.runtime/easel/`, 982 blobs verified, `python scripts/easel_engine.py switch v0.2.1` |
-| Switch record | `runtime/easel-engine-switch.json` — append-only |
+| Retired version | v0.2.1 was retired on 2026-12-20; its tree and provenance/switch records were removed. Only v0.3.0 is installed |
+| Switch record | none — single engine; `runtime/easel-engine-switch.json` was removed |
 
 ## Rules
 
@@ -56,14 +56,11 @@ works. What we need from here is our own tuning, not their next release.
    Absent that instruction, the answer to "upstream has a new release" is:
    nothing to do.
 
-6. **Two trees, two roles.** Since 2026-11-15 `.runtime/easel-v030/` (v0.3.0) is
-   the **production engine**; `.runtime/easel/` (v0.2.1) is the **rollback tree**
-   and stays installed so a bad render can be undone with one command. Both are
-   declared in `runtime/easel-pins.json`; only `active` moves. The earlier
-   extracted `D://Projects//Easel-Workbench` remains a preserved snapshot. Moving
-   `active` requires the upgrade gate below and goes through
-   `scripts/easel_engine.py switch`, which verifies before it writes. See
-   *Workbench instance* at the end of this document.
+6. **Single active engine.** `.runtime/easel-v030/` (v0.3.0) is the only installed
+   runtime. The v0.2.1 rollback tree was retired and removed on 2026-12-20; no
+   second version is declared in `runtime/easel-pins.json` and there is no switch
+   command. `scripts/easel_engine.py` verifies and installs only the declared
+   engine. See *Workbench instance* at the end of this document.
 
 7. **Legacy clone deleted.** `Easel/` (commit `4b9c03c`, never the production
    pin) was removed on 2026-11-16 with Founder authorisation, after its two local
@@ -117,8 +114,8 @@ Any step FAIL → keep old pin.
 
 | Upstream | ContentOps | Decision |
 |---|---|---|
-| Easel v0.2.1 | pinned, installed | rollback tree since 2026-11-15 |
-| Easel v0.3.0 | **adopted 2026-11-15** | production; adopted by digest, not tag (ADR-012 D3) |
+| Easel v0.2.1 | retired 2026-12-20 | not installed or supported; tree removed |
+| Easel v0.3.0 | **adopted 2026-11-15** | the only production engine; adopted by digest, not tag (ADR-012 D3) |
 | Easel main | monitored | no production consumption |
 | next release | pending | compatibility gate |
 
@@ -137,9 +134,9 @@ Three facts decide it:
 
 1. **Skill paths moved.** Every skill moved from `skills/openclaw/` to
    `skills/builtin/`, and `auto-short-video/scripts/assemble.py` changed. The
-   ContentOps composition, card, article and skill-catalog adapters now support
-   both roots, preferring `openclaw` for the production pin. Focused path and
-   guard tests pass, but this is not render or runtime acceptance.
+   ContentOps composition, card, article and skill-catalog adapters now use only
+   the `skills/builtin` root; the v0.2.1 `openclaw` layer is retired. Focused
+   path and guard tests pass, but this is not render or runtime acceptance.
 2. **The tag was force-replaced.** Upstream published v0.3.0, then replaced it
    while keeping the version number. A tag that can be replaced is not a pin.
    Any future adoption must record a **content digest**, not only a tag.
@@ -157,33 +154,18 @@ continues to deny those routes; representative deny tests are in
 `requests>=2.32,<3` and a broad media/runtime dependency set. The candidate has
 not had that full dependency set installed or validated with `pip check`.
 
-Candidate-only local composition, card audit and article validation each have
-an explicit `--workbench-runtime` switch. They share
-`resolve_easel_workbench()`, which requires an upstream, overlay-source and
-generated-profile verification pass. At the time of this measurement the default
-commands still selected the v0.2.1 runtime; since 2026-11-15 the default is
-v0.3.0.
-
-On Windows, the candidate entry points are:
-
-```powershell
-python scripts/assemble_easel.py projects/<project> --workbench-runtime --out-name easel
-python scripts/render_article.py projects/<project> --workbench-runtime
-```
-
-Candidate videos are written below `work/easel-v030-candidate/<run-id>/final/`
-and article previews below `work/easel-v030-article/<run-id>/`; their receipts
-are separate files under the project `receipts/`. These commands require the
-existing project inputs and verified candidate runtime. The current changes
-have not been run or accepted; candidate output remains subject to QC and human
-review, with `production_ready=false` and `publish_authorized=false`. Windows
-Agent isolation and execution are not established by these commands.
+Default composition, card, article and host commands resolve the single v0.3.0
+runtime at `.runtime/easel-v030/`; no candidate or switch flag is required.
+Overlay/profile verification is exposed by `resolve_easel_workbench()` for host
+and sandbox helpers. Outputs remain subject to QC and human review, with
+`production_ready=false` and `publish_authorized=false`. Windows Agent isolation
+and execution are not established by these commands.
 
 ## Host adoption (ADR-016, 2026-11-02)
 
-The Owner adopted the full Easel system as the production base. That changes
-the **target** surface, not the pin at the time: v0.2.1 stayed read-only, and
-the v0.3.0 adoption itself was completed later, on 2026-11-15. The host is served only through
+The Owner adopted the full Easel system as the production base (ADR-016).
+v0.3.0 was adopted on 2026-11-15 and became the only engine on 2026-12-20
+(v0.2.1 retired). The host is served only through
 `src/contentops/easel/` on loopback with a read-only allowlist; the upstream
 `0.0.0.0`/`CORS *` entry point is never executed directly. A capability being
 present upstream is still not evidence that this repository verified it.
@@ -226,26 +208,27 @@ The watcher only: DETECT → CLASSIFY → REPORT.
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
 
-Checks all 982 upstream blobs against local files. Tamper test included.
+Checks the 1071-blob upstream baseline plus declared overlays (1073 tree blobs) against local files. Tamper test included.
 
 ## Workbench instance
 
-The Owner's 2026-11-12 decision is to run a mature Easel as the base and tune it,
-not to keep calling the pinned v0.2.1 library. The current candidate was
-reconstructed from the full commit archive on 2026-11-13. The earlier extracted
-tree is retained unchanged as a historical snapshot:
+The Owner's 2026-11-12 decision was to run a mature Easel as the base and tune
+it. The single active instance is `.runtime/easel-v030/`, rebuilt from the full
+v0.3.0 commit archive and verified with overlay/profile digests. v0.2.1 was
+retired and removed on 2026-12-20. Historical rebuild snapshots outside the
+repository remain unchanged:
 
 ```
-D:\Projects\_worktrees\easel-v030-rebuild-20261113b  recorded v0.3.0 candidate + overlays
+D:\Projects\_worktrees\easel-v030-rebuild-20261113b  recorded v0.3.0 rebuild snapshot
 D:\Projects\Easel-Workbench                         earlier extracted snapshot, preserved
-.runtime/easel                                       (this repo) rollback tree, v0.2.1 (production engine is .runtime/easel-v030)
+.runtime/easel-v030                                  (this repo) the single active verified instance
 ```
 
 | Property | Value |
 |---|---|
 | Version | v0.3.0, commit `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
 | Upstream tree digest | `c26fc96a653c0ff25ef3bc7486eee372c81f44e67d5ff2c30f1786c63c7d4ec8` |
-| Skill root | `skills/builtin/` (v0.3.0 moved them out of `skills/openclaw/`) |
+| Skill root | `skills/builtin/` (single v0.3.0 layout; `skills/openclaw/` retired) |
 | Tuning recorded in | `runtime/easel-workbench-overlay.json` |
 | Verified with | `python scripts/verify_easel_runtime.py --overlay` |
 | Clean rebuild | `python scripts/rebuild_easel_workbench.py --destination <new-absolute-path>` |

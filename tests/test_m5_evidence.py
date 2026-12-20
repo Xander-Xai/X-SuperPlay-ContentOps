@@ -85,37 +85,12 @@ def _write_import_receipt(asset: Path) -> dict:
     return receipt
 
 
-def test_workbench_composer_requires_a_verified_overlay():
-    import resolve_easel
-
-    with tempfile.TemporaryDirectory() as tmp:
-        candidate = Path(tmp) / "candidate"
-        script = (candidate / "skills" / "builtin" / "auto-short-video"
-                  / "scripts" / "assemble.py")
-        script.parent.mkdir(parents=True)
-        script.write_text("# verified fixture\n", encoding="utf-8")
-        with mock.patch.object(resolve_easel, "resolve_easel_workbench", return_value={
-                "status": "OK", "easel_dir": str(candidate)}):
-            # The resolver returns a resolved path; a Windows runner hands back an 8.3
-            # short form of the temp directory, so both sides must be resolved.
-            assert assemble_easel._upstream_assemble(
-                workbench_runtime=True) == script.resolve()
-        with mock.patch.object(resolve_easel, "resolve_easel_workbench", return_value={
-                "status": "BLOCKED", "reasons": ["extra file"]}):
-            try:
-                assemble_easel._upstream_assemble(workbench_runtime=True)
-            except RuntimeError as exc:
-                assert "not verified" in str(exc)
-            else:
-                raise AssertionError("mismatched candidate must not reach composer")
-
-
-def test_default_composer_still_resolves_only_the_production_pin():
+def test_production_composer_resolves_only_the_pinned_engine():
     import resolve_easel
 
     with tempfile.TemporaryDirectory() as tmp:
         easel_root = Path(tmp) / "pinned"
-        expected = (easel_root / "skills" / "openclaw" / "auto-short-video"
+        expected = (easel_root / "skills" / "builtin" / "auto-short-video"
                     / "scripts" / "assemble.py")
         expected.parent.mkdir(parents=True)
         expected.write_text("# pinned fixture\n", encoding="utf-8")
@@ -888,8 +863,7 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
 
 
 TESTS = [
-    test_workbench_composer_requires_a_verified_overlay,
-    test_default_composer_still_resolves_only_the_production_pin,
+    test_production_composer_resolves_only_the_pinned_engine,
     test_workbench_resolver_requires_generated_profile_overlay_verification,
     test_artifact_hashes_bytes_and_records_permission,
     test_permission_none_is_not_evidence_capable,

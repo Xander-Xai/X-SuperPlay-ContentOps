@@ -2,6 +2,9 @@
 
 [简体中文](PRD-EASEL-V030-FOUNDATION.md) | [English](PRD-EASEL-V030-FOUNDATION.en.md)
 
+> **历史文档（2026-12-20 注）：** 本文是 v0.3.0 接入前的 Proposed 需求书，其中 v0.2.1 / 双树 / 回滚设计已不适用。实际落地保持单一引擎：v0.3.0 是唯一安装的引擎，v0.2.1 已退役移除（见 `docs/UPSTREAM-EASEL.md`、`docs/CURRENT-STATE.md`）。
+>
+> Last verified: 2026-12-20 (historical note). The v0.3.0 adoption/dual-tree plan in this document is historical; v0.3.0 is the only installed engine and v0.2.1 was retired on 2026-12-20.
 > Last verified: 2026-12-13（#259 合并后）。在 `main` 上复核 `easel/driver.py`、`produce_video.py` 与 `platforms/delivery_gate.py`：`--mode STRICT` 生产默认、AUTO/REVIEW 需显式 `--diagnostic`、bookend 未确认时失败关闭、交付 blocker 按权限分级，均与下文一致；状态仍为 **Proposed**。注意：§0 表格的「当前生效 pin v0.2.1」是本文撰写时的基线快照；当前生效引擎以 `runtime/easel-pins.json` 为准（v0.3.0 生效，v0.2.1 为回滚树）。
 > Last verified: 2026-12-12（整合分支）。对照当前 `easel/driver.py`、`produce_video.py` 与 `platforms/delivery_gate.py` 复核：生产视频步骤必须以 `--mode STRICT` 运行（driver 拒绝非 STRICT 的 produce 步骤），`produce_video` 默认 STRICT，AUTO/REVIEW 需显式 `--diagnostic`，已记录的 bookend 意图未确认时失败关闭，交付 blocker 按权限分级。状态仍为 **Proposed**；pin 未变。
 > Last verified: 2026-11-16 on `main`. 状态：**Proposed** — 等待 Founder 批准。

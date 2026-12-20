@@ -60,7 +60,9 @@ REGISTRY_REL = Path("runtime") / "easel-pins.json"
 
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_LAYOUTS = ("openclaw", "builtin")
+#: Single-engine repository: v0.3.0 is the only declared engine and uses the
+#: builtin skill layout. v0.2.1 and its openclaw layout were retired.
+_LAYOUTS = ("builtin",)
 
 
 class PinError(RuntimeError):
@@ -232,6 +234,12 @@ def load(root: Path | str | None = None) -> Registry:
     entries = data.get("engines")
     if not isinstance(entries, dict) or not entries:
         raise PinError("pin registry must declare a non-empty engines object")
+    if len(entries) != 1:
+        raise PinError(
+            "pin registry must declare exactly one engine; "
+            f"found {len(entries)} entries ({', '.join(sorted(map(str, entries)))}). "
+            "Only v0.3.0 is kept installed; remove the retired engine entry."
+        )
 
     engines: dict[str, Engine] = {}
     errors: list[str] = []

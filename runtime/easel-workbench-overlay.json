@@ -22,7 +22,7 @@
     },
     "note": "v0.3.0's tag was force-replaced upstream, so the tag name is not an identity. This commit SHA plus the blob comparison is the identity.",
     "skill_root": "skills/builtin",
-    "skill_root_note": "v0.2.1 used skills/openclaw; v0.3.0 moved every skill to skills/builtin. The 114 skill directories are the same set."
+    "skill_root_note": "Single layout since 2026-12-20: v0.3.0 uses skills/builtin (114 skills); the retired v0.2.1 skills/openclaw layout is not supported."
   },
   "overlay": {
     "directories": [
@@ -52,7 +52,7 @@
       "profiles/x-superplay-future-intelligence/memory.md": "8f2453c20550fbf2c914c1036410b5fb43ae97e16f76450c5d12ec6e7a3f606b",
       "profiles/x-superplay-future-intelligence/platforms.md": "576e171edd0c761e37182fd05a14faa1d000f198a53c38489bfe7bded3d52abd",
       "profiles/x-superplay-future-intelligence/preferences.md": "262d1204f39b3a452035003507ebebdb83dd522968955548d5e79ba89f3e51d5",
-      "profiles/x-superplay-future-intelligence/style.md": "e7bfa1bf3a60e7cbf8a122cff87898a5c4899783ee411af7ea0d73e3f7dd1690",
+      "profiles/x-superplay-future-intelligence/style.md": "3359eac0a7378728db689628ea8dec9a3b3f980629999a5a683747ed514d11e2",
       "skills/builtin/video-script/SKILL.md": "7291b3b04946d51131e7832ea7003567b8edd984a71bbb166481416f6311dc26",
       "skills/builtin/video-script/references/benchmark-playbook.md": "c6de4f32547b58990774ab2770cf46fc5cdecdfbf51dbd8cfd76352042d911a0"
     },

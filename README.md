@@ -4,6 +4,8 @@
 
 简体中文 | [English](README.en.md)
 
+> Last verified: 2026-12-20 (single Easel version migration). v0.3.0 (`.runtime/easel-v030/`) is the only pinned engine; v0.2.1 was retired and removed; card/article/host defaults use v0.3.0. No media render, paid call or publication.
+> 最后验证：2026-12-20（单一 Easel 版本迁移）。v0.3.0（`.runtime/easel-v030/`）是唯一固定引擎；v0.2.1 已退役并从本机移除，不再有回滚树或双版本开关。卡片/文章/宿主默认均指向 v0.3.0；未渲染媒体、未调用付费、未发布。
 > 最后验证：2026-12-17（X 本地候选）。写作经验单独私有保存；复盘显式核对账号与同龄反馈，所有发布仍由人操作。见 [X 本地学习手册](docs/X-LOCAL-LEARNING-LOOP.md)。
 > Last verified: 2026-12-17 (X local candidate relying on private records and preserving manual-only publication).
 > 最后验证：2026-12-12（M1 X 日常运营切片 + P0 安全收口，分支 `integration/m1-p0-20261212`）。新增只读 X 日常控制台（`scripts/x_daily.py` 基于 `src/contentops/workflow/x_daily.py`，`MANUAL_ONLY`，永不发布、不调用 X API）：`status` 汇总队列、候选与缺失输入；`draft_post` 绑定 `ContentIntent`，拒绝为改过的主题复用旧审批；`draft_reply` 仅作建议；长文为 `NOT_SUPPORTED`。P0 其余守卫已实现：路由迁移表与具名审批人/输入哈希绑定、交付 blocker 按权限分级、仅消费 approved Bundle、被拒派生素材优先、按文件核验媒体类型、逐 beat 证据回执、bookend 失败即关闭、`motion:none` 生效、生产默认 `STRICT`。未发生真实付费调用、发布或媒体渲染。
@@ -43,7 +45,7 @@ ContentOps 把真实业务工作（GitHub 仓库、实验、研究、线上反�
 
 | 项目 | 所在层 | 状态（2026-12-08 核实） |
 |---|---|---|
-| Easel 运行时 | `main` | **v0.3.0 为生产引擎**（commit `bb3c8ff`，2026-11-15 切换；上游基线 1071 个 blob + 已登记 overlay，树共 1073 个 blob，见 `runtime/easel-pins.json`）。v0.2.1 为回滚树 |
+| Easel 运行时 | `main` | **v0.3.0 为唯一生产引擎**（commit `bb3c8ff`；上游基线 1071 个 blob + 已登记 overlay，树共 1073 个 blob，见 `runtime/easel-pins.json`）。v0.2.1 已于 2026-12-20 退役，不再安装或支持 |
 | 稳定生产入口（`make_content.py`、`production_gates.py`） | `main` | 已实现：8 个失败即拒绝的 VIDEO 门禁（含签署的 pre-copy research 门禁）与 6 个 GRAPHIC_TEXT 门禁。直接运行 `m5_production.py` / `produce_video.py` 仍是**诊断**路径，不过门禁 |
 | 视频流水线（`run_v1.py`） | `main` | 已实现（`easel` + 诊断用 `fallback`）；`production_ready: false` |
 | M5 证据优先链（`m5_production.py`） | `main` | 已实现，并在 `projects/m5-media-use` 完成集成验证；可选 ASR 旁白回检；`production_ready: false`、`PENDING_FOUNDER_REVIEW` |
@@ -227,11 +229,11 @@ python scripts\qc_video.py projects\my-video
 | 属性 | 值 |
 |---|---|
 | 仓库 | https://github.com/ZJU-REAL/Easel |
-| Tag | v0.3.0（生产）；v0.2.1（回滚） |
+| Tag | v0.3.0（唯一固定版本） |
 | Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
-| 本地路径 | `.runtime/easel-v030/`；回滚树 `.runtime/easel/` |
+| 本地路径 | `.runtime/easel-v030/`（唯一运行时树） |
 | 唯一来源 | `runtime/easel-pins.json`——代码读其 `active` 引擎，不再各自携带 commit |
 | 锁文件 | `runtime/easel.lock.json`（由 pins 派生） |
-| 升级 | 需要 Founder 批准 + 回归套件；上游 tag 曾被强制替换，身份以 commit + 树摘要为准 |
+| 升级 | 单一版本，不提供回滚树；需要 Founder 批准 + 回归套件；上游 tag 曾被强制替换，身份以 commit + 树摘要为准 |
 
 完整策略见 [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md)。

@@ -23,6 +23,7 @@ If not → don't do it now.
 6. **Frozen engine, no upstream following.** New upstream releases, tags and `main`
    commits are information only. A change to the engine happens when the Founder asks for
    that specific change, and then through the process in `docs/UPSTREAM-EASEL.md`.
+   v0.2.1 is retired (2026-12-20); do not install or keep a second Easel version.
 7. **FAIL is FAIL.** Never silently degrade to pass QC. Fallback marks `production_ready: false`.
 8. **Keep review and execution separate.** Local, non-paid Huashu draft rendering may run in `AUTO` and `REVIEW` without per-project execution grants or copy approval. It must stay project-local, use the pinned installed runtime and authorized assets, and keep `production_ready: false` / `publish_authorized: false` until required human review. Paid/network actions, unclear asset rights, and external publication retain their own gates; never bypass them.
 9. **No direct push to main.** All changes via PR. `main` is **PROTECTED** (enabled 2026-10-31): required checks `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks`; PR required; no force push; no deletion; linear history. Required approval count is 0 while the owner works solo; raise it to 1 when a second reviewer exists.
@@ -78,7 +79,7 @@ Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaro
 ### Allowed
 
 - "Official implements X" (cite README / source)
-- "v0.2.1 release shows Y"
+- "v0.3.0 release shows Y"
 - "Doctor output shows A" (with receipt)
 
 ### Forbidden
@@ -122,9 +123,9 @@ No receipt = task not done.
 
 ## 6. File Discipline
 
-- Don't modify Easel source (`.runtime/easel/`).
+- Don't modify Easel source (`.runtime/easel-v030/`).
 - Don't commit `.runtime/`, `Easel/`, `.env`, `.verify-tmp/`, `docs/ai-provider-selection.md`.
-- Use helper scripts, not bare `cd .runtime/easel && python ...`.
+- Use helper scripts, not bare `cd .runtime/easel-v030 && python ...`.
 - Don't copy Easel source code into the repo.
 
 ## 7. Canonical Docs Map

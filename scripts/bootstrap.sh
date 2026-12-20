@@ -2,7 +2,7 @@
 # Bootstrap X-SuperPlay-ContentOps runtime on Linux / WSL2 / macOS.
 #
 # - Checks git, python>=3.10, node>=22.19, ffmpeg, ffprobe
-# - Clones Easel into .runtime/easel/ at the pinned commit
+# - Clones Easel into .runtime/easel-v030/ at the pinned commit
 # - Verifies HEAD matches runtime/easel.lock.json
 # - Does NOT auto-upgrade upstream
 
@@ -11,7 +11,7 @@ set -euo pipefail
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 ROOT="$( cd "$SCRIPT_DIR/.." && pwd )"
 LOCK="$ROOT/runtime/easel.lock.json"
-EASEL_DIR="$ROOT/.runtime/easel"
+EASEL_DIR="$ROOT/.runtime/easel-v030"
 
 red()    { printf "\033[31m%s\033[0m\n" "$*"; }
 green()  { printf "\033[32m%s\033[0m\n" "$*"; }
