@@ -246,6 +246,9 @@ def test_status_reports_queue_and_missing_inputs_honestly():
         assert queue["candidates"] == 0, queue
         assert state["candidates"]["count"] == 0, state["candidates"]
         assert state["candidates"]["domains"] == [], state["candidates"]
+        assert state["data_source"]["kind"] == "public_template", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
+        assert state["project"] == "projects/x-growth-en", state
 
         missing = _codes(state["missing_inputs"])
         assert "ACCOUNT_HANDLE_UNCONFIRMED" in missing, state["missing_inputs"]
@@ -256,6 +259,22 @@ def test_status_reports_queue_and_missing_inputs_honestly():
         (project / "templates" / "posts.csv").unlink()
         after = x_daily.today_status(repo, project)
         assert "POSTS_CSV_MISSING" in _codes(after["missing_inputs"])
+
+
+def test_external_private_project_is_marked_and_its_path_is_hidden():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = _project(str(Path(tmp) / "outside"))
+        _write_posts_csv(project, [])
+        _write_snapshots_csv(project)
+        state = x_daily.today_status(repo, project)
+
+        assert state["data_source"]["kind"] == "private_ledger", state
+        assert state["data_source"]["is_real_operating_queue"] is True, state
+        assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
+        # No response field may carry the real host-local operating path.
+        assert str(project) not in json.dumps(state, ensure_ascii=False), state
+        assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
 
 
 # ---------------------------------------------- AC-M1-02: offline discovery
@@ -424,6 +443,9 @@ def test_workspace_and_cli_share_the_service_and_error_codes():
         assert "X daily" in page
         assert "MANUAL_ONLY" in page
         assert "package_post" in page
+        assert "Data source: public_template" in page, page
+        assert "real_operating_queue=false" in page, page
+        assert "projects/x-growth-en" in page, page
         assert editorial_workspace.revision(directory) == before
 
         # A service refusal is rendered by its code, never as a success state.

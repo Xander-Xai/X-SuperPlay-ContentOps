@@ -41,6 +41,10 @@ EXIT_PASS, EXIT_REFUSED, EXIT_MISUSE = 0, 1, 2
 
 def _print_status(state: Dict[str, Any]) -> None:
     print(f"X daily status  {state['as_of']}  ({state['account_slug']})")
+    source = state.get("data_source") or {}
+    print(f"  source    : {source.get('kind', 'unknown')}  "
+          f"(real_operating_queue={str(bool(source.get('is_real_operating_queue'))).lower()})")
+    print(f"  project   : {state.get('project', 'unknown')}")
     print(f"  workspace : {state['workspace']['state']}"
           + (f" [{state['workspace']['code']}]" if state['workspace'].get('code') else ""))
     budget = state["budget"]
