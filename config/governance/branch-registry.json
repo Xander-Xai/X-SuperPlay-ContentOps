@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "docs/contentops-loop-handoff-20261220",
+      "pr": 380,
+      "created": "2026-12-20",
+      "purpose": "Final documentation-only handoff of deduplicated offline evidence and public runtime and platform research; no production change or resumed loop (Refs #290)",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
