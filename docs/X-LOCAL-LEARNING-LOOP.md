@@ -168,7 +168,7 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 普通单帖或单条评论请求保持简短：一条决策与一条草稿（必要时一句 `OBSERVE` / `SKIP` 原因），不强制输出七维表、学习或关系分析。所有动作仍是 `MANUAL_ONLY`：不发布、不点赞、不关注、不私信、不抓取。
 
-`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）、`private_fixture`（`false`，仓库外但没有获授权配置或可核实来源，或没有运营记录；合成夹具同样归此类）或 `private_ledger`（`true`，仓库外且确有运营记录，并依据已确认账号配置 `handle_status=CONFIRMED` 或已核实的发布回执）。回执含 `basis` 说明依据；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，外部工作区显示为 `<PRIVATE_ROOT>/editorial-ops`，不输出本机真实私有路径。不得把模板、空夹具或含合成记录的外部夹具当作真实运营队列汇报。
+`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）、`private_fixture`（`false`，仓库外但没有获授权配置或可核实来源，或没有运营记录；合成夹具同样归此类）或 `private_ledger`（`true`，仓库外且确有运营记录，并满足以下之一：已核实发布回执与该目录中的 published 记录匹配；或已确认账号配置 `handle_status=CONFIRMED` 且该目录中的 published 行/记录的状态 URL 属于该 handle）。仅有已确认账号 handle 和任意非空 CSV 不足以标为真实队列。回执含 `basis` 说明依据；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，外部工作区显示为 `<PRIVATE_ROOT>/editorial-ops`，不输出本机真实私有路径。不得把模板、空夹具或含合成记录的外部夹具当作真实运营队列汇报。
 
 ## 8. 经验台账与反馈门禁
 

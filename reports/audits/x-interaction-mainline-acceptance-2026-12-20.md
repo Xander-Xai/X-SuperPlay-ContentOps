@@ -19,18 +19,18 @@
 
 ### 2.1 真实运营队列识别与私有路径脱敏
 
-- `src/contentops/workflow/x_daily.py::today_status` 仍输出 `data_source.kind`；外部项目只有在**确有运营记录**且满足以下任一依据时才标 `private_ledger` / `is_real_operating_queue=true`：
-  1. `account_dna_confirmed_handle`：账号 DNA `publication.handle_status=CONFIRMED` 且 handle 合法（`_confirmed_account_handle`）；
-  2. `verified_publication_source`：存在 `receipts/x-publish-*.json`（schema `contentops.x-post-gate/v1`、action `mark-published`、handle_status `CONFIRMED_BY_STATUS_URL`），且 `posts.csv` 行或 `posts/<id>.json` 为 published 且 status URL 完全匹配（`_verified_publication_source`）。
-- 外部空夹具、只有合成记录的外部夹具，以及无上述授权/核实依据的外部项目均标 `private_fixture`、`is_real_operating_queue=false`，basis 为 `no_confirmed_account_or_verified_publication_source`；外部项目路径统一显示 `<PRIVATE_ROOT>/x-growth-en`，外部编辑工作区显示 `<PRIVATE_ROOT>/editorial-ops`。`review_post`、`ingest_metrics`、`_discovery` 的工作区/失败详情也做脱敏。
-- 验证：`python tests/test_x_daily.py` → **22/22 ok**（含空夹具、含合成记录夹具、确认 handle、发布回执、工作区脱敏、review/metrics 脱敏、start-topic 元数据）；合成 CLI 运行：外部含记录夹具 → `private_fixture, false`；改为确认 handle → `private_ledger, true, basis=account_dna_confirmed_handle`。
+- `src/contentops/workflow/x_daily.py::today_status` 仍输出 `data_source.kind`；外部项目只有在**确有运营记录**且证据能关联到当前项目目录或该目录中的真实运营记录时，才标 `private_ledger` / `is_real_operating_queue=true`：
+  1. `verified_publication_receipt`：存在 `receipts/x-publish-*.json`（schema `contentops.x-post-gate/v1`、action `mark-published`、handle_status `CONFIRMED_BY_STATUS_URL`），且 `posts.csv` 行或 `posts/<id>.json` 为 published 且 status URL 完全匹配（`_verified_publication_source`）；
+  2. `account_dna_confirmed_handle`：账号 DNA `publication.handle_status=CONFIRMED` 且 handle 合法（`_confirmed_account_handle`），**并且**当前目录存在与已确认 handle 关联的 published 记录：`posts.csv` 行的 `status`、`x_post_url`、`account_handle` 与 handle 一致，或 `posts/<id>.json` 为 published 且 `account_slug`/`status_url` 与账号及 handle 一致（`_confirmed_account_record_source`）。
+- 仅有已确认账号 handle 和任意非空 CSV（包括无关 CSV 或合成 posts.csv 草稿行）不再足以标为真实队列；外部空夹具、含合成记录夹具、无目录内关联记录的外部项目均标 `private_fixture`、`is_real_operating_queue=false`，basis 为 `no_project_record_tied_to_confirmed_account_or_verified_publication_source`；外部项目路径统一显示 `<PRIVATE_ROOT>/x-growth-en`，外部编辑工作区显示 `<PRIVATE_ROOT>/editorial-ops`。`review_post`、`ingest_metrics`、`_discovery` 的工作区/失败详情也做脱敏。
+- 验证：`python tests/test_x_daily.py` → **23/23 ok**（含空夹具、含合成记录夹具、确认 handle + 无关合成 CSV 为 false、确认 handle + 目录 published 记录为 true、发布回执为 true、工作区脱敏、review/metrics 脱敏、start-topic 元数据）；合成 CLI 运行：已确认账号 + 含合成 CSV 的外部夹具 → `private_fixture, false`；有可核对发布回执及对应记录的外部项目 → `private_ledger, true, basis=verified_publication_receipt`。
 
 ### 2.2 Editorial Ops X 候选与数据复盘人审回流接入 X 专用 USER_TOPIC
 
 - `scripts/editorial_ops.py::prepare_handoff/route` 对 `platform=x` 的候选调用现有 `scripts/x_daily.py start-topic`（`--project`、`--topic`、`--candidate-id`、`--content-angle`、重复 `--source-url`），不再调用通用 `content_route.py`；回执保留 `route_target=x_daily.start_topic`、`route_mode=USER_TOPIC`、`source_urls`、`router_intent_id`、`router_intent_digest`、`content_intent`，校验候选 ID、来源链接、主题、角度与 `approval_status=pending`；非 X 候选保持原 `content_route.py` 路径。新增 `--x-project`。
 - `scripts/x_learning_loop.py route` 对已复盘且 `DESCRIPTIVE_ONLY` 的人审决定（CONTINUE/ADJUST）也调用同一 `x_daily.py start-topic` USER_TOPIC 入口，将主题、决策角度、证据 URL 传入 `ContentIntent` 并写入 `learning/handoffs/<report>-<decision>.json` 的 `content_intent` / intent ID / digest；不自动批准、生产或发布。新增 `--x-project`。
 - `src/contentops/workflow/x_daily.py::_intent_for_topic` 将候选 ID、来源链接、角度保留在 `ContentIntent.route_context.detail`，来源链接同时保留在 `source_artifact_refs`；`approval_status=pending`、`publish_authorized=false`、`production_ready=false`。
-- 验证：`tests/test_editorial_ops.py` **17 tests OK**、`tests/test_x_learning_loop.py` **41 tests OK**、`tests/test_x_daily.py` **22/22 ok**；另做实际 CLI 合成运行：Editorial Ops 候选 `fcb456fdd67aabf4` → `ROUTED_FOR_HUMAN_REVIEW`，`INTENT-B269B8C6812DEAD0`，来源 `https://example.org/issue/1` 保留；数据复盘合成报告 `XL-7eed367ad9f7990f`（ADJUST）→ `ROUTED_FOR_HUMAN_REVIEW`，`INTENT-9558EC926D0F9525`，digest `9558ec92...`，`approval_status=pending`、`publication_authorized=false`。均为临时合成夹具，不是实际账号操作。
+- 验证：`tests/test_editorial_ops.py` **17 tests OK**、`tests/test_x_learning_loop.py` **41 tests OK**、`tests/test_x_daily.py` **23/23 ok**；另做实际 CLI 合成运行：Editorial Ops 候选 `fcb456fdd67aabf4` → `ROUTED_FOR_HUMAN_REVIEW`，`INTENT-B269B8C6812DEAD0`，来源 `https://example.org/issue/1` 保留；数据复盘合成报告 `XL-7eed367ad9f7990f`（ADJUST）→ `ROUTED_FOR_HUMAN_REVIEW`，`INTENT-9558EC926D0F9525`，digest `9558ec92...`，`approval_status=pending`、`publication_authorized=false`。均为临时合成夹具，不是实际账号操作。
 
 ## 3. 验收口径与状态词
 
@@ -299,7 +299,7 @@
 |---|---|---|---|
 | L1 需求完整性 | 全部原始需求；无遗漏、无替换、无弱化 | STATIC_PASS（原文已读取并逐项映射）；REAL NOT_RUN | 原文 TXT 481 行/31,087 字节/SHA-256 `f83a...95ab2`；152 子项+A01–A20+V01–V08+L1–L8 全映射；原文缺失时曾标 BLOCKED_MISSING_BASELINE，现已撤销 |
 | L2 静态实现 | 规则、代码、Skill、接口；每项需求具有对应实现 | STATIC_PASS（逐项矩阵）；部分真实运营项 PARTIALLY_IMPLEMENTED | 矩阵实现位置覆盖 Interaction V1、两个 Skill、experience.py、x_daily.py、editorial_ops.py、x_learning_loop.py、x_post.py 与文档；真实数据项见矩阵 |
-| L3 程序测试 | 功能及异常分支；正向、反向、边界测试通过 | TEST_PASS（目标套件）；最终 CI 见 PR #373 | test_x_daily 22/22、test_editorial_ops 17、test_x_learning_loop 41、test_x_experience_ledger 95、test_x_post 38、test_x_positive_acceptance 12、test_editorial_daily 4、workspace_series 8、score_review 6 等；最新队列/路由改动有正向/负向测试 |
+| L3 程序测试 | 功能及异常分支；正向、反向、边界测试通过 | TEST_PASS（目标套件）；最终 CI 见 PR #373 | test_x_daily 23/23、test_editorial_ops 17、test_x_learning_loop 41、test_x_experience_ledger 95、test_x_post 38、test_x_positive_acceptance 12、test_editorial_daily 4、workspace_series 8、score_review 6 等；最新队列/路由改动有正向/负向测试 |
 | L4 集成验收 | 各运营模块；真实输入输出能够交接 | 合成交接 PASS；REAL NOT_RUN | Editorial Ops X 候选 → x_daily start-topic → pending ContentIntent 合成回执；数据复盘人审 → 同入口合成回执；真实输入输出未运行 |
 | L5 Agent 运行 | 自然语言与 Skill；实际触发并正确执行 | RUNTIME_PASS（四宿主合成会话）；REAL NOT_RUN | Claude Code/Codex/OpenCode/Antigravity c1/c2/c3/c4/c7/c8/c9 通过；Agy c8/c9 需 accept-edits（c8b/c9b）；最新队列/路由改动未重跑四宿主 |
 | L6 跨会话验收 | 学习、保存、检索、应用；全新会话主动调用历史经验 | RUNTIME_PASS（隔离两会话四宿主）；REAL NOT_RUN | c5v2 保存+verify；c6v2 新会话主动检索并实际改变 Hook/结构、记录应用回执；真实私有存储未运行 |

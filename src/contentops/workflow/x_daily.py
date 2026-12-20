@@ -257,13 +257,53 @@ def _verified_publication_source(project: Path, account: Dict[str, Any]) -> bool
     return False
 
 
+def _confirmed_account_record_source(project: Path, account: Dict[str, Any]) -> bool:
+    """A directory record tied to the confirmed handle, not just account identity.
+
+    The account DNA confirms who the account is; it does not prove that an
+    arbitrary external directory is that account's operating queue.  Require a
+    published row or post record in this directory whose status URL belongs to
+    the confirmed handle.  An arbitrary non-empty CSV therefore cannot make the
+    directory a real queue.
+    """
+    confirmed = _confirmed_account_handle(account)
+    if not confirmed:
+        return False
+    for row in _read_posts_csv(project):
+        content_id = str(row.get("content_id") or "").strip()
+        status = str(row.get("status") or "").strip().lower()
+        url = str(row.get("x_post_url") or "").strip()
+        account_handle = str(row.get("account_handle") or "").strip().lstrip("@").lower()
+        if (content_id and status in ("published", "verified_published", "reported_published")
+                and _status_url_handle(url) == confirmed and account_handle == confirmed):
+            return True
+    for content_id in _post_ids(project):
+        path = Path(project) / "posts" / f"{content_id}.json"
+        try:
+            post = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (not isinstance(post, dict) or post.get("status") != "published"
+                or str(post.get("account_slug") or "").strip() != str(account.get("slug") or "")):
+            continue
+        if _status_url_handle(str(post.get("status_url") or "").strip()) == confirmed:
+            return True
+    return False
+
+
 def _queue_authorization(project: Path, account: Dict[str, Any]) -> Optional[str]:
-    """Return the authorization basis for a real private queue, or None."""
+    """Return the authorization basis for a real private queue, or None.
+
+    A confirmed account handle alone is account identity, not evidence that
+    this external directory is the operating ledger.  Accept either a verified
+    publication receipt paired with its record, or a directory record tied to
+    the confirmed handle.
+    """
     if not _has_operating_records(project):
         return None
     if _verified_publication_source(project, account):
         return "verified_publication_receipt"
-    if _confirmed_account_handle(account):
+    if _confirmed_account_record_source(project, account):
         return "account_dna_confirmed_handle"
     return None
 
@@ -743,14 +783,15 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
                 "is_real_operating_queue": True,
                 "basis": basis,
                 "note": "project is outside the public repo, contains operating "
-                        "records, and is identified by existing authorization "
-                        "configuration or a verified publication source",
+                        "records, and is identified by a verified publication "
+                        "source or a directory record tied to the confirmed "
+                        "account handle",
             }
         else:
             data_source = {
                 "kind": "private_fixture",
                 "is_real_operating_queue": False,
-                "basis": "no_confirmed_account_or_verified_publication_source",
+                "basis": "no_project_record_tied_to_confirmed_account_or_verified_publication_source",
                 "note": "project is outside the public repo but is not identified "
                         "as an authorized operating queue; treat its records as "
                         "fixture data, not the real operating queue",

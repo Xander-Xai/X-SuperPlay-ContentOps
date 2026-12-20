@@ -4,7 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-20 (offline X candidate). `x_daily.py status` reports `data_source` (`public_template`, `private_fixture` or `private_ledger`, with a `basis` for authorized or verified sources) and masks external project paths as `<PRIVATE_ROOT>/x-growth-en` and external editorial workspaces as `<PRIVATE_ROOT>/editorial-ops`; X candidates use the existing `x_daily.py start-topic` USER_TOPIC entry; the four daily natural-language entries and ledger commands are documented in [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) §7–§8.
+> Last verified: 2026-12-20 (offline X candidate). `x_daily.py status` reports `data_source` (`public_template`, `private_fixture` or `private_ledger`; the last only with a verified publication receipt or a directory record tied to the confirmed handle) and masks external project paths as `<PRIVATE_ROOT>/x-growth-en` and external editorial workspaces as `<PRIVATE_ROOT>/editorial-ops`; X candidates use the existing `x_daily.py start-topic` USER_TOPIC entry; the four daily natural-language entries and ledger commands are documented in [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) §7–§8.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the

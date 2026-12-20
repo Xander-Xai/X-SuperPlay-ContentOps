@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-20（X 本地候选，离线）。`x_daily.py status` 输出 `data_source`（`public_template`、`private_fixture` 或 `private_ledger`，获授权或可核实来源附 `basis`），外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，外部编辑工作区显示为 `<PRIVATE_ROOT>/editorial-ops`；X 候选经既有 `x_daily.py start-topic` USER_TOPIC 入口交接；四条日常自然语言入口与台账命令见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) §7–§8。
+> 最后验证：2026-12-20（X 本地候选，离线）。`x_daily.py status` 输出 `data_source`（`public_template`、`private_fixture` 或 `private_ledger`；仅后者需已核实发布回执或与已确认 handle 关联的目录内记录），外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，外部编辑工作区显示为 `<PRIVATE_ROOT>/editorial-ops`；X 候选经既有 `x_daily.py start-topic` USER_TOPIC 入口交接；四条日常自然语言入口与台账命令见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) §7–§8。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行

@@ -296,7 +296,7 @@ def test_external_project_with_synthetic_records_is_not_marked_real_and_path_is_
         assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
 
 
-def test_external_project_with_confirmed_account_config_is_a_private_ledger():
+def test_external_project_with_confirmed_account_config_and_unrelated_csv_is_not_a_private_ledger():
     with tempfile.TemporaryDirectory() as tmp:
         repo = _repo(tmp)
         account_path = repo / "config" / "accounts" / "x-superplay-english.json"
@@ -305,9 +305,39 @@ def test_external_project_with_confirmed_account_config_is_a_private_ledger():
         account["publication"]["handle_status"] = "CONFIRMED"
         account_path.write_text(json.dumps(account), encoding="utf-8")
         project = _project(str(Path(tmp) / "outside"))
-        _write_posts_csv(project, [])
+        _write_posts_csv(project, [{
+            "content_id": "20261030-001", "mode": "workflow_artifact",
+            "status": "draft", "x_post_url": "", "account_handle": ""}])
         _write_snapshots_csv(project)
-        _write_post(project, _post())
+        (project / "templates" / "unrelated.csv").write_text(
+            "foo,bar\n1,2\n", encoding="utf-8")
+        state = x_daily.today_status(repo, project)
+
+        # A confirmed account identity does not prove this directory is its queue.
+        assert state["data_source"]["kind"] == "private_fixture", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
+        assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
+        assert str(project) not in json.dumps(state, ensure_ascii=False), state
+        assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
+
+
+def test_external_project_with_confirmed_account_config_and_directory_record_is_a_private_ledger():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        account_path = repo / "config" / "accounts" / "x-superplay-english.json"
+        account = json.loads(account_path.read_text(encoding="utf-8"))
+        account["publication"]["handle"] = "me"
+        account["publication"]["handle_status"] = "CONFIRMED"
+        account_path.write_text(json.dumps(account), encoding="utf-8")
+        project = _project(str(Path(tmp) / "outside"))
+        url = "https://x.com/me/status/1234567890"
+        post = _post()
+        post.update(status="published", status_url=url)
+        _write_post(project, post)
+        _write_posts_csv(project, [{
+            "content_id": post["content_id"], "mode": post["mode"],
+            "status": "published", "x_post_url": url, "account_handle": "me"}])
+        _write_snapshots_csv(project)
         state = x_daily.today_status(repo, project)
 
         assert state["data_source"]["kind"] == "private_ledger", state
