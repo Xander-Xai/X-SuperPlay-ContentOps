@@ -438,6 +438,67 @@ def render_inline_citations(text: str, warnings: list[str], *, platform_id: str)
     return "".join(parts)
 
 
+def html_source_fence(lines: list[str], start: int) -> tuple[int, str] | None:
+    """Return the inclusive closing index (or end of input) and fence info."""
+    opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", lines[start].removesuffix("\r"))
+    if opening is None:
+        return None
+    marker, info = opening.groups()
+    closing = re.compile(r" {0,3}" + marker[0] + r"{" + str(len(marker)) + r",}[ \t]*")
+    end = start + 1
+    while end < len(lines) and not closing.fullmatch(lines[end].removesuffix("\r")):
+        end += 1
+    return end, info
+
+
+_SOURCE_QUOTE = re.compile(r" {0,3}>[ \t]?(.*)")
+
+
+def html_source_quote(lines: list[str], start: int) -> tuple[int, list[str], bool] | None:
+    """Identify consecutive quote lines; flag nested quotes and quoted fences."""
+    end, quoted = start, []
+    while end < len(lines):
+        match = _SOURCE_QUOTE.fullmatch(lines[end])
+        if not match:
+            break
+        quoted.append(match.group(1))
+        end += 1
+    if not quoted:
+        return None
+    complex_quote = any(line.startswith(("    ", "\t")) or
+                        re.match(r"\s*(?:>|`{3,}|~{3,})", line) for line in quoted)
+    return end, quoted, complex_quote
+
+
+def render_author_html_claim(text: str, warnings: list[str], *, platform_id: str) -> str:
+    """Preserve the author review's exact claim layout while making citations reviewable."""
+    first_source_line = next((line for line in text.split("\n") if line.strip()), "")
+    lines = text.strip().split("\n")
+    parts: list[str] = []
+    i = 0
+    while i < len(lines):
+        # Keep the historically trimmed boundary, but don't turn an indented
+        # sample on the first source line into an active citation after trim.
+        original_line = first_source_line if i == 0 else lines[i]
+        if original_line.startswith(("    ", "\t")):
+            parts.append(escape(lines[i]))
+            i += 1
+            continue
+        fence = html_source_fence(lines, i)
+        if fence is not None:
+            end, _ = fence
+            parts.extend(map(escape, lines[i:end + 1]))
+            i = end + 1
+            continue
+        quote = html_source_quote(lines, i)
+        end, complex_quote = (quote[0], quote[2]) if quote else (i + 1, False)
+        for line in lines[i:end]:
+            parts.append(escape(line) if complex_quote else
+                         render_inline_citations(line, warnings, platform_id=platform_id))
+        i = end
+    return "<p>" + "<br>".join(parts) + "</p>"
+
+
 def _markdown_to_html(body: str) -> str:
     """Minimal, deterministic Markdown → HTML for platform editors.
 

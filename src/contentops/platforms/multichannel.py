@@ -283,15 +283,10 @@ def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]
 
     i = 0
     while i < len(lines):
-        raw = lines[i]
         standalone = i == 0 or not lines[i - 1].strip()
-        fence = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", raw)
-        if fence:
-            marker, info = fence.groups()
-            end = i + 1
-            while end < len(lines) and not re.fullmatch(
-                    r" {0,3}" + marker[0] + r"{" + str(len(marker)) + r",}[ \t]*", lines[end]):
-                end += 1
+        fence = graphic_specs.html_source_fence(lines, i)
+        if fence is not None:
+            end, info = fence
             if not standalone or end == len(lines) or not re.fullmatch(r"[A-Za-z0-9_+.#-]*", info.strip()):
                 unsupported = True
                 flush()
@@ -306,17 +301,10 @@ def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]
                 out.append("<pre><code>" + escape(code) + "</code></pre>")
             i = end + 1
             continue
-        quote = re.fullmatch(r" {0,3}>[ \t]?(.*)", raw)
-        if quote:
-            quoted: list[str] = []
-            while i < len(lines):
-                match = re.fullmatch(r" {0,3}>[ \t]?(.*)", lines[i])
-                if not match:
-                    break
-                quoted.append(match.group(1))
-                i += 1
-            if not standalone or (i < len(lines) and lines[i].strip()) or any(
-                    re.match(r"\s*(?:>|`{3,}|~{3,})", line) for line in quoted):
+        quote = graphic_specs.html_source_quote(lines, i)
+        if quote is not None:
+            i, quoted, complex_quote = quote
+            if not standalone or (i < len(lines) and lines[i].strip()) or complex_quote:
                 unsupported = True
                 flush()
                 plain.extend(lines[i - len(quoted):i])
@@ -325,7 +313,7 @@ def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]
                 flush()
                 out.append("<blockquote>" + "<br>".join(map(inline, quoted)) + "</blockquote>")
             continue
-        plain.append(raw)
+        plain.append(lines[i])
         i += 1
     flush()
     if unsupported:

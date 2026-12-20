@@ -415,6 +415,185 @@ class SharedCopyTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", out["native_preview"]["body"])
 
 
+class NativeAuthorCitationTests(unittest.TestCase):
+    def test_actual_native_review_export_and_exact_preview_binding(self):
+        from html.parser import HTMLParser
+
+        class Parsed(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "a":
+                    self.links.append(dict(attrs)["href"])
+
+        fixture = SharedCopyTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        project, root = fixture.graphic, fixture.root
+        supplemental = project / "00_brief" / "supplemental.txt"
+        collected = b"Fixture supplemental source snapshot."
+        supplemental.parent.mkdir(parents=True, exist_ok=True)
+        supplemental.write_bytes(collected)
+        evidence_pack = project / "00_brief" / "evidence-pack.json"
+        write(evidence_pack, {"items": [
+            {"kind": "document", "document": "00_brief/supplemental.txt", "sha256": shared_copy.digest(collected)},
+            {"kind": "external", "url": "https://example.org/uncaptured-source"},
+        ]})
+        fixture.package()
+        package_path = project / "receipts/graphic-package.json"
+        mother = project / "shared-copy.md"
+        protected = [mother, package_path, fixture.evidence, supplemental, evidence_pack]
+        previous = [path.read_bytes() for path in protected]
+        directory = root / ".local" / "原生审阅"
+        directory.mkdir(parents=True)
+
+        def invoke(cmd, platform, *args):
+            launcher = ("import sys; from pathlib import Path; "
+                        "sys.path.insert(0, sys.argv.pop(1)); import native_editorial_draft as cli; "
+                        "cli.ROOT = Path(sys.argv.pop(1)); cli.main()")
+            return hidden_run(
+                [python_executable(), "-c", launcher, str(ROOT / "scripts"), str(root),
+                 cmd, "--project", str(project), "--platform", platform, *args],
+                cwd=root, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                capture_output=True, text=False, check=False,
+            )
+
+        def result(cmd, platform, *args):
+            run = invoke(cmd, platform, *args)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return json.loads(run.stdout)
+
+        for platform, prefix in (("wechat_article", "WECHAT"), ("toutiao", "TOUTIAO")):
+            with self.subTest(platform=platform):
+                draft = result("plan", platform)
+                draft["title"] = "How graph state works"
+                draft["title_review_note"] = "Fixture human reads exact preview"
+                draft["reviewer"] = "Fixture reviewer"
+                item = draft["claims"][0]
+                item["review_note"] = "Fixture note; no online action"
+                item["draft_text"] = (
+                    "    [开头的缩进示例](https://example.org/indent-start)\n\n"
+                    "核对 [来源](https://example.org/spec?x=1&y=2#proof)。\n"
+                    "> 对照 [说明](https://example.org/notes)。\n\n"
+                    "> ```text\n> [引文代码](https://example.org/quoted-code)\n> ```\n\n"
+                    "``[字面代码](https://example.org/inline)``\n"
+                    "\t[内文缩进示例](https://example.org/indent-inner)\n"
+                    "```text\n[程序样例](https://example.org/code)\n```\n"
+                    "```text\n[未闭合](https://example.org/unclosed)"
+                )
+                draft_path = directory / f"{platform}-draft.json"
+                write(draft_path, draft)
+                draft_bytes = draft_path.read_bytes()
+                draft_args = ("--draft", str(draft_path), "--confirm")
+                sign = ("--reviewer", "Fixture reviewer", "--opinion", "Exact local preview")
+                reviewed = result("review", platform, *draft_args)
+                self.assertEqual(reviewed, result("review", platform, *draft_args))
+                self.assertEqual(reviewed["status"], "REVIEWED_DRAFT_ONLY")
+                self.assertEqual(reviewed["claim_ids"], [item["claim_id"]])
+                self.assertEqual(reviewed["binding"], draft["binding"])
+                self.assertFalse(reviewed["production_ready"] or reviewed["publish_authorized"])
+                preview = reviewed["native_preview"]
+                dom = Parsed()
+                dom.feed(preview["body"])
+                self.assertEqual(dom.links, ["https://example.org/spec?x=1&y=2#proof", "https://example.org/notes"])
+                self.assertIn("&gt; 对照", preview["body"])
+                self.assertIn("```text<br>[程序样例](https://example.org/code)<br>```", preview["body"])
+                self.assertIn("[未闭合](https://example.org/unclosed)", preview["body"])
+                self.assertEqual("（来源：" in preview["body"], platform == "wechat_article")
+                self.assertTrue(any(w.startswith(prefix + "_NATIVE_LINKS_UNVERIFIED:") for w in preview["warnings"]))
+                self.assertFalse(any(w.startswith("HTML_LINK_DEGRADED:") for w in preview["warnings"]))
+
+                approval = result("approve", platform, *draft_args, *sign)
+                self.assertEqual(approval["preview_sha256"], shared_copy.digest(shared_copy.encode(preview)))
+                approval_path = directory / f"{platform}-approval.json"
+                write(approval_path, approval)
+                approval_bytes = approval_path.read_bytes()
+                # The legacy renderer approved literal text, not these links.
+                # Its fingerprint is not implicitly promoted to the new preview.
+                from html import escape
+                from contentops.platforms import graphic_specs
+                old_preview = graphic_specs.shape(
+                    platform, draft["title"], "<p>" + escape(item["draft_text"].strip()).replace("\n", "<br>") + "</p>"
+                )
+                old_path = directory / f"{platform}-legacy-approval.json"
+                write(old_path, {**approval, "preview_sha256": shared_copy.digest(shared_copy.encode(old_preview))})
+                old_bytes = old_path.read_bytes()
+                stale_legacy_output = directory / "stale-legacy-output"
+                stale_legacy = invoke("export", platform, *draft_args, "--approval", str(old_path),
+                                      "--output-dir", str(stale_legacy_output))
+                self.assertEqual(stale_legacy.returncode, 4, stale_legacy.stderr)
+                self.assertIn(b"stale", stale_legacy.stderr)
+                self.assertFalse(stale_legacy_output.exists())
+                self.assertEqual(old_path.read_bytes(), old_bytes)
+
+                export_dir = directory / f"{platform}-可移动产物"
+                export_args = (*draft_args, "--approval", str(approval_path), "--output-dir", str(export_dir))
+                manifest = result("export", platform, *export_args)
+                self.assertEqual(manifest["status"], "OFFLINE_COPY_EXPORTED")
+                self.assertFalse(manifest["production_ready"] or manifest["publish_authorized"])
+                self.assertEqual(manifest["external_action"], "none")
+                self.assertEqual(manifest["approval"], approval)
+                body_name = manifest["body_file"]
+                self.assertFalse(PureWindowsPath(body_name).is_absolute())
+                self.assertEqual(PureWindowsPath(body_name).parent.as_posix(), ".")
+                body = (export_dir / body_name).read_bytes()
+                self.assertEqual(body, preview["body"].encode("utf-8"))
+                self.assertEqual(hashlib.sha256(body).hexdigest(), manifest["body_sha256"])
+                self.assertEqual(manifest, result("export", platform, *export_args))
+                renamed = export_dir.with_name(export_dir.name + "另存")
+                export_dir.rename(renamed)
+                self.assertEqual(manifest, result("export", platform, *export_args[:-1], str(renamed)))
+                self.assertEqual((renamed / body_name).read_bytes(), body)
+                self.assertEqual(draft_path.read_bytes(), draft_bytes)
+
+                if platform == "wechat_article":
+                    # Preview/export for an existing receipt must not serve now-stale
+                    # registered local bytes, and must not rewrite the prior batch.
+                    refused_dir = directory / "no-stale-output"
+                    original_output = (renamed / body_name).read_bytes()
+                    for drift in ("changed", "missing"):
+                        if drift == "changed":
+                            supplemental.write_bytes(b"Updated source content")
+                        else:
+                            supplemental.unlink()
+                        review_drift = invoke("review", platform, *draft_args)
+                        export_drift = invoke("export", platform, *export_args[:-1], str(refused_dir))
+                        for attempt in (review_drift, export_drift):
+                            self.assertEqual(attempt.returncode, 4, attempt.stderr)
+                            self.assertIn(b"EVIDENCE_SOURCE_STALE", attempt.stderr)
+                        self.assertFalse(refused_dir.exists())
+                        self.assertEqual((renamed / body_name).read_bytes(), original_output)
+                        self.assertEqual(approval_path.read_bytes(), approval_bytes)
+                    supplemental.write_bytes(collected)
+                    self.assertEqual(manifest, result("export", platform, *export_args[:-1], str(renamed)))
+
+                modified_path = directory / f"{platform}-modified.json"
+                item["draft_text"] = item["draft_text"].replace("#proof", "#edited")
+                write(modified_path, draft)
+                stale = invoke("export", platform, "--draft", str(modified_path), "--confirm",
+                               "--approval", str(approval_path), "--output-dir", str(renamed))
+                self.assertEqual(stale.returncode, 4, stale.stderr)
+                self.assertIn(b"stale", stale.stderr)
+                self.assertEqual(approval_path.read_bytes(), approval_bytes)
+                self.assertEqual((renamed / body_name).read_bytes(), body)
+
+                item["draft_text"] = "请补 [空引用]() 或核对 [邮件](mailto:editor@example.org)。"
+                write(modified_path, draft)
+                modified_args = ("--draft", str(modified_path), "--confirm")
+                unsupported = result("review", platform, *modified_args)["native_preview"]
+                self.assertIn("[空引用]()", unsupported["body"])
+                self.assertIn("[邮件](mailto:editor@example.org)", unsupported["body"])
+                self.assertNotIn("<a ", unsupported["body"])
+                self.assertTrue(any(w.startswith("HTML_LINK_DEGRADED:") for w in unsupported["warnings"]))
+                declined = invoke("approve", platform, *modified_args, *sign)
+                self.assertEqual(declined.returncode, 4, declined.stderr)
+                self.assertIn(b"HTML_LINK_DEGRADED", declined.stderr)
+                self.assertEqual(approval_path.read_bytes(), approval_bytes)
+        self.assertEqual([path.read_bytes() for path in protected], previous)
+
+
 class TechnicalBlocksExportTests(unittest.TestCase):
     def test_shared_citations_round_trip_in_the_actual_offline_cli(self):
         from html.parser import HTMLParser
