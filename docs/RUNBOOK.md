@@ -115,23 +115,20 @@ Refuses to overwrite existing project.
 
 ## 3.1 Research gate (required before copy approval)
 
-Every piece needs a signed research package before copy approval or production handoff. After appropriate research, prepare an explicitly unapproved local draft for review without a separate preliminary signature. Contract `contentops.precopy-research/v1`; see
+Every piece needs a current agent-checked or human-approved research package before copy approval or production handoff. After appropriate research, prepare an explicitly unapproved local draft for review without a separate preliminary signature. Contract `contentops.precopy-research/v1`; see
 [PRECOPY-RESEARCH.md](PRECOPY-RESEARCH.md).
 
 ```powershell
 python scripts\preresearch.py init --project projects\my-video
 python scripts\preresearch.py intent --project projects\my-video
 # Read the project, verify authoritative sources, fill the four written artifacts.
+python scripts\preresearch.py agent-check --project projects\my-video
 python scripts\preresearch.py check --project projects\my-video
-python scripts\preresearch.py approve --project projects\my-video `
-  --reviewer "Your Name" --opinion "Read the diff and verified the sources" --confirm
 ```
 
-`check` exits 4 while blocked. `approve` requires a named reviewer, a written
-opinion and `--confirm`; there is no `--force`. Editing any research artifact
-after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
+`check` exits 4 while blocked. `agent-check` requires per-source agent check notes and never claims human approval. Editing research artifacts makes the receipt `STALE`. This is the 8th VIDEO / 6th
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
-refuses to record a copy decision without it. Direct `m5_production.py` /
+refuses approval without it; requests for changes can be recorded earlier. Direct `m5_production.py` /
 `produce_video.py` runs remain diagnostic and outside the gate, as before.
 
 ## 4. Prepare source assets
@@ -844,7 +841,7 @@ Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspac
 ## Graphic V2.0 candidate
 
 1. Start or resume the existing graphic project. `python scripts/graphic_project.py new --slug <slug> --title "<title>" --topic "<topic>" --account explorer --source <public-url>` prepares only a local Bundle review packet. Its default location is the gitignored local workspace. `render_gzh_html.py` can render an unapproved **local** preview; no handoff is written.
-2. Complete source permissions, signed `preresearch.py` research, authored mother copy and rights-reviewed images. For generated assets, use the existing `image_task.py --plan` → named owner provider choice → handoff/import or execution → verified task/image ID in `graphic-input.json`. A project preference is not a spend grant. Include an explicit cover, summary, tags and any known editor categories. No legal rights or original authorship is inferred.
-3. The owner runs `python scripts/copy_review.py <slug> --approve-graphic-bundle --reviewer "<human>" --opinion "<decision>" --confirm`. That exact signed research, Bundle, copy, image and cover identity must still match. Do not change `status` by hand. Next run `bundle_handoff.py <bundle.json> --account explorer --format GRAPHIC_TEXT --project-slug <slug> --source-map <source-id>=<production-source-id> --out-project <project>`; then run the existing graphic production check or manual-package command. These actions never authorize publication.
+2. Complete source permissions, agent-checked or human-approved `preresearch.py` research, authored mother copy and rights-reviewed images. For generated assets, use the existing `image_task.py --plan` → named owner provider choice → handoff/import or execution → verified task/image ID in `graphic-input.json`. A project preference is not a spend grant. Include an explicit cover, summary, tags and any known editor categories. No legal rights or original authorship is inferred.
+3. The owner runs `python scripts/copy_review.py <slug> --approve-graphic-bundle --reviewer "<human>" --opinion "<decision>" --confirm`. That exact checked research, Bundle, copy, image and cover identity must still match. Do not change `status` by hand. Next run `bundle_handoff.py <bundle.json> --account explorer --format GRAPHIC_TEXT --project-slug <slug> --source-map <source-id>=<production-source-id> --out-project <project>`; then run the existing graphic production check or manual-package command. These actions never authorize publication.
 4. Run `python scripts/graphic_offline.py --project <project> --all-graphic`, or use repeated `--platform` for a subset. Six sites open their HTML/Markdown/text and associated image files locally. X also gets a separate `x-native-input.json` with mother version/hash and actual rights-reviewed image files; it is not a native draft. Use existing `x_post.py` or `make_content.py adapt --project <X-project> --platform x --x-format article --topic "<topic>" --mother-project <graphic-project>`, choosing the native format explicitly and following the original X gate. X native editor checks are manual.
 5. In the six-site runner, login/session and draft authorization must be separately confirmed by a named human. The legacy `platform_delivery.py dispatch` route is preview-only. The live runner records each attempt before contacting the bridge, never retries an unknown outcome, and never treats a CLI return or draft URL as verified. Open the actual remote draft before recording delivery. On missing platform access or capability use the manual handoff and leave the true status visible. Public publication is human-only.

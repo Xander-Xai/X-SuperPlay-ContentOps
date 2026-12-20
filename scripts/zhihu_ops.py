@@ -93,7 +93,7 @@ def resume(root, slug):
     elif research["ok"]:
         status = "NEEDS_APPROVED_PACKAGE"
     else:
-        status = "NEEDS_SIGNED_RESEARCH"
+        status = "NEEDS_RESEARCH_CHECK"
     return {"slug": slug, "platform": "zhihu", "native_format": ctx["format"],
             "question_url": ctx["question_url"], "research": research["state"],
             "claims": claims["state"], "claims_checked": claims["claims"],

@@ -1122,7 +1122,7 @@ def longform_verdict(record: Dict[str, Any], account: Dict[str, Any],
     ``BLOCKED``         something a person has to fix
 
     This verdict is about the *record*. It deliberately does not know whether
-    the project has signed research, because that would make ``--check`` on a
+    the project has a current research check, because that would make ``--check`` on a
     draft impossible to read. :func:`delivery_verdict` is the one that decides
     whether a person may be handed the package.
     """
@@ -1168,7 +1168,7 @@ def review_digest(record: Mapping[str, Any]) -> str:
 
 
 def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
-    """The long form inherits the signed pre-copy research receipt.
+    """The long form inherits the current agent-checked or human-approved research receipt.
 
     ``preresearch`` is the existing gate the video and graphic lines already
     require. A long form that reached delivery without it would be a new door
@@ -1178,7 +1178,7 @@ def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
     issues: List[Issue] = []
     report = preresearch.check(Path(project))
     state = str(report.get("state") or "")
-    if state != "APPROVED":
+    if not report.get("ok"):
         code = "RESEARCH_STALE" if state == "STALE" else "RESEARCH_REQUIRED"
         issues.append(Issue(code,
                             f"pre-copy research is {state}: {report.get('detail', '')}"
@@ -1189,7 +1189,7 @@ def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
     declared_topic = _normalise_topic(record.get("topic") or record.get("title") or "")
     if not research_topic or declared_topic != research_topic:
         issues.append(Issue("RESEARCH_TOPIC_MISMATCH",
-                            f"the signed research is for {report.get('topic')!r} but this "
+                            f"the checked research is for {report.get('topic')!r} but this "
                             f"record is {record.get('topic') or record.get('title')!r}; "
                             "an approval for one topic cannot carry another"))
     try:
@@ -1199,7 +1199,7 @@ def _check_research(record: Mapping[str, Any], project: Path) -> List[Issue]:
                 or report.get("intent_bound_to_brief") is not True
                 or intent.get("account_id") != record.get("account_slug")
                 or intent.get("target_pipeline") not in {"GRAPHIC_TEXT", "TEXT_ARTICLE"}):
-            raise ValueError("require the signed, routed GRAPHIC_TEXT intent for this X account")
+            raise ValueError("require the checked, routed GRAPHIC_TEXT intent for this X account")
     except (OSError, ValueError, AttributeError) as exc:
         issues.append(Issue("RESEARCH_INTENT_UNBOUND", str(exc)))
     return issues
@@ -1323,7 +1323,7 @@ def delivery_verdict(record: Dict[str, Any], account: Dict[str, Any],
 
     ``AWAITING_MANUAL_PUBLISH`` every gate, including research and review, is
     current; a person may now publish by hand.
-    ``AWAITING_RESEARCH``       signed pre-copy research is missing or stale.
+    ``AWAITING_RESEARCH``       current research check is missing or stale.
     ``AWAITING_REVIEW``         a human review is missing or no longer matches.
     ``AWAITING_MEDIA``          the prose is sound and a picture is not there.
     ``BLOCKED``                 something a person has to fix.

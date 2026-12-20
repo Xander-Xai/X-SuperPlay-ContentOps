@@ -298,12 +298,12 @@ class ZhihuTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "select a real"):
                     zhihu_ops.start(ROOT, args)
                 args.select = True
-                self.assertEqual(zhihu_ops.start(ROOT, args)["status"], "NEEDS_SIGNED_RESEARCH")
-                self.assertEqual(zhihu_ops.resume(ROOT, slug)["status"], "NEEDS_SIGNED_RESEARCH")
+                self.assertEqual(zhihu_ops.start(ROOT, args)["status"], "NEEDS_RESEARCH_CHECK")
+                self.assertEqual(zhihu_ops.resume(ROOT, slug)["status"], "NEEDS_RESEARCH_CHECK")
                 self.assertEqual(zhihu_ops.start(ROOT, args)["slug"], slug)
                 self.assertFalse((path / copy_review.RECORD).exists())
                 self.assertEqual(preresearch._validate_intent(path), [])
-                with self.assertRaisesRegex(ValueError, "NEEDS_SIGNED_RESEARCH"):
+                with self.assertRaisesRegex(ValueError, "NEEDS_RESEARCH_CHECK"):
                     zhihu_ops.export(ROOT, slug)
                 _add_claims(path)
                 _review_fixture(path)

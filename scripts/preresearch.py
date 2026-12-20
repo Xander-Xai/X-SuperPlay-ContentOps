@@ -130,7 +130,7 @@ def cmd_init(args) -> int:
     _emit({"state": "SCAFFOLDED", "project": project.name,
            "created": created, "skipped": skipped,
            "next": ("run `preresearch.py intent` to bind the router's intent, "
-                    "fill the four written artifacts, then check, then approve"),
+                    "fill the four written artifacts, record source checks, then agent-check"),
            "production_ready": False, "publish_authorized": False})
     return 0
 
@@ -154,6 +154,19 @@ def cmd_check(args) -> int:
     report = preresearch.check(_project(args.project))
     _emit(report)
     return 0 if report["ok"] else BLOCKED_EXIT
+
+
+
+def cmd_agent_check(args) -> int:
+    try:
+        record = preresearch.agent_check(_project(args.project))
+    except preresearch.PreresearchError as exc:
+        _emit({"state": "BLOCKED", "code": exc.code, "detail": exc.detail,
+               "production_ready": False, "publish_authorized": False})
+        return BLOCKED_EXIT
+    _emit({"state": "AGENT_CHECKED", "project": _project(args.project).name,
+           "receipt": preresearch.RECEIPT.as_posix(), "record": record})
+    return 0
 
 
 def cmd_approve(args) -> int:
@@ -197,6 +210,9 @@ def build_parser():
         p = sub.add_parser(name, help=help_text)
         common(p)
 
+    agent_check = sub.add_parser("agent-check", help="record agent source checks; not human approval")
+    common(agent_check)
+
     approve = sub.add_parser("approve", help="sign the research phase")
     common(approve)
     approve.add_argument("--reviewer", required=True)
@@ -215,6 +231,8 @@ def main(argv=None) -> int:
             return cmd_intent(args)
         if args.command in ("check", "status"):
             return cmd_check(args)
+        if args.command == "agent-check":
+            return cmd_agent_check(args)
         if args.command == "approve":
             return cmd_approve(args)
     except (OSError, ValueError) as exc:

@@ -904,6 +904,26 @@ class DeliveryLifecycleTest(Base):
                       {issue.code for issue in
                        validate_delivery(record, account_dna(), self.project)})
 
+    def test_agent_checked_research_is_not_misreported_as_human_approval(self):
+        from contentops.workflow import preresearch
+        (self.project / "receipts" / "precopy-research.json").unlink()
+        path = self.project / "00_preresearch" / "evidence-list.json"
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        snapshot = self.project / "source-snapshot.txt"
+        snapshot.write_text("Synthetic source snapshot", encoding="utf-8")
+        for item in evidence["items"]:
+            item.update(snapshot_path="source-snapshot.txt", snapshot_sha256=hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+                        checked_by="agent", checked_url=item["url"], checked_at="2026-12-19T00:00:00Z",
+                        check_note="Synthetic source review")
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        preresearch.agent_check(self.project)
+        report = preresearch.check(self.project)
+        self.assertEqual(report["state"], "AGENT_CHECKED")
+        self.assertIsNone(report["approved_by"])
+        codes = {i.code for i in validate_delivery(self.article(), account_dna(), self.project)}
+        self.assertNotIn("RESEARCH_REQUIRED", codes)
+        self.assertNotIn("RESEARCH_STALE", codes)
+
     def test_stale_research_blocks_delivery(self):
         (self.project / "00_preresearch" / "boundary.md").write_text(
             "# Boundary\n\nChanged after sign-off.\n\nproduction_ready: false\n"

@@ -10,6 +10,7 @@ render and no real project is touched.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -159,7 +160,70 @@ class ResearchGateCase(unittest.TestCase):
         report = preresearch.check(self.project)
         self.assertFalse(report["ok"])
         self.assertEqual(report["state"], "AWAITING_APPROVAL")
-        self.assertIn("approve", report["remedy"])
+        self.assertIn("agent-check", report["remedy"])
+
+    def test_agent_research_check_is_attributed_bound_and_never_human_approval(self):
+        _valid_artifacts(self.project)
+        with self.assertRaises(preresearch.PreresearchError) as err:
+            preresearch.agent_check(self.project)
+        self.assertEqual(err.exception.code, "SOURCE_CHECK_REQUIRED")
+        path = self.project / preresearch.EVIDENCE_FILE
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        snapshot = self.project / "source-snapshot.txt"
+        snapshot.write_text("Synthetic source snapshot", encoding="utf-8")
+        for item in evidence["items"]:
+            item.update(snapshot_path="source-snapshot.txt", snapshot_sha256=hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+                        checked_by="agent", checked_url=item["url"], checked_at="2026-12-19T00:00:00Z",
+                        check_note="Synthetic fixture: reviewed source and scope")
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        cli = _preresearch_cli()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["agent-check", "--project", str(self.project)]), 0)
+        state = preresearch.check(self.project)
+        self.assertEqual(state["state"], "AGENT_CHECKED")
+        self.assertTrue(state["ok"])
+        self.assertIsNone(state["approved_by"])
+        self.assertFalse(state["publish_authorized"])
+        receipt = self.project / preresearch.RECEIPT
+        before = receipt.read_bytes()
+        preresearch.agent_check(self.project)
+        self.assertEqual(before, receipt.read_bytes(), "recheck of unchanged research must be idempotent")
+        original_snapshot = snapshot.read_bytes()
+        snapshot.write_text("Changed source", encoding="utf-8")
+        self.assertEqual(preresearch.check(self.project)["state"], "STALE")
+        snapshot.write_bytes(original_snapshot)
+        self.assertTrue(preresearch.check(self.project)["ok"])
+        outline = self.project / preresearch.OUTLINE_FILE
+        outline.write_text(outline.read_text(encoding="utf-8") + "\n- Changed.\n", encoding="utf-8")
+        self.assertEqual(preresearch.check(self.project)["state"], "STALE")
+        self.assertFalse(preresearch.check(self.project)["ok"])
+
+    def test_agent_check_rejects_future_time_and_mismatched_source(self):
+        _valid_artifacts(self.project)
+        path = self.project / preresearch.EVIDENCE_FILE
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        snapshot = self.project / "source-snapshot.txt"
+        snapshot.write_text("Synthetic source snapshot", encoding="utf-8")
+        for item in evidence["items"]:
+            item.update(snapshot_path="source-snapshot.txt", snapshot_sha256=hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+                        checked_by="agent", checked_url=item["url"],
+                        checked_at="9999-01-01T00:00:00Z", check_note="Synthetic source check with context")
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        with self.assertRaises(preresearch.PreresearchError):
+            preresearch.agent_check(self.project)
+        for item in evidence["items"]:
+            item["checked_at"] = "2026-01-01T00:00:00Z"
+        evidence["items"][0]["checked_url"] = "https://example.com/unrelated"
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        with self.assertRaises(preresearch.PreresearchError):
+            preresearch.agent_check(self.project)
+
+    def test_agent_check_cannot_overwrite_human_receipt(self):
+        _valid_artifacts(self.project)
+        preresearch.approve(self.project, reviewer="Founder", opinion="Reviewed")
+        with self.assertRaises(preresearch.PreresearchError) as err:
+            preresearch.agent_check(self.project)
+        self.assertEqual(err.exception.code, "HUMAN_RECEIPT_EXISTS")
 
     def test_incomplete_evidence_blocks_even_with_all_files(self):
         _valid_artifacts(self.project)
@@ -387,6 +451,35 @@ class ResearchGateCase(unittest.TestCase):
         self.assertEqual(payload["code"], "PRECOPY_RESEARCH_REQUIRED")
         self.assertFalse((project / "receipts" / "script-review.json").is_file())
 
+
+    def test_human_copy_review_accepts_attributed_agent_research_check(self):
+        """Agent source checks remove the extra human step, not human copy review."""
+        _valid_artifacts(self.project)
+        evidence_path = self.project / preresearch.EVIDENCE_FILE
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        snapshot = self.project / "source-snapshot.txt"
+        snapshot.write_text("Synthetic source snapshot", encoding="utf-8")
+        for item in evidence["items"]:
+            item.update(snapshot_path="source-snapshot.txt", snapshot_sha256=hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+                        checked_by="agent", checked_url=item["url"],
+                        checked_at="2026-01-01T00:00:00Z", check_note="Synthetic source check with explicit scope")
+        evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+        preresearch.agent_check(self.project)
+        path = ROOT / "scripts" / "copy_review.py"
+        spec = importlib.util.spec_from_file_location("copy_review_agent_research", path)
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        cli.ROOT = Path(self.tmp.name)
+        (self.project / "script").mkdir(parents=True, exist_ok=True)
+        _write_text(self.project / "script" / "master.md", "# Draft copy\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main([str(self.project), "--approve", "--reviewer", "Founder",
+                             "--opinion", "Reviewed content", "--confirm", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["action"], "APPROVAL_RECORDED")
+        self.assertIsNone(preresearch.check(self.project)["approved_by"])
+        self.assertFalse(preresearch.check(self.project)["publish_authorized"])
 
     def test_feedback_can_be_recorded_before_research_approval(self):
         """A human can request revisions without approving the draft."""

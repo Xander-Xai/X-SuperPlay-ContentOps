@@ -2,14 +2,14 @@
 """Pre-copy research gate: required before copy approval and production handoff.
 
 A content project may not reach ``make_content.py`` preflight or a copy review
-approval until five things exist and a named human has signed them:
+approval until five research artifacts exist and an agent check or human sign-off is recorded:
 
     00_preresearch/content-intent.json  which ContentIntent this research serves
     00_preresearch/project-reading.md   what was read in this repository
     00_preresearch/outline.md           the outline / handbook for the piece
     00_preresearch/evidence-list.json   authoritative, traceable sources
     00_preresearch/boundary.md          honest scope and non-production claims
-    receipts/precopy-research.json      fingerprint-bound human approval
+    receipts/precopy-research.json      fingerprint-bound agent check or human approval
 
 ``content-intent.json`` is what ties the two entrances together. The router
 (``contentops.routing``) decides *how* a topic arrived -- ``USER_TOPIC`` for a
@@ -20,7 +20,7 @@ never be reused across two different intents: the intent file is one of the
 fingerprinted artifacts.
 
 The gate is fail-closed and has no force switch. Changing any of the five
-artifacts after approval makes the approval STALE. This module reads local
+artifacts after the recorded check makes the receipt STALE. This module reads local
 files only; it never calls a provider, starts a host or publishes anything.
 """
 
@@ -278,6 +278,41 @@ def _validate(project: Path) -> List[str]:
     return problems
 
 
+
+def _agent_source_problems(project: Path) -> List[str]:
+    evidence = _read_json(project / EVIDENCE_FILE) or {}
+    problems = []
+    for index, item in enumerate(evidence.get("items") or [], start=1):
+        if not isinstance(item, dict):
+            problems.append(f"evidence item {index} is not an object")
+            continue
+        try:
+            timestamp = datetime.fromisoformat(str(item.get("checked_at") or "").replace("Z", "+00:00"))
+            valid_time = timestamp.utcoffset() is not None and timestamp <= datetime.now(timezone.utc)
+        except (ValueError, OverflowError):
+            valid_time = False
+        if (item.get("checked_by") != "agent" or not valid_time
+                or item.get("checked_url") != item.get("url")
+                or len(str(item.get("check_note") or "").strip()) < 20):
+            problems.append(f"evidence item {index} needs matching URL, past timezone-aware time and a substantive agent check note")
+        relative = str(item.get("snapshot_path") or "").strip().replace("\\", "/")
+        expected = str(item.get("snapshot_sha256") or "").lower()
+        try:
+            path = Path(relative)
+            if not relative or path.is_absolute() or ".." in path.parts:
+                raise ValueError("invalid snapshot path")
+            target = (project / path).resolve(strict=True)
+            target.relative_to(project.resolve())
+            if not target.is_file() or target.stat().st_size > 1_000_000:
+                raise ValueError("snapshot missing or too large")
+            raw = target.read_bytes()
+            if not raw.strip() or not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+                raise ValueError("snapshot digest mismatch")
+        except (OSError, ValueError):
+            problems.append(f"evidence item {index} needs a current project-local source snapshot and matching SHA-256")
+    return problems
+
+
 def check(project: Path) -> Dict[str, Any]:
     """Return a fail-closed report. Never raises for an ordinary missing artifact."""
     project = Path(project).resolve()
@@ -296,20 +331,29 @@ def check(project: Path) -> Dict[str, Any]:
     elif receipt is None:
         state = "AWAITING_APPROVAL"
         detail = "artifacts complete; a named human approval is required"
-    elif receipt.get("status") != "APPROVED":
+    elif receipt.get("status") not in ("APPROVED", "AGENT_CHECKED"):
         state = "INVALID_RECEIPT"
-        detail = "approval receipt is not APPROVED"
-    elif not receipt.get("reviewer") or not receipt.get("opinion"):
+        detail = "research receipt has an unsupported status"
+    elif receipt.get("status") == "APPROVED" and (not receipt.get("reviewer") or not receipt.get("opinion")):
         state = "INVALID_RECEIPT"
-        detail = "approval receipt needs a named reviewer and a written opinion"
+        detail = "human approval needs a named reviewer and a written opinion"
+    elif receipt.get("status") == "AGENT_CHECKED" and (receipt.get("actor_type") != "agent" or not receipt.get("checked_at")):
+        state = "INVALID_RECEIPT"
+        detail = "agent research receipt needs agent provenance and check time"
+    elif receipt.get("status") == "AGENT_CHECKED" and _agent_source_problems(project):
+        state = "STALE"
+        detail = "; ".join(_agent_source_problems(project))
     elif receipt.get("artifacts_sha256") != sha:
         state = "STALE"
-        detail = "research artifacts changed after approval; re-check and re-approve"
+        detail = "research artifacts changed after the recorded check; re-check required"
+    elif receipt.get("status") == "AGENT_CHECKED":
+        state = "AGENT_CHECKED"
+        detail = "agent recorded source checks against this research fingerprint; not human approval"
     else:
         state = "APPROVED"
         detail = "pre-copy research approved and fingerprint current"
 
-    ok = state == "APPROVED"
+    ok = state in ("APPROVED", "AGENT_CHECKED")
     intent_problem = any("content-intent.json" in problem for problem in problems)
     remedy = ""
     if not ok:
@@ -321,9 +365,8 @@ def check(project: Path) -> Dict[str, Any]:
                       if intent_problem else
                       "python scripts/preresearch.py init --project <slug>")
         else:
-            remedy = ("python scripts/preresearch.py check --project <slug> && "
-                      "python scripts/preresearch.py approve --project <slug> "
-                      "--reviewer <name> --opinion <text> --confirm")
+            remedy = ("Record source-check evidence, then run "
+                      "python scripts/preresearch.py agent-check --project <slug>")
 
     intent = _read_json(project / INTENT_FILE) or {}
     route_context = intent.get("route_context")
@@ -347,11 +390,11 @@ def check(project: Path) -> Dict[str, Any]:
         "intent_bound_to_brief": (
             _canonical(brief_intent) == _canonical(intent)
             if isinstance(brief_intent, dict) else None),
-        "approved_by": receipt.get("reviewer") if isinstance(receipt, dict) else None,
-        "approved_at": receipt.get("approved_at") if isinstance(receipt, dict) else None,
+        "approved_by": receipt.get("reviewer") if isinstance(receipt, dict) and state == "APPROVED" else None,
+        "approved_at": receipt.get("approved_at") if isinstance(receipt, dict) and state == "APPROVED" else None,
         "production_ready": False,
         "publish_authorized": False,
-        "note": "Approved research is not copy approval, production approval or publication.",
+        "note": "Agent checks are not human approval; research readiness is not copy approval or publication.",
     }
 
 
@@ -392,6 +435,36 @@ def approve(project: Path, *, reviewer: str, opinion: str,
     return record
 
 
+
+def agent_check(project: Path) -> Dict[str, Any]:
+    """Record agent source checks without impersonating a human or authorizing publication.
+
+    The agent must first inspect each source and record when and what was checked
+    in the fingerprinted evidence list. These declarations are auditable but are
+    not a machine proof of factual truth or rights. No content approval is made.
+    """
+    project = Path(project).resolve()
+    report = check(project)
+    existing = _read_json(project / RECEIPT)
+    if isinstance(existing, dict) and existing.get("status") == "APPROVED":
+        raise PreresearchError("HUMAN_RECEIPT_EXISTS", "refusing to overwrite a human research approval")
+    if report["state"] == "AGENT_CHECKED":
+        return existing
+    if report["missing"] or report["problems"]:
+        raise PreresearchError("CHECK_REQUIRED", report["detail"], report)
+    source_problems = _agent_source_problems(project)
+    if source_problems:
+        raise PreresearchError("SOURCE_CHECK_REQUIRED", "; ".join(source_problems))
+    record = {"schema": SCHEMA, "status": "AGENT_CHECKED", "actor_type": "agent",
+              "checked_at": _now(), "artifacts_sha256": fingerprint(project),
+              "production_ready": False, "publish_authorized": False,
+              "note": "Agent source check; not a human review or publication approval."}
+    path = project / RECEIPT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return record
+
+
 def bind_intent(project: Path) -> Dict[str, Any]:
     """Copy the router's intent into the research package, verbatim.
 
@@ -410,7 +483,7 @@ def bind_intent(project: Path) -> Dict[str, Any]:
             f"(python scripts/content_route.py start --account <slug> --mode topic|hotspot)")
 
     receipt = _read_json(project / RECEIPT)
-    if isinstance(receipt, dict) and receipt.get("status") == "APPROVED":
+    if isinstance(receipt, dict) and receipt.get("status") in ("APPROVED", "AGENT_CHECKED"):
         raise PreresearchError(
             "ALREADY_APPROVED",
             "an approved research package cannot be re-pointed at another intent; "

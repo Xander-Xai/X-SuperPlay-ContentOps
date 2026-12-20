@@ -1,6 +1,6 @@
 """One reviewed source for the VIDEO and GRAPHIC_TEXT lines.
 
-Only the existing routed, approved brief + signed research + copy-review gate
+Only the existing routed, approved brief + checked research + copy-review gate
 may supply copy. First release permits verbatim claim projection, not free
 rewriting. A shared receipt never approves production or publication.
 """
@@ -121,7 +121,7 @@ def snapshot(root, source):
             raise SharedCopyError("brief approval not current: " + gate["reason"])
         research = preresearch.require(source)
         if research.get("intent_bound_to_brief") is not True:
-            raise SharedCopyError("signed research must bind the exact routed intent")
+            raise SharedCopyError("checked research must bind the exact routed intent")
         approval = copy_review.require_approved(source)
         if not approval.get("reviewer") or not approval.get("opinion"):
             raise SharedCopyError("copy review needs named human and opinion")

@@ -699,7 +699,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
 
     research = _preresearch_state(project)
     add("precopy_research", research["ok"],
-        "research approved and fingerprint current" if research["ok"]
+        "research checked and fingerprint current (agent or human)" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
 
     if (project / "bundle.json").is_file() and (project / "00_brief/brief.json").is_file():
@@ -861,7 +861,7 @@ def check(project: Path, *, root: Path = ROOT,
     # must all exist before approval or production. No force switch.
     research = _preresearch_state(project)
     add("precopy_research", research["ok"],
-        "research approved and fingerprint current" if research["ok"]
+        "research checked and fingerprint current (agent or human)" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
 
     ok = all(row["ok"] for row in results)
