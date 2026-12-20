@@ -299,6 +299,20 @@ class EntrypointTests(FixtureCase):
             self.assertEqual(make_content.cmd_check(args), 0)
 
 
+    def test_opted_in_blocked_advice_keeps_original_gate_success_separate(self):
+        self._answer()
+        args = SimpleNamespace(project=str(self.project), visual_advice=True)
+        # Exercise the real original gates; the advisory itself is covered by the S4 CLI suite.
+        with mock.patch("contentops.workflow.visual_route.storyboard_advice",
+                        return_value={"state": "BLOCKED", "production_ready": False}), \
+                redirect_stdout(io.StringIO()) as stream:
+            code = make_content.cmd_check(args)
+        report = json.loads(stream.getvalue())
+        self.assertEqual(code, 4)
+        self.assertTrue(report["production_gates_ok"])
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["publish_authorized"])
+
     def test_l1_video_refused_before_materialization(self):
         self._answer()
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False, lane="L1")

@@ -18,7 +18,10 @@ as evidence.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List
+import hashlib
+import re
+from pathlib import Path
+from typing import Any, Dict
 
 from .contract import WorkflowError
 
@@ -99,3 +102,110 @@ def validate_visual_route(payload: Dict[str, Any]) -> Dict[str, Any]:
     if payload.get("production_ready") is not False:
         raise WorkflowError("VISUAL_PRODUCTION_READY", "a route may not claim production readiness")
     return payload
+
+
+# These are the supported manifest spellings for this review, not a second catalog.
+_MATERIAL = {
+    "REAL_SCREENSHOT": "SCREENSHOT", "SCREENSHOT": "SCREENSHOT",
+    "REAL_DOCUMENT": "DOCUMENT", "SCREEN_RECORDING": "RECORDING",
+    "REAL_SCREEN_RECORDING": "RECORDING", "DIAGRAM": "DIAGRAM", "CARD": "CARD",
+    "GENERATED_IMAGE": "GENERATED_SUPPORT", "GENERATED_VIDEO": "GENERATED_SUPPORT",
+}
+
+
+def storyboard_advice(project: Path, root: Path) -> Dict[str, Any]:
+    """Read only nominated local M5 materials; never grant use or change an authored shot."""
+    from contentops.media.local_assets import is_valid_local_preview_asset
+    from contentops.media.rights_gate import RightsError, validate_declared_asset
+    from contentops.paths import resolve_label, trusted_project_root
+    from .shared_copy import SharedCopyError, document, inside
+
+    report = {"state": "ADVISORY_ONLY", "shots": [], "production_ready": False,
+              "publish_authorized": False, "rights_state": "NOT_VERIFIED_FOR_PUBLICATION"}
+    try:
+        trusted = trusted_project_root(project, root)
+        if trusted is None or project == trusted or project.name == "_local":
+            raise WorkflowError("VISUAL_PROJECT_REQUIRED", "Choose a content project.")
+        script = document(inside(project, "script/script.json"))
+        beats = script.get("visual_shots", script.get("lines"))
+        if not isinstance(beats, list) or not beats:
+            raise WorkflowError("VISUAL_BEATS_REQUIRED", "Declare the existing M5 shots or lines.")
+        inventory = document(inside(project, "sources/assets.json"))
+        assets = inventory["assets"]
+        if not isinstance(assets, list) or any(not isinstance(a, dict) for a in assets):
+            raise ValueError()
+        by_id = {a["id"]: a for a in assets}
+        if len(by_id) != len(assets):
+            raise ValueError()
+
+        def material(asset_id, need):
+            a = by_id.get(asset_id, {})
+            route = _MATERIAL.get(str(a.get("type") or "").upper())
+            if route is None:
+                raise WorkflowError("VISUAL_MATERIAL_REQUIRED", "Register a supported material type.")
+            label = a["repo_path"]
+            path = resolve_label(label, root).resolve()
+            if not path.is_relative_to(project) or not path.is_file():
+                raise WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Choose a current project-local file.")
+            with path.open("rb") as f:
+                sha = hashlib.sha256()
+                for block in iter(lambda: f.read(1024 * 1024), b""):
+                    sha.update(block)
+            if a.get("sha256") != sha.hexdigest():
+                raise WorkflowError("VISUAL_ASSET_STALE", "Recheck the source bytes and registration.")
+            if a.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED", "USER_PROVIDED_LOCAL"}:
+                raise RightsError("no usable permission")
+            synthetic = bool(a.get("generated"))
+            if a.get("permission") == "USER_PROVIDED_LOCAL":
+                inside(project, "receipts/user-assets-import.json")
+                if not is_valid_local_preview_asset(a, project, root):
+                    raise RightsError("unverified preview")
+            else:
+                rights = validate_declared_asset(a, project)
+                synthetic = synthetic or rights.get("synthetic") is True
+                if rights.get("evidence_only") or rights.get("media_use_authorized") is False:
+                    raise WorkflowError("VISUAL_EVIDENCE_ONLY", "Keep this source off screen; choose displayable material.")
+            if (need == "direct_observation" and
+                    (synthetic or a.get("evidence_capable") is not True)):
+                raise WorkflowError("VISUAL_EVIDENCE_REQUIRED", "A generated/support-only asset cannot show an observation.")
+            return route
+
+        for beat in beats:
+            if not isinstance(beat, dict):
+                raise ValueError()
+            need = beat.get("evidence_need")
+            if need not in ("direct_observation", "explanation"):
+                raise WorkflowError("VISUAL_EVIDENCE_NEED", "Mark each reviewed beat as direct_observation or explanation.")
+            chosen = beat.get("motion_asset_id") or beat.get("asset_id")
+            ids = [chosen] if chosen else beat.get("candidate_asset_ids")
+            if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not re.fullmatch(r"[\w.-]{1,128}", i) for i in ids):
+                raise WorkflowError("VISUAL_MATERIAL_REQUIRED", "Name an existing asset or list candidate_asset_ids.")
+            options = []
+            first_problem = None
+            for asset_id in ids:
+                try:
+                    route = material(asset_id, need)
+                    # Apply the same semantics before ranking: one unsuitable alternative must
+                    # not poison a valid candidate, and an explicit choice must never switch.
+                    choose_visual_route({"evidence_need": need, "available": [route], "rights_ok": True})
+                    options.append((asset_id, route))
+                except (WorkflowError, RightsError) as problem:
+                    first_problem = first_problem or problem
+                except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+                    first_problem = first_problem or WorkflowError("VISUAL_ASSET_UNAVAILABLE", "Check the selected material.")
+            if not options:
+                raise first_problem
+            result = choose_visual_route({"evidence_need": need, "available": [r for _, r in options],
+                                          "rights_ok": True})  # registered local inputs checked; not caller's flag
+            report["shots"].append({"shot": len(report["shots"]) + 1, "evidence_need": need,
+                                    "route": result["route"], "asset_id": next(i for i, r in options if r == result["route"]),
+                                    "selection": "AUTHORED" if chosen else "SUGGESTED"})
+    except WorkflowError as exc:
+        report.update(state="BLOCKED", reason=exc.code, next_step=exc.detail)
+    except RightsError:
+        report.update(state="BLOCKED", reason="VISUAL_RIGHTS_MISSING",
+                      next_step="Review the local rights record; no material was acquired or approved.")
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, SharedCopyError):
+        report.update(state="BLOCKED", reason="VISUAL_INPUT_UNAVAILABLE",
+                      next_step="Check the current project-local M5 script, asset inventory and file references.")
+    return report
