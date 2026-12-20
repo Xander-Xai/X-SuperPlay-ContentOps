@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
 
     preview_path = project_dir / "preview.html"
     if WRAP_PREVIEW.is_file():
-        _run_py(WRAP_PREVIEW, [str(html_path), "--out", str(preview_path), "--title", title], cwd=ROOT)
+        _run_py(WRAP_PREVIEW, [str(html_path), str(preview_path)], cwd=ROOT)
 
     # Write article.json for wechat_draft.py
     article_json_path = project_dir / "article.json"
