@@ -11,7 +11,7 @@
 | 默认分支 | `origin/main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（2026-12-20 刷新） |
 | 相关 PR（刷新，均未合并） | #284 `0f8152065546973426fa252db73813572271b1a9`（Draft）；#279 `77e807cb28d93767ac7fc417551017f1d24c173f`（Draft）；#371 `297b9d9e12d3647474b265edb6d8eb3b38d966d7`（open）；#369 `6b654578018cec28901150c82d921befc0e90b3`（open，记录真实首帖 URL/handle） |
 | 候选分支 / PR | `fix/262-x-interaction-mainline-20261220` / Draft PR #373 |
-| 代码与测试提交 | `9b98b5f9153c39c13cf71160e5a5a9e41a5721dc`（最新两处修复、测试与文档同步；本报告提交随后推送，最终 head SHA/CI 以 PR #373 与交付消息为准） |
+| 代码与测试提交 | `9b98b5f9153c39c13cf71160e5a5a9e41a5721dc`（队列授权与 X USER_TOPIC 路由修复）；`632bb432909e0e5fa05ec045af266fca2928c2ef`（队列来源判定收紧：已确认 handle 需目录内关联记录）；本报告更新随后提交，最终 head SHA/CI 以 PR #373 与交付消息为准 |
 | 历史 CI | 先前 head `76522fa35cb690f737b4387520dd309f375658a0` 三项必需检查 SUCCESS（Actions runs `50608186238` / `50608189602`，2026-12-20）；新 head 的 CI 见 PR #373 |
 | 原工作区保护 | 原工作区（分支 `feat/251-m2-bundle-draft-entry`）的未提交工作未触碰；候选工作在独立临时 worktree |
 
