@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-20 (branch `chore/repo-governance-readme-spec`) — reviewed dual-account config split; unrelated recording rules unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > Status: **Proposed** — requirements document; R1 has landed, the rest has not started.

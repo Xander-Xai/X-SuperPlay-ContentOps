@@ -60,6 +60,7 @@ translation_status: synced
 
 ## 里程碑计划
 
+- [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — **Active Baseline (v1.0)**：端到端自动化成熟度模型（L0–L3）、5 层收敛架构、M1–M5 逐平台打通路线、冻结验收门禁与 GitHub 治理规范
 - [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽

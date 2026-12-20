@@ -12,11 +12,16 @@ import argparse
 import json
 import re
 import shutil
-import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image
+
+ROOT_SCRIPTS = Path(__file__).resolve().parent
+if str(ROOT_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(ROOT_SCRIPTS))
+from process_utils import hidden_run  # noqa: E402
 
 _PATH_RE = re.compile(r"([A-Za-z]:\\[^\s<>\"')\]`]+\.png|/[^\s<>\"')\]`]+\.png)")
 
@@ -93,15 +98,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     codex_bin = shutil.which("codex") or "codex"
-    proc = subprocess.run(
-        [codex_bin, "exec", "--skip-git-repo-check", "-C", str(workdir), "-"],
-        input=full_prompt,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        capture_output=True,
-        timeout=240,
-    )
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as prompt_stream:
+        prompt_stream.write(full_prompt)
+        prompt_stream.seek(0)
+        proc = hidden_run(
+            [codex_bin, "exec", "--skip-git-repo-check", "-C", str(workdir), "-"],
+            stdin=prompt_stream,
+            timeout=240,
+        )
 
     dims: tuple[int, int] | None = None
     if not out_path.is_file():

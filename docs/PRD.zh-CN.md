@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-20（分支 `chore/repo-governance-readme-spec`）。L0–L3 自动化成熟度分级与冻结里程碑退出门禁由 [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) 统一约束。
 > 最后验证：2026-12-17（X 本地候选）。互动与学习可独立，经验在私有台账按证据召回并离线回看同龄效果；人工发布、独立运行和真实效果不等于本地代码通过。
 > 最后验证：2026-12-13——P0-07 的恢复要求已满足：孤儿或未知结果的付费请求有受支持、需证据的出口，绝不会静默二次 create；产品范围未变。
 > 最后验证：2026-12-12（整合分支）——M1 X 日常运营切片实现了仅人工的 X 轨道运营（状态、审阅、打包、URL 登记、离线指标），不新增发布或自动指标采集；P0 其余守卫（路由迁移与具名真人/输入哈希审批绑定、按文件核验媒体类型、逐 beat 证据、bookend/motion、STRICT 生产）在不改变产品范围的前提下收口 V1–V10 需求。
