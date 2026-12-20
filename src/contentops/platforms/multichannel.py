@@ -260,6 +260,68 @@ class ValidationResult:
         return {"ok": self.ok, "errors": list(self.errors)}
 
 
+def _shared_html_blocks(body: str) -> tuple[str, bool]:
+    """Render only standalone technical blocks; all source text stays literal."""
+    from html import escape
+
+    lines = body.strip("\n").splitlines()
+    out: list[str] = []
+    plain: list[str] = []
+    unsupported = False
+
+    def flush() -> None:
+        text = "\n".join(plain).strip()
+        if text:
+            out.extend("<p>" + escape(part).replace("\n", "<br>") + "</p>"
+                       for part in text.split("\n\n"))
+        plain.clear()
+
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        standalone = i == 0 or not lines[i - 1].strip()
+        fence = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", raw)
+        if fence:
+            marker, info = fence.groups()
+            end = i + 1
+            while end < len(lines) and not re.fullmatch(
+                    r" {0,3}" + marker[0] + r"{" + str(len(marker)) + r",}[ \t]*", lines[end]):
+                end += 1
+            if not standalone or end == len(lines) or not re.fullmatch(r"[A-Za-z0-9_+.#-]*", info.strip()):
+                unsupported = True
+                plain.extend(lines[i:end + 1])
+            else:
+                flush()
+                code = "\n".join(lines[i + 1:end])
+                if end > i + 1:
+                    code += "\n"
+                # No caller-supplied attribute, markup, or executable syntax.
+                out.append("<pre><code>" + escape(code) + "</code></pre>")
+            i = end + 1
+            continue
+        quote = re.fullmatch(r" {0,3}>[ \t]?(.*)", raw)
+        if quote:
+            quoted: list[str] = []
+            while i < len(lines):
+                match = re.fullmatch(r" {0,3}>[ \t]?(.*)", lines[i])
+                if not match:
+                    break
+                quoted.append(match.group(1))
+                i += 1
+            if not standalone or (i < len(lines) and lines[i].strip()) or any(
+                    re.match(r"\s*(?:>|`{3,}|~{3,})", line) for line in quoted):
+                unsupported = True
+                plain.extend(lines[i - len(quoted):i])
+            else:
+                flush()
+                out.append("<blockquote>" + "<br>".join(map(escape, quoted)) + "</blockquote>")
+            continue
+        plain.append(raw)
+        i += 1
+    flush()
+    return "\n".join(out), unsupported
+
+
 @dataclass
 class MultiChannelAdapter:
     """One adapter instance per registry row; all methods are offline."""
@@ -338,18 +400,16 @@ class MultiChannelAdapter:
 
         rules = platform_rules(self.platform_id)
         title_original = title
+        shared_html_fallback = False
         if lineage and rules["native_format"] == "html":
-            # Exact-copy path never interprets raw claim text as HTML. Escape
-            # each paragraph and wrap it for the native editor, then let the
-            # existing platform shape/budget checks run on the safe HTML.
-            from html import escape
-            body = "\n".join("<p>" + escape(part).replace("\n", "<br>") + "</p>"
-                             for part in body.strip().split("\n\n"))
+            body, shared_html_fallback = _shared_html_blocks(body)
         shaped = graphic_specs.shape(self.platform_id, title, body)
         title = shaped["title"]
         body = shaped["body"]
         blockers: list[str] = list(shaped["blockers"])
         warnings: list[str] = list(shaped["warnings"])
+        if shared_html_fallback:
+            warnings.append("SHARED_HTML_BLOCK_LITERAL: unsupported or incomplete block kept as text")
         if lineage:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")

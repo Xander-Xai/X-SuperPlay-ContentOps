@@ -5,7 +5,7 @@
 
 ## North Star
 
-> Real Business Source → Traceable Content → Platform-ready deliverable (video / graphic / X) → Quality, rights & human gates → Founder-authorized publication
+> Real Business Source → Traceable Content → Platform-specific deliverable within video or graphic/text → Quality, rights & human gates → Founder-authorized publication
 
 Any work must answer: does this help produce a truthful, gate-passing deliverable on one of the tracks faster and more reliably?
 
@@ -13,7 +13,7 @@ If not → don't do it now.
 
 ## 1. Core Rules (by priority)
 
-1. **Production output > pretty architecture.** A working, gate-passing deliverable on any track (video, graphic deck, X package) beats ten design docs.
+1. **Production output > pretty architecture.** A working, gate-passing deliverable on either line (for example, a video, graphic deck or X article) beats ten design docs.
 2. **Real evidence > generated visuals.** Screenshots, recordings, real data. AI visuals are auxiliary.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
@@ -47,15 +47,16 @@ For an X reply request or manual interaction planning, read [the existing Growth
 
 **X experience and metrics routing:** Follow [the local learning manual §7](docs/X-LOCAL-LEARNING-LOOP.md#7-自然语言互动入口2026-12-13). Explicit save/reuse requests use the Copywriter and [the private experience contract](skills/x-high-engagement-copywriter/references/learning-dimensions.md); reviewing recent post data uses `scripts/x_learning_loop.py` on authorized private CSVs. “Why did this post do well?” stays Growth Operator/Interaction V1 analysis; only a request to keep the lesson starts persistence. Interaction and learning decisions are independent. Ordinary reply requests still stay short and do not load the ledger. Use one next experimental variable; no route authorizes X access, publication, sending a reply or writing unapproved private data.
 
-## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
+## 1a. The two production lines (their gates do not trade off)
 
-The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
+The production router accepts exactly two targets: `VIDEO` and `TEXT_ARTICLE` (the latter is the `GRAPHIC_TEXT` workflow). Choose by the work being made, not by platform name. Changing one line must not weaken either line’s safety or quality checks.
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
 | VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
 | GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
-| X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
+
+X short posts, Threads and long-form text belong to graphic/text, not a third line. Keep X’s native editorial, originality and human-only interaction rules: `MANUAL_ONLY`, no API posting or automatic metric collection, and only register a real URL supplied by the publisher. A local preview cannot establish editor access or grant publication. A video for X is a video; it does not gain a new delivery permission. Zhihu answers and articles have their own review targets on the same graphic/text line.
 
 Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
 

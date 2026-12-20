@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -57,6 +58,60 @@ class GraphicPackageError(ValueError):
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_source_snapshots(project: Path, repo_root: Optional[Path]) -> int:
+    """Check *registered local* text snapshots before creating a new graphic output.
+
+    No fetching, evidence generation, or approval. Missing historical packs and
+    link-only / excerpt-only rows contain no attestation about source bytes.
+    Image rights remain the responsibility of the existing image gate.
+    """
+    project = Path(project).resolve()
+    invalid = "registered graphic evidence snapshot or pack is invalid"
+    stale = "registered graphic evidence snapshot changed or is missing"
+    try:
+        pack = project / "00_brief" / "evidence-pack.json"
+        if not pack.exists() and not pack.is_symlink():
+            return 0  # Standalone legacy export; not a verified snapshot.
+        if not pack.resolve().is_relative_to(project):
+            raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+        obj = json.loads(pack.read_text(encoding="utf-8"))
+        items = obj.get("items") if isinstance(obj, dict) else None
+        if not isinstance(items, list):
+            raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+        checked = 0
+        for item in items:
+            if not isinstance(item, dict):
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            relative, digest = item.get("document"), item.get("sha256")
+            if item.get("kind") == "image_rights" or not (relative and digest):
+                continue
+            if not isinstance(relative, str) or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            rel = PureWindowsPath(relative)
+            if rel.anchor or ".." in rel.parts or not rel.parts:
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            # Legacy locators may be project- or repo-relative. A matching copy
+            # must not conceal a different file under the other allowed root.
+            scopes = {project}
+            if repo_root is not None:
+                scopes.add(Path(repo_root).resolve())
+            targets = set()
+            for scope in scopes:
+                candidate = scope.joinpath(*rel.parts).resolve()
+                if not candidate.is_relative_to(scope):
+                    raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+                if candidate.is_file():
+                    targets.add(candidate)
+            if not targets or any(_sha(path) != digest.lower() for path in targets):
+                raise GraphicPackageError("EVIDENCE_SOURCE_STALE", stale)
+            checked += 1
+        return checked
+    except GraphicPackageError:
+        raise
+    except (OSError, ValueError, RuntimeError):
+        raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid) from None
 
 
 def _inside(project: Path, relative: Any, label: str,
@@ -271,6 +326,7 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
     except UnicodeDecodeError:
         raise GraphicPackageError("DRAFT_NOT_UTF8", "draft must be UTF-8") from None
 
+    check_source_snapshots(project, repo_root)
     platform = _platform(data, handoff, registry_root)
     from contentops.workflow import shared_copy
     lineage = None

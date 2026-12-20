@@ -331,11 +331,68 @@ def asset_sufficiency(project: Path) -> Dict[str, Any]:
                       else f"{len(missing_ids)} beat(s) have no declared asset"}
 
 
-def evidence_links(project: Path) -> Dict[str, Any]:
+def _video_source_bytes(
+    project: Path, items: List[Dict[str, Any]], root: Path,
+) -> Optional[Dict[str, Any]]:
+    """Verify current bytes of locally authorized factual VIDEO source IDs only."""
+    from contentops.evidence import ClaimLedger, build_artifacts
+    from contentops.workflow.m5_source_stages import declared_source_refs
+    import yaml
+
+    def reject(state: str, detail: str) -> Dict[str, Any]:
+        return {"ok": False, "state": state, "detail": detail}
+
+    try:
+        claims_path = project / "script" / "claims.json"
+        script = _read_json(project / "script" / "script.json") or {}
+        lines = script.get("lines") or []
+        bound = {line["claim"] for line in lines if isinstance(line, dict) and line.get("claim")}
+        ledger = ClaimLedger.load(claims_path) if claims_path.is_file() else None
+        # A historical/no-factual-claim pack remains readable; it does not
+        # certify any local source bytes.
+        if ledger is None or not ledger.claims:
+            if bound:
+                return reject("EVIDENCE_LEDGER_MISSING", "claimed VIDEO sources require a current ledger")
+            return None
+        if bound - ledger.by_id().keys():
+            return reject("EVIDENCE_LEDGER_INVALID", "a VIDEO line refers to an unknown claim")
+        if any(not claim.artifacts for claim in ledger.claims):
+            return reject("EVIDENCE_SOURCE_MISSING", "a VIDEO claim has no local source binding")
+        used = {key for claim in ledger.claims for key in claim.artifacts}
+        refs = {str(row["id"]): row for row in declared_source_refs(
+            project, {"source_refs": _project_refs(project)}, blocked_error=ValueError)}
+        for key in sorted(used):
+            rows = [item for item in items if item.get("evidence_id") == key]
+            if key not in refs or len(rows) != 1:
+                return reject("EVIDENCE_SOURCE_MISSING", "a VIDEO source lacks a unique pack and declaration binding")
+            digest = rows[0].get("sha256")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source lacks a valid recorded digest")
+            # Keep the SourceArtifact builder's existing permission,
+            # repository containment and any pinned declaration checks.
+            artifact = build_artifacts([refs[key]], repo_root=root)[key]
+            if not artifact.evidence_capable:
+                return reject("EVIDENCE_SOURCE_INVALID", "a referenced VIDEO source cannot back a claim")
+            if artifact.sha256 != digest.lower():
+                return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the recorded bytes")
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, RuntimeError, yaml.YAMLError):
+        return reject("EVIDENCE_SOURCE_INVALID", "the current VIDEO source binding is malformed, unreadable or unresolved")
+    return None
+
+
+def evidence_links(project: Path, *, graphic: bool = False, root: Path = ROOT) -> Dict[str, Any]:
     """Every cited evidence item needs a real link and a pinned digest."""
+    checked = 0
+    if graphic:
+        from contentops.graphic.package import GraphicPackageError, check_source_snapshots
+        try:
+            checked = check_source_snapshots(project, root)
+        except GraphicPackageError as exc:
+            return {"ok": False, "state": exc.code, "detail": f"{exc.code}: {exc.detail}"}
+
     pack_path = project / "00_brief" / "evidence-pack.json"
     pack = _read_json(pack_path)
-    if pack is None:
+    if not isinstance(pack, dict):
         return {"ok": False, "state": "EVIDENCE_PACK_MISSING",
                 "detail": "00_brief/evidence-pack.json is absent; copy cannot be traced"}
     items = pack.get("items") if isinstance(pack.get("items"), list) else []
@@ -347,6 +404,11 @@ def evidence_links(project: Path) -> Dict[str, Any]:
     if not items:
         return {"ok": False, "state": "EVIDENCE_EMPTY",
                 "detail": "evidence pack has no items"}
+
+    if not graphic and not broken:
+        source_failure = _video_source_bytes(project, items, root)
+        if source_failure is not None:
+            return source_failure
 
     # A pack nobody cites does not prove the copy carries a citation. master.md
     # is rewritten by M5 stage_script with one link per claim; count them.
@@ -366,6 +428,10 @@ def evidence_links(project: Path) -> Dict[str, Any]:
                            f"{claim_count} claim(s); every claim needs [title](url)")}
 
     ok = not broken
+    if graphic and ok:
+        return {"ok": True, "state": "OK", "items": len(items),
+                "local_snapshots_checked": checked, "detail":
+                f"{checked} registered local snapshot(s) checked; external link contents not verified"}
     return {"ok": ok, "state": "OK" if ok else "EVIDENCE_INCOMPLETE",
             "items": len(items), "incomplete": broken, "claims": claim_count,
             "links": links,
@@ -637,7 +703,7 @@ def _markdown_links(text: str) -> int:
 
 def _copy_evidence(project: Path, *, graphic: bool) -> Dict[str, Any]:
     """The same citation checks for the content queue and full preflight."""
-    evidence = evidence_links(project)
+    evidence = evidence_links(project, graphic=graphic)
     if not evidence["ok"] or not graphic:
         return evidence
     draft = project / "draft.md"
@@ -910,8 +976,9 @@ def check(project: Path, *, root: Path = ROOT,
         else "copy review APPROVED and fingerprint current")
 
     # 3. Evidence links: copy must cite a real link and pinned content.
-    evidence = evidence_links(project)
-    add("evidence_links", evidence["ok"], evidence["detail"])
+    evidence = evidence_links(project, root=root)
+    add("evidence_links", evidence["ok"],
+        evidence["detail"] if evidence["ok"] else f"{evidence['state']}: {evidence['detail']}")
 
     # 4. Asset sufficiency, including the explicit MiniMax consent gate.
     suff = asset_sufficiency(project)

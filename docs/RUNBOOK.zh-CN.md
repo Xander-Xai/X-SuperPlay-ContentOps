@@ -4,6 +4,8 @@ language: zh-CN
 translation_status: synced
 ---
 
+> Last verified: 2026-12-20 — 直接组装的作者 SRT 采用单字幕轨：原始毫秒重叠或 ASS 厘秒量化后区间为空时，转换在调用组装前拒绝；相接时间合法。不是整片可读性或 VFR 证明。
+
 # 运行手册
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
@@ -14,6 +16,8 @@ translation_status: synced
 > 最后验证：2026-12-20。明确选知乎回答或文章仅生成待本人审阅稿，继续要求当前的共享文案校验和素材权利。
 > 最后验证：2026-12-20。X 长文纯文本预览复用现行签认与稿审，不核原生编辑资格或发帖权限。
 > 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
+> 最后验证：2026-12-20。只读简报候选提示本地图文审阅件不完整，不判定权利或审批。已用模拟 CP1252 实跑文本和 JSON。
+> 最后验证：2026-12-20。共享图文本地 HTML 保留独立代码块缩进和引用结构，不支持的结构保留字面并提示。已验证公众号和头条离线导出，未实测原生编辑器。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -27,6 +31,14 @@ translation_status: synced
 > X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
 > X 命令行 `--new` 增加 `--post-format text|image`（旧记录默认 image）。纯文字发布包不含图片/ALT步骤；图文仍须真图与ALT。`--package`只准备待发布包，`--mark-published`只记录真人确认的X URL。
 > 本分支增加离线 X 数据分析工具，指标结果仅写本地，策略审查后才可路由下一轮内容。
+
+## 本轮候选怎么审，不等于生产发布
+
+从[合流证据索引](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290)找到本次提交。起点是 main `1d1d78d` 加 [#361](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/361)（`2f799b8`）；[#362](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/362)、[#363](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/363)、[#364](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/364) 分别贡献本地预览状态、技术 HTML、直装字幕修复。[#338](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/338) 只取预研的同源计数；[#365](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/365) 和 [#366](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/366) 只取各产线当前本地来源比对。不要求安装整条旧分支，不继承其审批。
+
+1. 已由作者签认的本地项目，先运行 `python scripts/make_content.py check --project <项目>`。已登记的来源文件改动或缺失，不能新出包；只有链接、没有本地快照不代表联网核验过。
+2. 已有知乎回答或文章，用 `python scripts/graphic_offline.py --project <项目> --platform zhihu --verify-batch <批次>` 重核**当前**文案包、已登记来源和图片权利。普通历史批次仅供完整性查阅，不能重新授权。
+3. 在同一提交分别运行 `python tests/test_precopy_research.py`、`python tests/test_production_gates.py`、`python tests/test_shared_copy.py` 和 `python tests/test_windows_paths.py` 复验。测试回执是合成材料；不代表外链已核、原生编辑器或 Easel/Remotion 正式渲染已验，也不证明听感、审美或公开发布许可。真人未审，保留待审。
 
 ## 0. 环境检查
 
@@ -606,7 +618,7 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 
 **双线本地合流验收：** 签认 TEXT_ARTICLE 后使用 preresearch.py write-copy --format GRAPHIC_TEXT；遇 CONTENT_ROUTE_CONFLICT 先处理另一产线输入。路由 Brief 改动后须重建并复核 graphic-brief.json，不能从历史图文摘要推断路由。make_content.py check、run --dry-run 和 run 使用同一交付选择：默认 Markdown 供本地审阅，明确选公众号 HTML 必须有文件和固定工具。graphic_offline.py --verify-batch 核实际草稿及来源包，不自动补写。视频仍须现行 QC 与已审成片；外部授权各自独立。
 
-知乎离线交接：在 `graphic_offline.py` 指定 `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345`，或者用 `--zhihu-form article` 且不带问题。作者要另确认目标，共用正文签认不覆盖新目标，不请求 URL。`--verify-batch` 只核现存回执，不可改目标。未准备原生交接或发布。
+知乎离线交接：在 `graphic_offline.py` 指定 `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345`，或者用 `--zhihu-form article` 且不带问题。作者要另确认目标，共用正文签认不覆盖新目标，不请求 URL。`--verify-batch` 不可改目标：复核明确标为回答或文章的稿件时，须核对已登记的本地来源快照；未标类型的历史批仍可查阅，不等于重新授权。未准备原生交接或发布。
 
 ### 本地逐句纠音听审（#291 候选）
 

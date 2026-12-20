@@ -677,6 +677,72 @@ class HostProbeTests(unittest.TestCase):
             self.assertTrue(gates._graphic_validator_present(root))
 
 
+class VideoSourceBytesTests(FixtureCase):
+    def _evidence(self, root, source):
+        import hashlib
+
+        rel = source.relative_to(root).as_posix()
+        _write(self.project / "sources/source-refs.json", {
+            "schema": "contentops.m5-source-refs/v1",
+            "refs": [{"id": "source", "path": rel, "type": "repo_doc",
+                      "title": "Fixture", "permission": "CREATED_BY_OWNER"}],
+        })
+        _write(self.project / "script/claims.json", {
+            "schema": "contentops.claim-ledger/v1",
+            "claims": [{"id": claim, "text": "Fixture", "artifacts": ["source"], "quotes": [quote]}
+                       for claim, quote in (("a", "First excerpt"), ("b", "Second excerpt"))],
+        })
+        (self.project / "script/master.md").write_text(
+            "[a](https://example.org/source) [b](https://example.org/source)", encoding="utf-8")
+        pack = {"items": [{"evidence_id": "source", "url": "https://example.org/source",
+                           "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}]}
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        return pack
+
+    def test_factual_video_source_bytes_valid_stale_missing_and_unresolved(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-source.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
+        source.write_text("First excerpt. Second excerpt. Revised.", encoding="utf-8")
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+        source.unlink()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_INVALID")
+        pack["items"][0]["sha256"] = "invalid"
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_INVALID")
+        sidecar = self.project / "sources/source-refs.json"
+        sidecar.unlink()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_MISSING")
+        archive = copy_review.status(self.project)
+        self.assertNotIn("EVIDENCE_SOURCE_MISSING", str(archive))
+
+    def test_actual_content_check_blocks_stale_video_source_even_after_fixture_copy_review(self):
+        from process_utils import hidden_run
+
+        pack = self._evidence(ROOT, ROOT / "docs/RUNBOOK.md")
+        self._answer()
+        self._approve()
+
+        def content_check():
+            result = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                 "check", "--project", str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=45)
+            self.assertTrue(result.stdout, result.stderr)
+            return result.returncode, json.loads(result.stdout)
+
+        _, report = content_check()
+        evidence = next(row for row in report["gates"] if row["gate"] == "evidence_links")
+        self.assertTrue(evidence["ok"], report)
+        pack["items"][0]["sha256"] = "a" * 64
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        code, report = content_check()
+        self.assertEqual(code, 4, report)
+        self.assertIn("EVIDENCE_SOURCE_STALE", json.dumps(report))
+        self.assertEqual(copy_review.status(self.project)["state"], "APPROVED")
+
+
 class GraphicLineTests(FixtureCase):
     def setUp(self):
         super().setUp()
@@ -799,6 +865,44 @@ class GraphicLineTests(FixtureCase):
         draft.write_text("中" * 3000, encoding="utf-8")
         self._approve()
         self.assertEqual(cli()[1]["code"], "X_LONGER_POST_LOCAL_BOUNDARY")
+
+    def test_actual_graphic_check_and_run_reject_stale_snapshot(self):
+        import hashlib
+        from process_utils import hidden_run
+
+        source = self.project / "sources" / "fixture.md"
+        original = b"One source. More detail."
+        source.write_bytes(original)
+        pack = self.project / "00_brief" / "evidence-pack.json"
+        _write(pack, {"items": [{"evidence_id": "s", "url": "https://example.org/s",
+                                "document": "sources/fixture.md",
+                                "sha256": hashlib.sha256(original).hexdigest()}]})
+        self._answer()
+        self._approve()
+        recorded = pack.read_bytes()
+        for current, expected in ((original, True), (original + b" ", False),
+                                  (None, False), (original, True)):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            result = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                 "check", "--project", str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+            report = json.loads(result.stdout)
+            gate = next(g for g in report["gates"] if g["gate"] == "evidence_links")
+            self.assertIs(gate["ok"], expected, report)
+            self.assertFalse(report["publish_authorized"])
+            if not expected:
+                self.assertIn("EVIDENCE_SOURCE_STALE", gate["detail"])
+                retry = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                    "run", "--project", str(self.project)],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=30)
+                self.assertEqual(retry.returncode, 4)
+                self.assertIn("EVIDENCE_SOURCE_STALE", retry.stdout)
+            self.assertEqual(pack.read_bytes(), recorded)
+            self.assertEqual(copy_review.status(self.project)["state"], "APPROVED")
+        self.assertFalse((self.project / "receipts/graphic-package.json").exists())
 
     def test_graphic_all_gates_pass(self):
         self._answer()

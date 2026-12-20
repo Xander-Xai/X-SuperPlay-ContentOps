@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-20",
+  "verified_at": "2026-12-20T11:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -806,6 +806,46 @@
       "pr": 361,
       "created": "2026-12-20",
       "purpose": "Draft integration of the Zhihu author-review, local narration pronunciation and X text-only author-review candidates; no native acceptance or publication.",
+      "status": "active",
+      "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/ops-brief-review-previews",
+      "pr": 362,
+      "created": "2026-12-20",
+      "purpose": "Read-only graphic review brief reports a missing or mismatched preview and handles UTF-8 output; no change to approvals or delivery",
+      "status": "active",
+      "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/shared-graphic-html-blocks",
+      "pr": 363,
+      "created": "2026-12-20",
+      "purpose": "Preserve standalone fenced code and quotation formatting in shared offline HTML; no change to source, rights, approval or external delivery",
+      "status": "active",
+      "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/authored-srt-overlap-before-assembly",
+      "pr": 364,
+      "created": "2026-12-20",
+      "purpose": "Reject overlapping authored SRT before touching assembly outputs; retain pinned Easel and existing M5/QC",
+      "status": "active",
+      "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "active",
+      "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/graphic-current-evidence-snapshots",
+      "pr": 366,
+      "created": "2026-12-20",
+      "purpose": "Validate registered local graphic evidence before preflight and new export",
       "status": "active",
       "expires": "2027-01-19"
     }

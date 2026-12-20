@@ -8,6 +8,9 @@
 > Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
 > Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
 > Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
+> Last verified: 2026-12-20. Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20. Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -26,6 +29,14 @@
 > Last verified: 2026-11-21. The M5 diagnostic CLI and receipt paths are unchanged by #204/#205 ASR/subtitle module extraction. No external transcription or rendering is asserted by these offline regression checks.
 > Last verified: 2026-11-14: X CLI now accepts `--post-format text|image` on `--new` (image is legacy default). A text package has no image/ALT upload step; image-format posts still require genuine PNG/JPEG+ALT. `--package` never posts, and only a human-confirmed X status URL can be recorded by `--mark-published`.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
+
+## One candidate to review, not a production release
+
+Use the [combined evidence index](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290) and the revision under review. Its starting point is main `1d1d78d` plus [#361](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/361) (`2f799b8`). [#362](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/362), [#363](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/363) and [#364](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/364) contribute local preview, HTML and authored-subtitle fixes. From [#338](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/338) only the pre-copy source-counting rule is used. From [#365](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/365) and [#366](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/366) only current local source checks are used. The other branches are not prerequisites to install or approvals to inherit.
+
+1. For a locally signed project, use `python scripts/make_content.py check --project <project>` before new production. A changed or missing registered source blocks a fresh export; an external link without a snapshot is not web verification.
+2. For an existing Zhihu answer/article batch, run `python scripts/graphic_offline.py --project <project> --platform zhihu --verify-batch <batch>`. This verifies the **current** package, registered sources and image rights. Ordinary archived batches are an integrity read only, never renewed permission.
+3. For a repeatable offline check on this checkout, run `python tests/test_precopy_research.py`, `python tests/test_production_gates.py`, `python tests/test_shared_copy.py` and `python tests/test_windows_paths.py`. Test receipts are synthetic. This does not verify external citations, a native editor, an actual Easel/Remotion production render, diction, aesthetics, or permission to publish. Keep the author decision outstanding until it exists.
 
 ## 0. Environment check
 
@@ -871,7 +882,7 @@ The video plan measures exact display aspect from decoded stream metadata: coded
 
 **Local dual-line integration:** Use the signed TEXT_ARTICLE route and preresearch.py write-copy --format GRAPHIC_TEXT; reconcile other-line input on CONTENT_ROUTE_CONFLICT. Rebuild/check graphic-brief.json after a routed Brief change; never infer the route from the legacy graphic summary. make_content.py check, run --dry-run and run share one deliverable choice: default Markdown reviews locally; explicitly requested WeChat HTML requires its file and pinned toolchain. graphic_offline.py --verify-batch checks the actual draft and source package without recreating either. Video still requires its exact reviewed render and current QC; the separate external authorization gates remain.
 
-For an offline Zhihu handoff, add `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345` to `graphic_offline.py`, or select `--zhihu-form article` without a question. Local author review of the target is required; a signed shared body does not approve a new target, and the URL is not fetched. `--verify-batch` verifies the existing receipt and cannot retarget. No native handoff or publication.
+For an offline Zhihu handoff, add `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345` to `graphic_offline.py`, or select `--zhihu-form article` without a question. Local author review of the target is required; a signed shared body does not approve a new target, and the URL is not fetched. `--verify-batch` cannot retarget: for an explicit answer or article it rechecks registered local source snapshots for current review; an untyped historical batch remains readable without reauthorizing it. No native handoff or publication.
 
 ### Local cue pronunciation review (#291 candidate)
 
