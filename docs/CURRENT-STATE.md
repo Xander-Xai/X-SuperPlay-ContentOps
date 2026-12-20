@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-17, `main` @ `19f93bf69861a60d97a2e7294422ff513f9983bd` (#272); the X account identity and private experience ledger changes are in unmerged [Draft #281](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/281). No independent host acceptance or real-platform run.
+> Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
 > Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
@@ -58,7 +58,25 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
-### Git — 2026-12-17 X closeout baseline and Draft #281 registry
+### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 squash-merged 2026-12-19T14:06:01Z from head `c54449259be7a1addc7584a44d30973dacc6ee4b` (tree `399fd607e2848b67bc6bb57a795c0d88c80bcbb4`); PR #278 merged as `f633d16b`, PR #281 merged as `4164f6a5`; read-only remote ref and local fetch matched |
+| Required checks | `main` CI run [50496728042](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50496728042) on `16b73859`: `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks` all SUCCESS (checked with `gh` 2026-12-19) |
+| Open Drafts | [Draft #279](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/279) and [Draft #280](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/280) remain open and unmerged; neither is on `main`. #354 and #355 were closed as superseded by #282 |
+| Boundary | No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository. `production_ready` remains false |
+
+### Git — verified 2026-12-19 on `main` @ `f633d16b` (#278; PR #281 merged; historical snapshot before #282 merged)
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` — PR #278 merged 2026-12-17T13:44:40Z; PR #281 (`fix/262-x-local-closeout-1424416`, unified X account identity and private experience feedback) merged as `4164f6a5b5776933464e2b862ecd056f078ce49e` on 2026-12-17T03:57:32Z; read-only remote ref and local fetch matched |
+| Required checks | `main` CI run [50067133812](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50067133812) on `f633d16b`: `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks` all SUCCESS (checked with `gh` 2026-12-19) |
+| Candidate and open Drafts | Consolidated [Draft #282](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/282) (private-record/host-memory boundary, merged-entry registry reconciliation and CURRENT-STATE sync) remains open and unmerged; [Draft #279](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/279) and [Draft #280](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/280) also remain open Drafts. None is on `main`. #354 and #355 were closed as superseded by the consolidation (no merge, branches intact) |
+| Boundary | No real-platform run; the #281 account-identity and experience-feedback changes have no independent host acceptance recorded in the repository. `production_ready` remains false |
+
+### Git — 2026-12-17 X closeout baseline and Draft #281 registry (historical snapshot before #281 merged)
 
 | Item | Verified state |
 |---|---|
