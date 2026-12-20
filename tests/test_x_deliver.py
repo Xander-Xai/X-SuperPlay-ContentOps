@@ -17,9 +17,9 @@ import x_deliver  # noqa: E402
 import x_post  # noqa: E402
 
 
-def _write_project(root: Path, post_payload: dict) -> Path:
+def _write_project(root: Path, post_payload: dict, account_slug: str = "x-superplay-english") -> Path:
     (root / "project.yaml").write_text(
-        "schema: contentops.project/v1\naccount_slug: x-superplay-english\n",
+        f"schema: contentops.project/v1\naccount_slug: {account_slug}\n",
         encoding="utf-8",
     )
     posts_dir = root / "posts"
@@ -122,6 +122,39 @@ class TestXDeliver(unittest.TestCase):
             with self.assertRaises(x_post.Refusal) as ctx:
                 x_deliver.deliver(project, "20261220-test", execute=True)
             self.assertEqual(ctx.exception.code, "BLOCKED")
+
+    def test_1024_accepts_zh_and_refuses_en(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            post = _base_post()
+            post["account_slug"] = "x-superplay-1024"
+            post["language"] = "zh"
+            post["post_copy"]["parts"] = ["把未知玩成结果：跑完 3 道硬门禁再发帖，比靠提示词许愿靠谱得多。"]
+            project = _write_project(Path(tmp), post, account_slug="x-superplay-1024")
+            receipt = x_deliver.deliver(project, "20261220-test", execute=True)
+            self.assertEqual(receipt["account_slug"], "x-superplay-1024")
+            self.assertEqual(receipt["verdict"], "DRAFT")
+
+            post["language"] = "en"
+            _write_project(Path(tmp), post, account_slug="x-superplay-1024")
+            with self.assertRaises(x_post.Refusal) as ctx:
+                x_deliver.deliver(project, "20261220-test", execute=True)
+            self.assertEqual(ctx.exception.code, "LANGUAGE_MISMATCH")
+
+    def test_future_intelligence_accepts_en_and_refuses_zh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            post = _base_post()
+            post["account_slug"] = "x-superplay-future-intelligence"
+            post["language"] = "en"
+            project = _write_project(Path(tmp), post, account_slug="x-superplay-future-intelligence")
+            receipt = x_deliver.deliver(project, "20261220-test", execute=True)
+            self.assertEqual(receipt["account_slug"], "x-superplay-future-intelligence")
+            self.assertEqual(receipt["verdict"], "DRAFT")
+
+            post["language"] = "zh"
+            _write_project(Path(tmp), post, account_slug="x-superplay-future-intelligence")
+            with self.assertRaises(x_post.Refusal) as ctx:
+                x_deliver.deliver(project, "20261220-test", execute=True)
+            self.assertEqual(ctx.exception.code, "LANGUAGE_MISMATCH")
 
 
 if __name__ == "__main__":

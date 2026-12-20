@@ -322,19 +322,19 @@
     {
       "step": "script",
       "skill": "video-script",
-      "script": "skills/openclaw/video-script",
+      "script": "skills/builtin/video-script",
       "why": "owns the hook variants, the second-by-second script and the cover wording"
     },
     {
       "step": "card_design",
       "skill": "card-design",
-      "script": "skills/openclaw/card-design/scripts/card_audit.py",
+      "script": "skills/builtin/card-design/scripts/card_audit.py",
       "why": "owns the palette, the type hierarchy and the density gate for every card and cover"
     },
     {
       "step": "motion",
       "skill": "slideshow-video",
-      "script": "skills/openclaw/slideshow-video",
+      "script": "skills/builtin/slideshow-video",
       "why": "owns the vector data-flow animation; a bare ffmpeg chain is not allowed"
     },
     {
@@ -347,7 +347,7 @@
     {
       "step": "compose",
       "skill": "auto-short-video",
-      "script": "skills/openclaw/auto-short-video/scripts/assemble.py",
+      "script": "skills/builtin/auto-short-video/scripts/assemble.py",
       "why": "the pinned composition path; called through assemble_easel.py, never modified"
     },
     {
@@ -407,6 +407,14 @@
       "why": "the compositor-neutral shot recipe vocabulary; re-express in HyperFrames, never run its Remotion assets"
     }
   ],
+  "x_editorial": {
+    "enabled": true,
+    "default_post_language": "zh",
+    "allowed_languages": [
+      "zh"
+    ],
+    "role": "中文 X 主账号（X超玩·1024 Explore 探索线，与英文未来智能账号独立）"
+  },
   "platforms": [
     "douyin",
     "xiaohongshu",

@@ -62,6 +62,7 @@ def _render_preview_html(
     red_team = post.get("red_team") or []
 
     parts_html: List[str] = []
+    handle_label = str(account.get("account") or "@XSuperPlay")
     for idx, (text, wlen) in enumerate(zip(parts, lengths), start=1):
         badge_color = "#38BDF8" if wlen <= budget else "#F07167"
         img_block = ""
@@ -76,7 +77,7 @@ def _render_preview_html(
         parts_html.append(
             f'<div class="tweet-card">'
             f'<div class="tweet-meta">'
-            f'<span class="handle">@XSuperPlay</span>'
+            f'<span class="handle">{html.escape(handle_label)}</span>'
             f'<span class="part-tag">Part {idx}/{len(parts)}</span>'
             f'<span class="len-badge" style="color:{badge_color};border-color:{badge_color}">'
             f'{wlen}/{budget} weighted</span>'
@@ -233,6 +234,13 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         raise x_post.Refusal("POST_NOT_FOUND", str(post_file))
 
     post = load_post(post_file)
+    allowed_langs = account.get("allowed_languages")
+    post_lang = str(post.get("language") or "").strip()
+    if isinstance(allowed_langs, list) and allowed_langs and post_lang not in allowed_langs:
+        raise x_post.Refusal(
+            "LANGUAGE_MISMATCH",
+            f"Account {account.get('slug')!r} only allows languages {allowed_langs}, got {post_lang!r}",
+        )
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     if verdict in ("BLOCKED", "IMAGE_MISSING"):
