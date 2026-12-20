@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-20. Looped music is a declaration-specific technical gate, not a requirement that every video have audio.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -24,6 +25,10 @@
 | Audio codec | AAC |
 | Audio present | non-silent (volumedetect) |
 | Subtitles | burned in or subtitle stream |
+
+
+### Audio coverage for declared looping BGM
+This check applies only when the current composition explicitly declares non-muted background music. The fixed Easel composer intends a loop to cover the timeline; compare the intermediate file's picture and actual audio stream boundaries, not container duration. Missing audio, unverifiable bounds, or more than 0.12 seconds of missing head/tail block before burning captions or replacing the previous final. No-BGM, narration-only and intentionally silent output require no such coverage. A passing span cannot verify the presence, loudness, style or human acceptance of the selected music.
 
 ## Content (automated + human)
 

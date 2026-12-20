@@ -37,6 +37,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from fractions import Fraction
 from pathlib import Path
 from subprocess import TimeoutExpired
 
@@ -259,6 +260,69 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
     ass_path.write_text(head + body, encoding="utf-8")
 
 
+# Small AAC encoder padding/export rounding, not permission to lose a music tail.
+BGM_TIMELINE_TOLERANCE_SEC = 0.12
+
+
+def _looped_bgm_span(path: Path, *, env: dict) -> dict:
+    """Check the staged picture and audio spans for an explicitly looping bed.
+
+    This does not claim the audio contains the right music, or that it is
+    non-silent, mastered or approved. Never backfill an already-short mix.
+    """
+    r = {"ok": False, "code": "BGM_TIMELINE_UNVERIFIABLE",
+         "tolerance_s": BGM_TIMELINE_TOLERANCE_SEC}
+    try:
+        probe = hidden_run(
+            ["ffprobe", "-v", "error", "-show_entries",
+             "stream=codec_type,start_time,start_pts,duration,duration_ts,time_base:"
+             "stream_disposition=attached_pic,timed_thumbnails",
+             "-of", "json", str(path)],
+            timeout=30, env=env,
+        )
+        if probe.returncode != 0 or (probe.stderr or "").strip():
+            return r
+        streams = json.loads(probe.stdout or "{}")["streams"]
+        video = next((s for s in streams if s.get("codec_type") == "video"
+                      and not any((s.get("disposition") or {}).get(k) in (1, "1")
+                                  for k in ("attached_pic", "timed_thumbnails"))), None)
+        audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+        if audio is None:
+            return {**r, "code": "BGM_AUDIO_STREAM_MISSING"}
+        if video is None:
+            return {**r, "code": "BGM_PICTURE_STREAM_MISSING"}
+
+        def seconds(stream, secs, ticks):
+            raw = stream.get(secs)
+            if raw not in (None, "N/A"):
+                return float(raw)
+            unit = Fraction(str(stream["time_base"]))
+            if unit <= 0:
+                raise ValueError("invalid stream time base")
+            return float(int(stream[ticks]) * unit)
+
+        spans = []
+        for stream in (video, audio):
+            start = seconds(stream, "start_time", "start_pts")
+            duration = seconds(stream, "duration", "duration_ts")
+            if not math.isfinite(start) or not math.isfinite(duration) or duration <= 0:
+                return r
+            spans.append((start, start + duration))
+        (start_v, end_v), (start_a, end_a) = spans
+        if not math.isfinite(end_v) or not math.isfinite(end_a):
+            return r
+    except (OSError, TimeoutExpired, KeyError, ValueError, TypeError, AttributeError,
+            OverflowError, ZeroDivisionError):
+        return r
+
+    head, tail = max(0.0, start_a - start_v), max(0.0, end_v - end_a)
+    ok = max(head, tail) <= BGM_TIMELINE_TOLERANCE_SEC + 1e-6
+    return {**r, "ok": ok, "code": "BGM_AUDIO_SPAN_OK" if ok else "BGM_AUDIO_SPAN_INCOMPLETE",
+            "picture_start_s": round(start_v, 6), "picture_end_s": round(end_v, 6),
+            "audio_start_s": round(start_a, 6), "audio_end_s": round(end_a, 6),
+            "missing_head_s": round(head, 6), "missing_tail_s": round(tail, 6)}
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
               workbench_runtime: bool = False, candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
@@ -302,6 +366,11 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         # same broken burn. We do that step ourselves, correctly, below.
         no_sub = dict(sb)
         no_sub.pop("subtitle", None)
+        # The fixed upstream treats 0 as false and falls back to audible BGM.
+        # Preserve an explicit mute on the ordinary as well as candidate path.
+        volume = no_sub.get("bgm_volume")
+        if type(volume) in (int, float) and volume == 0:
+            no_sub.pop("bgm", None)
         no_sub["shots"] = [
             {k: v for k, v in shot.items() if k != "caption"}
             for shot in no_sub.get("shots", [])
@@ -360,6 +429,17 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "upstream_assemble",
                     "reason": (proc.stderr or proc.stdout or "")[-800:]}
 
+        # The pinned composer loops declared BGM to the picture timeline.
+        # A narration-only/video-only project has no such coverage promise.
+        # Check before either the direct copy or the subtitle burn can replace
+        # a previous output; those passes do not restore omitted source audio.
+        bgm_timeline = None
+        if no_sub.get("bgm"):
+            bgm_timeline = _looped_bgm_span(upstream_out, env=env)
+            if not bgm_timeline["ok"]:
+                return {"status": "BLOCKED", "stage": "looped_bgm_timeline",
+                        "reason": bgm_timeline["code"], "bgm_timeline": bgm_timeline}
+
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
         final_dir.mkdir(parents=True, exist_ok=True)
         out_mp4 = final_dir / f"{out_name}.mp4"
@@ -367,7 +447,8 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         if not sub_rel and not has_captions:
             shutil.copyfile(upstream_out, out_mp4)
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
-                    "upstream": str(upstream_assemble)}
+                    "upstream": str(upstream_assemble),
+                    **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {})}
 
         # --- our one extra pass: burn subtitles (upstream's step that breaks on Windows)
         if sub_rel:
@@ -412,6 +493,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         "subtitles_burned": True,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
+        **({"bgm_timeline": bgm_timeline} if bgm_timeline is not None else {}),
     }
 
 
@@ -790,6 +872,8 @@ def run(project: Path, out_name: str = "easel", *,
         "production_ready": False, "publish_authorized": False,
         "human_review": "PENDING", "qc": "NOT_RUN",
     }
+    if result.get("bgm_timeline") is not None:
+        record["bgm_timeline"] = result["bgm_timeline"]
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"
     try:
         with receipt.open("x", encoding="utf-8", newline="\n") as stream:
