@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
