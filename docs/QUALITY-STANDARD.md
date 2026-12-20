@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-20. Picture coverage is measured from decoded timestamps, excludes attached images, and is distinct from visual quality.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -24,6 +25,10 @@
 | Audio codec | AAC |
 | Audio present | non-silent (volumedetect) |
 | Subtitles | burned in or subtitle stream |
+
+
+### Picture coverage at the start and end
+Formal video QC and asset QC share one hard check: read decoded presentation timestamps and the final frame's actual duration from the same display stream, exclude cover artwork and compare the resulting bounds with the media span. More than 0.12 seconds of missing picture at either end fails. This tolerance covers small export rounding/encoder padding, not missing scenes. Variable frame rate and actual timed holds may pass the coverage gate; freeze, subtitles, narrational clarity, design and author review remain separate. Without the final-frame duration only its PTS is proven; unverifiable timing cannot pass.
 
 ## Content (automated + human)
 

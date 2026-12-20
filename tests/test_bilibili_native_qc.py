@@ -170,6 +170,91 @@ def test_native_full_decode_detects_mutation():
         assert result["code"] == "MEDIA_CHANGED_DURING_DECODE", result
 
 
+
+def test_picture_timeline_matches_actual_media_for_both_qc_paths():
+    from contentops.media.video_qc import measure_video, technical_video_qc, video_timeline_check
+
+    with tempfile.TemporaryDirectory(prefix="画轨 qc ") as temp:
+        project = Path(temp)
+        folder = project / "final"
+        folder.mkdir()
+        base = ["ffmpeg", "-nostdin", "-v", "error", "-y"]
+        enc = ["-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p"]
+
+        def ff(args):
+            result = qc_video.hidden_run(base + args, capture_output=True, timeout=50)
+            assert result.returncode == 0, result.stderr
+
+        def measures(target):
+            info = qc_video.ffprobe_meta(target)
+            return video_timeline_check(target, info)
+
+        def compose(name, video, sound=None, options=()):
+            target = folder / name
+            args = ["-f", "lavfi", "-i", video]
+            if sound:
+                args += ["-f", "lavfi", "-i", "sine=frequency=440:duration=" + str(sound)]
+            ff(args + list(options) + enc + (["-c:a", "aac"] if sound else []) + [str(target)])
+            return target
+
+        # Decode short picture honestly rather than infer from 24.4s AAC.
+        short = compose("short.mp4", "testsrc2=s=192x108:r=30:d=0.13333", 24.4)
+        before = qc_video._file_sha256(short)
+        iv = technical_video_qc(short)
+        assert not iv.approved, iv.as_dict()
+        assert iv.video_timeline["decoded_frames"] == 4, iv.as_dict()
+        assert iv.video_timeline["uncovered_tail_s"] > 24.0, iv.as_dict()
+        assert iv.video_timeline["code"] == "VIDEO_TIMELINE_INCOMPLETE"
+        cmd = qc_video.hidden_run([sys.executable, str(ROOT / "scripts" / "qc_video.py"),
+                                  str(project), "--video", short.name],
+                                 capture_output=True, encoding="utf-8", timeout=45)
+        assert cmd.returncode == 1, cmd.stderr
+        formal = json.loads(cmd.stdout)
+        item = next(row for row in formal["checks"] if row["id"] == "video_timeline_coverage")
+        assert item == iv.video_timeline and formal["overall"] == "FAIL", formal
+        assert qc_video._file_sha256(short) == before
+
+        # Baked stills may be valid picture coverage, even if a separate
+        # generated-video freeze or correctness rule has other feedback.
+        hold = compose("hold.mp4", "color=blue:s=192x108:r=1/2:d=2", 2.0)
+        hc = measures(hold)
+        assert hc["ok"] and hc["decoded_frames"] == 1 and hc["video_end_s"] >= 2, hc
+
+        # MKV has no stream.duration here. Sparse, deliberately irregular
+        # frame times must use the decoded PTS and decoded sample duration.
+        vfr = compose("vfr.mkv", "testsrc2=s=320x180:r=24:d=2", 2.0,
+                      ("-vf", r"select=not(mod(n\,3))+not(mod(n\,7))+eq(n\,47)", "-fps_mode", "vfr"))
+        vc = measures(vfr)
+        assert vc["ok"] and 2 < vc["decoded_frames"] < 30, vc
+
+        late = compose("late.mp4", "testsrc2=s=192x108:r=24:d=1.5", 2.5,
+                       ("-vf", "setpts=PTS+1/TB", "-fps_mode", "passthrough"))
+        lc = measures(late)
+        assert not lc["ok"] and lc["uncovered_head_s"] >= .9, lc
+
+        # An actual attached cover is not a presentation stream. It must
+        # neither satisfy a cover-only file nor steal a normal video selection.
+        cover = folder / "cover.jpg"
+        ff(["-f", "lavfi", "-i", "color=red:s=240x320:d=1",
+            "-frames:v", "1", "-c:v", "mjpeg", "-threads", "1", str(cover)])
+        cover_only = folder / "cover-only.mp4"
+        ff(["-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-i", str(cover),
+            "-map", "0:a", "-map", "1:v", "-c:a", "aac", "-c:v", "copy",
+            "-disposition:v:0", "attached_pic", str(cover_only)])
+        assert measures(cover_only)["code"] == "NO_DISPLAY_VIDEO"
+        assert not measure_video(cover_only).approved
+
+        normal = compose("normal.mp4", "testsrc2=s=320x180:r=30:d=3", 3.02)
+        with_cover = folder / "with-cover.mp4"
+        ff(["-i", str(normal), "-i", str(cover), "-map", "1:v", "-map", "0:v",
+            "-map", "0:a", "-c", "copy", "-disposition:v:0", "attached_pic", str(with_cover)])
+        wc = measures(with_cover)
+        assert wc["ok"] and wc["decoded_frames"] == 90 and wc["uncovered_tail_s"] < .12, wc
+        approved = technical_video_qc(with_cover)
+        assert approved.approved, approved.as_dict()
+
+
+
 def main() -> int:
     tests = (test_legacy_default_stays_vertical,
              test_horizontal_requires_explicit_native_target_and_storyboard,
@@ -178,7 +263,8 @@ def main() -> int:
              test_native_source_geometry_rejects_unverifiable_shots,
              test_engineering_sample_visuals_are_generated_not_evidence,
              test_native_full_decode_checks_real_bytes,
-             test_native_full_decode_detects_mutation)
+             test_native_full_decode_detects_mutation,
+             test_picture_timeline_matches_actual_media_for_both_qc_paths)
     for run in tests:
         run()
         print("PASS", run.__name__)

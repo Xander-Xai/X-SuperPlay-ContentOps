@@ -31,6 +31,7 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
@@ -456,7 +457,7 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
         if not expected_sha or _file_sha256(path) != expected_sha:
             return {**row, "code": "MEDIA_CHANGED_BEFORE_DECODE"}
         result = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(path),
-                             "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"],
+                             "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-"],
                             capture_output=True, timeout=900)
         if result.returncode != 0:
             return {**row, "code": "FULL_DECODE_FAILED", "returncode": result.returncode}
@@ -546,13 +547,16 @@ def qc(project: Path, target: str = "") -> dict:
         return _emit(project, checks, target_name)
 
     streams = meta.get("streams", [])
-    fmt = meta.get("format", {})
-    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = primary_video_stream(meta) or {}
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    coverage = video_timeline_check(final, meta)
+    checks.append(coverage)
+    if "media_end_s" not in coverage:
+        return _emit(project, checks, target_name)
 
     width = video.get("width", 0)
     height = video.get("height", 0)
-    duration = float(fmt.get("duration", "0"))
+    duration = coverage["media_end_s"] - coverage["media_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
