@@ -269,19 +269,20 @@ def render_markdown_to_wechat_html(
 
     if highlights:
         cards = "".join(
-            f'<section style="flex:1;background:{t["surface"]};border-top:2px solid {t["accent"]};'
-            f'padding:14px 10px;margin-right:{0 if idx == len(highlights) - 1 else 8}px;">'
-            f'<p style="font-size:11px;color:{t["accent"]};font-weight:700;margin:0 0 6px;letter-spacing:1px;">'
-            f'<span leaf="">0{idx + 1}</span></p>'
-            f'<p style="font-size:13px;font-weight:700;color:{t["ink"]};margin:0;line-height:1.5;">'
+            f'<section style="display:flex;align-items:flex-start;padding:10px 14px;'
+            f'background:{t["surface"]};border-left:3px solid {t["accent"]};'
+            f'margin-bottom:{0 if idx == len(highlights) - 1 else 8}px;border-radius:0 6px 6px 0;">'
+            f'<span style="min-width:26px;font-size:12px;color:{t["accent"]};font-weight:800;line-height:1.6;">'
+            f'<span leaf="">0{idx + 1}</span></span>'
+            f'<p style="flex:1;font-size:14px;font-weight:700;color:{t["ink"]};margin:0;line-height:1.55;">'
             f'<span leaf="">{html.escape(item)}</span></p></section>'
             for idx, item in enumerate(highlights[:3])
         )
         blocks.append(
             f'<section style="padding:0 12px 26px;">'
-            f'<p style="font-size:11px;color:{t["muted"]};margin:0 0 10px;letter-spacing:2px;font-weight:600;">'
+            f'<p style="font-size:11.5px;color:{t["muted"]};margin:0 0 10px;letter-spacing:2px;font-weight:700;">'
             f'<span leaf="">本文核心看点</span></p>'
-            f'<section style="display:flex;justify-content:space-between;">{cards}</section></section>'
+            f'<section>{cards}</section></section>'
         )
 
     i = 0
@@ -317,7 +318,7 @@ def render_markdown_to_wechat_html(
             continue
         if stripped.startswith("## "):
             chapter_no += 1
-            title_text = stripped[3:].strip()
+            title_text = re.sub(r"^\d+[\s.、:：]+", "", stripped[3:].strip())
             mt = "14px" if chapter_no == 1 else "40px"
             blocks.append(
                 f'<section style="margin-top:{mt};margin-bottom:22px;padding:0 12px;">'
