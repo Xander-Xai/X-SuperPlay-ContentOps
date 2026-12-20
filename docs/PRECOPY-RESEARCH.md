@@ -135,3 +135,5 @@ refusal, idempotent `init`, intent binding for both entrances, re-routing
 invalidation, evidence and boundary checks, named-reviewer requirements,
 fingerprint drift, CLI `init → intent → check → approve`, and the
 `copy_review.py` refusal. It is registered in `.github/workflows/ci.yml`.
+
+> Multiple locators on one document are excerpts, not independent sources. This local candidate counts candidate sources only; a documented single authoritative source still requires named human review.

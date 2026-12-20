@@ -5,6 +5,13 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
+> Last verified: 2026-12-19 — The core output-preservation and byte-bound technical QC candidates are covered locally; native application/host acceptance and on-platform evidence remain separate work.
+> Last verified: 2026-12-20. Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20. Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
 > Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops vertical slice is delivered (read-only daily status/queue/candidates/missing inputs, advisory reply, long-form `NOT_SUPPORTED`) and the remaining P0-01..P0-07 guards are complete; milestone scope and ordering unchanged.
@@ -110,3 +117,6 @@ its implementation exists.
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+
+
+**Local dual-line integration:** One candidate must preserve both local handoff contracts. Next: same-head required CI, real-editor/host and owner review, not automatic posting or account login.

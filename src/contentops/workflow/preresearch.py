@@ -32,6 +32,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
 SCHEMA = "contentops.precopy-research/v1"
 CHECK_SCHEMA = "contentops.precopy-research-check/v1"
@@ -50,9 +51,8 @@ BOUNDARY_FILE = RESEARCH_DIR / "boundary.md"
 #: ``contentops.routing.brief`` so this gate stays import-light.
 BRIEF_FILE = Path("00_brief") / "brief.json"
 
-#: The router brief dialect. ``00_brief/brief.json`` is also used by
-#: ``contentops.graphic-brief/v1``, which carries no intent -- only compare when
-#: the file actually is a router package.
+#: Historical graphic-only projects may still have their old summary at this
+#: path. It is never an authority for a router intent.
 BRIEF_SCHEMA = "contentops.content-brief/v1"
 
 ARTIFACTS: Tuple[Tuple[str, Path], ...] = (
@@ -89,7 +89,6 @@ MIN_LENGTH = {
     "outline": 100,
     "boundary": 80,
 }
-MIN_EVIDENCE_ITEMS = 3
 MIN_REPO_PATHS = 3
 
 
@@ -122,10 +121,67 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
     return payload if isinstance(payload, dict) else None
 
 
+AUTHOR_DIRECTION = RESEARCH_DIR / "author-direction.json"
+AUTHOR_SCHEMA = "contentops.author-direction/v1"
+AUTHOR_QUESTIONS = (
+    ("audience", "这次具体讲给谁？他们看完应能判断或做什么？"),
+    ("thesis", "你真正坚持的一句话判断是什么？它与常见说法哪里不同？"),
+    ("basis", "你亲历了什么，公开证据又支持什么？两者分开，没有亲历或尚未知请如实说明。"),
+    ("boundary", "哪条反例、适用条件或易误推论需要保留？"),
+)
+
+
+def grill_me(project: Path) -> Dict[str, Any]:
+    """Read author-provided answers; report only the first unresolved point."""
+    path = project / AUTHOR_DIRECTION
+    safe = False
+    try:
+        safe = path.resolve().is_relative_to(project.resolve())
+    except (OSError, RuntimeError):
+        pass
+    data = (_read_json(path) or {}) if safe else {}
+    info = {"path": AUTHOR_DIRECTION.as_posix(), "production_ready": False,
+            "publish_authorized": False, "ok": False}
+    if not safe:
+        return {**info, "state": "AUTHOR_INPUT_REQUIRED", "field": "local_path",
+                "question": "把作者确认文件放在项目内；不读取项目外链接。"}
+    for key, prompt in AUTHOR_QUESTIONS:
+        value = data.get(key)
+        if (data.get("schema") != AUTHOR_SCHEMA or not isinstance(value, str)
+                or len(value.strip()) < 3
+                or value.strip().casefold().rstrip("。.!?？") in {
+                    "todo", "tbd", "unknown", "待定", "未知", "不清楚", "不确定", "占位"
+                }):
+            return {**info, "state": "AUTHOR_INPUT_REQUIRED", "field": key, "question": prompt}
+    intent = _read_bytes(project, INTENT_FILE)
+    if intent is None:
+        return {**info, "state": "AUTHOR_INPUT_REQUIRED", "field": "intent_sha256",
+                "question": "先用现有 intent 命令绑定项目的选题。"}
+    intent_sha = hashlib.sha256(intent).hexdigest()
+    if data.get("intent_sha256") != intent_sha:
+        return {**info, "state": "AUTHOR_INPUT_REQUIRED", "field": "intent_sha256",
+                "intent_sha256": intent_sha,
+                "question": "选题与当前记录未绑定或已变化；请核实已有回答仍适用，再绑定此选题。"}
+    if data.get("confirmed_by_author") is not True:
+        return {**info, "state": "AUTHOR_INPUT_REQUIRED", "field": "confirmed_by_author",
+                "question": "这四项是否准确表达你的意思？只在你明确同意后记录确认。"}
+    return {**info, "ok": True, "state": "AUTHOR_DIRECTION_READY",
+            "next_step": "沿用现有具名预研签认；观点确认不等于签字或事实通过。"}
+
+
 def fingerprint(project: Path) -> Optional[str]:
-    """SHA-256 over the five labeled artifacts; None until all five exist."""
+    """Digest the pre-copy package and its author direction if present."""
     digest = hashlib.sha256()
-    for label, relative in ARTIFACTS:
+    artifacts = ARTIFACTS
+    author_path = project / AUTHOR_DIRECTION
+    if author_path.exists() or author_path.is_symlink():
+        try:
+            if not author_path.resolve().is_relative_to(project.resolve()):
+                return None
+        except (OSError, RuntimeError):
+            return None
+        artifacts += (("author_direction", AUTHOR_DIRECTION),)
+    for label, relative in artifacts:
         raw = _read_bytes(project, relative)
         if raw is None:
             return None
@@ -187,9 +243,8 @@ def _validate_intent_against_brief(project: Path, intent: Dict[str, Any]) -> Lis
     different topic: re-routing rewrites ``00_brief/brief.json``, the copy in
     ``00_preresearch`` no longer matches, and the gate turns red on its own.
 
-    ``00_brief/brief.json`` is shared with the graphic line's
-    ``contentops.graphic-brief/v1``, which has no intent to compare against, so
-    the check applies only to a real router package.
+    Historical graphic-only projects may still have a prior graphic summary
+    at this path. It has no intent to compare; only a router package can bind.
     """
     brief = _read_json(project / BRIEF_FILE)
     if brief is None or brief.get("schema") != BRIEF_SCHEMA:
@@ -210,7 +265,89 @@ def _canonical(payload: Dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def _validate(project: Path) -> List[str]:
+def _source_key(url: str) -> str | None:
+    """Compare document locators without fetching, resolving or judging their origin."""
+    if not URL_RE.fullmatch(url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if not parsed.hostname:
+            return None
+    except ValueError:
+        return None
+    if parsed.hostname.lower() in {"doi.org", "dx.doi.org"} and parsed.path.startswith("/10."):
+        return f"doi:{parsed.path[1:].casefold()}"
+    query = []
+    for component in parsed.query.split("&"):
+        key = unquote_plus(component.partition("=")[0]).lower()
+        if not key.startswith("utm_") and key not in {"fbclid", "gclid"}:
+            query.append(component)
+    # For repo://, the first component is a possibly case-sensitive path
+    # segment rather than a web host; do not normalize it as DNS.
+    netloc = parsed.netloc if parsed.scheme == "repo" else parsed.netloc.lower()
+    return urlunsplit((parsed.scheme.lower(), netloc, parsed.path or "/", "&".join(query), ""))
+
+
+
+def _evidence_check(project: Path) -> tuple[Dict[str, Any], List[str]]:
+    document = _read_json(project / EVIDENCE_FILE)
+    items = document.get("items") if document else None
+    problems: List[str] = []
+    groups: list[dict[str, Any]] = []
+    kinds: set[str] = set()
+    if not isinstance(items, list) or not items:
+        problems.append("evidence-list.json needs at least one real source item")
+    else:
+        for index, item in enumerate(items, start=1):
+            if not isinstance(item, dict):
+                problems.append(f"evidence item {index} is not an object")
+                continue
+            locator_key = _source_key(str(item.get("url") or ""))
+            kind = item.get("kind")
+            if not locator_key:
+                problems.append(f"evidence item {index} has no followable url")
+            if kind not in EVIDENCE_KINDS:
+                problems.append(f"evidence item {index} needs a kind in {EVIDENCE_KINDS}")
+            if not str(item.get("title") or "").strip():
+                problems.append(f"evidence item {index} needs a title")
+            if not locator_key or kind not in EVIDENCE_KINDS:
+                continue
+            kinds.add(kind)
+            keys = {f"locator:{locator_key}"}
+            artifact_id = item.get("source_artifact_id")
+            if isinstance(artifact_id, str) and artifact_id.strip():
+                keys.add(f"artifact:{artifact_id.strip()}")
+            current = {"keys": keys, "item_numbers": [index]}
+            # An excerpt can join two existing groups by naming the same
+            # SourceArtifact.id and using the same canonical locator.
+            for group in list(groups):
+                if current["keys"] & group["keys"]:
+                    current["keys"].update(group["keys"])
+                    current["item_numbers"].extend(group["item_numbers"])
+                    groups.remove(group)
+            groups.append(current)
+        if not kinds.intersection({"primary", "official"}):
+            problems.append("at least one source must be primary or official")
+
+    single_source_limit = document.get("single_source_limit") if document else None
+    limit_recorded = (isinstance(single_source_limit, str)
+                      and bool(single_source_limit.strip()))
+    if len(groups) == 1 and not limit_recorded:
+        problems.append("single source: evidence-list.json needs single_source_limit "
+                        "describing what it supports and what remains unverified")
+    partitions = sorted((sorted(group["item_numbers"]) for group in groups), key=lambda ids: ids[0])
+    return {
+        "item_count": len(items) if isinstance(items, list) else 0,
+        "candidate_source_count": len(groups),
+        "source_groups": partitions,
+        "same_source_additional_items": sum(len(ids) - 1 for ids in partitions),
+        "single_source_limit_recorded": limit_recorded,
+        "independent_cross_check": ("HUMAN_REVIEW_REQUIRED" if len(groups) > 1
+                                    else "NOT_EVIDENCED"),
+    }, problems
+
+
+def _validate(project: Path, evidence_problems: List[str]) -> List[str]:
     """Content checks. These run before and after approval (drift -> STALE)."""
     problems: List[str] = []
     problems.extend(_validate_intent(project))
@@ -239,30 +376,7 @@ def _validate(project: Path) -> List[str]:
         if bullets < 3:
             problems.append("outline.md needs at least 3 outline items or headings")
 
-    evidence = _read_json(project / EVIDENCE_FILE)
-    if evidence is None:
-        problems.append("evidence-list.json is missing or is not a JSON object")
-    else:
-        items = evidence.get("items")
-        if not isinstance(items, list) or len(items) < MIN_EVIDENCE_ITEMS:
-            problems.append(
-                f"evidence-list.json needs at least {MIN_EVIDENCE_ITEMS} items"
-            )
-        else:
-            for index, item in enumerate(items, start=1):
-                if not isinstance(item, dict):
-                    problems.append(f"evidence item {index} is not an object")
-                    continue
-                url = str(item.get("url") or "")
-                if not URL_RE.match(url):
-                    problems.append(f"evidence item {index} has no followable url")
-                if item.get("kind") not in EVIDENCE_KINDS:
-                    problems.append(f"evidence item {index} needs a kind in {EVIDENCE_KINDS}")
-                if not str(item.get("title") or "").strip():
-                    problems.append(f"evidence item {index} needs a title")
-            kinds = {item.get("kind") for item in items if isinstance(item, dict)}
-            if not kinds.intersection({"primary", "official"}):
-                problems.append("at least one source must be primary or official")
+    problems.extend(evidence_problems)
 
     boundary = _read_bytes(project, BOUNDARY_FILE)
     if boundary is None:
@@ -283,9 +397,12 @@ def check(project: Path) -> Dict[str, Any]:
     project = Path(project).resolve()
     missing = [relative.as_posix() for _, relative in ARTIFACTS
                if not (project / relative).is_file()]
-    problems = _validate(project)
+    evidence_summary, evidence_problems = _evidence_check(project)
+    problems = _validate(project, evidence_problems)
     sha = fingerprint(project)
     receipt = _read_json(project / RECEIPT)
+    author = grill_me(project)
+    author_required = requires_author_binding(project)
 
     if len(missing) == len(ARTIFACTS):
         state = "NOT_STARTED"
@@ -293,6 +410,9 @@ def check(project: Path) -> Dict[str, Any]:
     elif problems:
         state = "INCOMPLETE"
         detail = "; ".join(problems[:5])
+    elif author_required and not author["ok"]:
+        state = "AUTHOR_DIRECTION_REQUIRED"
+        detail = "the current author direction is incomplete or missing"
     elif receipt is None:
         state = "AWAITING_APPROVAL"
         detail = "artifacts complete; a named human approval is required"
@@ -313,8 +433,12 @@ def check(project: Path) -> Dict[str, Any]:
     intent_problem = any("content-intent.json" in problem for problem in problems)
     remedy = ""
     if not ok:
-        if state == "NOT_STARTED":
+        if state == "AUTHOR_DIRECTION_REQUIRED":
+            remedy = "python scripts/preresearch.py grill-me --project <slug>"
+        elif state == "NOT_STARTED":
             remedy = "python scripts/preresearch.py init --project <slug>"
+        elif state == "INCOMPLETE" and evidence_problems and not intent_problem:
+            remedy = "Review evidence-list.json; split citations from source identity and record single_source_limit if needed."
         elif state == "INCOMPLETE":
             remedy = ("python scripts/preresearch.py intent --project <slug>   # copy the "
                       "router's intent, then fill the rest"
@@ -323,7 +447,7 @@ def check(project: Path) -> Dict[str, Any]:
         else:
             remedy = ("python scripts/preresearch.py check --project <slug> && "
                       "python scripts/preresearch.py approve --project <slug> "
-                      "--reviewer <name> --opinion <text> --confirm")
+                      "--reviewer <name> --opinion <text> --for-sha <reviewed-artifacts-sha256> --confirm")
 
     intent = _read_json(project / INTENT_FILE) or {}
     route_context = intent.get("route_context")
@@ -333,12 +457,14 @@ def check(project: Path) -> Dict[str, Any]:
         "schema": CHECK_SCHEMA,
         "ok": ok,
         "state": state,
+        "author_direction": author["state"],
         "detail": detail,
         "remedy": remedy,
         "project": project.name,
         "checked_at": _now(),
         "missing": missing,
         "problems": problems,
+        "evidence_sources": evidence_summary,
         "artifacts_sha256": sha,
         "route_mode": intent.get("route_mode"),
         "topic": intent.get("topic"),
@@ -359,8 +485,23 @@ def check(project: Path) -> Dict[str, Any]:
 status = check
 
 
+def requires_author_binding(project: Path) -> bool:
+    receipt = _read_json(project / RECEIPT) or {}
+    path = project / AUTHOR_DIRECTION
+    return path.exists() or path.is_symlink() or receipt.get("author_direction_bound") is True
+
+
+def author_signed(project: Path, report: Optional[Dict[str, Any]] = None) -> bool:
+    """New copy decisions require the author-bound version, not a legacy signature."""
+    report = report if report is not None else check(project)
+    receipt = _read_json(project / RECEIPT) or {}
+    return (bool(report["ok"]) and receipt.get("author_direction_bound") is True
+            and receipt.get("artifacts_sha256") == report["artifacts_sha256"]
+            and grill_me(project)["ok"])
+
+
 def approve(project: Path, *, reviewer: str, opinion: str,
-            reviewed_at: Optional[str] = None) -> Dict[str, Any]:
+            reviewed_at: Optional[str] = None, expected_sha: Optional[str] = None) -> Dict[str, Any]:
     """Write a fingerprint-bound approval. Requires a green artifact check."""
     project = Path(project).resolve()
     if not isinstance(reviewer, str) or not reviewer.strip():
@@ -374,13 +515,22 @@ def approve(project: Path, *, reviewer: str, opinion: str,
     if report["problems"]:
         raise PreresearchError("CHECK_REQUIRED", report["detail"], report)
 
+    author = grill_me(project)
+    if not author["ok"]:
+        raise PreresearchError("AUTHOR_DIRECTION_REQUIRED", author["question"], author)
+
+    sha = fingerprint(project)
+    if not sha or sha != report["artifacts_sha256"] or (expected_sha is not None and expected_sha != sha):
+        raise PreresearchError("STALE_RESEARCH_REVIEW", "研究版本已变，请重新检查并审阅当前指纹。")
+
     record = {
         "schema": SCHEMA,
         "status": "APPROVED",
         "reviewer": reviewer.strip(),
         "opinion": opinion.strip(),
         "approved_at": reviewed_at or _now(),
-        "artifacts_sha256": fingerprint(project),
+        "artifacts_sha256": sha,
+        "author_direction_bound": True,
         "production_ready": False,
         "publish_authorized": False,
         "note": "Human sign-off on the research phase only; copy review is separate.",
@@ -403,6 +553,12 @@ def bind_intent(project: Path) -> Dict[str, Any]:
     project = Path(project).resolve()
     brief = _read_json(project / BRIEF_FILE)
     intent = brief.get("intent") if isinstance(brief, dict) else None
+    if isinstance(brief, dict) and brief.get("schema") == "contentops.graphic-brief/v1":
+        raise PreresearchError(
+            "NO_ROUTED_INTENT",
+            f"{BRIEF_FILE} contains a legacy graphic summary, not a routed topic; "
+            "recover the original router brief from the verified run or route again "
+            "and recheck the research; do not reconstruct it from this summary")
     if not isinstance(intent, dict):
         raise PreresearchError(
             "NO_ROUTED_INTENT",

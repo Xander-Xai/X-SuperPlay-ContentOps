@@ -5,6 +5,13 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
+> Last verified: 2026-12-19 — Focused regressions cover post-render byte mutation, legacy QC, nonzero QC runner exit with an old PASS, full-decode failure and preserved bytes on promote failure. Local Windows-path arguments do not prove native Windows execution. Offline video delivery CLI tests encode and fully decode two synthetic clips, then verify exact receipt selection despite filename/order changes, stale or missing outputs, a diagnostic-only variant and the independent named human review. No uploader or platform run.
+> Last verified: 2026-12-20. Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20. Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.
@@ -200,3 +207,6 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+
+**Local dual-line integration:** Run test_production_gates.py, test_graphic_workflow.py, test_video_platforms.py and test_m5_bundle_handoff.py on the same local code tree. Also rerun long-image pixel/reentry and shared-copy receipt cases after integration; CP1252 on Linux is not native Windows, and local decode/preview is not approval or platform UAT.

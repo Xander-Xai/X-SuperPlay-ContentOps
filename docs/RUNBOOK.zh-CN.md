@@ -4,12 +4,20 @@ language: zh-CN
 translation_status: synced
 ---
 
+> Last verified: 2026-12-20 — 直接组装的作者 SRT 采用单字幕轨：原始毫秒重叠或 ASS 厘秒量化后区间为空时，转换在调用组装前拒绝；相接时间合法。不是整片可读性或 VFR 证明。
+
 # 运行手册
 
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-20。候选 #291：逐句纠音仅对显式选用的稿件开启，复用通过当前人工听审记录绑定的本地声轨。普通入口及对外权限不变；未做真人听审或跨引擎验收。
+> 最后验证：2026-12-20。明确选知乎回答或文章仅生成待本人审阅稿，继续要求当前的共享文案校验和素材权利。
+> 最后验证：2026-12-20。X 长文纯文本预览复用现行签认与稿审，不核原生编辑资格或发帖权限。
+> 最后验证：2026-12-19——中断后保留上次完整成片；同名视频已改变或旧回执没有 `graded_video_sha256` 时先重新跑 QC，再继续人工审阅。
+> 最后验证：2026-12-20。只读简报候选提示本地图文审阅件不完整，不判定权利或审批。已用模拟 CP1252 实跑文本和 JSON。
+> 最后验证：2026-12-20。共享图文本地 HTML 保留独立代码块缩进和引用结构，不支持的结构保留字面并提示。已验证公众号和头条离线导出，未实测原生编辑器。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -23,6 +31,14 @@ translation_status: synced
 > X / 跨平台本地数据回流只生成待审主题，不授予自动平台动作。
 > X 命令行 `--new` 增加 `--post-format text|image`（旧记录默认 image）。纯文字发布包不含图片/ALT步骤；图文仍须真图与ALT。`--package`只准备待发布包，`--mark-published`只记录真人确认的X URL。
 > 本分支增加离线 X 数据分析工具，指标结果仅写本地，策略审查后才可路由下一轮内容。
+
+## 本轮候选怎么审，不等于生产发布
+
+从[合流证据索引](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290)找到本次提交。起点是 main `1d1d78d` 加 [#361](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/361)（`2f799b8`）；[#362](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/362)、[#363](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/363)、[#364](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/364) 分别贡献本地预览状态、技术 HTML、直装字幕修复。[#338](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/338) 只取预研的同源计数；[#365](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/365) 和 [#366](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/366) 只取各产线当前本地来源比对。不要求安装整条旧分支，不继承其审批。
+
+1. 已由作者签认的本地项目，先运行 `python scripts/make_content.py check --project <项目>`。已登记的来源文件改动或缺失，不能新出包；只有链接、没有本地快照不代表联网核验过。
+2. 已有知乎回答或文章，用 `python scripts/graphic_offline.py --project <项目> --platform zhihu --verify-batch <批次>` 重核**当前**文案包、已登记来源和图片权利。普通历史批次仅供完整性查阅，不能重新授权。
+3. 在同一提交分别运行 `python tests/test_precopy_research.py`、`python tests/test_production_gates.py`、`python tests/test_shared_copy.py` 和 `python tests/test_windows_paths.py` 复验。测试回执是合成材料；不代表外链已核、原生编辑器或 Easel/Remotion 正式渲染已验，也不证明听感、审美或公开发布许可。真人未审，保留待审。
 
 ## 0. 环境检查
 
@@ -394,8 +410,12 @@ python scripts/check_skill_references.py --json
 V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
 （跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
 （`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 取 `final/` 下第一个非 `before` 的
-`*.mp4`，因此不依赖文件名。人工上传后执行
+`final/<slug>.mp4`。`video_deliver.py pack` 只选严格生产记录中明确指定的成片，要求当前 QC 的目标和
+SHA-256 与该文件一致，不按名称寻找备份。缺片、同名替换、QC 不符或旧包均需重新
+核对。可以先离线打包供本人审阅，但 handoff 前必须在已有 human-review.json 记录
+绑定当前 video_target / video_sha256 的具名决定；只认路径的旧审核须复审。模糊补边的
+横版只供诊断，不能替代需要独立审核的横版成片。未审稿件只用 plan --diagnostic-video
+<文件名.mp4> 做只读检查，不生成衍生文件或进入交付。人工上传后执行
 `python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
 登记；工具退出码不是发布，URL 才是。
 
@@ -576,3 +596,34 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 显式指定交接视频方向（#324）
+
+`video_deliver.py plan --project <项目> --variant horizontal` 要求当前已选择的版本是具名审核通过、带原生素材质检的 1920×1080 横版。以实际显示尺寸和完整可解码性为准，不遍历备选文件；显式选 `--variant vertical` 同样拒绝横版。仅查看未审阅版本可用 `plan --diagnostic-video <文件.mp4> --variant horizontal`，结果标记为诊断。省略方向参数仍是原有精确选版规则；模糊填边载体仅诊断，不得代替原生版本。想换版本，先制作、质检和审核，不等同于发布授权。
+
+计算展示方向时先把像素宽高比应用到编码尺寸，再处理旋转。显式交接在生成命令前可能重新完整解码，不把缓存包当作当前成片仍可读的证明。
+
+### 从当前成片版本截取封面候选（#325）
+
+用 `video_deliver.py pack --project <项目> --thumbnails` 从当前首条字幕结束时刻机械裁切三种比例的静帧候选。没有字幕时从起点取；时间超出视频轨或 FFmpeg 没输出新图时不交接旧图。历史候选保留，当前包记录来源视频摘要、请求时刻及各新图的摘要和尺寸。仅改字幕锚点也要重打包；状态和交接拒绝无匹配来源的旧包或变化过的图片。机械截图不等于设计过的封面，不代表平台已接受。
+
+### 移动视频交接包（#323）
+
+整体复制或移动项目。包内视频、封面、字幕来源及诊断载体使用项目相对引用，状态和交接按本次指定的项目读取，不再使用旧路径。同一已审内容字节仍可核验；文件改变、缺失或字幕／封面变更会阻断旧交接。历史绝对路径包须用 `video_deliver.py pack` 重新打包，不猜路径、不自动迁移。交接命令回执可能包含当次解析出的绝对参数，仅作历史记录，不是可重放计划。
+
+### 核对成片的实际显示画幅（#312）
+
+用视频流编码宽高和像素宽高比求精确显示比例，再应用旋转。以整数展示的像素尺寸只是说明，校验不把 3:4 四舍五入成 9:16。像素比例未声明时用标准方形像素默认值；数据无效、旋转不支持或尺寸为零会阻断。不会更改平台配置或你选的横竖方向。旧包缺画幅证据或实测不一致时重新打包。
+
+
+**双线本地合流验收：** 签认 TEXT_ARTICLE 后使用 preresearch.py write-copy --format GRAPHIC_TEXT；遇 CONTENT_ROUTE_CONFLICT 先处理另一产线输入。路由 Brief 改动后须重建并复核 graphic-brief.json，不能从历史图文摘要推断路由。make_content.py check、run --dry-run 和 run 使用同一交付选择：默认 Markdown 供本地审阅，明确选公众号 HTML 必须有文件和固定工具。graphic_offline.py --verify-batch 核实际草稿及来源包，不自动补写。视频仍须现行 QC 与已审成片；外部授权各自独立。
+
+知乎离线交接：在 `graphic_offline.py` 指定 `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345`，或者用 `--zhihu-form article` 且不带问题。作者要另确认目标，共用正文签认不覆盖新目标，不请求 URL。`--verify-batch` 不可改目标：复核明确标为回答或文章的稿件时，须核对已登记的本地来源快照；未标类型的历史批仍可查阅，不等于重新授权。未准备原生交接或发布。
+
+### 本地逐句纠音听审（#291 候选）
+
+在 script 单句中按需声明 `"pronunciation": [{"anchor": "这一行", "reading": "háng"}]`，不改原正文或字幕。锚点须在该句唯一，规则目标不得重叠。需要先用真正支持定点纠音的已授权本地工具生成音频，再听指定句。现有仓内 SAPI/MiniMax 入口没有验证该能力，对选用纠音的稿件会拒绝。本机 Kokoro 1.1-zh 小试在原文不变的前提下替换指定词条，确实生成不同波形，但这不是人工听审，ASR 也不是。
+
+执行 `python scripts/m5_production.py <项目> --check-pronunciation --narration-audio <本地.wav> --narration-receipt <本地来源.json>`，只读输出计划、音频、正文和逐句时间四个摘要，不合成。来源 JSON 保留本地；顶层填写当前 `sha256` 和 `text_sha256`。真人确实听过并同意后，在 `pronunciation_review` 填入返回的四个摘要和 `"method":"HUMAN_LISTENING","decision":"ACCEPTED","reviewer":"<本地审阅人>"`，再用原有 `--narration-provider existing` 流程。程序只核录入的决定及摘要，不鉴定身份或替人听。修改任一材料须重审；未选纠音的旧项目不变。此功能不授权外部转录、正式交付或发布。
+
+X 纯文本长文审阅运行 `python scripts/make_content.py x-longform-review --project <项目>`。具名稿审前在 graphic-input.json 设 `platform_id: x`、`draft: draft.md`、`x_format: longer_post`（无标题）或 `article`（单行标题），`images` 只能空。长帖 281–4000 加权字符是本地范围，不是 X 限额。只本地打印，不评估账号、原生草稿、奖励或发布权限。X Daily 长文仍 NOT_SUPPORTED，短帖和 Thread 不变。

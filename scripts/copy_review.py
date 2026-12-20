@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.workflow import copy_review  # noqa: E402
-from contentops.paths import resolve_project, trusted_project_root  # noqa: E402
+from contentops.paths import relative_label, resolve_project, trusted_project_root  # noqa: E402
 
 
 def _project_path(value: str) -> Path:
@@ -92,8 +92,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not has_decision and (args.reviewer or args.opinion or args.confirm):
         parser.error("--reviewer, --opinion and --confirm require a decision flag")
 
+    project_label = Path(args.project).name or "<project>"
     try:
         project = _project_path(args.project)
+        project_label = relative_label(project, ROOT)
         action = "CHECK"
         if has_decision:
             # Research-then-copy: a signed pre-copy research gate must be
@@ -104,6 +106,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not research["ok"]:
                 raise ValueError(
                     f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
+            if args.approve and not preresearch.author_signed(project, research):
+                raise ValueError("SIGNED_AUTHOR_DIRECTION_REQUIRED: run preresearch grill-me "
+                                 "and approve the current package before approving new copy.")
             status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
             reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
                 "+00:00", "Z")
@@ -117,16 +122,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
         gate = copy_review.status(project)
     except (OSError, ValueError) as exc:
-        message = str(exc)
+        message = ("COPY_REVIEW_IO: cannot read or write local review data"
+                   if isinstance(exc, OSError) else str(exc))
         code = message.split(":", 1)[0] if ":" in message else "COPY_REVIEW_BLOCKED"
-        payload = {"project": args.project, "action": "BLOCKED", "state": "BLOCKED",
+        payload = {"project": project_label, "action": "BLOCKED", "state": "BLOCKED",
                    "code": code, "detail": message}
         _emit(payload, args.json)
         return 1
 
-    # Resolve ROOT too: Windows may return a long-name project path while the
-    # caller supplied the same temp directory through its 8.3 short alias.
-    payload = {"project": project.relative_to(ROOT.resolve()).as_posix(), "action": action,
+    # Keep the historic repo-relative label and the external workspace label representable.
+    payload = {"project": project_label, "action": action,
                "state": gate["state"], "ok": gate["ok"], "gate": gate}
     _emit(payload, args.json)
     if has_decision:

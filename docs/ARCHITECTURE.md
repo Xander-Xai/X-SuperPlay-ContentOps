@@ -3,6 +3,13 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
+> Last verified: 2026-12-19 — The composition adapter stages and decodes a candidate before same-directory promotion. QC consumers recheck the digest recorded by the producer; paths alone no longer identify an artifact for current QC.
+> Last verified: 2026-12-20. Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20. Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
 > Last verified: 2026-12-12 (integration branch). `workflow/x_daily.py` composes the publish/editorial/hotspot modules into the X daily operations service (read-only except `package_post`, `record_publish` and `ingest_metrics`); `platforms/delivery_gate.py` classifies a blocker by the permission it revokes; `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `media/asset_execution.py` writes one evidence receipt per beat; and a production video step must run `--mode STRICT`.
@@ -385,3 +392,6 @@ Current: no fork. No upstream modification. `assemble_easel.py` is an ADAPTER
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+
+
+**Local dual-line integration:** The signed TEXT_ARTICLE route resolves GRAPHIC_TEXT for both writing and preflight. Its graphic summary has a separate path and holds the routing Brief digest. Offline review artifacts use movable references and exact draft hashes; VIDEO keeps separate current render, audio/subtitle QC and human review.

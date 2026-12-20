@@ -5,7 +5,12 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`. Read-only baseline: #282 is merged and #356 synchronized the registry. The #352 dual-line work is an unmerged Draft input, not main behavior. Combined-tree CI, native hosts and real platforms remain unverified.
+> Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` — Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` — Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20, `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` — the authored SRT change is a local candidate, not a main production or delivery result.
 > Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
+> Historical video candidate evidence: Video composition now stages beside the destination, validates full decoding, then atomically replaces it. QC from an older or changed file is no longer valid for the workbench or strict producer. No editor/native acceptance was run.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
 > Last verified: 2026-12-12, `main` @ `0979a9db678c2501c0f12dfe8e0b8c484ba7de5f` (unchanged since 2026-12-11) with `integration/m1-p0-20261212` @ `aaec7f78282168be7c4667bb7432ee72ebfb82c2` ahead of it: the M1 X daily-ops slice landed — `src/contentops/workflow/x_daily.py` + `scripts/x_daily.py` expose `status`/`review`/`package`/`publish`/`metrics`/`discover`, `today_status` returns queue, candidates and missing inputs, discovery composes the existing offline hotspot stack with every network source disabled, `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic, `draft_reply` is advisory, and long-form is `NOT_SUPPORTED`; `scripts/editorial_workspace.py --x-project` renders the same status read-only. The remaining P0 guards also landed: `routing/router.py` enforces its transition table on writes and rejects a stored state that contradicts its route; `copy_review` requires a schema, a named reviewer, a written opinion and `reviewed_at`, and `routing.handoff` requires a non-blank named human; `platforms/delivery_gate.py` classifies blockers by the permission they revoke (unknown codes fail closed) and only an `approved` Bundle passes the handoff seam; a rejected derived asset is `REJECTED` before the derived short-circuit; media type is verified from the file (image sniff / ffprobe); each evidence beat writes its own receipt; `produce_video`/`m5_production` fail closed on an unconfirmed bookend, honour `motion:none`, and default to STRICT production. New suites: `test_x_daily.py`, `test_paid_lease_hardening.py`. No real paid call, media render, publication or account action; `production_ready` remains false everywhere.
@@ -57,6 +62,26 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-20 local authoring guide repair
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e` |
+| Scope | #282 and #356 are on main. #352 is an unmerged integration input, with 32 local Skill cases on its retained candidate; no combined CI, native-host or real-platform result. |
+
+### Git — 2026-12-19 local two-line integration candidate
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
+| Scope | Integration candidate only. Code parent tree c07bf1bb passed local production 55, graphic 26, video platform 44, and M5 handoff 10 (135 combined). Windows-host and platform acceptance remain separate. |
+
+### Git — 2026-12-19 video-candidate base (read-only remote verification)
+
+| Item | Observed |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
 
 ### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
 
@@ -1141,3 +1166,6 @@ runtime lock verifier and the M5 gate keep their own authority.
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
 #211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 were closed on 2026-12-09 after their offline AC was re-verified, with real dual-format acceptance tracked in #199.
+
+
+**Local dual-line integration:** Integration candidate only. Code parent tree c07bf1bb passed local production 55, graphic 26, video platform 44, and M5 handoff 10 (135 combined). Windows-host and platform acceptance remain separate.

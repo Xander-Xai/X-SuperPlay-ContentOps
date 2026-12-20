@@ -7,6 +7,20 @@
     "stages": "An explicit list. A requested stage outside the list is OUT_OF_SCOPE.",
     "execution": "No scope value, including '*', ever authorizes execution. Resolution stays a pointer; the adapter and the M5 gate decide separately."
   },
+  "authoring": {
+    "hyperframes": {
+      "stage": "timeline",
+      "guide": "docs/MOTION-AUTHORING-HYPERFRAMES.md",
+      "upstream": "https://github.com/heygen-com/hyperframes/blob/3eaf9df9fe76660a16ca1715b683817d8ee8c83e/skills/hyperframes/SKILL.md",
+      "version": "0.10.46"
+    },
+    "remotion": {
+      "stage": "react-clip",
+      "guide": "docs/MOTION-AUTHORING-REMOTION.md",
+      "upstream": "https://www.remotion.dev/docs/sequence",
+      "version": "4.0.543"
+    }
+  },
   "skills": [
     {
       "id": "media-use",

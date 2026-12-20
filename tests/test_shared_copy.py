@@ -1,10 +1,11 @@
 """Shared source and native graphic projection; synthetic fixtures only."""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
@@ -14,6 +15,7 @@ from contentops.content_kernel.handoff import build_handoff, write_handoff, VIDE
 from contentops.graphic import build_package, write_package, GraphicPackageError
 from contentops.platforms.multichannel import MultiChannelAdapter, AdapterError
 import graphic_offline
+from process_utils import hidden_run, python_executable
 from test_script_draft import _sandbox, _approved_topic, TOPIC
 from test_graphic_workflow import _project, _input
 
@@ -24,6 +26,8 @@ def write(path, payload):
 
 
 class SharedCopyTests(unittest.TestCase):
+    fixture_text = "LangGraph uses a graph state."
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -44,8 +48,14 @@ class SharedCopyTests(unittest.TestCase):
             {"id": "S2", "kind": "primary", "title": "Fixture two", "url": "https://example.org/b"},
             {"id": "S3", "kind": "official", "title": "Fixture three", "url": "https://example.org/c"}]})
         (folder / "boundary.md").write_text("# Boundary\n\nThis phase does not render or publish.\n- `production_ready: false`\n- `publish_authorized: false`\n- Research approval is not copy approval.\n", encoding="utf-8")
+        (self.source / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+            "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+            "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+            "boundary": "No real operating claims", "confirmed_by_author": True,
+            "intent_sha256": hashlib.sha256((self.source / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+        }), encoding="utf-8")
         preresearch.approve(self.source, reviewer="Fixture", opinion="synthetic research")
-        self.text = "LangGraph uses a graph state."
+        self.text = self.fixture_text
         self.evidence = self.source / "script" / "evidence.txt"
         self.evidence.parent.mkdir(exist_ok=True)
         self.evidence.write_text(self.text, encoding="utf-8")
@@ -85,6 +95,45 @@ class SharedCopyTests(unittest.TestCase):
         write_package(self.graphic, package, self.root)
         return record, package
 
+    def test_new_graphic_exports_verify_supplemental_local_text_snapshot(self):
+        from contentops.graphic.package import check_source_snapshots
+
+        source = self.graphic / "sample.txt"
+        original = b"Supplemental text, independent of the shared master."
+        source.write_bytes(original)
+        pack = self.graphic / "00_brief/evidence-pack.json"
+        pinned = {"document": source.name, "url": "https://example.org/note",
+                  "sha256": hashlib.sha256(original).hexdigest()}
+        write(pack, {"items": [pinned]})
+        self.package()
+        fresh = graphic_offline.build(self.root, self.graphic, ["juejin"])
+        self.assertFalse(fresh["publish_authorized"])
+        artifact = self.graphic / "receipts/shared-graphic" / fresh["batch"] / "juejin.json"
+        before = artifact.read_bytes()
+        for current in (b"Supplemental text updated.", None):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+                build_package(self.graphic, self.handoff, self.graphic / "input.json",
+                              ROOT, self.root, bundle_root=self.root)
+            with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+                graphic_offline.build(self.root, self.graphic, ["juejin"])
+            self.assertEqual(artifact.read_bytes(), before)
+        source.write_bytes(original)
+        self.assertEqual(graphic_offline.build(self.root, self.graphic, ["juejin"])["batch"],
+                         fresh["batch"])
+        # A second, differently versioned local file must not disambiguate by hash alone.
+        (self.root / source.name).write_bytes(b"another file with that legacy name")
+        with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+            check_source_snapshots(self.graphic, self.root)
+        write(pack, {"items": [{"url": "https://example.org/note", "excerpt": "citation only"},
+                               {"document": "legacy.md", "excerpt": "no recorded digest"},
+                               {"kind": "image_rights", "document": "image.png", "sha256": "f"*64}]})
+        self.assertEqual(check_source_snapshots(self.graphic, self.root), 0)
+        self.assertFalse(graphic_offline.build(self.root, self.graphic, ["juejin"])["publish_authorized"])
+
     def test_shared_copy_and_native_export(self):
         record, package = self.package()
         self.assertEqual(package["shared_copy"]["shared_copy_id"], record["shared_copy_id"])
@@ -102,6 +151,159 @@ class SharedCopyTests(unittest.TestCase):
             graphic_offline.build(self.root, self.graphic, ["x"])
         with self.assertRaises(ValueError):
             graphic_offline.build(self.root, self.graphic, ["xiaohongshu_image"])
+
+    def offline_cli(self, project, *args):
+        # Run the actual parser and exporter in a separate process with a
+        # synthetic repository root, not the installed/private projects tree.
+        launcher = ("import sys; from pathlib import Path; "
+                    "sys.path.insert(0, sys.argv.pop(1)); import graphic_offline as cli; "
+                    "cli.ROOT = Path(sys.argv.pop(1)); sys.exit(cli.main())")
+        return hidden_run(
+            [python_executable(), "-c", launcher, str(ROOT / "scripts"), str(self.root),
+             "--project", str(project), "--platform", "zhihu", "--platform", "csdn", *args],
+            cwd=self.root, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+            capture_output=True, text=False, check=False,
+        )
+
+    def test_zhihu_typed_verify_rechecks_supplemental_source_not_generic_archive(self):
+        source = self.graphic / "supplement.txt"
+        original = b"Local supplemental evidence."
+        source.write_bytes(original)
+        write(self.graphic / "00_brief/evidence-pack.json", {"items": [
+            {"document": source.name, "sha256": hashlib.sha256(original).hexdigest()}]})
+        self.package()
+
+        def good(*args):
+            result = self.offline_cli(self.graphic, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertFalse(payload["publish_authorized"])
+            return payload["batch"]
+
+        archive = good()
+        forms = (("--zhihu-form", "article"), ("--zhihu-form", "answer", "--zhihu-question",
+                 "https://www.zhihu.com/question/12345"))
+        typed = [good(*args) for args in forms]
+        for key in typed:
+            self.assertEqual(good("--verify-batch", key), key)
+        def receipts():
+            return {p: p.read_bytes() for base in (self.source, self.graphic)
+                    for p in (base / "receipts").rglob("*") if p.is_file()}
+        before = receipts()
+        for current in (original + b" Updated.", None):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            for key in typed:
+                result = self.offline_cli(self.graphic, "--verify-batch", key)
+                with self.subTest(source_present=source.exists(), batch=key):
+                    self.assertEqual(result.returncode, 4)
+                    self.assertIn(b"EVIDENCE_SOURCE_STALE", result.stderr)
+            self.assertEqual(good("--verify-batch", archive), archive)
+            self.assertEqual(receipts(), before)
+        source.write_bytes(original)
+        for key in typed:
+            self.assertEqual(good("--verify-batch", key), key)
+        self.assertEqual(receipts(), before)
+
+    def test_zhihu_answer_and_article_are_distinct_offline_packages(self):
+        self.package()
+        def check(*args):
+            r = self.offline_cli(self.graphic, *args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+        legacy = check()
+        self.assertNotIn("zhihu_context", legacy["platforms"][0])
+        answer = check("--zhihu-form", "answer", "--zhihu-question",
+                       "https://zhihu.com/question/12345/?from=fixture")
+        article = check("--zhihu-form", "article")
+        self.assertNotEqual(answer["batch"], article["batch"])
+        for result, form, target in ((answer, "answer", "https://www.zhihu.com/question/12345"),
+                                     (article, "article", None)):
+            row = result["platforms"][0]
+            context = row["zhihu_context"]
+            self.assertEqual((context["form"], context["question_url"]), (form, target))
+            self.assertEqual(context["context_review"], "NEEDS_OWNER_ACTION")
+            self.assertEqual(context["native_editor"], "NOT_RUN")
+            self.assertFalse(result["publish_authorized"])
+            raw = (self.graphic / row["draft_ref"].removeprefix("project://")).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), row["draft_file_sha256"])
+            self.assertEqual(json.loads(raw)["zhihu_context"], context)
+            self.assertIn(self.text, json.loads(raw)["body"])
+            self.assertEqual(check("--verify-batch", result["batch"])["platforms"][0], row)
+            self.assertNotIn("zhihu_context", result["platforms"][1])
+        for args in (("--zhihu-form", "answer"),
+                     ("--zhihu-form", "answer", "--zhihu-question", "https://zhihu.com/question/12345/answer/9"),
+                     ("--zhihu-form", "answer", "--zhihu-question", "https://zhuanlan.zhihu.com/p/12345"),
+                     ("--zhihu-form", "article", "--zhihu-question", "https://zhihu.com/question/12345"),
+                     ("--verify-batch", answer["batch"], "--zhihu-form", "article")):
+            self.assertNotEqual(self.offline_cli(self.graphic, *args).returncode, 0)
+        cover = self.graphic / "assets/cover.png"
+        original_cover = cover.read_bytes()
+        cover.write_bytes(original_cover + b"drift")
+        self.assertNotEqual(self.offline_cli(self.graphic, "--verify-batch", article["batch"]).returncode, 0)
+        cover.write_bytes(original_cover)
+        self.evidence.write_text("Changed synthetic original source", encoding="utf-8")
+        self.assertNotEqual(self.offline_cli(self.graphic, "--verify-batch", answer["batch"]).returncode, 0)
+        self.assertNotEqual(self.offline_cli(self.graphic, "--zhihu-form", "article").returncode, 0)
+
+    def test_offline_cli_receipt_resolves_current_files_after_move_and_blocks_drift(self):
+        self.package()
+        run = self.offline_cli(self.graphic)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        batch = json.loads(run.stdout)
+        self.assertEqual([r["platform"] for r in batch["platforms"]], ["zhihu", "csdn"])
+        paths = []
+        for row in batch["platforms"]:
+            self.assertEqual(row["status"], "AWAITING_PLATFORM_REVIEW")
+            relative = row["draft_ref"].removeprefix("project://")
+            self.assertTrue(relative.startswith(f"receipts/shared-graphic/{batch['batch']}/"))
+            self.assertNotIn(chr(92), relative)
+            self.assertFalse(PureWindowsPath(relative).is_absolute())
+            self.assertEqual(PureWindowsPath(relative).as_posix(), relative)
+            payload = (self.graphic / relative).read_bytes()
+            paths.append(relative)
+            self.assertEqual(hashlib.sha256(payload).hexdigest(), row["draft_file_sha256"])
+            receipt = json.loads((self.graphic / row["receipt_ref"].removeprefix("project://")).read_bytes())
+            self.assertEqual(json.loads(payload), receipt["draft"])
+            self.assertIn(self.text, json.loads(payload)["body"])
+            self.assertEqual(receipt["receipt"]["draft_ref"], row["draft_ref"])
+            self.assertEqual(receipt["receipt"]["draft_file_sha256"], row["draft_file_sha256"])
+            self.assertEqual(receipt["receipt"]["publication_state"], "NOT_PUBLISHED")
+            self.assertFalse(receipt["receipt"]["publish_authorized"])
+            self.assertFalse(receipt["production_ready"])
+        self.assertEqual(json.loads(self.offline_cli(self.graphic).stdout), batch)
+        verify_args = ("--verify-batch", batch["batch"])
+        renamed = self.graphic.with_name("moved local review 中文")
+        self.graphic.rename(renamed)
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["platforms"], batch["platforms"])
+        package = renamed / "receipts/graphic-package.json"
+        package_bytes = package.read_bytes()
+        package.write_bytes(package_bytes + b" ")
+        stale = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(stale.returncode, 4, stale.stderr)
+        self.assertIn(b"offline draft source package changed", stale.stderr)
+        package.write_bytes(package_bytes)
+        changed = renamed / paths[0]
+        original = changed.read_bytes()
+        changed.write_bytes(original + b" ")
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn(b"offline draft file changed", result.stderr)
+        self.assertEqual(changed.read_bytes(), original + b" ")
+        changed.write_bytes(original)
+        missing = renamed / paths[1]
+        missing.unlink()
+        result = self.offline_cli(renamed, *verify_args)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn(b"missing or oversized artifact", result.stderr)
+        self.assertFalse(missing.exists())
+        renamed.rename(self.graphic)
+        self.assertEqual(self.offline_cli(self.graphic).returncode, 4)
+        self.assertFalse((self.graphic / paths[1]).exists())
 
     def test_video_production_requires_converted_inputs(self):
         record, _ = self.package()
@@ -210,6 +412,74 @@ class SharedCopyTests(unittest.TestCase):
         out = native.review(self.root, self.graphic, "wechat_article", draft)
         self.assertNotIn("<script>", out["native_preview"]["body"])
         self.assertIn("&lt;script&gt;", out["native_preview"]["body"])
+
+
+class TechnicalBlocksExportTests(unittest.TestCase):
+    def test_real_shared_html_retains_code_indentation_and_quote(self):
+        from html.parser import HTMLParser
+
+        class Fixture(SharedCopyTests):
+            fixture_text = (
+                "参数边界保留。\n\n"
+                "```python\nif count < 3:\n    print(count)\n```\n\n"
+                "> 注意：仅在小于 3 时输出。\n\n"
+                "```text extra metadata\n保留字面。\n```\n\n"
+                "```text\n未闭合仍保留。"
+            )
+
+        class Parsed(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+                self.text = []
+                self.code = ""
+                self.inside_code = False
+
+            def handle_starttag(self, tag, attrs):
+                self.tags.append((tag, attrs))
+                if tag == "code":
+                    self.inside_code = True
+
+            def handle_endtag(self, tag):
+                if tag == "code":
+                    self.inside_code = False
+
+            def handle_data(self, text):
+                self.text.append(text)
+                if self.inside_code:
+                    self.code += text
+
+        import graphic_offline
+
+        fixture = Fixture()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        record, package = fixture.package()
+        package_path = fixture.graphic / "receipts/graphic-package.json"
+        before = package_path.read_bytes()
+        for platform in ("wechat_article", "toutiao", "juejin"):
+            with self.subTest(platform=platform):
+                batch = graphic_offline.build(fixture.root, fixture.graphic, [platform])
+                target = fixture.graphic / "receipts/shared-graphic" / batch["batch"] / (platform + ".json")
+                receipt = json.loads(target.read_text(encoding="utf-8"))
+                draft = receipt["draft"]
+                self.assertEqual(receipt["shared_copy_id"], record["shared_copy_id"])
+                self.assertFalse(receipt["publish_authorized"] or receipt["production_ready"])
+                if platform == "juejin":
+                    self.assertIn("```python\nif count < 3:\n    print(count)", draft["body"])
+                    continue
+                html = Parsed()
+                html.feed(draft["body"])
+                self.assertIn(("pre", []), html.tags)
+                self.assertIn(("code", []), html.tags)
+                self.assertIn(("blockquote", []), html.tags)
+                self.assertEqual(html.code, "if count < 3:\n    print(count)\n")
+                self.assertIn("注意：仅在小于 3 时输出。", html.text)
+                self.assertIn("参数边界保留。", html.text)
+                self.assertIn("未闭合仍保留。", "".join(html.text))
+                self.assertIn("```text extra metadata", "".join(html.text))
+                self.assertTrue(any(w.startswith("SHARED_HTML_BLOCK_LITERAL") for w in draft["warnings"]))
+        self.assertEqual(package_path.read_bytes(), before)
 
 
 if __name__ == "__main__":

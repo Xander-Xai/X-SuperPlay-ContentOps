@@ -114,3 +114,5 @@ python scripts\make_content.py check --project projects\my-video
 幂等、两条入口的 intent 绑定、改路由失效、证据与边界校验、具名审核人要求、
 指纹漂移、CLI 的 `init → intent → check → approve`，以及 `copy_review.py`
 的拒绝行为。该套件已在 `.github/workflows/ci.yml` 具名注册。
+
+> 同一文档的多个定位只算摘录，不算独立来源。本地候选只统计待核候选来源；单一权威来源必须写出边界，仍需要具名人工审核。

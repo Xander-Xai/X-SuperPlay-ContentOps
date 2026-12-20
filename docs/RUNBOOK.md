@@ -4,6 +4,13 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-20. Explicit Zhihu answer/article targets are local author-review drafts only; current shared-copy and rights checks remain required.
+> Last verified: 2026-12-20 — Candidate #291 adds opt-in cue pronunciation review using current local audio and a recorded human listening decision. Unconfigured projects and external permissions are unchanged; no human listening or cross-engine acceptance was run.
+> Last verified: 2026-12-20. X long-form text-only preview consumes the current signed graphic intent and copy, but does not check editor qualification or authority to post.
+> Last verified: 2026-12-19 — If composition is interrupted, reuse the last intact output instead of trusting a partial file. If the named video differs from `graded_video_sha256` (or the receipt predates it), run QC on the current file before resuming.
+> Last verified: 2026-12-20. Read-only brief candidate reports an incomplete local graphic review pair without claiming rights or approval; local CLI text and JSON verified with simulated CP1252.
+> Last verified: 2026-12-20. Shared offline HTML review preserves standalone code indentation and quotes; unsupported blocks stay literal with a warning. WeChat and Toutiao exports checked locally, not in native editors.
+> Last verified: 2026-12-20 — Direct assembly enforces a single-lane authored SRT: reject millisecond overlap or duration lost on the ASS centisecond grid before invoking the renderer. Touching cues are valid. This is not full legibility or VFR proof.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -22,6 +29,14 @@
 > Last verified: 2026-11-21. The M5 diagnostic CLI and receipt paths are unchanged by #204/#205 ASR/subtitle module extraction. No external transcription or rendering is asserted by these offline regression checks.
 > Last verified: 2026-11-14: X CLI now accepts `--post-format text|image` on `--new` (image is legacy default). A text package has no image/ALT upload step; image-format posts still require genuine PNG/JPEG+ALT. `--package` never posts, and only a human-confirmed X status URL can be recorded by `--mark-published`.
 > X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
+
+## One candidate to review, not a production release
+
+Use the [combined evidence index](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290) and the revision under review. Its starting point is main `1d1d78d` plus [#361](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/361) (`2f799b8`). [#362](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/362), [#363](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/363) and [#364](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/364) contribute local preview, HTML and authored-subtitle fixes. From [#338](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/338) only the pre-copy source-counting rule is used. From [#365](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/365) and [#366](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/366) only current local source checks are used. The other branches are not prerequisites to install or approvals to inherit.
+
+1. For a locally signed project, use `python scripts/make_content.py check --project <project>` before new production. A changed or missing registered source blocks a fresh export; an external link without a snapshot is not web verification.
+2. For an existing Zhihu answer/article batch, run `python scripts/graphic_offline.py --project <project> --platform zhihu --verify-batch <batch>`. This verifies the **current** package, registered sources and image rights. Ordinary archived batches are an integrity read only, never renewed permission.
+3. For a repeatable offline check on this checkout, run `python tests/test_precopy_research.py`, `python tests/test_production_gates.py`, `python tests/test_shared_copy.py` and `python tests/test_windows_paths.py`. Test receipts are synthetic. This does not verify external citations, a native editor, an actual Easel/Remotion production render, diction, aesthetics, or permission to publish. Keep the author decision outstanding until it exists.
 
 ## 0. Environment check
 
@@ -553,8 +568,17 @@ path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
 creator UI yourself and run
 `video_deliver.py record --platform <id> --url <real-url>`, or run
 `video_deliver.py dispatch` with an operator grant and record the URL afterwards.
-`video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
-does not depend on the file name. A tool exit is not a publication; the URL is.
+`video_deliver.py pack` uses the target and SHA-256 from STRICT production and
+the matching CURRENT PASS QC receipt. It never guesses from other MP4s in
+final/. A byte replacement, a missing selected file, or stale cached package
+blocks selection rather than picking a backup. A local, technically verified
+package may still await human review. Record the named decision on the existing
+human-review.json for the exact video_target and video_sha256 before handoff;
+old path-only reviews cannot authorize it. A blurred horizontal carrier is only
+a diagnostic, not a differently reviewed delivery. For a local-only comparison
+use video_deliver.py plan --project <project> --diagnostic-video <filename.mp4>;
+it writes no derivatives and cannot be handed over. A tool exit is not a
+publication; the URL is.
 
 ## 7.1 X daily operations
 
@@ -836,3 +860,34 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Require a specific video orientation (#324)
+
+`video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
+
+The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
+
+### Extract a frame from the current video revision (#325)
+
+Use `video_deliver.py pack --project <project> --thumbnails` to crop three mechanical, not designed, cover candidates from the current first-caption endpoint (or the start if none is recorded). If the time is outside the actual video track or FFmpeg produces no image, the package contains no cover from that attempt. The previous output remains historical. The package records source video SHA, requested time, and image SHA and dimensions. Status and dispatch reject stale or legacy thumbnail mappings without matching provenance; re-pack rather than reusing old cover paths. Changing the caption anchor requires re-packing even if the video bytes did not change. This offline operation does not prove that a platform accepted the cover.
+
+### Move a video delivery package (#323)
+
+Move or copy the complete project directory. The package stores project-relative video, thumbnail, caption source and diagnostic carrier references. Status and dispatch resolve them against the project supplied now, not the original workspace. Unchanged reviewed bytes keep their identity; stale/missing media still blocks, and a changed caption or cover requires repacking. Older absolute-path packages must be replaced with `video_deliver.py pack`; they are not guessed or migrated automatically. Dispatch command receipts describe one invocation and may show then-current absolute arguments. They are not portable or replayable plans.
+
+### Check the actual display aspect (#312)
+
+The video plan measures exact display aspect from decoded stream metadata: coded width/height times sample aspect ratio, then rotation. Display dimensions shown as integer pixels are for readability only; exact ratio checks never round 3:4 into 9:16. An absent/unspecified sample aspect uses the standard square-pixel default; invalid metadata, unsupported rotation or zero dimensions block. This does not change platform settings or the orientation you requested. Repack an older package if its aspect evidence is missing or disagrees with the current file.
+
+
+**Local dual-line integration:** Use the signed TEXT_ARTICLE route and preresearch.py write-copy --format GRAPHIC_TEXT; reconcile other-line input on CONTENT_ROUTE_CONFLICT. Rebuild/check graphic-brief.json after a routed Brief change; never infer the route from the legacy graphic summary. make_content.py check, run --dry-run and run share one deliverable choice: default Markdown reviews locally; explicitly requested WeChat HTML requires its file and pinned toolchain. graphic_offline.py --verify-batch checks the actual draft and source package without recreating either. Video still requires its exact reviewed render and current QC; the separate external authorization gates remain.
+
+For an offline Zhihu handoff, add `--platform zhihu --zhihu-form answer --zhihu-question https://www.zhihu.com/question/12345` to `graphic_offline.py`, or select `--zhihu-form article` without a question. Local author review of the target is required; a signed shared body does not approve a new target, and the URL is not fetched. `--verify-batch` cannot retarget: for an explicit answer or article it rechecks registered local source snapshots for current review; an untyped historical batch remains readable without reauthorizing it. No native handoff or publication.
+
+### Local cue pronunciation review (#291 candidate)
+
+An optional script line field, `"pronunciation": [{"anchor": "这一行", "reading": "háng"}]`, preserves the original narration and caption. The anchor must occur exactly once in that cue, and rules may not overlap. Use locally generated audio whose engine really supports the requested pronunciation, then listen to the target cue. The existing repository SAPI and MiniMax paths do not promise this control and are refused for opted-in cues. The stock local Kokoro 1.1-zh trial changed the lexicon entry for this phrase and produced a different waveform from identical narration; neither this nor ASR replaces listening.
+
+Run `python scripts/m5_production.py <project> --check-pronunciation --narration-audio <local.wav> --narration-receipt <source.json>` to print unsigned plan, audio, script and per-cue timing SHA values, with no synthesis. Keep source.json local. Set its top-level `sha256` and `text_sha256` to the current values; after a human actually listens and accepts, add the four returned hashes under `pronunciation_review` with `"method":"HUMAN_LISTENING","decision":"ACCEPTED","reviewer":"<local reviewer>"`. Run M5 with its existing `--narration-provider existing` flags. The program verifies the recorded decision and hashes, not the reviewer's identity or ears. A change to any bound input requires new listening; absence of a plan leaves the old workflow unchanged. This is neither permission for external ASR nor production or publication approval.
+
+X text-only review: run `python scripts/make_content.py x-longform-review --project <project>`. Before named approval, set signed graphic-input.json keys `platform_id: x`, `draft: draft.md`, and `x_format: longer_post` (no title) or `article` (single-line title); `images` can only be empty. The local longer-post range is 281–4000 weighted characters, not an X limit. The receipt is printed locally; no media, native draft, editor eligibility, reward qualification or authorization. X Daily long-form remains NOT_SUPPORTED; short/post and thread are unchanged.

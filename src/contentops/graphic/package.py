@@ -4,6 +4,10 @@ This is not a WeChat or Xiaohongshu publisher. It is the fail-closed step that
 turns an approved draft and its real images into a reviewable package: copy,
 image facts, rights records, ALT text and explicit pending review state.
 
+The Markdown review file resolves project images relative to itself and keeps
+a hash-addressed review copy of referenced repository images beside it. Move
+the project as a unit; the manifest keeps its original logical asset references.
+
 Nothing here renders HTML, logs in to a platform, writes a draft box or
 publishes. The package is always ``AWAITING_MANUAL_REVIEW``.
 """
@@ -12,8 +16,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
+import re
+import os
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 from contentops.content_kernel.handoff import (
     GRAPHIC_TEXT,
@@ -25,9 +32,16 @@ from contentops.media.rights_gate import RightsError, validate_request_rights
 from contentops.platforms.delivery_gate import classify_blockers
 from contentops.publish.x_image import UndecodableImage, image_facts
 from contentops.workflow.contract import (
+    GRAPHIC_BRIEF_FILE,
+    GRAPHIC_BRIEF_SCHEMA,
     GRAPHIC_CONTRACT_ID,
+    ROUTER_BRIEF_FILE,
+    WorkflowError,
+    artifact_path,
+    graphic_routing_brief,
     load_workflow,
     new_workflow,
+    reconcile,
     save_workflow,
 )
 
@@ -44,6 +58,60 @@ class GraphicPackageError(ValueError):
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_source_snapshots(project: Path, repo_root: Optional[Path]) -> int:
+    """Check *registered local* text snapshots before creating a new graphic output.
+
+    No fetching, evidence generation, or approval. Missing historical packs and
+    link-only / excerpt-only rows contain no attestation about source bytes.
+    Image rights remain the responsibility of the existing image gate.
+    """
+    project = Path(project).resolve()
+    invalid = "registered graphic evidence snapshot or pack is invalid"
+    stale = "registered graphic evidence snapshot changed or is missing"
+    try:
+        pack = project / "00_brief" / "evidence-pack.json"
+        if not pack.exists() and not pack.is_symlink():
+            return 0  # Standalone legacy export; not a verified snapshot.
+        if not pack.resolve().is_relative_to(project):
+            raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+        obj = json.loads(pack.read_text(encoding="utf-8"))
+        items = obj.get("items") if isinstance(obj, dict) else None
+        if not isinstance(items, list):
+            raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+        checked = 0
+        for item in items:
+            if not isinstance(item, dict):
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            relative, digest = item.get("document"), item.get("sha256")
+            if item.get("kind") == "image_rights" or not (relative and digest):
+                continue
+            if not isinstance(relative, str) or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            rel = PureWindowsPath(relative)
+            if rel.anchor or ".." in rel.parts or not rel.parts:
+                raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+            # Legacy locators may be project- or repo-relative. A matching copy
+            # must not conceal a different file under the other allowed root.
+            scopes = {project}
+            if repo_root is not None:
+                scopes.add(Path(repo_root).resolve())
+            targets = set()
+            for scope in scopes:
+                candidate = scope.joinpath(*rel.parts).resolve()
+                if not candidate.is_relative_to(scope):
+                    raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid)
+                if candidate.is_file():
+                    targets.add(candidate)
+            if not targets or any(_sha(path) != digest.lower() for path in targets):
+                raise GraphicPackageError("EVIDENCE_SOURCE_STALE", stale)
+            checked += 1
+        return checked
+    except GraphicPackageError:
+        raise
+    except (OSError, ValueError, RuntimeError):
+        raise GraphicPackageError("EVIDENCE_SOURCE_INVALID", invalid) from None
 
 
 def _inside(project: Path, relative: Any, label: str,
@@ -118,6 +186,58 @@ def _platform(input_data: Dict[str, Any], handoff: Dict[str, Any],
         "status": entry.status,
         "delivery": "PLACEHOLDER" if entry.status == "PLANNED" else "MANUAL_PACKAGE_ONLY",
     }
+
+
+def plan_delivery(project_dir: Path, registry_root: Path) -> Dict[str, Any]:
+    """Resolve the project's single local output without inspecting old HTML outputs."""
+    project = project_dir.resolve()
+    try:
+        data = json.loads((project / "graphic-input.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise GraphicPackageError("GRAPHIC_INPUT_UNREADABLE", "readable graphic-input.json is required") from None
+    if not isinstance(data, dict):
+        raise GraphicPackageError("GRAPHIC_INPUT_INVALID", "graphic-input.json must be an object")
+    target = project / "receipts/bundle-handoff-graphic_text.json"
+    handoff = _load_handoff(target) if target.exists() else {}
+    platform = _platform(data, handoff, registry_root)["platform_id"]
+    selected = data.get("delivery_format")
+    article_input = project / "article-input.json"
+    if selected is None:
+        # A declared, platform-scoped legacy article input remains an opt-in.
+        # A leftover article HTML by itself is never an opt-in.
+        selected = "gzh-html" if platform == "wechat_article" and article_input.exists() else "markdown"
+    if selected not in ("markdown", "gzh-html"):
+        raise GraphicPackageError("GRAPHIC_DELIVERY_UNSUPPORTED",
+                                  "select one delivery_format: markdown or gzh-html; separate projects for both")
+    if selected == "markdown":
+        return {"platform_id": platform, "format": selected, "article": None}
+    if platform != "wechat_article":
+        raise GraphicPackageError("GRAPHIC_DELIVERY_PLATFORM_MISMATCH", "gzh-html requires wechat_article")
+    html_ref = "assets/article/article-gzh.html"
+    if article_input.exists():
+        from .articles import INPUT_SCHEMA
+
+        try:
+            if not article_input.resolve().is_relative_to(project):
+                raise ValueError
+            declared = json.loads(article_input.read_text(encoding="utf-8"))
+            if not isinstance(declared, dict) or declared.get("schema") != INPUT_SCHEMA:
+                raise ValueError
+            html_ref = declared.get("html", html_ref)
+            if not isinstance(html_ref, str) or not html_ref.strip():
+                raise ValueError
+        except (OSError, ValueError):
+            raise GraphicPackageError("ARTICLE_INPUT_INVALID", "invalid article-input.json declaration") from None
+    try:
+        html, _ = _inside(project, html_ref, "selected GZH HTML")
+    except GraphicPackageError as exc:
+        if exc.code == "FILE_MISSING":
+            raise GraphicPackageError("ARTICLE_HTML_MISSING",
+                                      "the selected GZH HTML is missing; no Markdown fallback") from None
+        raise
+    if html.suffix.lower() != ".html":
+        raise GraphicPackageError("ARTICLE_HTML_REQUIRED", "the selected GZH source must be an HTML file")
+    return {"platform_id": platform, "format": selected, "article": html.relative_to(project).as_posix()}
 
 
 def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[Dict[str, Any]]:
@@ -206,6 +326,7 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
     except UnicodeDecodeError:
         raise GraphicPackageError("DRAFT_NOT_UTF8", "draft must be UTF-8") from None
 
+    check_source_snapshots(project, repo_root)
     platform = _platform(data, handoff, registry_root)
     from contentops.workflow import shared_copy
     lineage = None
@@ -264,16 +385,9 @@ def _write_json(path: Path, payload: Dict[str, Any]) -> None:
                     encoding="utf-8")
 
 
-def _artifact(document: Dict[str, Any], stage_id: str) -> Path:
-    for item in document["stages"]:
-        if item["id"] == stage_id:
-            return Path(item["artifact"])
-    raise GraphicPackageError("WORKFLOW_STAGE_MISSING", stage_id)
-
-
 def write_workflow(project_dir: Path, package: Dict[str, Any],
                    draft_text: str) -> Path:
-    """Materialise the graphic contract's artifacts and leave every stage pending.
+    """Materialise the graphic contract's artifacts without granting approval.
 
     The files make the gate usable; they do not approve any stage. A human still
     runs `workflow_gate.py check` and `approve` stage by stage.
@@ -290,6 +404,25 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         document = new_workflow(project.name, str(package.get("account") or ""),
                                 GRAPHIC_CONTRACT_ID)
 
+    routing_input = graphic_routing_brief(project)
+    if routing_input["status"] == "UNVERIFIABLE":
+        raise GraphicPackageError("ROUTING_BRIEF_UNVERIFIABLE",
+                                  "recover the original router brief or reroute before packaging")
+    try:
+        owner_file = (project / ROUTER_BRIEF_FILE).resolve()
+        brief_stage = document["stages"][0]
+        if artifact_path(project, document, "brief") == owner_file:
+            # Historical workflow.json may still point at the old shared file.
+            # Change the projection target, not the authoritative/legacy bytes.
+            brief_stage["artifact"] = GRAPHIC_BRIEF_FILE
+        artifacts = {stage["id"]: artifact_path(project, document, stage["id"])
+                     for stage in document["stages"]}
+        if owner_file in artifacts.values():
+            raise GraphicPackageError("ROUTER_BRIEF_WRITE_CONFLICT",
+                                      "a graphic artifact cannot use the router brief path")
+    except WorkflowError as exc:
+        raise GraphicPackageError(exc.code, exc.detail) from None
+
     headings = [line.strip() for line in draft_text.splitlines()
                 if line.strip().startswith("#")]
     checks = [
@@ -301,31 +434,32 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
          "ok": all(bool((image.get("rights") or {}).get("license_id"))
                    for image in package.get("images") or [])},
     ]
-    _write_json(project / _artifact(document, "brief"), {
-        "schema": "contentops.graphic-brief/v1",
+    _write_json(artifacts["brief"], {
+        "schema": GRAPHIC_BRIEF_SCHEMA,
+        "routing_brief": routing_input,
         "bundle_id": package.get("bundle_id"),
         "bundle_sha256": package.get("bundle_sha256"),
         "title": package.get("title"),
         "platform": package.get("platform"),
     })
-    _write_json(project / _artifact(document, "outline"), {
+    _write_json(artifacts["outline"], {
         "schema": "contentops.graphic-outline/v1",
         "headings": headings,
         "source_draft_sha256": package["draft"]["sha256"],
     })
-    draft_target = project / _artifact(document, "draft")
+    draft_target = artifacts["draft"]
     draft_target.parent.mkdir(parents=True, exist_ok=True)
     draft_target.write_text(draft_text, encoding="utf-8")
-    _write_json(project / _artifact(document, "images"), {
+    _write_json(artifacts["images"], {
         "schema": "contentops.graphic-images/v1",
         "images": package.get("images") or [],
     })
-    _write_json(project / _artifact(document, "layout"), {
+    _write_json(artifacts["layout"], {
         "schema": "contentops.graphic-layout/v1",
         "preview": "receipts/graphic-preview.md",
         "image_order": [image["asset_id"] for image in package.get("images") or []],
     })
-    _write_json(project / _artifact(document, "quality"), {
+    _write_json(artifacts["quality"], {
         "schema": "contentops.graphic-qc/v1",
         "overall": "PASS" if all(check["ok"] for check in checks) else "FAIL",
         "checks": checks,
@@ -333,7 +467,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         "blocker_permissions": package.get("blocker_permissions") or {},
         "human_review": package.get("human_review"),
     })
-    _write_json(project / _artifact(document, "delivery"), {
+    _write_json(artifacts["delivery"], {
         "schema": "contentops.graphic-delivery/v1",
         "package": "receipts/graphic-package.json",
         "preview": "receipts/graphic-preview.md",
@@ -341,8 +475,34 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
         "publish_authorized": False,
         "production_ready": False,
     })
+    reconcile(project, document)
     save_workflow(target, document)
     return target
+
+
+def _preview_image(project: Path, receipts: Path, image: Dict[str, Any],
+                   repo_root: Optional[Path]) -> str:
+    """Build a Markdown target relative to the preview, not to the project root."""
+    source, scope = _inside(project, image["path"], "preview image", repo_root)
+    data = source.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != image["sha256"]:
+        raise GraphicPackageError("IMAGE_CHANGED", "preview image differs from reviewed package input")
+    target = source
+    if scope == "repo":
+        # Keep the canonical repo:// ref in the manifest; the movable review copy
+        # must not require the recipient's checkout or expose its local path.
+        ext = {"png": "png", "jpeg": "jpg"}.get(image["facts"]["format"])
+        if not ext:
+            raise GraphicPackageError("IMAGE_UNDECODABLE", "unknown preview image format")
+        assets = receipts / "preview-assets"
+        target = assets / f"{digest}.{ext}"
+        if assets.is_symlink() or target.is_symlink():
+            raise GraphicPackageError("PATH_INVALID", "preview assets must be project-local")
+        assets.mkdir(exist_ok=True)
+        target.write_bytes(data)
+    relative = Path(os.path.relpath(target, receipts)).as_posix()
+    return quote(relative, safe="/")
 
 
 def write_package(project_dir: Path, package: Dict[str, Any],
@@ -351,11 +511,16 @@ def write_package(project_dir: Path, package: Dict[str, Any],
     if package.get("schema") != PACKAGE_SCHEMA:
         raise GraphicPackageError("PACKAGE_SCHEMA_INVALID", f"expected {PACKAGE_SCHEMA}")
     receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
+    # A package always lives in the project's actual receipts directory.
+    # Do not follow an existing alias, including a resolved Windows junction.
+    try:
+        local = not receipts.is_symlink() and receipts.resolve() == receipts
+    except (OSError, RuntimeError):
+        local = False
+    if not local or (receipts.exists() and not receipts.is_dir()):
+        raise GraphicPackageError("PATH_INVALID", "receipts must be a real directory directly under the project")
+    receipts.mkdir(exist_ok=True)
     package_path = receipts / "graphic-package.json"
-    package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n",
-                            encoding="utf-8")
-
     draft_path = package["draft"]["path"]
     if draft_path.startswith("repo://"):
         if repo_root is None:
@@ -369,7 +534,9 @@ def write_package(project_dir: Path, package: Dict[str, Any],
     for image in package.get("images") or []:
         lines.append(f"- `{image['asset_id']}` — {image['facts']['width']}x"
                      f"{image['facts']['height']} {image['facts']['format']}")
-        lines.append(f"  ![{image['alt']}]({image['path']})")
+        href = _preview_image(project, receipts, image, repo_root)
+        alt = image["alt"].replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+        lines.append(f"  ![{alt}]({href})")
     lines.extend([
         "",
         "## Review state",
@@ -380,6 +547,8 @@ def write_package(project_dir: Path, package: Dict[str, Any],
     ])
     preview_path = receipts / "graphic-preview.md"
     preview_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
     workflow_path = write_workflow(project, package, draft)
     return {"package": package_path, "preview": preview_path, "workflow": workflow_path}
 

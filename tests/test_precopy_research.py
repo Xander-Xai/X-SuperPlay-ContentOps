@@ -13,9 +13,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import hashlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +80,12 @@ def _valid_artifacts(project: Path, intent: dict = None) -> None:
         json.dumps(intent if intent is not None else _intent(),
                    ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8")
+    (project / preresearch.AUTHOR_DIRECTION).write_text(json.dumps({
+        "schema": preresearch.AUTHOR_SCHEMA, "audience": "Synthetic fixture audience",
+        "thesis": "Synthetic statement for a test", "basis": "Fixture inputs only",
+        "boundary": "No real operating claims", "confirmed_by_author": True,
+        "intent_sha256": hashlib.sha256((project / preresearch.INTENT_FILE).read_bytes()).hexdigest(),
+    }), encoding="utf-8")
     _write_text(folder / "project-reading.md",
                 "# Project read-through\n\n## Files read\n\n"
                 "- `docs/RUNBOOK.md` records the stable entry commands.\n"
@@ -126,6 +134,123 @@ class ResearchGateCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def _cli(self, command, *flags, body=""):
+        with mock.patch("sys.stdin", io.StringIO(body)), \
+                mock.patch("contentops.paths.trusted_project_root", return_value=self.project.parent), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = _preresearch_cli().main([command, "--project", str(self.project), *flags])
+        return code, json.loads(out.getvalue())
+
+    def test_grill_me_reports_first_missing_field_not_private_answers(self):
+        _valid_artifacts(self.project)
+        path = self.project / preresearch.AUTHOR_DIRECTION
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["basis"] = "UNKNOWN"
+        data["boundary"] = "不确定"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        code, report = self._cli("grill-me")
+        self.assertEqual((code, report["field"]), (4, "basis"))
+        self.assertNotIn("Synthetic", json.dumps(report))
+        self.assertEqual(self._cli("write-copy", "--format", "VIDEO")[0], 4)
+        self.assertFalse((self.project / "script/master.md").exists())
+
+    def test_writes_real_copy_for_both_lines_after_signed_direction(self):
+        for line, relative in (("VIDEO", "script/master.md"), ("GRAPHIC_TEXT", "draft.md")):
+            with self.subTest(line=line):
+                _valid_artifacts(self.project, _intent(target_pipeline="TEXT_ARTICLE" if line == "GRAPHIC_TEXT" else line))
+                code, report = self._cli("approve", "--reviewer", "Fixture",
+                                         "--opinion", "Synthetic reviewed", "--confirm",
+                                         "--for-sha", preresearch.fingerprint(self.project))
+                self.assertEqual(code, 0, report)
+                self.assertEqual(self._cli("write-copy", "--format", line, body="A real opening paragraph.")[0], 0)
+                self.assertEqual((self.project / relative).read_text(encoding="utf-8"),
+                                 "A real opening paragraph.")
+                self.assertEqual(self._cli("write-copy", "--format", line, body="Cannot overwrite.")[0], 4)
+                data = json.loads((self.project / preresearch.AUTHOR_DIRECTION).read_text(encoding="utf-8"))
+                data["thesis"] = "Changed author decision"
+                (self.project / preresearch.AUTHOR_DIRECTION).write_text(json.dumps(data), encoding="utf-8")
+                self.assertEqual(preresearch.check(self.project)["state"], "STALE")
+                (self.project / preresearch.AUTHOR_DIRECTION).unlink()
+                self.assertFalse(preresearch.check(self.project)["ok"])
+
+    def test_graphic_writer_matches_package_utf8_budget(self):
+        from contentops.graphic.package import MAX_DRAFT_BYTES
+        from contentops.routing.models import validate_intent
+
+        intent = _intent(target_pipeline="TEXT_ARTICLE")
+        self.assertEqual(validate_intent(intent), [])
+        _valid_artifacts(self.project, intent)
+        preresearch.approve(self.project, reviewer="Fixture", opinion="Reviewed")
+        self.assertEqual(self._cli("write-copy", "--format", "VIDEO", body="No cross-line write.")[1]["code"],
+                         "COPY_FORMAT_MISMATCH")
+        exact = "文" * (MAX_DRAFT_BYTES // 3) + "a" * (MAX_DRAFT_BYTES % 3)
+        code, report = self._cli("write-copy", "--format", "GRAPHIC_TEXT", body=exact + "a")
+        self.assertEqual((code, report["code"]), (4, "DRAFT_SIZE_INVALID"))
+        path = self.project / "draft.md"
+        self.assertFalse(path.exists())
+        self.assertEqual(self._cli("write-copy", "--format", "GRAPHIC_TEXT", body=exact)[0], 0)
+        self.assertEqual(path.stat().st_size, MAX_DRAFT_BYTES)
+
+    def test_writer_blocks_existing_other_lane_without_leaving_copy(self):
+        for target, lane, other, output in (
+                ("TEXT_ARTICLE", "GRAPHIC_TEXT", "script/script.json", "draft.md"),
+                ("VIDEO", "VIDEO", "graphic-input.json", "script/master.md")):
+            with self.subTest(lane=lane):
+                _valid_artifacts(self.project, _intent(target_pipeline=target))
+                preresearch.approve(self.project, reviewer="Fixture", opinion="Reviewed")
+                path = self.project / other
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+                code, report = self._cli("write-copy", "--format", lane, body="Actual text.")
+                self.assertEqual((code, report["code"]), (4, "CONTENT_ROUTE_CONFLICT"))
+                self.assertFalse((self.project / output).exists())
+                self.assertEqual(path.read_text(encoding="utf-8"), "{}")
+                path.unlink()
+
+    def test_reapproving_changed_author_does_not_revalidate_old_copy_review(self):
+        from contentops.workflow import copy_review
+
+        _valid_artifacts(self.project)
+        old_sha = preresearch.fingerprint(self.project)
+        preresearch.approve(self.project, reviewer="Fixture", opinion="Research")
+        path = self.project / preresearch.AUTHOR_DIRECTION
+        def review():
+            return copy_review.decide(self.project, status_value="APPROVED", reviewer="Fixture",
+                                      opinion="Copy", reviewed_at="2026-12-18T00:00:00Z")
+        old = review()
+        self.assertTrue(copy_review.status(self.project)["ok"])
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["thesis"] = "New scope with the same copy file bytes"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self._cli("approve", "--reviewer", "Fixture", "--opinion", "New research",
+                                  "--confirm", "--for-sha", old_sha)[1]["code"], "STALE_RESEARCH_REVIEW")
+        preresearch.approve(self.project, reviewer="Fixture", opinion="New research")
+        self.assertEqual(copy_review.status(self.project)["state"], "STALE")
+        self.assertNotEqual(old["research_sha256"], review()["research_sha256"])
+        self.assertTrue(copy_review.status(self.project)["ok"])
+
+    def test_grill_me_does_not_read_a_link_outside_the_project(self):
+        _valid_artifacts(self.project)
+        path = self.project / preresearch.AUTHOR_DIRECTION
+        outside = Path(self.tmp.name) / "private.json"
+        path.rename(outside)
+        try:
+            path.symlink_to(outside)
+        except OSError as exc:
+            self.skipTest(f"symlinks not allowed: {exc}")
+        self.assertEqual(self._cli("grill-me")[1]["field"], "local_path")
+        self.assertIsNone(preresearch.fingerprint(self.project))
+
+    def test_new_routed_intent_requires_reconfirming_author_direction(self):
+        _valid_artifacts(self.project)
+        p = self.project / preresearch.INTENT_FILE
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["topic"] = "Another topic"
+        p.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self._cli("grill-me")[1]["field"], "intent_sha256")
+        with self.assertRaises(preresearch.PreresearchError):
+            preresearch.approve(self.project, reviewer="Fixture", opinion="wrong topic")
+
     def test_missing_artifacts_block(self):
         report = preresearch.check(self.project)
         self.assertFalse(report["ok"])
@@ -168,6 +293,50 @@ class ResearchGateCase(unittest.TestCase):
         report = preresearch.check(self.project)
         self.assertFalse(report["ok"])
         self.assertEqual(report["state"], "INCOMPLETE")
+
+    def test_cli_counts_sources_and_accepts_documented_single_source_for_review(self):
+        _valid_artifacts(self.project)
+        cli = _preresearch_cli()
+        artifact = self.project / preresearch.EVIDENCE_FILE
+        rows = [
+            {"url": "https://example.org/spec?edition=1#part-a", "kind": "official", "title": "first"},
+            {"url": "https://example.org/spec?edition=1&utm_source=test#part-b", "kind": "official",
+             "title": "second", "source_artifact_id": "SRC-E1"},
+            {"url": "https://example.net/mirror", "kind": "official", "title": "third",
+             "source_artifact_id": "SRC-E1"},
+        ]
+
+        def run(evidence):
+            artifact.write_text(json.dumps(evidence), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["check", "--project", str(self.project)])
+            self.assertEqual(code, 4)
+            self.assertFalse((self.project / preresearch.RECEIPT).exists())
+            return json.loads(out.getvalue())
+
+        merged = run({"items": rows})
+        self.assertEqual(merged["state"], "INCOMPLETE")
+        sources = merged["evidence_sources"]
+        self.assertEqual(sources["source_groups"], [[1, 2, 3]])
+        self.assertEqual(sources["same_source_additional_items"], 2)
+        self.assertEqual(sources["independent_cross_check"], "NOT_EVIDENCED")
+        single = run({"items": [rows[0]], "single_source_limit": "接口定义，不证实运行表现"})
+        self.assertEqual(single["state"], "AWAITING_APPROVAL")
+        self.assertTrue(single["evidence_sources"]["single_source_limit_recorded"])
+        self.assertFalse(single["production_ready"] or single["publish_authorized"])
+        two = run({"items": [rows[0], {**rows[1], "url": "https://example.org/spec?edition=2"}]})
+        self.assertEqual(two["state"], "AWAITING_APPROVAL")
+        self.assertEqual(two["evidence_sources"]["candidate_source_count"], 2)
+        self.assertEqual(two["evidence_sources"]["independent_cross_check"], "HUMAN_REVIEW_REQUIRED")
+
+    def test_source_identity_handles_repo_fragments_and_known_doi_aliases(self):
+        key = preresearch._source_key
+        self.assertEqual(key("repo://docs/README.md#L10"), key("repo://docs/README.md#L27"))
+        self.assertNotEqual(key("repo://Docs/README.md"), key("repo://docs/README.md"))
+        self.assertNotEqual(key("https://example.org/spec?edition"), key("https://example.org/spec?edition="))
+        self.assertEqual(key("https://doi.org/10.1000/ABC#chapter"), key("http://dx.doi.org/10.1000/abc"))
+
 
     def test_boundary_must_state_non_production_claims(self):
         _valid_artifacts(self.project)
@@ -359,11 +528,12 @@ class ResearchGateCase(unittest.TestCase):
             check_code = cli.main(["check", "--project", str(self.project)])
         self.assertEqual(check_code, 4)  # artifacts ready, approval missing
 
+        reviewed = json.loads(out.getvalue())["artifacts_sha256"]
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             approve_code = cli.main(["approve", "--project", str(self.project),
                                      "--reviewer", "Founder", "--opinion",
-                                     "Verified the sources", "--confirm"])
+                                     "Verified the sources", "--confirm", "--for-sha", reviewed])
         self.assertEqual(approve_code, 0)
         self.assertTrue(preresearch.check(self.project)["ok"])
 
