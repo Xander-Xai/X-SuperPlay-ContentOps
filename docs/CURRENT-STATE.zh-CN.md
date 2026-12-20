@@ -11,6 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-20 —— X 轨道里程碑：Owner 手动发布首条台账可核验原创帖并提供真实 status URL（https://x.com/XanderShi_/status/2134507000465969495）；账号 handle 已按该 URL 记录进账号 DNA。T+24H 数据复盘待完成（约 2026-12-21 12:35 CST），指标只入私有台账、不入公开仓。本条不证明原创资格或奖励资格，不改变 Strategy 仓的 S1 阶段，`production_ready` 仍为 false；其余轨道不变。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。

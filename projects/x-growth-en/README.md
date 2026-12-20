@@ -1,6 +1,7 @@
 # X Bilingual Creator Track / Original Content Rewards
 
 - [90 天原创奖励资格增长实验](original-content-rewards-90d.md)：当前计划草案，须人工确认账号、规则及实验恢复状态。
+- **2026-12-20 增量（Owner 确认）**：首条台账可核验原创帖已手动发布并登记真实 URL（https://x.com/XanderShi_/status/2134507000465969495），handle 已按 URL 记录进账号 DNA；安卓 + Agent 为等价执行通道（原创输入、编辑包、手动发布、URL/截图回流），不改变 V2.0-R1 基线、120 分钟预算与 §8a 互动规则。策略增量以 Strategy 仓 V2.0-R1 修订为准，本仓不新增策略文档；指标只入私有台账。
 - [资格截图的账号级快照模板](templates/x-rewards-eligibility-snapshots.csv)：只记录 Creator Studio 官方合格门槛；**没有自动采集**，公开库默认不保存真实个人账号指标。
 - [每周人工复盘模板](templates/x-rewards-weekly-review.md)。
 - [现有帖子索引](templates/posts.csv)、[账号观察](templates/x-account-snapshots.csv)和[帖子同龄快照](templates/x-metric-snapshots.csv)：既有数据事实源，新增计划不得覆盖旧记录。
