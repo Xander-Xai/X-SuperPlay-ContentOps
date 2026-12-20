@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-19T23:18:47+08:00",
+  "verified_at": "2026-12-20T14:25:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -621,9 +621,17 @@
       "name": "chore/251-postmerge-state-sync-20261219",
       "pr": 356,
       "created": "2026-12-19",
-      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
-      "status": "active",
+      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; merged via PR #356 as 1d1d78de",
+      "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/262-x-interaction-mainline-20261220",
+      "pr": 373,
+      "created": "2026-12-20",
+      "purpose": "Converge #284's four experience-ledger regressions onto current main, add #371-style daily status data_source labeling with private-path masking, and document four daily X natural-language entries; offline candidate only, host acceptance and real operations recorded separately; PR #373 remains a Draft",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
