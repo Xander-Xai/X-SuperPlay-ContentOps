@@ -26,6 +26,7 @@ from contentops.platforms import wechat_draft as wechat_draft_mod  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 VALIDATOR = ROOT / ".runtime" / "easel-v030" / "skills" / "builtin" / "gzh-design" / "scripts" / "validate_gzh_html.py"
+WRAP_PREVIEW = ROOT / ".runtime" / "easel-v030" / "skills" / "builtin" / "gzh-design" / "scripts" / "wrap_preview.py"
 WECHAT_DRAFT_CLI = ROOT / "scripts" / "wechat_draft.py"
 
 
@@ -128,6 +129,10 @@ def main(argv: list[str] | None = None) -> int:
     rc, val_out = _run_py(VALIDATOR, [str(html_path)], cwd=ROOT)
     if rc != 0:
         return _fail("html_validate", "article.html 未通过微信合规校验", project_dir, {"validator_output": val_out})
+
+    preview_path = project_dir / "preview.html"
+    if WRAP_PREVIEW.is_file():
+        _run_py(WRAP_PREVIEW, [str(html_path), "--out", str(preview_path), "--title", title], cwd=ROOT)
 
     # Write article.json for wechat_draft.py
     article_json_path = project_dir / "article.json"

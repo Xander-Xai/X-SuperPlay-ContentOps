@@ -1,9 +1,12 @@
 """Deterministic Markdown-to-WeChat HTML renderer for X-SuperPlay accounts.
 
-Converts structured Markdown into WeChat-editor-safe inline-CSS HTML aligned
-with the ``x-superplay-future-intelligence`` (or ``x-superplay-1024``) palette:
-no ``<div>``, no ``<style>``, no ``class``/``id``, and every text run wrapped
-in ``<span leaf="">...</span>`` so ``validate_gzh_html.py`` passes with 0 errors.
+Implements GitHub ``doocs/md`` and ``wenyan`` WeChat formatting best practices:
+- Inline CSS only on ``<section>`` / ``<p>`` / ``<span>`` (no ``<div>``, no ``<style>``, no ``class``)
+- Every text run wrapped in ``<span leaf="">...</span>`` so ``validate_gzh_html.py`` passes
+- External Markdown links ``[label](url)`` automatically converted into numbered
+  inline citations ``[1]`` plus an end-of-article ``参考资料`` footnote block
+- Callout blocks (``> [!TIP]``, ``> [!WARNING]``, ``> [!NOTE]``, ``> [!IMPORTANT]``)
+- Mobile-friendly dark Mac code blocks with ``overflow-x:auto`` and full-width indent
 """
 
 from __future__ import annotations
@@ -22,13 +25,17 @@ THEMES: dict[str, dict[str, str]] = {
         "accent": "#157F8B",
         "accent_bright": "#38BDF8",
         "accent_soft": "#EEF6F8",
-        "ink": "#202B31",
-        "body": "#334147",
-        "muted": "#65747A",
-        "border": "#DCE4E7",
-        "surface": "#F9FBFA",
+        "ink": "#1E293B",
+        "body": "#334155",
+        "muted": "#64748B",
+        "border": "#E2E8F0",
+        "surface": "#F8FAFC",
         "code_bg": "#0F1117",
         "code_header": "#181C24",
+        "warn": "#B45309",
+        "warn_bg": "#FFFBEB",
+        "tip": "#0F766E",
+        "tip_bg": "#F0FDFA",
     },
     "x-superplay-1024": {
         "brand_name": "X超玩·1024",
@@ -39,10 +46,14 @@ THEMES: dict[str, dict[str, str]] = {
         "ink": "#18232B",
         "body": "#33414B",
         "muted": "#5C6970",
-        "border": "#DCE4E7",
+        "border": "#E2E8F0",
         "surface": "#FFFFFF",
         "code_bg": "#0F1117",
         "code_header": "#181C24",
+        "warn": "#B45309",
+        "warn_bg": "#FFFBEB",
+        "tip": "#0284C7",
+        "tip_bg": "#F0F9FF",
     },
 }
 
@@ -50,13 +61,24 @@ _INLINE_TOKEN_RE = re.compile(
     r"(`[^`]+`|\*\*[^*]+\*\*|==[^=]+==|\[[^\]]+\]\([^)]+\))"
 )
 
+_CALLOUT_MAP = {
+    "TIP": ("实践建议", "tip", "tip_bg"),
+    "NOTE": ("背景说明", "accent", "accent_soft"),
+    "IMPORTANT": ("核心结论", "accent", "accent_soft"),
+    "WARNING": ("避坑提醒", "warn", "warn_bg"),
+}
+
 
 def _theme(account_slug: str) -> dict[str, str]:
     return THEMES.get(account_slug, THEMES["x-superplay-future-intelligence"])
 
 
-def _render_inline(text: str, t: dict[str, str]) -> str:
-    """Render inline bold, highlight, code, and links with WeChat-safe spans."""
+def _render_inline(
+    text: str,
+    t: dict[str, str],
+    footnotes: list[tuple[str, str]],
+) -> str:
+    """Render inline bold, highlight, code, and links (collected into footnotes)."""
     parts: list[str] = []
     pos = 0
     for m in _INLINE_TOKEN_RE.finditer(text):
@@ -67,53 +89,82 @@ def _render_inline(text: str, t: dict[str, str]) -> str:
             inner = html.escape(tok[1:-1])
             parts.append(
                 f'<span style="background:{t["accent_soft"]};color:{t["accent"]};'
-                f'padding:2px 6px;border-radius:4px;font-family:{MONO_STACK};font-size:14px;">'
+                f'padding:2px 6px;border-radius:4px;font-family:{MONO_STACK};font-size:13.5px;">'
                 f'<span leaf="">{inner}</span></span>'
             )
         elif tok.startswith("**") and tok.endswith("**"):
             inner = html.escape(tok[2:-2])
             parts.append(
-                f'<span style="border-bottom:2px solid {t["accent"]};font-weight:700;color:{t["ink"]};">'
+                f'<span style="font-weight:700;color:{t["ink"]};">'
                 f'<span leaf="">{inner}</span></span>'
             )
         elif tok.startswith("==") and tok.endswith("=="):
             inner = html.escape(tok[2:-2])
             parts.append(
                 f'<span style="background:{t["accent_soft"]};color:{t["ink"]};'
-                f'padding:2px 7px;border-radius:3px;font-weight:700;font-size:14px;">'
+                f'border-bottom:2px solid {t["accent"]};padding:1px 5px;font-weight:700;">'
                 f'<span leaf="">{inner}</span></span>'
             )
         elif tok.startswith("["):
             lm = re.match(r"\[([^\]]+)\]\(([^)]+)\)", tok)
             if lm:
-                label = html.escape(lm.group(1))
-                parts.append(
-                    f'<span style="color:{t["accent"]};font-weight:600;">'
-                    f'<span leaf="">{label}</span></span>'
-                )
+                label, url = lm.group(1).strip(), lm.group(2).strip()
+                if url.startswith(("http://", "https://")):
+                    idx = next((i + 1 for i, (_, u) in enumerate(footnotes) if u == url), None)
+                    if idx is None:
+                        footnotes.append((label, url))
+                        idx = len(footnotes)
+                    parts.append(
+                        f'<span style="color:{t["accent"]};font-weight:600;">'
+                        f'<span leaf="">{html.escape(label)}[{idx}]</span></span>'
+                    )
+                else:
+                    parts.append(
+                        f'<span style="color:{t["accent"]};font-weight:600;">'
+                        f'<span leaf="">{html.escape(label)}</span></span>'
+                    )
         pos = m.end()
     if pos < len(text):
         parts.append(f'<span leaf="">{html.escape(text[pos:])}</span>')
     return "".join(parts) or f'<span leaf="">{html.escape(text)}</span>'
 
 
-def _render_quote(lines: list[str], t: dict[str, str], *, is_opening: bool = False) -> str:
+def _render_quote(
+    lines: list[str],
+    t: dict[str, str],
+    footnotes: list[tuple[str, str]],
+    *,
+    is_opening: bool = False,
+) -> str:
+    if lines:
+        cm = re.match(r"^\[!(TIP|NOTE|IMPORTANT|WARNING)\]\s*(.*)$", lines[0].strip(), re.IGNORECASE)
+        if cm:
+            kind = cm.group(1).upper()
+            title_label, color_key, bg_key = _CALLOUT_MAP[kind]
+            rest = [cm.group(2)] if cm.group(2).strip() else []
+            body_text = " ".join([*rest, *(l.strip() for l in lines[1:] if l.strip())])
+            return (
+                f'<section style="margin:0 12px 24px;padding:16px 18px;border-left:4px solid {t[color_key]};'
+                f'background:{t[bg_key]};border-radius:0 8px 8px 0;">'
+                f'<p style="font-size:12px;font-weight:700;color:{t[color_key]};letter-spacing:1.5px;margin:0 0 6px;">'
+                f'<span leaf="">{title_label}</span></p>'
+                f'<p style="font-size:14.5px;color:{t["ink"]};margin:0;line-height:1.75;">'
+                f'{_render_inline(body_text, t, footnotes)}</p></section>'
+            )
+
     joined = " ".join(line.strip() for line in lines if line.strip())
     if is_opening:
         return (
-            f'<section style="margin:8px 10px 32px;padding:24px 22px 20px;'
-            f'border-top:2px solid {t["accent"]};border-bottom:1px solid {t["border"]};'
-            f'background:{t["surface"]};">'
-            f'<p style="font-size:11px;color:{t["accent"]};letter-spacing:2px;margin:0 0 12px;font-weight:700;">'
-            f'<span leaf="">CORE INSIGHT</span></p>'
-            f'<p style="font-size:16px;font-weight:700;color:{t["ink"]};margin:0;line-height:1.7;">'
-            f'{_render_inline(joined, t)}</p></section>'
+            f'<section style="margin:10px 12px 30px;padding:22px 20px;border-top:2px solid {t["accent"]};'
+            f'border-bottom:1px solid {t["border"]};background:{t["surface"]};">'
+            f'<p style="font-size:15.5px;font-weight:600;color:{t["ink"]};margin:0;line-height:1.8;">'
+            f'{_render_inline(joined, t, footnotes)}</p></section>'
         )
     return (
         f'<section style="border-left:3px solid {t["accent"]};background:{t["surface"]};'
-        f'padding:14px 18px;margin:0 10px 24px;border-radius:0 6px 6px 0;">'
-        f'<p style="font-size:15px;color:{t["ink"]};margin:0;line-height:1.75;">'
-        f'{_render_inline(joined, t)}</p></section>'
+        f'padding:14px 18px;margin:0 12px 24px;border-radius:0 6px 6px 0;">'
+        f'<p style="font-size:15px;color:{t["ink"]};margin:0;line-height:1.8;">'
+        f'{_render_inline(joined, t, footnotes)}</p></section>'
     )
 
 
@@ -123,24 +174,23 @@ def _render_code(lang: str, code_lines: list[str], t: dict[str, str]) -> str:
     for raw in code_lines:
         expanded = raw.replace("\t", "    ")
         leading = len(expanded) - len(expanded.lstrip(" "))
-        # Use full-width spaces for indentation so WeChat editor keeps alignment without white-space:pre
         safe_line = ("　" * (leading // 2)) + html.escape(expanded.lstrip(" "))
         if not safe_line:
             safe_line = "<br>"
         rows.append(
-            f'<p style="margin:0;font-family:{MONO_STACK};font-size:13px;line-height:1.65;color:#E2E8F0;">'
+            f'<p style="margin:0;font-family:{MONO_STACK};font-size:12.5px;line-height:1.65;color:#E2E8F0;white-space:nowrap;">'
             f'<span leaf="">{safe_line}</span></p>'
         )
     return (
-        f'<section style="margin:0 10px 24px;border-radius:8px;overflow:hidden;'
+        f'<section style="margin:0 12px 24px;border-radius:8px;overflow:hidden;'
         f'background:{t["code_bg"]};box-shadow:0 4px 16px -8px rgba(15,23,42,0.45);">'
-        f'<section style="display:flex;align-items:center;padding:9px 14px;background:{t["code_header"]};">'
-        f'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#FF5F56;margin-right:7px;font-size:0;line-height:0;overflow:hidden;">.</span>'
-        f'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#FFBD2E;margin-right:7px;font-size:0;line-height:0;overflow:hidden;">.</span>'
-        f'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#27C93F;margin-right:7px;font-size:0;line-height:0;overflow:hidden;">.</span>'
-        f'<span style="margin-left:10px;font-size:12px;color:#94A3B8;font-family:{MONO_STACK};letter-spacing:1px;">'
+        f'<section style="display:flex;align-items:center;padding:8px 14px;background:{t["code_header"]};">'
+        f'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#FF5F56;margin-right:6px;font-size:0;line-height:0;overflow:hidden;">.</span>'
+        f'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#FFBD2E;margin-right:6px;font-size:0;line-height:0;overflow:hidden;">.</span>'
+        f'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#27C93F;margin-right:6px;font-size:0;line-height:0;overflow:hidden;">.</span>'
+        f'<span style="margin-left:8px;font-size:11.5px;color:#94A3B8;font-family:{MONO_STACK};letter-spacing:1px;">'
         f'<span leaf="">{lang_label}</span></span></section>'
-        f'<section style="padding:12px 14px;">{"".join(rows)}</section></section>'
+        f'<section style="padding:12px 14px;overflow-x:auto;">{"".join(rows)}</section></section>'
     )
 
 
@@ -148,13 +198,13 @@ def _render_image(alt: str, src: str, t: dict[str, str]) -> str:
     caption = ""
     if alt.strip():
         caption = (
-            f'<p style="font-size:12px;color:{t["muted"]};text-align:center;margin:8px 10px 24px;">'
-            f'<span leaf="">— {html.escape(alt.strip())}</span></p>'
+            f'<p style="font-size:12px;color:{t["muted"]};text-align:center;margin:8px 12px 24px;">'
+            f'<span leaf="">▲ {html.escape(alt.strip())}</span></p>'
         )
     mb = "8px" if caption else "24px"
     return (
         f'<section style="background:#FFFFFF;border-radius:10px;padding:6px;border:1px solid {t["border"]};'
-        f'box-shadow:0 4px 12px -2px rgba(15,23,42,0.06);margin:0 10px {mb};">'
+        f'margin:0 12px {mb};">'
         f'<section style="margin:0;border-radius:6px;overflow:hidden;">'
         f'<span leaf=""><img src="{html.escape(src.strip())}" '
         f'style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>'
@@ -162,7 +212,7 @@ def _render_image(alt: str, src: str, t: dict[str, str]) -> str:
     )
 
 
-def _render_table(table_lines: list[str], t: dict[str, str]) -> str:
+def _render_table(table_lines: list[str], t: dict[str, str], footnotes: list[tuple[str, str]]) -> str:
     rows = []
     for idx, line in enumerate(table_lines):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -177,9 +227,9 @@ def _render_table(table_lines: list[str], t: dict[str, str]) -> str:
         fg = "#F8FAFC" if is_header else t["body"]
         fw = "700" if is_header else "400"
         cell_html = "".join(
-            f'<section style="flex:1;padding:10px 10px;font-size:13px;font-weight:{fw};'
+            f'<section style="flex:1;padding:10px;font-size:13px;font-weight:{fw};'
             f'color:{fg};line-height:1.5;border-right:1px solid {t["border"]};">'
-            + (_render_inline(c, t) if not is_header else f'<span leaf="">{html.escape(c)}</span>')
+            + (_render_inline(c, t, footnotes) if not is_header else f'<span leaf="">{html.escape(c)}</span>')
             + "</section>"
             for c in cells
         )
@@ -187,20 +237,20 @@ def _render_table(table_lines: list[str], t: dict[str, str]) -> str:
             f'<section style="display:flex;background:{bg};border-bottom:1px solid {t["border"]};">{cell_html}</section>'
         )
     return (
-        f'<section style="margin:0 10px 24px;border:1px solid {t["border"]};'
+        f'<section style="margin:0 12px 24px;border:1px solid {t["border"]};'
         f'border-radius:8px;overflow:hidden;">{"".join(body_html)}</section>'
     )
 
 
-def _render_list(items: list[tuple[str, str]], t: dict[str, str]) -> str:
+def _render_list(items: list[tuple[str, str]], t: dict[str, str], footnotes: list[tuple[str, str]]) -> str:
     blocks: list[str] = []
     for marker, text in items:
         blocks.append(
-            f'<section style="display:flex;align-items:flex-start;margin:0 10px 12px;">'
+            f'<section style="display:flex;align-items:flex-start;margin:0 12px 12px;">'
             f'<span style="min-width:22px;font-size:14px;font-weight:700;color:{t["accent"]};'
             f'line-height:1.8;"><span leaf="">{html.escape(marker)}</span></span>'
             f'<p style="flex:1;margin:0;font-size:15px;line-height:1.8;color:{t["body"]};text-align:justify;">'
-            f'{_render_inline(text, t)}</p></section>'
+            f'{_render_inline(text, t, footnotes)}</p></section>'
         )
     return "".join(blocks)
 
@@ -215,6 +265,7 @@ def render_markdown_to_wechat_html(
     t = _theme(account_slug)
     lines = markdown_text.replace("\r\n", "\n").splitlines()
     blocks: list[str] = []
+    footnotes: list[tuple[str, str]] = []
 
     if highlights:
         cards = "".join(
@@ -227,8 +278,8 @@ def render_markdown_to_wechat_html(
             for idx, item in enumerate(highlights[:3])
         )
         blocks.append(
-            f'<section style="padding:0 10px 28px;">'
-            f'<p style="font-size:11px;color:{t["muted"]};margin:0 0 12px;letter-spacing:2px;font-weight:600;">'
+            f'<section style="padding:0 12px 26px;">'
+            f'<p style="font-size:11px;color:{t["muted"]};margin:0 0 10px;letter-spacing:2px;font-weight:600;">'
             f'<span leaf="">本文核心看点</span></p>'
             f'<section style="display:flex;justify-content:space-between;">{cards}</section></section>'
         )
@@ -238,29 +289,21 @@ def render_markdown_to_wechat_html(
     seen_first_content = False
 
     while i < len(lines):
-        line = lines[i]
-        stripped = line.strip()
-
+        stripped = lines[i].strip()
         if not stripped:
             i += 1
             continue
-
-        # Skip top-level H1 title (WeChat displays title in article metadata)
         if stripped.startswith("# ") and not stripped.startswith("## "):
             i += 1
             continue
-
-        # Horizontal rule
         if stripped in ("---", "***"):
             blocks.append(
-                f'<section style="padding:8px 10px 24px;">'
+                f'<section style="padding:6px 12px 22px;">'
                 f'<section style="height:1px;background:{t["border"]};margin:0;">'
                 f'<span leaf=""><br></span></section></section>'
             )
             i += 1
             continue
-
-        # Fenced code block
         if stripped.startswith("```"):
             lang = stripped[3:].strip()
             code_lines: list[str] = []
@@ -272,66 +315,53 @@ def render_markdown_to_wechat_html(
             seen_first_content = True
             i += 1
             continue
-
-        # H2 section header -> numbered tech header
         if stripped.startswith("## "):
             chapter_no += 1
             title_text = stripped[3:].strip()
-            mt = "16px" if chapter_no == 1 else "44px"
-            num_label = f"{chapter_no:02d}"
+            mt = "14px" if chapter_no == 1 else "40px"
             blocks.append(
-                f'<section style="margin-top:{mt};margin-bottom:24px;padding:0 10px;">'
-                f'<section style="padding-bottom:14px;border-bottom:1px solid {t["border"]};">'
-                f'<p style="font-size:12px;font-weight:700;color:{t["accent"]};margin:0 0 6px;letter-spacing:2px;">'
-                f'<span leaf="">SECTION {num_label}</span></p>'
-                f'<h3 style="font-size:20px;font-weight:800;color:{t["ink"]};margin:0;line-height:1.4;">'
+                f'<section style="margin-top:{mt};margin-bottom:22px;padding:0 12px;">'
+                f'<section style="padding-bottom:12px;border-bottom:1px solid {t["border"]};">'
+                f'<p style="font-size:11.5px;font-weight:700;color:{t["accent"]};margin:0 0 5px;letter-spacing:2px;">'
+                f'<span leaf="">SECTION {chapter_no:02d}</span></p>'
+                f'<h3 style="font-size:19px;font-weight:800;color:{t["ink"]};margin:0;line-height:1.4;">'
                 f'<span leaf="">{html.escape(title_text)}</span></h3></section></section>'
             )
             seen_first_content = True
             i += 1
             continue
-
-        # H3 subsection -> cyan-teal left-bar subheading
         if stripped.startswith("### "):
             sub_text = stripped[4:].strip()
             blocks.append(
-                f'<p style="font-size:16px;font-weight:800;color:{t["ink"]};margin:26px 10px 14px;'
-                f'padding-left:12px;border-left:3px solid {t["accent"]};line-height:1.45;">'
+                f'<p style="font-size:16px;font-weight:800;color:{t["ink"]};margin:24px 12px 12px;'
+                f'padding-left:10px;border-left:3px solid {t["accent"]};line-height:1.45;">'
                 f'<span leaf="">{html.escape(sub_text)}</span></p>'
             )
             seen_first_content = True
             i += 1
             continue
-
-        # Blockquote
         if stripped.startswith(">"):
             q_lines: list[str] = []
             while i < len(lines) and lines[i].strip().startswith(">"):
                 q_lines.append(lines[i].strip().lstrip(">").strip())
                 i += 1
-            blocks.append(_render_quote(q_lines, t, is_opening=not seen_first_content))
+            blocks.append(_render_quote(q_lines, t, footnotes, is_opening=not seen_first_content))
             seen_first_content = True
             continue
-
-        # Image line ![alt](src)
         img_m = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)$", stripped)
         if img_m:
             blocks.append(_render_image(img_m.group(1), img_m.group(2), t))
             seen_first_content = True
             i += 1
             continue
-
-        # Markdown table
         if stripped.startswith("|") and i + 1 < len(lines) and "|" in lines[i + 1]:
             tbl_lines: list[str] = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 tbl_lines.append(lines[i])
                 i += 1
-            blocks.append(_render_table(tbl_lines, t))
+            blocks.append(_render_table(tbl_lines, t, footnotes))
             seen_first_content = True
             continue
-
-        # Bullet / numbered list
         if re.match(r"^([-*]|\d+\.)\s+", stripped):
             list_items: list[tuple[str, str]] = []
             while i < len(lines):
@@ -345,11 +375,10 @@ def render_markdown_to_wechat_html(
                 else:
                     break
                 i += 1
-            blocks.append(_render_list(list_items, t))
+            blocks.append(_render_list(list_items, t, footnotes))
             seen_first_content = True
             continue
 
-        # Paragraph (join consecutive non-empty plain lines)
         para_lines: list[str] = [stripped]
         i += 1
         while i < len(lines):
@@ -364,14 +393,28 @@ def render_markdown_to_wechat_html(
             i += 1
         para_text = " ".join(para_lines)
         blocks.append(
-            f'<p style="margin:0 10px 20px;font-size:15px;line-height:1.85;'
+            f'<p style="margin:0 12px 18px;font-size:15px;line-height:1.85;'
             f'text-align:justify;color:{t["body"]};letter-spacing:0.3px;">'
-            f'{_render_inline(para_text, t)}</p>'
+            f'{_render_inline(para_text, t, footnotes)}</p>'
         )
         seen_first_content = True
 
+    footnote_html = ""
+    if footnotes:
+        fn_rows = "".join(
+            f'<p style="font-size:12px;color:{t["muted"]};margin:0 0 6px;line-height:1.6;word-break:break-all;">'
+            f'<span leaf="">[{idx}] {html.escape(label)}: {html.escape(url)}</span></p>'
+            for idx, (label, url) in enumerate(footnotes, start=1)
+        )
+        footnote_html = (
+            f'<section style="margin:32px 12px 0;padding:16px 16px 12px;background:{t["surface"]};'
+            f'border-top:1px solid {t["border"]};border-radius:6px;">'
+            f'<p style="font-size:12px;font-weight:700;color:{t["ink"]};margin:0 0 10px;letter-spacing:1px;">'
+            f'<span leaf="">参考资料</span></p>{fn_rows}</section>'
+        )
+
     footer = (
-        f'<section style="margin-top:40px;padding:24px 10px 32px;border-top:1px solid {t["border"]};text-align:center;">'
+        f'<section style="margin-top:36px;padding:24px 12px 32px;border-top:1px solid {t["border"]};text-align:center;">'
         f'<p style="font-size:13px;font-weight:700;color:{t["ink"]};letter-spacing:2px;margin:0 0 6px;">'
         f'<span leaf="">{html.escape(t["brand_name"])}</span></p>'
         f'<p style="font-size:12px;color:{t["muted"]};margin:0;">'
@@ -381,5 +424,5 @@ def render_markdown_to_wechat_html(
     return (
         f'<section style="max-width:677px;margin:0 auto;background:#FFFFFF;font-family:{FONT_STACK};'
         f'color:{t["body"]};line-height:1.8;letter-spacing:0.3px;overflow-x:hidden;">'
-        f'{"".join(blocks)}{footer}</section>'
+        f'{"".join(blocks)}{footnote_html}{footer}</section>'
     )
