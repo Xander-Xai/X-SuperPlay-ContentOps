@@ -158,7 +158,7 @@ def _sha256_file(path: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("preflight", "plan", "publish", "verify"))
+    parser.add_argument("command", choices=("preflight", "probe", "plan", "publish", "verify"))
     parser.add_argument("--article", default="", help="JSON: title/content/digest/source_url")
     parser.add_argument("--html", default="", help="optional HTML body file (overrides/supplies content)")
     parser.add_argument("--account", default="", help="account DNA slug (default from article)")
@@ -177,6 +177,28 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"schema": "contentops.wechat-preflight/v1", **result,
                "endpoints": wechat_draft.DRAFT_ENDPOINTS})
         return 0 if result["ok"] else 2
+
+    if args.command == "probe":
+        env = _parse_env(Path(args.env)) if args.env else {}
+        preflight = wechat_draft.preflight(env)
+        if not preflight["ok"]:
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
+                   "reason": "PREFLIGHT_FAILED", "preflight": preflight})
+            return 2
+        WeChatClient = _import_client()
+        try:
+            client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
+            token_data = client.fetch_access_token()
+            expires_in = int((token_data or {}).get("expires_in") or 0)
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "OK",
+                   "ip_whitelist": "ALLOWED", "expires_in": expires_in,
+                   "secrets_echoed": False, "checked_at": _stamp()})
+            return 0
+        except Exception as exc:  # noqa: BLE001
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
+                   "reason": _wechat_error(exc), "secrets_echoed": False,
+                   "checked_at": _stamp()})
+            return 2
 
     if not args.article:
         _emit({"status": "BLOCKED", "reason": "--article 必填：本脚本只消费已审定的文章 JSON"})
