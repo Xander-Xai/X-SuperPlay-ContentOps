@@ -260,19 +260,24 @@ class ValidationResult:
         return {"ok": self.ok, "errors": list(self.errors)}
 
 
-def _shared_html_blocks(body: str) -> tuple[str, bool]:
-    """Render only standalone technical blocks; all source text stays literal."""
+def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]:
+    """Preserve standalone technical blocks and a narrow citation syntax."""
     from html import escape
 
     lines = body.strip("\n").splitlines()
     out: list[str] = []
     plain: list[str] = []
     unsupported = False
+    warnings: list[str] = []
 
-    def flush() -> None:
+    def inline(line: str) -> str:
+        return graphic_specs.render_inline_citations(line, warnings, platform_id=platform_id)
+
+    def flush(*, citations: bool = True) -> None:
         text = "\n".join(plain).strip()
         if text:
-            out.extend("<p>" + escape(part).replace("\n", "<br>") + "</p>"
+            renderer = inline if citations else escape
+            out.extend("<p>" + "<br>".join(map(renderer, part.split("\n"))) + "</p>"
                        for part in text.split("\n\n"))
         plain.clear()
 
@@ -289,7 +294,9 @@ def _shared_html_blocks(body: str) -> tuple[str, bool]:
                 end += 1
             if not standalone or end == len(lines) or not re.fullmatch(r"[A-Za-z0-9_+.#-]*", info.strip()):
                 unsupported = True
+                flush()
                 plain.extend(lines[i:end + 1])
+                flush(citations=False)
             else:
                 flush()
                 code = "\n".join(lines[i + 1:end])
@@ -311,15 +318,19 @@ def _shared_html_blocks(body: str) -> tuple[str, bool]:
             if not standalone or (i < len(lines) and lines[i].strip()) or any(
                     re.match(r"\s*(?:>|`{3,}|~{3,})", line) for line in quoted):
                 unsupported = True
+                flush()
                 plain.extend(lines[i - len(quoted):i])
+                flush(citations=False)
             else:
                 flush()
-                out.append("<blockquote>" + "<br>".join(map(escape, quoted)) + "</blockquote>")
+                out.append("<blockquote>" + "<br>".join(map(inline, quoted)) + "</blockquote>")
             continue
         plain.append(raw)
         i += 1
     flush()
-    return "\n".join(out), unsupported
+    if unsupported:
+        warnings.append("SHARED_HTML_BLOCK_LITERAL: unsupported or incomplete block kept as text")
+    return "\n".join(out), list(dict.fromkeys(warnings))
 
 
 @dataclass
@@ -400,16 +411,14 @@ class MultiChannelAdapter:
 
         rules = platform_rules(self.platform_id)
         title_original = title
-        shared_html_fallback = False
+        shared_html_warnings: list[str] = []
         if lineage and rules["native_format"] == "html":
-            body, shared_html_fallback = _shared_html_blocks(body)
+            body, shared_html_warnings = _shared_html_blocks(body, platform_id=self.platform_id)
         shaped = graphic_specs.shape(self.platform_id, title, body)
         title = shaped["title"]
         body = shaped["body"]
         blockers: list[str] = list(shaped["blockers"])
-        warnings: list[str] = list(shaped["warnings"])
-        if shared_html_fallback:
-            warnings.append("SHARED_HTML_BLOCK_LITERAL: unsupported or incomplete block kept as text")
+        warnings: list[str] = [*shaped["warnings"], *shared_html_warnings]
         if lineage:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")

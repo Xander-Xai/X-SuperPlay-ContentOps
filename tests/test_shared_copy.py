@@ -152,15 +152,16 @@ class SharedCopyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             graphic_offline.build(self.root, self.graphic, ["xiaohongshu_image"])
 
-    def offline_cli(self, project, *args):
+    def offline_cli(self, project, *args, platforms=("zhihu", "csdn")):
         # Run the actual parser and exporter in a separate process with a
         # synthetic repository root, not the installed/private projects tree.
         launcher = ("import sys; from pathlib import Path; "
                     "sys.path.insert(0, sys.argv.pop(1)); import graphic_offline as cli; "
                     "cli.ROOT = Path(sys.argv.pop(1)); sys.exit(cli.main())")
+        targets = [flag for platform in platforms for flag in ("--platform", platform)]
         return hidden_run(
             [python_executable(), "-c", launcher, str(ROOT / "scripts"), str(self.root),
-             "--project", str(project), "--platform", "zhihu", "--platform", "csdn", *args],
+             "--project", str(project), *targets, *args],
             cwd=self.root, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
             capture_output=True, text=False, check=False,
         )
@@ -415,6 +416,90 @@ class SharedCopyTests(unittest.TestCase):
 
 
 class TechnicalBlocksExportTests(unittest.TestCase):
+    def test_shared_citations_round_trip_in_the_actual_offline_cli(self):
+        from html.parser import HTMLParser
+
+        class Fixture(SharedCopyTests):
+            fixture_text = (
+                "核对 [原始文档](https://example.org/spec?mode=a&value=b#record)，保留 **原文**。\n\n"
+                "> 出处：[说明](https://example.org/proof(test)#result)。\n\n"
+                "原样保留 `` [行内代码](https://example.org/raw-inline) `` "
+                "与空链接 [未填写]()；邮件不是 HTTP 引用：[编辑](mailto:editor@example.org)。\n\n"
+                "```text\n[代码](https://example.org/code)\n```\n\n"
+                "```text notes\n[仍是字面](https://example.org/opaque)\n```\n\n"
+                "```text\n[未闭合](https://example.org/unfinished)"
+            )
+
+        class Parsed(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links = []
+                self.code = []
+                self.in_code = False
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "a":
+                    self.links.append(dict(attrs)["href"])
+                elif tag == "code":
+                    self.in_code = True
+
+            def handle_endtag(self, tag):
+                if tag == "code":
+                    self.in_code = False
+
+            def handle_data(self, data):
+                if self.in_code:
+                    self.code.append(data)
+
+        fixture = Fixture()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        record, _ = fixture.package()
+        package = fixture.graphic / "receipts/graphic-package.json"
+        mother = fixture.graphic / "shared-copy.md"
+        previous = (package.read_bytes(), mother.read_bytes())
+        ids = ("wechat_article", "toutiao", "juejin")
+        run = fixture.offline_cli(fixture.graphic, platforms=ids)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        batch = json.loads(run.stdout)
+        for row in batch["platforms"]:
+            platform = row["platform"]
+            with self.subTest(platform=platform):
+                draft_path = fixture.graphic / row["draft_ref"].removeprefix("project://")
+                receipt_path = fixture.graphic / row["receipt_ref"].removeprefix("project://")
+                raw = draft_path.read_bytes()
+                draft = json.loads(raw)
+                receipt = json.loads(receipt_path.read_bytes())
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), row["draft_file_sha256"])
+                self.assertEqual(receipt["draft"], draft)
+                self.assertEqual(receipt["shared_copy_id"], record["shared_copy_id"])
+                self.assertEqual(receipt["receipt"]["publication_state"], "NOT_PUBLISHED")
+                self.assertFalse(receipt["production_ready"] or receipt["publish_authorized"])
+                if platform == "juejin":
+                    self.assertEqual(draft["body"], fixture.fixture_text)
+                    continue
+                dom = Parsed()
+                dom.feed(draft["body"])
+                self.assertEqual(dom.links, [
+                    "https://example.org/spec?mode=a&value=b#record",
+                    "https://example.org/proof(test)#result",
+                ])
+                self.assertEqual("".join(dom.code), "[代码](https://example.org/code)\n")
+                self.assertIn("**原文**", draft["body"])
+                self.assertIn("[未填写]()", draft["body"])
+                self.assertIn("[编辑](mailto:editor@example.org)", draft["body"])
+                self.assertIn("?mode=a&amp;value=b#record", draft["body"])
+                self.assertTrue(any(w.startswith("HTML_LINK_DEGRADED:") for w in draft["warnings"]))
+                own, other = (("WECHAT", "TOUTIAO") if platform == "wechat_article" else ("TOUTIAO", "WECHAT"))
+                self.assertTrue(any(w.startswith(own + "_NATIVE_LINKS_UNVERIFIED:") for w in draft["warnings"]))
+                self.assertFalse(any(w.startswith(other + "_NATIVE_LINKS_UNVERIFIED:") for w in draft["warnings"]))
+                self.assertEqual("（来源：" in draft["body"], platform == "wechat_article")
+        self.assertEqual((package.read_bytes(), mother.read_bytes()), previous)
+        self.assertEqual(json.loads(fixture.offline_cli(fixture.graphic, platforms=ids).stdout), batch)
+        history = fixture.offline_cli(fixture.graphic, "--verify-batch", batch["batch"], platforms=ids)
+        self.assertEqual(history.returncode, 0, history.stderr)
+        self.assertEqual(json.loads(history.stdout)["platforms"], batch["platforms"])
+
     def test_real_shared_html_retains_code_indentation_and_quote(self):
         from html.parser import HTMLParser
 

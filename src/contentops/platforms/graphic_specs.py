@@ -32,8 +32,10 @@ import re
 import sys
 import unicodedata
 from functools import lru_cache
+from html import escape, unescape
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
@@ -369,6 +371,71 @@ def _inline(text: str) -> str:
     out = _MD_INLINE_CODE.sub(lambda m: f"<code>{m.group(1)}</code>", out)
     out = _MD_BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", out)
     return out
+
+
+# Citation syntax/destination policy from #337; not a full Markdown parser.
+_LINK = r"(?<![!\\])\[(?P<label>[^\[\]\n]+)\]\((?P<dest>[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)"
+_AUTOLINK = r"<(?P<auto>https?://[^<>\s]+)>"
+_CITATION_TOKEN = re.compile(
+    r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=ticks)(?!`)|" + _LINK + "|" + _AUTOLINK,
+    re.I,
+)
+_CITATION_START = re.compile(r"(?<![!\\])\[[^\]\n]+\]\(")
+
+
+def _link_destination(destination: str) -> str | None:
+    url = unescape(destination.strip())
+    if url.startswith("<") and url.endswith(">"):
+        url = url[1:-1]
+    if not url or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '<>"\\'
+                      for c in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        parsed.port  # Reject malformed explicit ports as well.
+    except ValueError:
+        return None
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+        return None
+    return url
+
+
+def render_inline_citations(text: str, warnings: list[str], *, platform_id: str) -> str:
+    """Render just citations in an already bounded text line, never raw HTML."""
+    parts: list[str] = []
+    offset = 0
+
+    def emit_text(segment: str) -> None:
+        if _CITATION_START.search(segment):
+            warnings.append("HTML_LINK_DEGRADED:复杂来源引用保留为文本，请编辑复核")
+        parts.append(escape(segment))
+
+    for match in _CITATION_TOKEN.finditer(text):
+        emit_text(text[offset:match.start()])
+        if match.group("code") is not None:
+            parts.append(escape(match.group()))
+        else:
+            auto = match.group("auto")
+            label = escape(unescape(auto or match.group("label")))
+            url = _link_destination(auto or match.group("dest"))
+            if url is None:
+                # Preserve the original reference so the editor can correct it.
+                parts.append(escape(match.group()))
+                warnings.append("HTML_LINK_DEGRADED:不支持的来源引用保留为文本，未生成可点击链接")
+            else:
+                parts.append(f'<a href="{escape(url)}">{label}</a>')
+                if platform_id == "wechat_article":
+                    warnings.append("WECHAT_NATIVE_LINKS_UNVERIFIED:本地可点；请在公众号编辑器复核外链")
+                    if auto is None:
+                        parts.append(f" <span>（来源：{escape(url)}）</span>")
+                elif platform_id == "toutiao":
+                    warnings.append(
+                        "TOUTIAO_NATIVE_LINKS_UNVERIFIED:站内文章链接与扩展外链须在头条编辑器分别核对"
+                    )
+        offset = match.end()
+    emit_text(text[offset:])
+    return "".join(parts)
 
 
 def _markdown_to_html(body: str) -> str:
