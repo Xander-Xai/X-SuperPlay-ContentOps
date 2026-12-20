@@ -624,6 +624,14 @@
       "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/294-video-picture-timeline-20261220",
+      "pr": 375,
+      "created": "2026-12-20",
+      "purpose": "Draft: reject incomplete decoded picture coverage in the generated-asset and final video QC paths without relaxing freeze, source, approval, or delivery checks (issue #294).",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
