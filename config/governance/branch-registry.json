@@ -864,6 +864,14 @@
       "purpose": "Draft stacked on #367: retain source citations in shared offline WeChat and Toutiao HTML without changing manuscript bytes, permissions or platform acceptance (#316).",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "fix/316-native-editorial-citations-20261220",
+      "pr": 379,
+      "created": "2026-12-20",
+      "purpose": "Draft stacked on #378: preserve citations in local native author review and check registered evidence before export, with no production or publication authority (#316).",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
