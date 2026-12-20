@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> Last verified: 2026-12-20. 参见“本地字幕字号”：仅为本次 SRT 或镜头字幕渲染选择字号。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
 > 与 `scripts/x_daily.py status`；下文命令、退出码与机器级计费状态目录均未变。此行
@@ -48,6 +49,9 @@ python scripts/resolve_easel.py --bootstrap
 ```powershell
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
+
+### 本地字幕字号
+用 `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` 可调整本次 SRT/镜头字幕的基础字号（以输出画布像素计；42 是示例，不是通用推荐）。不指定沿用短边的 5%；显式取值为 1 到短边四分之一，原有长句适配不变。作者 ASS 请直接修改样式；同时传字号会被拒绝。实际按目标尺寸看最长那句及原画底部文字，字号本身不能保证可读或不遮挡。
 
 ## 3. 创建新项目
 

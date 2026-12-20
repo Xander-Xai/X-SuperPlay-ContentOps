@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-20. See “Local subtitle size” for an optional per-render SRT/shot-caption setting.
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
 > and `scripts/x_daily.py status` on `main`; the commands, exit codes and the
@@ -98,6 +99,9 @@ python scripts/easel_engine.py switch v0.2.1             # rollback
 `runtime/easel-engine-switch.json`. A target that is not installed, or that fails
 verification, is refused and nothing changes. Then re-render a golden project and
 compare its sha256 — the 2026-11-15 switch left `projects/m5-easel-pin` byte-identical.
+
+### Local subtitle size
+Use `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` for a per-render SRT/shot-caption base size in canvas pixels (42 is an example, not a universal recommendation). Omitting it keeps 5% of the short edge; explicit values range from 1 to one quarter of that edge, with existing long-cue fitting unchanged. Edit authored ASS directly; combining it with the override is refused. Inspect the longest cue and any baked-in lower-third text at the target width: font size alone cannot establish readability or clearance.
 
 ## 3. Create a new project
 
