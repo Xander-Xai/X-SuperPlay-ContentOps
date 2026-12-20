@@ -2235,6 +2235,79 @@ def test_m5_auto_selects_future_profile_motion_after_measured_narration():
         assert plan["shots"][0]["backend"] == "huashu-art-motion"
 
 
+def test_m5_preserves_explicit_evidence_on_the_actual_storyboard():
+    # Synthetic local inputs exercise the production stages, not editorial approval.
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as temp:
+        project = Path(temp)
+        (project / "sources").mkdir()
+        (project / "script").mkdir()
+        (project / "receipts").mkdir()
+        image = project / "sources/proof.svg"
+        image.write_text('<svg xmlns="http://www.w3.org/2000/svg"><text y="20">git diff</text></svg>',
+                         encoding="utf-8")
+        diagram = project / "sources/diagram.svg"
+        diagram.write_text('<svg xmlns="http://www.w3.org/2000/svg"><circle r="8"/></svg>', encoding="utf-8")
+        def asset(path, kind, evidence):
+            return {"id": path.stem, "type": kind, "repo_path": path.relative_to(ROOT).as_posix(),
+                    "permission": "CREATED_BY_OWNER", "evidence_capable": evidence,
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        assets = {"proof": asset(image, "REAL_SCREENSHOT", True),
+                  "diagram": asset(diagram, "DIAGRAM", False),
+                  "motion": {**asset(diagram, "GENERATED_IMAGE", False), "id": "motion", "generated": True}}
+        line = {"id":"N1", "narration":"检查暂存区的差异。", "caption":"暂存区", "asset_id":"proof"}
+        script = {"schema":m5_production.SCRIPT_SCHEMA, "lines":[line]}
+        observation = {"segment_id":"N1", "shot_id":"git", "asset_id":"proof", "visual_role":"demo",
+                       "evidence_need":"direct_observation"}
+        mechanism = {"segment_id":"N1", "shot_id":"attention", "asset_id":"diagram",
+                     "visual_role":"explain", "evidence_need":"explanation"}
+        script["visual_shots"] = [observation, mechanism]
+        doc = project / "script/script.json"
+        target = project / "script/storyboard.json"
+        receipt = project / "receipts/motion-stage.json"
+        def check_script():
+            doc.write_text(json.dumps(script), encoding="utf-8")
+            return m5_production.stage_script(project, m5_production.ClaimLedger(), assets)
+        def storyboard():
+            return m5_production.stage_storyboard(project, {}, script,
+                    {"lines":[{"line_id":"N1","start":0.0,"duration":4.0}]}, {}, assets)
+        def blocked(fn, code):
+            try:
+                fn()
+            except m5_production.M5Blocked as exc:
+                assert code in str(exc), exc
+            else:
+                raise AssertionError(f"expected {code}")
+        observation["evidence_need"] = "direct_observaton"  # explicitly set but mistyped
+        blocked(check_script, "VISUAL_EVIDENCE_NEED")
+        observation["evidence_need"] = "direct_observation"
+        observation["asset_id"] = "diagram"
+        blocked(check_script, "VISUAL_EVIDENCE_REQUIRED")
+        assert not (project / "receipts/script-check.json").exists()
+        assert not (project / "script/master.md").exists()
+        observation["asset_id"] = "proof"
+        check_script()
+        assert [x["asset_id"] for x in storyboard()["storyboard"]["shots"]] == ["proof", "diagram"]
+        saved = target.read_bytes()
+        receipt.write_text(json.dumps({"state":"OK", "script_sha256":m5_production._payload_sha256(script),
+                "shots":[{"placement_id":"git","asset_id":"motion"}]}), encoding="utf-8")
+        blocked(storyboard, "VISUAL_AUTHORED_MISMATCH")
+        assert target.read_bytes() == saved
+        receipt.unlink()  # only the synthetic temporary fixture
+        image.write_text("changed after check", encoding="utf-8")
+        blocked(storyboard, "VISUAL_ASSET_STALE")
+        assert target.read_bytes() == saved
+        # A legacy narration-line plan also honours a newly declared, future motion
+        # derivative: a diagram can illustrate an explanation, never an observation.
+        del script["visual_shots"]
+        line.update(asset_id="diagram", evidence_need="explanation", motion_asset_id="future")
+        check_script()  # not generated yet; no approval implied
+        blocked(storyboard, "not registered")
+        assets["future"] = {**assets["motion"], "id":"future"}
+        assert storyboard()["storyboard"]["shots"][0]["asset_id"] == "future"
+        line["evidence_need"] = "direct_observation"
+        blocked(check_script, "VISUAL_EVIDENCE_REQUIRED")
+
+
 def test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline():
     with tempfile.TemporaryDirectory(dir=ROOT / ".verify-tmp") as temp:
         project = Path(temp)
@@ -2586,6 +2659,7 @@ def main() -> int:
              test_local_asset_ocr_boxes_are_normalized_and_clamped,
              test_source_snapshot_selects_verbatim_claim_relevant_lines,
              test_m5_auto_selects_future_profile_motion_after_measured_narration,
+             test_m5_preserves_explicit_evidence_on_the_actual_storyboard,
              test_auto_profile_motion_receipt_replaces_the_still_on_the_m5_timeline)
     for test in tests:
         test()

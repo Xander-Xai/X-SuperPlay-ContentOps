@@ -632,6 +632,14 @@
       "purpose": "Read-only opt-in local material review in production preflight for #292; no rendering or new permissions.",
       "status": "active",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/m5-authored-visual-consumption",
+      "pr": 372,
+      "created": "2026-12-20",
+      "purpose": "Keep the nominated material in actual M5 shots for #292; stacks on Draft #370, no new grants or default changes for undeclared shots.",
+      "status": "active",
+      "expires": "2027-01-18"
     }
   ]
 }

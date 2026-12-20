@@ -157,6 +157,12 @@ def stage_storyboard(
                             visual_shots=storyboard_visuals)
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
+    from .contract import WorkflowError
+    from .visual_route import require_authored_shots
+    try:
+        require_authored_shots(script, assets, project, repo_root, final_shots=shots)
+    except WorkflowError as exc:
+        raise blocked_error(f"{exc.code}: {exc.detail}") from None
     shots = align(shots, narration["lines"])
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
