@@ -14,31 +14,7 @@ Multi-platform self-media automation usually fails at one of two extremes: manua
 
 `X-SuperPlay-ContentOps` turns **real engineering and business work** into **traceable, acceptance-ready** multi-platform assets with progressive automation levels. The authoritative architecture, rollout roadmap, and frozen exit gates live in [docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md).
 
-### Automation Maturity Model (L0–L3)
-
-| Level | Name | Definition |
-|---|---|---|
-| **L0** | Manual | Ad-hoc scripts, manual layout and image handling |
-| **L1** | Automated Draft | Single command from brief validation, theme rendering, cover and CDN upload to draft creation and server readback; human clicks Publish |
-| **L2** | Bot-Operated Queue | Orca platform Bot runs L1 on trigger/schedule and submits finished drafts to a human review queue (`Needs you`) |
-| **L3** | Authorized Autonomous Ops | Enabled per platform only after >= 14 days of stable L2 runs, official API/ToS compliance, and explicit owner grant, closing the loop with metrics readback |
-
----
-
-## Platform Rollout Matrix (Graphic First, Then Video)
-
-| Milestone | Platform | Account Mapping | Canonical Entrypoint | Channel | Current Status |
-|---|---|---|---|---|---|
-| **M1** | WeChat Official Account (`wechat_article`) | `x-superplay-future-intelligence` (Build) | `scripts/gzh_deliver.py` | `wechatpy:draft` (API, slot `WECHAT_1_*`) | **L1 Verified** (CDN upload, `draft/get` readback, Editorial×Swiss cover) |
-| **M1** | WeChat Official Account (`wechat_article`) | `x-superplay-1024` (Explore) | `scripts/gzh_deliver.py` | `preview.html` 1-click copy / reserved `WECHAT_2_*` | **L1 Preview** (API awaiting WeChat real-name verification to enable `AppSecret`) |
-| **M2** | X (`x`) | `x-superplay-1024` (zh) / `x-superplay-future-intelligence` (en) | `scripts/x_deliver.py` | `MANUAL_PACKAGE` | **L1 Candidate** (280 weighted chars + `1600×900` Codex visual) |
-| **M3** | Zhihu / CSDN / Juejin / Toutiao / Weibo | Per-platform mapping | `scripts/wechatsync_browser.py` + `scripts/graphic_deliver.py` | `wechatsync` isolated browser bridge | **L0 Blocked** (needs one-time QR login persistence and removal of `PLATFORM_PLACEHOLDER` fixtures) |
-| **M4** | Douyin / Bilibili / Xiaohongshu Video / Channels / YouTube | Dual-account fork | `scripts/make_content.py` + `scripts/video_deliver.py` | Easel v0.3.0 / `qc_video.py` | **L0 Planned** (video lane only; Xiaohongshu graphic workflow is excluded) |
-| **M5** | Bot Ops & Metrics Loop | All platforms | Orca Bot + `orca automations` + `*_metrics.py` | Scheduled runs / metric readback | **L0 Planned** (attached after each platform reaches L1) |
-
-> Live runtime facts and historical snapshots live in [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md). Open work lives in GitHub [Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) and [Pull Requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls).
-
----
+The first graphic delivery pass covers WeChat Official Accounts, X, Zhihu, CSDN, Juejin, Toutiao and Weibo. The [acceptance spec](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md#40-首轮图文验证) defines the account matrix and evidence for local previews, manual packages and verified platform drafts. See [CURRENT-STATE.md](docs/CURRENT-STATE.md) for recorded runtime evidence. Publication remains manual under the current repository policy.
 
 ## System Architecture (5-Layer Converged Pipeline)
 
@@ -64,40 +40,24 @@ L5 Probe, Readback & Ops     wechat_draft.py probe / draft/get | *_metrics.py | 
 
 ## Quick Start (Golden Paths)
 
-### 1. Environment Check & Local Gate
+### 1. Inventory and offline checks
 
 ```powershell
-python scripts/doctor.py
+python scripts/platform_delivery.py list
+python scripts/platform_delivery.py self-test
 python scripts/dev_check.py
 ```
 
-### 2. WeChat Official Account (`M1`, Canonical Pipeline)
+### 2. Produce an approved project and validate the platform handoff
+
+Follow the [research approval](docs/PRECOPY-RESEARCH.md) and [runbook](docs/RUNBOOK.md) to prepare real evidence and reviewed content. Point each command at an existing project. The WeChat command renders a local preview, and the X command writes the reviewed manual package locally.
 
 ```powershell
-# 1) Bind Account DNA and cover conflict hook into brief.json
-python scripts/gzh_brief.py `
-  --account x-superplay-future-intelligence `
-  --topic "Muse multi-platform self-media ops" `
-  --pillar "AI Engineering Breakdown" `
-  --title "Operating Multi-Platform Media with Muse: 4-Layer Pipeline" `
-  --cover-hook "Don't treat Prompt`nas a pipeline" `
-  --cover-subtitle "Muse 4-layer delivery gates" `
-  --out <project>\brief.json
-
-# 2) Generate hand-drawn illustrations via Codex subscription image_generation (optional)
-python scripts/codex_imagegen.py --style xiaohei --prompt "..." --out <project>\assets\fig1.png
-
-# 3) Render inline HTML, 1800×766 cover, validate, probe, upload CDN images, draft and read back
-python scripts/gzh_deliver.py --project <project> --regen-cover --env <wechat.env> --execute
+python scripts/gzh_deliver.py --project "$project" --regen-cover
+python scripts/x_deliver.py --project "$xProject" --id "$contentId" --execute
 ```
 
-Omit `--execute` to generate only local `article.html`, `assets/cover-235.png`, and one-click copy `preview.html` (used for `x-superplay-1024` preview while real-name verification is pending).
-
-### 3. X Dual-Account (`M2`)
-
-```powershell
-python scripts/x_deliver.py --help
-```
+Follow the acceptance spec for authorized external draft writes and readback.
 
 ### 4. Gated Video Production (`M4`)
 
@@ -112,7 +72,7 @@ python scripts/qc_video.py projects/my-video
 
 ## Safety, Quality & Cost Guardrails
 
-1. **Draft-First**: Delivery stops at packs or platform drafts by default; no unauthorized mass-send or auto-publish path exists outside explicit L3 operator grants.
+1. **Draft-First**: Delivery ends with a package or platform draft. Publication requires a human operator.
 2. **Fail-Closed Gates**: Missing evidence, missing inline images, invalid HTML, unwhitelisted egress IPs (`40164`), or unapproved bundles refuse before side effects.
 3. **Readback Verification**: WeChat runs `draft/get` after `draft/add` (normalizing server-side `data-src` / CDN rewrites); exit code `0` alone is never treated as delivery proof.
 4. **Credential & Billing Isolation**: `.env`, credentials, browser sessions, and private analytics never enter Git. Paid calls stay guarded by subscription-only `paid_lease` controls; Codex imagegen runs through `scripts/process_utils.py::hidden_run`.
