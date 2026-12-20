@@ -85,6 +85,45 @@ class SharedCopyTests(unittest.TestCase):
         write_package(self.graphic, package, self.root)
         return record, package
 
+    def test_new_graphic_exports_verify_supplemental_local_text_snapshot(self):
+        from contentops.graphic.package import check_source_snapshots
+
+        source = self.graphic / "sample.txt"
+        original = b"Supplemental text, independent of the shared master."
+        source.write_bytes(original)
+        pack = self.graphic / "00_brief/evidence-pack.json"
+        pinned = {"document": source.name, "url": "https://example.org/note",
+                  "sha256": hashlib.sha256(original).hexdigest()}
+        write(pack, {"items": [pinned]})
+        self.package()
+        fresh = graphic_offline.build(self.root, self.graphic, ["juejin"])
+        self.assertFalse(fresh["publish_authorized"])
+        artifact = self.graphic / "receipts/shared-graphic" / fresh["batch"] / "juejin.json"
+        before = artifact.read_bytes()
+        for current in (b"Supplemental text updated.", None):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+                build_package(self.graphic, self.handoff, self.graphic / "input.json",
+                              ROOT, self.root, bundle_root=self.root)
+            with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+                graphic_offline.build(self.root, self.graphic, ["juejin"])
+            self.assertEqual(artifact.read_bytes(), before)
+        source.write_bytes(original)
+        self.assertEqual(graphic_offline.build(self.root, self.graphic, ["juejin"])["batch"],
+                         fresh["batch"])
+        # A second, differently versioned local file must not disambiguate by hash alone.
+        (self.root / source.name).write_bytes(b"another file with that legacy name")
+        with self.assertRaisesRegex(GraphicPackageError, "EVIDENCE_SOURCE_STALE"):
+            check_source_snapshots(self.graphic, self.root)
+        write(pack, {"items": [{"url": "https://example.org/note", "excerpt": "citation only"},
+                               {"document": "legacy.md", "excerpt": "no recorded digest"},
+                               {"kind": "image_rights", "document": "image.png", "sha256": "f"*64}]})
+        self.assertEqual(check_source_snapshots(self.graphic, self.root), 0)
+        self.assertFalse(graphic_offline.build(self.root, self.graphic, ["juejin"])["publish_authorized"])
+
     def test_shared_copy_and_native_export(self):
         record, package = self.package()
         self.assertEqual(package["shared_copy"]["shared_copy_id"], record["shared_copy_id"])

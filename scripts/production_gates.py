@@ -330,15 +330,23 @@ def asset_sufficiency(project: Path) -> Dict[str, Any]:
                       else f"{len(missing_ids)} beat(s) have no declared asset"}
 
 
-def evidence_links(project: Path) -> Dict[str, Any]:
+def evidence_links(project: Path, *, graphic: bool = False, root: Path = ROOT) -> Dict[str, Any]:
     """Every cited evidence item needs a real link and a pinned digest."""
+    checked = 0
+    if graphic:
+        from contentops.graphic.package import GraphicPackageError, check_source_snapshots
+        try:
+            checked = check_source_snapshots(project, root)
+        except GraphicPackageError as exc:
+            return {"ok": False, "state": exc.code, "detail": f"{exc.code}: {exc.detail}"}
+
     pack_path = project / "00_brief" / "evidence-pack.json"
     pack = _read_json(pack_path)
     if pack is None:
         return {"ok": False, "state": "EVIDENCE_PACK_MISSING",
                 "detail": "00_brief/evidence-pack.json is absent; copy cannot be traced"}
     items = pack.get("items") if isinstance(pack.get("items"), list) else []
-    broken = [str(item.get("evidence_id") or "(no id)") for item in items
+    broken = [str(item.get("evidence_id") or "(no id)") if isinstance(item, dict) else "(invalid)" for item in items
               if not isinstance(item, dict)
               or not str(item.get("url") or "").strip()
               or not str(item.get("sha256") or item.get("excerpt") or "").strip()]
@@ -360,6 +368,10 @@ def evidence_links(project: Path) -> Dict[str, Any]:
                            f"{claim_count} claim(s); every claim needs [title](url)")}
 
     ok = not broken
+    if graphic and ok:
+        return {"ok": True, "state": "OK", "items": len(items),
+                "local_snapshots_checked": checked, "detail":
+                f"{checked} registered local snapshot(s) checked; external link contents not verified"}
     return {"ok": ok, "state": "OK" if ok else "EVIDENCE_INCOMPLETE",
             "items": len(items), "incomplete": broken, "claims": claim_count,
             "links": links,
@@ -647,7 +659,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         "draft review APPROVED and fingerprint current" if review["ok"]
         else f"{review['state']}: {review['detail']}")
 
-    evidence = evidence_links(project)
+    evidence = evidence_links(project, graphic=True, root=root)
     draft = project / "draft.md"
     links = _markdown_links(draft.read_text(encoding="utf-8")) if draft.is_file() else 0
     ok = evidence["ok"] and draft.is_file() and links >= 3

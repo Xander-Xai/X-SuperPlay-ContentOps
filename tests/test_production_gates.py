@@ -418,6 +418,44 @@ class GraphicLineTests(FixtureCase):
                            "review_evidence": "assets/a.rights.json"}}]})
         self._approve()
 
+    def test_actual_graphic_check_and_run_reject_stale_snapshot(self):
+        import hashlib
+        from process_utils import hidden_run
+
+        source = self.project / "sources" / "fixture.md"
+        original = b"One source. More detail."
+        source.write_bytes(original)
+        pack = self.project / "00_brief" / "evidence-pack.json"
+        _write(pack, {"items": [{"evidence_id": "s", "url": "https://example.org/s",
+                                "document": "sources/fixture.md",
+                                "sha256": hashlib.sha256(original).hexdigest()}]})
+        self._answer()
+        self._approve()
+        recorded = pack.read_bytes()
+        for current, expected in ((original, True), (original + b" ", False),
+                                  (None, False), (original, True)):
+            if current is None:
+                source.unlink()
+            else:
+                source.write_bytes(current)
+            result = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                 "check", "--project", str(self.project)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+            report = json.loads(result.stdout)
+            gate = next(g for g in report["gates"] if g["gate"] == "evidence_links")
+            self.assertIs(gate["ok"], expected, report)
+            self.assertFalse(report["publish_authorized"])
+            if not expected:
+                self.assertIn("EVIDENCE_SOURCE_STALE", gate["detail"])
+                retry = hidden_run([sys.executable, str(ROOT / "scripts/make_content.py"),
+                                    "run", "--project", str(self.project)],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=30)
+                self.assertEqual(retry.returncode, 4)
+                self.assertIn("EVIDENCE_SOURCE_STALE", retry.stdout)
+            self.assertEqual(pack.read_bytes(), recorded)
+            self.assertEqual(copy_review.status(self.project)["state"], "APPROVED")
+        self.assertFalse((self.project / "receipts/graphic-package.json").exists())
+
     def test_graphic_all_gates_pass(self):
         self._answer()
         report = gates.check(self.project, root=ROOT)

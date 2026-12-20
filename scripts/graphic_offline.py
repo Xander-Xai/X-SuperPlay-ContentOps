@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from contentops.graphic.package import check_source_snapshots
 from contentops.platforms import graphic_specs, multichannel as mc
 from contentops.workflow import shared_copy
 
@@ -42,6 +43,7 @@ def build(root, project, platforms):
     package = shared_copy.document(package_file)
     lineage = shared_copy.verify_package(root, project, package)
     package["_package_root"] = str(project)
+    check_source_snapshots(project, root)
     verify_images(root, project, package)
     outputs = []
     for pid in platforms:
