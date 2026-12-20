@@ -261,7 +261,7 @@ def test_status_reports_queue_and_missing_inputs_honestly():
         assert "POSTS_CSV_MISSING" in _codes(after["missing_inputs"])
 
 
-def test_external_private_project_is_marked_and_its_path_is_hidden():
+def test_external_empty_fixture_is_not_a_real_operating_queue_and_path_is_hidden():
     with tempfile.TemporaryDirectory() as tmp:
         repo = _repo(tmp)
         project = _project(str(Path(tmp) / "outside"))
@@ -269,10 +269,26 @@ def test_external_private_project_is_marked_and_its_path_is_hidden():
         _write_snapshots_csv(project)
         state = x_daily.today_status(repo, project)
 
+        assert state["data_source"]["kind"] == "private_fixture", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
+        assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
+        # No response field may carry the real host-local operating path.
+        assert str(project) not in json.dumps(state, ensure_ascii=False), state
+        assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
+
+
+def test_external_project_with_records_is_a_private_ledger_and_path_is_hidden():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = _project(str(Path(tmp) / "outside"))
+        _write_posts_csv(project, [])
+        _write_snapshots_csv(project)
+        _write_post(project, _post())
+        state = x_daily.today_status(repo, project)
+
         assert state["data_source"]["kind"] == "private_ledger", state
         assert state["data_source"]["is_real_operating_queue"] is True, state
         assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
-        # No response field may carry the real host-local operating path.
         assert str(project) not in json.dumps(state, ensure_ascii=False), state
         assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
 

@@ -173,6 +173,29 @@ def _read_posts_csv(project: Path) -> List[Dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
+def _has_operating_records(project: Path) -> bool:
+    """True only when the project actually contains an operating record.
+
+    An external fixture with header-only CSV templates and no posts/*.json is
+    not a real operating queue, even though it lives outside the public repo.
+    """
+    if _post_ids(project):
+        return True
+    templates = Path(project) / "templates"
+    if not templates.is_dir():
+        return False
+    for path in sorted(templates.glob("*.csv")):
+        try:
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                reader = csv.reader(handle)
+                next(reader, None)
+                if any(any(str(cell).strip() for cell in row) for row in reader):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def _row_for(rows: List[Dict[str, str]], content_id: str) -> Optional[Dict[str, str]]:
     for row in rows:
         if str(row.get("content_id") or "").strip() == content_id:
@@ -610,12 +633,21 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
     except ValueError:
         # Never leak the host-local private path (2026-12-18 boundary).
         display = "<PRIVATE_ROOT>/x-growth-en"
-        data_source = {
-            "kind": "private_ledger",
-            "is_real_operating_queue": True,
-            "note": "project is outside the public repo; queues describe "
-                    "the owner-held private operating ledger",
-        }
+        if _has_operating_records(project_path):
+            data_source = {
+                "kind": "private_ledger",
+                "is_real_operating_queue": True,
+                "note": "project is outside the public repo and contains operating "
+                        "records; queues describe the owner-held private ledger",
+            }
+        else:
+            data_source = {
+                "kind": "private_fixture",
+                "is_real_operating_queue": False,
+                "note": "project is outside the public repo but has no operating "
+                        "records; treat its empty templates as a fixture, not the "
+                        "real operating queue",
+            }
     state: Dict[str, Any] = {
         "schema": DAILY_SCHEMA,
         "as_of": _iso(moment),

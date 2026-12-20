@@ -168,7 +168,7 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 普通单帖或单条评论请求保持简短：一条决策与一条草稿（必要时一句 `OBSERVE` / `SKIP` 原因），不强制输出七维表、学习或关系分析。所有动作仍是 `MANUAL_ONLY`：不发布、不点赞、不关注、不私信、不抓取。
 
-`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）或 `private_ledger`（`is_real_operating_queue: true`，仓库外私有运营目录）；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，不输出本机真实私有路径。不得把模板队列当作真实运营队列汇报。
+`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）、`private_fixture`（`false`，仓库外但没有任何运营记录的空夹具）或 `private_ledger`（`true`，仓库外且确有运营记录）；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，不输出本机真实私有路径。不得把模板或空夹具队列当作真实运营队列汇报。
 
 ## 8. 经验台账与反馈门禁
 
@@ -180,6 +180,8 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 | “看看最近的数据，下一轮试什么？” / “复盘最近的数据” | 在已授权目录读取本节的既有 CSV，`x_learning_loop.py analyze`；已有授权台账时用 `x_experience_ledger.py feedback` 交接；看齐备窗口，只提一个变量，人工决定 CONTINUE / ADJUST / PAUSE / INCONCLUSIVE。 |
 
 `scripts/x_experience_ledger.py` 只维护私有案例、机制及检索/应用/反馈回执；摘要是派生视图，不是规则或真实运营证据。发布和指标仍以既有 `posts.csv`、`x-metric-snapshots.csv`、账号快照及实验上下文为准，不复制入另一个指标库。初次写入需经本人批准；缺少私有目录或输入时不要建替代的公开台账。
+
+`link-publication` 必须核对已有 `posts.csv` 发布索引（原创 `mode`、已发布 `status`、精确 `content_id` 与 `x_post_url`、匹配账号 handle）、当前机制应用回执和具名人工确认；同一 content ID 换 URL 报 `URL_CONFLICT`，完全一致才返回 `DUPLICATE`。
 
 经验反馈按内容 ID、准确 URL、原创状态、账号、自然曝光、指标来源和口径，以及 T+24H / T+72H / T+7D 标记和实际同龄范围核对。使用既有 `x-experiment-context.csv` 匹配实验 ID、题材、语言，并使用帖表或同一上下文中已有的明确 `post_format`；旧表无格式或上下文不全时可看原始观察，不能判定支持。无新增表或迁移，不猜测缺项。两条有效实验记录和至少两条同组对照是下限，方向性信号仍只是描述性；缺对照、负向、无结论不能升级。只有主人复核才改阶段。旧的弱回执不升级；已有支持若复核未通过，不进入普通推荐；反证与原状态记入历史，撤销/淘汰可经确认标 `paused`，历史可查但不用于正向推荐。
 

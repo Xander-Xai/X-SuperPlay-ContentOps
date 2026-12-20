@@ -918,10 +918,42 @@ def set_stage(directory: Path, experience_id: str, stage: str, *, note: str,
             "from": previous, "to": stage}
 
 
+def _publication_index_row(metrics_dir: Path, content_id: str,
+                           status_url: str) -> Dict[str, str]:
+    """Verify one published original in the existing posts.csv index."""
+    try:
+        posts = _read_posts(metrics_dir)
+    except LedgerBlocked as exc:
+        if exc.code == "METRICS_MISSING":
+            raise LedgerBlocked(
+                "PUBLICATION_INDEX_MISSING",
+                "the existing publication index posts.csv is missing") from exc
+        raise
+    post, state = _feedback_posts(posts).get(content_id, (None, "CONTENT_ID_MISSING"))
+    if post is None:
+        code = {
+            "CONTENT_ID_MISSING": "PUBLICATION_INDEX_MISSING",
+            "AMBIGUOUS_POST": "PUBLICATION_INDEX_AMBIGUOUS",
+            "NOT_PUBLISHED": "PUBLICATION_NOT_PUBLISHED",
+            "NOT_ORIGINAL": "PUBLICATION_NOT_ORIGINAL",
+            "UNVERIFIABLE_POST": "PUBLICATION_URL_INVALID",
+            "ACCOUNT_URL_MISMATCH": "PUBLICATION_ACCOUNT_MISMATCH",
+        }.get(state, "PUBLICATION_INDEX_INVALID")
+        raise LedgerBlocked(code, f"publication index rejects content_id {content_id!r}: {state}")
+    index_url = str(post.get("x_post_url") or "").strip()
+    if index_url != status_url:
+        raise LedgerBlocked(
+            "URL_CONFLICT",
+            f"content_id {content_id!r} is indexed with a different status URL")
+    return post
+
+
 def link_publication(directory: Path, experience_id: str, *, content_id: str,
                      status_url: str, experiment_variable: str, reviewer: str,
                      confirmed: bool, ownership_attested: bool = False,
-                     mechanism_applied_attested: bool = False) -> Dict[str, Any]:
+                     mechanism_applied_attested: bool = False,
+                     metrics_dir: Optional[Path] = None,
+                     data_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Attach one real published post to the mechanism it tested.
 
     A status URL proves the string's shape and nothing else. The reviewer must
@@ -929,6 +961,8 @@ def link_publication(directory: Path, experience_id: str, *, content_id: str,
     this mechanism; the receipt records that attestation rather than turning a
     URL into a machine claim. The post must also be bound to an existing
     application receipt, so "published" cannot be reached without "applied".
+    The existing ``posts.csv`` publication index must contain the same
+    content_id, an original mode, a published state and the exact status URL.
     """
     directory = resolve_directory(directory)
     if not confirmed:
@@ -948,6 +982,17 @@ def link_publication(directory: Path, experience_id: str, *, content_id: str,
     if not _normalize(variable):
         raise LedgerBlocked("EXPERIMENT_REQUIRED",
                             "record the one mechanism/variable this post tested")
+    if metrics_dir is not None and data_dir is not None:
+        if Path(metrics_dir).expanduser().resolve() != Path(data_dir).expanduser().resolve():
+            raise LedgerBlocked("PUBLICATION_INDEX_AMBIGUOUS",
+                                "metrics_dir and data_dir name different publication indexes")
+    index_arg = metrics_dir if metrics_dir is not None else data_dir
+    if index_arg is None:
+        raise LedgerBlocked(
+            "PUBLICATION_INDEX_REQUIRED",
+            "link-publication must verify the existing publication index (posts.csv); "
+            "pass metrics_dir")
+    index_dir = resolve_directory(Path(index_arg))
     with _ledger_lock(directory):
         document = _load_experiences(directory)
         experience = next((item for item in document["experiences"]
@@ -971,15 +1016,42 @@ def link_publication(directory: Path, experience_id: str, *, content_id: str,
         applications = [item for item in applications if item.get("mechanism_sha256") == binding]
         if not applications:
             raise LedgerBlocked("STALE_APPLICATION", "publication needs an application for the current mechanism")
-        prior = next((item for item in experience.get("publications", [])
-                      if item.get("content_id") == content_id
-                      or (_status_identity(item.get("status_url") or "") or ("", ""))[1]
-                      == _status_identity(url)[1]), None)
-        if prior and prior.get("mechanism_sha256") != binding:
-            raise LedgerBlocked("HISTORICAL_PUBLICATION", "an old post cannot validate a rewritten mechanism")
-        if prior:
+        _publication_index_row(index_dir, content_id.strip(), url)
+        prior_content = [item for item in experience.get("publications", [])
+                         if item.get("content_id") == content_id.strip()]
+        prior_url = [item for item in experience.get("publications", [])
+                     if (_status_identity(str(item.get("status_url") or "")) or ("", ""))[1]
+                     == _status_identity(url)[1]]
+        if prior_content:
+            same_url = [item for item in prior_content
+                        if str(item.get("status_url") or "").strip() == url]
+            if not same_url:
+                raise LedgerBlocked(
+                    "URL_CONFLICT",
+                    "this content_id is already linked to a different status URL")
+            prior = same_url[0]
+            if prior.get("mechanism_sha256") != binding:
+                raise LedgerBlocked("HISTORICAL_PUBLICATION",
+                                    "an old post cannot validate a rewritten mechanism")
+            if str(prior.get("experiment_variable") or "").strip() != variable:
+                raise LedgerBlocked(
+                    "PUBLICATION_CONFLICT",
+                    "this content_id and status URL are already linked with a different experiment variable")
             return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
-                    "experience_id": experience_id, "content_id": content_id}
+                    "experience_id": experience_id, "content_id": content_id.strip(),
+                    "status_url": url}
+        if prior_url:
+            other = prior_url[0]
+            if other.get("content_id") != content_id.strip():
+                raise LedgerBlocked(
+                    "CONTENT_ID_CONFLICT",
+                    "this status URL is already linked to a different content_id")
+            if other.get("mechanism_sha256") != binding:
+                raise LedgerBlocked("HISTORICAL_PUBLICATION",
+                                    "an old post cannot validate a rewritten mechanism")
+            return {"schema": STATUS_SCHEMA, "status": "DUPLICATE",
+                    "experience_id": experience_id, "content_id": content_id.strip(),
+                    "status_url": url}
         at = _now()
         previous_stage = experience["evidence_stage"]
         experience.setdefault("publications", []).append(

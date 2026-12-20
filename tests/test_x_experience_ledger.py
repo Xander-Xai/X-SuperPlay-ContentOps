@@ -87,6 +87,7 @@ class ExperienceLedgerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name) / "private" / "x-learning"
+        self.metrics = Path(self.tmp.name) / "metrics"
         experience.init(self.data)
 
     # -- helpers ------------------------------------------------------------
@@ -111,13 +112,43 @@ class ExperienceLedgerTests(unittest.TestCase):
             self.data, application_payload(ident, retrieval_id, **overrides),
             reviewer="Founder", confirmed=True)
 
-    def publish(self, ident, content_id="20261212-002", url=None, **overrides):
+    def _ensure_index_row(self, content_id, url, **overrides):
+        import csv
+        self.metrics.mkdir(parents=True, exist_ok=True)
+        path = self.metrics / "posts.csv"
+        fields = ["content_id", "mode", "status", "x_post_url", "account_handle",
+                  "post_published_at"]
+        rows = []
+        if path.is_file():
+            with path.open(encoding="utf-8-sig", newline="") as handle:
+                reader = csv.DictReader(handle)
+                fields = list(reader.fieldnames or fields)
+                rows = list(reader)
+        row = next((item for item in rows if item.get("content_id") == content_id), None)
+        if row is None:
+            row = {name: "" for name in fields}
+            rows.append(row)
+        defaults = {"content_id": content_id, "mode": "original", "status": "published",
+                    "x_post_url": url, "account_handle": "me",
+                    "post_published_at": "2026-12-01T00:00:00+00:00"}
+        for name, value in defaults.items():
+            if not str(row.get(name) or "").strip():
+                row[name] = value
+        row.update(overrides)
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def publish(self, ident, content_id="20261212-002", url=None, index=None, **overrides):
         url = url or {"20261212-002": "https://x.com/me/status/1111111111"}.get(
             content_id, "https://x.com/me/status/3333333333")
+        self._ensure_index_row(content_id, url, **(index or {}))
         return experience.link_publication(
             self.data, ident, content_id=content_id, status_url=url,
             experiment_variable="cw:D02:contrast", reviewer="Founder", confirmed=True,
-            ownership_attested=True, mechanism_applied_attested=True, **overrides)
+            ownership_attested=True, mechanism_applied_attested=True,
+            metrics_dir=self.metrics, **overrides)
 
     def published_experience(self):
         """One experience, one application, one linked publication."""
@@ -321,7 +352,7 @@ class ExperienceLedgerTests(unittest.TestCase):
         ident = self.add_experience([case_id])["experience_id"]
         retrieval_id = self.retrieve()["retrieval_id"]
         self.apply(ident, retrieval_id)
-        published = self.publish(ident, url="https://x.com/someoneelse/status/9999999999")
+        published = self.publish(ident, url="https://x.com/me/status/9999999999")
         self.assertEqual(published["status"], "LINKED")
         self.assertEqual(published["evidence_stage"], "published")
         self.assertEqual(published["url_proof"], "format_and_reviewer_attestation_only")
@@ -358,6 +389,82 @@ class ExperienceLedgerTests(unittest.TestCase):
         with self.assertRaises(experience.LedgerBlocked) as raised:
             self.publish(ident, url="https://x.com/superplay/status/not-digits")
         self.assertEqual(raised.exception.code, "URL_NOT_STATUS")
+
+    def test_publication_link_requires_the_existing_publication_index(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.link_publication(
+                self.data, ident, content_id="20261212-002",
+                status_url="https://x.com/me/status/1111111111",
+                experiment_variable="cw:D02:contrast", reviewer="Founder",
+                confirmed=True, ownership_attested=True,
+                mechanism_applied_attested=True)
+        self.assertEqual(raised.exception.code, "PUBLICATION_INDEX_REQUIRED")
+
+    def test_publication_link_verifies_index_originality_identity_and_url(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id)
+        url = "https://x.com/me/status/1111111111"
+        checks = [
+            ({"x_post_url": "https://x.com/me/status/9999999999"}, "URL_CONFLICT"),
+            ({"mode": "reply"}, "PUBLICATION_NOT_ORIGINAL"),
+            ({"status": "draft"}, "PUBLICATION_NOT_PUBLISHED"),
+            ({"account_handle": "other"}, "PUBLICATION_ACCOUNT_MISMATCH"),
+        ]
+        for index_overrides, expected in checks:
+            (self.metrics / "posts.csv").unlink(missing_ok=True)
+            self._ensure_index_row("20261212-002", url, **index_overrides)
+            with self.assertRaises(experience.LedgerBlocked) as raised:
+                self.publish(ident)
+            self.assertEqual(raised.exception.code, expected)
+        # A content_id absent from the index is refused even if the URL is valid.
+        self.metrics.joinpath("posts.csv").write_text(
+            "content_id,mode,status,x_post_url,account_handle,post_published_at\n",
+            encoding="utf-8")
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            experience.link_publication(
+                self.data, ident, content_id="20261212-002", status_url=url,
+                experiment_variable="cw:D02:contrast", reviewer="Founder",
+                confirmed=True, ownership_attested=True,
+                mechanism_applied_attested=True, metrics_dir=self.metrics)
+        self.assertEqual(raised.exception.code, "PUBLICATION_INDEX_MISSING")
+
+    def test_same_content_id_with_a_different_url_conflicts_and_exact_match_duplicates(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        first_url = "https://x.com/me/status/1111111111"
+        second_url = "https://x.com/me/status/2222222222"
+        self.publish(ident, content_id="c-one", url=first_url)
+        self._ensure_index_row("c-one", second_url, x_post_url=second_url)
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.publish(ident, content_id="c-one", url=second_url)
+        self.assertEqual(raised.exception.code, "URL_CONFLICT")
+        self._ensure_index_row("c-one", first_url, x_post_url=first_url)
+        duplicate = self.publish(ident, content_id="c-one", url=first_url)
+        self.assertEqual(duplicate["status"], "DUPLICATE")
+        document = json.loads((self.data / experience.EXPERIENCES_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(len(document["experiences"][0]["publications"]), 1)
+
+    def test_same_status_url_with_a_different_content_id_conflicts(self):
+        case_id = self.add_case()
+        ident = self.add_experience([case_id])["experience_id"]
+        retrieval_id = self.retrieve()["retrieval_id"]
+        self.apply(ident, retrieval_id, content_id="c-one")
+        self.apply(ident, retrieval_id, content_id="c-two")
+        url = "https://x.com/me/status/1111111111"
+        self.publish(ident, content_id="c-one", url=url)
+        self._ensure_index_row("c-two", url)
+        # The publication index itself refuses one status URL under two IDs.
+        with self.assertRaises(experience.LedgerBlocked) as raised:
+            self.publish(ident, content_id="c-two", url=url)
+        self.assertEqual(raised.exception.code, "PUBLICATION_INDEX_AMBIGUOUS")
 
     def test_applied_stage_needs_an_application_receipt(self):
         case_id = self.add_case()

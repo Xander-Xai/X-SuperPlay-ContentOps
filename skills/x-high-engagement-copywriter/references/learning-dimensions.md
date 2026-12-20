@@ -136,6 +136,7 @@ python scripts/x_experience_ledger.py record-case --data-dir "<PRIVATE_ROOT>\x-l
 python scripts/x_experience_ledger.py record-experience --data-dir "<PRIVATE_ROOT>\x-learning" --experience experience.json --reviewer Founder --confirm
 python scripts/x_experience_ledger.py search --data-dir "<PRIVATE_ROOT>\x-learning" --topic agent-tools --audience developers --language en --purpose reach
 python scripts/x_experience_ledger.py record-application --data-dir "<PRIVATE_ROOT>\x-learning" --application application.json --reviewer Founder --confirm
+python scripts/x_experience_ledger.py link-publication --data-dir "<PRIVATE_ROOT>\x-learning" --metrics-dir "<PRIVATE_ROOT>\x-growth-en\templates" --experience-id XE-... --content-id <content_id> --status-url https://x.com/<handle>/status/<digits> --experiment-variable <one-variable> --reviewer Founder --ownership-attested --mechanism-applied-attested --confirm
 python scripts/x_experience_ledger.py verify --data-dir "<PRIVATE_ROOT>\x-learning"
 ```
 
@@ -214,9 +215,13 @@ Stage rules that the code enforces:
 
 - A new experience can start only at `external_observed`, `hypothesis` or
   `insufficient`. `applied`, `published` and `self_supported` are earned.
-- `link-publication` requires an application receipt for the same `content_id`
-  and an explicit reviewer attestation of ownership and mechanism use. A
-  status URL that merely matches the format proves only the string's shape.
+- `link-publication` requires the existing publication index (`--metrics-dir`,
+  `posts.csv`): the same `content_id`, an original `mode`, a published
+  `status`, the exact `x_post_url` and a matching account handle. It also
+  requires a current-mechanism application receipt for that `content_id` and
+  explicit human confirmation (named reviewer, `--confirm`, ownership and
+  mechanism-use attestations). A different URL for the same `content_id` is a
+  `URL_CONFLICT`; only an identical link returns `DUPLICATE`.
 - `self_supported` requires the matched, positive same-age comparison in §7.
   A single high- or low-performing post cannot create a lasting rule.
 - Only an explicit named-human action raises a stage. `link-publication` can
@@ -267,9 +272,11 @@ After the owner publishes manually:
 
 1. `link-publication` binds the experience to the real `content_id` and
    `https://x.com/<handle>/status/<digits>` URL, plus the one variable tested.
-   It requires an application receipt for that `content_id` and two explicit
-   reviewer attestations: the post is the owner's, and it actually used this
-   mechanism. The URL is not machine-verified.
+   It verifies the existing `posts.csv` publication index (original mode,
+   published status, exact content_id and status URL, matching account handle),
+   requires a current-mechanism application receipt for that `content_id`, and
+   two explicit reviewer attestations: the post is the owner's, and it actually
+   used this mechanism. The URL is not machine-verified beyond that index.
 2. Same-age snapshots (T+24H / T+72H, T+7D if needed) stay in the existing
    metric CSVs. Do not duplicate them in the ledger.
 3. Run `feedback` for the window. Use the [manual cohort contract](../../../docs/X-LOCAL-LEARNING-LOOP.md#8-经验台账与反馈门禁). Compare exact publication links and verified observation ages; only known organic data and existing matched experiment context qualify. Feedback is descriptive, never a causal inference, and never changes a stage.
