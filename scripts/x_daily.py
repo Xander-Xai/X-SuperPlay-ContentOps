@@ -17,6 +17,8 @@ Usage
     python scripts/x_daily.py metrics --id 20261030-001 --age-window T+24H \
         --source x_analytics --impressions 1200 --likes 12
     python scripts/x_daily.py discover --editorial-dir <workspace>
+    python scripts/x_daily.py start-topic --project <project> --topic <topic> \
+        --candidate-id <editorial-candidate> --source-url <url>
 
 Exit codes: 0 pass, 1 refusal, 2 misuse.
 """
@@ -101,9 +103,16 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("status", "review", "package", "publish",
-                                            "metrics", "discover"))
+                                            "metrics", "discover", "start-topic"))
     parser.add_argument("--root", help="repository root (defaults to this checkout)")
     parser.add_argument("--project", help="X project directory")
+    parser.add_argument("--topic", help="user-approved topic for start-topic")
+    parser.add_argument("--candidate-id", default="",
+                        help="Editorial Ops candidate id preserved in the ContentIntent")
+    parser.add_argument("--content-angle", default="",
+                        help="editorial angle/hook preserved in the ContentIntent")
+    parser.add_argument("--source-url", action="append", default=[],
+                        help="source link preserved in the ContentIntent (repeatable)")
     parser.add_argument("--id", dest="content_id", help="content id, e.g. 20261030-001")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
@@ -168,6 +177,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             result = x_daily._discovery(root, directory, project=project)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return EXIT_PASS if result.get("available") else EXIT_REFUSED
+        if args.command == "start-topic":
+            result = x_daily.start_topic(
+                root, project, args.topic, route_mode="USER_TOPIC",
+                candidate_id=args.candidate_id.strip() or None,
+                content_angle=args.content_angle.strip() or None,
+                sources=list(args.source_url or []))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return EXIT_PASS
     except x_daily.XDailyError as exc:
         payload = {"error": exc.code, "detail": exc.detail}
         if args.json:

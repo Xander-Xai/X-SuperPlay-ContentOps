@@ -154,7 +154,13 @@ class EditorialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ops.prepare_handoff(self.directory, report, ident, "Founder", False)
         result = ops.prepare_handoff(self.directory, report, ident, "Founder", True)
-        self.assertIn("--url", result["argv"])
+        self.assertEqual(result["route_target"], "x_daily.start_topic")
+        self.assertEqual(result["route_mode"], "USER_TOPIC")
+        self.assertEqual(result["source_urls"], [self.signal["source_url"]])
+        self.assertIn("--source-url", result["argv"])
+        self.assertIn(self.signal["source_url"], result["argv"])
+        self.assertIn("--candidate-id", result["argv"])
+        self.assertIn(ident, result["argv"])
         self.assertFalse(result["publish_authorized"])
 
     def test_explicit_router_execution(self):
@@ -166,18 +172,74 @@ class EditorialTests(unittest.TestCase):
         calls = []
         def runner(argv, **kw):
             calls.append(argv)
+            intent = {
+                "schema": "contentops.content-intent/v1",
+                "account_id": self.topic["account"],
+                "route_mode": "USER_TOPIC",
+                "topic": self.topic["angle"],
+                "content_angle": self.topic["hook"],
+                "source_artifact_refs": [self.signal["source_url"]],
+                "approval_status": "pending",
+                "route_context": {
+                    "mode": "USER_TOPIC", "candidate_id": ident,
+                    "topic_origin": "USER_INPUT",
+                    "detail": {"source": "x_daily.start_topic", "candidate_id": ident},
+                },
+            }
             return SimpleNamespace(returncode=0, stdout=json.dumps({
-                "account_id": self.topic["account"], "run_id": "run-fixture",
-                "state": "EVIDENCE_REQUIRED"}))
+                "schema": "contentops.x-daily-topic/v1",
+                "intent": intent, "intent_id": "INTENT-FIXTURE",
+                "intent_digest": "digest-fixture", "topic": self.topic["angle"],
+                "route_mode": "USER_TOPIC",
+                "account_slug": self.topic["account"]}))
         with self.assertRaises(ValueError):
             ops.route(self.directory, report, ident, "Founder", False, runner)
         result = ops.route(self.directory, report, ident, "Founder", True, runner)
         self.assertEqual(result["status"], "ROUTED_FOR_HUMAN_REVIEW")
+        self.assertEqual(result["route_target"], "x_daily.start_topic")
+        self.assertEqual(result["router_intent_id"], "INTENT-FIXTURE")
+        self.assertEqual(result["content_intent"]["candidate_id"], ident)
+        self.assertEqual(result["content_intent"]["source_artifact_refs"],
+                         [self.signal["source_url"]])
         self.assertIn("--json", calls[0])
+        self.assertTrue(calls[0][1].endswith("x_daily.py"))
+        self.assertIn("--candidate-id", calls[0])
+        self.assertIn(ident, calls[0])
+        self.assertIn("--source-url", calls[0])
+        self.assertIn(self.signal["source_url"], calls[0])
         self.assertFalse(result["publish_authorized"])
         with self.assertRaises(ValueError):
             ops.route(self.directory, report, ident, "Founder", True, runner)
         self.assertEqual(len(calls), 1)
+
+    def test_x_route_rejects_a_mismatched_intent_candidate(self):
+        from types import SimpleNamespace
+        self.add("signals.csv", self.signal)
+        self.add("topics.csv", self.topic)
+        report = ops.plan(self.directory)
+        ident = report["queue"][0]["id"]
+        def bad_runner(argv, **kw):
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "schema": "contentops.x-daily-topic/v1",
+                "intent": {
+                    "schema": "contentops.content-intent/v1",
+                    "account_id": self.topic["account"],
+                    "route_mode": "USER_TOPIC",
+                    "topic": self.topic["angle"],
+                    "content_angle": self.topic["hook"],
+                    "source_artifact_refs": [self.signal["source_url"]],
+                    "approval_status": "pending",
+                    "route_context": {"mode": "USER_TOPIC",
+                                      "candidate_id": "wrong-candidate",
+                                      "topic_origin": "USER_INPUT",
+                                      "detail": {"source": "x_daily.start_topic",
+                                                 "candidate_id": "wrong-candidate"}},
+                },
+                "intent_id": "INTENT-BAD", "intent_digest": "bad",
+                "route_mode": "USER_TOPIC", "account_slug": self.topic["account"]}))
+        result = ops.route(self.directory, report, ident, "Founder", True, bad_runner)
+        self.assertEqual(result["status"], "RECONCILIATION_REQUIRED")
+        self.assertNotIn("router_intent_id", result)
 
     def test_safe_file_normalizes_directory(self):
         nested = self.directory / "nested"

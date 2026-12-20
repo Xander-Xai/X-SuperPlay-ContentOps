@@ -629,7 +629,7 @@
       "name": "fix/262-x-interaction-mainline-20261220",
       "pr": 373,
       "created": "2026-12-20",
-      "purpose": "Converge #284's four experience-ledger regressions onto current main, add #371-style daily status data_source labeling with private-path masking, and document four daily X natural-language entries; offline candidate only, host acceptance and real operations recorded separately; PR #373 remains a Draft",
+      "purpose": "Converge #284's four experience-ledger regressions onto current main, add daily status data_source labeling (public_template/private_fixture/private_ledger with authorization basis and private-path masking), route Editorial Ops X candidates and human-reviewed data feedback through the existing x_daily start-topic USER_TOPIC entry with pending ContentIntent, and record the original 152-subitem acceptance matrix; offline candidate only, host acceptance and real operations recorded separately; PR #373 remains a Draft",
       "status": "active",
       "expires": "2027-01-19"
     }

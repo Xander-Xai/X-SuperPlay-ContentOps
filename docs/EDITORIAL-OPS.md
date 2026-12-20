@@ -90,7 +90,7 @@ The existing handoff JSON now carries platform, medium, audience, hook, CTA, ser
 python scripts/editorial_ops.py route --candidate <id> --reviewer Founder --confirm
 ```
 
-This recomputes the current plan, uses the existing process_utils and content_route.py start --mode topic --json (no fetch-evidence flag), records the actual run ID/state, and refuses duplicate attempts. If execution is ambiguous, reconcile the route-<id>.json receipt and existing RouterStore before retrying. No production/approval/publishing permission, no automatic cross-platform rendering. The router may reject an off-profile topic. Synthetic runner tests only; no actual user-account routing claimed.
+This recomputes the current plan, uses the existing process_utils and content_route.py start --mode topic --json (no fetch-evidence flag) for non-X candidates, records the actual run ID/state, and refuses duplicate attempts. For X candidates it uses the existing X-specific `x_daily.py start-topic` USER_TOPIC entry, preserving candidate ID, source links, angle and a pending `ContentIntent`; it never calls `content_route.py` for the X account. If execution is ambiguous, reconcile the route-<id>.json receipt and existing RouterStore before retrying. No production/approval/publishing permission, no automatic cross-platform rendering. The router may reject an off-profile topic. Synthetic runner tests only; no actual user-account routing claimed.
 
 ## Editable local workbench and series review
 

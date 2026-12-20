@@ -277,9 +277,33 @@ def test_external_empty_fixture_is_not_a_real_operating_queue_and_path_is_hidden
         assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
 
 
-def test_external_project_with_records_is_a_private_ledger_and_path_is_hidden():
+def test_external_project_with_synthetic_records_is_not_marked_real_and_path_is_hidden():
     with tempfile.TemporaryDirectory() as tmp:
         repo = _repo(tmp)
+        project = _project(str(Path(tmp) / "outside"))
+        _write_posts_csv(project, [{
+            "content_id": "20261030-001", "mode": "workflow_artifact",
+            "status": "draft", "x_post_url": "", "account_handle": ""}])
+        _write_snapshots_csv(project)
+        _write_post(project, _post())
+        state = x_daily.today_status(repo, project)
+
+        # Synthetic records in an external fixture are not a real operating queue.
+        assert state["data_source"]["kind"] == "private_fixture", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
+        assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
+        assert str(project) not in json.dumps(state, ensure_ascii=False), state
+        assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
+
+
+def test_external_project_with_confirmed_account_config_is_a_private_ledger():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        account_path = repo / "config" / "accounts" / "x-superplay-english.json"
+        account = json.loads(account_path.read_text(encoding="utf-8"))
+        account["publication"]["handle"] = "me"
+        account["publication"]["handle_status"] = "CONFIRMED"
+        account_path.write_text(json.dumps(account), encoding="utf-8")
         project = _project(str(Path(tmp) / "outside"))
         _write_posts_csv(project, [])
         _write_snapshots_csv(project)
@@ -288,9 +312,95 @@ def test_external_project_with_records_is_a_private_ledger_and_path_is_hidden():
 
         assert state["data_source"]["kind"] == "private_ledger", state
         assert state["data_source"]["is_real_operating_queue"] is True, state
+        assert state["data_source"]["basis"] == "account_dna_confirmed_handle", state
         assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
         assert str(project) not in json.dumps(state, ensure_ascii=False), state
         assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
+
+
+def test_external_project_with_verified_publication_receipt_is_a_private_ledger():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = _project(str(Path(tmp) / "outside"))
+        url = "https://x.com/me/status/1234567890"
+        post = _post()
+        post.update(status="published", status_url=url)
+        _write_post(project, post)
+        _write_posts_csv(project, [{
+            "content_id": post["content_id"], "mode": post["mode"],
+            "status": "published", "x_post_url": url, "account_handle": "me"}])
+        _write_snapshots_csv(project)
+        receipts = project / "receipts"
+        receipts.mkdir(exist_ok=True)
+        (receipts / ("x-publish-" + post["content_id"] + ".json")).write_text(json.dumps({
+            "schema": "contentops.x-post-gate/v1", "action": "mark-published",
+            "content_id": post["content_id"], "status_url": url, "handle": "me",
+            "handle_status": "CONFIRMED_BY_STATUS_URL"}), encoding="utf-8")
+        state = x_daily.today_status(repo, project)
+
+        assert state["data_source"]["kind"] == "private_ledger", state
+        assert state["data_source"]["is_real_operating_queue"] is True, state
+        assert state["data_source"]["basis"] == "verified_publication_receipt", state
+        assert state["project"] == "<PRIVATE_ROOT>/x-growth-en", state
+        assert str(project) not in json.dumps(state, ensure_ascii=False), state
+        assert str(Path(tmp) / "outside") not in json.dumps(state, ensure_ascii=False), state
+
+
+def test_discovery_workspace_outside_repo_is_redacted():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import editorial_ops as ops
+        workspace = ops.init(Path(tmp) / "external-editorial")
+        result = x_daily._discovery(repo, workspace, project=project)
+        assert result.get("workspace") == "<PRIVATE_ROOT>/editorial-ops", result
+        assert str(workspace) not in json.dumps(result, ensure_ascii=False), result
+
+        missing = x_daily._discovery(repo, Path(tmp) / "missing-editorial", project=project)
+        detail = next(item["detail"] for item in missing["missing_inputs"]
+                      if item["code"] == "EDITORIAL_WORKSPACE_MISSING")
+        assert detail == "<PRIVATE_ROOT>/editorial-ops", missing
+        assert str(Path(tmp) / "missing-editorial") not in json.dumps(missing, ensure_ascii=False)
+
+
+def test_external_review_and_metric_outputs_do_not_expose_private_paths():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = _project(str(Path(tmp) / "outside"))
+        _write_posts_csv(project, [])
+        _write_snapshots_csv(project)
+        _write_post(project, _post())
+        review = x_daily.review_post(repo, project, "20261030-001")
+        assert review["project"] == "<PRIVATE_ROOT>/x-growth-en", review
+        assert str(project) not in json.dumps(review, ensure_ascii=False), review
+        _raises("POST_MISSING", lambda: x_daily.review_post(repo, project, "missing-id"))
+        result = x_daily.ingest_metrics(
+            repo, project, "20261030-001", {"impressions": 10}, age_window="T+24H",
+            metric_source="synthetic")
+        assert result["written_to"].startswith("<PRIVATE_ROOT>/x-growth-en/"), result
+        assert str(project) not in json.dumps(result, ensure_ascii=False), result
+
+
+def test_start_topic_preserves_candidate_and_source_metadata():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = _repo(tmp)
+        project = repo / "projects" / "x-growth-en"
+        context = x_daily.start_topic(
+            repo, project, "a supplied candidate topic", candidate_id="cand-123",
+            content_angle="a supplied angle", sources=["https://example.org/source"])
+        intent = context["intent"]
+        assert intent["route_mode"] == "USER_TOPIC"
+        assert intent["approval_status"] == "pending"
+        assert intent["source_artifact_refs"] == ["https://example.org/source"]
+        assert intent["content_angle"] == "a supplied angle"
+        assert intent["route_context"]["candidate_id"] == "cand-123"
+        assert intent["route_context"]["topic_origin"] == "USER_INPUT"
+        assert intent["route_context"]["detail"] == {
+            "source": "x_daily.start_topic", "candidate_id": "cand-123",
+            "content_angle": "a supplied angle", "source_urls": ["https://example.org/source"]}
+        assert context["publish_authorized"] is False
+        assert context["production_ready"] is False
 
 
 # ---------------------------------------------- AC-M1-02: offline discovery

@@ -244,22 +244,85 @@ class XLocalLearningTests(unittest.TestCase):
         report = json.loads((self.data / "learning" / "latest.json").read_text(encoding="utf-8"))
         self.assertTrue((self.data / "learning" / "history" /
                          (report["report_id"] + ".json")).exists())
+        intent = {
+            "schema": "contentops.content-intent/v1",
+            "account_id": "x-superplay-english", "route_mode": "USER_TOPIC",
+            "topic": "Agent failure recovery", "content_angle": "CONTINUE",
+            "source_artifact_refs": ["https://docs.example.org/source"],
+            "approval_status": "pending",
+            "route_context": {"mode": "USER_TOPIC", "candidate_id": None,
+                              "topic_origin": "USER_INPUT",
+                              "detail": {"source": "x_daily.start_topic"}},
+        }
+        payload = {"schema": "contentops.x-daily-topic/v1", "intent": intent,
+                   "intent_id": "INTENT-FIXTURE", "intent_digest": "digest-fixture",
+                   "route_mode": "USER_TOPIC", "account_slug": "x-superplay-english"}
         with patch("x_learning_loop.hidden_run",
-                   return_value=SimpleNamespace(returncode=0, stdout="ok", stderr="")) as runner:
+                   return_value=SimpleNamespace(returncode=0,
+                                                stdout=json.dumps(payload), stderr="")) as runner:
             self.assertEqual(main(["route", *common, "--report-id", report["report_id"],
                                    "--decision", "CONTINUE", "--reviewer", "Founder",
                                    "--topic", "Agent failure recovery",
                                    "--evidence-url", "https://docs.example.org/source",
                                    "--confirm"]), 0)
             cmd = runner.call_args.args[0]
-            self.assertIn("--url", cmd)
+            self.assertIn("x_daily.py", cmd[1])
+            self.assertIn("start-topic", cmd)
+            self.assertIn("--source-url", cmd)
             self.assertIn("https://docs.example.org/source", cmd)
-            self.assertIn("--by", cmd)
+            self.assertIn("--topic", cmd)
             receipt_path = self.data / "learning" / "handoffs" / (report["report_id"] + "-CONTINUE.json")
             self.assertTrue(receipt_path.is_file())
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
             self.assertFalse(receipt["publication_authorized"])
             self.assertEqual(receipt["evidence_url"], "https://docs.example.org/source")
+            self.assertEqual(receipt["router_intent_id"], "INTENT-FIXTURE")
+            self.assertEqual(receipt["content_intent"]["source_artifact_refs"],
+                             ["https://docs.example.org/source"])
+            self.assertEqual(receipt["content_intent"]["approval_status"], "pending")
+
+    def test_route_rejects_a_mismatched_x_user_topic_result(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from x_learning_loop import main
+        for i in range(1, 6):
+            cid, url = self._post(i, "inspiration_ai")
+            self._context(cid, url)
+            self._metric(cid, url)
+        for i in range(6, 11):
+            cid, url = self._post(i, "timeline_ai")
+            self._context(cid, url)
+            self._metric(cid, url)
+        common = ["--data-dir", str(self.data), "--account", "x-superplay-english"]
+        self.assertEqual(main(["analyze", *common, "--compare",
+                               "--experiment-id", "CEXP-20261113-001",
+                               "--topic-cluster", "ai_agent", "--language", "en",
+                               "--definition", "native_v1"]), 0)
+        report = json.loads((self.data / "learning" / "latest.json").read_text(encoding="utf-8"))
+        payload = {"schema": "contentops.x-daily-topic/v1",
+                   "intent": {"schema": "contentops.content-intent/v1",
+                              "account_id": "x-superplay-english",
+                              "route_mode": "USER_TOPIC",
+                              "topic": "different topic", "content_angle": "ADJUST",
+                              "source_artifact_refs": ["https://docs.example.org/source"],
+                              "approval_status": "pending",
+                              "route_context": {"mode": "USER_TOPIC",
+                                                "topic_origin": "USER_INPUT"}},
+                   "intent_id": "INTENT-WRONG", "intent_digest": "wrong",
+                   "route_mode": "USER_TOPIC", "account_slug": "x-superplay-english"}
+        with patch("x_learning_loop.hidden_run",
+                   return_value=SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")):
+            code = main(["route", *common, "--report-id", report["report_id"],
+                         "--decision", "ADJUST", "--reviewer", "Founder",
+                         "--topic", "Evidence-backed Agent recovery",
+                         "--evidence-url", "https://docs.example.org/source", "--confirm"])
+        self.assertNotEqual(code, 0)
+        receipt = json.loads((self.data / "learning" / "handoffs" /
+                              (report["report_id"] + "-ADJUST.json")).read_text(encoding="utf-8"))
+        self.assertEqual(receipt["status"], "ROUTE_BLOCKED")
+        self.assertIsNone(receipt["router_intent_id"])
+        self.assertFalse(receipt["publication_authorized"])
 
     def test_changed_source_blocks_past_report_route(self):
         import json

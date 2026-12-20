@@ -11,7 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-20（X 本地候选，离线）。经验台账回归补充同帖身份去重、不可比基线降级、改写后旧证据失效及历史发布/反馈保留；每日状态补充 `public_template`/`private_ledger` 标注与私有路径隐藏。只用合成数据，不代替宿主或运营验收。
+> 最后验证：2026-12-20（X 本地候选，离线）。经验台账回归补充同帖身份去重、不可比基线降级、改写后旧证据失效及历史发布/反馈保留；每日状态补充 `public_template`/`private_fixture`/`private_ledger` 标注与授权依据、私有路径隐藏；Editorial Ops X 候选与数据复盘人审回流经既有 `x_daily.py start-topic` USER_TOPIC 入口生成待审 ContentIntent。只用合成数据，不代替宿主或运营验收。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。
 > 最后验证：2026-12-12（整合分支）。相对 `main` 新增两个套件，且都已接入 CI：`tests/test_x_daily.py`（15 项）与 `tests/test_paid_lease_hardening.py`（14 项）；若干既有套件扩充（H3、speech、image、native TTS、M5 evidence、M5 motion、content router、delivery gate、graphic workflow、video platforms、copy-review integrity、agent driver）。下方清单已加入这两个新套件。

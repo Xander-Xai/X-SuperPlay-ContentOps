@@ -119,8 +119,8 @@ B/C 分别有至少 5 条完整曝光与单帖主页点击样本才返回 DESCRI
 
 路由验证报告 ID、账号 DNA、决策与 HTTPS 证据链接，
 在本地 learning/handoffs/XL-xxxx-CONTINUE.json（或 ADJUST）记录人工决定与路由回执；同一报告/决策不会重复创建运行。
-将证据 URL 传给现有 content_route.py 的 --url，
-并生成待审内容 Brief。**不自动批准、生产或发布。**
+X 账号经既有 `x_daily.py start-topic` USER_TOPIC 入口生成待审 `ContentIntent`（保留证据 URL、主题和决策角度，`approval_status=pending`），不调用通用 `content_route.py`。
+**不自动批准、生产或发布。**
 报告不足或明确 PAUSE/INCONCLUSIVE 时，不允许以“数据驱动增长”名义新建任务；
 普通人工主题生产可以继续走原有 Router 的独立流程。
 
@@ -168,7 +168,7 @@ X Analytics，不能从 11 月 6–12 日总览截图伪造来源转化和实验
 
 普通单帖或单条评论请求保持简短：一条决策与一条草稿（必要时一句 `OBSERVE` / `SKIP` 原因），不强制输出七维表、学习或关系分析。所有动作仍是 `MANUAL_ONLY`：不发布、不点赞、不关注、不私信、不抓取。
 
-`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）、`private_fixture`（`false`，仓库外但没有任何运营记录的空夹具）或 `private_ledger`（`true`，仓库外且确有运营记录）；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，不输出本机真实私有路径。不得把模板或空夹具队列当作真实运营队列汇报。
+`x_daily.py status` 输出 `data_source.kind`：`public_template`（`is_real_operating_queue: false`，仓库内模板/夹具）、`private_fixture`（`false`，仓库外但没有获授权配置或可核实来源，或没有运营记录；合成夹具同样归此类）或 `private_ledger`（`true`，仓库外且确有运营记录，并依据已确认账号配置 `handle_status=CONFIRMED` 或已核实的发布回执）。回执含 `basis` 说明依据；外部项目路径显示为 `<PRIVATE_ROOT>/x-growth-en`，外部工作区显示为 `<PRIVATE_ROOT>/editorial-ops`，不输出本机真实私有路径。不得把模板、空夹具或含合成记录的外部夹具当作真实运营队列汇报。
 
 ## 8. 经验台账与反馈门禁
 
