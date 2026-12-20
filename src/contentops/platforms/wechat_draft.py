@@ -46,10 +46,12 @@ __all__ = [
     "author_for",
     "build_articles",
     "content_digest",
+    "extract_local_image_refs",
     "normalise_html",
     "plan",
     "preflight",
     "readback_check",
+    "rewrite_image_urls",
 ]
 
 PLATFORM = "wechat_article"
@@ -78,9 +80,48 @@ def author_for(dna: dict[str, Any]) -> str:
     return str(brand.get("name") or brand.get("slogan") or "").strip()
 
 
+_IMG_SRC_RE = re.compile(r'(<img\b[^>]*?\bsrc=["\'])([^"\']+)(["\'][^>]*>)', re.IGNORECASE)
+
+
+def extract_local_image_refs(html: str) -> list[str]:
+    """Return unique local ``<img src>`` references in order of appearance.
+
+    Remote URLs (``http://``, ``https://``) and inline ``data:`` URIs are left
+    untouched because WeChat only needs local assets uploaded to ``media/uploadimg``.
+    """
+    seen: list[str] = []
+    for _, src, _ in _IMG_SRC_RE.findall(str(html or "")):
+        cleaned = src.strip()
+        if not cleaned or cleaned.startswith(("http://", "https://", "data:", "//")):
+            continue
+        if cleaned not in seen:
+            seen.append(cleaned)
+    return seen
+
+
+def rewrite_image_urls(html: str, url_map: dict[str, str]) -> str:
+    """Replace local ``<img src>`` values using ``url_map``."""
+    def _replace(match: re.Match[str]) -> str:
+        prefix, src, suffix = match.groups()
+        mapped = url_map.get(src.strip())
+        return f"{prefix}{mapped}{suffix}" if mapped else match.group(0)
+
+    return _IMG_SRC_RE.sub(_replace, str(html or ""))
+
+
 def normalise_html(html: str) -> str:
-    """Collapse whitespace so a read-back comparison is about content, not layout."""
-    text = re.sub(r">\s+<", "><", str(html or ""))
+    """Collapse whitespace and WeChat server HTML/CDN normalizations for read-back."""
+    text = str(html or "").replace("&#39;", "'")
+    text = re.sub(r">\s+<", "><", text)
+    text = re.sub(r"<br\s*/?>", "<br>", text, flags=re.IGNORECASE)
+    text = re.sub(r"position\s*:\s*relative\s*;?", "", text, flags=re.IGNORECASE)
+    text = re.sub(r'style="\s+', 'style="', text)
+    text = re.sub(r'\s+"', '"', text)
+    # WeChat draft/get rewrites <img src="http://mmbiz.qpic.cn/.../0?from=appmsg">
+    # to <img data-src="https://mmbiz.qpic.cn/.../640?from=appmsg">.
+    text = re.sub(r"\bdata-src=", "src=", text, flags=re.IGNORECASE)
+    text = re.sub(r"http://mmbiz\.qpic\.cn/", "https://mmbiz.qpic.cn/", text, flags=re.IGNORECASE)
+    text = re.sub(r"(https://mmbiz\.qpic\.cn/[^\"'\s>]+?)/(?:0|640)(\?[^\"'\s>]*)", r"\1\2", text, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", text).strip()
 
 
