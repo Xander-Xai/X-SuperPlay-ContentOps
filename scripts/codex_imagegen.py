@@ -33,7 +33,7 @@ def _extract_generated_png(text: str) -> Path | None:
 def _postprocess(src: Path, out_path: Path, style: str) -> tuple[int, int]:
     with Image.open(src) as img:
         rgb = img.convert("RGB")
-        if style == "x-1600x900":
+        if style in ("x-1600x900", "xiaohei-scenes"):
             target = rgb.resize((1600, 900), Image.Resampling.LANCZOS)
         elif style == "cover-235":
             w, h = rgb.size
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--prompt", required=True, help="Image generation brief")
     parser.add_argument("--out", required=True, help="Target PNG output path")
-    parser.add_argument("--style", choices=("xiaohei", "cover-235", "x-1600x900", "custom"), default="xiaohei")
+    parser.add_argument("--style", choices=("xiaohei", "xiaohei-scenes", "cover-235", "x-1600x900", "custom"), default="xiaohei")
     parser.add_argument("--workdir", default=".", help="Working directory for codex exec")
     args = parser.parse_args(argv)
 
@@ -67,6 +67,22 @@ def main(argv: list[str] | None = None) -> int:
             "small red/orange/blue Chinese handwritten notes, generous whitespace, NO top-left title, "
             "NOT cute cartoon, NOT PPT). "
             f"{args.prompt} "
+            "Do NOT run shell commands; simply reply with the exact generated PNG file path."
+        )
+    elif args.style == "xiaohei-scenes":
+        full_prompt = (
+            "Use your image_generation tool to generate one standalone 16:9 horizontal Chinese article illustration "
+            "in X•超玩 Scenes 2.0 style.\n"
+            "Core visual DNA: Pure seamless #FFFFFF white background. A clean pure-white studio surface. "
+            "No off-white, no warm white, no grey vignette, no background gradient, no paper texture. "
+            "Real photographed objects naturally integrated with very light contact shadows only. "
+            "Hand-drawn X•超玩 (small black solid irregular bean / soft capsule creature with tiny white dot eyes, "
+            "thin arms and legs, blank serious expression) interacts physically with the real objects. "
+            "Premium, restrained, weird, clear, NOT cute poster, NOT PPT, NOT infographic.\n"
+            "Approved proportion: medium-light scene footprint (52%-64% of canvas width, 32%-44% of canvas height), "
+            "generous pure-white breathing room, at most 3 short handwritten Chinese labels, sparse small color accents "
+            "(cobalt blue tape, lemon yellow tab, tomato-red underline). NO big title, NO workflow chart, NO dark tech background.\n"
+            f"{args.prompt}\n"
             "Do NOT run shell commands; simply reply with the exact generated PNG file path."
         )
     elif args.style == "cover-235":
