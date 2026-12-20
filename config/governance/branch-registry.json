@@ -848,6 +848,14 @@
       "purpose": "Validate registered local graphic evidence before preflight and new export",
       "status": "active",
       "expires": "2027-01-19"
+    },
+    {
+      "name": "review/contentops-two-line-consolidated-20261220",
+      "pr": 367,
+      "created": "2026-12-20",
+      "purpose": "Review one traceable offline graphic/video integration path while preserving all existing approvals and artifact boundaries",
+      "status": "active",
+      "expires": "2027-01-19"
     }
   ]
 }
