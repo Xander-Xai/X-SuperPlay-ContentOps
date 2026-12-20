@@ -197,7 +197,11 @@ def main(argv: list[str] | None = None) -> int:
         return _fail("probe", "--execute 需要提供 --env <wechat.env>", project_dir)
 
     # Probe credentials + IP whitelist before uploading assets
-    rc, probe_out = _run_py(WECHAT_DRAFT_CLI, ["probe", "--env", str(Path(args.env).expanduser().resolve())], cwd=ROOT)
+    rc, probe_out = _run_py(
+        WECHAT_DRAFT_CLI,
+        ["probe", "--account", account_slug, "--env", str(Path(args.env).expanduser().resolve())],
+        cwd=ROOT,
+    )
     if rc != 0:
         return _fail("probe", "微信连通性探测失败", project_dir, {"probe_output": probe_out})
 

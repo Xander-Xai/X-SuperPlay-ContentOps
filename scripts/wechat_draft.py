@@ -173,21 +173,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "preflight":
         env = _parse_env(Path(args.env)) if args.env else {}
-        result = wechat_draft.preflight(env)
+        result = wechat_draft.preflight(env, account_slug=args.account)
         _emit({"schema": "contentops.wechat-preflight/v1", **result,
                "endpoints": wechat_draft.DRAFT_ENDPOINTS})
         return 0 if result["ok"] else 2
 
     if args.command == "probe":
         env = _parse_env(Path(args.env)) if args.env else {}
-        preflight = wechat_draft.preflight(env)
+        preflight = wechat_draft.preflight(env, account_slug=args.account)
         if not preflight["ok"]:
             _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
                    "reason": "PREFLIGHT_FAILED", "preflight": preflight})
             return 2
+        appid_key, secret_key = wechat_draft.credential_keys_for(args.account)
         WeChatClient = _import_client()
         try:
-            client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
             token_data = client.fetch_access_token()
             expires_in = int((token_data or {}).get("expires_in") or 0)
             _emit({"schema": "contentops.wechat-probe/v1", "status": "OK",
@@ -217,7 +218,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         article["content"] = html_file.read_text(encoding="utf-8")
         html_base_dir = html_file.parent
-    dna = _load_account({**article, **({"account_slug": args.account} if args.account else {})})
+    account_slug = str(args.account or article.get("account_slug") or article.get("account") or "").strip()
+    dna = _load_account({**article, **({"account_slug": account_slug} if account_slug else {})})
+    appid_key, secret_key = wechat_draft.credential_keys_for(account_slug)
 
     cover = Path(args.cover) if args.cover else None
     if cover and not cover.is_file():
@@ -247,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if shaped["state"] == "READY_FOR_DRAFT" else 2
 
     env = _parse_env(Path(args.env)) if args.env else {}
-    preflight = wechat_draft.preflight(env)
+    preflight = wechat_draft.preflight(env, account_slug=account_slug)
     if not preflight["ok"]:
         _emit({"status": "BLOCKED", "reason": "PREFLIGHT_FAILED", "preflight": preflight})
         return 2
@@ -261,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         WeChatClient = _import_client()
         try:
-            client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
             fetched = client.draft.get(args.media_id)
         except Exception as exc:  # noqa: BLE001
             _emit({"status": "BLOCKED", "reason": _wechat_error(exc)})
@@ -310,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             resolved_inline.append((ref, candidate))
 
-        client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
+        client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
         if resolved_inline:
             url_map: dict[str, str] = {}
             uploaded_inline: list[dict[str, str]] = []

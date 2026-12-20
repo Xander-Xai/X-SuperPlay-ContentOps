@@ -222,6 +222,14 @@ def test_readback_handles_wechat_cdn_img_rewrite() -> None:
     assert check["ok"], check
 
 
+def test_preflight_routes_1024_to_slot_2() -> None:
+    keys = wechat_draft.credential_keys_for("x-superplay-1024")
+    assert keys == ("WECHAT_2_APPID", "WECHAT_2_APPSECRET")
+    missing = wechat_draft.preflight({}, account_slug="x-superplay-1024")
+    assert not missing["ok"]
+    assert any("WECHAT_2_APPID" in c["detail"] for c in missing["checks"])
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

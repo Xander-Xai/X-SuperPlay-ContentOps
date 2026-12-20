@@ -218,7 +218,19 @@ def build_articles(
     }
 
 
-def preflight(env: dict[str, Any]) -> dict[str, Any]:
+#: Account slug -> credential slot mapping (defaults to slot 1).
+ACCOUNT_SLOTS: dict[str, int] = {
+    "x-superplay-future-intelligence": 1,
+    "x-superplay-1024": 2,
+}
+
+
+def credential_keys_for(account_slug: str = "", slot: int | None = None) -> tuple[str, str]:
+    resolved = slot or ACCOUNT_SLOTS.get(account_slug.strip(), 1)
+    return (f"WECHAT_{resolved}_APPID", f"WECHAT_{resolved}_APPSECRET")
+
+
+def preflight(env: dict[str, Any], *, account_slug: str = "", slot: int | None = None) -> dict[str, Any]:
     """Check the credential *shape* without ever echoing a value.
 
     An offline check cannot prove the secret works, and it cannot see whether the
@@ -227,12 +239,13 @@ def preflight(env: dict[str, Any]) -> dict[str, Any]:
     sends someone into a 30-minute debugging session.
     """
     checks: list[dict[str, Any]] = []
+    appid_key, secret_key = credential_keys_for(account_slug, slot)
 
-    appid = str(env.get("WECHAT_1_APPID") or "").strip()
-    secret = str(env.get("WECHAT_1_APPSECRET") or "").strip()
+    appid = str(env.get(appid_key) or "").strip()
+    secret = str(env.get(secret_key) or "").strip()
 
     if not appid:
-        checks.append({"name": "appid_present", "ok": False, "detail": "缺少 WECHAT_1_APPID"})
+        checks.append({"name": "appid_present", "ok": False, "detail": f"缺少 {appid_key}"})
     elif not appid.startswith("wx") or len(appid) < 16:
         checks.append({"name": "appid_shape", "ok": False,
                        "detail": f"AppID 形状不像微信的（长度 {len(appid)}，应以 wx 开头）"})
@@ -242,7 +255,7 @@ def preflight(env: dict[str, Any]) -> dict[str, Any]:
         checks.append({"name": "appid_present", "ok": True, "detail": f"长度 {len(appid)}"})
 
     if not secret:
-        checks.append({"name": "secret_present", "ok": False, "detail": "缺少 WECHAT_1_APPSECRET"})
+        checks.append({"name": "secret_present", "ok": False, "detail": f"缺少 {secret_key}"})
     elif len(secret) < 32:
         checks.append({"name": "secret_shape", "ok": False,
                        "detail": f"AppSecret 长度 {len(secret)}，通常为 32"})
