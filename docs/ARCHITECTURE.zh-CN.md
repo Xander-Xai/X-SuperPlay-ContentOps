@@ -9,6 +9,8 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。
+>
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `src/contentops/graphic/wechat_theme.py`、`scripts/gzh_brief.py`、`scripts/gzh_deliver.py` 与走 `process_utils.hidden_run(..., input=...)` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 新增正文图 CDN 改写、回读归一化与双账号凭据槽位。边界与 `DRAFT_ONLY` 策略未变。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
@@ -136,7 +138,7 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
    （停在 `AWAITING_MANUAL_REVIEW`）、`scripts/render_cards.py` 与
    `scripts/render_article.py` 的**渲染/校验**步骤（调用固定版本 Easel Skill，回执恒为
    `production_ready: false`），以及 `scripts/platform_delivery.py` /
-   `scripts/graphic_deliver.py` 的**交付包**（经进程边界只创建草稿）。
+   `scripts/*_deliver.py` 的**交付包**（经进程边界只创建草稿）。
 4. **平台适配器是交付，不是生产。** 任何平台都不拥有自己的生产引擎。
    见 §ContentOps 不拥有。
 5. **共享引擎的抽象是挣来的，不是假设的。** 只有当两条产线真的出现重复代码时，
@@ -188,8 +190,8 @@ scripts/
 ├── render_cards.py       ← HTML 卡片 → PNG + 密度审计（固定版本 Skill）
 ├── render_article.py     ← 文章 HTML 校验 + 预览包装（固定版本 Skill）
 ├── video_deliver.py      ← 各平台视频交付包；dispatch 需运营授权
-├── platform_delivery.py  ← 图文交付包 + 仅草稿交接（离线）
-├── graphic_deliver.py    ← 单桥接进程，按平台批量同步草稿
+├── platform_delivery.py  ← 离线打包与诊断，dispatch 禁用
+├── graphic_deliver.py    ← 旧批量入口仅返回拒绝回执
 ├── wechat_draft.py       ← 公众号草稿路径（DRAFT_ONLY，需运营授权）
 ├── easel_host.py         ← 受门禁保护的宿主状态 / 回环启动
 ├── assemble_easel.py     ← Easel 编排适配器（Windows 字幕变通）

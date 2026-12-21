@@ -10,6 +10,8 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 离线审阅请用 `platform_delivery.py pack`。`graphic_deliver.py login` 仅打开登录页，附加 `--then-deliver` 会在启动浏览器前返回 2。
+>
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上实跑 `scripts/paid_lease.py list`
@@ -314,13 +316,13 @@ python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
 python scripts\platform_delivery.py list
 python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
-python scripts\graphic_deliver.py --all
+python scripts\gzh_deliver.py --help
 ```
 
-- `dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
+- `video_deliver.py dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
   缺任一项时它只打印将要执行的 argv。
-- `graphic_deliver.py` 让一个桥接进程在整个批次中存活，只有 CLI 打出 `✓` **且**返回
-  URL 才算该平台交付成功。每次调用都只创建草稿。
+- `graphic_deliver.py` 与 `platform_delivery.py dispatch` 保留门禁拒绝原因。
+  门禁允许时仍返回 2 和 `DEPRECATED_ENTRY_POINT`，包括 dispatch 的预演模式。
 - 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，
   绝不被导入。
 

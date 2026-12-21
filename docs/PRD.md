@@ -3,6 +3,8 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
+>
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Requirements unchanged; lands the unified WeChat draft/theme pipeline and dual credential slot routing with `DRAFT_ONLY` preserved.
 > Last verified: 2026-12-17 (X local candidate). Independent interaction/learning decisions, evidence-aware private recall and offline cohort feedback implement the X P0 learning contract. Manual publication and real outcome validation remain separate.
 > Last verified: 2026-12-13 — P0-07's recovery requirement is met: an orphaned or unknown paid request has a supported, evidence-gated exit and never a silent second create; product scope unchanged.
@@ -153,7 +155,7 @@ Verified 2026-12-08 on `main` @ `7afd0c9d`:
 | FR-9 | Gate on human review (100-point scorecard) | **implemented as a gate; never satisfied yet** |
 | FR-10 | Emit complete receipts for every run | **implemented** |
 | FR-11 | Render graphic cards and GZH article HTML through a pinned validator | **implemented (offline)** — `render_cards.py`, `render_article.py`; receipts keep `production_ready: false` |
-| FR-12 | Pack per-platform delivery sets without publishing | **implemented** — `video_deliver.py`, `platform_delivery.py`, `graphic_deliver.py`; 0 delivery receipts, 0 recorded URLs |
+| FR-12 | Pack per-platform delivery sets without publishing | **implemented** — `video_deliver.py`, `platform_delivery.py`, `*_deliver.py`; 0 delivery receipts, 0 recorded URLs |
 | FR-13 | One gated production entry in front of every producer | **implemented** — `make_content.py` + `production_gates.py` (8 VIDEO / 6 GRAPHIC_TEXT gates) |
 
 ## 9. Non-functional Requirements
