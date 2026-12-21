@@ -4,6 +4,8 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Use `platform_delivery.py pack` for offline review. `graphic_deliver.py login` opens login tabs only. `--then-deliver` exits 2 before opening a browser.
+>
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
 > Last verified: 2026-12-13 (post-merge #259). Re-ran `scripts/paid_lease.py list`
@@ -500,14 +502,13 @@ python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url>
 python scripts\platform_delivery.py list
 python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
-python scripts\graphic_deliver.py --all
+python scripts\gzh_deliver.py --help
 ```
 
-- `dispatch` runs an external uploader and requires `--execute` **and** an
+- `video_deliver.py dispatch` runs an external uploader and requires `--execute` **and** an
   operator grant (`--grant`); without both it prints the argv it would run.
-- `graphic_deliver.py` keeps one bridge process alive for the whole batch and
-  counts a platform as delivered only when the CLI printed `✓` **and** a URL came
-  back. Every call creates a draft.
+- `graphic_deliver.py` and `platform_delivery.py dispatch` preserve gate refusals.
+  Gate-allowed requests exit 2 with `DEPRECATED_ENTRY_POINT`, including dispatch dry runs.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 

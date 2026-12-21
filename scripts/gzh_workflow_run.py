@@ -158,6 +158,7 @@ def main() -> int:
         "ip_whitelist": "needs_operator_action",
     }
     payload = {
+        "deprecated": "Read-only diagnostic. Use scripts/gzh_deliver.py for delivery.",
         "contract": "gzh-workflow-run-v1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "workflow_root": str(workflow),

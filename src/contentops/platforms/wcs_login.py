@@ -23,7 +23,6 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.platforms import graphic_specs  # noqa: E402
-from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once  # noqa: E402
 
 LOGIN_URLS = {
     "wechat_article": "https://mp.weixin.qq.com/",
@@ -42,9 +41,13 @@ def main() -> int:
                         help="逗号分隔；默认全部有登录页的图文平台")
     parser.add_argument("--hold", type=int, default=900, help="保持窗口秒数")
     parser.add_argument("--then-deliver", action="store_true",
-                        help="窗口关闭或 hold 结束后，自动对已登录的平台投递草稿并出回执")
+                        help="Deprecated. Delivery is disabled.")
     parser.add_argument("--output", default=str(ROOT / ".runtime" / "login-deliver.json"))
     args = parser.parse_args()
+
+    if args.then_deliver:
+        print("DEPRECATED_ENTRY_POINT: use scripts/<platform>_deliver.py", file=sys.stderr)
+        return 2
 
     ids = [p.strip() for p in args.platforms.split(",") if p.strip()] or list(LOGIN_URLS)
     ids = [p for p in ids if p in LOGIN_URLS]
@@ -108,93 +111,9 @@ def main() -> int:
             else:
                 print("HOLD_EXPIRED", flush=True)
 
-            if args.then_deliver:
-                _deliver(context, ids, args.output)
         finally:
             context.close()
     return 0
-
-
-def _deliver(context, ids, output_path) -> None:
-    """Run the delivery pass inside the same browser session, then write a receipt."""
-    from contentops.platforms.wcs_bridge import read_token, run_cli
-
-    token = ""
-    try:
-        page = context.new_page()
-        page.goto(f"chrome-extension://{extension_id_for(context)}/src/popup/index.html", timeout=20_000)
-        token = read_token(page)
-        page.close()
-    except Exception as exc:  # noqa: BLE001 - delivery can still run on the cached token
-        print(f"TOKEN_REFRESH_FAILED {type(exc).__name__}", flush=True)
-
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import json as _json
-    from contentops.platforms import multichannel as mc
-    from contentops.platforms import delivery_gate
-
-    package_file = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
-    package = _json.loads(package_file.read_text(encoding="utf-8"))
-    package["_package_root"] = str(package_file.parent.parent)
-    results = []
-    for pid in ids:
-        try:
-            draft = mc.MultiChannelAdapter(pid).pack(package, {"account_slug": "explorer"})
-        except Exception as exc:  # noqa: BLE001 - report, never crash the batch
-            results.append({"platform_id": pid, "status": "pack_failed", "ok": False, "reason": str(exc)[:120]})
-            continue
-        adapter = ""
-        for ch in graphic_specs.channels(pid):
-            if ch["kind"] == "browser_bridge":
-                adapter = str(ch["id"]).split(":", 1)[1]
-                break
-        if not adapter:
-            results.append({"platform_id": pid, "status": "no_bridge_channel", "ok": False})
-            continue
-        # Gate BEFORE writing an article or calling the browser bridge. Delivery
-        # consumes the validation result; it must not reach run_cli when refused.
-        gate = delivery_gate.authorize_delivery(
-            pid,
-            blockers=list(getattr(draft, "blockers", []) or []),
-            publish_authorized_claim=bool(package.get("publish_authorized")),
-            mode="draft",
-        )
-        if not gate.allowed:
-            results.append({"platform_id": pid, "status": "refused_by_gate", "ok": False,
-                            "reason": "; ".join(gate.reasons), "gate": gate.to_dict()})
-            continue
-        title = draft.title or draft.title_hint
-
-        def prepare(directory):
-            article = directory / "article.md"
-            article.write_text(
-                f"# {draft.title}\n\n{draft.body}" if draft.title else draft.body,
-                encoding="utf-8",
-            )
-            return article
-
-        try:
-            with staged_draft(prepare) as (article, _cover):
-                argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
-                result = submit_draft_once(
-                    state_root=ATTEMPT_ROOT, platform=pid, article=article,
-                    title=title, cover=None,
-                    send=lambda: run_cli(argv, timeout_ms=70_000, token=token),
-                )
-        except OSError:
-            result = {"ok": False, "status": "draft_staging_unavailable",
-                      "reason": "无法准备草稿文件；请查本地尝试记录"}
-        results.append({"platform_id": pid, **result})
-        print(f"[{'OK  ' if result['ok'] else 'FAIL'}] {pid}: {result['status']}", flush=True)
-
-    ok = sum(1 for r in results if r["ok"])
-    payload = {"schema": "contentops.login-deliver/v1", "attempted": len(results),
-               "delivered": ok, "bridge_reported": ok, "platform_verified": False, "failed": len(results) - ok, "published": False,
-               "results": results}
-    out_path = Path(output_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(_json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"DELIVER attempted={len(results)} delivered={ok} receipt={out_path}", flush=True)
 
 
 def extension_id_for(context) -> str:

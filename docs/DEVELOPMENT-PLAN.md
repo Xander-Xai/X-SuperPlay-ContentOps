@@ -5,6 +5,8 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy draft writes are disabled. The seven platforms declare `allowed_accounts`. Enforcement in the platform runners remains follow-up work.
+>
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Graphic-line consolidation follows Spec v0.3 §2.3 (PR #386); `wechat_article` unified draft/theme pipeline lands first. Milestone scope and publication policy unchanged.
 > Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
 > Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
@@ -43,7 +45,7 @@
 | Rendering: cards and GZH article | HTML cards → PNG with a density audit; article HTML validation | **DONE (offline)** | `render_cards.py` (#149), `render_article.py` (#152); receipts keep `production_ready: false` |
 | M5-M6 | Cross-repo `SourceArtifact` workflow and production E2E | **DONE (evidence in issue)** | three real-source runs on `main` (#117, #119) pass automated and visual QC; Founder review PASS recorded in #6, closed 2026-11-10. Caveat: the approval lives in the issue, not in an APPROVED `human-review.json` |
 | Content router | Account DNA → route → brief → existing pipeline | **DONE** | PRs #114 / #118; 15 hotspot sources opened to both accounts (#157) |
-| Delivery layer | Per-platform packs, thumbnails and draft-only handoff | **DONE (packaging)** | `video_deliver.py`, `platform_delivery.py`, `graphic_deliver.py`, `wechatsync_browser.py`; 0 delivery receipts exist |
+| Delivery layer | Per-platform packs, thumbnails and draft-only handoff | **DONE (packaging)** | `video_deliver.py`, `platform_delivery.py`, `*_deliver.py`; 0 delivery receipts exist |
 | Publication | A work published on a platform with a recorded URL | **NOT STARTED** | no public account is bound; every registry row except `x` stays `PLANNED`; publication count 0 |
 | M5 stage split (#140) | Split the orchestrator into stage modules | **ACTIVE** | slice 1 landed as the characterization baseline (#153) |
 | Convergence | Documentation, skill, branch and pin convergence | **DONE (2026-11-01 plan; steps 3–5 landed later)** | [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md); steps 3–5 closed by #114/#118 and #132–#159 |

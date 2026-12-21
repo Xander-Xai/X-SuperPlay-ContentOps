@@ -6,7 +6,7 @@ Commands
   list       Show registry graphic rows and optional external delivery channels.
   self-test  Run the acceptance tests from docs/PLATFORM-ADAPTER-CONTRACT.md.
   pack       Map a reviewed graphic package into per-platform drafts + receipts.
-  dispatch   [DEPRECATED — use scripts/*_deliver.py] Hand a packed draft to an external delivery CLI (operator-owned).
+  dispatch   [DEPRECATED — use scripts/*_deliver.py] Check gates and refuse legacy dispatch.
   status     Aggregate real platform readiness across all graphic channels.
 
 This runner never edits config/registry/platforms.json, never upgrades a row,
@@ -22,6 +22,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -195,8 +196,18 @@ def cmd_self_test(args: argparse.Namespace) -> int:
 
         weibo_shaped = graphic_specs.shape("weibo", "标题在此", "正文内容")
         record("weibo_keeps_headline_title",
-               weibo_shaped["title"] == "标题在此" and "正文内容" in weibo_shaped["body"],
-               f"title={weibo_shaped['title']!r}")
+               graphic_specs.rules("weibo")["native_format"] == "html"
+               and graphic_specs.spec("weibo").get("pack_projection") == "text"
+               and weibo_shaped["body"].startswith("标题在此")
+               and "正文内容" in weibo_shaped["body"],
+               weibo_shaped["body"])
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(__name__ + "._emit") as emit:
+            draft = Path(tmp) / "draft.json"
+            draft.write_text(json.dumps({"platform_id": "zhihu"}), encoding="utf-8")
+            rc = cmd_dispatch(argparse.Namespace(draft=draft, dry_run=True))
+            reason = emit.call_args.args[0]["reason"]
+            record("deprecated_dispatch_refused", rc == 2 and reason.startswith("DEPRECATED_ENTRY_POINT"), reason)
 
         truncation = graphic_specs.shape("x", "", "中" * 200)
         record("hard_limit_truncates_and_reports",
@@ -330,65 +341,8 @@ def cmd_pack(args: argparse.Namespace) -> int:
     return 0 if all(e["validation"]["ok"] for e in entries) else 1
 
 
-def _derive_title(body: str, limit: int = 40) -> str:
-    """Short-post platforms carry no title; the CLI still needs one.
-
-    Derived from the first sentence rather than invented, so it cannot drift
-    away from the delivered text. The caller records that this happened.
-    """
-    text = " ".join(str(body or "").split())
-    for sep in ("。", "！", "？", "!", "?", "；", ";"):
-        head, found, _ = text.partition(sep)
-        if found and head.strip():
-            text = head.strip()
-            break
-    text = text.strip("# ").strip()
-    return text[:limit] if text else "未命名草稿"
-
-
-def _resolve_cover(doc: dict[str, Any]) -> Path | None:
-    """Resolve the first logical media ref back to a local file, if it exists.
-
-    Drafts deliberately carry logical refs (``project://``), never absolute host
-    paths. The cover argument is the one place a real path is needed, so it is
-    resolved here, at the process boundary, and never written into a receipt.
-    """
-    for ref in doc.get("media_refs") or []:
-        value = str(ref)
-        if value.startswith("project://"):
-            candidate = ROOT / value[len("project://"):]
-        elif value.startswith("repo://"):
-            candidate = ROOT / value[len("repo://"):]
-        else:
-            continue
-        if candidate.is_file() and candidate.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
-            return candidate
-    return None
-
-
-def _classify_failure(proc: subprocess.CompletedProcess) -> str:
-    """Name the real blocker instead of collapsing everything to "not confirmed".
-
-    The first real run of this command reported every failure as
-    "外部通道未确认成功", which hid two completely different problems: a missing
-    browser extension (a login-state problem) and a title-extraction refusal
-    (an input-shape problem). Those need different fixes, so they get different
-    names here.
-    """
-    blob = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    if "无法从文件提取标题" in blob:
-        return "TITLE_EXTRACTION_FAILED: CLI 拒收无标题文件（已改为显式 --title，若仍出现即为回归）"
-    if "需要安装 Chrome 扩展" in blob or "安装扩展" in blob:
-        return "EXTENSION_MISSING: 未安装 Wechatsync 浏览器扩展，无法建立桥接"
-    if "token" in blob.lower() or "Token" in blob:
-        return "TOKEN_REQUIRED: 浏览器扩展未启用 MCP 连接或 WECHATSYNC_TOKEN 未配置"
-    if "未登录" in blob or "not logged in" in blob.lower():
-        return "NOT_LOGGED_IN: 目标平台未在浏览器中登录"
-    return "外部通道未确认成功；不推断平台草稿已创建"
-
-
 def cmd_dispatch(args: argparse.Namespace) -> int:
-    """Hand a packed draft to the external CLI. Never fabricates success."""
+    """Preserve gate diagnostics and refuse all legacy dispatch."""
     draft_path = Path(args.draft).expanduser().resolve()
     if not draft_path.is_file():
         _emit({"status": "blocked", "network_called": False, "reason": f"DRAFT_NOT_FOUND: {draft_path.name}"})
@@ -419,72 +373,13 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
             "published": False, "generated_at": _stamp(),
         })
         return 1
-    if not CLI_ENTRY.is_file():
-        _emit({"status": "blocked", "network_called": False, "reason": "EXTERNAL_CLI_NOT_INSTALLED"})
-        return 1
-
-    platform = doc["platform_id"]
-    channel = _bridge_adapter(platform)
-    requested = str(args.channel or "").strip()
-    if not channel or (requested and requested != channel):
-        _emit({"status": "blocked", "network_called": False,
-               "platform_id": platform, "reason": "BRIDGE_CHANNEL_MISMATCH" if requested
-               else "NO_BROWSER_BRIDGE_CHANNEL", "published": False})
-        return 1
-
-    primary_title = str(doc.get("title") or "")
-    body = str(doc.get("body") or "")
-    title = primary_title or str(doc.get("title_hint") or "") or _derive_title(body)
-    target = _resolve_cover(doc)
-    started = False
-    cover = None
-    local_failure = False
-    try:
-        timeout = int(args.timeout)
-        if timeout <= 0:
-            raise ValueError("non-positive timeout")
-        from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once
-
-        def prepare(directory: Path) -> Path:
-            article = directory / "article.md"
-            article.write_text(f"# {primary_title}\n\n{body}" if primary_title else body, encoding="utf-8")
-            return article
-
-        with staged_draft(prepare, target) as (article, cover):
-            cmd = ["node", str(CLI_ENTRY), "sync", str(article), "-p", channel, "--title", title]
-            if cover is not None:
-                cmd.extend(["--cover", str(cover)])
-            if args.dry_run:
-                cmd.append("--dry-run")
-
-            def send():
-                nonlocal started
-                started = True
-                try:
-                    proc = hidden_run(cmd, cwd=str(RUNTIME_TOOLS), capture_output=True,
-                                      text=True, encoding="utf-8", errors="replace", timeout=timeout)
-                    return {"stdout": proc.stdout or "", "returncode": proc.returncode}
-                except (OSError, subprocess.TimeoutExpired):
-                    return {"stdout": "", "returncode": 124}
-
-            if args.dry_run:
-                result = send()
-                ok = result["returncode"] == 0
-                outcome = {"ok": ok, "status": "dry_run_preview" if ok else "blocked",
-                           "reason": "LOCAL_PREVIEW_ONLY" if ok else "LOCAL_PREVIEW_FAILED",
-                           "returncode": result["returncode"]}
-            else:
-                outcome = submit_draft_once(state_root=ATTEMPT_ROOT, platform=platform,
-                                            article=article, title=title, cover=cover, send=send)
-    except (OSError, ValueError, OverflowError):
-        local_failure = not started
-        outcome = {"ok": False, "status": "blocked" if local_failure else "unknown_outcome",
-                   "reason": "LOCAL_INPUT_UNAVAILABLE" if local_failure else "RECONCILIATION_REQUIRED"}
-    _emit({**outcome, "network_called": started and not args.dry_run,
-           "platform_id": platform, "channel": channel, "delivered_title": title,
-           "cover_used": bool(cover), "draft_sha256": doc.get("draft_sha256"),
-           "published": False, "generated_at": _stamp()})
-    return 0 if outcome.get("ok") else 1
+    _emit({
+        "status": "blocked", "network_called": False, "published": False,
+        "platform_id": doc["platform_id"], "gate": gate.to_dict(),
+        "reason": "DEPRECATED_ENTRY_POINT: use scripts/<platform>_deliver.py",
+        "generated_at": _stamp(),
+    })
+    return 2
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -530,7 +425,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "adapter": {
             "module": "src/contentops/platforms/multichannel.py",
             "spec": "config/platforms/graphic-platforms.yaml",
-            "runner": "scripts/platform_delivery.py",
+            "runner": "scripts/<platform>_deliver.py (legacy dispatch disabled)",
             "registry_rows_implemented": list(mc.supported_platform_ids()),
             "delivery_platforms_implemented": list(mc.delivery_platform_ids()),
             "capability_matrix": graphic_specs.capability_matrix(),
@@ -653,7 +548,7 @@ def main() -> int:
 
     p_dispatch = sub.add_parser(
         "dispatch",
-        help="[DEPRECATED — use scripts/*_deliver.py] hand a packed draft to an external CLI",
+        help="[DEPRECATED — use scripts/*_deliver.py] check gates and refuse dispatch",
     )
     p_dispatch.add_argument("--draft", required=True)
     p_dispatch.add_argument("--channel", default="")

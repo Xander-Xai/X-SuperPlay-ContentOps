@@ -54,9 +54,9 @@ def main() -> int:
 
     # Fail closed: this generic bridge runner has no draft or gate context, so it
     # must not perform a delivery (``sync``). Real delivery goes through
-    # scripts/graphic_deliver.py, which runs delivery_gate before any browser work.
+    # scripts/<platform>_deliver.py, which runs delivery_gate before any browser work.
     if cli_args and cli_args[0] == "sync":
-        print("BLOCKED: sync 必须先经过投递闸门；请使用 python scripts/graphic_deliver.py",
+        print("BLOCKED: sync 必须先经过投递闸门；请使用 python scripts/<platform>_deliver.py",
               file=sys.stderr)
         return 1
 

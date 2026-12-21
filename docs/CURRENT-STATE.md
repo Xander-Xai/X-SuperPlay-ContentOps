@@ -5,6 +5,8 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-22, `main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306`, PR #404 (`28e1ef58`). Legacy writers refuse drafts. X has no draft channel. Weibo projects text for offline review and retains HTML delivery. Account lists are declared in YAML. No live delivery was tested.
+>
 > Last verified: 2026-12-21, `main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e` (PR #386 merged; PR #387 `wechat_article` slice). Merged PR #383 (`d5aff126`), PR #385 (`aea566ef`, dual-line architecture & M6 Orca Bot roadmap), and PR #386 (`68bfb076`, Spec v0.3 for 7 locally built graphic platforms); PR #387 lands `gzh_brief.py`, `gzh_deliver.py`, `src/contentops/graphic/wechat_theme.py`, dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`) in `wechat_draft.py`, `codex_imagegen.py` via `process_utils.hidden_run`, and `tests/test_wechat_theme.py` in CI. `platforms.json` stays 9 rows (1 `INTEGRATED`, 8 `PLANNED`); no real paid call or publication.
 > Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
@@ -36,7 +38,7 @@
 | Pre-copy research gate (`src/contentops/workflow/preresearch.py`, `scripts/preresearch.py`) | implemented (2026-11-12); five artifacts (the router's intent + four written) + a fingerprint-bound human receipt; blocks `copy_review.py --approve` and both gate sets until signed; edits after signing report `STALE` |
 | Platform registry (`config/registry/platforms.json`, `src/contentops/platforms/`) | implemented on `main` (PR #101, routes added in #141); 9 local entries for 9 Strategy platforms, one `INTEGRATED` (`x`), eight `PLANNED` |
 | Video delivery (`scripts/video_deliver.py`) | implemented offline: `plan` / `pack` / `status` / `record`; `dispatch` requires an operator grant. No receipt in this repository records a published URL |
-| Graphic delivery (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`, `src/contentops/platforms/wcs_bridge*`) | implemented offline: packs and draft-only handoff through an external CLI across a process boundary (`wechatsync`). No `PUBLISHED` branch; URL recording is a human action |
+| Graphic delivery | Offline packs use `platform_delivery.py pack`. Use `*_deliver.py` for handoff. Bulk writes are disabled and X stays manual. |
 | Card and article rendering (`scripts/render_cards.py`, `scripts/render_article.py`) | implemented (PRs #149, #152); validates through the pinned Easel card/gzh skills and writes receipts with `production_ready: false` |
 | ASR backcheck gate (`scripts/m5_production.py::stage_asr_backcheck`) | implemented (PR #150); `SKIPPED` without `SILICONFLOW_API_KEY`, blocks human review on a coverage failure, never approves |
 | Recording intake (`src/contentops/media/recording_intake.py`, `scripts/ingest_recording.py`) | implemented (2026-11-16); admits a manual screen recording as `evidence_capable` material under the account DNA's `manual_recording` policy — `FORBIDDEN` refused, `ALLOWED_CROPPED` without a rectangle blocked — and writes a receipt that is always `production_ready: false` / `publish_authorized: false`. Admission is evidence, not distribution |
@@ -58,6 +60,13 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — 2026-12-22
+
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306` |
+| PR #404 | `fix/7p-r2-close-legacy-bypasses` · open, review due 2027-01-20 |
 
 ### Git — verified 2026-12-21 on `main` @ `68bfb076` (PR #386 merged; PR #387 open)
 
@@ -620,7 +629,7 @@ and no delivery receipt in this repository records a platform URL.
 | VIDEO entry | `scripts/video_deliver.py` — `plan` / `pack` / `status` / `dispatch` / `login` / `check` / `record` |
 | VIDEO pack | a `06_delivery/` set per platform: title shaped to that platform's limits (the original is kept), mechanical frame-crop thumbnails labelled as crops, and a receipt |
 | Uploader result | exit 0 is recorded as `UPLOADER_EXIT_0`. It is never a published claim; `record` is the only path that writes a URL a person actually saw |
-| Graphic entry | `scripts/platform_delivery.py` (`list` / `self-test` / `pack` / `dispatch` / `status`) and `scripts/graphic_deliver.py` (one bridge, batched sync per platform) |
+| Graphic entry | Offline packs use `platform_delivery.py pack`. Use `*_deliver.py` for handoff. Bulk writes are disabled and X stays manual. |
 | Graphic channels | `config/platforms/graphic-platforms.yaml`: `wechat_article`, `zhihu`, `csdn`, `x`, `juejin`, `toutiao`, `weibo`. `xiaohongshu_image` sits under `excluded` because the platform belongs to the VIDEO line (operator instruction 2026-11-09) |
 | External tools | the `wechatsync` CLI and browser bridge live in the gitignored `.runtime/` tree and are invoked across a process boundary. They are never imported into the Apache-2.0 source tree |
 | Draft, not publication | every graphic call creates a platform draft. `multichannel` has no `PUBLISHED` branch and `publish` raises without a fully verified authorization |
