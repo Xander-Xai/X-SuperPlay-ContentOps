@@ -2,7 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
-> Last verified: 2026-12-21 (PR #388, `x` slice). Added `x_editorial` zh/en split declarations on `x-superplay-1024` and `x-superplay-future-intelligence` for manual X authoring; recording-to-video policy, rights, and manual publication boundaries unchanged.
+> Last verified: 2026-12-22 (PR #405). 两个账号各自声明 `x_editorial` 栏目。中文账号 `x-superplay-1024` 使用 `ai_exploration`，英文账号 `x-superplay-future-intelligence` 使用 `engineering_breakdown`。两者的发布用户名均为 `null`（`UNKNOWN`），可在本地起草。登记发布链接前，须将对应账号的用户名确认为 `CONFIRMED`。录屏证据、授权和人工发布要求保持不变。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
 > Last verified: 2026-12-08. Re-read the X V2.0-R1 diff; recording-to-platform facts unchanged.
 > 状态：**Proposed** — 需求书；R1 已落地，其余里程碑未开始。
