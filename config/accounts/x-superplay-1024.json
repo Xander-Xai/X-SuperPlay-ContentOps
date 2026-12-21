@@ -1001,6 +1001,18 @@
   },
   "expression_formula": "Technology × Story × Experiment × Opportunity",
   "platform_roles": {
+    "juejin": {
+      "role": "Developer Deep Proof / Technical Trust",
+      "signals": [
+        "阅读",
+        "点赞",
+        "收藏",
+        "评论",
+        "技术提问"
+      ],
+      "cta": "评论区交流真实踩坑 / 关注后续工程拆解",
+      "status": "ACTIVE"
+    },
     "douyin": {
       "role": "Discovery / Hook Lab",
       "signals": [
@@ -1115,7 +1127,8 @@
   "derived_platforms": [
     "bilibili",
     "shipinhao",
-    "gzh"
+    "gzh",
+    "juejin"
   ],
   "non_negotiable": [
     "不伪造实验与客户案例",
