@@ -6,6 +6,8 @@ translation_status: synced
 
 # 运行手册
 
+> 最后验证：2026-12-21 —— `scripts/graphic_daily.py` 提供本地模板、排产和构建入口。见[每日双账号批次](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#7-每日图文双账号批次)。
+
 [English](RUNBOOK.md) | [简体中文](RUNBOOK.zh-CN.md)
 
 > 真实可执行命令。从实际脚本行为推导，非假设。

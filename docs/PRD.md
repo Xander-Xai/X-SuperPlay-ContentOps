@@ -1,5 +1,7 @@
 # PRD — X-SuperPlay ContentOps Runtime
 
+> Last verified: 2026-12-21 — The daily graphic requirement now includes 14 scoped production targets and independent content for the two editorial accounts.
+
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 

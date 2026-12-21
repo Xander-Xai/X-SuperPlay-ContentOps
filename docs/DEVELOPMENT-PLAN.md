@@ -1,5 +1,7 @@
 # Development Plan
 
+> Last verified: 2026-12-21 — Daily graphic rollout adds a two-account, seven-platform production slice. Native adapter promotion and complete batch acceptance precede scheduling.
+
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > Milestone-based execution. Every milestone has an exit criterion.

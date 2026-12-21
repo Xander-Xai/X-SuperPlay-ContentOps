@@ -6,6 +6,8 @@ translation_status: synced
 
 # 架构
 
+> 最后验证：2026-12-21 —— 日批层复用账号 DNA、预研和平台脚本，按平台和账号隔离本地渲染输入。
+
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 

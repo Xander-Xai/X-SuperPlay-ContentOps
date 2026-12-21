@@ -1,5 +1,7 @@
 # Current State
 
+> Last verified: 2026-12-21 — The daily graphic matrix candidate adds offline planning, account-bound research and isolated previews. It reports missing platform adapters and leaves Orca automation pending.
+
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > What runs today. Verified facts only. No aspirations, no stale claims.

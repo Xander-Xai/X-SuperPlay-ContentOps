@@ -1,5 +1,7 @@
 # Architecture
 
+> Last verified: 2026-12-21 — The daily matrix reuses account DNA, research and platform scripts. It stages each platform and account separately before local rendering.
+
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 

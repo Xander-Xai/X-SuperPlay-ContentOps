@@ -6,6 +6,8 @@ translation_status: synced
 
 # 当前状态
 
+> 最后验证：2026-12-21 —— 图文日批候选新增离线排产、按账号绑定的预研和隔离预览。缺失平台适配器逐项标记，Orca 调度待验收。
+
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。

@@ -1,5 +1,7 @@
 # Test Plan
 
+> Last verified: 2026-12-21 — `python tests/test_graphic_daily.py` covers fourteen targets, account isolation, duplicate copy and interrupted or failed adapter results.
+
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.

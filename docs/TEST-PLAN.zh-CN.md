@@ -6,6 +6,8 @@ translation_status: synced
 
 # 测试计划
 
+> 最后验证：2026-12-21 —— `python tests/test_graphic_daily.py` 覆盖 14 个目标、账号隔离、重复稿件与平台适配失败。
+
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。

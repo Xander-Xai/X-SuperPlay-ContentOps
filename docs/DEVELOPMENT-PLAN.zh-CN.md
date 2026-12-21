@@ -6,6 +6,8 @@ translation_status: synced
 
 # 开发计划
 
+> 最后验证：2026-12-21 —— 日批图文推进新增双账号、七平台制作切片。平台适配器归并和完整日批验收先于调度。
+
 [English](DEVELOPMENT-PLAN.md) | [简体中文](DEVELOPMENT-PLAN.zh-CN.md)
 
 > 基于里程碑执行。每个里程碑都有退出标准。

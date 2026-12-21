@@ -1,5 +1,7 @@
 # Content Lifecycle Stages
 
+> Last verified: 2026-12-21 — Daily graphic planning fans out shared input into independent editorial intent per account, followed by native platform previews and content review.
+
 > Canonical stage model for the content lifecycle. It maps each stage to its
 > input, output, owner, current implementation state and receipt.
 >
