@@ -189,8 +189,17 @@ def build_digest(body: str, max_chars: int) -> str:
 
 
 def unlabelled_code_fences(body: str) -> int:
-    """Count fenced blocks that carry no language tag."""
-    return sum(1 for lang in CODE_FENCE.findall(body) if not lang.strip())
+    """Count opening fenced code blocks that carry no language tag."""
+    in_fence = False
+    bare = 0
+    for match in CODE_FENCE.finditer(body):
+        if not in_fence:
+            in_fence = True
+            if not match.group(1).strip():
+                bare += 1
+        else:
+            in_fence = False
+    return bare
 
 
 def title_terms_missing_from_body(title: str, body: str, limit: int = 3) -> list[str]:

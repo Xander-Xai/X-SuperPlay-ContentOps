@@ -95,7 +95,7 @@ class SharedCopyTests(unittest.TestCase):
         native = {p["platform"]: p["native_format"] for p in result["platforms"]}
         self.assertEqual(native["wechat_article"], "html")
         self.assertEqual(native["zhihu"], "markdown")
-        self.assertEqual(native["weibo"], "text")
+        self.assertEqual(native["weibo"], "html")
         self.assertFalse(result["publish_authorized"])
         self.assertEqual(result["external_action"], "none")
         with self.assertRaises(ValueError):
