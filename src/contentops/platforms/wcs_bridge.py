@@ -134,6 +134,72 @@ def read_token(page) -> str:
     return token
 
 
+def _resolve_chromium_executable() -> str | None:
+    """Find an installed Playwright Chromium executable without downloading."""
+    candidates: list[Path] = []
+    env_dir = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if env_dir:
+        candidates.append(Path(env_dir))
+    local_pw = Path.home() / "AppData" / "Local" / "ms-playwright"
+    if local_pw.is_dir():
+        candidates.append(local_pw)
+    d_pw = Path("D:/Caches/playwright")
+    if d_pw.is_dir():
+        candidates.append(d_pw)
+
+    for base in candidates:
+        if not base.is_dir():
+            continue
+        for rev_dir in sorted(base.glob("chromium-*"), reverse=True):
+            exe = rev_dir / "chrome-win64" / "chrome.exe"
+            if exe.is_file():
+                return str(exe)
+    return None
+
+
+def _expected_chromium_revision() -> str:
+    try:
+        import json as _json
+        import playwright as _pw
+
+        bj = Path(_pw.__file__).parent / "driver" / "package" / "browsers.json"
+        if bj.is_file():
+            for b in _json.loads(bj.read_text(encoding="utf-8")).get("browsers", []):
+                if b.get("name") == "chromium" and b.get("revision"):
+                    return str(b["revision"])
+    except Exception:  # noqa: BLE001
+        pass
+    return "*"
+
+
+def ensure_playwright_browsers_path(pw: Any = None) -> None:
+    """Point PLAYWRIGHT_BROWSERS_PATH at a root that holds pw's Chromium revision.
+
+    Must be called BEFORE ``sync_playwright()`` starts the driver, because the
+    Node driver caches ``PLAYWRIGHT_BROWSERS_PATH`` at startup.
+    """
+    rev = _expected_chromium_revision()
+    shell_pat = f"chromium_headless_shell-{rev}/chrome-headless-shell-win64/chrome-headless-shell.exe"
+    full_pat = f"chromium-{rev}/chrome-win64/chrome.exe"
+
+    cur_raw = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or ""
+    if cur_raw:
+        cur_root = Path(cur_raw)
+        if any(cur_root.glob(shell_pat)) and any(cur_root.glob(full_pat)):
+            return
+
+    candidates = [
+        Path.home() / "AppData" / "Local" / "ms-playwright",
+        Path("D:/Caches/playwright"),
+    ]
+    for cand in candidates:
+        if not cand.is_dir():
+            continue
+        if any(cand.glob(shell_pat)) and any(cand.glob(full_pat)):
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(cand)
+            return
+
+
 @contextlib.contextmanager
 def bridge_session(pw, *, open_url: str = "about:blank", viewport=(1440, 900)) -> Iterator[dict]:
     """Boot a browser with the extension, yield ``{"token", "ext_id", "context"}``."""
@@ -142,18 +208,26 @@ def bridge_session(pw, *, open_url: str = "about:blank", viewport=(1440, 900)) -
     if not CLI_ENTRY.is_file():
         raise BridgeError(f"CLI 未安装：{CLI_ENTRY}")
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_playwright_browsers_path(pw)
 
-    context = pw.chromium.launch_persistent_context(
-        user_data_dir=str(PROFILE_DIR),
-        headless=False,
-        args=[
+    launch_kwargs: dict = {
+        "user_data_dir": str(PROFILE_DIR),
+        "headless": False,
+        "ignore_default_args": ["--enable-automation"],
+        "args": [
             f"--disable-extensions-except={EXT_DIR}",
             f"--load-extension={EXT_DIR}",
+            "--disable-blink-features=AutomationControlled",
             "--no-first-run",
             "--no-default-browser-check",
         ],
-        viewport={"width": viewport[0], "height": viewport[1]},
-    )
+        "viewport": {"width": viewport[0], "height": viewport[1]},
+    }
+    exe_path = _resolve_chromium_executable()
+    if exe_path:
+        launch_kwargs["executable_path"] = exe_path
+
+    context = pw.chromium.launch_persistent_context(**launch_kwargs)
     try:
         ext_id = extension_id(context)
         _log(f"EXTENSION id={ext_id}")
