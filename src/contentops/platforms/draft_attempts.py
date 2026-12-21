@@ -38,14 +38,15 @@ def _usable_bridge_locator(value: object) -> bool:
         return False
 
 
-def _attempt_key(*, platform: str, account: str, article: Path, title: str,
-                 cover: Path | None, assets=()) -> str:
+def _attempt_key(*, platform: str, account: str, article: Path | None, title: str,
+                 cover: Path | None, assets=(), article_bytes: bytes | None = None) -> str:
     # No bridge account identity is verified here. Keep a conservative shared
     # scope per checkout/platform/content; changing browser sessions or the
     # report path does not make an unresolved send safe to repeat.
+    raw_article = article_bytes if article_bytes is not None else article.read_bytes()
     identity = {
         "platform": platform,
-        "article_sha256": hashlib.sha256(article.read_bytes()).hexdigest(),
+        "article_sha256": hashlib.sha256(raw_article).hexdigest(),
         "title": title,
         "cover_sha256": hashlib.sha256(cover.read_bytes()).hexdigest() if cover else None,
     }
@@ -77,19 +78,21 @@ def _existing_marker_outcome(marker: Path, key: str) -> dict:
             "reason": "已有发送尝试或记录缺失；未再次提交，请人工核验平台草稿"}
 
 
-def existing_attempt_outcome(*, platform, account, article, title, cover=None,
-                            assets=(), state_root=None) -> dict | None:
+def existing_attempt_outcome(*, platform, account, article=None, title, cover=None,
+                            assets=(), state_root=None, article_bytes=None) -> dict | None:
     """Return the refusal for an existing attempt marker without reserving or sending.
 
     Callers use this before starting Playwright so a replay is refused without
     importing a browser driver. ``submit_platform_draft_once`` still performs
-    the atomic reservation before any send.
+    the atomic reservation before any send. ``article_bytes`` lets a caller
+    (Weibo) precheck the rendered HTML before writing pack files.
     """
     if not account.strip():
         raise ValueError("An account is required")
     try:
         key = _attempt_key(platform=platform, account=account, article=article,
-                           title=title, cover=cover, assets=assets)
+                           title=title, cover=cover, assets=assets,
+                           article_bytes=article_bytes)
     except OSError:
         return {"ok": False, "status": "attempt_state_unavailable", "reason": "Cannot prepare attempt"}
     marker = (Path(state_root) if state_root else ATTEMPT_ROOT) / key

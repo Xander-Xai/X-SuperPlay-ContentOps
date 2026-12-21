@@ -13,7 +13,7 @@ from collections import Counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.platforms import graphic_specs  # noqa: E402
+from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 from contentops.workflow import preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
@@ -25,9 +25,11 @@ PLATFORMS = {
     "csdn": ("csdn_deliver.py", "articles"),
     "juejin": ("juejin_deliver.py", "articles"),
     "toutiao": ("toutiao_deliver.py", "articles"),
-    "weibo": ("weibo_deliver.py", "short-form"),
+    "weibo": ("weibo_deliver.py", "headline-article+feed"),
     "x": ("x_deliver.py", "short-form"),
 }
+#: Platforms whose adapter is locked to the primary 1024 account. Kept as the
+#: stable blocker label; the actual scope comes from graphic_brief.allowed_accounts.
 ACCOUNT_LOCKED = {"zhihu", "juejin", "toutiao", "csdn", "weibo"}
 CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
@@ -124,7 +126,17 @@ def target_metadata(project, row):
         if not row["content_id"]:
             raise ValueError("set the X content ID")
         return shared_copy.inside(project, f'posts/{row["content_id"]}.json')
-    return shared_copy.inside(project, "weibo-post.json" if platform == "weibo" else "brief.json")
+    if platform == "weibo":
+        brief_path = project / "brief.json"
+        post_path = project / "weibo-post.json"
+        if brief_path.is_file() and post_path.is_file():
+            # Raises AMBIGUOUS_PROJECT_INPUT when the two disagree; the plan
+            # records TARGET_COPY_UNREADABLE instead of picking arbitrarily.
+            graphic_brief.load_delivery_brief(project, "weibo")
+        if brief_path.is_file():
+            return shared_copy.inside(project, "brief.json")
+        return shared_copy.inside(project, "weibo-post.json")
+    return shared_copy.inside(project, "brief.json")
 
 
 def copy_digest(project, row, metadata):
@@ -135,6 +147,7 @@ def copy_digest(project, row, metadata):
         text = "\n".join(copy)
     else:
         if row["platform"] == "weibo":
+            metadata = graphic_brief.brief_to_weibo_post(metadata)
             content_id = metadata.get("content_id") or "weibo-001"
             if not isinstance(content_id, str) or not CONTENT_ID.fullmatch(content_id):
                 raise ValueError("invalid Weibo content ID")
@@ -189,10 +202,13 @@ def plan(root, manifest):
         platform, account = row["platform"], row["account"]
         script, role = PLATFORMS[platform]
         blockers = []
+        allowed = graphic_brief.allowed_accounts(platform)
+        account_allowed = (not allowed) or account in allowed
         if not (root / "scripts" / script).is_file():
             blockers.append("ADAPTER_UNAVAILABLE")
-        elif platform in ACCOUNT_LOCKED and account != ACCOUNTS[0]:
-            blockers.append("ADAPTER_LOCKED_TO_1024")
+        elif not account_allowed:
+            blockers.append("ADAPTER_LOCKED_TO_1024" if platform in ACCOUNT_LOCKED
+                            else "ACCOUNT_NOT_ALLOWED")
         if ("gzh" if platform == "wechat_article" else platform) not in permissions[account]:
             blockers.append("PLATFORM_NOT_AUTHORIZED")
         if not row["platform_account"].strip():
@@ -216,6 +232,8 @@ def plan(root, manifest):
                     blockers.append("TARGET_ACCOUNT_MISMATCH")
         planned.append({**row, "role": role, "adapter": script, "blockers": blockers,
                         "copy_sha256": fingerprint,
+                        "allowed_accounts": list(allowed),
+                        "account_allowed": bool(account_allowed),
                         "status": "BLOCKED" if blockers else "READY_TO_BUILD",
                         "binding": "NAMED" if row["platform_account"].strip() else "UNCONFIRMED"})
     duplicate = Counter((row["platform"], row["copy_sha256"]) for row in planned if row["copy_sha256"])

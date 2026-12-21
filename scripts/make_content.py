@@ -188,7 +188,9 @@ def _render_article(project: Path, html: Path) -> str:
         return hidden_run(argv, timeout=timeout, check=False, env=env)
 
     try:
-        p = plan(project, html_path=html, runtime_root=ROOT / ".runtime" / "easel")
+        from contentops.easel import pins
+        runtime_root = pins.active_root(ROOT, fallback=True)
+        p = plan(project, html_path=html, runtime_root=runtime_root)
         receipt = run(p, runner=runner, article_python=sys.executable)
         write_receipt(receipt, project)
         return str(receipt.get("status"))

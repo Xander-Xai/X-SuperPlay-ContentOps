@@ -2,7 +2,8 @@
 """Unified end-to-end Juejin (掘金) delivery pipeline for X-SuperPlay 1024.
 
 Runs the complete fail-closed chain from a reviewed project directory:
-  brief.json + article.md -> deterministic audit & de-AI lint
+  brief.json + article.md -> shared brief/account/upstream gate
+  -> deterministic audit & de-AI lint
   -> 16:9 cover (1600x900) + local preview HTML (+ optional PNG)
   -> Playwright login probe (when --probe / --execute)
   -> Juejin draft push (inline images -> CDN, title, body, category, tags,
@@ -24,7 +25,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
     ensure_playwright_browsers_path,
@@ -35,6 +36,9 @@ from contentops.platforms.juejin_delivery import (  # noqa: E402
     render_juejin_preview_html,
     validate_juejin_package,
 )
+
+SCHEMA = "contentops.juejin-deliver/v1"
+PLATFORM = "juejin"
 
 
 def _configure_stdio() -> None:
@@ -47,14 +51,30 @@ def _configure_stdio() -> None:
                 pass
 
 
-def _fail(stage: str, reason: str, project_dir: Path, extra: dict[str, Any] | None = None) -> int:
-    payload: dict[str, Any] = {
-        "schema": "contentops.juejin-deliver/v1",
-        "status": "BLOCKED",
-        "failed_stage": stage,
-        "reason": reason,
-        **(extra or {}),
-    }
+def _fail(
+    stage: str,
+    reason: str,
+    project_dir: Path,
+    extra: dict[str, Any] | None = None,
+    *,
+    account_slug: str = "",
+    gate: dict[str, Any] | None = None,
+    upstream_gate: str | None = None,
+    warnings: list[Any] | None = None,
+) -> int:
+    payload = graphic_brief.receipt_envelope(
+        PLATFORM,
+        schema=SCHEMA,
+        status="BLOCKED",
+        account_slug=account_slug,
+        gate=gate,
+        upstream_gate=upstream_gate,
+        failed_stage=stage,
+        reason=reason,
+        warnings=warnings,
+        extra=extra,
+    )
+    payload = graphic_brief.sanitize_receipt(payload, project_dir)
     (project_dir / "juejin-delivery-receipt.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -71,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--regen-cover", action="store_true", help="Render 1600x900 Swiss-editorial cover from brief.json")
     parser.add_argument("--preview-png", action="store_true", help="Also capture preview.png of rendered preview.html")
     parser.add_argument("--probe", action="store_true", help="Probe Juejin login state without writing a draft")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Push complete draft to Juejin and verify via readback")
     parser.add_argument("--profile", default=str(DEFAULT_PROFILE_DIR), help="Persistent browser profile directory")
     args = parser.parse_args(argv)
@@ -90,14 +112,60 @@ def main(argv: list[str] | None = None) -> int:
     if not md_path.is_file():
         return _fail("markdown_check", f"缺少 article.md: {md_path}", project_dir)
 
-    brief = json.loads(brief_path.read_text(encoding="utf-8"))
+    try:
+        brief = graphic_brief.load_delivery_brief(project_dir, PLATFORM)
+    except graphic_brief.BriefError as exc:
+        return _fail("brief_check", str(exc), project_dir)
+
+    brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
+    account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "x-superplay-1024").strip()
+    upstream = graphic_brief.upstream_review_state(
+        project_dir, brief, require=args.require_upstream_review)
+    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+    brief_warnings = list(brief_validation.warnings)
+
+    if brief_validation.blockers:
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(brief_validation.blockers) + list(upstream.get("blockers") or []),
+            publish_authorized_claim=bool(brief.get("publish_authorized")),
+            mode="draft",
+        )
+        return _fail(
+            "brief_check",
+            "; ".join(brief_validation.blockers),
+            project_dir,
+            {"blockers": brief_validation.blockers,
+             "schema_state": brief_validation.schema_state},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
+    if not upstream.get("ok"):
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(upstream.get("blockers") or []),
+            publish_authorized_claim=bool(brief.get("publish_authorized")),
+            mode="draft",
+        )
+        return _fail(
+            "upstream_review",
+            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            project_dir,
+            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate="BLOCKED",
+            warnings=brief_warnings,
+        )
+
     md_text = md_path.read_text(encoding="utf-8")
 
     title = str(brief.get("title") or "").strip()
     category = str(brief.get("category") or "").strip()
     tags = [str(t).strip() for t in (brief.get("tags") or []) if str(t).strip()]
     digest = str(brief.get("digest") or brief.get("summary") or "").strip()
-    account_slug = str(brief.get("account_slug") or "x-superplay-1024").strip()
 
     validation = validate_juejin_package(
         title=title,
@@ -107,41 +175,55 @@ def main(argv: list[str] | None = None) -> int:
         digest=digest,
         project_dir=project_dir,
     )
+    claim = bool(brief.get("publish_authorized"))
     if not validation.ok:
-        return _fail("validation_gate", "掘金内容门禁未通过", project_dir, {"validation": validation.as_dict()})
-
-    if args.execute:
         gate = delivery_gate.authorize_delivery(
-            "juejin",
+            PLATFORM,
             blockers=list(validation.blockers),
-            publish_authorized_claim=False,
+            publish_authorized_claim=claim,
             mode="draft",
         )
-        if not gate.allowed:
-            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+        return _fail(
+            "validation_gate",
+            "掘金内容门禁未通过",
+            project_dir,
+            {"validation": validation.as_dict(), "gate": gate.to_dict()},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(validation.warnings),
+        )
+
+    gate = delivery_gate.authorize_delivery(
+        PLATFORM,
+        blockers=list(validation.blockers),
+        publish_authorized_claim=claim,
+        mode="draft",
+    )
+    gate_dict = gate.to_dict()
+    if not gate.allowed:
+        return _fail(
+            "delivery_gate",
+            "; ".join(gate.reasons),
+            project_dir,
+            {"gate": gate_dict},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(validation.warnings),
+        )
 
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
-        art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
-        art_path = (Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)) if art_ref else None
-        render_juejin_cover_png(
-            out_path=cover_path,
-            title=str(brief.get("cover_title") or title),
-            kicker=str(brief.get("cover_kicker") or "X·超玩 1024 · 工程实测"),
-            subtitle=str(brief.get("cover_subtitle") or ""),
-            art_path=art_path,
-        )
-    if not cover_path.is_file():
-        return _fail("cover_check", f"缺少 16:9 封面图: {cover_path}", project_dir)
-
     juejin_assets = []
     for ref in extract_local_markdown_images(md_text):
         asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
         juejin_assets.append(asset.resolve())
 
-    if args.execute:
+    def _attempt_precheck() -> int | None:
+        if not args.execute:
+            return None
         existing = draft_attempts.existing_attempt_outcome(
-            platform="juejin",
+            platform=PLATFORM,
             account=account_slug,
             article=md_path,
             title=title,
@@ -154,7 +236,45 @@ def main(argv: list[str] | None = None) -> int:
                 str(existing.get("reason") or existing.get("status")),
                 project_dir,
                 {"attempt": existing},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
             )
+        return None
+
+    prechecked = False
+    if args.execute and cover_path.is_file():
+        blocked = _attempt_precheck()
+        if blocked is not None:
+            return blocked
+        prechecked = True
+
+    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+        art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
+        art_path = (Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)) if art_ref else None
+        render_juejin_cover_png(
+            out_path=cover_path,
+            title=str(brief.get("cover_title") or title),
+            kicker=str(brief.get("cover_kicker") or "X·超玩 1024 · 工程实测"),
+            subtitle=str(brief.get("cover_subtitle") or ""),
+            art_path=art_path,
+        )
+    if not cover_path.is_file():
+        return _fail(
+            "cover_check",
+            f"缺少 16:9 封面图: {cover_path}",
+            project_dir,
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
+
+    if args.execute and not prechecked:
+        blocked = _attempt_precheck()
+        if blocked is not None:
+            return blocked
 
     preview_html = render_juejin_preview_html(
         title=title,
@@ -184,20 +304,37 @@ def main(argv: list[str] | None = None) -> int:
     if not args.execute:
         probe_res = probe_juejin_login(profile_dir) if args.probe else None
         if args.probe and not (probe_res or {}).get("ok"):
-            return _fail("probe", "掘金登录态探测失败", project_dir, {"probe": probe_res})
-        result: dict[str, Any] = {
-            "schema": "contentops.juejin-deliver/v1",
-            "status": "DRY_RUN_READY",
-            "account_slug": account_slug,
-            "title": title,
-            "category": category,
-            "tags": tags,
-            "cover_path": str(cover_path),
-            "preview_html": str(preview_html_path),
-            "preview_png": str(preview_png_path) if preview_png_path else None,
-            "validation": validation.as_dict(),
-            "probe": probe_res,
-        }
+            return _fail(
+                "probe",
+                "掘金登录态探测失败",
+                project_dir,
+                {"probe": probe_res},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
+            )
+        result = graphic_brief.receipt_envelope(
+            PLATFORM,
+            schema=SCHEMA,
+            status="DRY_RUN_READY",
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(validation.warnings),
+            extra={
+                "title": title,
+                "category": category,
+                "tags": tags,
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+                "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
+                "validation": validation.as_dict(),
+                "probe": probe_res,
+                "schema_state": brief_validation.schema_state,
+            },
+        )
+        result = graphic_brief.sanitize_receipt(result, project_dir)
         (project_dir / "juejin-delivery-receipt.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -207,7 +344,16 @@ def main(argv: list[str] | None = None) -> int:
 
     probe_res = probe_juejin_login(profile_dir)
     if not probe_res.get("ok"):
-        return _fail("probe", "掘金登录态不可用，无法写入草稿", project_dir, {"probe": probe_res})
+        return _fail(
+            "probe",
+            "掘金登录态不可用，无法写入草稿",
+            project_dir,
+            {"probe": probe_res},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
 
     readback_png = project_dir / "juejin-draft-readback.png"
 
@@ -225,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     submitted = draft_attempts.submit_platform_draft_once(
-        platform="juejin",
+        platform=PLATFORM,
         account=account_slug,
         article=md_path,
         title=title,
@@ -240,25 +386,45 @@ def main(argv: list[str] | None = None) -> int:
             str(submitted.get("reason") or submitted.get("status")),
             project_dir,
             {"attempt": submitted},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
         )
     push_res = submitted
     if not push_res.get("ok"):
-        return _fail("readback_verify", "掘金草稿回读校验未通过", project_dir, {"push": push_res})
+        return _fail(
+            "readback_verify",
+            "掘金草稿回读校验未通过",
+            project_dir,
+            {"push": push_res},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
 
-    summary = {
-        "schema": "contentops.juejin-deliver/v1",
-        "status": "DRAFT_VERIFIED",
-        "account_slug": account_slug,
-        "user_name": probe_res.get("user_name"),
-        "draft_id": push_res.get("draft_id"),
-        "draft_url": push_res.get("draft_url"),
-        "published": False,
-        "cover_path": str(cover_path),
-        "preview_html": str(preview_html_path),
-        "readback_screenshot": str(readback_png),
-        "uploaded_images": push_res.get("uploaded_images", []),
-        "readback": push_res.get("readback"),
-    }
+    summary = graphic_brief.receipt_envelope(
+        PLATFORM,
+        schema=SCHEMA,
+        status="DRAFT_VERIFIED",
+        account_slug=account_slug,
+        gate=gate_dict,
+        upstream_gate=upstream_gate,
+        warnings=brief_warnings + list(validation.warnings),
+        extra={
+            "user_name": probe_res.get("user_name"),
+            "draft_id": push_res.get("draft_id"),
+            "draft_url": push_res.get("draft_url"),
+            "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+            "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+            "readback_screenshot": graphic_brief.relative_ref(readback_png, project_dir),
+            "uploaded_images": push_res.get("uploaded_images", []),
+            "readback": push_res.get("readback"),
+            "validation": validation.as_dict(),
+        },
+    )
+    summary = graphic_brief.sanitize_receipt(summary, project_dir)
     (project_dir / "juejin-delivery-receipt.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

@@ -207,6 +207,18 @@ def test_extract_and_rewrite_inline_local_images() -> None:
     assert "data:image/png;base64,AAA" in rewritten
 
 
+def test_over_hard_title_and_body_are_blockers_not_silent_truncation() -> None:
+    long_title = wechat_draft.build_articles(dict(ARTICLE, title="超" * 65), DNA, thumb_media_id="mid")
+    assert long_title["state"] == "BLOCKED"
+    blockers = [i["code"] for i in long_title["issues"] if i["severity"] == "blocker"]
+    assert "TITLE_OVER_HARD_LIMIT" in blockers, long_title["issues"]
+    long_body = wechat_draft.build_articles(
+        dict(ARTICLE, content="<p>" + "文" * 20001 + "</p>"), DNA, thumb_media_id="mid")
+    assert long_body["state"] == "BLOCKED"
+    blockers = [i["code"] for i in long_body["issues"] if i["severity"] == "blocker"]
+    assert "BODY_OVER_HARD_LIMIT" in blockers, long_body["issues"]
+
+
 def test_readback_handles_wechat_cdn_img_rewrite() -> None:
     sent = {
         "title": "标题",

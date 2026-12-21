@@ -213,6 +213,144 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     assert any((tmp_path / "attempts").iterdir())
 
 
+def test_weibo_top_level_cli_and_brief_json_input(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    from contentops.platforms import graphic_brief
+
+    proj = _seed_project(tmp_path)
+    data = json.loads((proj / "weibo-post.json").read_text(encoding="utf-8"))
+    brief = graphic_brief.weibo_post_to_brief(data)
+    brief["schema"] = graphic_brief.DELIVERY_BRIEF_SCHEMA
+    brief["platform"] = "weibo"
+    (proj / "weibo-post.json").unlink()
+    (proj / "brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = weibo_deliver.main(["--project", str(proj)])
+    assert rc == 0, buf.getvalue()
+    payload = json.loads(buf.getvalue())
+    assert payload["status"] == "DRY_RUN_READY"
+    assert payload["platform"] == "weibo"
+    assert payload["published"] is False
+    assert (proj / "deliveries" / "20261220-wb-001" / "weibo-article.html").is_file()
+    assert (proj / "deliveries" / "20261220-wb-001" / "preview-weibo.html").is_file()
+
+    # Both files present and disagreeing -> AMBIGUOUS_PROJECT_INPUT, receipt written.
+    disagreeing = dict(data, title="另一个不同的标题")
+    (proj / "weibo-post.json").write_text(json.dumps(disagreeing, ensure_ascii=False), encoding="utf-8")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = weibo_deliver.main(["--project", str(proj)])
+    assert rc == 2
+    payload = json.loads(buf.getvalue())
+    assert payload["status"] == "BLOCKED"
+    assert payload["reason"] == "AMBIGUOUS_PROJECT_INPUT"
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["published"] is False
+
+
+def test_weibo_failure_paths_write_blocked_receipts(tmp_path: Path) -> None:
+    import contextlib
+    import io
+
+    proj = _seed_project(tmp_path)
+    post_file = proj / "weibo-post.json"
+    post = json.loads(post_file.read_text(encoding="utf-8"))
+    post["publish_authorized"] = True
+    post_file.write_text(json.dumps(post, ensure_ascii=False), encoding="utf-8")
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+    assert rc == 2
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["reason"] == "PACK_GATES_BLOCKED"
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+    assert receipt["production_ready"] is False
+    assert receipt["generated_at"]
+    assert receipt["platform"] == "weibo"
+    assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+
+    # Validation failure (missing evidence lock) also writes a blocked receipt.
+    other = _seed_project(tmp_path / "other")
+    (other / "evidence" / "evidence-lock.json").unlink()
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = weibo_deliver.main(["publish", "--project", str(other), "--execute"])
+    assert rc == 2
+    receipt = json.loads((other / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["reason"] == "PACK_GATES_BLOCKED"
+    assert any("EVIDENCE_MISSING" in b for b in receipt["blockers"])
+
+
+def test_weibo_not_logged_in_writes_blocked_receipt(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import types
+    from contentops.platforms import draft_attempts
+
+    proj = _seed_project(tmp_path)
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    @contextlib.contextmanager
+    def _fake_bridge(_pw, open_url=""):
+        yield {"token": "t", "context": object()}
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        if args[:1] == ["auth"]:
+            return {"returncode": 0, "stdout": "未登录 weibo", "stderr": "", "bridge_connected": True}
+        raise AssertionError("sync must not run when logged out")
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "bridge": weibo_deliver.wcs_bridge.bridge_session,
+        "run": weibo_deliver.wcs_bridge.run_cli,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        weibo_deliver.wcs_bridge.bridge_session = _fake_bridge
+        weibo_deliver.wcs_bridge.run_cli = _fake_run_cli
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        weibo_deliver.wcs_bridge.bridge_session = saved["bridge"]
+        weibo_deliver.wcs_bridge.run_cli = saved["run"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert rc == 2
+    receipt = json.loads((proj / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["reason"] == "WEIBO_NOT_LOGGED_IN"
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+    assert receipt["production_ready"] is False
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -223,6 +361,9 @@ if __name__ == "__main__":
         ("test_readback_check_rejects_login_redirect", test_readback_check_rejects_login_redirect, False),
         ("test_weibo_execute_refuses_when_delivery_gate_denies", test_weibo_execute_refuses_when_delivery_gate_denies, True),
         ("test_weibo_execute_routes_through_draft_attempt_and_blocks_replay", test_weibo_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_weibo_top_level_cli_and_brief_json_input", test_weibo_top_level_cli_and_brief_json_input, True),
+        ("test_weibo_failure_paths_write_blocked_receipts", test_weibo_failure_paths_write_blocked_receipts, True),
+        ("test_weibo_not_logged_in_writes_blocked_receipt", test_weibo_not_logged_in_writes_blocked_receipt, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -230,4 +371,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 6 weibo_deliver tests passed.")
+    print("All 9 weibo_deliver tests passed.")

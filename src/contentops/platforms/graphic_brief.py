@@ -1,0 +1,815 @@
+"""One delivery-brief contract and account policy for every graphic writer.
+
+Why this module exists
+----------------------
+Before Round 2, each of the six draft writers read its own ``brief.json``
+(Weibo read ``weibo-post.json``) with ad-hoc field checks. Account scope lived
+only in the planner, ``publish_authorized: true`` was ignored by every writer,
+and none of them could bind an upstream pre-copy research / copy-review
+approval. This module is the single validator they all share:
+
+* schema ``contentops.graphic-delivery-brief/v1`` (legacy ``contentops.gzh-brief/v1``
+  and unschema'd legacy fixtures are accepted with an explicit warning);
+* account DNA exists, authorises the platform through ``platform_roles`` and is
+  inside the canonical ``allowed_accounts(platform)`` scope;
+* ``publish_authorized: true`` is refused — a draft may never assert it;
+* optional ``upstream`` digest binding and the upstream research + delivery
+  copy-review hook used when ``00_preresearch/`` or ``00_brief/brief.json``
+  exists (or ``--require-upstream-review`` is passed).
+
+It also owns the Weibo projection between ``brief.json`` and the legacy
+``weibo-post.json``. Nothing here starts a browser, calls a network or writes a
+platform draft.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from . import graphic_specs
+
+ROOT = Path(__file__).resolve().parents[3]
+
+DELIVERY_BRIEF_SCHEMA = "contentops.graphic-delivery-brief/v1"
+GZH_BRIEF_SCHEMA = "contentops.gzh-brief/v1"
+ACCEPTED_BRIEF_SCHEMAS = (DELIVERY_BRIEF_SCHEMA, GZH_BRIEF_SCHEMA)
+LEGACY_SCHEMA_WARNING = "LEGACY_UNSCHEMA"
+
+#: DNA role key for a platform when it differs from the platform id.
+PLATFORM_ROLE_KEYS = {"wechat_article": "gzh"}
+ROLE_STATUSES = frozenset({"ACTIVE", "DERIVED", "EXPERIMENT"})
+
+#: Canonical account scope used until (and unless) ``graphic_specs`` declares
+#: ``allowed_accounts(platform)``. The planner and all six writers read this.
+FALLBACK_ALLOWED_ACCOUNTS: dict[str, tuple[str, ...]] = {
+    "wechat_article": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "zhihu": ("x-superplay-1024",),
+    "juejin": ("x-superplay-1024",),
+    "toutiao": ("x-superplay-1024",),
+    "csdn": ("x-superplay-1024",),
+    "weibo": ("x-superplay-1024",),
+    "x": ("x-superplay-1024", "x-superplay-future-intelligence"),
+}
+
+DELIVERY_PLATFORMS = ("wechat_article", "zhihu", "juejin", "toutiao", "csdn", "weibo")
+
+
+class BriefError(ValueError):
+    """A delivery brief could not be loaded; ``code`` is the stable refusal."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+
+
+class BriefBuildError(ValueError):
+    """A brief builder refused an account, pillar or platform."""
+
+
+@dataclass
+class BriefValidation:
+    """The recorded answer of the shared brief validator."""
+
+    ok: bool
+    platform: str
+    account_slug: str
+    schema_state: str
+    blockers: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "platform": self.platform,
+            "account_slug": self.account_slug,
+            "schema_state": self.schema_state,
+            "blockers": list(self.blockers),
+            "warnings": list(self.warnings),
+        }
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _sha_file(path: Path) -> str | None:
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def allowed_accounts(platform: str) -> tuple[str, ...]:
+    """The canonical account scope for ``platform``.
+
+    Reads ``graphic_specs.allowed_accounts`` when a later revision of the
+    platform spec module provides it, otherwise the frozen map above.
+    """
+    try:
+        helper = getattr(graphic_specs, "allowed_accounts", None)
+        if callable(helper):
+            values = helper(platform)
+            if values:
+                return tuple(str(value) for value in values)
+    except (KeyError, ValueError, AttributeError, graphic_specs.SpecError):
+        pass
+    return FALLBACK_ALLOWED_ACCOUNTS.get(platform, ())
+
+
+def load_dna(account_slug: str, root: Path | str = ROOT) -> dict[str, Any] | None:
+    path = Path(root) / "config" / "accounts" / f"{str(account_slug).strip()}.json"
+    return _read_json(path)
+
+
+def _norm_cover(value: Any) -> str:
+    if isinstance(value, dict):
+        return str(value.get("path") or value.get("cover") or "").strip()
+    return str(value or "").strip()
+
+
+def _norm_images(value: Any) -> list[dict[str, str]]:
+    images: list[dict[str, str]] = []
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict):
+                path = str(item.get("path") or "").strip()
+                if path:
+                    images.append({"path": path, "alt": str(item.get("alt") or "")})
+            elif isinstance(item, str) and item.strip():
+                images.append({"path": item.strip(), "alt": ""})
+    return images
+
+
+def _norm_red_team(value: Any) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def _normalize_weibo_fields(post: dict[str, Any]) -> dict[str, Any]:
+    out = dict(post)
+    out["platform"] = "weibo"
+    out["account_slug"] = str(post.get("account_slug") or "").strip()
+    out["title"] = str(post.get("title") or "").strip()
+    out["content_id"] = str(post.get("content_id") or "")
+    out["lead"] = str(post.get("lead") or "")
+    out["feed_post"] = str(post.get("feed_post") or "")
+    out["article_path"] = str(post.get("article_path") or "article.md")
+    out["cover"] = _norm_cover(post.get("cover"))
+    out["images"] = _norm_images(post.get("images"))
+    out["red_team"] = _norm_red_team(post.get("red_team"))
+    return out
+
+
+def weibo_post_to_brief(post: dict[str, Any]) -> dict[str, Any]:
+    """Project a legacy ``weibo-post.json`` into the delivery-brief shape."""
+    out = _normalize_weibo_fields(post)
+    out.setdefault("schema", DELIVERY_BRIEF_SCHEMA)
+    return out
+
+
+def brief_to_weibo_post(brief: dict[str, Any]) -> dict[str, Any]:
+    """Project the Weibo extension of a delivery brief into ``weibo-post.json``."""
+    normalized = _normalize_weibo_fields(brief)
+    return {
+        key: normalized[key]
+        for key in ("content_id", "account_slug", "title", "lead", "feed_post",
+                    "article_path", "cover", "images", "red_team")
+    }
+
+
+def _weibo_disagreement_view(value: dict[str, Any]) -> dict[str, Any]:
+    post = brief_to_weibo_post(value)
+    post["content_id"] = post["content_id"] or "weibo-001"
+    post["publish_authorized"] = bool(value.get("publish_authorized"))
+    return post
+
+
+def load_delivery_brief(project_dir: Path | str, platform: str) -> dict[str, Any]:
+    """Load the brief for ``platform`` from ``project_dir``.
+
+    For Weibo, ``brief.json`` is preferred and legacy ``weibo-post.json`` is
+    projected. If both exist and disagree the project input is ambiguous and is
+    refused with ``AMBIGUOUS_PROJECT_INPUT``.
+    """
+    project = Path(project_dir)
+    brief_path = project / "brief.json"
+    if platform == "weibo":
+        post_path = project / "weibo-post.json"
+        has_brief = brief_path.is_file()
+        has_post = post_path.is_file()
+        if has_brief and has_post:
+            brief = _read_json(brief_path)
+            post = _read_json(post_path)
+            if brief is None:
+                raise BriefError("BRIEF_UNREADABLE", f"{brief_path.name} is not a JSON object")
+            if post is None:
+                raise BriefError("BRIEF_UNREADABLE", f"{post_path.name} is not a JSON object")
+            if _weibo_disagreement_view(brief) != _weibo_disagreement_view(post):
+                raise BriefError(
+                    "AMBIGUOUS_PROJECT_INPUT",
+                    "brief.json and weibo-post.json disagree; keep one source of truth",
+                )
+            return _normalize_weibo_fields(brief)
+        if has_brief:
+            brief = _read_json(brief_path)
+            if brief is None:
+                raise BriefError("BRIEF_UNREADABLE", f"{brief_path.name} is not a JSON object")
+            return _normalize_weibo_fields(brief)
+        if has_post:
+            post = _read_json(post_path)
+            if post is None:
+                raise BriefError("BRIEF_UNREADABLE", f"{post_path.name} is not a JSON object")
+            return _normalize_weibo_fields(post)
+        raise BriefError("BRIEF_MISSING", f"Missing brief.json or weibo-post.json in {project}")
+
+    if not brief_path.is_file():
+        raise BriefError("BRIEF_MISSING", f"缺少 brief.json: {brief_path}")
+    brief = _read_json(brief_path)
+    if brief is None:
+        raise BriefError("BRIEF_UNREADABLE", f"{brief_path.name} is not a JSON object")
+    return brief
+
+
+def load_project_article(project_dir: Path | str, brief: dict[str, Any]) -> str:
+    """Read the article text named by the brief (``article.md`` by default)."""
+    project = Path(project_dir)
+    relative = str(brief.get("article_path") or "article.md")
+    path = Path(relative) if Path(relative).is_absolute() else project / relative
+    if not path.is_file():
+        raise BriefError("ARTICLE_MISSING", f"缺少正文文件: {relative}")
+    return path.read_text(encoding="utf-8")
+
+
+def _contained(project: Path, ref: str) -> bool:
+    try:
+        base = project.resolve()
+        candidate = Path(ref)
+        resolved = candidate.resolve() if candidate.is_absolute() else (base / candidate).resolve()
+        return resolved == base or base in resolved.parents
+    except OSError:
+        return False
+
+
+def _binding_base(project: Path, binding: dict[str, Any]) -> Path:
+    source = binding.get("source_project")
+    if not isinstance(source, str) or not source.strip():
+        return project
+    name = source.strip()
+    if name in (".", project.name):
+        return project
+    candidate = Path(name)
+    tries = [candidate] if candidate.is_absolute() else [project / candidate, project.parent / candidate]
+    for item in tries:
+        try:
+            if item.is_dir():
+                return item.resolve()
+        except OSError:
+            continue
+    return project
+
+
+def _binding_copy_fingerprint(base: Path) -> str:
+    """Fingerprint the copy bytes the upstream project actually carries.
+
+    Works for a routed/graphic project (``02_draft/draft.md`` or ``draft.md``
+    plus ``graphic-input.json``) and for a video project (``script/``), without
+    depending on delivery-only ``article.md`` so writing the projected brief
+    beside the upstream files cannot make the binding stale by itself.
+    """
+    parts: list[bytes] = []
+    for relative in (Path("draft.md"), Path("02_draft") / "draft.md",
+                     Path("graphic-input.json")):
+        source = base / relative
+        if source.is_file():
+            parts.append(b"upstream\0" + relative.as_posix().encode("utf-8")
+                         + b"\0" + source.read_bytes())
+    if parts:
+        return hashlib.sha256(b"\n".join(parts)).hexdigest()
+    if (base / "script").is_dir():
+        from contentops.workflow import copy_review
+        return copy_review.copy_fingerprint(base)
+    return hashlib.sha256(b"").hexdigest()
+
+
+def upstream_binding_blockers(project_dir: Path | str, brief: dict[str, Any]) -> list[str]:
+    """Recompute the optional ``upstream`` digest block; mismatch is STALE."""
+    binding = brief.get("upstream") if isinstance(brief, dict) else None
+    if not isinstance(binding, dict) or not binding:
+        return []
+    base = _binding_base(Path(project_dir), binding)
+    from contentops.workflow import preresearch
+
+    actual = {
+        "route_brief_sha256": _sha_file(base / "00_brief" / "brief.json"),
+        "research_receipt_sha256": _sha_file(base / "receipts" / "precopy-research.json"),
+        "research_artifacts_sha256": preresearch.fingerprint(base),
+        "copy_review_sha256": _sha_file(base / "receipts" / "script-review.json")
+        or _sha_file(base / "receipts" / "delivery-copy-review.json"),
+        "copy_sha256": _binding_copy_fingerprint(base),
+    }
+    blockers: list[str] = []
+    for field_name, value in actual.items():
+        if field_name in binding and binding.get(field_name) is not None:
+            if binding.get(field_name) != value:
+                blockers.append(f"UPSTREAM_BINDING_STALE:{field_name}")
+    return blockers
+
+
+def validate_delivery_brief(
+    brief: dict[str, Any],
+    platform: str,
+    project_dir: Path | str | None = None,
+    root: Path | str = ROOT,
+) -> BriefValidation:
+    """Validate one delivery brief against schema, DNA, account scope and refs."""
+    blockers: list[str] = []
+    warnings: list[str] = []
+
+    if not isinstance(brief, dict):
+        return BriefValidation(False, platform, "", "UNREADABLE",
+                               ["BRIEF_UNREADABLE"], warnings)
+
+    schema = brief.get("schema")
+    if schema in ACCEPTED_BRIEF_SCHEMAS:
+        schema_state = "VALID"
+    elif schema in (None, ""):
+        schema_state = "LEGACY_UNSCHEMA"
+        warnings.append(LEGACY_SCHEMA_WARNING)
+    else:
+        schema_state = "UNSUPPORTED"
+        blockers.append(f"BRIEF_SCHEMA_UNSUPPORTED:{schema}")
+
+    declared_platform = str(brief.get("platform") or "").strip()
+    if declared_platform and declared_platform != platform:
+        blockers.append(f"PLATFORM_MISMATCH:expected={platform},got={declared_platform}")
+
+    slug = str(brief.get("account_slug") or "").strip()
+    if not slug:
+        blockers.append("ACCOUNT_REQUIRED")
+    else:
+        allowed = allowed_accounts(platform)
+        if allowed and slug not in allowed:
+            blockers.append(
+                f"ACCOUNT_NOT_ALLOWED:{platform}:{slug}:allowed={','.join(allowed)}")
+        dna = load_dna(slug, root)
+        if dna is None:
+            blockers.append(f"ACCOUNT_DNA_MISSING:{slug}")
+        else:
+            roles = dna.get("platform_roles") if isinstance(dna.get("platform_roles"), dict) else {}
+            role = roles.get(PLATFORM_ROLE_KEYS.get(platform, platform))
+            authorised = (
+                isinstance(role, dict)
+                and isinstance(role.get("role"), str) and bool(role["role"].strip())
+                and role.get("status") in ROLE_STATUSES
+            )
+            if not authorised:
+                blockers.append(f"PLATFORM_NOT_AUTHORIZED:{platform}:{slug}")
+            pillars = [
+                str(item.get("name")).strip()
+                for item in (dna.get("content_pillars") or [])
+                if isinstance(item, dict) and str(item.get("name") or "").strip()
+            ]
+            pillar = str(brief.get("pillar") or "").strip()
+            if pillar and pillars and pillar not in pillars:
+                if schema_state == "VALID":
+                    blockers.append(f"PILLAR_NOT_IN_DNA:{pillar}")
+                else:
+                    warnings.append(f"PILLAR_NOT_IN_DNA:{pillar}")
+
+    if brief.get("publish_authorized"):
+        blockers.append(
+            "PUBLISH_AUTHORIZED_CLAIM_REFUSED:草稿/简报无权声明 publish_authorized")
+
+    if not str(brief.get("title") or "").strip():
+        blockers.append("TITLE_MISSING")
+
+    if project_dir is not None:
+        project = Path(project_dir)
+        refs: list[tuple[str, str]] = []
+        if brief.get("article_path"):
+            refs.append(("article_path", str(brief["article_path"])))
+        cover = brief.get("cover")
+        cover_ref = _norm_cover(cover)
+        if cover_ref:
+            refs.append(("cover", cover_ref))
+        if brief.get("cover_art"):
+            refs.append(("cover_art", str(brief["cover_art"])))
+        for index, item in enumerate(brief.get("images") or []):
+            if isinstance(item, dict) and item.get("path"):
+                refs.append((f"images[{index}].path", str(item["path"])))
+        for field_name, ref in refs:
+            if not _contained(project, ref):
+                blockers.append(f"REF_ESCAPES_PROJECT:{field_name}:{ref}")
+        if isinstance(brief.get("upstream"), dict) and brief["upstream"]:
+            blockers.extend(upstream_binding_blockers(project, brief))
+
+    blockers = list(dict.fromkeys(blockers))
+    warnings = list(dict.fromkeys(warnings))
+    return BriefValidation(
+        ok=not blockers,
+        platform=platform,
+        account_slug=slug,
+        schema_state=schema_state,
+        blockers=blockers,
+        warnings=warnings,
+    )
+
+
+def upstream_enabled(project_dir: Path | str) -> bool:
+    project = Path(project_dir)
+    return (project / "00_preresearch").is_dir() or (project / "00_brief" / "brief.json").is_file()
+
+
+def upstream_review_state(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    require: bool = False,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Evaluate the upstream research + delivery copy-review hook.
+
+    Auto-enabled when ``00_preresearch/`` or ``00_brief/brief.json`` exists, or
+    explicitly with ``require=True`` (``--require-upstream-review``). Absent and
+    not required => ``NOT_CONFIGURED``. Enabled => research must be current and
+    approved, the delivery copy review must be current and approved, and any
+    ``upstream`` digest block must still match.
+    """
+    project = Path(project_dir)
+    auto = upstream_enabled(project)
+    if not require and not auto:
+        return {
+            "status": "NOT_CONFIGURED",
+            "state": "NOT_CONFIGURED",
+            "upstream_gate": "NOT_CONFIGURED",
+            "ok": True,
+            "required": False,
+            "auto_enabled": False,
+            "blockers": [],
+            "warnings": [],
+            "research": None,
+            "copy_review": None,
+        }
+
+    from contentops.workflow import copy_review, preresearch
+
+    blockers: list[str] = []
+    try:
+        research = preresearch.check(project)
+    except Exception as exc:  # noqa: BLE001 - a broken research gate blocks
+        research = {"ok": False, "state": "UNREADABLE", "detail": str(exc)}
+    if not research.get("ok"):
+        state = str(research.get("state") or "UNKNOWN")
+        code = ("PRECOPY_RESEARCH_STALE" if state == "STALE"
+                else f"PRECOPY_RESEARCH_REQUIRED:{state}")
+        blockers.append(code)
+
+    try:
+        copy_status = copy_review.delivery_review_status(project)
+    except Exception as exc:  # noqa: BLE001
+        copy_status = {"schema": "contentops.copy-gate/v1", "ok": False,
+                       "state": "UNREADABLE", "detail": str(exc)}
+    if not copy_status.get("ok"):
+        state = str(copy_status.get("state") or "NOT_REVIEWED")
+        code = {
+            "NOT_REVIEWED": "COPY_REVIEW_REQUIRED",
+            "STALE": "COPY_REVIEW_STALE",
+            "CHANGES_REQUESTED": "COPY_REVIEW_CHANGES_REQUESTED",
+            "INVALID_RECORD": "COPY_REVIEW_INVALID",
+        }.get(state, f"COPY_REVIEW_REQUIRED:{state}")
+        blockers.append(code)
+
+    if isinstance(brief, dict):
+        blockers.extend(upstream_binding_blockers(project, brief))
+
+    blockers = list(dict.fromkeys(blockers))
+    ok = not blockers
+    status = "APPROVED" if ok else "BLOCKED"
+    return {
+        "status": status,
+        "state": status,
+        "upstream_gate": status,
+        "ok": ok,
+        "required": True,
+        "auto_enabled": auto,
+        "blockers": blockers,
+        "warnings": [],
+        "research": {
+            "ok": research.get("ok"),
+            "state": research.get("state"),
+            "artifacts_sha256": research.get("artifacts_sha256"),
+        },
+        "copy_review": copy_status,
+    }
+
+
+def _platform_from_name(value: Any) -> str:
+    aliases = {
+        "wechat": "wechat_article",
+        "wechat_article": "wechat_article",
+        "gzh": "wechat_article",
+        "zhihu": "zhihu",
+        "juejin": "juejin",
+        "toutiao": "toutiao",
+        "csdn": "csdn",
+        "weibo": "weibo",
+        "x": "x",
+    }
+    return aliases.get(str(value or "").strip().lower(), "")
+
+
+def _check_build_authority(platform: str, account_slug: str, dna: dict[str, Any]) -> None:
+    allowed = allowed_accounts(platform)
+    if platform not in FALLBACK_ALLOWED_ACCOUNTS and not allowed:
+        raise BriefBuildError(f"BLOCKED: 未知平台 {platform!r}")
+    if allowed and account_slug not in allowed:
+        raise BriefBuildError(
+            f"BLOCKED: 账号 {account_slug} 不在平台 {platform} 的 allowed_accounts "
+            f"{list(allowed)} 中 (ACCOUNT_NOT_ALLOWED)")
+    roles = dna.get("platform_roles") if isinstance(dna.get("platform_roles"), dict) else {}
+    role = roles.get(PLATFORM_ROLE_KEYS.get(platform, platform))
+    if not (isinstance(role, dict)
+            and isinstance(role.get("role"), str) and role["role"].strip()
+            and role.get("status") in ROLE_STATUSES):
+        raise BriefBuildError(
+            f"BLOCKED: 账号 {account_slug} 的 DNA platform_roles 未授权平台 "
+            f"{platform} (PLATFORM_NOT_AUTHORIZED)")
+
+
+def build_delivery_brief(
+    *,
+    platform: str,
+    account_slug: str,
+    topic: str = "",
+    pillar: str = "",
+    title: str = "",
+    digest: str = "",
+    cover_hook: str = "",
+    cover_subtitle: str = "",
+    cover_art: str = "",
+    highlights: list[str] | None = None,
+    extra: dict[str, Any] | None = None,
+    schema: str = DELIVERY_BRIEF_SCHEMA,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Build a DNA-bound delivery brief. Refuses unauthorised pillar/account."""
+    platform = str(platform or "").strip()
+    account_slug = str(account_slug or "").strip()
+    if not platform:
+        raise BriefBuildError("BLOCKED: platform 必填")
+    if not account_slug:
+        raise BriefBuildError("BLOCKED: account_slug 必填")
+    dna_path = Path(root) / "config" / "accounts" / f"{account_slug}.json"
+    dna = load_dna(account_slug, root)
+    if dna is None:
+        raise BriefBuildError(f"BLOCKED: 账号 DNA 不存在 {dna_path}")
+    _check_build_authority(platform, account_slug, dna)
+    declared_pillars = [
+        str(item.get("name")).strip()
+        for item in (dna.get("content_pillars") or [])
+        if isinstance(item, dict) and str(item.get("name") or "").strip()
+    ]
+    resolved_pillar = pillar.strip()
+    if not resolved_pillar and declared_pillars:
+        resolved_pillar = declared_pillars[0]
+    if declared_pillars and resolved_pillar not in declared_pillars:
+        raise BriefBuildError(
+            f"BLOCKED: pillar {resolved_pillar!r} 不在账号 {account_slug} 的 "
+            f"content_pillars {declared_pillars} 中")
+    brief: dict[str, Any] = {
+        "schema": schema,
+        "platform": platform,
+        "account_slug": account_slug,
+        "account_name": dna.get("account", account_slug),
+        "role": dna.get("role", ""),
+        "promise": dna.get("promise", ""),
+        "pillar": resolved_pillar,
+        "topic": topic.strip(),
+        "audience": list(dna.get("audience") or [])[:4],
+        "forbidden": list((dna.get("brand") or {}).get("forbidden_effects") or []),
+        "title": (title or topic).strip(),
+        "digest": digest.strip(),
+        "cover_title": (cover_hook or title or topic).strip(),
+        "cover_kicker": f"{resolved_pillar} · NO.01",
+        "cover_subtitle": cover_subtitle.strip(),
+        "cover_art": cover_art.strip(),
+        "highlights": list(highlights or []),
+        "article_path": "article.md",
+    }
+    if extra:
+        brief.update(extra)
+    return brief
+
+
+def project_from_upstream(
+    upstream_project: Path | str,
+    *,
+    platform: str | None = None,
+    account_slug: str | None = None,
+    pillar: str | None = None,
+    title: str | None = None,
+    digest: str | None = None,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Project an approved upstream project into a delivery brief.
+
+    Reads ``00_brief/brief.json`` (router package), ``00_brief/graphic-brief.json``,
+    ``02_draft/draft.md`` or ``draft.md`` and ``receipts/graphic-package.json``
+    when present, and records the ``upstream`` digest binding so later edits are
+    detected as ``UPSTREAM_BINDING_STALE``.
+    """
+    upstream = Path(upstream_project).resolve()
+    if not upstream.is_dir():
+        raise BriefBuildError(f"BLOCKED: 上游项目不存在 {upstream}")
+    route_brief_path = upstream / "00_brief" / "brief.json"
+    route_brief = _read_json(route_brief_path) or {}
+    graphic_brief = _read_json(upstream / "00_brief" / "graphic-brief.json") or {}
+    package = (_read_json(upstream / "receipts" / "graphic-package.json")
+               or _read_json(upstream / "graphic-package.json") or {})
+
+    intent = route_brief.get("intent") if isinstance(route_brief.get("intent"), dict) else {}
+    resolved_platform = _platform_from_name(
+        platform or graphic_brief.get("platform") or package.get("platform") or "")
+    if not resolved_platform:
+        raise BriefBuildError(
+            "BLOCKED: 无法从上游确定平台，请显式传入 --platform")
+    resolved_account = str(
+        account_slug or intent.get("account_id") or route_brief.get("account_id")
+        or graphic_brief.get("account_slug") or package.get("account_slug") or ""
+    ).strip()
+    if not resolved_account:
+        raise BriefBuildError(
+            "BLOCKED: 上游项目无法确定 account_slug (intent.account_id)")
+
+    draft_text = ""
+    for relative in (Path("02_draft") / "draft.md", Path("draft.md")):
+        candidate = upstream / relative
+        if candidate.is_file():
+            draft_text = candidate.read_text(encoding="utf-8")
+            break
+    heading = next(
+        (line.lstrip("#").strip() for line in draft_text.splitlines()
+         if line.lstrip().startswith("#")), "")
+    topic = str(intent.get("topic") or route_brief.get("topic")
+                or graphic_brief.get("title") or package.get("title") or "").strip()
+    resolved_title = str(
+        title or graphic_brief.get("title") or package.get("title") or heading or topic
+    ).strip()
+    candidate = route_brief.get("candidate") if isinstance(route_brief.get("candidate"), dict) else {}
+    resolved_digest = str(digest or candidate.get("thesis") or "").strip()
+    if not resolved_digest and draft_text:
+        for block in draft_text.split("\n\n"):
+            text = " ".join(
+                line.strip() for line in block.splitlines()
+                if line.strip() and not line.lstrip().startswith(("#", "!", "`", "-", "*", "|"))
+            ).strip()
+            if text:
+                resolved_digest = text[:120]
+                break
+
+    brief = build_delivery_brief(
+        platform=resolved_platform,
+        account_slug=resolved_account,
+        topic=topic or resolved_title,
+        pillar=pillar or "",
+        title=resolved_title,
+        digest=resolved_digest,
+        root=root,
+    )
+
+    from contentops.workflow import preresearch
+
+    binding: dict[str, Any] = {"source_project": upstream.name}
+    route_sha = _sha_file(route_brief_path)
+    if route_sha:
+        binding["route_brief_sha256"] = route_sha
+    receipt_sha = _sha_file(upstream / "receipts" / "precopy-research.json")
+    if receipt_sha:
+        binding["research_receipt_sha256"] = receipt_sha
+    research_sha = preresearch.fingerprint(upstream)
+    if research_sha:
+        binding["research_artifacts_sha256"] = research_sha
+    copy_record = upstream / "receipts" / "script-review.json"
+    if not copy_record.is_file():
+        copy_record = upstream / "receipts" / "delivery-copy-review.json"
+    copy_review_sha = _sha_file(copy_record)
+    if copy_review_sha:
+        binding["copy_review_sha256"] = copy_review_sha
+    binding["copy_sha256"] = _binding_copy_fingerprint(upstream)
+    brief["upstream"] = binding
+    return brief
+
+
+# ---------------------------------------------------------------------------
+# Receipt helpers shared by the six writers
+# ---------------------------------------------------------------------------
+
+
+def now_iso() -> str:
+    return _now()
+
+
+def relative_ref(path: Path | str | None, project_dir: Path | str) -> str | None:
+    """A project-relative logical ref, never an absolute host path."""
+    if path is None or str(path) == "":
+        return None
+    candidate = Path(path)
+    try:
+        base = Path(project_dir).resolve()
+        resolved = candidate.resolve()
+        return "project://" + resolved.relative_to(base).as_posix()
+    except (ValueError, OSError):
+        return "external/" + candidate.name
+
+
+def sanitize_receipt(value: Any, project_dir: Path | str) -> Any:
+    """Recursively replace absolute project/repo paths with logical refs.
+
+    Receipts may be shared or copied; an absolute host path would leak the
+    machine layout and break reproducibility. Project paths become
+    ``project://...`` and repository paths become ``repo://...``.
+    """
+    replacements: list[tuple[str, str]] = []
+    base = Path(project_dir).resolve()
+    for variant in {str(base), base.as_posix(), str(pathlib_win(base))}:
+        if variant and variant not in (".", "/"):
+            replacements.append((variant, "project://"))
+    repo = Path(ROOT).resolve()
+    for variant in {str(repo), repo.as_posix(), str(pathlib_win(repo))}:
+        if variant and variant not in (".", "/"):
+            replacements.append((variant, "repo://"))
+    replacements.sort(key=lambda item: len(item[0]), reverse=True)
+
+    def clean(item: Any) -> Any:
+        if isinstance(item, str):
+            text = item
+            for old, new in replacements:
+                text = text.replace(old + "\\", new).replace(old + "/", new).replace(old, new)
+            return text
+        if isinstance(item, dict):
+            return {key: clean(val) for key, val in item.items()}
+        if isinstance(item, list):
+            return [clean(val) for val in item]
+        if isinstance(item, tuple):
+            return tuple(clean(val) for val in item)
+        return item
+
+    return clean(value)
+
+
+def pathlib_win(path: Path) -> str:
+    return str(path).replace("/", "\\")
+
+
+def receipt_envelope(
+    platform: str,
+    *,
+    schema: str,
+    status: str,
+    account_slug: str = "",
+    gate: dict[str, Any] | None = None,
+    upstream_gate: str | None = None,
+    failed_stage: str | None = None,
+    reason: str | None = None,
+    warnings: Iterable[Any] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The common receipt envelope every draft writer emits."""
+    payload: dict[str, Any] = {
+        "schema": schema,
+        "platform": platform,
+        "status": status,
+        "published": False,
+        "publish_authorized": False,
+        "production_ready": False,
+        "generated_at": _now(),
+        "mode": "draft",
+        "account_slug": account_slug,
+        "gate": gate,
+        "upstream_gate": upstream_gate or "NOT_CONFIGURED",
+    }
+    if failed_stage:
+        payload["failed_stage"] = failed_stage
+    if reason:
+        payload["reason"] = reason
+    if warnings is not None:
+        payload["warnings"] = list(warnings)
+    if extra:
+        payload.update(extra)
+    return payload

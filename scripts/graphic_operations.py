@@ -14,6 +14,7 @@ import editorial_inbox
 import editorial_lifecycle
 import graphic_daily as daily
 import platform_learning_loop as learning
+from contentops.platforms import graphic_brief
 from contentops.publish.backfill import URL_RULES
 from contentops.workflow import shared_copy
 
@@ -170,6 +171,8 @@ def report(batch, index, snapshots, feedback, as_of):
                  "AWAITING_PUBLICATION_RECORD" if row.get("content_id") else "AWAITING_CONTENT_ID")
         results.append({
             "platform": key[0], "account": key[1], "platform_account": row.get("platform_account"),
+            "allowed_accounts": list(graphic_brief.allowed_accounts(key[0])),
+            "account_allowed": key[1] in graphic_brief.allowed_accounts(key[0]),
             "production_status": row.get("status"), "publication_status": state,
             "publication_tasks": records,
             "feedback_review": {"surface": REVIEW[key[0]], "candidates": feedback_by_target[key],

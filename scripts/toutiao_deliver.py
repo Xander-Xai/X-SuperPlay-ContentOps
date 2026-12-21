@@ -35,7 +35,7 @@ from contentops.graphic.toutiao_theme import (  # noqa: E402
     render_markdown_to_toutiao_html,
     render_toutiao_preview_html,
 )
-from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     _resolve_chromium_executable,
     bridge_session,
@@ -44,6 +44,7 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
 )
 
 SCHEMA = "contentops.toutiao-deliver/v1"
+PLATFORM = "toutiao"
 TOUTIAO_PUBLISH_URL = "https://mp.toutiao.com/profile_v4/graphic/publish"
 TOUTIAO_MEDIA_INFO_URL = "https://mp.toutiao.com/mp/agw/media/get_media_info"
 
@@ -62,24 +63,39 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _write_receipt(project_dir: Path, payload: dict[str, Any]) -> None:
+def _write_receipt(project_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    payload = graphic_brief.sanitize_receipt(payload, project_dir)
     (project_dir / "toutiao-delivery-receipt.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    return payload
 
 
-def _fail(stage: str, reason: str, project_dir: Path, extra: dict[str, Any] | None = None) -> int:
-    payload: dict[str, Any] = {
-        "schema": SCHEMA,
-        "generated_at": _now(),
-        "status": "BLOCKED",
-        "published": False,
-        "failed_stage": stage,
-        "reason": reason,
-        **(extra or {}),
-    }
-    _write_receipt(project_dir, payload)
+def _fail(
+    stage: str,
+    reason: str,
+    project_dir: Path,
+    extra: dict[str, Any] | None = None,
+    *,
+    account_slug: str = "",
+    gate: dict[str, Any] | None = None,
+    upstream_gate: str | None = None,
+    warnings: list[Any] | None = None,
+) -> int:
+    payload = graphic_brief.receipt_envelope(
+        PLATFORM,
+        schema=SCHEMA,
+        status="BLOCKED",
+        account_slug=account_slug,
+        gate=gate,
+        upstream_gate=upstream_gate,
+        failed_stage=stage,
+        reason=reason,
+        warnings=warnings,
+        extra=extra,
+    )
+    payload = _write_receipt(project_dir, payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 2
 
@@ -324,6 +340,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=60000, help="Wechatsync CLI timeout (ms)")
     parser.add_argument("--login-hold", type=int, default=0, help="Seconds to wait for manual login if not authenticated")
     parser.add_argument("--skip-preview-png", action="store_true", help="Skip Playwright local preview screenshot")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Push draft to Toutiao & run live readback verification")
     args = parser.parse_args(argv)
 
@@ -335,10 +353,57 @@ def main(argv: list[str] | None = None) -> int:
     if not md_path.is_file():
         return _fail("markdown_check", f"缺少 article.md: {md_path}", project_dir)
 
-    brief = json.loads(brief_path.read_text(encoding="utf-8"))
+    try:
+        brief = graphic_brief.load_delivery_brief(project_dir, PLATFORM)
+    except graphic_brief.BriefError as exc:
+        return _fail("brief_check", str(exc), project_dir)
+
+    brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
+    account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "").strip()
+    upstream = graphic_brief.upstream_review_state(
+        project_dir, brief, require=args.require_upstream_review)
+    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+    brief_warnings = list(brief_validation.warnings)
+    claim = bool(brief.get("publish_authorized"))
+
+    if brief_validation.blockers:
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(brief_validation.blockers) + list(upstream.get("blockers") or []),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        return _fail(
+            "brief_check",
+            "; ".join(brief_validation.blockers),
+            project_dir,
+            {"blockers": brief_validation.blockers,
+             "schema_state": brief_validation.schema_state},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
+    if not upstream.get("ok"):
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(upstream.get("blockers") or []),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        return _fail(
+            "upstream_review",
+            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            project_dir,
+            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate="BLOCKED",
+            warnings=brief_warnings,
+        )
+
     title = str(brief.get("title") or "").strip()
     digest = str(brief.get("digest") or "").strip()
-    account_slug = str(brief.get("account_slug") or "x-superplay-1024").strip()
     account_name = str(brief.get("account_name") or "X超玩·1024").strip()
     tags = brief.get("tags") if isinstance(brief.get("tags"), list) else []
 
@@ -358,7 +423,41 @@ def main(argv: list[str] | None = None) -> int:
         tags=[str(t) for t in tags],
     )
     if not audit["ok"]:
-        return _fail("editorial_audit", "未通过今日头条内容与视觉硬门禁", project_dir, {"audit": audit})
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(audit["blockers"]),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        return _fail(
+            "editorial_audit",
+            "未通过今日头条内容与视觉硬门禁",
+            project_dir,
+            {"audit": audit, "gate": gate.to_dict()},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(audit.get("warnings") or []),
+        )
+
+    gate = delivery_gate.authorize_delivery(
+        PLATFORM,
+        blockers=list(audit["blockers"]),
+        publish_authorized_claim=claim,
+        mode="draft",
+    )
+    gate_dict = gate.to_dict()
+    if not gate.allowed:
+        return _fail(
+            "delivery_gate",
+            "; ".join(gate.reasons),
+            project_dir,
+            {"gate": gate_dict},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(audit.get("warnings") or []),
+        )
 
     try:
         cover_rel = os.path.relpath(cover_path, project_dir).replace("\\", "/")
@@ -380,33 +479,29 @@ def main(argv: list[str] | None = None) -> int:
     if not args.execute:
         if not args.skip_preview_png:
             _render_preview_png(preview_path, preview_png)
-        payload = {
-            "schema": SCHEMA,
-            "generated_at": _now(),
-            "status": "DRY_RUN_READY",
-            "published": False,
-            "account_slug": account_slug,
-            "title": title,
-            "digest": audit["digest"],
-            "tags": audit["tags"],
-            "html_path": str(html_path),
-            "preview_html": str(preview_path),
-            "preview_png": str(preview_png) if preview_png.is_file() else "",
-            "cover_path": str(cover_path),
-            "audit": audit,
-        }
-        _write_receipt(project_dir, payload)
+        payload = graphic_brief.receipt_envelope(
+            PLATFORM,
+            schema=SCHEMA,
+            status="DRY_RUN_READY",
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(audit.get("warnings") or []),
+            extra={
+                "title": title,
+                "digest": audit["digest"],
+                "tags": audit["tags"],
+                "html_path": graphic_brief.relative_ref(html_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_path, project_dir),
+                "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "audit": audit,
+                "schema_state": brief_validation.schema_state,
+            },
+        )
+        payload = _write_receipt(project_dir, payload)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
-
-    gate = delivery_gate.authorize_delivery(
-        "toutiao",
-        blockers=audit["blockers"],
-        publish_authorized_claim=False,
-        mode="draft",
-    )
-    if not gate.allowed:
-        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
     inline_assets = []
     for item in audit["inline_images"]:
@@ -415,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
         inline_assets.append(img_file.resolve())
 
     existing = draft_attempts.existing_attempt_outcome(
-        platform="toutiao",
+        platform=PLATFORM,
         account=account_slug,
         article=html_path,
         title=title,
@@ -428,6 +523,10 @@ def main(argv: list[str] | None = None) -> int:
             str(existing.get("reason") or existing.get("status")),
             project_dir,
             {"attempt": existing},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
         )
 
     from playwright.sync_api import sync_playwright
@@ -441,7 +540,12 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(args.login_hold)
                 auth = _probe_toutiao_auth(session["context"])
             if not auth["logged_in"]:
-                return _fail("auth_probe", "头条号未登录或会话失效", project_dir, {"auth": auth})
+                return _fail(
+                    "auth_probe", "头条号未登录或会话失效", project_dir,
+                    {"auth": auth},
+                    account_slug=account_slug, gate=gate_dict,
+                    upstream_gate=upstream_gate, warnings=brief_warnings,
+                )
 
             if not args.skip_preview_png:
                 p_prev = session["context"].new_page()
@@ -477,7 +581,7 @@ def main(argv: list[str] | None = None) -> int:
                 return run_cli(argv_cli, timeout_ms=args.timeout, token=session["token"])
 
             submitted = draft_attempts.submit_platform_draft_once(
-                platform="toutiao",
+                platform=PLATFORM,
                 account=account_slug,
                 article=html_path,
                 title=title,
@@ -491,6 +595,8 @@ def main(argv: list[str] | None = None) -> int:
                     str(submitted.get("reason") or submitted.get("status")),
                     project_dir,
                     {"auth": auth, "attempt": submitted},
+                    account_slug=account_slug, gate=gate_dict,
+                    upstream_gate=upstream_gate, warnings=brief_warnings,
                 )
             out = submitted
             parsed = parse_sync_result(out["stdout"])
@@ -504,6 +610,8 @@ def main(argv: list[str] | None = None) -> int:
                         "bridge_connected": out["bridge_connected"],
                         "stdout_tail": out["stdout"].strip().splitlines()[-10:],
                     },
+                    account_slug=account_slug, gate=gate_dict,
+                    upstream_gate=upstream_gate, warnings=brief_warnings,
                 )
 
             readback_png = project_dir / "toutiao-draft-readback.png"
@@ -521,26 +629,32 @@ def main(argv: list[str] | None = None) -> int:
                     "头条草稿写入后回读校验未通过",
                     project_dir,
                     {"auth": auth, "draft_url": parsed["url"], "readback": readback},
+                    account_slug=account_slug, gate=gate_dict,
+                    upstream_gate=upstream_gate, warnings=brief_warnings,
                 )
 
-    summary = {
-        "schema": SCHEMA,
-        "generated_at": _now(),
-        "status": "DRAFT_VERIFIED",
-        "published": False,
-        "account_slug": account_slug,
-        "auth": auth,
-        "title": title,
-        "digest": audit["digest"],
-        "tags": audit["tags"],
-        "draft_url": parsed["url"],
-        "readback": readback,
-        "html_path": str(html_path),
-        "preview_png": str(preview_png) if preview_png.is_file() else "",
-        "cover_path": str(cover_path),
-        "audit": audit,
-    }
-    _write_receipt(project_dir, summary)
+    summary = graphic_brief.receipt_envelope(
+        PLATFORM,
+        schema=SCHEMA,
+        status="DRAFT_VERIFIED",
+        account_slug=account_slug,
+        gate=gate_dict,
+        upstream_gate=upstream_gate,
+        warnings=brief_warnings + list(audit.get("warnings") or []),
+        extra={
+            "auth": auth,
+            "title": title,
+            "digest": audit["digest"],
+            "tags": audit["tags"],
+            "draft_url": parsed["url"],
+            "readback": readback,
+            "html_path": graphic_brief.relative_ref(html_path, project_dir),
+            "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
+            "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+            "audit": audit,
+        },
+    )
+    summary = _write_receipt(project_dir, summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 

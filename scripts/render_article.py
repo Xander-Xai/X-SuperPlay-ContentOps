@@ -43,11 +43,14 @@ from contentops.graphic.articles import (  # noqa: E402
     run,
     write_receipt,
 )
+from contentops.easel import pins  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 from contentops.easel.path_safety import is_linklike as linked  # noqa: E402
 
 BLOCKED_EXIT = 4
-RUNTIME_ROOT = ROOT / ".runtime" / "easel"
+#: Resolved from runtime/easel-pins.json; falls back to the historical path only
+#: for synthetic roots without a pin registry.
+RUNTIME_ROOT = pins.active_root(ROOT, fallback=True)
 
 
 def _article_python() -> str:

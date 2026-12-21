@@ -19,6 +19,8 @@ from PIL import Image
 
 from contentops.workflow import copy_quality
 
+from . import graphic_brief
+
 SCHEMA = "contentops.weibo-deliver/v1"
 PLATFORM_ID = "weibo"
 DEFAULT_ACCOUNT_SLUG = "x-superplay-1024"
@@ -133,12 +135,17 @@ def _extract_body_lines(markdown_text: str) -> List[str]:
 
 
 def load_weibo_project(project: Path) -> Dict[str, Any]:
-    """Load `weibo-post.json` and `article.md` + `evidence/evidence-lock.json`."""
+    """Load ``brief.json`` (preferred) or legacy ``weibo-post.json`` + article + evidence."""
     project = Path(project).resolve()
-    post_file = project / "weibo-post.json"
-    if not post_file.is_file():
-        raise FileNotFoundError(f"Missing weibo-post.json in {project}")
-    post = json.loads(post_file.read_text(encoding="utf-8"))
+    try:
+        post = graphic_brief.load_delivery_brief(project, PLATFORM_ID)
+    except graphic_brief.BriefError as exc:
+        if exc.code == "BRIEF_MISSING":
+            raise FileNotFoundError(
+                f"Missing brief.json or weibo-post.json in {project}") from None
+        raise
+    if not post.get("cover") and post.get("cover_path"):
+        post["cover"] = str(post["cover_path"])
 
     article_rel = str(post.get("article_path") or "article.md")
     article_file = _resolve_project_path(project, article_rel)
@@ -164,10 +171,16 @@ def validate_weibo_post(post: Dict[str, Any], project: Path) -> WeiboValidation:
     warnings: List[GateIssue] = []
 
     account_slug = str(post.get("account_slug") or "").strip()
-    if account_slug != DEFAULT_ACCOUNT_SLUG:
+    allowed = graphic_brief.allowed_accounts(PLATFORM_ID)
+    if account_slug not in allowed:
         blockers.append(GateIssue(
             "ACCOUNT_MISMATCH", "blocker",
-            f"Expected account_slug {DEFAULT_ACCOUNT_SLUG!r}, got {account_slug!r}",
+            f"Expected account_slug in {list(allowed)}, got {account_slug!r}",
+        ))
+    if post.get("publish_authorized"):
+        blockers.append(GateIssue(
+            "PUBLISH_AUTHORIZED_CLAIM_REFUSED", "blocker",
+            "草稿/简报无权声明 publish_authorized",
         ))
 
     # 1. Evidence lock gate

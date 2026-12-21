@@ -562,6 +562,12 @@ jobs:
       - name: Run graphic delivery gate tests
         run: python tests/test_delivery_gate.py
 
+      # Shared delivery brief contract: schema, DNA account lock, pillar check,
+      # publish_authorized refusal, Weibo projection/ambiguity and upstream
+      # research + delivery copy-review binding.
+      - name: Run delivery brief contract tests
+        run: python tests/test_delivery_brief.py
+
       # Scan-login adapter for the video uploader. Asserts that every spec
       # platform has a login contract whose cookie stem matches the uploader's
       # own platform name, that only YouTube is proxied, and that a state file

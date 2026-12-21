@@ -389,6 +389,105 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
     return record
 
 
+#: Delivery projects carry a root ``brief.json`` plus ``article.md`` (and, for
+#: the legacy Weibo layout, ``weibo-post.json``). They are fingerprinted by the
+#: delivery helpers below so the historical video/graphic ``_copy_parts``
+#: fingerprint above stays byte-identical for every existing project.
+DELIVERY_COPY_FILES = (Path("brief.json"), Path("article.md"), Path("weibo-post.json"))
+DELIVERY_RECORD = Path("receipts") / "delivery-copy-review.json"
+
+
+def delivery_copy_fingerprint(project: Path) -> str:
+    """Fingerprint the delivery project's copy inputs, not its build outputs."""
+    project = Path(project)
+    parts: List[bytes] = []
+    for relative in DELIVERY_COPY_FILES:
+        source = project / relative
+        if source.is_file():
+            parts.append(b"delivery\0" + relative.as_posix().encode("utf-8") + b"\0"
+                         + source.read_bytes())
+    return _sha(b"\n".join(parts))
+
+
+def delivery_review_status(project: Path) -> Dict[str, Any]:
+    """The review gate for a delivery project's ``brief.json`` + ``article.md``."""
+    project = Path(project)
+    fingerprint = delivery_copy_fingerprint(project)
+    path = project / DELIVERY_RECORD
+    remedy = (f"python -c \"from pathlib import Path; from contentops.workflow import copy_review; "
+              f"copy_review.decide_delivery(Path({str(project)!r}), status_value='APPROVED', "
+              f"reviewer='<name>', opinion='<what you decided>', reviewed_at='<ISO time>')\"")
+    if not path.is_file():
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
+                "copy_sha256": fingerprint, "remedy": remedy,
+                "detail": f"no {DELIVERY_RECORD.as_posix()}"}
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = {"schema": SCHEMA, "status": "UNREADABLE"}
+    if not isinstance(record, dict) or record.get("status") not in STATUSES:
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
+                "copy_sha256": fingerprint, "remedy": remedy,
+                "detail": f"unrecognised delivery review record {record!r}"[:300]}
+    reviewer = record.get("reviewer")
+    opinion = record.get("opinion")
+    reviewed_at = record.get("reviewed_at")
+    if (record.get("schema") != SCHEMA
+            or not isinstance(reviewer, str) or not reviewer.strip()
+            or not isinstance(opinion, str) or not opinion.strip()
+            or not isinstance(reviewed_at, str) or not reviewed_at.strip()):
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "INVALID_RECORD",
+                "copy_sha256": fingerprint, "remedy": remedy,
+                "detail": "the delivery review record needs a named reviewer, a written "
+                          "opinion and a review time"}
+    if record.get("copy_sha256") != fingerprint:
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
+                "copy_sha256": fingerprint, "reviewed_sha256": record.get("copy_sha256"),
+                "remedy": remedy, "detail": "the delivery copy changed after it was reviewed"}
+    if record["status"] != "APPROVED":
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
+                "copy_sha256": fingerprint, "reviewer": record.get("reviewer"),
+                "opinion": record.get("opinion"), "remedy": remedy,
+                "detail": "the reviewer asked for changes"}
+    return {"schema": GATE_SCHEMA, "ok": True, "state": "APPROVED",
+            "copy_sha256": fingerprint, "reviewer": record.get("reviewer"),
+            "opinion": record.get("opinion"), "reviewed_at": record.get("reviewed_at")}
+
+
+def decide_delivery(project: Path, *, status_value: str, reviewer: str, opinion: str,
+                    reviewed_at: str) -> Dict[str, Any]:
+    """Record a human decision bound to the delivery copy fingerprint."""
+    if status_value not in STATUSES:
+        raise ValueError(f"status must be one of {STATUSES}")
+    if not reviewer.strip():
+        raise ValueError("a review needs a named reviewer")
+    if not opinion.strip():
+        raise ValueError("a review needs a written opinion; 'looks fine' is not a record")
+    record = {
+        "schema": SCHEMA,
+        "scope": "delivery",
+        "status": status_value,
+        "reviewer": reviewer.strip(),
+        "opinion": opinion.strip(),
+        "reviewed_at": reviewed_at,
+        "copy_sha256": delivery_copy_fingerprint(project),
+        "files": {
+            relative.as_posix(): _sha((Path(project) / relative).read_bytes())
+            for relative in DELIVERY_COPY_FILES
+            if (Path(project) / relative).is_file()
+        },
+    }
+    path = Path(project) / DELIVERY_RECORD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return record
+
+
+#: Readable aliases for callers that name the delivery helpers explicitly.
+delivery_status = delivery_review_status
+record_delivery_review = decide_delivery
+
+
 def _remedy(project: Path) -> str:
     return (f"python scripts/copy_review.py {project.as_posix()} "
             "--approve --reviewer <name> --opinion \"<what you decided>\" --confirm")

@@ -38,16 +38,19 @@ import hashlib
 import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
 from . import graphic_specs
 
 __all__ = [
+    "ATTEMPT_ROOT",
     "CREDENTIAL_KEYS",
     "DRAFT_ENDPOINTS",
     "author_for",
     "build_articles",
     "content_digest",
+    "existing_attempt_outcome",
     "extract_local_image_refs",
     "normalise_html",
     "plan",
@@ -57,6 +60,7 @@ __all__ = [
 ]
 
 PLATFORM = "wechat_article"
+ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "wechat-official-draft-attempts"
 
 #: The slot naming this repository already uses for the first account.
 CREDENTIAL_KEYS = ("WECHAT_1_APPID", "WECHAT_1_APPSECRET")
@@ -170,6 +174,11 @@ def build_articles(
             "severity": "warning",
             "detail": f"{len(title_raw)} -> {len(title)} 字符，原文保留",
         })
+        issues.append({
+            "code": "TITLE_OVER_HARD_LIMIT",
+            "severity": "blocker",
+            "detail": f"标题 {len(title_raw)} 字符超过硬上限 {rules['title_max_hard']}；不静默截断交付",
+        })
     elif rules["title_max_soft"] and len(title_raw) > rules["title_max_soft"]:
         issues.append({
             "code": "TITLE_OVER_SOFT_LIMIT",
@@ -182,6 +191,11 @@ def build_articles(
         issues.append({
             "code": "CONTENT_EMPTY", "severity": "blocker",
             "detail": "草稿正文为空",
+        })
+    if rules["body_max_hard"] and len(content) > rules["body_max_hard"]:
+        issues.append({
+            "code": "BODY_OVER_HARD_LIMIT", "severity": "blocker",
+            "detail": f"正文 {len(content)} 字符超过硬上限 {rules['body_max_hard']}；不静默删减交付",
         })
 
     digest_raw = str(article.get("digest") or "").strip()
@@ -367,3 +381,35 @@ def save_attempt(marker, thumb_id, media_id):
         out.flush()
         os.fsync(out.fileno())
     tmp.replace(marker / "ids.json")
+
+
+def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=None,
+                             cover_digest: str = ""):
+    """Deterministic precheck for an existing official-API attempt marker.
+
+    Runs before any network probe or ``wechatpy`` import so a replayed project
+    never uploads a second cover or creates a duplicate draft. Returns ``None``
+    when no marker exists; otherwise a refusal dict mirroring the publish-time
+    reconciliation result.
+    """
+    root = Path(state_root) if state_root is not None else ATTEMPT_ROOT
+    marker = attempt_path(root, str(appid or ""), shaped_article, str(cover_digest or ""))
+    if not marker.exists() and not marker.is_symlink():
+        return None
+    attempt_id = marker.name[:16]
+    prior = load_attempt(marker)
+    if prior is None:
+        return {
+            "ok": False,
+            "status": "reconciliation_required",
+            "attempt_id": attempt_id,
+            "reason": "已有草稿尝试但无可核回执；请人工对账，不重新上传或创建",
+        }
+    _, media_id = prior
+    return {
+        "ok": False,
+        "status": "existing_draft_id",
+        "attempt_id": attempt_id,
+        "media_id": media_id,
+        "reason": "已保存草稿 ID；请另行授权后用 verify 读取，不重新创建",
+    }

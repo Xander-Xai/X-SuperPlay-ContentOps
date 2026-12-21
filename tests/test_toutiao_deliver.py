@@ -203,6 +203,42 @@ def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path
     assert any((tmp_path / "attempts").iterdir())
 
 
+def test_toutiao_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+    import contextlib
+    import io
+
+    _make_png(tmp_path / "assets" / "cover-16x9.png", 1600, 900)
+    _make_png(tmp_path / "assets" / "fig1.png", 1600, 900)
+    (tmp_path / "article.md").write_text(_sample_md(), encoding="utf-8")
+    base = {
+        "account_slug": "x-superplay-1024",
+        "account_name": "X超玩·1024",
+        "title": "AI编程别再堆Prompt：把规则写成脚本门禁",
+        "tags": ["AI编程", "自动化", "工程实践"],
+    }
+
+    (tmp_path / "brief.json").write_text(json.dumps(
+        {**base, "account_slug": "x-superplay-future-intelligence"}, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "brief_check"
+    assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
+
+    (tmp_path / "brief.json").write_text(json.dumps(
+        {**base, "publish_authorized": True}, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+    assert receipt["production_ready"] is False
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -211,6 +247,7 @@ if __name__ == "__main__":
         ("test_audit_blocks_clickbait_and_ai_slop", test_audit_blocks_clickbait_and_ai_slop, True),
         ("test_toutiao_deliver_dry_run_passes", test_toutiao_deliver_dry_run_passes, True),
         ("test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay", test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_toutiao_blocks_non_1024_account_and_publish_claim", test_toutiao_blocks_non_1024_account_and_publish_claim, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -218,4 +255,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 4 toutiao_deliver tests passed.")
+    print("All 5 toutiao_deliver tests passed.")

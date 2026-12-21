@@ -36,7 +36,7 @@ from contentops.platforms.csdn_delivery import (  # noqa: E402
     validate_csdn_package,
     verify_csdn_draft_readback,
 )
-from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     TOKEN_FILE,
@@ -47,6 +47,7 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
 )
 
 SCHEMA = "contentops.csdn-deliver/v1"
+PLATFORM = "csdn"
 
 
 def _configure_stdio() -> None:
@@ -63,15 +64,30 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _fail(stage: str, reason: str, project_dir: Path, extra: dict[str, Any] | None = None) -> int:
-    payload: dict[str, Any] = {
-        "schema": SCHEMA,
-        "generated_at": _now(),
-        "status": "BLOCKED",
-        "failed_stage": stage,
-        "reason": reason,
-        **(extra or {}),
-    }
+def _fail(
+    stage: str,
+    reason: str,
+    project_dir: Path,
+    extra: dict[str, Any] | None = None,
+    *,
+    account_slug: str = "",
+    gate: dict[str, Any] | None = None,
+    upstream_gate: str | None = None,
+    warnings: list[Any] | None = None,
+) -> int:
+    payload = graphic_brief.receipt_envelope(
+        PLATFORM,
+        schema=SCHEMA,
+        status="BLOCKED",
+        account_slug=account_slug,
+        gate=gate,
+        upstream_gate=upstream_gate,
+        failed_stage=stage,
+        reason=reason,
+        warnings=warnings,
+        extra=extra,
+    )
+    payload = graphic_brief.sanitize_receipt(payload, project_dir)
     (project_dir / "csdn-delivery-receipt.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -127,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attach", action="store_true", help="Reuse already running wechatsync browser bridge")
     parser.add_argument("--login-hold", type=int, default=0, help="If CSDN is not logged in, open login page and hold N seconds")
     parser.add_argument("--timeout", default="60000", help="wechatsync CLI timeout in ms")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved pre-copy research + delivery copy review")
     args = parser.parse_args(argv)
 
     project_dir = Path(args.project).expanduser().resolve()
@@ -137,16 +155,174 @@ def main(argv: list[str] | None = None) -> int:
     if not md_path.is_file():
         return _fail("markdown_check", f"缺少 article.md: {md_path}", project_dir)
 
-    brief = json.loads(brief_path.read_text(encoding="utf-8"))
-    account_slug = str(brief.get("account_slug") or "x-superplay-1024").strip()
-    if account_slug != "x-superplay-1024":
-        return _fail("account_check", f"当前主链路仅锁定 x-superplay-1024，收到: {account_slug}", project_dir)
+    try:
+        brief = graphic_brief.load_delivery_brief(project_dir, PLATFORM)
+    except graphic_brief.BriefError as exc:
+        return _fail("brief_check", str(exc), project_dir)
+
+    brief_validation = graphic_brief.validate_delivery_brief(brief, PLATFORM, project_dir)
+    account_slug = brief_validation.account_slug or str(brief.get("account_slug") or "").strip()
+    upstream = graphic_brief.upstream_review_state(
+        project_dir, brief, require=args.require_upstream_review)
+    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+    brief_warnings = list(brief_validation.warnings)
+    claim = bool(brief.get("publish_authorized"))
+
+    account_codes = {"ACCOUNT_NOT_ALLOWED", "ACCOUNT_DNA_MISSING", "ACCOUNT_REQUIRED"}
+    if brief_validation.blockers:
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(brief_validation.blockers) + list(upstream.get("blockers") or []),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        gate_dict = gate.to_dict()
+        account_problems = [
+            item for item in brief_validation.blockers
+            if item.split(":", 1)[0] in account_codes
+        ]
+        other_problems = [
+            item for item in brief_validation.blockers if item not in account_problems
+        ]
+        if account_problems:
+            return _fail(
+                "account_check",
+                "; ".join(account_problems),
+                project_dir,
+                {"blockers": brief_validation.blockers,
+                 "schema_state": brief_validation.schema_state},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
+            )
+        return _fail(
+            "brief_check",
+            "; ".join(other_problems or brief_validation.blockers),
+            project_dir,
+            {"blockers": brief_validation.blockers,
+             "schema_state": brief_validation.schema_state},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings,
+        )
+    if not upstream.get("ok"):
+        gate = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(upstream.get("blockers") or []),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
+        return _fail(
+            "upstream_review",
+            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            project_dir,
+            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
+            account_slug=account_slug,
+            gate=gate.to_dict(),
+            upstream_gate="BLOCKED",
+            warnings=brief_warnings,
+        )
 
     md_text = md_path.read_text(encoding="utf-8")
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")
 
     from contentops.platforms.csdn_delivery import extract_image_refs
     inline_refs = extract_image_refs(md_text)
+
+    # Content gates run before any cover render / Playwright. Cover checks are
+    # deferred until after the cover exists (or was supplied).
+    cover_will_render = args.regen_cover or (not args.cover and not cover_path.is_file())
+    pre_check = validate_csdn_package(
+        project_dir=project_dir,
+        brief=brief,
+        md_text=md_text,
+        cover_path=cover_path,
+        require_cover=not cover_will_render,
+    )
+    gate = delivery_gate.authorize_delivery(
+        PLATFORM,
+        blockers=list(pre_check.blockers),
+        publish_authorized_claim=claim,
+        mode="draft",
+    )
+    gate_dict = gate.to_dict()
+    if pre_check.blockers:
+        return _fail(
+            "hard_gate",
+            "CSDN 前置硬门禁未通过",
+            project_dir,
+            {"blockers": pre_check.blockers, "warnings": pre_check.warnings,
+             "gate": gate_dict},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(pre_check.warnings),
+        )
+    if not gate.allowed:
+        return _fail(
+            "delivery_gate",
+            "; ".join(gate.reasons),
+            project_dir,
+            {"gate": gate_dict},
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(pre_check.warnings),
+        )
+
+    title = str(brief["title"]).strip()
+    digest = str(brief["digest"]).strip()
+    category = str(brief["category"]).strip()
+    tags = [str(t).strip() for t in brief["tags"] if str(t).strip()]
+
+    sync_md_path = prepare_csdn_sync_markdown(
+        project_dir=project_dir,
+        title=title,
+        md_text=md_text,
+    )
+
+    csdn_assets = []
+    for ref in pre_check.images:
+        if ref.startswith(("http://", "https://", "data:")):
+            continue
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        csdn_assets.append(asset.resolve())
+
+    def _attempt_precheck() -> int | None:
+        if not args.execute:
+            return None
+        existing = draft_attempts.existing_attempt_outcome(
+            platform=PLATFORM,
+            account=account_slug,
+            article=sync_md_path,
+            title=title,
+            cover=cover_path,
+            assets=csdn_assets,
+        )
+        if existing:
+            return _fail(
+                "draft_attempt",
+                str(existing.get("reason") or existing.get("status")),
+                project_dir,
+                {"attempt": existing},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
+            )
+        return None
+
+    # Gate + attempt precheck happen before the cover renderer can import
+    # Playwright or write anything.
+    prechecked = False
+    if args.execute and cover_path.is_file():
+        blocked = _attempt_precheck()
+        if blocked is not None:
+            return blocked
+        prechecked = True
+
     _render_cover_if_needed(
         project_dir=project_dir,
         brief=brief,
@@ -162,33 +338,29 @@ def main(argv: list[str] | None = None) -> int:
         cover_path=cover_path,
     )
     if not check.ok:
+        gate2 = delivery_gate.authorize_delivery(
+            PLATFORM,
+            blockers=list(check.blockers),
+            publish_authorized_claim=claim,
+            mode="draft",
+        )
         return _fail(
             "hard_gate",
             "CSDN 前置硬门禁未通过",
             project_dir,
-            {"blockers": check.blockers, "warnings": check.warnings},
+            {"blockers": check.blockers, "warnings": check.warnings,
+             "gate": gate2.to_dict()},
+            account_slug=account_slug,
+            gate=gate2.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(check.warnings),
         )
 
-    if args.execute:
-        gate = delivery_gate.authorize_delivery(
-            "csdn",
-            blockers=list(check.blockers),
-            publish_authorized_claim=False,
-            mode="draft",
-        )
-        if not gate.allowed:
-            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+    if args.execute and not prechecked:
+        blocked = _attempt_precheck()
+        if blocked is not None:
+            return blocked
 
-    title = str(brief["title"]).strip()
-    digest = str(brief["digest"]).strip()
-    category = str(brief["category"]).strip()
-    tags = [str(t).strip() for t in brief["tags"] if str(t).strip()]
-
-    sync_md_path = prepare_csdn_sync_markdown(
-        project_dir=project_dir,
-        title=title,
-        md_text=md_text,
-    )
     sync_md_text = sync_md_path.read_text(encoding="utf-8")
 
     # Local visual preview HTML (+ optional Playwright screenshot)
@@ -206,30 +378,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     preview_html_path.write_text(preview_html, encoding="utf-8")
 
-    csdn_assets = []
-    for ref in check.images:
-        if ref.startswith(("http://", "https://", "data:")):
-            continue
-        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-        csdn_assets.append(asset.resolve())
-
-    if args.execute:
-        existing = draft_attempts.existing_attempt_outcome(
-            platform="csdn",
-            account=account_slug,
-            article=sync_md_path,
-            title=title,
-            cover=cover_path,
-            assets=csdn_assets,
-        )
-        if existing:
-            return _fail(
-                "draft_attempt",
-                str(existing.get("reason") or existing.get("status")),
-                project_dir,
-                {"attempt": existing},
-            )
-
     preview_png_path: Path | None = None
     if args.render_preview:
         from playwright.sync_api import sync_playwright
@@ -246,22 +394,28 @@ def main(argv: list[str] | None = None) -> int:
                 browser.close()
 
     if not args.execute:
-        receipt = {
-            "schema": SCHEMA,
-            "generated_at": _now(),
-            "status": "DRY_RUN_READY",
-            "account_slug": account_slug,
-            "title": title,
-            "category": category,
-            "tags": tags,
-            "cover_path": str(cover_path),
-            "cover_size": list(check.cover_size) if check.cover_size else None,
-            "inline_images": check.images,
-            "warnings": check.warnings,
-            "sync_markdown": str(sync_md_path),
-            "preview_html": str(preview_html_path),
-            "preview_png": str(preview_png_path) if preview_png_path else None,
-        }
+        receipt = graphic_brief.receipt_envelope(
+            PLATFORM,
+            schema=SCHEMA,
+            status="DRY_RUN_READY",
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(check.warnings),
+            extra={
+                "title": title,
+                "category": category,
+                "tags": tags,
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "cover_size": list(check.cover_size) if check.cover_size else None,
+                "inline_images": check.images,
+                "sync_markdown": graphic_brief.relative_ref(sync_md_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+                "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
+                "schema_state": brief_validation.schema_state,
+            },
+        )
+        receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
         (project_dir / "csdn-delivery-receipt.json").write_text(
             json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -272,7 +426,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from playwright.sync_api import sync_playwright
     except ModuleNotFoundError:
-        return _fail("playwright", "Playwright 未安装", project_dir)
+        return _fail(
+            "playwright", "Playwright 未安装", project_dir,
+            account_slug=account_slug, gate=gate_dict, upstream_gate=upstream_gate)
 
     import contextlib as _ctx
 
@@ -310,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
                     return run_cli(argv_cli, timeout_ms=int(args.timeout), token=token)
 
                 submitted = draft_attempts.submit_platform_draft_once(
-                    platform="csdn",
+                    platform=PLATFORM,
                     account=account_slug,
                     article=sync_md_path,
                     title=title,
@@ -324,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
                         str(submitted.get("reason") or submitted.get("status")),
                         project_dir,
                         {"attempt": submitted},
+                        account_slug=account_slug, gate=gate_dict,
+                        upstream_gate=upstream_gate, warnings=brief_warnings,
                     )
                 out = submitted
                 parsed = parse_sync_result(out["stdout"])
@@ -340,6 +498,8 @@ def main(argv: list[str] | None = None) -> int:
                             "stdout_tail": out["stdout"].strip().splitlines()[-10:],
                             "stderr_tail": out["stderr"].strip().splitlines()[-10:],
                         },
+                        account_slug=account_slug, gate=gate_dict,
+                        upstream_gate=upstream_gate, warnings=brief_warnings,
                     )
 
                 readback: dict[str, Any] = {"ok": False, "skipped": True}
@@ -358,33 +518,48 @@ def main(argv: list[str] | None = None) -> int:
                             "CSDN 草稿后台回读核验未通过",
                             project_dir,
                             {"draft_url": parsed["url"], "readback": readback},
+                            account_slug=account_slug, gate=gate_dict,
+                            upstream_gate=upstream_gate, warnings=brief_warnings,
                         )
 
-                receipt = {
-                    "schema": SCHEMA,
-                    "generated_at": _now(),
-                    "status": "DRAFT_VERIFIED",
-                    "published": False,
-                    "account_slug": account_slug,
-                    "title": title,
-                    "category": category,
-                    "tags": tags,
-                    "draft_url": parsed["url"],
-                    "retried_once": retried,
-                    "warnings": check.warnings,
-                    "cover_path": str(cover_path),
-                    "inline_images": check.images,
-                    "preview_html": str(preview_html_path),
-                    "readback": readback,
-                }
+                verified = bool(readback.get("ok")) and not readback.get("skipped")
+                status = "DRAFT_VERIFIED" if verified else "DRAFT_UNVERIFIED"
+                receipt = graphic_brief.receipt_envelope(
+                    PLATFORM,
+                    schema=SCHEMA,
+                    status=status,
+                    account_slug=account_slug,
+                    gate=gate_dict,
+                    upstream_gate=upstream_gate,
+                    warnings=brief_warnings + list(check.warnings),
+                    extra={
+                        "title": title,
+                        "category": category,
+                        "tags": tags,
+                        "draft_url": parsed["url"],
+                        "retried_once": retried,
+                        "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                        "inline_images": check.images,
+                        "sync_markdown": graphic_brief.relative_ref(sync_md_path, project_dir),
+                        "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+                        "readback": readback,
+                        "verified": verified,
+                    },
+                )
+                if not verified:
+                    receipt["note"] = ("--attach 跳过回读；草稿状态未核验，不能声明 DRAFT_VERIFIED"
+                                       if readback.get("skipped") else "回读未通过")
+                receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
                 (project_dir / "csdn-delivery-receipt.json").write_text(
                     json.dumps(receipt, ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8",
                 )
                 print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
-                return 0
+                return 0 if verified else 2
     except BridgeError as exc:
-        return _fail("bridge", str(exc), project_dir)
+        return _fail(
+            "bridge", str(exc), project_dir,
+            account_slug=account_slug, gate=gate_dict, upstream_gate=upstream_gate)
 
 
 if __name__ == "__main__":
