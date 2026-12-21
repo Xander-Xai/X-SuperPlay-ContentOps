@@ -15,6 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-21（`main` @ `4240408f`，PR #387/#394/#396 已合并；PR #384 开放）。全部 7 个图文平台交付流水线已合入 `main`；`platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`），`xiaohongshu_image` 在 `main` 仍为 excluded，公开发布计数未变。宿主本地私有回执 `gzh-muse-001/publish-receipt.json`（2026-12-20 20:56 CST）记录公众号「未来智能」完成官方 API `DRAFT_CREATED` + 2 张内联图 CDN + 封面上传 + `readback.ok=true`（未群发，取代更早 19:16 的 `40164` 报告）；公众号「1024」（`gzh-1024-001`）仍为 `DRY_RUN_READY`。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录

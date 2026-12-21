@@ -6,13 +6,14 @@ translation_status: synced
 
 # 当前状态
 
-> 最后验证：2026-12-21，`main` @ `aea566ef1744664f931d8ed90fca7066c96733eb` —— 图文日批候选新增按账号绑定的预览、发布对账、本地反馈与指标时间窗复盘。真实账号日批及 Orca 启用待部署验收。
+> 最后验证：2026-12-21，`main` @ `4240408f` —— 全部 7 个图文平台交付流水线已合入 `origin/main`（PR #387 公众号、PR #394 X、PR #396 知乎/掘金/头条/CSDN/微博）。PR #384 补充日批排产、发布对账、本地反馈与指标时间窗复盘。宿主本地私有回执 `gzh-muse-001/publish-receipt.json`（2026-12-20 20:56 CST / 12:56 UTC）记录公众号「未来智能」完成官方 API `DRAFT_CREATED` + 2 张内联图 CDN + 封面上传 + `readback.ok=true`（未群发，取代更早 19:16 的 `40164` 报告）；「1024」账号仍为 `DRY_RUN_READY`。14 目标真实日批运营与 Orca 启用待部署验收。
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-21，`main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e`（PR #386 已合并；PR #387 `wechat_article` 切片）。PR #383（`d5aff126`）、PR #385（`aea566ef`，双线架构与 M6 Orca Bot 路线）及 PR #386（`68bfb076`，Spec v0.3 七图文平台基线）已合入；PR #387 合入 `gzh_brief.py`、`gzh_deliver.py`、`src/contentops/graphic/wechat_theme.py`、`wechat_draft.py` 双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）、走 `process_utils.hidden_run` 的 `codex_imagegen.py`，并将 `tests/test_wechat_theme.py` 接入 CI。`platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`）；无真实付费调用或发布。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
 > 最后验证：2026-12-13，`integration/m1-p0-20261212` @ `34772ad`（付费请求恢复）。`media/paid_lease.py` 新增 `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`，`scripts/paid_lease.py` 是唯一控制台；原生 T2A 在持久化音频之后才记 SUCCEEDED；H3 在清除私有任务记录之前先迁移租约状态。`tests/test_paid_lease_hardening.py` 为 24 项，`tests/test_minimax_h3.py` 为 116 项。未发生真实付费调用、渲染、发布或账号动作；`production_ready` 仍为 false。
@@ -64,12 +65,14 @@ translation_status: synced
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
 
-### Git — 2026-12-21 核对 PR #385 合入后状态
+### Git — 2026-12-21 于 `main` @ `4240408f` 验证（PR #387/#394/#396 已合并；PR #384 开放）
 
-| 项目 | 实测状态 |
-| --- | --- |
-| 默认分支 | `main` @ `aea566ef1744664f931d8ed90fca7066c96733eb`，已通过 fetch 核对。 |
-| 图文日批 | 草稿 PR #384 覆盖排产、构建和本地运营分析。部署和 Orca 启用待验收。 |
+| 项目 | 核对状态 |
+|---|---|
+| 默认分支 | `main` @ `4240408f` —— PR #385（`aea566ef`）、PR #386（`68bfb076`）、PR #387（`c1a78613`，公众号）、PR #394（`a112d470`，X）及 PR #396（`4240408f`，知乎/掘金/头条/CSDN/微博）已于 2026-12-21 squash 合并；已同步 `origin/main` |
+| 图文日批 | 草稿 PR #384（`feat/daily-graphic-account-matrix`）已合并最新 `origin/main`，提供 `graphic_daily.py`、`graphic_operations.py`、`--account-handle` 及 `--graphic-matrix`。部署和 Orca 启用待验收 |
+| 公众号真实草稿回执（宿主本地） | `X超玩·未来智能`（`gzh-muse-001/publish-receipt.json`，2026-12-20 20:56 CST）：`DRAFT_CREATED`、2 张内联图 CDN、封面上传、`readback.ok=true`，未群发/未发布（取代更早 19:16 的 `40164` 报告）。`X超玩·1024`（`gzh-1024-001`）：`DRY_RUN_READY`（待实名/AppSecret 就绪） |
+| 边界 | `platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`）；公开发布计数未变；`production_ready` 仍为 false |
 
 ### Git — 2026-12-19 于 `main` @ `16b73859` 验证（PR #282 已合并）
 

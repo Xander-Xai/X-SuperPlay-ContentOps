@@ -11,6 +11,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `src/contentops/graphic/wechat_theme.py`、`scripts/gzh_brief.py`、`scripts/gzh_deliver.py` 与走 `process_utils.hidden_run(..., input=...)` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 新增正文图 CDN 改写、回读归一化与双账号凭据槽位。边界与 `DRAFT_ONLY` 策略未变。
 > 最后验证：2026-12-17（X 本地候选）。个人经验只存私有案例、机制与回执，权威发布指标仍由原表与确认的账号 DNA 管理；不新增抓取、联网或发布路径。
 > 最后验证：2026-12-13——`media/paid_lease.py` 现在也负责恢复（`describe_request`、`orphan_requests`、`mark_orphan_ambiguous`、`claim_persisted_result`），`scripts/paid_lease.py` 是其唯一控制台；H3 Provider 先写恢复标记、后写私有任务记录，并在清除记录前先迁移租约。
 > 最后验证：2026-12-12（整合分支）。`workflow/x_daily.py` 把 publish/editorial/hotspot 模块组合成 X 日常运营服务（除 `package_post`、`record_publish`、`ingest_metrics` 外只读）；`platforms/delivery_gate.py` 按 blocker 撤销的权限分级；`routing/router.py` 在写入时强制迁移表并拒绝与自身路由矛盾的已存状态；`media/asset_execution.py` 为每个 beat 写一份证据回执；生产视频步骤必须 `--mode STRICT`。

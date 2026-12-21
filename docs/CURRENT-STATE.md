@@ -1,12 +1,13 @@
 # Current State
 
-> Last verified: 2026-12-21, `main` @ `aea566ef1744664f931d8ed90fca7066c96733eb` — The daily graphic candidate adds account-bound previews, publication reconciliation, and local feedback and metric-window review. Real daily account operations and Orca activation await deployment acceptance.
+> Last verified: 2026-12-21, `main` @ `4240408f` — All seven graphic delivery pipelines are merged on `origin/main` (PR #387 `wechat_article`, PR #394 `x`, PR #396 `zhihu`/`juejin`/`toutiao`/`csdn`/`weibo`). PR #384 adds daily batch planning, publication reconciliation, and local feedback and metric-window review. Host-local private receipt `gzh-muse-001/publish-receipt.json` (2026-12-20 12:56 UTC / 20:56 CST) records `wechat_article` for `X超玩·未来智能` as `DRAFT_CREATED` with two inline CDN images, cover upload, and `readback.ok=true` (unpublished, supersedes the earlier 19:16 CST `40164` report); `X超玩·1024` remains `DRY_RUN_READY`. Real 14-target daily operations and Orca activation await deployment acceptance.
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
+> Last verified: 2026-12-21, `main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e` (PR #386 merged; PR #387 `wechat_article` slice). Merged PR #383 (`d5aff126`), PR #385 (`aea566ef`, dual-line architecture & M6 Orca Bot roadmap), and PR #386 (`68bfb076`, Spec v0.3 for 7 locally built graphic platforms); PR #387 lands `gzh_brief.py`, `gzh_deliver.py`, `src/contentops/graphic/wechat_theme.py`, dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`) in `wechat_draft.py`, `codex_imagegen.py` via `process_utils.hidden_run`, and `tests/test_wechat_theme.py` in CI. `platforms.json` stays 9 rows (1 `INTEGRATED`, 8 `PLANNED`); no real paid call or publication.
 > Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
 > Last verified: 2026-12-13, `main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2` (PR #259 "VNext P0 security closeout + M1 X daily-ops integration" squash-merged 2026-12-12T19:39:15Z). The reviewed head `efc86215ada027a5734eba522ca87cef986af9d2` has a tree identical to the merge commit, and its three required checks were green. The immediate post-merge run on `main` (49017428555) failed all three on one bookkeeping cause: the squash commit is dated 2026-12-13 while three Tier-1 docs still carried a 2026-12-12 checkpoint. PR #270 re-verifies those docs. `scripts/paid_lease.py list` and `scripts/x_daily.py status` were run against this tree. No code, pin, paid call, publication or account action changed in this round; real-Provider verification, human content review and real publication remain NOT_RUN; `production_ready` remains false.
 > Last verified: 2026-12-13, `integration/m1-p0-20261212` @ `34772ad` (paid-request recovery). `media/paid_lease.py` gains `describe_request`/`list_requests`/`orphan_requests`/`mark_orphan_ambiguous`/`claim_persisted_result`, with `scripts/paid_lease.py` as the only console; native T2A persists the paid audio inside the lease before SUCCEEDED; H3 marks AMBIGUOUS or SUCCEEDED before clearing its private record. `tests/test_paid_lease_hardening.py` is 24 checks and `tests/test_minimax_h3.py` is 116. No real paid call, render, publication or account action; `production_ready` remains false.
@@ -60,12 +61,14 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
-### Git — verified 2026-12-21 after PR #385
+### Git — verified 2026-12-21 on `main` @ `4240408f` (PR #387/#394/#396 merged; PR #384 open)
 
-| Item | Observed state |
-| --- | --- |
-| Default branch | `main` @ `aea566ef1744664f931d8ed90fca7066c96733eb`, confirmed by fetch. |
-| Daily graphic matrix | Draft PR #384 covers planning, staging, and local operations and analytics. Deployment and Orca activation are pending. |
+| Item | Verified state |
+|---|---|
+| Default branch | `main` @ `4240408f` — PR #385 (`aea566ef`), PR #386 (`68bfb076`), PR #387 (`c1a78613`, `wechat_article`), PR #394 (`a112d470`, `x`), and PR #396 (`4240408f`, `zhihu`/`juejin`/`toutiao`/`csdn`/`weibo`) squash-merged on 2026-12-21; `origin/main` fetched |
+| Daily graphic matrix | Draft PR #384 (`feat/daily-graphic-account-matrix`) adds `graphic_daily.py`, `graphic_operations.py`, `--account-handle`, and `--graphic-matrix` with `origin/main` merged in. Deployment and Orca activation await acceptance |
+| WeChat real draft receipt (host-local) | `X超玩·未来智能` (`gzh-muse-001/publish-receipt.json`, 2026-12-20 12:56 UTC): `DRAFT_CREATED`, 2 inline CDN images, cover uploaded, `readback.ok=true`, not mass-sent/published (supersedes the earlier 19:16 CST `40164` report). `X超玩·1024` (`gzh-1024-001`): `DRY_RUN_READY` (pending verification/AppSecret) |
+| Boundary | `platforms.json` stays 9 rows (1 `INTEGRATED`, 8 `PLANNED`); no public publication count moved; `production_ready` remains false |
 
 ### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
 

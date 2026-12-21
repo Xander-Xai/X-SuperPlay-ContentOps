@@ -7,6 +7,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `tests/test_wechat_theme.py` wired into `.github/workflows/ci.yml` and expanded `tests/test_wechat_draft.py` to 23 checks (dual credential slots, inline CDN rewrite, readback normalization).
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
 > Last verified: 2026-12-12 (integration branch). Two suites are new vs `main` and both are CI-wired: `tests/test_x_daily.py` (15 checks) and `tests/test_paid_lease_hardening.py` (14 checks); several existing suites grew (H3, speech, image, native TTS, M5 evidence, M5 motion, content router, delivery gate, graphic workflow, video platforms, copy-review integrity, agent driver). The inventory table below now lists the two new suites.

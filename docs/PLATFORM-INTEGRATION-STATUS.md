@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-21 (`main` @ `4240408f`, PR #387/#394/#396 merged; PR #384 open). All seven graphic delivery pipelines are now on `main`; `platforms.json` remains 9 rows (1 `INTEGRATED`, 8 `PLANNED`), `xiaohongshu_image` stays excluded on `main`, and no publication count moved. Host-local private receipt `gzh-muse-001/publish-receipt.json` (2026-12-20 12:56 UTC) records `wechat_article` for `X超玩·未来智能` as `DRAFT_CREATED` with 2 inline CDN images, cover upload, and `readback.ok=true` (unpublished; supersedes the earlier 19:16 CST `40164` report), while `X超玩·1024` (`gzh-1024-001`) remains `DRY_RUN_READY`.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
