@@ -10,29 +10,99 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
-> Last verified: 2026-12-21, GitHub `main` @ `1d1d78de`. This review checked repository entry points, platform configuration, and GitHub governance.
+> Last verified: 2026-12-21, GitHub `main` @ `d5aff126`. Adds the complete graphic/video dual-line architecture, per-platform spec matrices, and the Architecture → Spec → Per-platform Dev → Real Verification → Orca Bot rollout path.
 
 ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
 
 **The current publishing policy is manual.** X uses a manual handoff package, and WeChat Official Account has an authorization-gated draft workflow. Consult the [platform registry](config/registry/platforms.json) and [integration status](docs/PLATFORM-INTEGRATION-STATUS.md) for other channels. Draft readback, human publication, and performance review each require their own evidence.
 
-## Workflow
+## Workflow and dual-line architecture
 
-```mermaid
-flowchart LR
-  A["Topic and account"] --> B["Sources, assets and research"]
-  B --> C["Article or video production"]
-  C --> D["Quality, rights and editorial review"]
-  D --> E["Platform handoff"]
-  E --> F["Publication receipts and metrics"]
-  F --> A
+Both production lines share one evidence layer, account DNA, and signed pre-copy research gate, diverge by medium during production, and fan out by platform spec at delivery. Every stage is gated and leaves a receipt.
+
+```text
+strategy & business facts (external repos)   X-SuperPlay-Strategy / OPC-Blueprint
+        │  Content Bundle (must be status=approved) + read-only strategy mirror
+        ▼
+┌─ SHARED EVIDENCE & DECISION ─────────────────────────────┐
+│ evidence/ (SourceArtifact · ClaimLedger quote checks)    │
+│ hotspots/ (15 sources) / user topic → Account DNA        │
+│ → ContentIntent → Brief → PRECOPY_RESEARCH (preresearch) │
+└──────────────────────────────────────────────────────────┘
+        │
+        ├── GRAPHIC_TEXT line (contentops.copy-to-graphic/v1, 7 stages)
+        │   brief → outline → draft → images → layout → quality → delivery
+        │   entry: make_content.py (6 gates) → render_cards / render_article
+        │          → graphic_package / graphic_offline → delivery_gate.py
+        │
+        ├── VIDEO line (contentops.copy-to-video/v1, 10 stages)
+        │   brief → audience → research → script → audio → storyboard
+        │   → assets → compose → quality → delivery
+        │   entry: ingest_recording.py (1024 cropped; FI forbidden)
+        │          → make_content.py (8 gates) → Easel v0.3.0 / Huashu
+        │          → qc_video.py / ASR backcheck → platform_adapt.py → video_deliver.py
+        │
+        └── X manual editorial track X_EDITORIAL (MANUAL_ONLY)
+            entry: x_post.py / x_daily.py (280 weighted chars + 1600×900/ALT)
+        │
+        ▼
+┌─ DELIVERY (packs or drafts only, never auto-publishes) ──┐
+│ GRAPHIC / TEXT (graphic-platforms.yaml, 7 platforms):    │
+│   API draft    wechat_article (wechatpy:draft)           │
+│   Bridge       Wechatsync (127.0.0.1:9527):              │
+│                zhihu · csdn · juejin* · toutiao* · weibo*│
+│                wechat_article (fallback)                 │
+│   Manual only  x (MANUAL_ONLY; no publish API)           │
+│                                                          │
+│ VIDEO (video-platforms.yaml, 6 platforms → external sau):│
+│   douyin (douyin_policy_ack) · shipinhao (--draft)       │
+│   xiaohongshu_video · bilibili (--tid) · kuaishou*       │
+│   youtube (Shorts ≤180s)                                 │
+│   * delivery-only, no registry row; excludes tiktok / ig_reels / weibo_video │
+└──────────────────────────────────────────────────────────┘
+        │
+        ▼
+   human review → manual publish → human records real URL
+   metrics: wechat_metrics.py / bilibili_metrics.py (operator-gated)
+            x_learning_loop.py / platform_learning_loop.py (offline CSV)
 ```
+
+> Status truth: `config/registry/platforms.json` currently has **9 rows** (1 `INTEGRATED`: `x`; 8 `PLANNED`) and 0 published URLs. An uploader exit 0 records `UPLOADER_EXIT_0` only; overseas candidates `threads` / `instagram` / `facebook` remain `PRE_CANONICAL` in [channel-candidates.json](config/registry/channel-candidates.json) and are not read by runtime routing.
+
+## Platform matrix (`main` baseline)
+
+### Graphic / text platforms (7)
+
+| Platform | `platform_id` | Registry status | Line / format | Delivery channel | Key specs / notes |
+| --- | --- | --- | --- | --- | --- |
+| WeChat Official Account | `wechat_article` | `PLANNED` (`DRAFT_ONLY`) | `GZH_EDITORIAL` / HTML | `wechatpy:draft` (API), `wechatsync:weixin` | Title 64 hard / 25 soft, `2.35:1` cover; `wechat_metrics.py` data cube |
+| Zhihu | `zhihu` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:zhihu` | Title 100 / 60, `16:9` cover; no official write API (bridge only) |
+| CSDN | `csdn` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:csdn` | Title 100 / 60, `16:9` cover; keep code fence language tags |
+| X | `x` | `INTEGRATED` (`MANUAL_ONLY`) | `X_EDITORIAL` / Text | Manual post (`tweepy` unused) | **280 weighted chars** (CJK=2, URL=23); optional `1600×900` + ALT |
+| Juejin | `juejin` | none (delivery-only) | `ARTICLE_EDITORIAL` / MD | `wechatsync:juejin` | Title 100 / 50, `16:9` cover; category & tags required |
+| Toutiao | `toutiao` | none (delivery-only) | `ARTICLE_EDITORIAL` / HTML | `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
+| Weibo | `weibo` | none (delivery-only) | `TEXT_EDITORIAL` / Text | `wechatsync:weibo` | `main` baseline is short-post teaser (body 2000 / 140) |
+
+> `xiaohongshu_image` sits under `excluded` in `graphic-platforms.yaml` on `main` (Xiaohongshu belongs to the VIDEO line; see [integration status](docs/PLATFORM-INTEGRATION-STATUS.md)).
+
+### Video platforms (6)
+
+| Platform | `platform_id` | Registry status | Aspect / max duration / size | Title (hard/soft) | Cover / uploader |
+| --- | --- | --- | --- | --- | --- |
+| Douyin | `douyin` | `PLANNED` | 9:16 / ≤900s / ≤4GB | 55 / 30 | `3:4` req · `sau (douyin)` · needs `douyin_policy_ack` |
+| WeChat Channels | `shipinhao` | `PLANNED` | 9:16 / ≤1800s / ≤2GB | 22 / 16 | `3:4` req · `sau (tencent)` · **only `--draft` target** |
+| Xiaohongshu (video) | `xiaohongshu_video` | `PLANNED` | 9:16 / ≤300s / ≤1GB | 20 / 20 | `3:4` · `sau (xiaohongshu)` · rights open (#51) |
+| Bilibili | `bilibili` | `PLANNED` | 9:16 / ≤3600s / ≤8GB | 80 / 60 | `16:9` · `sau (bilibili)` · `--tid` required; public counters |
+| Kuaishou | `kuaishou` | none (delivery-only) | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
+| YouTube | `youtube` | `PLANNED` | 9:16 / ≤180s / ≤12GB | 100 / 70 | `16:9` · `sau (youtube)` · Shorts vertical window |
+
+## Layer entry points
 
 | Layer | Responsibility | Repository entry points |
 | --- | --- | --- |
 | Topic and evidence | Bind the account, content intent, sources, and research approval | [Routing](src/contentops/routing/) · [Content contracts](src/contentops/content_kernel/) |
 | Production | Produce reviewable article, video, and X editorial outputs | [make_content.py](scripts/make_content.py) · [Easel runtime](docs/UPSTREAM-EASEL.md) |
-| Review and handoff | Apply production gates, package for the platform, and check account permissions | [Production gates](scripts/production_gates.py) · [Platform adapter contract](docs/PLATFORM-ADAPTER-CONTRACT.md) |
+| Review and handoff | Apply production gates, package for the platform, and check account permissions | [Production gates](scripts/production_gates.py) · [video_deliver.py](scripts/video_deliver.py) · [platform_delivery.py](scripts/platform_delivery.py) |
 | Operations | Record actual publication and review metrics by account and reporting window | [Operations loop](docs/PLATFORM-LOCAL-LEARNING-LOOP.md) · [Metrics review](docs/METRICS-REVIEW.md) |
 
 ## Quick start
@@ -43,15 +113,23 @@ Run these commands with Python from the repository root. They check the local re
 python scripts/platforms.py check
 python scripts/platforms.py route --platform wechat_article
 python scripts/platform_delivery.py list
+python scripts/platform_delivery.py self-test
 python scripts/dev_check.py
 ```
 
 See the [runbook](docs/RUNBOOK.md) for production and delivery with real material. The [current state](docs/CURRENT-STATE.md) and linked receipts describe verified capabilities.
 
-## Platform rollout
+## Platform rollout and Orca Bot roadmap
 
-The proposed first pilot uses **one WeChat Official Account with draft write and readback permissions, one article, and one agreed handoff target**. It covers topic selection, research, production, quality review, and draft readback. The X manual package, other article channels, video, and operations automation have their own milestones.
+Roll out in order — **Architecture → Spec → Per-platform Dev → Real Verification & Tuning → Orca Bots** — verifying one platform at a time before expanding automation:
 
-- [Platform rollout spec (Chinese)](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — pilot scope, architecture boundaries, acceptance tests, and GitHub governance.
-- [Architecture](docs/ARCHITECTURE.md) · [Documentation index](docs/INDEX.md) — component boundaries, workflows, and earlier decisions.
+1. **M1 · WeChat Official Account** (first pilot): one qualified account, one article, `wechat_draft.py` write & readback, and idempotency verification.
+2. **M2 · X**: validate the manual package per account and language (originality gate, formatting, and real URL recording).
+3. **M3 · Other graphic platforms**: Zhihu → CSDN → Juejin → Toutiao → Weibo, one platform per slice with real verification and tuning.
+4. **M4 · Video**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff.
+5. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
+6. **M6 · Orca Bots per platform**: once a platform clears L1/L2, assign a dedicated Orca Bot that invokes only gated entries, stops at draft/manual-review gates, and records receipts.
+
+- [Platform rollout & Orca Bot Spec (Chinese)](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — dual-line contracts, M1–M6 acceptance criteria, Orca Bot responsibilities, and GitHub governance.
+- [Architecture](docs/ARCHITECTURE.md) · [Platform integration status](docs/PLATFORM-INTEGRATION-STATUS.md) · [Documentation index](docs/INDEX.md).
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE).

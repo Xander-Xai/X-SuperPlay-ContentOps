@@ -1,6 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
-> v0.1 · 提案 · 2026-12-21 · 核对基线 `main` @ `1d1d78de`
+> v0.2 · 提案 · 2026-12-21 · 核对基线 `main` @ `d5aff126`（补充图文 / 视频双线完整架构、全平台规格矩阵与 M6 Orca 分平台 Bot 编排）
 
 ## 1. 目标与首轮范围
 
@@ -20,6 +20,20 @@
 | 发布与反馈 | 人工发布后登记真实 URL 或平台发布标识，指标按账号、内容与观察窗对齐，再形成下一条编辑假设 | M5 拿真实回执和真实指标验收 |
 
 按 [生命周期](CONTENT-LIFECYCLE-STAGES.md)、[适配器合约](PLATFORM-ADAPTER-CONTRACT.md)和[质量标准](QUALITY-STANDARD.zh-CN.md)复用现有路径。先跑通现有入口，再修复实际阻塞。第二个平台出现同类重复后，再评审是否提取共用实现。业务状态由生产流程和回执持有，调度器调用同一入口。架构现状见[架构文档](ARCHITECTURE.zh-CN.md)，分支能力见[平台状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md)。
+
+### 2.1 两条自媒体工作流线路
+
+| 产线 | 契约 / 阶段 | 门禁（`make_content.py`） | 核心入口与产物 | 停机边界 |
+| --- | --- | --- | --- | --- |
+| **图文线** `GRAPHIC_TEXT` | `contentops.copy-to-graphic/v1`（7 阶段：`brief → outline → draft → images → layout → quality → delivery`） | 6 个门禁：`account`、`copy_review`、`evidence_links`（≥3 链接）、`asset_rights`、`runtime_readiness`、`precopy_research` | `render_cards.py` / `render_article.py` / `graphic_package.py` / `graphic_offline.py` / `delivery_gate.py` → 卡片 PNG、文章 HTML、离线包 | 仅创建平台草稿或停在 `AWAITING_MANUAL_REVIEW`，不发布 |
+| **视频线** `VIDEO` | `contentops.copy-to-video/v1`（10 阶段：`brief → audience → research → script → audio → storyboard → assets → compose → quality → delivery`） | 8 个门禁：`account`、`copy_review`、`evidence_links`、`asset_sufficiency`、`avatar_bookends`、`style_audio`、`runtime_readiness`、`precopy_research` | `ingest_recording.py`（1024 裁切录屏 / 未来智能禁录屏）→ `m5_production.py` / `run_v1.py`（Easel v0.3.0）→ `qc_video.py` / ASR 回检 → `platform_adapt.py` → `video_deliver.py`（`06_delivery/`） | 上传器 exit 0 仅记 `UPLOADER_EXIT_0`，仅人工 `record --url` 写实帖 |
+| **X 编辑轨道** `X_EDITORIAL` | 无独立 `copy-to-x` 契约，复用 `src/contentops/publish/` 与 `workflow/x_daily.py` | 280 加权字符、原创性门禁、模式化人审评分（技术/新闻 ≥24/30，泛兴趣 ≥20/30）、配图 `1600×900` + ALT | `x_post.py` / `x_daily.py` → 人工发布包与离线 CSV 复盘（`x_learning_loop.py`） | `MANUAL_ONLY`；无发布 API、无自动指标抓取 |
+
+### 2.2 全平台规格与接入矩阵（`main` 基线）
+
+- **图文 / 文本（[graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)，7 平台）**：`wechat_article`（API `wechatpy:draft` + 桥接）、`zhihu`（`wechatsync:zhihu`）、`csdn`（`wechatsync:csdn`）、`x`（人工包）、`juejin`\*（`wechatsync:juejin`）、`toutiao`\*（`wechatsync:toutiao`）、`weibo`\*（`wechatsync:weibo`）。`xiaohongshu_image` 在 `main` 基线位于 `excluded`（小红书归视频线）。
+- **视频（[video-platforms.yaml](../config/platforms/video-platforms.yaml)，6 平台）**：`douyin`（需 `douyin_policy_ack`）、`shipinhao`（**唯一支持 `--draft`**）、`xiaohongshu_video`（标题硬 20 字，权利 #51）、`bilibili`（必填 `--tid`，支持公开计数回读）、`kuaishou`\*、`youtube`（Shorts ≤180s）。排除 `tiktok`、`instagram_reels`、`weibo_video`。
+- 注：带 `*` 为仅交付渠道（`registry_row: false`），不改变 `config/registry/platforms.json` 既有 9 行状态。
 
 ## 3. M1 验收
 
@@ -57,6 +71,22 @@ python scripts/dev_check.py
 | M3 · 其他图文 | 知乎、CSDN 优先盘点；掘金、头条、微博为候选，每次只接入一个 | 明确映射账号、内容类型与平台允许的交接动作；按冻结目标验证草稿回读或人工包 |
 | M4 · 视频 | 从 B站、视频号、抖音、小红书视频、YouTube 中选一个有权利与账号条件的目标先跑 | 一部真实成片、指定规格和质检回执、平台交接与人工审片 |
 | M5 · 运营闭环 | 先对已验收单账号做一个定时生产队列，再接入发布回执和获准的指标来源 | 可暂停的定时试跑、防重和告警验证；真实指标、观察窗和由此产生的下一轮选题 |
+| M6 · Orca 分平台 Bot | 在单平台通过 M1–M5 真实核验后，为每个已验收平台/轨道配置独立 Orca Bot | 独立 Bot 职责卡、受限命令白名单、停在草稿/人审门禁的演练回执、失败告警与人工接管验证 |
+
+### 4.1 M6 · Orca 分平台 Bot 职责设计（目标态）
+
+每个 Orca Bot 只负责一个平台或轨道的内容制作与交接准备，**共享** ContentOps 底层门禁与回执，不自建第二套脚本、不绕过人审、不持有自动发布权限：
+
+| Orca Bot 角色 | 负责范围 | 仅允许调用的入口 | 停机与人工确认点 |
+| --- | --- | --- | --- |
+| `topic-research-bot` | 共享选题、账号绑定与 `PRECOPY_RESEARCH` 草稿 | `content_route.py`、`preresearch.py`（不含 `--confirm`） | 具名人工签署预研后才能进稿 |
+| `wechat-bot` | 公众号图文排版、封面与草稿同步 | `make_content.py`、`render_article.py`、`wechat_draft.py` | 草稿写入与回读比对后等待 Owner 后台确认 |
+| `x-bot` | X 选题筛选、互动建议与人工发布包 | `x_daily.py`、`x_post.py`、`x_learning_loop.py` | 输出 `REPLY_DRAFT`/`OBSERVE`/`SKIP` 与人工包；不自动发帖 |
+| `cn-article-bot`（按平台拆分） | 知乎 / CSDN / 掘金 / 头条 / 微博原生改写与草稿包 | `shared_copy.py`、`graphic_offline.py`、`platform_delivery.py`、`graphic_deliver.py` | 逐平台校验字数/封面/标签，草稿回读后停机 |
+| `video-bot`（按平台拆分） | 视频脚本、分镜、质检与平台交付包（视频号/抖音/小红书视频/B站/快手/YouTube） | `ingest_recording.py`、`make_content.py`、`qc_video.py`、`platform_adapt.py`、`video_deliver.py` | 成片 QC + 人工审片；抖音须另行 `douyin_policy_ack` |
+| `metrics-review-bot` | 已登记实帖的指标汇总与下一轮编辑假设 | `wechat_metrics.py`、`bilibili_metrics.py`、`platform_learning_loop.py` | 缺测标 `NONE`/`unknown`，只输出待审选题 |
+
+Bot 启用门禁：对应平台必须先在 GitHub Milestone 完成真实验证与微调，再编写该 Bot 的操作手册并做一次干跑演练；任意 Bot 遇凭据缺失、风控、权利存疑或回读失败立即停在 `BLOCKED` 并通知人工。
 
 成熟度按 **平台 × 账号 × 动作** 记录。L0 为能力盘点，L1 为真实素材到约定交接，L2 为经验证的定时生产与待审队列，L3 为有授权的发布与反馈自动化。自动发布评审需单独覆盖平台权限、可撤销授权、审计、重复发布防护和停机机制。X 保持人工发布与授权数据导入，直至该轨道另有决策。
 
