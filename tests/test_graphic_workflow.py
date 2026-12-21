@@ -585,6 +585,7 @@ def test_a_recorded_package_blocker_stops_delivery_before_any_external_write():
 
     sys.path.insert(0, str(ROOT / "scripts"))
     import graphic_deliver  # noqa: PLC0415
+    from contentops.platforms import wcs_bridge
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -631,7 +632,7 @@ def test_a_recorded_package_blocker_stops_delivery_before_any_external_write():
             "cover": graphic_deliver._resolve_cover,
             "adapter": graphic_deliver._bridge_adapter,
             "prepare": graphic_deliver._prepare_article,
-            "run": graphic_deliver.run_cli,
+            "run": wcs_bridge.run_cli,
             "api": sys.modules.get("playwright.sync_api"),
             "mod": sys.modules.get("playwright"),
             "argv": list(sys.argv),
@@ -643,7 +644,7 @@ def test_a_recorded_package_blocker_stops_delivery_before_any_external_write():
             graphic_deliver._bridge_adapter = lambda pid: "csdn"
             graphic_deliver._prepare_article = (
                 lambda *a, **k: writes.append("article") or (tmp_path / "a.md"))
-            graphic_deliver.run_cli = (
+            wcs_bridge.run_cli = (
                 lambda *a, **k: cli_calls.append("cli")
                 or {"stdout": "", "bridge_connected": False, "returncode": 1})
             sys.modules["playwright"] = types.ModuleType("playwright")
@@ -658,7 +659,7 @@ def test_a_recorded_package_blocker_stops_delivery_before_any_external_write():
             graphic_deliver._resolve_cover = saved["cover"]
             graphic_deliver._bridge_adapter = saved["adapter"]
             graphic_deliver._prepare_article = saved["prepare"]
-            graphic_deliver.run_cli = saved["run"]
+            wcs_bridge.run_cli = saved["run"]
             if saved["api"] is None:
                 sys.modules.pop("playwright.sync_api", None)
             else:
@@ -735,12 +736,13 @@ def test_package_records_the_permission_each_blocker_controls():
             delivery_gate.FORMAL_PRODUCTION, [])
 
 
-def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
-    """The mirror of the negative test: only delivery-scoped blockers refuse."""
+def test_gate_allowed_legacy_delivery_is_deprecated():
+    """Gate permission cannot reactivate the legacy writer."""
     import types
 
     sys.path.insert(0, str(ROOT / "scripts"))
     import graphic_deliver  # noqa: PLC0415
+    from contentops.platforms import wcs_bridge
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -772,15 +774,8 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
 
         cli_calls: list = []
 
-        class _Sync:
-            def __enter__(self):
-                return object()
-
-            def __exit__(self, *_exc):
-                return False
-
         fake_api = types.ModuleType("playwright.sync_api")
-        fake_api.sync_playwright = lambda: _Sync()
+        fake_api.sync_playwright = lambda: cli_calls.append("playwright")
 
         saved = {
             "ids": graphic_deliver.mc.delivery_platform_ids,
@@ -788,8 +783,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             "cover": graphic_deliver._resolve_cover,
             "adapter": graphic_deliver._bridge_adapter,
             "prepare": graphic_deliver._prepare_article,
-            "run": graphic_deliver.run_cli,
-            "attempt_root": graphic_deliver.ATTEMPT_ROOT,
+            "run": wcs_bridge.run_cli,
             "api": sys.modules.get("playwright.sync_api"),
             "mod": sys.modules.get("playwright"),
             "argv": list(sys.argv),
@@ -799,8 +793,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver.mc.build_all = lambda *a, **k: [(_Draft(), _Validation(), {})]
             graphic_deliver._resolve_cover = lambda *a, **k: None
             graphic_deliver._bridge_adapter = lambda pid: "csdn"
-            graphic_deliver.ATTEMPT_ROOT = tmp_path / "attempts"
-            graphic_deliver.run_cli = lambda *a, **k: (
+            wcs_bridge.run_cli = lambda *a, **k: (
                 cli_calls.append("cli") or {
                     "stdout": "✓ csdn\nhttps://example.invalid/draft/1\n同步完成\n",
                     "bridge_connected": True, "returncode": 0})
@@ -817,8 +810,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver._resolve_cover = saved["cover"]
             graphic_deliver._bridge_adapter = saved["adapter"]
             graphic_deliver._prepare_article = saved["prepare"]
-            graphic_deliver.run_cli = saved["run"]
-            graphic_deliver.ATTEMPT_ROOT = saved["attempt_root"]
+            wcs_bridge.run_cli = saved["run"]
             if saved["api"] is None:
                 sys.modules.pop("playwright.sync_api", None)
             else:
@@ -829,10 +821,11 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
                 sys.modules["playwright"] = saved["mod"]
             sys.argv = saved["argv"]
 
-        assert cli_calls == ["cli"], cli_calls
-        assert rc == 0, rc
+        assert cli_calls == [], cli_calls
+        assert rc == 2, rc
         receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
-        assert receipt["delivered"] == receipt["bridge_reported"] == 1, receipt
+        assert receipt["delivered"] == receipt["bridge_reported"] == 0, receipt
+        assert receipt["results"][0]["status"] == "deprecated_entry_point"
         assert receipt["platform_verified"] is False, receipt
         assert receipt["published"] is False, receipt
 
@@ -855,6 +848,18 @@ def test_prepare_article_avoids_duplicate_h1() -> None:
         p2 = graphic_deliver._prepare_article(plain, work)
         text2 = p2.read_text(encoding="utf-8")
         assert text2.startswith("# 测试标题\n\n正文内容"), text2
+def test_platform_policy_and_projection():
+    base = "x-superplay-1024"
+    future = "x-superplay-future-intelligence"
+    assert graphic_specs.allowed_accounts("wechat_article") == [future, base]
+    assert graphic_specs.allowed_accounts("x") == ["x-superplay-english", base, future]
+    for pid in ("zhihu", "juejin", "toutiao", "csdn", "weibo"):
+        assert graphic_specs.allowed_accounts(pid) == [base]
+    assert graphic_specs.rules("weibo")["native_format"] == "html"
+    assert graphic_specs.spec("weibo")["pack_projection"] == "text"
+    assert graphic_specs.shape("weibo", "Headline", "Body")["body"] == "Headline Body"
+
+
 def test_weibo_keeps_comparisons_and_flags_unsupported_code_or_formula():
     text = "结果：1 < 2 且 3 > 2。1<2; 3>2; a<b && c>d。"
     shaped = graphic_specs.shape("weibo", "比较", text)
@@ -922,7 +927,7 @@ def test_local_platform_pack_preserves_comparisons_and_usable_sources():
 
 def test_draft_attempt_never_resends_unknown_and_does_not_reclassify_failures():
     sys.path.insert(0, str(ROOT / "scripts"))
-    from graphic_deliver import _submit_draft_once
+    from contentops.platforms.draft_attempts import submit_draft_once as _submit_draft_once
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

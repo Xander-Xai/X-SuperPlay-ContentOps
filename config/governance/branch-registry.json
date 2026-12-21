@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-21T17:11:05+08:00",
+  "verified_at": "2026-12-22T00:51:40+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -663,6 +663,14 @@
       "created": "2026-12-21",
       "purpose": "7-platform convergence PR 1: Spec v0.4, registry/YAML/DNA truth, uniform delivery_gate, legacy deprecation, and X docs/handle/runbook grafts",
       "status": "active",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "fix/7p-r2-close-legacy-bypasses",
+      "pr": 404,
+      "created": "2026-12-22",
+      "purpose": "Disable legacy draft writers and declare platform account and projection policies",
+      "status": "merged",
       "expires": "2027-01-20"
     },
     {

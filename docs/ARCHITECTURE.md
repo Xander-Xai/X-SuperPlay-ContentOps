@@ -3,6 +3,8 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy bulk and dispatch paths preserve gate refusals and block allowed drafts before transport. `graphic_specs` reads `pack_projection` separately from `native_format` and exposes `allowed_accounts`.
+>
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `src/contentops/graphic/wechat_theme.py`, `scripts/gzh_brief.py`, `scripts/gzh_deliver.py`, and `scripts/codex_imagegen.py` (over `process_utils.hidden_run(..., input=...)`); `wechat_draft.py` adds inline image CDN rewrite, readback normalization, and dual credential slots. Boundaries and `DRAFT_ONLY` policy unchanged.
 > Last verified: 2026-12-17 (X local candidate). The experience ledger stores private cases, mechanisms and receipts; the existing post/metric CSVs and confirmed Account DNA remain authoritative. Nothing enables a network or publishing route.
 > Last verified: 2026-12-13 — `media/paid_lease.py` now also owns recovery (`describe_request`, `orphan_requests`, `mark_orphan_ambiguous`, `claim_persisted_result`) and `scripts/paid_lease.py` is its only console; the H3 provider writes the recovery marker before the private task record and transitions the lease before clearing it.
@@ -136,7 +138,7 @@ Rules:
    package** (`scripts/graphic_package.py`, stops at `AWAITING_MANUAL_REVIEW`), a
    **render/validate** step (`scripts/render_cards.py`, `scripts/render_article.py`, which
    call pinned Easel skills and write receipts that keep `production_ready: false`), and a
-   **delivery pack** (`scripts/platform_delivery.py`, `scripts/graphic_deliver.py`,
+   **delivery pack** (`scripts/platform_delivery.py`, `scripts/*_deliver.py`,
    draft-only through a process boundary).
 4. **Platform adapters are delivery, not production.** A platform never gets its own
    production engine. See §What ContentOps Does NOT Own.
@@ -192,8 +194,8 @@ scripts/
 ├── render_cards.py       ← HTML cards → PNG + density audit (pinned skill)
 ├── render_article.py     ← Article HTML validation + preview wrap (pinned skill)
 ├── video_deliver.py      ← Per-platform video packs; dispatch needs an operator grant
-├── platform_delivery.py  ← Graphic packs + draft-only handoff (offline)
-├── graphic_deliver.py    ← One bridge process, batched draft sync per platform
+├── platform_delivery.py  ← Offline packs and diagnostics, dispatch disabled
+├── graphic_deliver.py    ← Legacy bulk requests produce refusal receipts only
 ├── wechat_draft.py       ← GZH draft path (DRAFT_ONLY, operator grant)
 ├── easel_host.py         ← Guarded host status / loopback serve
 ├── assemble_easel.py     ← Easel orchestration adapter (Windows subtitle workaround)

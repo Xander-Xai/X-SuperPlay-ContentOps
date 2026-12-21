@@ -4,6 +4,8 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 交接请用各平台的 `*_deliver.py`。旧批量入口与 dispatch 均拒绝写入，X 仅限人工操作（`MANUAL_ONLY`）。
+>
 > 最后验证：2026-12-21，基线 `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`。注册表仍为 9 行（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。
 
 ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素材加工成可审阅的图文或视频，按平台规格交接，再把发布回执与表现数据带回下一轮选题。长期目标是打通从零制作到运营复盘的全流程自动化，并按平台、账号和动作逐项验收。
@@ -116,7 +118,7 @@ python scripts/dev_check.py
 
 按 **架构 → Spec → 逐平台开发 → 真实验证微调 → Orca 分平台 Bot** 的顺序推进，每打通一个平台验收一个，不并行铺开未验证的自动发布：
 
-1. **图文线单一入口**：每个平台只走对应的 `scripts/*_deliver.py`。`graphic_deliver.py`、`gzh_workflow_run.py` 与 `platform_delivery.py dispatch` 已废弃。
+1. **图文线单一入口**：每个平台只走对应的 `scripts/*_deliver.py`。`graphic_deliver.py`、`gzh_workflow_run.py` 与 `platform_delivery.py dispatch` 已废弃，不能写草稿。
 2. **图文 Orca Bot**：白名单只包含上述 7 个入口，停在草稿回读或人工包。
 3. **M4 · 视频线（当前主开发重点）**：先选一个有权利与账号条件的平台（推荐视频号 `--draft` 或 B站），用真实成片跑通质检与交接，再扩展抖音 / 小红书视频 / 快手 / YouTube。
 4. **M5 · 运营闭环**：接入定时待审队列、发布回执与获准指标来源，驱动下一轮选题。

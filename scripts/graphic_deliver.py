@@ -1,36 +1,11 @@
 #!/usr/bin/env python3
-"""[DEPRECATED — use scripts/*_deliver.py] Deliver one reviewed graphic package to every platform, through one bridge.
-
-This is the runner that finally closes the loop the whole line was missing:
-
-    pack (offline)  ->  boot bridge once  ->  sync per platform  ->  receipts
-
-Why one process: the browser must stay alive for the entire batch. Spawning the
-CLI seven times from seven shells cannot work, because each spawn finds no bridge
-and reports ``EXTENSION_NOT_CONNECTED`` even when the extension is installed.
-
-Honesty rules baked in here
----------------------------
-* A platform counts as delivered only when the CLI printed ``✓`` for it **and** a
-  URL came back. Other bridge outcomes stop pending local reconciliation.
-* ``wechatsync auth`` is *not* trusted as the source of truth. The first real run
-  showed ``auth`` claiming WeChat was logged in while the actual sync returned
-  "登录态超时，请重新登录". Only a real sync decides.
-* Nothing is published. Every call is a platform **draft**.
-
-Usage
------
-    python scripts/graphic_deliver.py --platforms zhihu,csdn
-    python scripts/graphic_deliver.py --all
-    python scripts/graphic_deliver.py --all --login-hold 600   # 顺便留窗口给人工登录
-"""
+"""Deprecated offline gate diagnostics. Use scripts/<platform>_deliver.py for delivery."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,8 +17,6 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
-from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once as _submit_draft_once  # noqa: E402
-from contentops.platforms.wcs_bridge import TOKEN_FILE, bridge_session, run_cli  # noqa: E402
 
 DEFAULT_PACKAGE = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
 
@@ -127,9 +100,9 @@ def main() -> int:
     parser.add_argument("--output", default=str(ROOT / ".runtime" / "graphic-deliver.json"))
     parser.add_argument("--timeout", default="60000", help="每平台 CLI 超时（毫秒）")
     parser.add_argument("--login-hold", type=int, default=0,
-                        help="投递结束后保持浏览器 N 秒，方便人工登录后再复跑")
+                        help="已停用")
     parser.add_argument("--attach", action="store_true",
-                        help="不启动浏览器，直接复用已运行窗口里的桥接（登录窗口开着时用）")
+                        help="已停用")
     parser.add_argument("--no-cover", action="store_true", help="完全不传封面")
     args = parser.parse_args()
 
@@ -188,105 +161,25 @@ def main() -> int:
         )
         for pid in ids
     }
-    if not any(gate_decisions[pid].allowed and _bridge_adapter(pid) for pid in ids):
-        refused = []
-        for pid in ids:
-            draft = drafts[pid][0]
-            gate = gate_decisions[pid]
-            refused.append({
-                "platform_id": pid,
-                "bridge_adapter": _bridge_adapter(pid),
-                "registry_row": draft.registry_row,
-                "native_format": draft.native_format,
-                "blockers": list(draft.blockers),
-                "warnings": list(draft.warnings),
-                "gate": gate.to_dict(),
-                "status": "refused_by_gate",
-                "ok": False,
-                "reason": "; ".join(gate.reasons) or "DELIVERY_GATE_REFUSED",
-            })
-        return _finish(args, package, refused)
-
-    cover = _resolve_cover(package)
-    print(f"COVER {cover.name if cover else 'none'}", flush=True)
-
-    results: list[dict] = []
-    try:
-        from playwright.sync_api import sync_playwright
-    except ModuleNotFoundError:
-        print("BLOCKED: Playwright 未安装", file=sys.stderr)
-        return 1
-
-    import contextlib as _ctx
-
-    @_ctx.contextmanager
-    def _session(pw):
-        if args.attach:
-            cached = TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.is_file() else ""
-            print("ATTACH: 复用已运行窗口的桥接，不启动新浏览器", flush=True)
-            yield {"token": cached, "ext_id": "", "context": None}
-        else:
-            with bridge_session(pw) as session:
-                yield session
-
-    with sync_playwright() as pw:
-        with _session(pw) as session:
-            token = session["token"]
-            for pid in ids:
-                draft, _validation, _receipt = drafts[pid]
-                adapter = _bridge_adapter(pid)
-                entry: dict = {
-                    "platform_id": pid,
-                    "bridge_adapter": adapter,
-                    "registry_row": draft.registry_row,
-                    "native_format": draft.native_format,
-                    "body_len_weighted": graphic_specs.weighted_len(draft.body, pid),
-                    "suggested_tags": list(draft.suggested_tags),
-                    "digest_len": len(draft.digest),
-                    "blockers": list(draft.blockers),
-                    "warnings": list(draft.warnings),
-                }
-                if not adapter:
-                    entry.update({"status": "no_bridge_channel", "ok": False,
-                                  "reason": "该平台没有 wechatsync 桥接适配器"})
-                    results.append(entry)
-                    print(f"[SKIP] {pid}: no bridge channel", flush=True)
-                    continue
-
-                gate = gate_decisions[pid]
-                entry["gate"] = gate.to_dict()
-                if not gate.allowed:
-                    entry.update({"status": "refused_by_gate", "ok": False,
-                                  "reason": "; ".join(gate.reasons)})
-                    results.append(entry)
-                    print(f"[GATE] {pid}: {entry['reason']}", flush=True)
-                    continue
-
-                title = draft.title or draft.title_hint
-                try:
-                    with staged_draft(lambda directory: _prepare_article(draft, directory),
-                                      cover if cover and not args.no_cover else None) as (article, snapshot):
-                        argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
-                        if snapshot is not None:
-                            argv += ["--cover", str(snapshot.resolve())]
-                        entry.update(_submit_draft_once(
-                            state_root=ATTEMPT_ROOT, platform=pid, article=article,
-                            title=title, cover=snapshot,
-                            send=lambda: run_cli(argv, timeout_ms=int(args.timeout), token=token),
-                        ))
-                except OSError:
-                    entry.update({"ok": False, "status": "draft_staging_unavailable",
-                                  "reason": "无法准备草稿文件；请查本地尝试记录"})
-                entry.setdefault("url", "")
-                results.append(entry)
-                mark = "OK  " if entry["ok"] else "FAIL"
-                print(f"[{mark}] {pid}: {entry['url'] or entry['reason'] or 'no detail'}", flush=True)
-
-            if args.login_hold:
-                print(f"HOLDING {args.login_hold}s — 在这个窗口里登录需要的平台，然后复跑", flush=True)
-                time.sleep(args.login_hold)
-
-    return _finish(args, package, results)
+    refused = []
+    for pid in ids:
+        draft = drafts[pid][0]
+        gate = gate_decisions[pid]
+        refused.append({
+            "platform_id": pid,
+            "bridge_adapter": _bridge_adapter(pid),
+            "registry_row": draft.registry_row,
+            "native_format": draft.native_format,
+            "blockers": list(draft.blockers),
+            "warnings": list(draft.warnings),
+            "gate": gate.to_dict(),
+            "status": "deprecated_entry_point" if gate.allowed else "refused_by_gate",
+            "ok": False,
+            "reason": "DEPRECATED_ENTRY_POINT: use scripts/<platform>_deliver.py"
+                      if gate.allowed else "; ".join(gate.reasons) or "DELIVERY_GATE_REFUSED",
+        })
+    rc = _finish(args, package, refused)
+    return 2 if any(gate.allowed for gate in gate_decisions.values()) else rc
 
 
 if __name__ == "__main__":

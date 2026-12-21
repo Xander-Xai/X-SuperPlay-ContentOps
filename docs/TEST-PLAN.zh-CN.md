@@ -11,6 +11,8 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 投递门禁（14/14）与图文工作流（34/34）离线测试通过。微博标题与废弃 dispatch 自检通过。缺少外部 CLI 和 Tweepy，两项环境检查受阻。
+>
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `tests/test_wechat_theme.py` 并接入 `.github/workflows/ci.yml`，`tests/test_wechat_draft.py` 扩充至 23 项（双账号凭据槽位、正文图 CDN 改写与回读归一化）。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
 > 最后验证：2026-12-13——`tests/test_paid_lease_hardening.py` 由 14 项增至 24 项（孤儿恢复、claim、对账证据与来源、真实子进程崩溃、已成功产物复用、带标记 RUNNING 的 CLI 出口）；`tests/test_minimax_h3.py` 为 115 项，新增“恢复后任务终态失败必须进入 AMBIGUOUS 且仍可对账”。清单计数已更新。

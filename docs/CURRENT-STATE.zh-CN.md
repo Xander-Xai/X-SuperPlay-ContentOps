@@ -11,6 +11,8 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
+> 最后验证：2026-12-22，`main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306`, PR #404 (`28e1ef58`). 旧入口拒绝写草稿。X 无草稿通道，微博离线审阅用文本，交付保留 HTML。YAML 已声明账号清单。未实测线上交付。
+>
 > 最后验证：2026-12-21，`main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e`（PR #386 已合并；PR #387 `wechat_article` 切片）。PR #383（`d5aff126`）、PR #385（`aea566ef`，双线架构与 M6 Orca Bot 路线）及 PR #386（`68bfb076`，Spec v0.3 七图文平台基线）已合入；PR #387 合入 `gzh_brief.py`、`gzh_deliver.py`、`src/contentops/graphic/wechat_theme.py`、`wechat_draft.py` 双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）、走 `process_utils.hidden_run` 的 `codex_imagegen.py`，并将 `tests/test_wechat_theme.py` 接入 CI。`platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`）；无真实付费调用或发布。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
 > 最后验证：2026-12-13，`main` @ `659f453b8fabcdeea95e84c047a8febb365ec0f2`（PR #259「VNext P0 安全收口 + M1 X 日常运营整合」于 2026-12-12T19:39:15Z squash 合并）。受审 head `efc86215ada027a5734eba522ca87cef986af9d2` 的树与合并提交完全一致，三项必需检查全绿。合并后 `main` 的即时运行（49017428555）三项同因失败：squash 提交日期为 2026-12-13，而三份 Tier-1 文档仍停在 2026-12-12 检查点；PR #270 重新核验这三份文档。`scripts/paid_lease.py list` 与 `scripts/x_daily.py status` 已在该树上实跑。本轮未改代码、pin，无付费调用、发布或账号动作；真实 Provider 验证、人工内容审核与真实发布仍为 NOT_RUN；`production_ready` 仍为 false。
@@ -42,7 +44,7 @@ translation_status: synced
 | 写文案前预研门禁（`src/contentops/workflow/preresearch.py`、`scripts/preresearch.py`） | 已实现（2026-11-12）；五份产物（router 的 intent + 四份文字产物）+ 绑定指纹的人工回执；未签字时 `copy_review.py --approve` 与两条产线的门禁均拒绝；签字后改动产物报 `STALE` |
 | 平台注册表（`config/registry/platforms.json`、`src/contentops/platforms/`） | ```main``` 已实现（PR #101，路线由 #141 加入）；9 个 Strategy 平台对应 9 条本地记录，1 条 `INTEGRATED`（`x`），8 条 `PLANNED` |
 | 视频交付（`scripts/video_deliver.py`） | 离线已实现：`plan` / `pack` / `status` / `record`；`dispatch` 需要运营授权。仓库内没有任何回执记录过已发布 URL |
-| 图文交付（`scripts/platform_delivery.py`、`scripts/graphic_deliver.py`、`src/contentops/platforms/wcs_bridge*`） | 离线已实现：打包后经进程边界调用外部 CLI（`wechatsync`），且只创建草稿。没有 `PUBLISHED` 分支；URL 记录是人工动作 |
+| 图文交付 | `platform_delivery.py pack` 离线打包，交接走 `*_deliver.py`。旧批量入口拒绝写入，X 仅限人工交接。 |
 | 卡片与文章渲染（`scripts/render_cards.py`、`scripts/render_article.py`） | 已实现（PR #149、#152）；通过固定版本 Easel 的卡片/公众号 Skill 校验并写回执，回执恒为 `production_ready: false` |
 | ASR 回检门禁（`scripts/m5_production.py::stage_asr_backcheck`） | 已实现（PR #150）；无 `SILICONFLOW_API_KEY` 时为 `SKIPPED`，覆盖率不达标会阻断人工审核，但从不批准 |
 | 录屏入场门（`src/contentops/media/recording_intake.py`、`scripts/ingest_recording.py`） | 已实现（2026-11-16）；按账号 DNA 的 `manual_recording` 策略把手动录屏登记为 `evidence_capable` 素材——`FORBIDDEN` 直接拒绝，`ALLOWED_CROPPED` 缺裁切矩形即阻断——并写回执，回执恒为 `production_ready: false` / `publish_authorized: false`。入场是证据资格，不是发布授权 |
@@ -62,6 +64,13 @@ translation_status: synced
 ## Git
 
 > **Git 状态在下方按 2026-11-12（只读文档同步）重新核验。** 其后的所有小节都是为可追溯性保留的历史快照，均不代表当前状态。
+
+### Git — 2026-12-22
+
+| 项目 | 核验结果 |
+|---|---|
+| 默认分支 | `main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306` |
+| PR #404 | `fix/7p-r2-close-legacy-bypasses` · 开放，复核日 2027-01-20 |
 
 ### Git — 2026-12-21 于 `main` @ `68bfb076` 验证（PR #386 已合并；PR #387 开放）
 
@@ -521,7 +530,7 @@ Owner 2026-11-12 的决定是：Easel 是可调优的**成熟底座**，不只�
 | 视频入口 | `scripts/video_deliver.py` —— `plan` / `pack` / `status` / `dispatch` / `login` / `check` / `record` |
 | 视频交付包 | 每个平台一套 `06_delivery/`：标题按该平台限制调整（原文保留）、机械裁帧生成的封面并标注为裁帧、以及回执 |
 | 上传器结果 | exit 0 记为 `UPLOADER_EXIT_0`，永远不算发布声明；只有 `record` 能写入人真正看到的 URL |
-| 图文入口 | `scripts/platform_delivery.py`（`list` / `self-test` / `pack` / `dispatch` / `status`）与 `scripts/graphic_deliver.py`（单桥接进程、按平台批量同步） |
+| 图文入口 | `platform_delivery.py pack` 离线打包，交接走 `*_deliver.py`。旧批量入口拒绝写入，X 仅限人工交接。 |
 | 图文渠道 | `config/platforms/graphic-platforms.yaml`：`wechat_article`、`zhihu`、`csdn`、`x`、`juejin`、`toutiao`、`weibo`。`xiaohongshu_image` 位于 `excluded` —— 该平台整体归 VIDEO 线（2026-11-09 运营指令） |
 | 外部工具 | `wechatsync` CLI 与浏览器桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不导入 Apache-2.0 源码树 |
 | 草稿而非发布 | 每次图文调用只创建平台草稿。`multichannel` 没有 `PUBLISHED` 分支，缺少完整校验的授权时 `publish` 直接抛出 |

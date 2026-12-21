@@ -11,6 +11,8 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧入口已禁止写草稿。七个平台已声明 `allowed_accounts`，各平台入口仍需落实账号校验。
+>
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。图文线收口遵循 Spec v0.3 §2.3（PR #386），首个合入 `wechat_article` 统一草稿与主题流水线；里程碑范围与发布政策未变。
 > 最后验证：2026-12-17（X 本地候选）。继承 #262/#257/#224，仅收尾已有经验台账与复盘身份，不新增里程碑、内容形式、媒体引擎或部署。
 > 最后验证：2026-12-13——P0-07 付费请求租约新增受支持的恢复路径（orphan/claim/reconcile 控制台），成功状态与持久产物绑定；里程碑范围与顺序未变。
@@ -49,7 +51,7 @@ translation_status: synced
 | 渲染：卡片与公众号文章 | HTML 卡片转 PNG 并做密度审计；文章 HTML 校验 | **DONE（离线）** | `render_cards.py`（#149）、`render_article.py`（#152）；回执恒为 `production_ready: false` |
 | M5-M6 | 跨仓库 `SourceArtifact` 工作流与生产 E2E | **DONE（证据在 issue）** | `main` 上三次真实来源运行（#117、#119）通过自动与视觉 QC；Founder 审核 PASS 记录在 #6，已于 2026-11-10 关闭。注意：批准记录在 issue 里，而不是 APPROVED 的 `human-review.json` |
 | 内容路由 | 账号 DNA → 路线 → Brief → 现有流水线 | **DONE** | PR #114 / #118；15 个热点源对两个账号开放（#157） |
-| 交付层 | 各平台交付包、缩略图与仅草稿交接 | **DONE（打包）** | `video_deliver.py`、`platform_delivery.py`、`graphic_deliver.py`、`wechatsync_browser.py`；仓库内 0 条交付回执 |
+| 交付层 | 各平台交付包、缩略图与仅草稿交接 | **DONE（打包）** | `video_deliver.py`、`platform_delivery.py`、`*_deliver.py`；仓库内 0 条交付回执 |
 | 发布 | 作品真的发到平台并记录 URL | **NOT STARTED** | 未绑定公开账号；除 `x` 外每条注册表记录仍为 `PLANNED`；发布计数 0 |
 | M5 阶段拆分（#140） | 把编排器拆成阶段模块 | **ACTIVE** | slice 1 已作为特征基线落地（#153） |
 | 收敛 | 文档、Skill、分支与固定版本收敛 | **DONE（2026-11-01 计划；步骤 3–5 后落地）** | [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md)；步骤 3–5 由 #114/#118 与 #132–#159 关闭 |

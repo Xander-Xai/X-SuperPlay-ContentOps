@@ -10,6 +10,8 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Use the platform’s `*_deliver.py` for handoff. Legacy bulk delivery and dispatch refuse writes. X stays `MANUAL_ONLY`.
+>
 > Last verified: 2026-12-21, baseline `07f10311`. The seven graphic platforms each have one canonical `scripts/*_deliver.py` entry. The registry remains 9 rows (1 `INTEGRATED`: `x`; 8 `PLANNED`) and the publication count is 0.
 
 ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
@@ -123,7 +125,7 @@ See the [runbook](docs/RUNBOOK.md) for production and delivery with real materia
 
 Roll out in order — **Architecture → Spec → Per-platform Dev → Real Verification & Tuning → Orca Bots** — verifying one platform at a time before expanding automation:
 
-1. **One graphic entry per platform**: each platform uses its `scripts/*_deliver.py`. `graphic_deliver.py`, `gzh_workflow_run.py`, and `platform_delivery.py dispatch` are deprecated.
+1. **One graphic entry per platform**: each platform uses its `scripts/*_deliver.py`. `graphic_deliver.py`, `gzh_workflow_run.py`, and `platform_delivery.py dispatch` cannot write drafts.
 2. **Graphic Orca Bots**: allow-lists name only those seven entries and stop at draft readback or a manual package.
 3. **M4 · Video line (primary next development focus)**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff, then expand to Douyin / Xiaohongshu video / Kuaishou / YouTube.
 4. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
