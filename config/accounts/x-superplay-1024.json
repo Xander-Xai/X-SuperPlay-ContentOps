@@ -408,6 +408,8 @@
     }
   ],
   "x_editorial": {
+    "publication": {"handle": null, "handle_status": "UNKNOWN"},
+    "content_pillars": [{"name": "ai_exploration", "proof_floor": "P1"}],
     "enabled": true,
     "default_post_language": "zh",
     "allowed_languages": [

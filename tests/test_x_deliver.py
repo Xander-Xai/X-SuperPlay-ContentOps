@@ -127,6 +127,7 @@ class TestXDeliver(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             post = _base_post()
             post["account_slug"] = "x-superplay-1024"
+            post["mode"] = "ai_exploration"
             post["language"] = "zh"
             post["post_copy"]["parts"] = ["把未知玩成结果：跑完 3 道硬门禁再发帖，比靠提示词许愿靠谱得多。"]
             project = _write_project(Path(tmp), post, account_slug="x-superplay-1024")
@@ -144,6 +145,7 @@ class TestXDeliver(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             post = _base_post()
             post["account_slug"] = "x-superplay-future-intelligence"
+            post["mode"] = "engineering_breakdown"
             post["language"] = "en"
             project = _write_project(Path(tmp), post, account_slug="x-superplay-future-intelligence")
             receipt = x_deliver.deliver(project, "20261220-test", execute=True)

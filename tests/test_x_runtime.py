@@ -26,6 +26,7 @@ def _fixture(tmp: str):
     (repo / "src" / "contentops" / "publish").mkdir(parents=True)
     account = {
         "schema": "contentops.account-dna/v2",
+        "x_editorial": {"enabled": True},
         "slug": "x-superplay-english",
         "account": "X SuperPlay English",
     }

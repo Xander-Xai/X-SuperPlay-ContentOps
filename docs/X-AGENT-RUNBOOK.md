@@ -5,6 +5,10 @@
 > 硬边界不变：`MANUAL_ONLY`、奖励主线原创门禁、无自动发布/互动、无抓取、私有数据不入公开仓。
 > 生产打包入口是 `scripts/x_deliver.py`（复用 `x_post.py` 门禁，`x_daily.py` 是运维控制台）。X 长文（Longer Post / Article）是独立兄弟记录类型，入口为 `scripts/x_longform.py`，同样停在人工包。
 
+## X account selection
+
+The project’s `account_slug` selects the X identity for daily operations, short posts and standalone longform. Only editorial review, visual and originality defaults are shared. The English account retains its own handle. 1024 uses `ai_exploration` (zh) and future-intelligence uses `engineering_breakdown` (en). Both allow local drafts with UNKNOWN handles. Recording a publication and matching metrics require an explicitly CONFIRMED handle on that account. Keep each account’s learning records in its own data directory.
+
 ## 1. 运行前提
 
 - 真实运营项目目录在仓库外：`<PRIVATE_ROOT>/x-growth-en/`（路径由 Owner 持有，不写进任何仓库文件或回复）。

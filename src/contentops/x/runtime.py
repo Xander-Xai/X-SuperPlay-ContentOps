@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from contentops.publish.x_account import resolve_account, Refusal
+
 SCHEMA = "contentops.x-runtime/v1"
 STATUS_SCHEMA = "contentops.x-status/v1"
 PLAN_SCHEMA = "contentops.x-plan/v1"
@@ -84,6 +86,10 @@ def verify(*, repo_root: Optional[Path] = None,
     if not isinstance(document, dict) or document.get("schema") not in ACCOUNT_SCHEMAS:
         raise XBlocked("ACCOUNT_SCHEMA",
                        f"{account_path} must declare one of {', '.join(ACCOUNT_SCHEMAS)}")
+    try:
+        document = resolve_account(document, identity_only=True)
+    except Refusal as exc:
+        raise XBlocked(exc.code, exc.detail) from None
     slug = str(document.get("slug") or "").strip()
     if not slug:
         raise XBlocked("ACCOUNT_SCHEMA", f"{account_path} has no slug")
@@ -180,6 +186,15 @@ def resolve_analysis_identity(account: str, *,
                 continue
             slug = str(document.get("slug") or "").strip()
             platforms = document.get("platforms")
+            if document.get("schema") == "contentops.account-dna/v2":
+                try:
+                    document = resolve_account(document, identity_only=True)
+                except Refusal:
+                    continue
+                if not isinstance(platforms, list):
+                    platforms = []
+                if "x" not in platforms:
+                    platforms = [*platforms, "x"]
             if not slug or not isinstance(platforms, list) or "x" not in platforms:
                 continue
             records.append({
