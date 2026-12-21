@@ -8,6 +8,8 @@
 
 ## Scope
 
+<!-- For a platform rollout, link the Spec version and state the milestone, platform, account alias, and handoff target. -->
+
 <!-- What is in scope? -->
 
 ## Non-goals
@@ -19,6 +21,8 @@
 <!-- List of files changed (auto-filled) -->
 
 ## Validation
+
+<!-- For a platform rollout, list acceptance IDs and their evidence or blocker. Record local preview, draft readback, and publication separately. -->
 
 - [ ] `python scripts/dev_check.py` passes
 - [ ] relevant tests pass
