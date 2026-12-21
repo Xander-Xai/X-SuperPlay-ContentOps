@@ -583,6 +583,9 @@ jobs:
       - name: Run Juejin delivery tests
         run: python tests/test_juejin_delivery.py
 
+      - name: Run Toutiao delivery tests
+        run: python tests/test_toutiao_deliver.py
+
       # Manual metrics import. Offline by construction: the suite asserts the
       # module opens no socket and imports no HTTP client. The decisive cases are
       # that a missing field, a bad hash and a non-numeric metric are refused with
