@@ -60,28 +60,49 @@ def _editorial_queue(data_dir: Path) -> Dict[str, Any]:
             "calendar": dict(sorted(due.items()))}
 
 
+def _graphic_stage(receipts: Path) -> tuple[str, str]:
+    """Check the local output pair, not current rights or production approval."""
+    from contentops.graphic.package import PACKAGE_SCHEMA
+
+    package = _read_json(receipts / "graphic-package.json")
+    try:
+        preview = (receipts / "graphic-preview.md").read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        preview = []
+    if (isinstance(package, dict) and package.get("schema") == PACKAGE_SCHEMA
+            and package.get("status") == "AWAITING_MANUAL_REVIEW"
+            and isinstance(package.get("title"), str) and package["title"].strip()
+            and preview and preview[0] == "# " + package["title"]):
+        return "AWAITING_REVIEW", "open the local graphic preview; validity and rights must still be checked"
+    return "GRAPHIC_REVIEW_INCOMPLETE", "inspect or rebuild the local graphic package and preview"
+
+
 def _project_stage(project: Path) -> Dict[str, Any]:
     """Classify a project by the receipts it actually wrote."""
     receipts = project / "receipts"
     final = project / "final"
     stage, next_action = "UNKNOWN", "check project layout"
     review = _read_json(receipts / "human-review.json")
-    package = _read_json(receipts / "graphic-package.json")
     m5 = _read_json(receipts / "m5-run.json")
     metrics = _read_json(receipts / "metrics-review.json")
     has_mp4 = final.is_dir() and any(final.glob("*.mp4"))
+    has_graphic = any((receipts / f).exists()
+                      for f in ("graphic-package.json", "graphic-preview.md"))
+    graphic = _graphic_stage(receipts) if has_graphic else None
     if metrics is not None:
         stage, next_action = "REVIEWED", "write the next brief from this review"
     elif review is not None and str(review.get("state")) == "PENDING_FOUNDER_REVIEW":
         stage, next_action = "AWAITING_REVIEW", "human watches the film and fills human-review.json"
     elif review is not None and review.get("decision") in {"APPROVE", "APPROVED"}:
         stage, next_action = "APPROVED", "pack with video_deliver.py, publish by hand"
-    elif package is not None and str(package.get("status")) == "AWAITING_MANUAL_REVIEW":
-        stage, next_action = "AWAITING_REVIEW", "review the graphic package"
+    elif graphic is not None and graphic[0] == "AWAITING_REVIEW":
+        stage, next_action = graphic
     elif has_mp4:
         stage, next_action = "RENDERED", "run qc then write human-review.json"
     elif m5 is not None:
         stage, next_action = "IN_PRODUCTION", "resume make_content.py for this project"
+    elif graphic is not None:
+        stage, next_action = graphic
     return {"project": project.name, "stage": stage, "next": next_action}
 
 
@@ -142,7 +163,7 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
         for item in items[:3]:
             steps.append(f"[{decision}] {item.get('topic')} — {hint}")
     for project in brief["projects"]:
-        if project["stage"] in ("AWAITING_REVIEW", "RENDERED", "APPROVED"):
+        if project["stage"] in ("AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED"):
             steps.append(f"[{project['stage']}] {project['project']} — {project['next']}")
     if brief["hotspots"].get("state") != "OK":
         steps.append(f"[HOTSPOTS] {brief['hotspots'].get('state')} — run router_schedule or content_route")
@@ -212,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="backslashreplace")
+            except (OSError, ValueError):
+                pass
     brief = build(args.data_dir, args.projects)
     if args.json:
         print(json.dumps(brief, ensure_ascii=False, indent=2))
