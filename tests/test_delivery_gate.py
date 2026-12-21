@@ -181,95 +181,21 @@ def test_refused_delivery_never_starts_the_browser_bridge() -> None:
         assert receipt["results"][0]["status"] == "refused_by_gate", receipt
 
 
-def test_login_deliver_refuses_before_run_cli() -> None:
-    """The browser login+deliver pass must gate before the bridge CLI call."""
-    from contentops.platforms import multichannel, wcs_bridge, wcs_login
-
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "login-deliver.json"
-
-        class _Draft:
-            title = "t"
-            title_hint = "t"
-            body = "b"
-            blockers = ["TITLE_OVER_HARD_LIMIT"]
-
-        class _Adapter:
-            def __init__(self, pid):
-                self.pid = pid
-
-            def pack(self, package, account):
-                return _Draft()
-
-        class _Ctx:
-            def new_page(self):
-                raise RuntimeError("no browser in test")
-
-        calls: List[str] = []
-        saved = (multichannel.MultiChannelAdapter, wcs_login.graphic_specs.channels,
-                 wcs_bridge.run_cli)
-        try:
-            multichannel.MultiChannelAdapter = _Adapter
-            wcs_login.graphic_specs.channels = lambda pid: [
-                {"id": "wechatsync:csdn", "kind": "browser_bridge"}]
-            wcs_bridge.run_cli = lambda *a, **k: calls.append("ran")
-            wcs_login._deliver(_Ctx(), ["csdn"], str(out))
-        finally:
-            multichannel.MultiChannelAdapter = saved[0]
-            wcs_login.graphic_specs.channels = saved[1]
-            wcs_bridge.run_cli = saved[2]
-
-        assert calls == [], calls
-        receipt = json.loads(out.read_text(encoding="utf-8"))
-        assert receipt["results"][0]["status"] == "refused_by_gate", receipt
+def test_x_has_no_draft_channel():
+    gate = delivery_gate.authorize_delivery("x")
+    assert not gate.allowed and "NO_DRAFT_CHANNEL" in gate.reasons[0]
 
 
-def test_login_delivery_shares_bulk_unresolved_attempt_without_resending() -> None:
-    from contextlib import redirect_stdout
-    from io import BytesIO, TextIOWrapper
-    from types import SimpleNamespace
+def test_login_delivery_disabled():
     from unittest.mock import patch
-    from contentops.platforms import multichannel, wcs_bridge, wcs_login
-    from contentops.platforms.draft_attempts import submit_draft_once
+    import io
+    from contentops.platforms import wcs_login
+    import graphic_deliver
 
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        state = root / "attempts"
-        article = root / "bulk-article.md"
-        article.write_text("# test title\n\nTest body", encoding="utf-8")
-        out = root / "receipt.json"
-        calls = []
-
-        def timeout():
-            calls.append("bulk")
-            return {"returncode": 124, "stdout": ""}
-
-        first = submit_draft_once(state_root=state, platform="csdn", article=article,
-                                  title="test title", cover=None, send=timeout)
-        assert first["status"] == "unknown_outcome"
-        draft = SimpleNamespace(title="test title", title_hint="", body="Test body", blockers=[])
-        adapter = SimpleNamespace(pack=lambda _package, _account: draft)
-        def forbidden_send(*_args, **_kwargs):
-            raise AssertionError("second entry may not send an unresolved draft")
-
-        with patch.object(wcs_login, "ATTEMPT_ROOT", state), (
-            patch.object(multichannel, "MultiChannelAdapter", return_value=adapter)
-        ), patch.object(wcs_login.graphic_specs, "channels",
-                        return_value=[{"id": "wechatsync:csdn", "kind": "browser_bridge", "draft_only": True}]), (
-            patch.object(wcs_bridge, "run_cli", side_effect=forbidden_send)
-        ):
-            context = SimpleNamespace(new_page=lambda: None)  # no real browser
-            with TextIOWrapper(BytesIO(), encoding="cp1252") as console, redirect_stdout(console):
-                wcs_login._deliver(context, ["csdn"], out)
-                console.flush()
-                assert b"reconciliation_required" in console.buffer.getvalue()
-
-        result = json.loads(out.read_text(encoding="utf-8"))
-        assert result["platform_verified"] is False
-        assert result["results"][0]["status"] == "reconciliation_required", result
-        assert result["results"][0]["attempt_id"] == first["attempt_id"]
-        assert not result["results"][0]["reason"].isascii()
-        assert calls == ["bulk"]
+    for main, argv in [(wcs_login.main, ["login"]), (graphic_deliver.main, ["graphic_deliver", "login"])]:
+        with patch.object(sys, "argv", argv + ["--then-deliver"]), patch("sys.stderr", new_callable=io.StringIO) as err:
+            assert main() == 2
+            assert "DEPRECATED_ENTRY_POINT" in err.getvalue()
 
 
 def test_bridge_run_refuses_sync_before_playwright() -> None:
@@ -302,98 +228,41 @@ def test_bridge_run_refuses_sync_before_playwright() -> None:
     assert rc == 1, rc
 
 
-def test_single_platform_dispatch_is_offline_tested_for_ambiguous_and_local_results() -> None:
+def test_deprecated_dispatch():
     import argparse
-    import subprocess
-    from types import SimpleNamespace
     from unittest.mock import patch
+    import platform_delivery
 
-    import platform_delivery as single
-    from contentops.platforms import draft_attempts
-
-    with tempfile.TemporaryDirectory() as folder:
-        root = Path(folder)
-        entry = root / "fake-cli"
-        entry.touch()
-        file = root / "draft.json"
-        cover = root / "cover.png"
-        cover.write_bytes(b"Synthetic cover")
-        state = root / "attempts"
-        original = {"platform_id": "zhihu", "title": "Fixture", "body": "Local text",
-                    "publish_authorized": False}
-        file.write_text(json.dumps(original), encoding="utf-8")
-        reports = []
-        calls = []
-        next_result = [SimpleNamespace(stdout="", returncode=0)]
-
-        def transport(argv, **_):
-            article = Path(argv[3])
-            assert article.read_text(encoding="utf-8").endswith(original["body"])
-            cover_snapshot = Path(argv[argv.index("--cover") + 1])
-            assert cover_snapshot != cover and cover_snapshot.read_bytes() == cover.read_bytes()
-            calls.append(tuple(argv))
-            reply = next_result[0]
-            if isinstance(reply, BaseException):
-                raise reply
-            return reply
-
-        with patch.object(single, "CLI_ENTRY", entry), patch.object(single, "RUNTIME_TOOLS", root), \
-                patch.object(single, "_emit", reports.append), patch.object(single, "_resolve_cover", return_value=cover), \
-                patch.object(draft_attempts, "ATTEMPT_ROOT", state), patch.object(single, "hidden_run", transport):
-            def dispatch(*, dry=False, timeout="20", channel=""):
-                return single.cmd_dispatch(argparse.Namespace(
-                    draft=str(file), channel=channel, dry_run=dry, timeout=timeout))
-
-            assert dispatch(channel="unknown_adapter") == 1
-            assert reports[-1]["reason"] == "BRIDGE_CHANNEL_MISMATCH"
-            assert not calls and not state.exists()
-            assert dispatch(dry=True) == 0
-            assert reports[-1]["status"] == "dry_run_preview"
-            assert not state.exists() and "--dry-run" in calls[-1]
-            assert dispatch(timeout="-1") == 1
-            assert len(calls) == 1 and not state.exists()
-            next_result[0] = subprocess.TimeoutExpired("mock transport", 20)
-            assert dispatch() == 1
-            assert reports[-1]["status"] == "unknown_outcome"
-            assert reports[-1]["published"] is False
-            assert dispatch() == 1
-            assert reports[-1]["status"] == "reconciliation_required"
-            assert len(calls) == 2
-
-            original["body"] = "New local text"
-            file.write_text(json.dumps(original), encoding="utf-8")
-            next_result[0] = KeyboardInterrupt()
-            try:
-                dispatch()
-            except KeyboardInterrupt:
-                pass
-            else:
-                raise AssertionError("expected the simulated operator interrupt")
-            assert dispatch() == 1
-            assert reports[-1]["status"] == "reconciliation_required"
-            assert len(calls) == 3
+    with tempfile.TemporaryDirectory() as tmp, patch.object(platform_delivery, "hidden_run") as run, \
+            patch.object(platform_delivery, "_emit") as emit:
+        draft = Path(tmp) / "draft.json"
+        draft.write_text(json.dumps({"platform_id": "zhihu"}), encoding="utf-8")
+        for dry in (True, False):
+            assert platform_delivery.cmd_dispatch(argparse.Namespace(draft=draft, dry_run=dry)) == 2
+            result = emit.call_args.args[0]
+            assert result["reason"].startswith("DEPRECATED_ENTRY_POINT")
+            assert result["network_called"] is False
+        run.assert_not_called()
 
 
-            from graphic_deliver import _prepare_article
+def test_draft_attempt_reservation_and_replay():
+    from unittest.mock import Mock
+    from contentops.platforms.draft_attempts import submit_draft_once
 
-            original["body"] = "New body for successful bridge report"
-            file.write_text(json.dumps(original), encoding="utf-8")
-            next_result[0] = SimpleNamespace(stdout="✓ draft\nhttps://example.org/draft", returncode=0)
-            assert dispatch(channel=single._bridge_adapter("zhihu")) == 0
-            assert reports[-1]["status"] == "bridge_reported"
-            assert "example.org" not in str(reports[-1])
-            assert reports[-1]["published"] is False
-            draft = SimpleNamespace(platform_id="zhihu", title=original["title"],
-                                    title_hint="", body=original["body"])
-            with draft_attempts.staged_draft(lambda path: _prepare_article(draft, path), cover) as (article, cover_copy):
-                def forbidden():
-                    raise AssertionError("batch must not send the same bytes")
-                retry = draft_attempts.submit_draft_once(state_root=state, platform="zhihu",
-                                                         article=article, title=draft.title, cover=cover_copy,
-                                                         send=forbidden)
-            assert retry["status"] == "previous_bridge_reported"
-            assert retry["attempt_id"] == reports[-1]["attempt_id"]
-            assert len(calls) == 4
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for code, status, replay in [(124, "unknown_outcome", "reconciliation_required"),
+                                     (0, "bridge_reported", "previous_bridge_reported")]:
+            article = root / "article.md"
+            article.write_text(str(code), encoding="utf-8")
+            send = Mock(return_value={"returncode": code, "stdout": "✓ draft\nhttps://example.org/draft"})
+            args = dict(state_root=root / "state", platform="zhihu", article=article,
+                        title="title", cover=None, send=send)
+            first = submit_draft_once(**args)
+            assert first["status"] == status, first
+            retry = submit_draft_once(**args)
+            assert retry["status"] == replay and retry["attempt_id"] == first["attempt_id"]
+            send.assert_called_once()
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [
