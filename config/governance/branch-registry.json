@@ -664,6 +664,14 @@
       "purpose": "7-platform convergence PR 1: Spec v0.4, registry/YAML/DNA truth, uniform delivery_gate, legacy deprecation, and X docs/handle/runbook grafts",
       "status": "active",
       "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-r2-x-identity-and-grafts",
+      "pr": 405,
+      "created": "2026-12-22",
+      "purpose": "Independent X identities, daily CLI, Bundle preparation, Studio and Zhihu context",
+      "status": "open",
+      "expires": "2027-01-20"
     }
   ]
 }
