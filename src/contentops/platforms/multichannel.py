@@ -227,6 +227,8 @@ class PlatformDraft:
     suggested_tags: tuple[str, ...] = ()
     digest: str = ""
     shared_copy_id: str = ""
+    cover_asset_id: str | None = None
+    cover_sha256: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -239,6 +241,7 @@ class PlatformDraft:
             "title_hint": self.title_hint,
             "body": self.body,
             "media_refs": list(self.media_refs),
+            **({"cover_asset_id": self.cover_asset_id, "cover_sha256": self.cover_sha256} if self.cover_asset_id is not None else {}),
             "package_id": self.package_id,
             "bundle_sha256": self.bundle_sha256,
             "draft_sha256": self.draft_sha256,
@@ -258,6 +261,67 @@ class ValidationResult:
 
     def as_dict(self) -> dict[str, Any]:
         return {"ok": self.ok, "errors": list(self.errors)}
+
+
+def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]:
+    """Preserve standalone technical blocks and a narrow citation syntax."""
+    from html import escape
+
+    lines = body.strip("\n").splitlines()
+    out: list[str] = []
+    plain: list[str] = []
+    unsupported = False
+    warnings: list[str] = []
+
+    def inline(line: str) -> str:
+        return graphic_specs.render_inline_citations(line, warnings, platform_id=platform_id)
+
+    def flush(*, citations: bool = True) -> None:
+        text = "\n".join(plain).strip()
+        if text:
+            renderer = inline if citations else escape
+            out.extend("<p>" + "<br>".join(map(renderer, part.split("\n"))) + "</p>"
+                       for part in text.split("\n\n"))
+        plain.clear()
+
+    i = 0
+    while i < len(lines):
+        standalone = i == 0 or not lines[i - 1].strip()
+        fence = graphic_specs.html_source_fence(lines, i)
+        if fence is not None:
+            end, info = fence
+            if not standalone or end == len(lines) or not re.fullmatch(r"[A-Za-z0-9_+.#-]*", info.strip()):
+                unsupported = True
+                flush()
+                plain.extend(lines[i:end + 1])
+                flush(citations=False)
+            else:
+                flush()
+                code = "\n".join(lines[i + 1:end])
+                if end > i + 1:
+                    code += "\n"
+                # No caller-supplied attribute, markup, or executable syntax.
+                out.append("<pre><code>" + escape(code) + "</code></pre>")
+            i = end + 1
+            continue
+        quote = graphic_specs.html_source_quote(lines, i)
+        if quote is not None:
+            i, quoted, complex_quote = quote
+            if not standalone or (i < len(lines) and lines[i].strip()) or complex_quote:
+                unsupported = True
+                flush()
+                plain.extend(lines[i - len(quoted):i])
+                flush(citations=False)
+            else:
+                flush()
+                out.append("<blockquote>" + "<br>".join(map(inline, quoted)) + "</blockquote>")
+            continue
+        plain.append(lines[i])
+        i += 1
+    flush()
+    if unsupported:
+        warnings.append("SHARED_HTML_BLOCK_LITERAL: unsupported or incomplete block kept as text")
+    return "\n".join(out), list(dict.fromkeys(warnings))
 
 
 @dataclass
@@ -338,18 +402,14 @@ class MultiChannelAdapter:
 
         rules = platform_rules(self.platform_id)
         title_original = title
+        shared_html_warnings: list[str] = []
         if lineage and rules["native_format"] == "html":
-            # Exact-copy path never interprets raw claim text as HTML. Escape
-            # each paragraph and wrap it for the native editor, then let the
-            # existing platform shape/budget checks run on the safe HTML.
-            from html import escape
-            body = "\n".join("<p>" + escape(part).replace("\n", "<br>") + "</p>"
-                             for part in body.strip().split("\n\n"))
+            body, shared_html_warnings = _shared_html_blocks(body, platform_id=self.platform_id)
         shaped = graphic_specs.shape(self.platform_id, title, body)
         title = shaped["title"]
         body = shaped["body"]
         blockers: list[str] = list(shaped["blockers"])
-        warnings: list[str] = list(shaped["warnings"])
+        warnings: list[str] = [*shaped["warnings"], *shared_html_warnings]
         if lineage:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")
@@ -378,9 +438,13 @@ class MultiChannelAdapter:
         if package.get("human_review") != "NOT_STARTED":
             blockers.append("HUMAN_REVIEW_STATE_UNEXPECTED")
 
+        cover_id = package.get("cover_asset_id")
+        cover_sha256 = next((row.get("sha256") for row in package.get("images") or []
+                             if cover_id is not None and row.get("asset_id") == cover_id), None)
         media_refs = tuple(self._logical_ref(str(i.get("path") or "")) for i in (package.get("images") or []))
         payload = json.dumps(
             {"p": self.platform_id, "t": title, "b": body, "m": media_refs, "s": bundle_sha,
+             **({"cover_asset_id": cover_id, "cover_sha256": cover_sha256} if "cover_asset_id" in package else {}),
              **({"shared_copy_id": lineage["shared_copy_id"]} if lineage else {})},
             ensure_ascii=False, sort_keys=True,
         )
@@ -393,6 +457,8 @@ class MultiChannelAdapter:
             title=title,
             body=body,
             media_refs=media_refs,
+            cover_asset_id=cover_id,
+            cover_sha256=cover_sha256,
             package_id=str(package.get("bundle_id") or ""),
             bundle_sha256=bundle_sha,
             draft_sha256=self._sha256_text(payload),
