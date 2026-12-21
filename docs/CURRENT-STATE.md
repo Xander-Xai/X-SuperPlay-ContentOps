@@ -1,6 +1,6 @@
 # Current State
 
-> Last verified: 2026-12-21, `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` — The daily graphic candidate adds account-bound previews, publication reconciliation, and local feedback and metric-window review. Real daily account operations and Orca activation await deployment acceptance.
+> Last verified: 2026-12-21, `main` @ `aea566ef1744664f931d8ed90fca7066c96733eb` — The daily graphic candidate adds account-bound previews, publication reconciliation, and local feedback and metric-window review. Real daily account operations and Orca activation await deployment acceptance.
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
@@ -60,12 +60,12 @@
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
 
-### Git — verified 2026-12-21 after PR #383
+### Git — verified 2026-12-21 after PR #385
 
 | Item | Observed state |
 | --- | --- |
-| Default branch | `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6`, confirmed by fetch. |
-| Daily graphic matrix | Draft PR #384 covers planning and staging. Deployment and Orca activation are pending. |
+| Default branch | `main` @ `aea566ef1744664f931d8ed90fca7066c96733eb`, confirmed by fetch. |
+| Daily graphic matrix | Draft PR #384 covers planning, staging, and local operations and analytics. Deployment and Orca activation are pending. |
 
 ### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
 
