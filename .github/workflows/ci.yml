@@ -692,6 +692,9 @@ jobs:
       - name: Run X post gate regression tests
         run: python tests/test_x_post.py
 
+      - name: Run X long-form sibling record tests
+        run: python tests/test_x_longform.py
+
       - name: Run X unified delivery tests
         run: python tests/test_x_deliver.py
 
