@@ -134,6 +134,27 @@ def _load_dna(slug: str) -> Dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _merge_x_editorial_account(dna: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolve an ``account-dna/v2`` profile that declares ``x_editorial``."""
+    base = _load_dna("x-superplay-english")
+    x_cfg = dna["x_editorial"]
+    merged = {
+        **base,
+        "schema": X_SCHEMA,
+        "source_schema": dna.get("schema"),
+        "slug": dna.get("slug"),
+        "account": dna.get("account"),
+        "brand": dna.get("brand") or base.get("brand"),
+        "promise": dna.get("promise") or base.get("promise"),
+        "audience": dna.get("audience") or base.get("audience"),
+    }
+    for key in ("default_post_language", "allowed_languages", "content_pillars",
+                "editorial", "visual", "publication", "originality"):
+        if key in x_cfg:
+            merged[key] = x_cfg[key]
+    return merged
+
+
 def account_for(project: Path) -> Dict[str, Any]:
     """The X account this project belongs to, or a refusal."""
     project = Path(project)
@@ -144,12 +165,15 @@ def account_for(project: Path) -> Dict[str, Any]:
         raise Refusal("ACCOUNT_SLUG_MISSING",
                       f"{project / 'project.yaml'} declares no account_slug")
     dna = _load_dna(slug)
-    if dna.get("schema") != X_SCHEMA:
-        raise Refusal(
-            "ACCOUNT_NOT_X",
-            f"{slug} is a {dna.get('schema')!r} account; the X gate owns "
-            f"{X_SCHEMA!r}, and a film account has a different gate")
-    return dna
+    if dna.get("schema") == X_SCHEMA:
+        return dna
+    x_cfg = dna.get("x_editorial")
+    if dna.get("schema") == "contentops.account-dna/v2" and isinstance(x_cfg, dict) and x_cfg.get("enabled"):
+        return _merge_x_editorial_account(dna)
+    raise Refusal(
+        "ACCOUNT_NOT_X",
+        f"{slug} is a {dna.get('schema')!r} account; the X gate owns "
+        f"{X_SCHEMA!r}, and a film account has a different gate")
 
 
 def post_path(project: Path, content_id: str) -> Path:
