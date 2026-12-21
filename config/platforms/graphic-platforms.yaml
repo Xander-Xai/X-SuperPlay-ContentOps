@@ -204,24 +204,25 @@ platforms:
     registry_row: false
     strategy_platform: weibo
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
-    native_format: text
-    title_max_hard: 0
+    production_line: GRAPHIC_TEXT
+    native_format: html
+    title_max_hard: 32
     title_max_hard_basis: official
-    title_max_soft: 0
-    body_max_hard: 2000
-    body_max_hard_basis: official
-    body_max_soft: 140
-    summary_max: 70
-    needs_cover: false
-    cover_ratio: "none"
+    title_max_soft: 24
+    title_max_soft_basis: project
+    body_max_hard: 50000
+    body_max_hard_basis: project
+    body_max_soft: 2500
+    summary_max: 44
+    needs_cover: true
+    cover_ratio: "16:9"
     recommended_tags: 2
     channels:
       - id: wechatsync:weibo
         kind: browser_bridge
         requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
         draft_only: true
-    note: 承担摘要导流，不承担完整长文
+    note: 微博头条文章（16:9 封面 + HTML 富文本草稿）+ 配套导流短微博
 
 # Deliberately excluded from the GRAPHIC_TEXT line.
 # Operator instruction 2026-11-09: the whole Xiaohongshu platform belongs to the
