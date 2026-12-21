@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-19T23:18:47+08:00",
+  "verified_at": "2026-12-21T17:11:05+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -632,6 +632,30 @@
       "purpose": "Rewrite the repository entry points and define platform rollout scope, acceptance, and governance; M1 tracked separately in issue #382",
       "status": "merged",
       "expires": "2027-01-04"
+    },
+    {
+      "name": "docs/platform-architecture-spec-v02",
+      "pr": 385,
+      "created": "2026-12-21",
+      "purpose": "Add dual-line graphic/video architecture, platform spec matrices, and M6 Orca Bot roadmap; squash-merged as aea566ef",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "docs/spec-graphic-7-platforms",
+      "pr": 386,
+      "created": "2026-12-21",
+      "purpose": "Sync Spec v0.3 and READMEs with 7 locally built graphic platforms; squash-merged as 68bfb076",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/wechat-article-pipeline",
+      "pr": 387,
+      "created": "2026-12-21",
+      "purpose": "Land unified wechat_article gzh_deliver, theme renderer, dual credential slots, codex_imagegen via hidden_run, and CI test wiring",
+      "status": "open",
+      "expires": "2027-01-20"
     }
   ]
 }

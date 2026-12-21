@@ -9,6 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Lands `gzh_brief.py`, `gzh_deliver.py`, `wechat_theme.py`, and dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`) for `wechat_article`; `platforms.json` remains 9 rows (1 `INTEGRATED`, 8 `PLANNED`), `xiaohongshu_image` stays excluded on `main`, and no publication count moved.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
