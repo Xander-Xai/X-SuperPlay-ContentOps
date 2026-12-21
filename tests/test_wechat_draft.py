@@ -230,6 +230,83 @@ def test_preflight_routes_1024_to_slot_2() -> None:
     assert any("WECHAT_2_APPID" in c["detail"] for c in missing["checks"])
 
 
+def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> None:
+    import json
+    import tempfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    script = wechat_draft_script
+    for fail_at in ("add", "get", "success"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            article, cover = root / "article.json", root / "cover.png"
+            article.write_text(json.dumps({"title": "test", "content": "<p>body</p>"}), encoding="utf-8")
+            cover.write_bytes(b"synthetic local bytes")
+            calls = []
+            sent = []
+
+            def add(**kwargs):
+                calls.append("add")
+                sent.extend(kwargs["articles"])
+                if fail_at == "add":
+                    raise TimeoutError("fake add reply lost")
+                return {"media_id": "draft-id"}
+
+            def get(_media_id):
+                calls.append("get")
+                if fail_at == "get":
+                    raise TimeoutError("fake get timeout")
+                return {"news_item": sent}
+
+            def material(**kwargs):
+                calls.append("material")
+                assert kwargs["media_file"].read() == cover.read_bytes()
+                return {"media_id": "cover-id"}
+
+            credentials = []
+
+            def client(*_args):
+                credentials.append(_args)
+                calls.append("client")
+                return SimpleNamespace(draft=SimpleNamespace(add=add, get=get),
+                                       material=SimpleNamespace(add=material))
+
+            env = {"WECHAT_1_APPID": "synthetic-app", "WECHAT_1_APPSECRET": "synthetic"}
+            args = ["publish", "--article", str(article), "--cover", str(cover), "--env", "fake"]
+            with patch.object(script, "_configure_stdio"), patch.object(script, "_parse_env", return_value=env), (
+                patch.object(script, "_load_account", return_value={"account": "synthetic"})
+            ), patch.object(script.wechat_draft, "preflight", return_value={"ok": True}), (
+                patch.object(script, "_import_client", return_value=client)
+            ), patch.object(script, "ATTEMPT_ROOT", root / "attempts"), patch.object(script, "_emit"):
+                assert script.main(args) == 1 and calls == []
+                assert script.main(args + ["--execute"]) == (0 if fail_at == "success" else 2)
+                prior_calls = list(calls)
+                out = root / "other-receipt.json"
+                env["WECHAT_1_APPSECRET"] = "different-synthetic"
+                with patch.object(script, "_import_client", side_effect=AssertionError("no SDK needed to reconcile")):
+                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                assert calls == prior_calls
+                receipt = json.loads(out.read_text(encoding="utf-8"))
+                if fail_at != "add":
+                    assert prior_calls == ["client", "material", "add", "get"]
+                    assert receipt["status"] == "EXISTING_DRAFT_ID"
+                    assert receipt["media_id"] == "draft-id"
+                    ids = next((root / "attempts").glob("*/ids.json"))
+                    assert set(json.loads(ids.read_text(encoding="utf-8"))) == {"attempt", "thumb_id", "media_id"}
+                    # Corrupted durable ID cannot grant permission for a replay.
+                    ids.write_text("{", encoding="utf-8")
+                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                    assert calls == prior_calls
+                    receipt = json.loads(out.read_text(encoding="utf-8"))
+                assert receipt["status"] == "RECONCILIATION_REQUIRED"
+                assert receipt["publish_authorized"] is False
+                env.update(WECHAT_2_APPID="second-app", WECHAT_2_APPSECRET="second-secret")
+                script.main(args + ["--execute", "--account", "x-superplay-1024"])
+                assert calls == prior_calls * 2
+                assert credentials[-1] == ("second-app", "second-secret")
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

@@ -19,7 +19,7 @@ def main(argv=None):
         result = shared_copy.prepare(ROOT, a.source, a.project)
         print(json.dumps({"status": "DERIVED_REVIEWABLE_COPY", "shared_copy_id": result["shared_copy_id"],
                           "title": result["title"], "draft": "shared-copy.md",
-                          "publish_authorized": False}, ensure_ascii=False))
+                          "publish_authorized": False}, ensure_ascii=True))
         return 0
     except (ValueError, OSError, RuntimeError) as exc:
         print("BLOCKED: " + str(exc), file=sys.stderr)

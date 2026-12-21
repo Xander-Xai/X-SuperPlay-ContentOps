@@ -31,6 +31,7 @@ SCHEMA = "contentops.copy-review/v1"
 GATE_SCHEMA = "contentops.copy-gate/v1"
 RECORD = Path("receipts") / "script-review.json"
 STATUSES = ("APPROVED", "CHANGES_REQUESTED")
+SHARED_PROJECTION = "shared_content_projection_sha256"
 
 #: Storyboard fields that carry meaning. Everything else is build metadata the
 #: pipeline rewrites, and including it would invalidate a review on every build.
@@ -65,7 +66,8 @@ SOURCE_FILES = ("master.md", "lines.json", "script.json", "claims.json",
 #: narration durations, so on a project that runs that driver the regenerated
 #: content is a function of the narration already bound above — the hash does not
 #: move. If it ever gains a timestamp, this entry is the thing to revisit.
-SOURCE_PATHS = (Path("motion") / "timeline.json",)
+VIDEO_TIMELINE = Path("motion") / "timeline.json"
+SOURCE_PATHS = (VIDEO_TIMELINE,)
 
 #: The GRAPHIC_TEXT line has no ``script/`` tree; its copy lives in the draft and
 #: the image plan. Hashing them when present makes a graphic review mean
@@ -91,12 +93,17 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _is_sha256(value: Any) -> bool:
+    return (isinstance(value, str) and len(value) == 64
+            and all(char in "0123456789abcdef" for char in value))
+
+
 def _canonical(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def copy_fingerprint(project: Path) -> str:
-    """A digest of what the copy *says*, stable across builds."""
+def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
+    """Collect the historical video fingerprint and the untimed projection once."""
     script = project / "script"
     parts: List[bytes] = []
     for name in SOURCE_FILES:
@@ -105,9 +112,12 @@ def copy_fingerprint(project: Path) -> str:
             parts.append(b"script\0" + name.encode("utf-8") + b"\0" + source.read_bytes())
     for caption in sorted(script.glob("*.srt")):
         parts.append(b"srt\0" + caption.name.encode("utf-8") + b"\0" + caption.read_bytes())
+    timeline_index = None
     for relative in SOURCE_PATHS:
         source = project / relative
         if source.is_file():
+            if relative == VIDEO_TIMELINE:
+                timeline_index = len(parts)
             parts.append(b"source\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
     board = script / "storyboard.json"
@@ -126,7 +136,28 @@ def copy_fingerprint(project: Path) -> str:
         if source.is_file():
             parts.append(b"graphic\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
-    return _sha(b"\n".join(parts))
+    scoped = parts if timeline_index is None else parts[:timeline_index] + parts[timeline_index + 1:]
+    return parts, scoped
+
+
+def copy_fingerprint(project: Path) -> str:
+    """Keep the existing exact per-medium fingerprint, including the video timeline."""
+    full, _ = _copy_parts(project)
+    return _sha(b"\n".join(full))
+
+
+def _shared_projection(project: Path, parts: list[bytes]) -> str:
+    from ..script.m5_bridge import PERMISSIONS_FILE
+
+    roots = (Path("00_brief/evidence-pack.json"), PERMISSIONS_FILE)
+    authorities = {}
+    for relative in roots:
+        actual = (project / relative).resolve()
+        if not actual.is_relative_to(project.resolve()):
+            raise ValueError("shared source authority must be project-local")
+        authorities[relative.as_posix()] = _sha(actual.read_bytes()) if actual.is_file() else None
+    return _sha(_canonical({"profile": "shared-without-video-timeline/v1",
+                            "copy_sha256": _sha(b"\n".join(parts)), "authorities": authorities}))
 
 
 def _declared_assets(project: Path) -> Dict[str, Any]:
@@ -194,8 +225,13 @@ def load(project: Path) -> Optional[Dict[str, Any]]:
 
 
 def status(project: Path) -> Dict[str, Any]:
-    """Everything a caller needs to explain the gate, without raising."""
-    fingerprint = copy_fingerprint(project)
+    """The standard exact per-medium review gate."""
+    return _status(project)
+
+
+def _status(project: Path, *, shared_projection: str | None = None) -> Dict[str, Any]:
+    full, scoped = _copy_parts(project)
+    fingerprint = _sha(b"\n".join(full))
     record = load(project)
     drift = asset_integrity(project)
     if record is None:
@@ -224,11 +260,31 @@ def status(project: Path) -> Dict[str, Any]:
                 "detail": "the review record is not a current copy-review/v1 record "
                           "bound to a named reviewer, a written opinion and a "
                           "review time"}
-    if record.get("copy_sha256") != fingerprint:
+    if shared_projection is not None:
+        if not _is_sha256(record.get("copy_sha256")) or not _is_sha256(shared_projection):
+            return {"schema": GATE_SCHEMA, "ok": False, "state": "INVALID_RECORD",
+                    "copy_sha256": fingerprint, "asset_drift": drift, "remedy": _remedy(project),
+                    "detail": "invalid named shared-copy review fingerprint"}
+        try:
+            same_shared_copy = (record.get(SHARED_PROJECTION)
+                                == _shared_projection(project, scoped) == shared_projection)
+        except (ValueError, OSError, RuntimeError):
+            same_shared_copy = False
+        if not same_shared_copy:
+            return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
+                    "copy_sha256": fingerprint, "asset_drift": drift, "remedy": _remedy(project),
+                    "detail": "the approved shared copy or its source authority differs"}
+    if record.get("copy_sha256") != fingerprint and shared_projection is None:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "reviewed_sha256": record.get("copy_sha256"),
                 "asset_drift": drift, "remedy": _remedy(project),
                 "detail": "the copy changed after it was reviewed"}
+    if ("evidence_pack_sha256" in record
+            and record["evidence_pack_sha256"] != evidence_pack_sha256(project)):
+        return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
+                "copy_sha256": fingerprint, "asset_drift": drift,
+                "remedy": _remedy(project),
+                "detail": "the evidence pack changed after the copy and pack were reviewed"}
     if record["status"] != "APPROVED":
         return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                 "copy_sha256": fingerprint, "reviewer": record.get("reviewer"),
@@ -289,6 +345,12 @@ def require_if_brief_driven(project: Path) -> Optional[Dict[str, Any]]:
     return gate
 
 
+def evidence_pack_sha256(project: Path) -> str | None:
+    """Exact pack reviewed alongside the copy; not a substitute for source checks."""
+    pack = project / "00_brief" / "evidence-pack.json"
+    return _sha(pack.read_bytes()) if pack.is_file() else None
+
+
 def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
            reviewed_at: str) -> Dict[str, Any]:
     """Write a review record bound to the current copy fingerprint."""
@@ -298,6 +360,7 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
         raise ValueError("a review needs a named reviewer")
     if not opinion.strip():
         raise ValueError("a review needs a written opinion; 'looks fine' is not a record")
+    full, scoped = _copy_parts(project)
     record = {
         "schema": SCHEMA,
         "status": status_value,
@@ -305,7 +368,21 @@ def decide(project: Path, *, status_value: str, reviewer: str, opinion: str,
         "opinion": opinion.strip(),
         "reviewed_at": reviewed_at,
         "copy_sha256": copy_fingerprint(project),
+        "evidence_pack_sha256": evidence_pack_sha256(project),
     }
+    from . import preresearch
+    if status_value == "APPROVED" and (project / preresearch.INTENT_FILE).exists():
+        research = preresearch.check(project)
+        if not research.get('ok'):
+            raise ValueError("SIGNED_AUTHOR_DIRECTION_REQUIRED")
+        record["research_sha256"] = research["artifacts_sha256"]
+        if research.get("intent_bound_to_brief") is True:
+            # Reuse the existing project-local signed intent reader; never
+            # infer a shared VIDEO role from graphic files or a bare receipt.
+            raw = preresearch._read_bytes(project, preresearch.INTENT_FILE)
+            intent = json.loads(raw) if raw else {}
+            if isinstance(intent, dict) and intent.get("target_pipeline") == "VIDEO":
+                record[SHARED_PROJECTION] = _shared_projection(project, scoped)
     path = project / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
