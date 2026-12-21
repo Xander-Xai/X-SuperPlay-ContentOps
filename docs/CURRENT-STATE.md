@@ -1,6 +1,6 @@
 # Current State
 
-> Last verified: 2026-12-21 — The daily graphic matrix candidate adds offline planning, account-bound research and isolated previews. It reports missing platform adapters and leaves Orca automation pending.
+> Last verified: 2026-12-21, `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` — The daily graphic matrix candidate adds offline planning, account-bound research and isolated previews. It reports missing platform adapters and leaves Orca automation pending.
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
@@ -59,6 +59,13 @@
 > **Git state is re-verified below at 2026-11-12 (read-only documentation
 > sync).** Every other section below it is a historical snapshot kept for
 > traceability; none of them is the current state.
+
+### Git — verified 2026-12-21 after PR #383
+
+| Item | Observed state |
+| --- | --- |
+| Default branch | `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6`, confirmed by fetch. |
+| Daily graphic matrix | Draft PR #384 covers planning and staging. Deployment and Orca activation are pending. |
 
 ### Git — verified 2026-12-19 on `main` @ `16b73859` (PR #282 merged)
 

@@ -140,6 +140,18 @@ def copy_digest(project, row, metadata):
             raise ValueError("invalid X draft text")
         text = "\n".join(copy)
     else:
+        if row["platform"] == "weibo":
+            content_id = metadata.get("content_id") or "weibo-001"
+            if not isinstance(content_id, str) or not CONTENT_ID.fullmatch(content_id):
+                raise ValueError("invalid Weibo content ID")
+            if metadata.get("article_path", "article.md") != "article.md":
+                raise ValueError("daily Weibo drafts must use article.md")
+            for asset in metadata.get("images") or []:
+                shared_copy.inside(project, asset["path"])
+            if metadata.get("cover"):
+                shared_copy.inside(project, metadata["cover"])
+        if metadata.get("cover_art"):
+            shared_copy.inside(project, metadata["cover_art"])
         text = shared_copy.read(shared_copy.inside(project, "article.md")).decode("utf-8")
         # A changed Markdown heading or image caption does not make the body distinct.
         text = re.sub(r"(?m)^#{1,6}\s+.*$|!\[[^\]]*\]\([^)]*\)", "", text)
@@ -256,7 +268,8 @@ def build_target(root, output, row, common_assets):
     result = dict(row, status="AWAITING_CONTENT_REVIEW" if passed else "BLOCKED",
                   adapter_status=status, adapter_exit=child.returncode, previews=previews,
                   blockers=[] if passed else ["ADAPTER_OR_PREVIEW_FAILED"])
-    result["adapter_issues"] = payload.get("issues") or payload.get("blockers") or []
+    result["adapter_issues"] = (payload.get("issues") or payload.get("blockers")
+                                or (payload.get("audit") or payload.get("validation") or {}).get("blockers") or [])
     return result
 
 

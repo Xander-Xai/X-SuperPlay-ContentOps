@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-19T23:18:47+08:00",
+  "verified_at": "2026-12-21",
   "policy": {
     "persistent": [
       "main"
@@ -630,6 +630,14 @@
       "pr": 383,
       "created": "2026-12-21",
       "purpose": "Rewrite the repository entry points and define platform rollout scope, acceptance, and governance; M1 tracked separately in issue #382",
+      "status": "merged",
+      "expires": "2027-01-04"
+    },
+    {
+      "name": "feat/daily-graphic-account-matrix",
+      "pr": 384,
+      "created": "2026-12-21",
+      "purpose": "Plan and stage independent editorial content for seven graphic platforms and two accounts",
       "status": "merged",
       "expires": "2027-01-04"
     }
