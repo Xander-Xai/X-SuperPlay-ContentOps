@@ -123,6 +123,23 @@ def test_readback_check_rejects_login_redirect() -> None:
     assert ok_res["ok"]
 
 
+def test_weibo_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    proj = _seed_project(tmp_path)
+
+    def _deny(*_args, **_kwargs):
+        return Decision("weibo", REFUSED, ("TEST_DENIED",))
+
+    old = weibo_deliver.delivery_gate.authorize_delivery
+    weibo_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+    finally:
+        weibo_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -131,6 +148,7 @@ if __name__ == "__main__":
         ("test_ai_cliche_and_missing_evidence_are_blocked", test_ai_cliche_and_missing_evidence_are_blocked, True),
         ("test_bad_cover_aspect_and_missing_hashtags_blocked", test_bad_cover_aspect_and_missing_hashtags_blocked, True),
         ("test_readback_check_rejects_login_redirect", test_readback_check_rejects_login_redirect, False),
+        ("test_weibo_execute_refuses_when_delivery_gate_denies", test_weibo_execute_refuses_when_delivery_gate_denies, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -138,4 +156,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 4 weibo_deliver tests passed.")
+    print("All 5 weibo_deliver tests passed.")

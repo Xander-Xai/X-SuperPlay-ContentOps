@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deliver one reviewed graphic package to every platform, through one bridge.
+"""[DEPRECATED — use scripts/*_deliver.py] Deliver one reviewed graphic package to every platform, through one bridge.
 
 This is the runner that finally closes the loop the whole line was missing:
 

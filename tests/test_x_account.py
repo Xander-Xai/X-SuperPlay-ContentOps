@@ -444,7 +444,9 @@ def test_the_published_enum_and_the_recovery_fields_are_the_contracts():
 
 @test
 def test_an_unknown_handle_is_unknown_and_not_a_guess():
-    _assert_fails(_mutated(publication__handle="superplay"), "recorded from a real status URL")
+    _assert_fails(_mutated(publication__handle="superplay",
+                           publication__handle_status="UNKNOWN"),
+                  "recorded from a real status URL")
     assert check_x_account(_mutated(publication__handle="superplay",
                                     publication__handle_status="RECORDED_FROM_URL"),
                            ROOT, []) == []

@@ -90,6 +90,40 @@ def test_render_cover_and_preview_html(tmp_path: Path) -> None:
     assert "人工智能" in preview
 
 
+def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    import json
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import juejin_deliver
+
+    cover = tmp_path / "assets" / "cover-16x9.png"
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+    (tmp_path / "brief.json").write_text(json.dumps({
+        "title": "从 Demo 到可交付：Agent 工程化落地拆解",
+        "category": "人工智能",
+        "tags": ["AI Agent", "Python", "工程实践"],
+        "digest": "拆解本地 Agent 工程化落地的三个关键门禁与验证闭环。",
+        "account_slug": "x-superplay-1024",
+    }, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_good_body(), encoding="utf-8")
+
+    def _deny(*_args, **_kwargs):
+        return Decision("juejin", REFUSED, ("TEST_DENIED",))
+
+    old = juejin_deliver.delivery_gate.authorize_delivery
+    juejin_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
+    finally:
+        juejin_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "delivery_gate"
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -99,6 +133,7 @@ if __name__ == "__main__":
         ("test_extract_local_markdown_images_ignores_remote_urls", test_extract_local_markdown_images_ignores_remote_urls, False),
         ("test_find_ai_cliches_detects_templates", test_find_ai_cliches_detects_templates, False),
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
+        ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -106,4 +141,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 5 juejin_delivery tests passed.")
+    print("All 6 juejin_delivery tests passed.")

@@ -138,8 +138,9 @@
       "manual_review": true,
       "metrics": "API",
       "status": "PLANNED",
-      "owner": "scripts/wechat_draft.py, scripts/wechat_metrics.py",
+      "owner": "scripts/gzh_deliver.py, scripts/wechat_draft.py, scripts/wechat_metrics.py",
       "evidence": [
+        "scripts/gzh_deliver.py",
         "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
         "tests/test_wechat_draft.py",
@@ -178,8 +179,9 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "INTEGRATED",
-      "owner": "src/contentops/publish/, scripts/x_post.py",
+      "owner": "scripts/x_deliver.py, scripts/x_post.py, src/contentops/publish/",
       "evidence": [
+        "scripts/x_deliver.py",
         "src/contentops/publish/publisher.py",
         "tests/test_x_post.py"
       ],
@@ -212,13 +214,16 @@
       "pipeline": "ARTICLE_EDITORIAL",
       "accounts": [],
       "draft_support": "NONE",
-      "publish_mode": "NOT_IMPLEMENTED",
+      "publish_mode": "DRAFT_ONLY",
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "",
-      "evidence": [],
-      "not_claimed": "BLOCKED: PLATFORM_CODE_ABSENT — no platform-specific production code exists on this branch; BLOCKED: ACCOUNT_NOT_PUBLIC — the account DNA is not tracked in this public repository"
+      "owner": "scripts/zhihu_deliver.py, src/contentops/graphic/zhihu_theme.py",
+      "evidence": [
+        "scripts/zhihu_deliver.py",
+        "tests/test_zhihu_deliver.py"
+      ],
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound and no redacted draft receipt is committed. scripts/zhihu_deliver.py can stop at a draft. It does not publish or set production_ready."
     },
     {
       "platform_id": "csdn",
@@ -234,13 +239,16 @@
       "pipeline": "ARTICLE_EDITORIAL",
       "accounts": [],
       "draft_support": "NONE",
-      "publish_mode": "NOT_IMPLEMENTED",
+      "publish_mode": "DRAFT_ONLY",
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "",
-      "evidence": [],
-      "not_claimed": "BLOCKED: PLATFORM_CODE_ABSENT — no platform-specific production code exists on this branch; BLOCKED: ACCOUNT_NOT_PUBLIC — the account DNA is not tracked in this public repository; NOT COVERED: EASEL_CAPABILITY_ABSENT — upstream Easel names no capability for this platform"
+      "owner": "scripts/csdn_deliver.py, src/contentops/platforms/csdn_delivery.py",
+      "evidence": [
+        "scripts/csdn_deliver.py",
+        "tests/test_csdn_delivery.py"
+      ],
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound and no redacted draft receipt is committed. scripts/csdn_deliver.py can stop at a draft. NOT COVERED: EASEL_CAPABILITY_ABSENT — upstream Easel names no capability for this platform. It does not publish or set production_ready."
     },
     {
       "platform_id": "youtube",

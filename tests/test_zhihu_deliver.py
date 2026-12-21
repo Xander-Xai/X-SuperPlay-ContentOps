@@ -108,6 +108,28 @@ def test_zhihu_deliver_dry_run_end_to_end(tmp_path: Path) -> None:
     assert (tmp_path / "preview-zhihu.html").is_file()
 
 
+def test_zhihu_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    _make_png(tmp_path / "assets" / "cover-169.png")
+    _make_png(tmp_path / "assets" / "arch.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
+
+    def _deny(*_args, **_kwargs):
+        return Decision("zhihu", REFUSED, ("TEST_DENIED",))
+
+    old = zhihu_deliver.delivery_gate.authorize_delivery
+    zhihu_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
+    finally:
+        zhihu_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "delivery_gate"
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -117,8 +139,9 @@ if __name__ == "__main__":
         ("test_normalize_strips_duplicate_h1_and_resolves_images", test_normalize_strips_duplicate_h1_and_resolves_images),
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html),
         ("test_zhihu_deliver_dry_run_end_to_end", test_zhihu_deliver_dry_run_end_to_end),
+        ("test_zhihu_execute_refuses_when_delivery_gate_denies", test_zhihu_execute_refuses_when_delivery_gate_denies),
     ]:
         with tempfile.TemporaryDirectory() as td:
             fn(Path(td))
         print(f"[ OK ] {name}")
-    print("All 5 zhihu_deliver tests passed.")
+    print("All 6 zhihu_deliver tests passed.")

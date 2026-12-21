@@ -601,12 +601,25 @@ def today_status(repo_root: Optional[Path] = None, project: Optional[Path] = Non
                            account=account)
     try:
         display = project_path.resolve().relative_to(root).as_posix()
+        data_source = {
+            "kind": "public_template",
+            "is_real_operating_queue": False,
+            "note": "project is inside the public repo; queues describe "
+                    "templates/fixtures, not the private operating ledger",
+        }
     except ValueError:
-        display = str(project_path)
+        display = "<PRIVATE_ROOT>/x-growth-en"
+        data_source = {
+            "kind": "private_ledger",
+            "is_real_operating_queue": True,
+            "note": "project is outside the public repo; queues describe "
+                    "the owner-held private operating ledger",
+        }
     state: Dict[str, Any] = {
         "schema": DAILY_SCHEMA,
         "as_of": _iso(moment),
         "project": display,
+        "data_source": data_source,
         "account_slug": account.get("slug"),
         "publish_mode": "MANUAL_ONLY",
         "api_used": False,

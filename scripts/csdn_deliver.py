@@ -36,6 +36,7 @@ from contentops.platforms.csdn_delivery import (  # noqa: E402
     validate_csdn_package,
     verify_csdn_draft_readback,
 )
+from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     TOKEN_FILE,
@@ -233,6 +234,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
         return 0
+
+    gate = delivery_gate.authorize_delivery(
+        "csdn",
+        blockers=list(check.blockers),
+        publish_authorized_claim=False,
+        mode="draft",
+    )
+    if not gate.allowed:
+        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
     try:
         from playwright.sync_api import sync_playwright

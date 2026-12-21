@@ -24,6 +24,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
     ensure_playwright_browsers_path,
@@ -170,6 +171,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+
+    gate = delivery_gate.authorize_delivery(
+        "juejin",
+        blockers=list(validation.blockers),
+        publish_authorized_claim=False,
+        mode="draft",
+    )
+    if not gate.allowed:
+        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
     probe_res = probe_juejin_login(profile_dir)
     if not probe_res.get("ok"):

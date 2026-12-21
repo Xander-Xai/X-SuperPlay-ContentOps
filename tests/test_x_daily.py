@@ -143,7 +143,7 @@ def test_a_due_metric_window_is_named_and_blank_is_not_zero():
         _write_posts_csv(project, [{
             "content_id": "20261001-001",
             "status": "published",
-            "x_post_url": "https://x.com/superplay_en/status/1234567890",
+            "x_post_url": "https://x.com/XanderShi_/status/1234567890",
             "post_published_at": "2026-10-01T00:00:00Z",
         }])
         state = x_daily.today_status(repo, project)
@@ -246,9 +246,11 @@ def test_status_reports_queue_and_missing_inputs_honestly():
         assert queue["candidates"] == 0, queue
         assert state["candidates"]["count"] == 0, state["candidates"]
         assert state["candidates"]["domains"] == [], state["candidates"]
+        assert state["data_source"]["kind"] == "public_template", state
+        assert state["data_source"]["is_real_operating_queue"] is False, state
 
         missing = _codes(state["missing_inputs"])
-        assert "ACCOUNT_HANDLE_UNCONFIRMED" in missing, state["missing_inputs"]
+        assert "ACCOUNT_HANDLE_UNCONFIRMED" not in missing, state["missing_inputs"]
         assert "EDITORIAL_WORKSPACE_NOT_CONFIGURED" in missing, state["missing_inputs"]
         assert "POSTS_CSV_MISSING" not in missing, state["missing_inputs"]
 

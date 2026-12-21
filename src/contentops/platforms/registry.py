@@ -392,6 +392,10 @@ _SCRIPT_EFFECTS = {
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
     "x_post.py": "manual_package",
+    "x_deliver.py": "manual_package",
+    "gzh_deliver.py": "draft",
+    "zhihu_deliver.py": "draft",
+    "csdn_deliver.py": "draft",
     "video_deliver.py": "upload-video",
 }
 

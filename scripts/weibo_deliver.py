@@ -25,7 +25,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.platforms import wcs_bridge, weibo_draft  # noqa: E402
+from contentops.platforms import delivery_gate, wcs_bridge, weibo_draft  # noqa: E402
 
 
 def _configure_stdio() -> None:
@@ -226,6 +226,22 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
             "validation": validation.as_dict(),
         })
         return 0
+
+    gate = delivery_gate.authorize_delivery(
+        "weibo",
+        blockers=[item.get("code", str(item)) if isinstance(item, dict) else str(item) for item in validation.blockers],
+        publish_authorized_claim=False,
+        mode="draft",
+    )
+    if not gate.allowed:
+        _emit({
+            "schema": weibo_draft.SCHEMA,
+            "command": "publish",
+            "ok": False,
+            "reason": "DELIVERY_GATE_REFUSED",
+            "gate": gate.to_dict(),
+        })
+        return 2
 
     from playwright.sync_api import sync_playwright
 

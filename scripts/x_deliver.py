@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Single unified delivery pipeline for X (``x-superplay-english``).
+"""Single unified delivery pipeline for X.
+
+Account identities this command may package (it never posts):
+  - ``x-superplay-english`` — registry row, bilingual public X account
+  - ``x-superplay-1024`` — zh ``x_editorial``
+  - ``x-superplay-future-intelligence`` — en ``x_editorial``
 
 Absorbs the editorial gate (``scripts/x_post.py``), weighted character checks,
 1600x900 image/ALT verification, X dark-mode HTML preview rendering, and

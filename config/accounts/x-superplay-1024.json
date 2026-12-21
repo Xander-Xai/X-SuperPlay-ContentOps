@@ -1110,12 +1110,43 @@
         "引用"
       ],
       "status": "INFRASTRUCTURE"
+    },
+    "juejin": {
+      "role": "Developer Deep Proof",
+      "signals": [
+        "阅读",
+        "点赞",
+        "收藏",
+        "技术提问"
+      ],
+      "status": "DERIVED"
+    },
+    "toutiao": {
+      "role": "Broad Article Reach",
+      "signals": [
+        "阅读",
+        "评论",
+        "转发"
+      ],
+      "status": "DERIVED"
+    },
+    "weibo": {
+      "role": "Short-form Referral",
+      "signals": [
+        "转发",
+        "评论",
+        "主页访问"
+      ],
+      "status": "DERIVED"
     }
   },
   "derived_platforms": [
     "bilibili",
     "shipinhao",
-    "gzh"
+    "gzh",
+    "juejin",
+    "toutiao",
+    "weibo"
   ],
   "non_negotiable": [
     "不伪造实验与客户案例",

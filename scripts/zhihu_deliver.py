@@ -32,6 +32,7 @@ from contentops.graphic.zhihu_theme import (  # noqa: E402
     render_zhihu_cover_html,
     render_zhihu_preview_html,
 )
+from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     _resolve_chromium_executable,
@@ -259,6 +260,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0
+
+    gate = delivery_gate.authorize_delivery(
+        "zhihu",
+        blockers=list(lint.errors),
+        publish_authorized_claim=False,
+        mode="draft",
+    )
+    if not gate.allowed:
+        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
     from playwright.sync_api import sync_playwright
 

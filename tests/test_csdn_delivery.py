@@ -125,6 +125,33 @@ def test_csdn_theme_renders_cover_and_preview() -> None:
     assert "CSDN 主链路实测" in preview_html and "code-lang" in preview_html
 
 
+def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    import json
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+
+    def _deny(*_args, **_kwargs):
+        return Decision("csdn", REFUSED, ("TEST_DENIED",))
+
+    old = csdn_deliver.delivery_gate.authorize_delivery
+    csdn_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
+    finally:
+        csdn_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "delivery_gate"
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -133,6 +160,7 @@ if __name__ == "__main__":
         ("test_unlabelled_fence_and_slop_and_missing_img_are_blocked", test_unlabelled_fence_and_slop_and_missing_img_are_blocked, True),
         ("test_prepare_csdn_sync_markdown_strips_duplicate_h1", test_prepare_csdn_sync_markdown_strips_duplicate_h1, True),
         ("test_csdn_theme_renders_cover_and_preview", test_csdn_theme_renders_cover_and_preview, False),
+        ("test_csdn_execute_refuses_when_delivery_gate_denies", test_csdn_execute_refuses_when_delivery_gate_denies, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -140,4 +168,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 4 csdn_delivery tests passed.")
+    print("All 5 csdn_delivery tests passed.")
