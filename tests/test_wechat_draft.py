@@ -181,6 +181,55 @@ def test_wechat_error_surfaces_the_hint_but_never_guesses() -> None:
     assert "38." not in plain and "微信看到的出口 IP" not in plain
 
 
+def test_build_articles_accepts_delivery_body_field() -> None:
+    dna = {"account": "X-SuperPlay-1024"}
+    shaped = wechat_draft.build_articles(
+        {"title": "测试标题", "body": "<p>来自 06_delivery 的正文</p>"},
+        dna,
+        thumb_media_id="thumb-123",
+    )
+    assert shaped["state"] == "READY_FOR_DRAFT"
+    assert shaped["article"]["content"] == "<p>来自 06_delivery 的正文</p>"
+
+
+def test_extract_and_rewrite_inline_local_images() -> None:
+    html = (
+        '<p><img src="images/fig1.png" alt="a">'
+        '<img src="https://mmbiz.qpic.cn/existing.png">'
+        '<img src="images/fig1.png" alt="dup">'
+        '<img src="data:image/png;base64,AAA"></p>'
+    )
+    refs = wechat_draft.extract_local_image_refs(html)
+    assert refs == ["images/fig1.png"]
+    rewritten = wechat_draft.rewrite_image_urls(html, {"images/fig1.png": "https://mmbiz.qpic.cn/uploaded1.png"})
+    assert rewritten.count("https://mmbiz.qpic.cn/uploaded1.png") == 2
+    assert "https://mmbiz.qpic.cn/existing.png" in rewritten
+    assert "data:image/png;base64,AAA" in rewritten
+
+
+def test_readback_handles_wechat_cdn_img_rewrite() -> None:
+    sent = {
+        "title": "标题",
+        "digest": "摘要",
+        "content": '<p><img src="http://mmbiz.qpic.cn/mmbiz_png/abc/0?from=appmsg" style="max-width:100%;"></p>',
+    }
+    fetched = {
+        "title": "标题",
+        "digest": "摘要",
+        "content": '<p><img data-src="https://mmbiz.qpic.cn/mmbiz_png/abc/640?from=appmsg" style="max-width:100%;"></p>',
+    }
+    check = wechat_draft.readback_check(sent, fetched)
+    assert check["ok"], check
+
+
+def test_preflight_routes_1024_to_slot_2() -> None:
+    keys = wechat_draft.credential_keys_for("x-superplay-1024")
+    assert keys == ("WECHAT_2_APPID", "WECHAT_2_APPSECRET")
+    missing = wechat_draft.preflight({}, account_slug="x-superplay-1024")
+    assert not missing["ok"]
+    assert any("WECHAT_2_APPID" in c["detail"] for c in missing["checks"])
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)

@@ -46,10 +46,12 @@ __all__ = [
     "author_for",
     "build_articles",
     "content_digest",
+    "extract_local_image_refs",
     "normalise_html",
     "plan",
     "preflight",
     "readback_check",
+    "rewrite_image_urls",
 ]
 
 PLATFORM = "wechat_article"
@@ -78,9 +80,48 @@ def author_for(dna: dict[str, Any]) -> str:
     return str(brand.get("name") or brand.get("slogan") or "").strip()
 
 
+_IMG_SRC_RE = re.compile(r'(<img\b[^>]*?\bsrc=["\'])([^"\']+)(["\'][^>]*>)', re.IGNORECASE)
+
+
+def extract_local_image_refs(html: str) -> list[str]:
+    """Return unique local ``<img src>`` references in order of appearance.
+
+    Remote URLs (``http://``, ``https://``) and inline ``data:`` URIs are left
+    untouched because WeChat only needs local assets uploaded to ``media/uploadimg``.
+    """
+    seen: list[str] = []
+    for _, src, _ in _IMG_SRC_RE.findall(str(html or "")):
+        cleaned = src.strip()
+        if not cleaned or cleaned.startswith(("http://", "https://", "data:", "//")):
+            continue
+        if cleaned not in seen:
+            seen.append(cleaned)
+    return seen
+
+
+def rewrite_image_urls(html: str, url_map: dict[str, str]) -> str:
+    """Replace local ``<img src>`` values using ``url_map``."""
+    def _replace(match: re.Match[str]) -> str:
+        prefix, src, suffix = match.groups()
+        mapped = url_map.get(src.strip())
+        return f"{prefix}{mapped}{suffix}" if mapped else match.group(0)
+
+    return _IMG_SRC_RE.sub(_replace, str(html or ""))
+
+
 def normalise_html(html: str) -> str:
-    """Collapse whitespace so a read-back comparison is about content, not layout."""
-    text = re.sub(r">\s+<", "><", str(html or ""))
+    """Collapse whitespace and WeChat server HTML/CDN normalizations for read-back."""
+    text = str(html or "").replace("&#39;", "'")
+    text = re.sub(r">\s+<", "><", text)
+    text = re.sub(r"<br\s*/?>", "<br>", text, flags=re.IGNORECASE)
+    text = re.sub(r"position\s*:\s*relative\s*;?", "", text, flags=re.IGNORECASE)
+    text = re.sub(r'style="\s+', 'style="', text)
+    text = re.sub(r'\s+"', '"', text)
+    # WeChat draft/get rewrites <img src="http://mmbiz.qpic.cn/.../0?from=appmsg">
+    # to <img data-src="https://mmbiz.qpic.cn/.../640?from=appmsg">.
+    text = re.sub(r"\bdata-src=", "src=", text, flags=re.IGNORECASE)
+    text = re.sub(r"http://mmbiz\.qpic\.cn/", "https://mmbiz.qpic.cn/", text, flags=re.IGNORECASE)
+    text = re.sub(r"(https://mmbiz\.qpic\.cn/[^\"'\s>]+?)/(?:0|640)(\?[^\"'\s>]*)", r"\1\2", text, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -110,9 +151,10 @@ def build_articles(
 ) -> dict[str, Any]:
     """Shape one article into a WeChat draft payload plus the issues found.
 
-    ``article`` carries ``title``, ``content`` (HTML) and optionally ``digest``
-    and ``source_url``. The result is data: nothing is uploaded, nothing is
-    claimed, and every adjustment is recorded.
+    ``article`` carries ``title``, ``content`` (HTML, or ``body`` from
+    delivery drafts) and optionally ``digest`` and ``source_url``. The result is
+    data: nothing is uploaded, nothing is claimed, and every adjustment is
+    recorded.
     """
     rules = graphic_specs.rules(PLATFORM)
     issues: list[dict[str, Any]] = []
@@ -133,7 +175,7 @@ def build_articles(
             "detail": f"{len(title_raw)} > {rules['title_max_soft']} 字符（约定值）",
         })
 
-    content = str(article.get("content") or "")
+    content = str(article.get("content") or article.get("body") or "")
     if not normalise_html(content):
         issues.append({
             "code": "CONTENT_EMPTY", "severity": "blocker",
@@ -176,7 +218,19 @@ def build_articles(
     }
 
 
-def preflight(env: dict[str, Any]) -> dict[str, Any]:
+#: Account slug -> credential slot mapping (defaults to slot 1).
+ACCOUNT_SLOTS: dict[str, int] = {
+    "x-superplay-future-intelligence": 1,
+    "x-superplay-1024": 2,
+}
+
+
+def credential_keys_for(account_slug: str = "", slot: int | None = None) -> tuple[str, str]:
+    resolved = slot or ACCOUNT_SLOTS.get(account_slug.strip(), 1)
+    return (f"WECHAT_{resolved}_APPID", f"WECHAT_{resolved}_APPSECRET")
+
+
+def preflight(env: dict[str, Any], *, account_slug: str = "", slot: int | None = None) -> dict[str, Any]:
     """Check the credential *shape* without ever echoing a value.
 
     An offline check cannot prove the secret works, and it cannot see whether the
@@ -185,12 +239,13 @@ def preflight(env: dict[str, Any]) -> dict[str, Any]:
     sends someone into a 30-minute debugging session.
     """
     checks: list[dict[str, Any]] = []
+    appid_key, secret_key = credential_keys_for(account_slug, slot)
 
-    appid = str(env.get("WECHAT_1_APPID") or "").strip()
-    secret = str(env.get("WECHAT_1_APPSECRET") or "").strip()
+    appid = str(env.get(appid_key) or "").strip()
+    secret = str(env.get(secret_key) or "").strip()
 
     if not appid:
-        checks.append({"name": "appid_present", "ok": False, "detail": "缺少 WECHAT_1_APPID"})
+        checks.append({"name": "appid_present", "ok": False, "detail": f"缺少 {appid_key}"})
     elif not appid.startswith("wx") or len(appid) < 16:
         checks.append({"name": "appid_shape", "ok": False,
                        "detail": f"AppID 形状不像微信的（长度 {len(appid)}，应以 wx 开头）"})
@@ -200,7 +255,7 @@ def preflight(env: dict[str, Any]) -> dict[str, Any]:
         checks.append({"name": "appid_present", "ok": True, "detail": f"长度 {len(appid)}"})
 
     if not secret:
-        checks.append({"name": "secret_present", "ok": False, "detail": "缺少 WECHAT_1_APPSECRET"})
+        checks.append({"name": "secret_present", "ok": False, "detail": f"缺少 {secret_key}"})
     elif len(secret) < 32:
         checks.append({"name": "secret_shape", "ok": False,
                        "detail": f"AppSecret 长度 {len(secret)}，通常为 32"})

@@ -574,6 +574,9 @@ jobs:
       - name: Run WeChat draft tests
         run: python tests/test_wechat_draft.py
 
+      - name: Run WeChat theme renderer tests
+        run: python tests/test_wechat_theme.py
+
       # Manual metrics import. Offline by construction: the suite asserts the
       # module opens no socket and imports no HTTP client. The decisive cases are
       # that a missing field, a bad hash and a non-numeric metric are refused with
