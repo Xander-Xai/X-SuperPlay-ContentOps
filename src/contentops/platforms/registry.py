@@ -433,8 +433,13 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             except (graphic_specs.SpecError, KeyError):
                 bridged = False
             if bridged:
+                script_path = (
+                    "scripts/csdn_deliver.py"
+                    if name == "csdn" and (Path(root) / "scripts" / "csdn_deliver.py").is_file()
+                    else "scripts/graphic_deliver.py"
+                )
                 commands.append({
-                    "script": "scripts/graphic_deliver.py",
+                    "script": script_path,
                     "effect": "draft",
                     "requires_execute": True,
                 })

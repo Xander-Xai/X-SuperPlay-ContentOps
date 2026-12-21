@@ -229,12 +229,15 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
         "scripts/graphic_deliver.py",
     ]
     assert routes["csdn"]["connected"] is True
+    assert [item["script"] for item in routes["csdn"]["commands"]] == [
+        "scripts/csdn_deliver.py",
+    ]
     for item in routes.values():
         assert item["publish_authorized"] is False
         assert item["production_ready"] is False
         assert item["skill_declared"] is False
         for command in item["commands"]:
-            if command["script"] == "scripts/graphic_deliver.py":
+            if command["script"] in {"scripts/graphic_deliver.py", "scripts/csdn_deliver.py"}:
                 continue
             assert command["script"] in load_platforms(ROOT)[item["platform_id"]].owner
 
