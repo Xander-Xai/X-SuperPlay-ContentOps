@@ -27,12 +27,13 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic.zhihu_theme import (  # noqa: E402
+    extract_markdown_images,
     lint_zhihu_article,
     normalize_zhihu_markdown,
     render_zhihu_cover_html,
     render_zhihu_preview_html,
 )
-from contentops.platforms import delivery_gate  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     _resolve_chromium_executable,
@@ -272,23 +273,49 @@ def main(argv: list[str] | None = None) -> int:
 
     from playwright.sync_api import sync_playwright
 
+    zhihu_assets = []
+    for _alt, ref in extract_markdown_images(zhihu_md):
+        if ref.startswith(("http://", "https://", "data:")):
+            continue
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        zhihu_assets.append(asset.resolve())
+
     try:
         with sync_playwright() as pw:
             with bridge_session(pw, open_url="https://zhuanlan.zhihu.com/write") as session:
-                cli_out = run_cli(
-                    [
-                        "sync",
-                        str(zhihu_md_path.resolve()),
-                        "-p",
-                        "zhihu",
-                        "--title",
-                        title,
-                        "--cover",
-                        str(cover_path.resolve()),
-                    ],
-                    timeout_ms=90_000,
-                    token=session["token"],
+                def _send_zhihu() -> dict[str, Any]:
+                    return run_cli(
+                        [
+                            "sync",
+                            str(zhihu_md_path.resolve()),
+                            "-p",
+                            "zhihu",
+                            "--title",
+                            title,
+                            "--cover",
+                            str(cover_path.resolve()),
+                        ],
+                        timeout_ms=90_000,
+                        token=session["token"],
+                    )
+
+                submitted = draft_attempts.submit_platform_draft_once(
+                    platform="zhihu",
+                    account=str(brief.get("account_slug") or "x-superplay-1024"),
+                    article=zhihu_md_path,
+                    title=title,
+                    cover=cover_path,
+                    assets=zhihu_assets,
+                    send=_send_zhihu,
                 )
+                if isinstance(submitted, dict) and "attempt_id" in submitted:
+                    return _fail(
+                        "draft_attempt",
+                        str(submitted.get("reason") or submitted.get("status")),
+                        project_dir,
+                        {"attempt": submitted},
+                    )
+                cli_out = submitted
                 parsed = parse_sync_result(cli_out["stdout"])
                 if not cli_out["bridge_connected"]:
                     return _fail("bridge_connect", "Wechatsync 扩展未连接", project_dir, {"cli": cli_out})

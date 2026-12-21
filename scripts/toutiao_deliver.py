@@ -35,7 +35,7 @@ from contentops.graphic.toutiao_theme import (  # noqa: E402
     render_markdown_to_toutiao_html,
     render_toutiao_preview_html,
 )
-from contentops.platforms import delivery_gate  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     _resolve_chromium_executable,
     bridge_session,
@@ -432,37 +432,51 @@ def main(argv: list[str] | None = None) -> int:
                     p_prev.close()
 
             page = session["context"].pages[0]
-            toutiao_html = html_text
-            uploaded_inline: list[dict[str, str]] = []
+            inline_assets = []
             for item in audit["inline_images"]:
                 ref = str(item["ref"])
                 img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-                cdn_url = _upload_image_to_toutiao(page, img_file)
-                toutiao_html = toutiao_html.replace(f'src="{ref}"', f'src="{cdn_url}"')
-                uploaded_inline.append({"ref": ref, "cdn_url": cdn_url})
+                inline_assets.append(img_file.resolve())
 
-            toutiao_html_path = project_dir / "article.toutiao.html"
-            toutiao_html_path.write_text(toutiao_html, encoding="utf-8")
+            def _send_toutiao() -> dict[str, Any]:
+                toutiao_html = html_text
+                for item in audit["inline_images"]:
+                    ref = str(item["ref"])
+                    img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+                    cdn_url = _upload_image_to_toutiao(page, img_file)
+                    toutiao_html = toutiao_html.replace(f'src="{ref}"', f'src="{cdn_url}"')
+                toutiao_html_path = project_dir / "article.toutiao.html"
+                toutiao_html_path.write_text(toutiao_html, encoding="utf-8")
+                argv_cli = [
+                    "sync",
+                    str(toutiao_html_path.resolve()),
+                    "-p",
+                    "toutiao",
+                    "--title",
+                    title,
+                    "--cover",
+                    str(cover_path.resolve()),
+                ]
+                return run_cli(argv_cli, timeout_ms=args.timeout, token=session["token"])
 
-            argv_cli = [
-                "sync",
-                str(toutiao_html_path.resolve()),
-                "-p",
-                "toutiao",
-                "--title",
-                title,
-                "--cover",
-                str(cover_path.resolve()),
-            ]
-            out = run_cli(argv_cli, timeout_ms=args.timeout, token=session["token"])
+            submitted = draft_attempts.submit_platform_draft_once(
+                platform="toutiao",
+                account=account_slug,
+                article=html_path,
+                title=title,
+                cover=cover_path,
+                assets=inline_assets,
+                send=_send_toutiao,
+            )
+            if isinstance(submitted, dict) and "attempt_id" in submitted:
+                return _fail(
+                    "draft_attempt",
+                    str(submitted.get("reason") or submitted.get("status")),
+                    project_dir,
+                    {"auth": auth, "attempt": submitted},
+                )
+            out = submitted
             parsed = parse_sync_result(out["stdout"])
-            retried = False
-            if not parsed["ok"]:
-                time.sleep(2)
-                out = run_cli(argv_cli, timeout_ms=args.timeout, token=session["token"])
-                parsed = parse_sync_result(out["stdout"])
-                retried = True
-
             if not (parsed["ok"] and parsed["url"]):
                 return _fail(
                     "draft_push",
@@ -471,7 +485,6 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "auth": auth,
                         "bridge_connected": out["bridge_connected"],
-                        "retried_once": retried,
                         "stdout_tail": out["stdout"].strip().splitlines()[-10:],
                     },
                 )

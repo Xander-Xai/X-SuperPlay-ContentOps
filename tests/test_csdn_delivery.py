@@ -152,6 +152,86 @@ def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+    import types
+    from contentops.platforms import draft_attempts
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+
+    calls: list[list[str]] = []
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        calls.append(list(args))
+        return {"returncode": 1, "stdout": "✗ csdn\n推送失败\n", "stderr": "", "bridge_connected": True}
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "run": csdn_deliver.run_cli,
+        "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "token": csdn_deliver.TOKEN_FILE,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        csdn_deliver.run_cli = _fake_run_cli
+        csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            first_rc = csdn_deliver.main([
+                "--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach",
+            ])
+            first = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+            second_rc = csdn_deliver.main([
+                "--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach",
+            ])
+            second = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        csdn_deliver.run_cli = saved["run"]
+        csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.TOKEN_FILE = saved["token"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert first_rc == 2, first_rc
+    assert first["failed_stage"] == "draft_attempt", first
+    assert first["attempt"]["status"] == "unknown_outcome", first["attempt"]
+    assert second_rc == 2, second_rc
+    assert second["failed_stage"] == "draft_attempt", second
+    assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
+    assert len(calls) == 1, calls
+    assert any((tmp_path / "attempts").iterdir())
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -161,6 +241,7 @@ if __name__ == "__main__":
         ("test_prepare_csdn_sync_markdown_strips_duplicate_h1", test_prepare_csdn_sync_markdown_strips_duplicate_h1, True),
         ("test_csdn_theme_renders_cover_and_preview", test_csdn_theme_renders_cover_and_preview, False),
         ("test_csdn_execute_refuses_when_delivery_gate_denies", test_csdn_execute_refuses_when_delivery_gate_denies, True),
+        ("test_csdn_execute_routes_through_draft_attempt_and_blocks_replay", test_csdn_execute_routes_through_draft_attempt_and_blocks_replay, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -168,4 +249,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 5 csdn_delivery tests passed.")
+    print("All 6 csdn_delivery tests passed.")

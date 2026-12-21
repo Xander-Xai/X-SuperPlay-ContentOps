@@ -124,6 +124,66 @@ def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> Non
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+    from contentops.platforms import draft_attempts
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import juejin_deliver
+
+    cover = tmp_path / "assets" / "cover-16x9.png"
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+    (tmp_path / "brief.json").write_text(json.dumps({
+        "title": "从 Demo 到可交付：Agent 工程化落地拆解",
+        "category": "人工智能",
+        "tags": ["AI Agent", "Python", "工程实践"],
+        "digest": "拆解本地 Agent 工程化落地的三个关键门禁与验证闭环。",
+        "account_slug": "x-superplay-1024",
+    }, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_good_body(), encoding="utf-8")
+
+    pushes: list[dict] = []
+
+    def _fake_probe(_profile):
+        return {"ok": True, "user_name": "fixture"}
+
+    def _fake_push(**kwargs):
+        pushes.append(dict(kwargs))
+        return {"ok": False, "draft_id": None, "draft_url": "", "readback": {}}
+
+    saved = {
+        "probe": juejin_deliver.probe_juejin_login,
+        "push": juejin_deliver.push_juejin_draft,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        juejin_deliver.probe_juejin_login = _fake_probe
+        juejin_deliver.push_juejin_draft = _fake_push
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            first_rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
+            first = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+            second_rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
+            second = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    finally:
+        juejin_deliver.probe_juejin_login = saved["probe"]
+        juejin_deliver.push_juejin_draft = saved["push"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert first_rc == 2, first_rc
+    assert first["failed_stage"] == "draft_attempt", first
+    assert first["attempt"]["status"] == "unknown_outcome", first["attempt"]
+    assert second_rc == 2, second_rc
+    assert second["failed_stage"] == "draft_attempt", second
+    assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
+    assert len(pushes) == 1, pushes
+    assert any((tmp_path / "attempts").iterdir())
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -134,6 +194,7 @@ if __name__ == "__main__":
         ("test_find_ai_cliches_detects_templates", test_find_ai_cliches_detects_templates, False),
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
+        ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -141,4 +202,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 6 juejin_delivery tests passed.")
+    print("All 7 juejin_delivery tests passed.")

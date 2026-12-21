@@ -352,19 +352,19 @@ def test_external_project_with_verified_publication_receipt_is_a_private_ledger(
     with tempfile.TemporaryDirectory() as tmp:
         repo = _repo(tmp)
         project = _project(str(Path(tmp) / "outside"))
-        url = "https://x.com/me/status/1234567890"
+        url = "https://x.com/XanderShi_/status/1234567890"
         post = _post()
         post.update(status="published", status_url=url)
         _write_post(project, post)
         _write_posts_csv(project, [{
             "content_id": post["content_id"], "mode": post["mode"],
-            "status": "published", "x_post_url": url, "account_handle": "me"}])
+            "status": "published", "x_post_url": url, "account_handle": "XanderShi_"}])
         _write_snapshots_csv(project)
         receipts = project / "receipts"
         receipts.mkdir(exist_ok=True)
         (receipts / ("x-publish-" + post["content_id"] + ".json")).write_text(json.dumps({
             "schema": "contentops.x-post-gate/v1", "action": "mark-published",
-            "content_id": post["content_id"], "status_url": url, "handle": "me",
+            "content_id": post["content_id"], "status_url": url, "handle": "XanderShi_",
             "handle_status": "CONFIRMED_BY_STATUS_URL"}), encoding="utf-8")
         state = x_daily.today_status(repo, project)
 

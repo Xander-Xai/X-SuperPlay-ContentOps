@@ -106,6 +106,103 @@ def test_toutiao_deliver_dry_run_passes(tmp_path: Path) -> None:
     assert (tmp_path / "preview.html").is_file()
 
 
+def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import types
+    from contentops.platforms import draft_attempts
+
+    cover = tmp_path / "assets" / "cover-16x9.png"
+    fig1 = tmp_path / "assets" / "fig1.png"
+    _make_png(cover, 1600, 900)
+    _make_png(fig1, 1600, 900)
+    (tmp_path / "brief.json").write_text(json.dumps({
+        "account_slug": "x-superplay-1024",
+        "account_name": "X超玩·1024",
+        "title": "AI编程别再堆Prompt：把规则写成脚本门禁",
+        "tags": ["AI编程", "自动化", "工程实践"],
+    }, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_sample_md(), encoding="utf-8")
+
+    calls: list[list[str]] = []
+    uploads: list[Path] = []
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    class _Context:
+        pages = [object()]
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    @contextlib.contextmanager
+    def _fake_bridge(_pw, open_url=""):
+        yield {"token": "t", "context": _Context()}
+
+    def _fake_auth(_context):
+        return {"logged_in": True}
+
+    def _fake_upload(_page, img_file):
+        uploads.append(img_file)
+        return "https://cdn.example/fig1.png"
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        calls.append(list(args))
+        return {"returncode": 1, "stdout": "✗ toutiao\n推送失败\n", "stderr": "", "bridge_connected": True}
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "bridge": toutiao_deliver.bridge_session,
+        "auth": toutiao_deliver._probe_toutiao_auth,
+        "upload": toutiao_deliver._upload_image_to_toutiao,
+        "run": toutiao_deliver.run_cli,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        toutiao_deliver.bridge_session = _fake_bridge
+        toutiao_deliver._probe_toutiao_auth = _fake_auth
+        toutiao_deliver._upload_image_to_toutiao = _fake_upload
+        toutiao_deliver.run_cli = _fake_run_cli
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            first_rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png", "--execute"])
+            first = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+            second_rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png", "--execute"])
+            second = json.loads((tmp_path / "toutiao-delivery-receipt.json").read_text(encoding="utf-8"))
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        toutiao_deliver.bridge_session = saved["bridge"]
+        toutiao_deliver._probe_toutiao_auth = saved["auth"]
+        toutiao_deliver._upload_image_to_toutiao = saved["upload"]
+        toutiao_deliver.run_cli = saved["run"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert first_rc == 2, first_rc
+    assert first["failed_stage"] == "draft_attempt", first
+    assert first["attempt"]["status"] == "unknown_outcome", first["attempt"]
+    assert second_rc == 2, second_rc
+    assert second["failed_stage"] == "draft_attempt", second
+    assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
+    assert len(calls) == 1, calls
+    assert len(uploads) == 1, uploads
+    assert any((tmp_path / "attempts").iterdir())
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -113,6 +210,7 @@ if __name__ == "__main__":
         ("test_render_toutiao_html_converts_links_and_callouts", test_render_toutiao_html_converts_links_and_callouts, False),
         ("test_audit_blocks_clickbait_and_ai_slop", test_audit_blocks_clickbait_and_ai_slop, True),
         ("test_toutiao_deliver_dry_run_passes", test_toutiao_deliver_dry_run_passes, True),
+        ("test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay", test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -120,4 +218,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 3 toutiao_deliver tests passed.")
+    print("All 4 toutiao_deliver tests passed.")

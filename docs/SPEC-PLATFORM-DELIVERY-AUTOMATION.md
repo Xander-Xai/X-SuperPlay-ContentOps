@@ -49,7 +49,7 @@
 
 `scripts/graphic_deliver.py`、`scripts/gzh_workflow_run.py` 与 `scripts/platform_delivery.py dispatch` 已标 `[DEPRECATED — use scripts/*_deliver.py]`。`platform_delivery.py list` 仍可只读查看规格。不要把这些旧入口写进 Orca Bot 白名单。
 
-> 安全红线：禁止提交原始 `*-delivery-receipt.json`、带签名的临时 CDN URL、账号 ID/昵称、本机绝对路径或 `projects/*` 草稿产物。`x_longform.py` 不在本基线。
+> 安全红线：禁止提交原始 `*-delivery-receipt.json`、带签名的临时 CDN URL、账号 ID/昵称、本机绝对路径或 `projects/*` 草稿产物。X 长文由独立兄弟记录 `scripts/x_longform.py` 处理，仍是人工包。
 
 ## 3. M1 验收
 
@@ -96,7 +96,7 @@ python scripts/dev_check.py
 | --- | --- | --- | --- |
 | `topic-research-bot` | 共享选题、账号绑定与 `PRECOPY_RESEARCH` 草稿 | `content_route.py`、`preresearch.py`（不含 `--confirm`） | 具名人工签署预研后才能进稿 |
 | `wechat-bot` | 公众号图文排版、封面与草稿同步 | `gzh_deliver.py`（内部调用 `wechat_draft.py`） | 草稿写入与回读比对后等待 Owner 后台确认 |
-| `x-bot` | X 选题筛选、互动建议与人工发布包 | `x_deliver.py`、`x_post.py`、`x_daily.py` | 输出人工包；不自动发帖。`x_longform.py` 尚未在本基线 |
+| `x-bot` | X 选题筛选、互动建议与人工发布包 | `x_deliver.py`、`x_post.py`、`x_daily.py`、`x_longform.py`（长文人工包） | 输出人工包；不自动发帖 |
 | `cn-article-bot`（按平台拆分） | 知乎 / CSDN / 掘金 / 头条 / 微博原生改写与草稿 | `zhihu_deliver.py`、`csdn_deliver.py`、`juejin_deliver.py`、`toutiao_deliver.py`、`weibo_deliver.py` | 逐平台校验后停在草稿回读；禁止调用已废弃的 `graphic_deliver.py` / `platform_delivery.py dispatch` |
 | `video-bot`（按平台拆分） | 视频脚本、分镜、质检与平台交付包（视频号/抖音/小红书视频/B站/快手/YouTube） | `ingest_recording.py`、`make_content.py`、`qc_video.py`、`platform_adapt.py`、`video_deliver.py` | 成片 QC + 人工审片；抖音须另行 `douyin_policy_ack` |
 | `metrics-review-bot` | 已登记实帖的指标汇总与下一轮编辑假设 | `wechat_metrics.py`、`bilibili_metrics.py`、`platform_learning_loop.py` | 缺测标 `NONE`/`unknown`，只输出待审选题 |

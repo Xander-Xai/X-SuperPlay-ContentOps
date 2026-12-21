@@ -3,7 +3,7 @@
 > 权威：Strategy 仓 V2.0-R1 §14a Personal Agent 运行机制。本手册是其在 ContentOps 的**实现映射**：把触发、队列、状态机落到既有命令与契约上。
 > 本文件只写机制，不记录具体帖子、URL、指标或日期排期；实例只进仓库外私有台账，状态只进 CURRENT-STATE。
 > 硬边界不变：`MANUAL_ONLY`、奖励主线原创门禁、无自动发布/互动、无抓取、私有数据不入公开仓。
-> 生产打包入口是 `scripts/x_deliver.py`（复用 `x_post.py` 门禁，`x_daily.py` 是运维控制台）。`x_longform.py` 不在本基线。
+> 生产打包入口是 `scripts/x_deliver.py`（复用 `x_post.py` 门禁，`x_daily.py` 是运维控制台）。X 长文（Longer Post / Article）是独立兄弟记录类型，入口为 `scripts/x_longform.py`，同样停在人工包。
 
 ## 1. 运行前提
 

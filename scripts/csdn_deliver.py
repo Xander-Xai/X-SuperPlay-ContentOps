@@ -36,7 +36,7 @@ from contentops.platforms.csdn_delivery import (  # noqa: E402
     validate_csdn_package,
     verify_csdn_draft_readback,
 )
-from contentops.platforms import delivery_gate  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
     TOKEN_FILE,
@@ -280,15 +280,35 @@ def main(argv: list[str] | None = None) -> int:
                     "--cover",
                     str(cover_path.resolve()),
                 ]
-                out = run_cli(argv_cli, timeout_ms=int(args.timeout), token=token)
+                csdn_assets = []
+                for ref in check.images:
+                    if ref.startswith(("http://", "https://", "data:")):
+                        continue
+                    asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+                    csdn_assets.append(asset.resolve())
+
+                def _send_csdn() -> dict[str, Any]:
+                    return run_cli(argv_cli, timeout_ms=int(args.timeout), token=token)
+
+                submitted = draft_attempts.submit_platform_draft_once(
+                    platform="csdn",
+                    account=account_slug,
+                    article=sync_md_path,
+                    title=title,
+                    cover=cover_path,
+                    assets=csdn_assets,
+                    send=_send_csdn,
+                )
+                if isinstance(submitted, dict) and "attempt_id" in submitted:
+                    return _fail(
+                        "draft_attempt",
+                        str(submitted.get("reason") or submitted.get("status")),
+                        project_dir,
+                        {"attempt": submitted},
+                    )
+                out = submitted
                 parsed = parse_sync_result(out["stdout"])
                 retried = False
-                if not parsed["ok"]:
-                    # Retry once for CSDN session propagation (proven in graphic_deliver.py).
-                    time.sleep(2)
-                    out = run_cli(argv_cli, timeout_ms=int(args.timeout), token=token)
-                    parsed = parse_sync_result(out["stdout"])
-                    retried = True
 
                 if not (parsed["ok"] and parsed["url"]):
                     return _fail(

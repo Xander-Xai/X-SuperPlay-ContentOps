@@ -25,7 +25,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.platforms import delivery_gate, wcs_bridge, weibo_draft  # noqa: E402
+from contentops.platforms import delivery_gate, draft_attempts, wcs_bridge, weibo_draft  # noqa: E402
 
 
 def _configure_stdio() -> None:
@@ -245,6 +245,16 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
 
     from playwright.sync_api import sync_playwright
 
+    weibo_assets = []
+    for item in post.get("images") or []:
+        if not isinstance(item, dict):
+            continue
+        ref = str(item.get("path") or "").strip()
+        if not ref or ref.startswith(("http://", "https://", "data:")):
+            continue
+        asset = Path(ref) if Path(ref).is_absolute() else (project / ref)
+        weibo_assets.append(asset.resolve())
+
     with sync_playwright() as pw:
         with wcs_bridge.bridge_session(pw, open_url="https://card.weibo.com/article/v5/editor") as session:
             auth_res = wcs_bridge.run_cli(["auth", "weibo"], timeout_ms=20_000, token=session["token"])
@@ -266,7 +276,29 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
                 "--title", title,
                 "--cover", str(cover_path),
             ]
-            sync_res = wcs_bridge.run_cli(sync_args, timeout_ms=60_000, token=session["token"])
+
+            def _send_weibo() -> Dict[str, Any]:
+                return wcs_bridge.run_cli(sync_args, timeout_ms=60_000, token=session["token"])
+
+            submitted = draft_attempts.submit_platform_draft_once(
+                platform="weibo",
+                account=weibo_draft.DEFAULT_ACCOUNT_SLUG,
+                article=paths["article_html"],
+                title=title,
+                cover=cover_path,
+                assets=weibo_assets,
+                send=_send_weibo,
+            )
+            if isinstance(submitted, dict) and "attempt_id" in submitted:
+                _emit({
+                    "schema": weibo_draft.SCHEMA,
+                    "command": "publish",
+                    "ok": False,
+                    "reason": "DRAFT_ATTEMPT_BLOCKED",
+                    "attempt": submitted,
+                })
+                return 2
+            sync_res = submitted
             parsed = wcs_bridge.parse_sync_result(sync_res["stdout"])
             if not parsed["ok"] or not parsed["url"]:
                 _emit({
