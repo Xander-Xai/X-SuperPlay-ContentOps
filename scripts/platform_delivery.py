@@ -423,109 +423,68 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         _emit({"status": "blocked", "network_called": False, "reason": "EXTERNAL_CLI_NOT_INSTALLED"})
         return 1
 
-    channel = str(args.channel or "").strip()
-    if not channel:
-        # The CLI only understands Wechatsync browser-bridge adapter ids. The
-        # receipt's `channel` is the *intended* primary channel (which may be
-        # an API path such as `wechatpy:draft` or `tweepy:api-v2`), so it must
-        # not be reused here: splitting it produced channel="draft" and
-        # channel="api-v2", both of which the CLI silently rejects.
-        for ch in graphic_specs.channels(doc["platform_id"]):
-            if ch["kind"] == "browser_bridge":
-                channel = str(ch["id"]).split(":", 1)[1]
-                break
-        if not channel:
-            _emit({
-                "status": "blocked", "network_called": False,
-                "platform_id": doc["platform_id"],
-                "reason": "NO_BROWSER_BRIDGE_CHANNEL: 该平台没有 wechatsync 桥接适配器，"
-                          "只能走 API 直连或人工投递",
-                "published": False, "generated_at": _stamp(),
-            })
-            return 1
-
-    work_dir = RUNTIME_TOOLS / "out"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    article = work_dir / f"{doc['platform_id']}.md"
-    title = str(doc.get("title") or doc.get("title_hint") or "").strip()
-    body_text = str(doc.get("body") or "")
-    if title:
-        article.write_text(f"# {title}\n\n{body_text}", encoding="utf-8")
-    else:
-        # Short-post platforms have no title. The CLI refuses a file with no
-        # heading and no front matter, so the body is written as-is and the
-        # title is supplied explicitly on the command line instead of faking a
-        # heading the platform would then display as content.
-        article.write_text(body_text, encoding="utf-8")
-        title = _derive_title(body_text)
-
-    cmd = ["node", str(CLI_ENTRY), "sync", str(article), "-p", channel, "--title", title]
-    cover = _resolve_cover(doc)
-    cover_note = ""
-    if cover:
-        cmd.extend(["--cover", str(cover)])
-    elif graphic_specs.rules(doc["platform_id"])["needs_cover"]:
-        cover_note = "COVER_NOT_SUPPLIED: 该平台需要封面，草稿未携带可解析的本地图片"
-    if args.dry_run:
-        cmd.append("--dry-run")
-    try:
-        proc = hidden_run(cmd, cwd=str(RUNTIME_TOOLS), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=int(args.timeout))
-    except subprocess.TimeoutExpired:
-        _emit({
-            "status": "blocked", "network_called": not args.dry_run,
-            "platform_id": doc["platform_id"], "channel": channel,
-            "delivered_title": title,
-            "cover_used": bool(cover),
-            "cover_note": cover_note,
-            "reason": "EXTENSION_NOT_CONNECTED: CLI 等待浏览器扩展登录态超时；未创建任何平台草稿",
-            "next_action": "安装 Wechatsync 浏览器扩展并在扩展设置中启用 MCP 连接，"
-                           "然后在浏览器里登录该平台，再重跑本命令",
-            "draft_sha256": doc.get("draft_sha256"),
-            "published": False, "generated_at": _stamp(),
-        })
+    platform = doc["platform_id"]
+    channel = _bridge_adapter(platform)
+    requested = str(args.channel or "").strip()
+    if not channel or (requested and requested != channel):
+        _emit({"status": "blocked", "network_called": False,
+               "platform_id": platform, "reason": "BRIDGE_CHANNEL_MISMATCH" if requested
+               else "NO_BROWSER_BRIDGE_CHANNEL", "published": False})
         return 1
-    stdout_lines = [l for l in (proc.stdout or "").splitlines() if l.strip()]
-    if args.dry_run:
-        # A dry run only prints a local preview; it starts no WebSocket bridge
-        # and creates no platform draft. It must never be reported as delivery.
-        payload = {
-            "status": "dry_run_preview" if proc.returncode == 0 else "blocked",
-            "network_called": False,
-            "platform_id": doc["platform_id"],
-            "channel": channel,
-            "returncode": proc.returncode,
-            "delivered_title": title,
-            "cover_used": bool(cover),
-            "cover_note": cover_note,
-            "stdout_head": stdout_lines[:8],
-            "publication_state": "NOT_PUBLISHED",
-            "published": False,
-            "reason": "本地干跑预览；未启动扩展桥接，未创建任何平台草稿",
-            "generated_at": _stamp(),
-        }
-        _emit(payload)
-        return 0 if proc.returncode == 0 else 1
-    ok = proc.returncode == 0 and any(
-        marker in (proc.stdout or "").lower() for marker in ("同步完成", "success", "草稿已创建")
-    )
-    payload = {
-        "status": "handoff_submitted" if ok else "blocked",
-        "network_called": True,
-        "platform_id": doc["platform_id"],
-        "channel": channel,
-        "returncode": proc.returncode,
-        "delivered_title": title,
-        "cover_used": bool(cover),
-        "cover_note": cover_note,
-        "stdout_head": stdout_lines[:8],
-        "stderr_head": (proc.stderr or "").splitlines()[:5],
-        "published": False,
-        "reason": "" if ok else _classify_failure(proc),
-        "generated_at": _stamp(),
-    }
-    _emit(payload)
-    return 0 if ok else 1
+
+    primary_title = str(doc.get("title") or "")
+    body = str(doc.get("body") or "")
+    title = primary_title or str(doc.get("title_hint") or "") or _derive_title(body)
+    target = _resolve_cover(doc)
+    started = False
+    cover = None
+    local_failure = False
+    try:
+        timeout = int(args.timeout)
+        if timeout <= 0:
+            raise ValueError("non-positive timeout")
+        from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once
+
+        def prepare(directory: Path) -> Path:
+            article = directory / "article.md"
+            article.write_text(f"# {primary_title}\n\n{body}" if primary_title else body, encoding="utf-8")
+            return article
+
+        with staged_draft(prepare, target) as (article, cover):
+            cmd = ["node", str(CLI_ENTRY), "sync", str(article), "-p", channel, "--title", title]
+            if cover is not None:
+                cmd.extend(["--cover", str(cover)])
+            if args.dry_run:
+                cmd.append("--dry-run")
+
+            def send():
+                nonlocal started
+                started = True
+                try:
+                    proc = hidden_run(cmd, cwd=str(RUNTIME_TOOLS), capture_output=True,
+                                      text=True, encoding="utf-8", errors="replace", timeout=timeout)
+                    return {"stdout": proc.stdout or "", "returncode": proc.returncode}
+                except (OSError, subprocess.TimeoutExpired):
+                    return {"stdout": "", "returncode": 124}
+
+            if args.dry_run:
+                result = send()
+                ok = result["returncode"] == 0
+                outcome = {"ok": ok, "status": "dry_run_preview" if ok else "blocked",
+                           "reason": "LOCAL_PREVIEW_ONLY" if ok else "LOCAL_PREVIEW_FAILED",
+                           "returncode": result["returncode"]}
+            else:
+                outcome = submit_draft_once(state_root=ATTEMPT_ROOT, platform=platform,
+                                            article=article, title=title, cover=cover, send=send)
+    except (OSError, ValueError, OverflowError):
+        local_failure = not started
+        outcome = {"ok": False, "status": "blocked" if local_failure else "unknown_outcome",
+                   "reason": "LOCAL_INPUT_UNAVAILABLE" if local_failure else "RECONCILIATION_REQUIRED"}
+    _emit({**outcome, "network_called": started and not args.dry_run,
+           "platform_id": platform, "channel": channel, "delivered_title": title,
+           "cover_used": bool(cover), "draft_sha256": doc.get("draft_sha256"),
+           "published": False, "generated_at": _stamp()})
+    return 0 if outcome.get("ok") else 1
 
 
 def cmd_status(args: argparse.Namespace) -> int:

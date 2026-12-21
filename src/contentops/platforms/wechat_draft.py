@@ -35,6 +35,8 @@ What this module refuses to pretend
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 from typing import Any
 
@@ -331,3 +333,37 @@ def readback_check(requested: dict[str, Any], fetched: dict[str, Any]) -> dict[s
         })
 
     return {"ok": not issues, "issues": issues}
+
+
+def attempt_path(root, appid, shaped_article, cover_digest):
+    """Local official-API namespace; never store credentials or article bytes."""
+    identity = json.dumps(
+        [hashlib.sha256(appid.encode("utf-8")).hexdigest(), shaped_article, cover_digest],
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    )
+    return root / hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def valid_media_id(value):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= 1024
+
+
+def load_attempt(marker):
+    try:
+        data = json.loads((marker / "ids.json").read_text(encoding="utf-8"))
+        thumb_id, media_id = data["thumb_id"], data["media_id"]
+        if data["attempt"] == marker.name and all(map(valid_media_id, (thumb_id, media_id))):
+            return thumb_id, media_id
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+def save_attempt(marker, thumb_id, media_id):
+    tmp = marker / "ids.tmp"
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                   "w", encoding="utf-8") as out:
+        json.dump({"attempt": marker.name, "thumb_id": thumb_id, "media_id": media_id}, out)
+        out.flush()
+        os.fsync(out.fileno())
+    tmp.replace(marker / "ids.json")

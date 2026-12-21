@@ -789,6 +789,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             "adapter": graphic_deliver._bridge_adapter,
             "prepare": graphic_deliver._prepare_article,
             "run": graphic_deliver.run_cli,
+            "attempt_root": graphic_deliver.ATTEMPT_ROOT,
             "api": sys.modules.get("playwright.sync_api"),
             "mod": sys.modules.get("playwright"),
             "argv": list(sys.argv),
@@ -798,7 +799,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver.mc.build_all = lambda *a, **k: [(_Draft(), _Validation(), {})]
             graphic_deliver._resolve_cover = lambda *a, **k: None
             graphic_deliver._bridge_adapter = lambda pid: "csdn"
-            graphic_deliver._prepare_article = lambda *a, **k: tmp_path / "a.md"
+            graphic_deliver.ATTEMPT_ROOT = tmp_path / "attempts"
             graphic_deliver.run_cli = lambda *a, **k: (
                 cli_calls.append("cli") or {
                     "stdout": "✓ csdn\nhttps://example.invalid/draft/1\n同步完成\n",
@@ -817,6 +818,7 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
             graphic_deliver._bridge_adapter = saved["adapter"]
             graphic_deliver._prepare_article = saved["prepare"]
             graphic_deliver.run_cli = saved["run"]
+            graphic_deliver.ATTEMPT_ROOT = saved["attempt_root"]
             if saved["api"] is None:
                 sys.modules.pop("playwright.sync_api", None)
             else:
@@ -830,7 +832,8 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
         assert cli_calls == ["cli"], cli_calls
         assert rc == 0, rc
         receipt = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
-        assert receipt["delivered"] == 1, receipt
+        assert receipt["delivered"] == receipt["bridge_reported"] == 1, receipt
+        assert receipt["platform_verified"] is False, receipt
         assert receipt["published"] is False, receipt
 
 
@@ -915,6 +918,95 @@ def test_local_platform_pack_preserves_comparisons_and_usable_sources():
         assert any(x.startswith("HTML_LINK_DEGRADED") for x in result["warnings"])
         weibo = json.loads((out / "weibo.draft.json").read_text(encoding="utf-8"))
         assert "1 < 2 且 3 > 2，且 a<b && c>d。" in weibo["body"], weibo
+
+
+def test_draft_attempt_never_resends_unknown_and_does_not_reclassify_failures():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from graphic_deliver import _submit_draft_once
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        article = root / "post.md"
+        article.write_bytes(b"reviewed test article")
+        kwargs = {"state_root": root / "attempts", "article": article, "title": "test", "cover": None}
+        responses = {
+            "csdn": {"returncode": 124, "stdout": ""},
+            "weibo": {"returncode": 1, "stdout": "✗ failed"},
+            "zhihu": {"returncode": 0, "stdout": "✓ draft\nhttps://example.org/draft"},
+        }
+        calls = []
+        for platform, response in responses.items():
+            def fake_send():
+                calls.append(platform)
+                assert kwargs["state_root"].is_dir()
+                return response
+            first = _submit_draft_once(platform=platform, send=fake_send, **kwargs)
+            second = _submit_draft_once(platform=platform, send=fake_send, **kwargs)
+            expected = ("bridge_reported", "previous_bridge_reported") if platform == "zhihu" else (
+                "unknown_outcome", "reconciliation_required")
+            assert (first["status"], second["status"]) == expected
+        assert calls == list(responses)
+        assert first["attempt_id"] == second["attempt_id"]
+        assert "example.org" not in str(first) + str(second)
+        attempt = next(x for x in kwargs["state_root"].iterdir() if x.name.startswith(first["attempt_id"]))
+        saved = attempt / "confirmed.json"
+        record = json.loads(saved.read_text(encoding="utf-8"))
+        assert set(record) == {"state", "attempt_sha256", "locator_sha256"}, record
+        assert record["attempt_sha256"] == attempt.name
+        assert record["locator_sha256"] == hashlib.sha256(b"https://example.org/draft").hexdigest()
+        saved.write_text("incomplete", encoding="utf-8")
+        assert _submit_draft_once(platform="zhihu", send=fake_send, **kwargs)["status"] == "reconciliation_required"
+
+        def interrupt():
+            raise KeyboardInterrupt
+        try:
+            _submit_draft_once(platform="toutiao", send=interrupt, **kwargs)
+        except KeyboardInterrupt:
+            pass
+        else:
+            raise AssertionError("interruption was unexpectedly converted to a success")
+        assert _submit_draft_once(platform="toutiao", send=fake_send, **kwargs)["status"] == "reconciliation_required"
+        assert calls == list(responses)
+
+        article.unlink()
+        assert _submit_draft_once(platform="juejin", send=fake_send, **kwargs)["status"] == "attempt_state_unavailable"
+        assert calls == list(responses)
+        article.write_bytes(b"reviewed test article")
+        assert _submit_draft_once(platform="juejin", send=lambda: responses["zhihu"], **kwargs)["status"] == "bridge_reported"
+
+
+
+def test_concurrent_platform_reconciliation():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from contentops.platforms.draft_attempts import reconcile_draft, submit_platform_draft_once
+
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor() as pool:
+        root = Path(tmp)
+        article = root / "article"
+        article.write_bytes(b"body")
+        started, release = Event(), Event()
+        calls = []
+
+        def send():
+            calls.append(1)
+            started.set()
+            release.wait(5)
+            raise TimeoutError()
+
+        kwargs = dict(state_root=root / "state", platform="zhihu", account="one",
+                      article=article, title="article", send=send)
+        first = pool.submit(submit_platform_draft_once, **kwargs)
+        assert started.wait(3)
+        try:
+            assert submit_platform_draft_once(**kwargs)["status"] == "reconciliation_required"
+        finally:
+            release.set()
+        assert first.result()["status"] == "unknown_outcome"
+        reconcile_draft(next((root / "state").iterdir()), reviewer="operator",
+                        confirmed_url="https://example.org/drafts/123")
+        assert submit_platform_draft_once(**kwargs)["status"] == "manually_reconciled"
+        assert calls == [1]
 
 
 TESTS = [value for name, value in sorted(globals().items())
