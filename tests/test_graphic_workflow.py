@@ -6,22 +6,28 @@ Run: python tests/test_graphic_workflow.py
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
+import shutil
+import re
+from urllib.parse import unquote
 import sys
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.graphic import (  # noqa: E402
     GraphicPackageError,
     build_package,
     write_package,
 )
-from contentops.platforms import delivery_gate  # noqa: E402
+from contentops.platforms import delivery_gate, graphic_specs  # noqa: E402
 from contentops.workflow.contract import (  # noqa: E402
     GRAPHIC_CONTRACT_ID,
     load_workflow,
@@ -104,6 +110,67 @@ def _raises(code, fn):
     raise AssertionError(f"expected GraphicPackageError {code}")
 
 
+def test_platform_pack_propagates_selected_cover_digest():
+    from PIL import Image
+    from argparse import Namespace
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import platform_delivery
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp) / "project")
+        image = project / "assets" / "cover.png"
+        Image.new("RGB", (100, 100), "navy").save(image)
+        packet = build_package(project, _handoff(project), _input(project, cover_asset_id="cover"),
+                               ROOT, ROOT)
+        receipt = project / "receipts" / "graphic-package.json"
+        receipt.parent.mkdir()
+        receipt.write_text(json.dumps(packet), encoding="utf-8")
+        target = Path(tmp) / "out"
+        args = Namespace(package=str(receipt), platforms="wechat_article", out=str(target), no_cover=False)
+
+        with redirect_stdout(io.StringIO()):
+            platform_delivery.cmd_pack(args)
+        draft = json.loads((target / "wechat_article.draft.json").read_bytes())
+        assert draft["cover_asset_id"] == "cover"
+        assert draft["cover_sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
+
+
+def test_cover_is_selected_by_role_independent_of_scope_and_order():
+    from PIL import Image
+    from contentops.graphic.cover import CoverError, cover_report, resolve_cover
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        project = _project(repo / "project")
+        Image.new("RGB", (235, 100), "navy").save(project / "assets" / "cover.png")
+        Image.new("RGB", (100, 100), "white").save(repo / "other.png")
+        Image.new("RGB", (100, 100), "black").save(repo / "repo-cover.png")
+        base = json.loads(_input(project).read_text())["images"][0]
+        for ref, expected, state in (
+            ("assets/cover.png", project / "assets" / "cover.png", "SELECTED"),
+            ("project://assets/cover.png", project / "assets" / "cover.png", "SELECTED"),
+            ("repo://repo-cover.png", repo / "repo-cover.png", "ADVISORY"),
+        ):
+            images = [{**base, "asset_id": "body", "path": "repo://other.png"},
+                      {**base, "path": ref}]
+            for rows in (images, images[::-1]):
+                package = build_package(project, _handoff(project),
+                                        _input(project, cover_asset_id="cover", images=rows),
+                                        ROOT, repo)
+                selected = resolve_cover(package, project, repo)
+                assert selected[0] == expected.resolve()
+                assert cover_report(selected, "wechat_article")["state"] == state
+        assert resolve_cover({"images": package["images"]}, project, repo) is None
+        assert cover_report(None, "wechat_article", no_cover=True)["reason"] == "EXPLICIT_NO_COVER"
+        Image.new("RGB", (100, 100), "red").save(repo / "repo-cover.png")
+        for payload, reason in ((package, "COVER_CHANGED"),
+                                ({**package, "cover_asset_id": "missing"}, "COVER_SELECTION_INVALID")):
+            try:
+                resolve_cover(payload, project, repo)
+            except CoverError as exc:
+                assert str(exc) == reason
+            else:
+                raise AssertionError("invalid cover was accepted")
+
+
 def test_valid_package_stops_for_manual_review():
     with tempfile.TemporaryDirectory() as tmp:
         project = _project(Path(tmp))
@@ -131,6 +198,188 @@ def test_package_writes_preview_and_receipt_inside_the_project():
         preview = paths["preview"].read_text(encoding="utf-8")
         assert "A one-pixel test cover" in preview
         assert "publish authorized: **no**" in preview
+
+
+def test_routing_brief_survives_two_graphic_packages_and_remains_rebindable():
+    from contentops.routing.router import ContentRouter
+    from contentops.routing.user_topic_route import UserTopicInput
+    from contentops.routing.brief import write_brief_package
+    from contentops.workflow import preresearch
+    from contentops.workflow.contract import is_current
+
+    with tempfile.TemporaryDirectory() as tmp:
+        sandbox = Path(tmp)
+        account = "x-superplay-future-intelligence"
+        profiles = sandbox / "config" / "accounts"
+        profiles.mkdir(parents=True)
+        shutil.copyfile(ROOT / "config" / "accounts" / (account + ".json"),
+                        profiles / (account + ".json"))
+        router = ContentRouter(sandbox)
+        project = _project(sandbox / "project")
+
+        def route(topic):
+            result = router.start(account, "USER_TOPIC", UserTopicInput(topic=topic))
+            assert result.ok, result
+            return write_brief_package(project, router.read_brief(result.run_id))
+
+        brief = route("如何使用 LangGraph 开发可靠的 Agent？（含失败重试）")
+        original = brief.read_bytes()
+        first = preresearch.bind_intent(project)
+        original_intent = (project / preresearch.INTENT_FILE).read_bytes()
+        handoff, _ = _bound_handoff(project, {"bundle_id": "CB-1"})
+        graphic_input = _input(project)
+        for _ in range(2):
+            result = hidden_run(
+                [python_executable(), str(ROOT / "scripts" / "graphic_package.py"),
+                 "--project", str(project), "--handoff", str(handoff),
+                 "--input", str(graphic_input), "--json"],
+                capture_output=True, text=True, check=False)
+            assert result.returncode == 0, result.stdout + result.stderr
+            package = json.loads(result.stdout)
+            assert package["status"] == "AWAITING_MANUAL_REVIEW"
+            assert package["publish_authorized"] is False
+            assert brief.read_bytes() == original
+            assert preresearch.bind_intent(project) == first
+            assert (project / preresearch.INTENT_FILE).read_bytes() == original_intent
+
+        doc = load_workflow(Path(package["written"]["workflow"]))
+        stage = doc["stages"][0]
+        projection = project / stage["artifact"]
+        assert projection != brief
+        record = json.loads(projection.read_bytes())
+        assert record["bundle_sha256"] == package["bundle_sha256"]
+        assert record["routing_brief"]["sha256"] == hashlib.sha256(original).hexdigest()
+        assert check_stage(project, doc, "brief")["ok"]
+        assert approve_stage(project, doc, "brief", "Fixture Reviewer", confirm=True)
+        old_approval = dict(stage["approval"])
+        route("如何用 LangGraph 持久化 Agent 运行状态？")
+        assert not is_current(project, doc, "brief")[0]
+        assert stage["approval"] == old_approval
+        assert not check_stage(project, doc, "brief")["ok"]
+        save_workflow(project / "workflow.json", doc)
+        assert load_workflow(project / "workflow.json")["stages"][0]["approval"] == old_approval
+
+
+def test_graphic_routing_change_after_check_requires_rebuild_before_approval():
+    from contentops.workflow.contract import WorkflowError
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        doc = load_workflow(write_package(project, package)["workflow"])
+        assert check_stage(project, doc, "brief")["ok"]
+        brief = project / "00_brief/brief.json"
+        brief.write_text(json.dumps({"schema": "contentops.content-brief/v1",
+                                     "intent": {"topic": "New routed topic"}}), encoding="utf-8")
+        try:
+            approve_stage(project, doc, "brief", "Fixture Reviewer", confirm=True)
+        except WorkflowError as exc:
+            assert exc.code == "ROUTING_BRIEF_CHANGED", exc
+        else:
+            raise AssertionError("a now-stale graphic check cannot approve")
+
+
+def test_legacy_graphic_projection_migrates_without_rewriting_legacy_brief_or_approval():
+    from contentops.workflow import preresearch
+    from contentops.workflow.contract import is_current
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        doc = new_workflow("legacy-article", "explorer", GRAPHIC_CONTRACT_ID)
+        brief_path = "00_brief/brief.json"
+        doc["stages"][0]["artifact"] = brief_path
+        brief = project / brief_path
+        brief.parent.mkdir()
+        brief.write_text(json.dumps({"schema": "contentops.graphic-brief/v1",
+                                     "title": "Local-only legacy fixture"}), encoding="utf-8")
+        original = brief.read_bytes()
+        assert check_stage(project, doc, "brief")["ok"]
+        approve_stage(project, doc, "brief", "Fixture Reviewer", confirm=True)
+        old_approval = doc["stages"][0]["approval"]
+        save_workflow(project / "workflow.json", doc)
+
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        result = write_package(project, package)
+        migrated = load_workflow(result["workflow"])
+        stage = migrated["stages"][0]
+        assert brief.read_bytes() == original
+        assert stage["artifact"] != brief_path
+        assert stage["approval"] == old_approval
+        assert not is_current(project, migrated, "brief")[0]
+        record = json.loads((project / stage["artifact"]).read_bytes())
+        assert record["routing_brief"]["status"] == "LEGACY_GRAPHIC_ONLY"
+        assert check_stage(project, migrated, "brief")["ok"]
+        try:
+            preresearch.bind_intent(project)
+        except preresearch.PreresearchError as exc:
+            assert exc.code == "NO_ROUTED_INTENT"
+            assert "original router brief" in exc.detail
+        else:
+            raise AssertionError("legacy graphic summary must not reconstruct an intent")
+        assert not (project / preresearch.INTENT_FILE).exists()
+def test_write_package_rejects_aliased_receipts_before_any_output():
+    from unittest.mock import patch
+    from contentops.graphic.package import PACKAGE_SCHEMA
+
+    with tempfile.TemporaryDirectory() as directory:
+        project = Path(directory).resolve()
+        receipts = project / "receipts"
+        real_resolve = Path.resolve
+
+        def resolved(path, *args, **kwargs):
+            if path == receipts:
+                return project / "unselected"
+            return real_resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", resolved), patch.object(Path, "mkdir") as mkdir:
+            try:
+                write_package(project, {"schema": PACKAGE_SCHEMA})
+            except GraphicPackageError as exc:
+                assert exc.code == "PATH_INVALID"
+            else:
+                raise AssertionError("aliased receipts should be rejected")
+            mkdir.assert_not_called()
+        assert not receipts.exists()
+
+
+def test_preview_links_resolve_after_moving_project_and_keep_source_identity():
+    with tempfile.TemporaryDirectory() as tmp:
+        # Windows TEMP may use a short name while write_package resolves it.
+        base = Path(tmp).resolve()
+        project = _project(base / "before")
+        image = project / "assets" / "含 空格#(图).png"
+        image.write_bytes(PNG_1X1)
+        repo = base / "source-repo"
+        repo.mkdir()
+        (repo / "shared.png").write_bytes(PNG_1X1)
+        payload = json.loads(_input(project).read_text(encoding="utf-8"))
+        sample = payload["images"][0]
+        data = _input(project, images=[
+            dict(sample, path="assets/" + image.name, alt="项目图"),
+            dict(sample, asset_id="repo", path="repo://shared.png", alt="共享图")])
+        package = build_package(project, _handoff(project), data, ROOT, repo)
+        paths = write_package(project, package, repo)
+        new = base / "after"
+        project.rename(new)
+        (repo / "shared.png").unlink()  # portable preview cannot depend on the checkout
+        preview = new / paths["preview"].relative_to(project)
+        pairs = re.findall(r"!\[([^\]]+)\]\(([^)]+)\)", preview.read_text(encoding="utf-8"))
+        assert [alt for alt, _ in pairs] == ["项目图", "共享图"]
+        for _, ref in pairs:
+            assert (preview.parent / unquote(ref)).read_bytes() == PNG_1X1
+        manifest = json.loads((new / paths["package"].relative_to(project)).read_text("utf-8"))
+        assert [x["path"] for x in manifest["images"]] == ["assets/" + image.name,
+                                                          "repo://shared.png"]
+        assert manifest["publish_authorized"] is False
+
+
+def test_vanished_image_blocks_before_writing_review_receipt():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        (project / "assets" / "cover.png").unlink()
+        _raises("FILE_MISSING", lambda: write_package(project, package))
+        assert not (project / "receipts" / "graphic-package.json").exists()
 
 
 def test_missing_rights_block_is_refused():
@@ -211,7 +460,7 @@ def test_graphic_gate_approves_in_order_and_invalidates_downstream_after_edit():
         project = Path(tmp)
         document = new_workflow("article", "explorer", GRAPHIC_CONTRACT_ID)
         artifacts = {
-            "brief": '{"topic": "test"}',
+            "brief": '{"schema": "contentops.graphic-brief/v1", "topic": "test"}',
             "outline": '{"sections": ["one"]}',
             "draft": "# Draft\n\nBody.\n",
             "images": '{"images": []}',
@@ -603,6 +852,69 @@ def test_prepare_article_avoids_duplicate_h1() -> None:
         p2 = graphic_deliver._prepare_article(plain, work)
         text2 = p2.read_text(encoding="utf-8")
         assert text2.startswith("# 测试标题\n\n正文内容"), text2
+def test_weibo_keeps_comparisons_and_flags_unsupported_code_or_formula():
+    text = "结果：1 < 2 且 3 > 2。1<2; 3>2; a<b && c>d。"
+    shaped = graphic_specs.shape("weibo", "比较", text)
+    assert text in shaped["body"] and not shaped["blockers"], shaped
+    html = "<p>比较 <strong>重点</strong> 1 &lt; 2，3 &gt; 2，\x60a&lt;b\x60。</p>"
+    shaped = graphic_specs.shape("weibo", "", html)
+    assert "重点 1 < 2，3 > 2，a&lt;b。" in shaped["body"], shaped
+    assert "<p>" not in shaped["body"] and "<strong>" not in shaped["body"]
+    shaped = graphic_specs.shape("weibo", "", "内联 \x60a<b>c\x60\n\x60\x60\x60python\nf()\n\x60\x60\x60\n$$x<y$$")
+    assert "a<b>c" in shaped["body"] and "$$x<y$$" in shaped["body"]
+    assert "f()" not in shaped["body"]
+    assert {"PLAIN_TEXT_CODE_REMOVED", "PLAIN_TEXT_MATH_REVIEW"} <= {
+        item.split(":", 1)[0] for item in shaped["blockers"]
+    }
+
+
+def test_local_platform_pack_preserves_comparisons_and_usable_sources():
+    from html.parser import HTMLParser
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.hrefs = []
+            self.text = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.hrefs.append(dict(attrs)["href"])
+
+        def handle_data(self, data):
+            self.text.append(data)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        from process_utils import hidden_run
+        project = _project(Path(tmp)).resolve()
+        draft_page = (
+            "# 本地测试\\n\\n1 < 2 且 3 > 2，且 a<b && c>d。\\n\\n"
+            "来源：[说明](https://example.org/docs?q=2&amp;v=3) 及 <https://example.com/guide>。"
+            "保留普通（括号）与 [空]()、[未确认路径](/preview)。\\n\\n"
+            "\x60[代码字面](https://example.net/not-a-link)\x60\\n"
+        ).replace("\\n", "\n")
+        (project / "draft.md").write_text(draft_page, encoding="utf-8")
+        package = build_package(project, _handoff(project), _input(project), ROOT)
+        package_path = write_package(project, package)["package"]
+        out = project / "offline-output"
+        run = hidden_run([sys.executable, str(ROOT / "scripts" / "platform_delivery.py"), "pack",
+                          "--package", str(package_path), "--platforms", "wechat_article,weibo",
+                          "--out", str(out)], capture_output=True, text=True,
+                         encoding="utf-8", timeout=50)
+        index = json.loads(run.stdout)
+        assert not index["network_called"] and not index["published"], index
+        result = json.loads((out / "wechat_article.draft.json").read_text(encoding="utf-8"))
+        assert 'href="https://example.org/docs?q=2&amp;v=3"' in result["body"], result
+        parser = Links()
+        parser.feed(result["body"])
+        assert parser.hrefs == ["https://example.org/docs?q=2&v=3", "https://example.com/guide"], parser.hrefs
+        visible = " ".join(parser.text)
+        assert "说明" in visible and "https://example.org/docs?q=2&v=3" in visible
+        assert "保留普通（括号）" in visible and "来源链接未激活" in visible
+        assert any(x.startswith("WECHAT_NATIVE_LINKS_UNVERIFIED") for x in result["warnings"])
+        assert any(x.startswith("HTML_LINK_DEGRADED") for x in result["warnings"])
+        weibo = json.loads((out / "weibo.draft.json").read_text(encoding="utf-8"))
+        assert "1 < 2 且 3 > 2，且 a<b && c>d。" in weibo["body"], weibo
 
 
 TESTS = [value for name, value in sorted(globals().items())
