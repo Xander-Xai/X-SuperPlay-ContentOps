@@ -585,6 +585,26 @@ def test_a_production_only_blocker_does_not_stop_a_manual_draft_delivery():
         assert receipt["published"] is False, receipt
 
 
+def test_prepare_article_avoids_duplicate_h1() -> None:
+    import sys
+    from types import SimpleNamespace
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import graphic_deliver
+
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        already = SimpleNamespace(platform_id="zhihu", title="测试标题", title_hint="", body="# 测试标题\n\n正文内容")
+        p1 = graphic_deliver._prepare_article(already, work)
+        text1 = p1.read_text(encoding="utf-8")
+        assert text1.count("# 测试标题") == 1, text1
+
+        plain = SimpleNamespace(platform_id="csdn", title="测试标题", title_hint="", body="正文内容")
+        p2 = graphic_deliver._prepare_article(plain, work)
+        text2 = p2.read_text(encoding="utf-8")
+        assert text2.startswith("# 测试标题\n\n正文内容"), text2
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

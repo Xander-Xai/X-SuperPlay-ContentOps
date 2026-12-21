@@ -36,20 +36,32 @@ def build_brief(
     if not dna_path.is_file():
         raise SystemExit(f"BLOCKED: 账号 DNA 不存在 {dna_path}")
     dna = load_account(dna_path)
+    declared_pillars = [
+        str(p.get("name")).strip()
+        for p in (dna.get("content_pillars") or [])
+        if isinstance(p, dict) and str(p.get("name") or "").strip()
+    ]
+    resolved_pillar = pillar.strip()
+    if not resolved_pillar and declared_pillars:
+        resolved_pillar = declared_pillars[0]
+    if declared_pillars and resolved_pillar not in declared_pillars:
+        raise SystemExit(
+            f"BLOCKED: pillar {resolved_pillar!r} 不在账号 {account_slug} 的 content_pillars {declared_pillars} 中"
+        )
     return {
         "schema": "contentops.gzh-brief/v1",
         "account_slug": account_slug,
         "account_name": dna.get("account", account_slug),
         "role": dna.get("role", ""),
         "promise": dna.get("promise", ""),
-        "pillar": pillar,
+        "pillar": resolved_pillar,
         "topic": topic.strip(),
         "audience": list(dna.get("audience") or [])[:4],
         "forbidden": list((dna.get("brand") or {}).get("forbidden_effects") or []),
         "title": (title or topic).strip(),
         "digest": digest.strip(),
         "cover_title": (cover_hook or title or topic).strip(),
-        "cover_kicker": f"{pillar} · NO.01",
+        "cover_kicker": f"{resolved_pillar} · NO.01",
         "cover_subtitle": cover_subtitle.strip(),
         "cover_art": cover_art.strip(),
         "highlights": highlights or [],
@@ -60,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--account", default="x-superplay-future-intelligence")
     parser.add_argument("--topic", required=True, help="Explicit topic or hotspot requested by the operator")
-    parser.add_argument("--pillar", default="AI 工程拆解", help="Account content pillar")
+    parser.add_argument("--pillar", default="", help="Account content pillar (defaults to account DNA's first pillar)")
     parser.add_argument("--title", default="", help="Article title (defaults to topic)")
     parser.add_argument("--digest", default="", help="Article summary (<=120 chars)")
     parser.add_argument("--cover-hook", default="", help="Short 4-8 char cover conflict hook (distinct from title)")
@@ -84,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path = Path(args.out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(brief, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": args.pillar}, ensure_ascii=False))
+    print(json.dumps({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": brief["pillar"]}, ensure_ascii=False))
     return 0
 
 

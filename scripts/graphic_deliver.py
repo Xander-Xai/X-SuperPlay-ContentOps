@@ -72,11 +72,12 @@ def _resolve_cover(package: dict) -> Path | None:
 def _prepare_article(draft, work_dir: Path) -> Path:
     work_dir.mkdir(parents=True, exist_ok=True)
     path = work_dir / f"{draft.platform_id}.md"
-    title = draft.title or draft.title_hint
-    if draft.title:
-        path.write_text(f"# {draft.title}\n\n{draft.body}", encoding="utf-8")
+    body = draft.body or ""
+    stripped = body.lstrip()
+    if draft.title and not stripped.startswith(f"# {draft.title}"):
+        path.write_text(f"# {draft.title}\n\n{body}", encoding="utf-8")
     else:
-        path.write_text(draft.body, encoding="utf-8")
+        path.write_text(body, encoding="utf-8")
     return path
 
 

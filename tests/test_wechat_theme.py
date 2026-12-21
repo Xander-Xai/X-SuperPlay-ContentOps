@@ -48,8 +48,26 @@ def test_editorial_cover_has_1x1_safe_zone_and_multiply_art() -> None:
     assert "data:image/png;base64,AAA" in html
 
 
+def test_gzh_brief_validates_account_pillar() -> None:
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import gzh_brief
+
+    brief = gzh_brief.build_brief(account_slug="x-superplay-1024", topic="CLI 门禁", pillar="")
+    assert brief["pillar"] == "AI 新物种"
+    assert brief["cover_kicker"].startswith("AI 新物种")
+
+    try:
+        gzh_brief.build_brief(account_slug="x-superplay-1024", topic="CLI 门禁", pillar="不存在的栏目")
+    except SystemExit as exc:
+        assert "BLOCKED:" in str(exc) and "content_pillars" in str(exc)
+    else:
+        raise AssertionError("expected gzh_brief to refuse an undeclared pillar")
+
+
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
     test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
+    test_gzh_brief_validates_account_pillar()
     print("All wechat_theme tests passed.")
