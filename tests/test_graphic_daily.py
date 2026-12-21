@@ -1,0 +1,106 @@
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import graphic_daily as daily
+
+
+class GraphicDailyTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.manifest = daily.template("2026-12-21")
+        self.manifest["source"]["reference"] = "A public AI engineering release"
+        (self.root / "scripts").mkdir()
+        for name, _ in daily.PLATFORMS.values():
+            (self.root / "scripts" / name).touch()
+        for account, record in self.manifest["editorial"].items():
+            self.write(self.root / f"config/accounts/{account}.json", {
+                "slug": account, "platform_roles": {
+                    name.removesuffix("_deliver.py"): {"role": "editorial", "status": "DERIVED"}
+                    for name, _ in daily.PLATFORMS.values()
+                },
+            })
+            path = f"projects/_local/research/{account}"
+            record.update(research_project=path, topic=f"Topic for {account}", angle=f"Angle for {account}")
+            self.write(self.root / path / daily.preresearch.INTENT_FILE, {
+                "account_id": account, "topic": record["topic"], "route_mode": "USER_TOPIC",
+            })
+            self.write(self.root / path / daily.preresearch.EVIDENCE_FILE, {"items": [account]})
+        for row in self.manifest["targets"]:
+            path = f'projects/_local/target/{row["platform"]}/{row["account"]}'
+            row["project"] = path
+            row["content_id"] = "daily-001" if row["platform"] == "x" else ""
+            self.write(daily.target_metadata(self.root / path, row), {
+                "account_slug": row["account"], "post_copy": {"parts": [row["account"]]},
+            })
+            (self.root / path / "article.md").write_text(f'Article body for {row["account"]}', encoding="utf-8")
+        verifier = patch.object(daily.preresearch, "check", return_value={
+            "ok": True, "state": "APPROVED", "intent_bound_to_brief": True, "artifacts_sha256": "fixture-receipt",
+        })
+        verifier.start()
+        self.addCleanup(verifier.stop)
+
+    @staticmethod
+    def write(path, payload):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def test_plans_fourteen_targets_with_distinct_editorial_evidence(self):
+        report = daily.plan(self.root, self.manifest)
+        self.assertEqual(len(report["targets"]), 14)
+        self.assertEqual(report["counts"], {"READY_TO_BUILD": 9, "BLOCKED": 5})
+        self.assertEqual({row["platform_account"] for row in report["targets"]}, {"1024", "未来智能"})
+        self.assertFalse(report["publish_authorized"])
+
+    def test_rejects_duplicate_aliases_and_shared_target_folders(self):
+        first, second = self.manifest["targets"][:2]
+        second["platform_account"] = first["platform_account"]
+        with self.assertRaisesRegex(ValueError, "distinct aliases"):
+            daily.plan(self.root, self.manifest)
+        second["platform_account"] = "未来智能"
+        second["project"] = first["project"] + "/nested"
+        with self.assertRaisesRegex(ValueError, "own target project"):
+            daily.plan(self.root, self.manifest)
+
+    def test_blocks_copied_content_and_other_accounts_research(self):
+        for row in self.manifest["targets"][:2]:
+            title = row["account"]
+            (self.root / row["project"] / "article.md").write_text(f"# {title}\n\nSame body", encoding="utf-8")
+        report = daily.plan(self.root, self.manifest)
+        self.assertTrue(all("DUPLICATE_ACCOUNT_COPY" in row["blockers"] for row in report["targets"][:2]))
+        first, second = self.manifest["editorial"].values()
+        second["research_project"] = first["research_project"]
+        report = daily.plan(self.root, self.manifest)
+        self.assertEqual(report["editorial"][daily.ACCOUNTS[1]]["status"], "RESEARCH_SCOPE_MISMATCH")
+
+    def test_missing_or_unauthorized_accounts_are_blocked(self):
+        first, second = daily.ACCOUNTS
+        self.write(self.root / f"config/accounts/{first}.json", {"slug": first})
+        (self.root / f"config/accounts/{second}.json").unlink()
+        report = daily.plan(self.root, self.manifest)
+        self.assertEqual(report["counts"], {"BLOCKED": 14})
+        self.assertEqual(report["editorial"][second]["status"], "ACCOUNT_UNAVAILABLE")
+
+    def test_plan_is_read_only_and_uses_only_canonical_adapters(self):
+        self.manifest["targets"][0]["platform_account"] = ""
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        with patch("subprocess.Popen", side_effect=AssertionError("unexpected process")):
+            report = daily.plan(self.root, self.manifest)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        self.assertEqual(report["targets"][0]["status"], "BLOCKED")
+        for target in report["targets"]:
+            platform = target["platform"]
+            name = "gzh" if platform == "wechat_article" else platform
+            self.assertEqual(target["adapter"], name + "_deliver.py")
+            if platform not in {"wechat_article", "x"} and target["account"] != daily.ACCOUNTS[0]:
+                self.assertEqual(target["status"], "BLOCKED")
+
+
+if __name__ == "__main__":
+    unittest.main()
