@@ -621,9 +621,17 @@
       "name": "chore/251-postmerge-state-sync-20261219",
       "pr": 356,
       "created": "2026-12-19",
-      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; no code, schema, ledger or runtime change; PR #356 remains an open Draft",
-      "status": "active",
+      "purpose": "Record merged PR #282 state in branch-registry and sync CURRENT-STATE EN/ZH after main advanced to 16b73859; preserve earlier snapshots as dated historical; merged via PR #356 as 1d1d78de",
+      "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "docs/contentops-rollout-governance",
+      "pr": 383,
+      "created": "2026-12-21",
+      "purpose": "Rewrite the repository entry points and define platform rollout scope, acceptance, and governance; M1 tracked separately in issue #382",
+      "status": "merged",
+      "expires": "2027-01-04"
     }
   ]
 }

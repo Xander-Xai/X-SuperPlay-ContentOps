@@ -44,7 +44,7 @@ python tests/test_wechat_draft.py
 python scripts/dev_check.py
 ```
 
-远端回读与草稿写入需在授权环境执行。网络超时或返回结果未知时，先按平台草稿记录对账。防重按平台、账号、动作与已审核产物版本定位，重试复用原意图，账号之间隔离。落实 AWS 的幂等与结果对账原则。 [AWS Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
+远端回读与草稿写入需在授权环境执行。基线的独立 verify 命令只确认草稿存在，内容比对取创建流程的回读结果。网络写入使用第一个凭证槽，试点前须核对实际身份与账号映射。基线写入路径缺少跨运行持久防重，M1-D 记录为待验证的阻塞，使用测试替身先复现，再决定要改的最小范围。网络超时或返回结果未知时，先按平台草稿记录对账。防重按平台、账号、动作与已审核产物版本定位，重试复用原意图，账号之间隔离。落实 AWS 的幂等与结果对账原则。 [AWS Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
 
 ## 4. 逐平台路线
 
