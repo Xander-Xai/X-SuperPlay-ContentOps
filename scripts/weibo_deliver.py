@@ -164,24 +164,30 @@ def run_pack(project: Path, *, render_preview_png: bool = False) -> tuple[Dict[s
         "delivery_card": card_path,
     }
     if render_preview_png:
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as pw:
-            wcs_bridge.ensure_playwright_browsers_path(pw)
-            exe = wcs_bridge._resolve_chromium_executable()
-            launch_opts: Dict[str, Any] = {"headless": True}
-            if exe:
-                launch_opts["executable_path"] = exe
-            browser = pw.chromium.launch(**launch_opts)
-            try:
-                page = browser.new_page(viewport={"width": 1060, "height": 1200})
-                page.goto(preview_html_path.resolve().as_uri(), wait_until="load")
-                page.screenshot(path=str(preview_png_path), full_page=True)
-            finally:
-                browser.close()
-        paths["preview_png"] = preview_png_path
+        _render_preview_png(paths)
 
     return post, validation, paths
+
+
+def _render_preview_png(paths: Dict[str, Path]) -> None:
+    from playwright.sync_api import sync_playwright
+
+    preview_html_path = paths["preview_html"]
+    preview_png_path = paths["out_dir"] / "preview-weibo-desktop.png"
+    with sync_playwright() as pw:
+        wcs_bridge.ensure_playwright_browsers_path(pw)
+        exe = wcs_bridge._resolve_chromium_executable()
+        launch_opts: Dict[str, Any] = {"headless": True}
+        if exe:
+            launch_opts["executable_path"] = exe
+        browser = pw.chromium.launch(**launch_opts)
+        try:
+            page = browser.new_page(viewport={"width": 1060, "height": 1200})
+            page.goto(preview_html_path.resolve().as_uri(), wait_until="load")
+            page.screenshot(path=str(preview_png_path), full_page=True)
+        finally:
+            browser.close()
+    paths["preview_png"] = preview_png_path
 
 
 def cmd_pack(project: Path, *, render_preview_png: bool) -> int:
@@ -200,7 +206,7 @@ def cmd_pack(project: Path, *, render_preview_png: bool) -> int:
 
 
 def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> int:
-    post, validation, paths = run_pack(project, render_preview_png=render_preview_png)
+    post, validation, paths = run_pack(project, render_preview_png=False)
     if not validation.ok:
         _emit({
             "schema": weibo_draft.SCHEMA,
@@ -214,6 +220,8 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
     title = str(post["title"]).strip()
     cover_path = (project / str(post["cover"])).resolve()
     if not execute:
+        if render_preview_png:
+            _render_preview_png(paths)
         _emit({
             "schema": weibo_draft.SCHEMA,
             "command": "publish",
@@ -243,8 +251,6 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
         })
         return 2
 
-    from playwright.sync_api import sync_playwright
-
     weibo_assets = []
     for item in post.get("images") or []:
         if not isinstance(item, dict):
@@ -254,6 +260,29 @@ def cmd_publish(project: Path, *, execute: bool, render_preview_png: bool) -> in
             continue
         asset = Path(ref) if Path(ref).is_absolute() else (project / ref)
         weibo_assets.append(asset.resolve())
+
+    existing = draft_attempts.existing_attempt_outcome(
+        platform="weibo",
+        account=weibo_draft.DEFAULT_ACCOUNT_SLUG,
+        article=paths["article_html"],
+        title=title,
+        cover=cover_path,
+        assets=weibo_assets,
+    )
+    if existing:
+        _emit({
+            "schema": weibo_draft.SCHEMA,
+            "command": "publish",
+            "ok": False,
+            "reason": "DRAFT_ATTEMPT_BLOCKED",
+            "attempt": existing,
+        })
+        return 2
+
+    if render_preview_png:
+        _render_preview_png(paths)
+
+    from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
         with wcs_bridge.bridge_session(pw, open_url="https://card.weibo.com/article/v5/editor") as session:

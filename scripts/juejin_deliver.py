@@ -110,6 +110,16 @@ def main(argv: list[str] | None = None) -> int:
     if not validation.ok:
         return _fail("validation_gate", "掘金内容门禁未通过", project_dir, {"validation": validation.as_dict()})
 
+    if args.execute:
+        gate = delivery_gate.authorize_delivery(
+            "juejin",
+            blockers=list(validation.blockers),
+            publish_authorized_claim=False,
+            mode="draft",
+        )
+        if not gate.allowed:
+            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
         art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
@@ -123,6 +133,28 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not cover_path.is_file():
         return _fail("cover_check", f"缺少 16:9 封面图: {cover_path}", project_dir)
+
+    juejin_assets = []
+    for ref in extract_local_markdown_images(md_text):
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        juejin_assets.append(asset.resolve())
+
+    if args.execute:
+        existing = draft_attempts.existing_attempt_outcome(
+            platform="juejin",
+            account=account_slug,
+            article=md_path,
+            title=title,
+            cover=cover_path,
+            assets=juejin_assets,
+        )
+        if existing:
+            return _fail(
+                "draft_attempt",
+                str(existing.get("reason") or existing.get("status")),
+                project_dir,
+                {"attempt": existing},
+            )
 
     preview_html = render_juejin_preview_html(
         title=title,
@@ -173,24 +205,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
-    gate = delivery_gate.authorize_delivery(
-        "juejin",
-        blockers=list(validation.blockers),
-        publish_authorized_claim=False,
-        mode="draft",
-    )
-    if not gate.allowed:
-        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
-
     probe_res = probe_juejin_login(profile_dir)
     if not probe_res.get("ok"):
         return _fail("probe", "掘金登录态不可用，无法写入草稿", project_dir, {"probe": probe_res})
 
     readback_png = project_dir / "juejin-draft-readback.png"
-    juejin_assets = []
-    for ref in extract_local_markdown_images(md_text):
-        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-        juejin_assets.append(asset.resolve())
 
     def _send_juejin() -> dict[str, Any]:
         return push_juejin_draft(

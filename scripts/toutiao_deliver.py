@@ -408,6 +408,28 @@ def main(argv: list[str] | None = None) -> int:
     if not gate.allowed:
         return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
+    inline_assets = []
+    for item in audit["inline_images"]:
+        ref = str(item["ref"])
+        img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        inline_assets.append(img_file.resolve())
+
+    existing = draft_attempts.existing_attempt_outcome(
+        platform="toutiao",
+        account=account_slug,
+        article=html_path,
+        title=title,
+        cover=cover_path,
+        assets=inline_assets,
+    )
+    if existing:
+        return _fail(
+            "draft_attempt",
+            str(existing.get("reason") or existing.get("status")),
+            project_dir,
+            {"attempt": existing},
+        )
+
     from playwright.sync_api import sync_playwright
 
     _ensure_pw_env()
@@ -432,11 +454,6 @@ def main(argv: list[str] | None = None) -> int:
                     p_prev.close()
 
             page = session["context"].pages[0]
-            inline_assets = []
-            for item in audit["inline_images"]:
-                ref = str(item["ref"])
-                img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-                inline_assets.append(img_file.resolve())
 
             def _send_toutiao() -> dict[str, Any]:
                 toutiao_html = html_text

@@ -169,6 +169,16 @@ def main(argv: list[str] | None = None) -> int:
             {"blockers": check.blockers, "warnings": check.warnings},
         )
 
+    if args.execute:
+        gate = delivery_gate.authorize_delivery(
+            "csdn",
+            blockers=list(check.blockers),
+            publish_authorized_claim=False,
+            mode="draft",
+        )
+        if not gate.allowed:
+            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+
     title = str(brief["title"]).strip()
     digest = str(brief["digest"]).strip()
     category = str(brief["category"]).strip()
@@ -195,6 +205,30 @@ def main(argv: list[str] | None = None) -> int:
         base_href=project_dir.resolve().as_uri().rstrip("/") + "/",
     )
     preview_html_path.write_text(preview_html, encoding="utf-8")
+
+    csdn_assets = []
+    for ref in check.images:
+        if ref.startswith(("http://", "https://", "data:")):
+            continue
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        csdn_assets.append(asset.resolve())
+
+    if args.execute:
+        existing = draft_attempts.existing_attempt_outcome(
+            platform="csdn",
+            account=account_slug,
+            article=sync_md_path,
+            title=title,
+            cover=cover_path,
+            assets=csdn_assets,
+        )
+        if existing:
+            return _fail(
+                "draft_attempt",
+                str(existing.get("reason") or existing.get("status")),
+                project_dir,
+                {"attempt": existing},
+            )
 
     preview_png_path: Path | None = None
     if args.render_preview:
@@ -235,15 +269,6 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
         return 0
 
-    gate = delivery_gate.authorize_delivery(
-        "csdn",
-        blockers=list(check.blockers),
-        publish_authorized_claim=False,
-        mode="draft",
-    )
-    if not gate.allowed:
-        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
-
     try:
         from playwright.sync_api import sync_playwright
     except ModuleNotFoundError:
@@ -280,12 +305,6 @@ def main(argv: list[str] | None = None) -> int:
                     "--cover",
                     str(cover_path.resolve()),
                 ]
-                csdn_assets = []
-                for ref in check.images:
-                    if ref.startswith(("http://", "https://", "data:")):
-                        continue
-                    asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-                    csdn_assets.append(asset.resolve())
 
                 def _send_csdn() -> dict[str, Any]:
                     return run_cli(argv_cli, timeout_ms=int(args.timeout), token=token)

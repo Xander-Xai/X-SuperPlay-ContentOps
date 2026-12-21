@@ -204,6 +204,16 @@ def main(argv: list[str] | None = None) -> int:
             {"warnings": lint.warnings, "stats": lint.stats},
         )
 
+    if args.execute:
+        gate = delivery_gate.authorize_delivery(
+            "zhihu",
+            blockers=list(lint.errors),
+            publish_authorized_claim=False,
+            mode="draft",
+        )
+        if not gate.allowed:
+            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-169.png")
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
         _render_cover_png(brief, project_dir, cover_path)
@@ -225,6 +235,30 @@ def main(argv: list[str] | None = None) -> int:
     )
     preview_html_path = project_dir / "preview-zhihu.html"
     preview_html_path.write_text(preview_html, encoding="utf-8")
+
+    zhihu_assets = []
+    for _alt, ref in extract_markdown_images(zhihu_md):
+        if ref.startswith(("http://", "https://", "data:")):
+            continue
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        zhihu_assets.append(asset.resolve())
+
+    if args.execute:
+        existing = draft_attempts.existing_attempt_outcome(
+            platform="zhihu",
+            account=str(brief.get("account_slug") or "x-superplay-1024"),
+            article=zhihu_md_path,
+            title=title,
+            cover=cover_path,
+            assets=zhihu_assets,
+        )
+        if existing:
+            return _fail(
+                "draft_attempt",
+                str(existing.get("reason") or existing.get("status")),
+                project_dir,
+                {"attempt": existing},
+            )
 
     preview_png_path: str | None = None
     if args.render_preview_png or args.execute:
@@ -262,23 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0
 
-    gate = delivery_gate.authorize_delivery(
-        "zhihu",
-        blockers=list(lint.errors),
-        publish_authorized_claim=False,
-        mode="draft",
-    )
-    if not gate.allowed:
-        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
-
     from playwright.sync_api import sync_playwright
-
-    zhihu_assets = []
-    for _alt, ref in extract_markdown_images(zhihu_md):
-        if ref.startswith(("http://", "https://", "data:")):
-            continue
-        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
-        zhihu_assets.append(asset.resolve())
 
     try:
         with sync_playwright() as pw:
