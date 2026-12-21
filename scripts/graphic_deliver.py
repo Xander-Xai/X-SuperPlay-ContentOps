@@ -12,7 +12,7 @@ and reports ``EXTENSION_NOT_CONNECTED`` even when the extension is installed.
 Honesty rules baked in here
 ---------------------------
 * A platform counts as delivered only when the CLI printed ``✓`` for it **and** a
-  URL came back. Everything else is recorded as failed with the CLI's own words.
+  URL came back. Other bridge outcomes stop pending local reconciliation.
 * ``wechatsync auth`` is *not* trusted as the source of truth. The first real run
   showed ``auth`` claiming WeChat was logged in while the actual sync returned
   "登录态超时，请重新登录". Only a real sync decides.
@@ -42,7 +42,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from contentops.platforms import delivery_gate  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
-from contentops.platforms.wcs_bridge import OUT_DIR, TOKEN_FILE, bridge_session, parse_sync_result, run_cli  # noqa: E402
+from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once as _submit_draft_once  # noqa: E402
+from contentops.platforms.wcs_bridge import TOKEN_FILE, bridge_session, run_cli  # noqa: E402
 
 DEFAULT_PACKAGE = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
 
@@ -90,17 +91,20 @@ def _finish(args, package: dict, results: list) -> int:
         "package_id": package.get("bundle_id"),
         "bundle_sha256": package.get("bundle_sha256"),
         "attempted": len(results),
-        "delivered": len(ok),
+        "delivered": len(ok),  # legacy alias: bridge reports, not platform verification
+        "bridge_reported": len(ok),
+        "platform_verified": False,
         "failed": len(results) - len(ok),
         "published": False,
-        "note": "全部为平台草稿；未执行任何发布动作",
+        "note": "只请求草稿；桥接器报告不等于平台或当前账号已核验；未执行任何发布动作",
         "results": results,
     }
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"attempted": len(results), "delivered": len(ok),
-                      "failed": len(results) - len(ok), "output": str(out_path)},
+                      "failed": len(results) - len(ok), "bridge_reported": len(ok),
+                      "platform_verified": False, "output": str(out_path)},
                      ensure_ascii=False, indent=2), flush=True)
     return 0 if ok else 1
 
@@ -258,39 +262,22 @@ def main() -> int:
                     print(f"[GATE] {pid}: {entry['reason']}", flush=True)
                     continue
 
-                article = _prepare_article(draft, OUT_DIR)
-                argv = ["sync", str(article.resolve()), "-p", adapter,
-                        "--title", draft.title or draft.title_hint]
-                if cover and not args.no_cover:
-                    argv += ["--cover", str(cover.resolve())]
-
-                out = run_cli(argv, timeout_ms=int(args.timeout), token=token)
-                parsed = parse_sync_result(out["stdout"])
-                retried = False
-                if not parsed["ok"]:
-                    # Retry the *same* command once. Measured 2026-11-09: CSDN
-                    # answered "请登录后操作！" on the first attempt right after a
-                    # manual login, then the identical command with the same
-                    # cover succeeded seconds later. That is session propagation,
-                    # not a cover problem — an earlier version of this code
-                    # wrongly dropped --cover on retry, which would have shipped
-                    # articles without their cover and blamed the wrong thing.
-                    time.sleep(2)
-                    out = run_cli(argv, timeout_ms=int(args.timeout), token=token)
-                    parsed = parse_sync_result(out["stdout"])
-                    retried = True
-                entry.update({
-                    "status": "draft_created" if parsed["ok"] and parsed["url"] else "failed",
-                    "ok": bool(parsed["ok"] and parsed["url"]),
-                    "url": parsed["url"],
-                    "cli_summary": parsed["summary"],
-                    "reason": parsed["reason"],
-                    "bridge_connected": out["bridge_connected"],
-                    "cover_sent": bool(cover) and not args.no_cover,
-                    "retried_once": retried,
-                    "cli_returncode": out["returncode"],
-                    "stdout_tail": out["stdout"].strip().splitlines()[-6:],
-                })
+                title = draft.title or draft.title_hint
+                try:
+                    with staged_draft(lambda directory: _prepare_article(draft, directory),
+                                      cover if cover and not args.no_cover else None) as (article, snapshot):
+                        argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
+                        if snapshot is not None:
+                            argv += ["--cover", str(snapshot.resolve())]
+                        entry.update(_submit_draft_once(
+                            state_root=ATTEMPT_ROOT, platform=pid, article=article,
+                            title=title, cover=snapshot,
+                            send=lambda: run_cli(argv, timeout_ms=int(args.timeout), token=token),
+                        ))
+                except OSError:
+                    entry.update({"ok": False, "status": "draft_staging_unavailable",
+                                  "reason": "无法准备草稿文件；请查本地尝试记录"})
+                entry.setdefault("url", "")
                 results.append(entry)
                 mark = "OK  " if entry["ok"] else "FAIL"
                 print(f"[{mark}] {pid}: {entry['url'] or entry['reason'] or 'no detail'}", flush=True)

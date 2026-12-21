@@ -23,6 +23,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.platforms import graphic_specs  # noqa: E402
+from contentops.platforms.draft_attempts import ATTEMPT_ROOT, staged_draft, submit_draft_once  # noqa: E402
 
 LOGIN_URLS = {
     "wechat_article": "https://mp.weixin.qq.com/",
@@ -116,7 +117,7 @@ def main() -> int:
 
 def _deliver(context, ids, output_path) -> None:
     """Run the delivery pass inside the same browser session, then write a receipt."""
-    from contentops.platforms.wcs_bridge import parse_sync_result, read_token, run_cli
+    from contentops.platforms.wcs_bridge import read_token, run_cli
 
     token = ""
     try:
@@ -131,7 +132,6 @@ def _deliver(context, ids, output_path) -> None:
     import json as _json
     from contentops.platforms import multichannel as mc
     from contentops.platforms import delivery_gate
-    from contentops.platforms.wcs_bridge import OUT_DIR
 
     package_file = ROOT / "projects" / "bundle-dual-line-graphic" / "receipts" / "graphic-package.json"
     package = _json.loads(package_file.read_text(encoding="utf-8"))
@@ -163,23 +163,33 @@ def _deliver(context, ids, output_path) -> None:
             results.append({"platform_id": pid, "status": "refused_by_gate", "ok": False,
                             "reason": "; ".join(gate.reasons), "gate": gate.to_dict()})
             continue
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
-        article = OUT_DIR / f"{pid}.md"
-        article.write_text(
-            f"# {draft.title}\n\n{draft.body}" if draft.title else draft.body, encoding="utf-8")
-        argv = ["sync", str(article.resolve()), "-p", adapter, "--title", draft.title or draft.title_hint]
-        out = run_cli(argv, timeout_ms=70_000, token=token)
-        parsed = parse_sync_result(out["stdout"])
-        results.append({
-            "platform_id": pid, "status": "draft_created" if parsed["ok"] and parsed["url"] else "failed",
-            "ok": bool(parsed["ok"] and parsed["url"]), "url": parsed["url"],
-            "reason": parsed["reason"], "bridge_connected": out["bridge_connected"],
-        })
-        print(f"[{'OK  ' if results[-1]['ok'] else 'FAIL'}] {pid}: {parsed['url'] or parsed['reason']}", flush=True)
+        title = draft.title or draft.title_hint
+
+        def prepare(directory):
+            article = directory / "article.md"
+            article.write_text(
+                f"# {draft.title}\n\n{draft.body}" if draft.title else draft.body,
+                encoding="utf-8",
+            )
+            return article
+
+        try:
+            with staged_draft(prepare) as (article, _cover):
+                argv = ["sync", str(article.resolve()), "-p", adapter, "--title", title]
+                result = submit_draft_once(
+                    state_root=ATTEMPT_ROOT, platform=pid, article=article,
+                    title=title, cover=None,
+                    send=lambda: run_cli(argv, timeout_ms=70_000, token=token),
+                )
+        except OSError:
+            result = {"ok": False, "status": "draft_staging_unavailable",
+                      "reason": "无法准备草稿文件；请查本地尝试记录"}
+        results.append({"platform_id": pid, **result})
+        print(f"[{'OK  ' if result['ok'] else 'FAIL'}] {pid}: {result['status']}", flush=True)
 
     ok = sum(1 for r in results if r["ok"])
     payload = {"schema": "contentops.login-deliver/v1", "attempted": len(results),
-               "delivered": ok, "failed": len(results) - ok, "published": False,
+               "delivered": ok, "bridge_reported": ok, "platform_verified": False, "failed": len(results) - ok, "published": False,
                "results": results}
     out_path = Path(output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

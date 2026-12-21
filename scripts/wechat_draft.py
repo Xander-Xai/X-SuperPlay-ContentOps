@@ -36,6 +36,7 @@ import ipaddress
 import json
 import re
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,8 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "vendor" / "wechatpy"):
 
 from contentops.accounts import load_account  # noqa: E402
 from contentops.platforms import wechat_draft  # noqa: E402
+
+ATTEMPT_ROOT = ROOT / ".runtime" / "wechat-official-draft-attempts"
 
 #: WeChat answers this for an IP that is not on the account's whitelist.
 IP_NOT_WHITELISTED = "40164"
@@ -285,7 +288,14 @@ def main(argv: list[str] | None = None) -> int:
                "reason": "publish 会真实创建草稿，需显式 --execute（并确认封面与内容已审定）"})
         return 1
 
-    WeChatClient = _import_client()
+    shaped = wechat_draft.build_articles(
+        article, dna, thumb_media_id="<cover-upload-id>" if cover else "",
+        open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
+    )
+    if shaped["state"] != "READY_FOR_DRAFT":
+        _emit({"status": "BLOCKED", "issues": shaped["issues"]})
+        return 2
+
     receipt: dict[str, Any] = {
         "schema": "contentops.wechat-draft/v1",
         "command": "publish",
@@ -296,6 +306,19 @@ def main(argv: list[str] | None = None) -> int:
         "secrets_echoed": False,
     }
 
+    def report_prior_attempt(marker: Path) -> int:
+        prior = wechat_draft.load_attempt(marker)
+        if prior is None:
+            receipt.update(status="RECONCILIATION_REQUIRED",
+                           reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
+        else:
+            _, media_id = prior
+            receipt.update(status="EXISTING_DRAFT_ID", media_id=media_id,
+                           reason="已保存草稿 ID；请另行授权后用 verify 读取，不重新创建")
+        _write_receipt(receipt, args)
+        _emit(receipt)
+        return 2
+    claimed = False
     try:
         raw_html = str(article.get("content") or article.get("body") or "")
         local_refs = wechat_draft.extract_local_image_refs(raw_html)
@@ -313,44 +336,73 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             resolved_inline.append((ref, candidate))
 
-        client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
-        if resolved_inline:
-            url_map: dict[str, str] = {}
-            uploaded_inline: list[dict[str, str]] = []
-            for ref, img_path in resolved_inline:
-                with img_path.open("rb") as handle:
-                    cdn_url = str(client.media.upload_image(handle) or "").strip()
-                if not cdn_url:
-                    raise RuntimeError(f"INLINE_IMAGE_UPLOAD_EMPTY: {ref}")
-                url_map[ref] = cdn_url
-                uploaded_inline.append({"ref": ref, "sha256": _sha256_file(img_path), "url": cdn_url})
-            article["content"] = wechat_draft.rewrite_image_urls(raw_html, url_map)
-            receipt["inline_images"] = uploaded_inline
+        appid = env[appid_key].strip()
+        with tempfile.TemporaryDirectory() as staging:
+            def snapshot(source: Path, index: int) -> Path:
+                target = Path(staging) / (str(index) + source.suffix)
+                target.write_bytes(source.read_bytes())
+                return target
 
-        thumb_id = ""
-        if cover:
-            with cover.open("rb") as handle:
-                material = client.material.add(media_type="image", media_file=handle)
-            thumb_id = str(material.get("media_id") or "")
-            receipt["cover"] = {"sha256": _sha256_file(cover), "media_id": thumb_id}
+            cover = snapshot(cover, 0)
+            resolved_inline = [(ref, snapshot(path, i)) for i, (ref, path)
+                               in enumerate(resolved_inline, 1)]
+            identity = dict(shaped["article"])
+            if resolved_inline:
+                identity["inline_sha256"] = [_sha256_file(path) for _, path in resolved_inline]
+            marker = wechat_draft.attempt_path(ATTEMPT_ROOT, appid, identity, _sha256_file(cover))
+            receipt["attempt_id"] = marker.name[:16]
+            marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if marker.exists() or marker.is_symlink():
+                return report_prior_attempt(marker)
+            WeChatClient = _import_client()
+            try:
+                marker.mkdir(mode=0o700)
+            except FileExistsError:
+                return report_prior_attempt(marker)
+            claimed = True
+            client = WeChatClient(appid, env[secret_key].strip())
+            if resolved_inline:
+                url_map: dict[str, str] = {}
+                uploaded_inline: list[dict[str, str]] = []
+                for ref, img_path in resolved_inline:
+                    with img_path.open("rb") as handle:
+                        cdn_url = str(client.media.upload_image(handle) or "").strip()
+                    if not cdn_url:
+                        raise RuntimeError(f"INLINE_IMAGE_UPLOAD_EMPTY: {ref}")
+                    url_map[ref] = cdn_url
+                    uploaded_inline.append({"ref": ref, "sha256": _sha256_file(img_path), "url": cdn_url})
+                article["content"] = wechat_draft.rewrite_image_urls(raw_html, url_map)
+                receipt["inline_images"] = uploaded_inline
 
-        shaped = wechat_draft.build_articles(
-            article, dna, thumb_media_id=thumb_id,
-            open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
-        )
-        receipt["state_before_draft"] = shaped["state"]
-        receipt["issues"] = shaped["issues"]
-        if shaped["state"] != "READY_FOR_DRAFT":
-            receipt["status"] = "BLOCKED"
-            receipt["reason"] = "本地成稿未通过（缺封面或正文为空），未调用 draft/add"
-            _write_receipt(receipt, args)
-            _emit(receipt)
-            return 2
+            thumb_id = ""
+            if cover:
+                with cover.open("rb") as handle:
+                    material = client.material.add(media_type="image", media_file=handle)
+                thumb_id = material.get("media_id")
+                if not wechat_draft.valid_media_id(thumb_id):
+                    raise ValueError("invalid cover media ID")
+                receipt["cover"] = {"sha256": _sha256_file(cover), "media_id": thumb_id}
 
-        created = client.draft.add(articles=[shaped["article"]])
-        media_id = str(created.get("media_id") or "")
-        receipt["media_id"] = media_id
-        receipt["content_digest"] = shaped["content_digest"]
+            shaped = wechat_draft.build_articles(
+                article, dna, thumb_media_id=thumb_id,
+                open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
+            )
+            receipt["state_before_draft"] = shaped["state"]
+            receipt["issues"] = shaped["issues"]
+            if shaped["state"] != "READY_FOR_DRAFT":
+                receipt["status"] = "BLOCKED"
+                receipt["reason"] = "本地成稿未通过（缺封面或正文为空），未调用 draft/add"
+                _write_receipt(receipt, args)
+                _emit(receipt)
+                return 2
+
+            created = client.draft.add(articles=[shaped["article"]])
+            media_id = created.get("media_id")
+            if not wechat_draft.valid_media_id(media_id):
+                raise ValueError("invalid draft media ID")
+            wechat_draft.save_attempt(marker, thumb_id, media_id)
+            receipt["media_id"] = media_id
+            receipt["content_digest"] = shaped["content_digest"]
 
         fetched = client.draft.get(media_id)
         items = fetched.get("news_item") or []
@@ -360,7 +412,11 @@ def main(argv: list[str] | None = None) -> int:
         receipt["note"] = "只创建草稿，未群发；真实发布需在公众号后台人工确认"
     except Exception as exc:  # noqa: BLE001
         receipt["status"] = "BLOCKED"
-        receipt["reason"] = _wechat_error(exc)
+        if claimed:
+            receipt["status"] = "RECONCILIATION_REQUIRED"
+            receipt["reason"] = "公众号草稿尝试结果未确认；请人工对账，不重新上传或创建"
+        else:
+            receipt["reason"] = _wechat_error(exc)
 
     receipt["finished_at"] = _stamp()
     _write_receipt(receipt, args)
