@@ -193,10 +193,10 @@ def cmd_self_test(args: argparse.Namespace) -> int:
         record("x_counts_cjk_as_two", graphic_specs.weighted_len("中a", "x") == 3,
                f"'中a' -> {graphic_specs.weighted_len('中a', 'x')}")
 
-        text_shaped = graphic_specs.shape("weibo", "标题在此", "正文内容")
-        record("text_platform_folds_title_into_body",
-               text_shaped["title"] == "" and "标题在此" in text_shaped["body"],
-               f"title={text_shaped['title']!r}")
+        weibo_shaped = graphic_specs.shape("weibo", "标题在此", "正文内容")
+        record("weibo_keeps_headline_title",
+               weibo_shaped["title"] == "标题在此" and "正文内容" in weibo_shaped["body"],
+               f"title={weibo_shaped['title']!r}")
 
         truncation = graphic_specs.shape("x", "", "中" * 200)
         record("hard_limit_truncates_and_reports",

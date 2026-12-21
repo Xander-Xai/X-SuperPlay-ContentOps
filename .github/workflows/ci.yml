@@ -589,6 +589,9 @@ jobs:
       - name: Run CSDN delivery tests
         run: python tests/test_csdn_delivery.py
 
+      - name: Run Weibo delivery tests
+        run: python tests/test_weibo_deliver.py
+
       # Manual metrics import. Offline by construction: the suite asserts the
       # module opens no socket and imports no HTTP client. The decisive cases are
       # that a missing field, a bad hash and a non-numeric metric are refused with
