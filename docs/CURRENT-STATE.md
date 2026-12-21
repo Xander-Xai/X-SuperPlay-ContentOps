@@ -1,6 +1,6 @@
 # Current State
 
-> Last verified: 2026-12-21, `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` — The daily graphic matrix candidate adds offline planning, account-bound research and isolated previews. It reports missing platform adapters and leaves Orca automation pending.
+> Last verified: 2026-12-21, `main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` — The daily graphic candidate adds account-bound previews, publication reconciliation, and local feedback and metric-window review. Real daily account operations and Orca activation await deployment acceptance.
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 

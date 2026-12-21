@@ -6,7 +6,7 @@ translation_status: synced
 
 # 当前状态
 
-> 最后验证：2026-12-21，`main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` —— 图文日批候选新增离线排产、按账号绑定的预研和隔离预览。缺失平台适配器逐项标记，Orca 调度待验收。
+> 最后验证：2026-12-21，`main` @ `d5aff1264b9eeaaec6b2f87c0edbcf3c6652fac6` —— 图文日批候选新增按账号绑定的预览、发布对账、本地反馈与指标时间窗复盘。真实账号日批及 Orca 启用待部署验收。
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 

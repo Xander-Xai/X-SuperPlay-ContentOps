@@ -52,13 +52,19 @@ URL_RULES: Dict[str, re.Pattern] = {
         r"^https://www\.xiaohongshu\.com/(?:explore|discovery/item)/[0-9a-f]{24}(?:\?.*)?$"),
     "douyin": re.compile(r"^https://www\.douyin\.com/video/\d+(?:\?.*)?$"),
     "gzh": re.compile(r"^https://mp\.weixin\.qq\.com/s(?:/|\?)[\w\-=&%]+"),
+    "wechat_article": re.compile(r"https://mp\.weixin\.qq\.com/s(?:/[A-Za-z0-9_-]+|\?[A-Za-z0-9_=&%.-]+)\Z"),
+    "zhihu": re.compile(r"https://(?:zhuanlan\.zhihu\.com/p/\d+|www\.zhihu\.com/question/\d+/answer/\d+)/?\Z"),
+    "csdn": re.compile(r"https://blog\.csdn\.net/([A-Za-z0-9_-]+)/article/details/\d+/?\Z"),
+    "juejin": re.compile(r"https://juejin\.cn/post/\d+/?\Z"),
+    "toutiao": re.compile(r"https://www\.toutiao\.com/article/\d+/?\Z"),
+    "weibo": re.compile(r"https://weibo\.com/(?:\d+/[A-Za-z0-9]+|ttarticle/p/show\?id=\d+|detail/\d+)/?\Z"),
     "shipinhao": re.compile(r"^https://channels\.weixin\.qq\.com/[\w\-=&%/]+"),
 }
 
 #: Platforms whose URL encodes the posting account, so a claimed account can
 #: be checked against the URL itself. Other platforms accept ``account_handle``
 #: as prose; their handle binding happens at the account-DNA layer.
-HANDLE_BINDING: Dict[str, int] = {"x": 1}
+HANDLE_BINDING: Dict[str, int] = {"x": 1, "csdn": 1}
 
 READBACK_METHODS = ("MANUAL_INSPECT", "SCREENSHOT", "PLATFORM_EXPORT")
 READBACK_STATUSES = ("VERIFIED", "FAILED", "UNAVAILABLE")
