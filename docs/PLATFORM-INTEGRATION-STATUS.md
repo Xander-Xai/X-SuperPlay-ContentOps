@@ -9,7 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Lands `gzh_brief.py`, `gzh_deliver.py`, `wechat_theme.py`, and dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`) for `wechat_article`; `platforms.json` remains 9 rows (1 `INTEGRATED`, 8 `PLANNED`), `xiaohongshu_image` stays excluded on `main`, and no publication count moved.
+> Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
 > `content_kernel/handoff.py` on `main`; the permission-classified blockers and the
 > approved-Bundle gate are as described below. The registry still has 9 rows, one
@@ -54,8 +54,8 @@ a row only when a real account is bound and a real receipt exists.
 | 视频号 wechat_channels | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
 | 公众号 wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`, `RIGHTS_UNRESOLVED`; `wechat_draft.py` can stop at a draft, the adapter is `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC` |
-| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`, `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
+| 知乎 zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`; code is `zhihu_deliver.py`; no committed redacted receipt |
+| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT`; code is `csdn_deliver.py`; no committed redacted receipt |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`, `EASEL_CAPABILITY_ABSENT` |
 
 `x` is the only non-`PLANNED` row, and it is deliberately narrow: the X post
@@ -64,11 +64,7 @@ that returns `PUBLISHED`, `PublishMode.API` raises, and no metric is ingested.
 That gate is this repository's own; it is not a claim of execution authority
 for any other X repository.
 
-`PLATFORM_CODE_ABSENT` is now the exception rather than the rule: a delivery
-runner (`video_deliver.py`, `platform_delivery.py`) exists for every content
-line, and `PLANNED` is held by the missing account and unresolved rights, not by
-missing code. The two rows that still have no platform-specific code are 知乎
-and CSDN; CSDN and YouTube additionally have no upstream Easel capability.
+`PLATFORM_CODE_ABSENT` no longer applies to Zhihu or CSDN: both rows have a delivery script and offline tests. They stay `PLANNED` because no public account is bound and no redacted draft receipt is committed. The publication count is still 0. CSDN and YouTube still have no upstream Easel capability.
 
 ## Planning across platforms (2026-11-16)
 

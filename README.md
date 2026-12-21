@@ -4,7 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
-> 最后验证：2026-12-21，GitHub `main` @ `aea566ef`（PR #385）。本次同步图文线进展：7 个图文平台已在本地/特性分支构建完成，当前按「一平台一小 PR」收口合入 `main`（不提交含绝对路径/签名 URL 的原始回执），随后同步启动图文 Orca Bot 与视频线（M4）开发。
+> 最后验证：2026-12-21，基线 `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`。注册表仍为 9 行（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。
 
 ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素材加工成可审阅的图文或视频，按平台规格交接，再把发布回执与表现数据带回下一轮选题。长期目标是打通从零制作到运营复盘的全流程自动化，并按平台、账号和动作逐项验收。
 
@@ -26,8 +26,8 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
         │
         ├── 图文线 GRAPHIC_TEXT（contentops.copy-to-graphic/v1，7 阶段）
         │   brief → outline → draft → images → layout → quality → delivery
-        │   入口：make_content.py（6 个门禁）→ render_cards / render_article
-        │         → graphic_package / graphic_offline → delivery_gate.py
+        │   入口：make_content.py（6 个门禁）→ 各平台 `scripts/*_deliver.py`
+        │         （写草稿前经过 delivery_gate.py；不走 graphic_deliver.py）
         │
         ├── 视频线 VIDEO（contentops.copy-to-video/v1，10 阶段）
         │   brief → audience → research → script → audio → storyboard
@@ -37,15 +37,14 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
         │         → qc_video.py / ASR 回检 → platform_adapt.py → video_deliver.py
         │
         └── X 人工编辑轨道 X_EDITORIAL（MANUAL_ONLY）
-            入口：x_post.py / x_daily.py（280 加权字符 + 1600×900 配图/ALT）
+            入口：x_deliver.py（复用 x_post.py / x_daily.py）
         │
         ▼
 ┌─ 交付层（只打包或建草稿，绝不自动发布） ──────────────────┐
 │ 图文 / 文本（graphic-platforms.yaml，7 平台）：            │
 │   API 草稿   wechat_article（wechatpy:draft）              │
-│   浏览器桥   Wechatsync（127.0.0.1:9527）：                │
-│              zhihu · csdn · juejin* · toutiao* · weibo*    │
-│              wechat_article（备选）                         │
+│   浏览器桥   Wechatsync：zhihu · csdn · toutiao · weibo · wechat 备选 │
+│   编辑器直连 juejin（playwright:juejin，不是 wechatsync:juejin）       │
 │   人工发布   x（MANUAL_ONLY；不调用发布 API）              │
 │                                                            │
 │ 视频（video-platforms.yaml，6 平台 → 外部 sau 上传器）：   │
@@ -69,13 +68,13 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 | 平台 | `platform_id` | 注册表状态 | 产线 / 格式 | 交付通道 | 核心规格 / 说明 |
 | --- | --- | --- | --- | --- | --- |
-| 微信公众号 | `wechat_article` | `PLANNED`（`DRAFT_ONLY`） | `GZH_EDITORIAL` / HTML | `wechatpy:draft`（API）、`wechatsync:weixin` | 标题硬 64 / 软 25，封面 `2.35:1`；支持 `wechat_metrics.py` 数据立方回读 |
-| 知乎 | `zhihu` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:zhihu` | 标题硬 100 / 软 60，封面 `16:9`；无官方写接口，仅保留已登录态桥 |
-| CSDN | `csdn` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:csdn` | 标题硬 100 / 软 60，封面 `16:9`；代码块需保留语言标记 |
-| X | `x` | `INTEGRATED`（`MANUAL_ONLY`） | `X_EDITORIAL` / Text | 人工发帖（`tweepy` 未启用） | **280 加权字符**（CJK 计 2，URL 计 23）；选配 `1600×900` + ALT |
-| 掘金 | `juejin` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / MD | `wechatsync:juejin` | 标题硬 100 / 软 50，封面 `16:9`；分类与标签必填 |
-| 头条号 | `toutiao` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / HTML | `wechatsync:toutiao` | 标题硬 30 / 软 24，封面 `16:9` |
-| 微博 | `weibo` | 无（仅交付渠道） | `TEXT_EDITORIAL` / Text | `wechatsync:weibo` | `main` 基线为短微博导流（正文硬 2000 / 软 140） |
+| 微信公众号 | `wechat_article` | `PLANNED`（`DRAFT_ONLY`） | `GZH_EDITORIAL` / HTML | `gzh_deliver.py` → `wechatpy:draft` | 标题硬 64 / 软 25，封面 `2.35:1` |
+| 知乎 | `zhihu` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | 标题硬 100 / 软 60，封面 `16:9` |
+| CSDN | `csdn` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | 标题硬 100 / 软 60，封面 `16:9` |
+| X | `x` | `INTEGRATED`（`MANUAL_ONLY`） | `X_EDITORIAL` / Text | `x_deliver.py` 人工包 | **280 加权字符**；选配 `1600×900` + ALT |
+| 掘金 | `juejin` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | 标题硬 100 / 软 50，封面 `16:9`；分类与标签必填 |
+| 头条号 | `toutiao` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | 标题硬 30 / 软 24，封面 `16:9` |
+| 微博 | `weibo` | 无（仅交付渠道） | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | 头条文章：标题硬 32，封面 `16:9` |
 
 > `xiaohongshu_image` 在 `main` 基线位于 `graphic-platforms.yaml` 的 `excluded`（小红书整体归视频线，见 [平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)）。
 
@@ -117,8 +116,8 @@ python scripts/dev_check.py
 
 按 **架构 → Spec → 逐平台开发 → 真实验证微调 → Orca 分平台 Bot** 的顺序推进，每打通一个平台验收一个，不并行铺开未验证的自动发布：
 
-1. **图文线收口合入 `main`（M1 / M2 / M3）**：7 个图文平台已在本地或特性分支构建完成（其中知乎 / 掘金 / 头条本机已有 `DRAFT_VERIFIED` 草稿回读回执，CSDN 为 `DRY_RUN_READY`，微博已有交付包，公众号 / X 已在远端特性分支）。当前按**一平台一小 PR** 顺序合入 `main`：`wechat_article` → `x` → `zhihu` → `juejin` → `toutiao` → `csdn` → `weibo`（只含代码、主题、单测与 CI 接线，不含原始敏感回执）。
-2. **图文 Orca Bot 先行试点（M6-Graphic）**：每个图文平台合入 `main` 且命令稳定后，即可先配置对应的 Orca Bot（统一停在草稿回读或人工包节点）。
+1. **图文线单一入口**：每个平台只走对应的 `scripts/*_deliver.py`。`graphic_deliver.py`、`gzh_workflow_run.py` 与 `platform_delivery.py dispatch` 已废弃。
+2. **图文 Orca Bot**：白名单只包含上述 7 个入口，停在草稿回读或人工包。
 3. **M4 · 视频线（当前主开发重点）**：先选一个有权利与账号条件的平台（推荐视频号 `--draft` 或 B站），用真实成片跑通质检与交接，再扩展抖音 / 小红书视频 / 快手 / YouTube。
 4. **M5 · 运营闭环**：接入定时待审队列、发布回执与获准指标来源，驱动下一轮选题。
 5. **M6-Video · 视频 Orca Bot**：在视频单平台通过真实验证与微调后，逐个启用对应 Orca Bot（只调用受门禁入口、在人工审片节点停下、统一写入回执）。

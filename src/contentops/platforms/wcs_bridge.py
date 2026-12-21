@@ -1,8 +1,9 @@
-"""Reusable Wechatsync bridge bootstrap.
+"""Reusable Wechatsync session bootstrap.
 
-Split out of ``wechatsync_bridge_run.py`` so that a single browser session can
-serve many CLI invocations (that is what ``graphic_deliver.py`` needs: boot once,
-deliver to seven platforms, close once).
+This module starts one local bridge session (CLI WebSocket plus extension).
+It is a helper for callers that already decided to write a draft. It is not
+the seven-platform deliverer. Production entrypoints are the per-platform
+``scripts/*_deliver.py`` commands.
 
 The bridge is a two-sided thing and both sides must be alive at the same time:
 

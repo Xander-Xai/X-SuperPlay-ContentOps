@@ -24,9 +24,11 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.platforms import delivery_gate, draft_attempts  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
     ensure_playwright_browsers_path,
+    extract_local_markdown_images,
     probe_juejin_login,
     push_juejin_draft,
     render_juejin_cover_png,
@@ -108,6 +110,16 @@ def main(argv: list[str] | None = None) -> int:
     if not validation.ok:
         return _fail("validation_gate", "掘金内容门禁未通过", project_dir, {"validation": validation.as_dict()})
 
+    if args.execute:
+        gate = delivery_gate.authorize_delivery(
+            "juejin",
+            blockers=list(validation.blockers),
+            publish_authorized_claim=False,
+            mode="draft",
+        )
+        if not gate.allowed:
+            return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
+
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
         art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
@@ -121,6 +133,28 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not cover_path.is_file():
         return _fail("cover_check", f"缺少 16:9 封面图: {cover_path}", project_dir)
+
+    juejin_assets = []
+    for ref in extract_local_markdown_images(md_text):
+        asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
+        juejin_assets.append(asset.resolve())
+
+    if args.execute:
+        existing = draft_attempts.existing_attempt_outcome(
+            platform="juejin",
+            account=account_slug,
+            article=md_path,
+            title=title,
+            cover=cover_path,
+            assets=juejin_assets,
+        )
+        if existing:
+            return _fail(
+                "draft_attempt",
+                str(existing.get("reason") or existing.get("status")),
+                project_dir,
+                {"attempt": existing},
+            )
 
     preview_html = render_juejin_preview_html(
         title=title,
@@ -176,17 +210,38 @@ def main(argv: list[str] | None = None) -> int:
         return _fail("probe", "掘金登录态不可用，无法写入草稿", project_dir, {"probe": probe_res})
 
     readback_png = project_dir / "juejin-draft-readback.png"
-    push_res = push_juejin_draft(
+
+    def _send_juejin() -> dict[str, Any]:
+        return push_juejin_draft(
+            title=title,
+            body_md=md_text,
+            category=category,
+            tags=tags,
+            digest=digest,
+            cover_path=cover_path,
+            project_dir=project_dir,
+            profile_dir=profile_dir,
+            readback_screenshot=readback_png,
+        )
+
+    submitted = draft_attempts.submit_platform_draft_once(
+        platform="juejin",
+        account=account_slug,
+        article=md_path,
         title=title,
-        body_md=md_text,
-        category=category,
-        tags=tags,
-        digest=digest,
-        cover_path=cover_path,
-        project_dir=project_dir,
-        profile_dir=profile_dir,
-        readback_screenshot=readback_png,
+        cover=cover_path,
+        assets=juejin_assets,
+        send=_send_juejin,
+        locator=lambda out: out.get("draft_url") if isinstance(out, dict) and out.get("ok") else None,
     )
+    if isinstance(submitted, dict) and "attempt_id" in submitted:
+        return _fail(
+            "draft_attempt",
+            str(submitted.get("reason") or submitted.get("status")),
+            project_dir,
+            {"attempt": submitted},
+        )
+    push_res = submitted
     if not push_res.get("ok"):
         return _fail("readback_verify", "掘金草稿回读校验未通过", project_dir, {"push": push_res})
 

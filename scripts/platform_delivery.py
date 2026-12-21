@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Multi-platform graphic delivery runner (offline-first, no fake publication).
+"""[DEPRECATED — use scripts/*_deliver.py] Multi-platform graphic delivery runner (offline-first, no fake publication).
 
 Commands
 --------
   list       Show registry graphic rows and optional external delivery channels.
   self-test  Run the acceptance tests from docs/PLATFORM-ADAPTER-CONTRACT.md.
   pack       Map a reviewed graphic package into per-platform drafts + receipts.
-  dispatch   Hand a packed draft to an external delivery CLI (operator-owned).
+  dispatch   [DEPRECATED — use scripts/*_deliver.py] Hand a packed draft to an external delivery CLI (operator-owned).
   status     Aggregate real platform readiness across all graphic channels.
 
 This runner never edits config/registry/platforms.json, never upgrades a row,
@@ -651,7 +651,10 @@ def main() -> int:
     p_pack.add_argument("--out", default=str(ROOT / ".runtime" / "multichannel-out"))
     p_pack.set_defaults(func=cmd_pack)
 
-    p_dispatch = sub.add_parser("dispatch")
+    p_dispatch = sub.add_parser(
+        "dispatch",
+        help="[DEPRECATED — use scripts/*_deliver.py] hand a packed draft to an external CLI",
+    )
     p_dispatch.add_argument("--draft", required=True)
     p_dispatch.add_argument("--channel", default="")
     p_dispatch.add_argument("--dry-run", action="store_true")

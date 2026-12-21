@@ -168,10 +168,11 @@ platforms:
     cover_ratio: "16:9"
     recommended_tags: 5
     channels:
-      - id: wechatsync:juejin
+      - id: playwright:juejin
         kind: browser_bridge
-        requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
+        requires: [playwright_profile, platform_login]
         draft_only: true
+        note: 直连掘金编辑器（Playwright）+ API 回读；不走 wechatsync:juejin
     note: 开发者向；分类与标签是必填项才能发
 
   - platform_id: toutiao

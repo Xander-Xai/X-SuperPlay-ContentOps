@@ -656,6 +656,14 @@
       "purpose": "Land unified wechat_article gzh_deliver, theme renderer, dual credential slots, codex_imagegen via hidden_run, and CI test wiring",
       "status": "open",
       "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-single-chain-unification",
+      "pr": 402,
+      "created": "2026-12-21",
+      "purpose": "7-platform convergence PR 1: Spec v0.4, registry/YAML/DNA truth, uniform delivery_gate, legacy deprecation, and X docs/handle/runbook grafts",
+      "status": "active",
+      "expires": "2027-01-20"
     }
   ]
 }

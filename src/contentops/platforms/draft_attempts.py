@@ -38,23 +38,71 @@ def _usable_bridge_locator(value: object) -> bool:
         return False
 
 
-def submit_draft_once(*, state_root: Path, platform: str, article: Path,
-                       title: str, cover: Path | None, send, account="", assets=(), locator=None) -> dict:
+def _attempt_key(*, platform: str, account: str, article: Path, title: str,
+                 cover: Path | None, assets=()) -> str:
     # No bridge account identity is verified here. Keep a conservative shared
     # scope per checkout/platform/content; changing browser sessions or the
     # report path does not make an unresolved send safe to repeat.
+    identity = {
+        "platform": platform,
+        "article_sha256": hashlib.sha256(article.read_bytes()).hexdigest(),
+        "title": title,
+        "cover_sha256": hashlib.sha256(cover.read_bytes()).hexdigest() if cover else None,
+    }
+    if account:
+        identity["account"] = account.strip()
+    if assets:
+        identity["assets"] = [hashlib.sha256(path.read_bytes()).hexdigest() for path in assets]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def _existing_marker_outcome(marker: Path, key: str) -> dict:
+    attempt_id = key[:16]
     try:
-        identity = {
-            "platform": platform,
-            "article_sha256": hashlib.sha256(article.read_bytes()).hexdigest(),
-            "title": title,
-            "cover_sha256": hashlib.sha256(cover.read_bytes()).hexdigest() if cover else None,
-        }
-        if account:
-            identity["account"] = account.strip()
-        if assets:
-            identity["assets"] = [hashlib.sha256(path.read_bytes()).hexdigest() for path in assets]
-        key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        manual = marker / "manual.json"
+        previous = json.loads((manual if manual.exists() else marker / "confirmed.json").read_text(encoding="utf-8"))
+        locator_digest = previous.get("locator_sha256") if isinstance(previous, dict) else None
+        if (isinstance(previous, dict) and previous.get("state") in ("bridge_reported", "manually_reconciled")
+                and previous.get("attempt_sha256") == key
+                and isinstance(locator_digest, str) and len(locator_digest) == 64
+                and all(ch in "0123456789abcdef" for ch in locator_digest)):
+            if previous["state"] == "manually_reconciled":
+                return {"ok": False, "status": "manually_reconciled", "attempt_id": attempt_id,
+                        "reason": "Existing draft confirmed by reviewer. No resend."}
+            return {"ok": False, "status": "previous_bridge_reported", "attempt_id": attempt_id,
+                    "reason": "先前桥接器曾报告草稿；未重复提交，当前账号及平台状态需人工核验"}
+    except (OSError, ValueError):
+        pass
+    return {"ok": False, "status": "reconciliation_required", "attempt_id": attempt_id,
+            "reason": "已有发送尝试或记录缺失；未再次提交，请人工核验平台草稿"}
+
+
+def existing_attempt_outcome(*, platform, account, article, title, cover=None,
+                            assets=(), state_root=None) -> dict | None:
+    """Return the refusal for an existing attempt marker without reserving or sending.
+
+    Callers use this before starting Playwright so a replay is refused without
+    importing a browser driver. ``submit_platform_draft_once`` still performs
+    the atomic reservation before any send.
+    """
+    if not account.strip():
+        raise ValueError("An account is required")
+    try:
+        key = _attempt_key(platform=platform, account=account, article=article,
+                           title=title, cover=cover, assets=assets)
+    except OSError:
+        return {"ok": False, "status": "attempt_state_unavailable", "reason": "Cannot prepare attempt"}
+    marker = (Path(state_root) if state_root else ATTEMPT_ROOT) / key
+    if not marker.exists():
+        return None
+    return _existing_marker_outcome(marker, key)
+
+
+def submit_draft_once(*, state_root: Path, platform: str, article: Path,
+                       title: str, cover: Path | None, send, account="", assets=(), locator=None) -> dict:
+    try:
+        key = _attempt_key(platform=platform, account=account, article=article,
+                           title=title, cover=cover, assets=assets)
         attempt_id = key[:16]
         marker = state_root / key
         state_root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -63,23 +111,7 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
     try:
         marker.mkdir(mode=0o700)
     except FileExistsError:
-        try:
-            manual = marker / "manual.json"
-            previous = json.loads((manual if manual.exists() else marker / "confirmed.json").read_text(encoding="utf-8"))
-            locator_digest = previous.get("locator_sha256") if isinstance(previous, dict) else None
-            if (isinstance(previous, dict) and previous.get("state") in ("bridge_reported", "manually_reconciled")
-                    and previous.get("attempt_sha256") == key
-                    and isinstance(locator_digest, str) and len(locator_digest) == 64
-                    and all(ch in "0123456789abcdef" for ch in locator_digest)):
-                if previous["state"] == "manually_reconciled":
-                    return {"ok": False, "status": "manually_reconciled", "attempt_id": attempt_id,
-                            "reason": "Existing draft confirmed by reviewer. No resend."}
-                return {"ok": False, "status": "previous_bridge_reported", "attempt_id": attempt_id,
-                        "reason": "先前桥接器曾报告草稿；未重复提交，当前账号及平台状态需人工核验"}
-        except (OSError, ValueError):
-            pass
-        return {"ok": False, "status": "reconciliation_required", "attempt_id": attempt_id,
-                "reason": "已有发送尝试或记录缺失；未再次提交，请人工核验平台草稿"}
+        return _existing_marker_outcome(marker, key)
     except OSError:
         return {"ok": False, "status": "attempt_state_unavailable",
                 "reason": "无法保留本地提交记录；未提交"}

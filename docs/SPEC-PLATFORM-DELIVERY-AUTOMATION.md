@@ -1,6 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
-> v0.3 · 提案 · 2026-12-21 · 核对基线 `main` @ `aea566ef`（PR #385；同步 7 个图文平台本地/分支就绪事实与「收口合入 → 脱敏与幂等加固 → 图文 Orca Bot 先行 + 视频线主攻」节奏）
+> v0.4 · 2026-12-21 · 核对基线 `main` @ `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`；竞争运行器已标 `[DEPRECATED]`。
 
 ## 1. 目标与首轮范围
 
@@ -31,23 +31,25 @@
 
 ### 2.2 全平台规格与接入矩阵（`main` 基线）
 
-- **图文 / 文本（[graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)，7 平台）**：`wechat_article`（API `wechatpy:draft` + 桥接）、`zhihu`（`wechatsync:zhihu`）、`csdn`（`wechatsync:csdn`）、`x`（人工包）、`juejin`\*（`wechatsync:juejin`）、`toutiao`\*（`wechatsync:toutiao`）、`weibo`\*（`wechatsync:weibo`）。`xiaohongshu_image` 在 `main` 基线位于 `excluded`（小红书归视频线）。
+- **图文 / 文本（[graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)，7 平台）**：`wechat_article`（`wechatpy:draft`，入口 `gzh_deliver.py`）、`zhihu`（`wechatsync:zhihu`，`zhihu_deliver.py`）、`csdn`（`wechatsync:csdn`，`csdn_deliver.py`）、`x`（人工包，`x_deliver.py`）、`juejin`（`playwright:juejin`，`juejin_deliver.py`）、`toutiao`（`wechatsync:toutiao`，`toutiao_deliver.py`）、`weibo`（`wechatsync:weibo`，`weibo_deliver.py`）。`xiaohongshu_image` 在 `excluded`。除 `x` 外，`--execute` 写草稿前必须经过 `delivery_gate.authorize_delivery`。
 - **视频（[video-platforms.yaml](../config/platforms/video-platforms.yaml)，6 平台）**：`douyin`（需 `douyin_policy_ack`）、`shipinhao`（**唯一支持 `--draft`**）、`xiaohongshu_video`（标题硬 20 字，权利 #51）、`bilibili`（必填 `--tid`，支持公开计数回读）、`kuaishou`\*、`youtube`（Shorts ≤180s）。排除 `tiktok`、`instagram_reels`、`weibo_video`。
 - 注：带 `*` 为仅交付渠道（`registry_row: false`），不改变 `config/registry/platforms.json` 既有 9 行状态。
 
-### 2.3 7 个图文平台本地/分支收口基线（2026-12-21）
+### 2.3 7 个图文平台权威入口（`07f10311` 起，本 PR 对齐）
 
-| 平台 | 代码所在位置 | 本地/分支证据边界（不代表已合入 `main`） | 合入 `main` 顺序与要求 |
-| --- | --- | --- | --- |
-| `wechat_article` | `origin/feat/gzh-future-intelligence-v1` | 双账号凭据槽位（`WECHAT_1_*`/`WECHAT_2_*`）、主题渲染与封面；本机 `issue208` 为离线 `AWAITING_MANUAL_PUBLISH` | PR #1：保留 `xiaohongshu_image` `excluded`；补 `tests/test_wechat_theme.py` 到 CI |
-| `x` | `origin/feat/x-editorial-v1` | 统一 `x_deliver.py`、`x_editorial` 中英文拆分、`codex_imagegen.py`（移除冗余暗色卡渲染器） | PR #2：保留 `accounts.json` 仅 `x-superplay-english`；补 `tests/test_x_deliver.py` 到 CI |
-| `zhihu` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（`published: false`） | PR #3：代码 + 主题 + 测试 + CI（含共享 `wcs_bridge` / `process_utils`）；不提交原始回执 |
-| `juejin` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（API 回读 `api_err: 0`，`published: false`） | PR #4：代码 + 测试 + CI；不提交含签名 CDN URL 的原始回执 |
-| `toutiao` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（标题/正文/图/封面均 `true`，`published: false`） | PR #5：代码 + 主题 + 排坑文档 + 测试 + CI；不提交含账号名/绝对路径的原始回执 |
-| `csdn` | 本机未提交工作区 | 本机可见 `DRY_RUN_READY` 回执 | PR #6：代码 + 主题 + `platform_audit` 修复 + `registry` 路由 + 测试 + CI |
-| `weibo` | 本机未提交工作区 | 本机可见打包产物与预览图 | PR #7：代码 + 测试 + CI + `graphic-platforms.yaml`（`registry_row: false` + 补齐 basis） |
+| 平台 | 唯一生产入口 | 账号默认 | 通道 | 停机 |
+| --- | --- | --- | --- | --- |
+| `wechat_article` | `python scripts/gzh_deliver.py --project <dir> [--execute]` | `x-superplay-future-intelligence`（1024 走凭据槽位 2） | `wechatpy:draft` | 草稿回读，不群发 |
+| `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute]` | `x-superplay-english`；1024 的 `x_editorial` 为 zh；未来智能为 en | 人工包 | `MANUAL_ONLY` |
+| `zhihu` | `python scripts/zhihu_deliver.py --project <dir> [--execute]` | `x-superplay-1024` | `wechatsync:zhihu` | 草稿 |
+| `juejin` | `python scripts/juejin_deliver.py --project <dir> [--execute]` | `x-superplay-1024` | `playwright:juejin` | 草稿 |
+| `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | `x-superplay-1024` | `wechatsync:toutiao` | 草稿 |
+| `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 锁定 `x-superplay-1024` | `wechatsync:csdn` | 草稿 |
+| `weibo` | `python scripts/weibo_deliver.py publish --project <dir> [--execute]` | 锁定 `x-superplay-1024` | `wechatsync:weibo` | 草稿 |
 
-> 安全红线：以上任何 PR 均**禁止**提交原始 `*-delivery-receipt.json`、带签名的临时 CDN URL、账号 ID/昵称、本机绝对路径或 `projects/*` 草稿产物。
+`scripts/graphic_deliver.py`、`scripts/gzh_workflow_run.py` 与 `scripts/platform_delivery.py dispatch` 已标 `[DEPRECATED — use scripts/*_deliver.py]`。`platform_delivery.py list` 仍可只读查看规格。不要把这些旧入口写进 Orca Bot 白名单。
+
+> 安全红线：禁止提交原始 `*-delivery-receipt.json`、带签名的临时 CDN URL、账号 ID/昵称、本机绝对路径或 `projects/*` 草稿产物。X 长文由独立兄弟记录 `scripts/x_longform.py` 处理，仍是人工包。
 
 ## 3. M1 验收
 
@@ -65,9 +67,8 @@ A–E 全部通过才关闭试点。M1-D 先使用测试替身验证边界，真
 
 ```bash
 python scripts/platforms.py check
-python scripts/platforms.py route --platform wechat_article
-python scripts/platform_delivery.py list
-python scripts/wechat_draft.py --help
+python scripts/gzh_deliver.py --help
+python scripts/x_deliver.py --help
 python tests/test_wechat_draft.py
 python scripts/dev_check.py
 ```
@@ -94,9 +95,9 @@ python scripts/dev_check.py
 | Orca Bot 角色 | 负责范围 | 仅允许调用的入口 | 停机与人工确认点 |
 | --- | --- | --- | --- |
 | `topic-research-bot` | 共享选题、账号绑定与 `PRECOPY_RESEARCH` 草稿 | `content_route.py`、`preresearch.py`（不含 `--confirm`） | 具名人工签署预研后才能进稿 |
-| `wechat-bot` | 公众号图文排版、封面与草稿同步 | `make_content.py`、`render_article.py`、`wechat_draft.py` | 草稿写入与回读比对后等待 Owner 后台确认 |
-| `x-bot` | X 选题筛选、互动建议与人工发布包 | `x_daily.py`、`x_post.py`、`x_learning_loop.py` | 输出 `REPLY_DRAFT`/`OBSERVE`/`SKIP` 与人工包；不自动发帖 |
-| `cn-article-bot`（按平台拆分） | 知乎 / CSDN / 掘金 / 头条 / 微博原生改写与草稿包 | `shared_copy.py`、`graphic_offline.py`、`platform_delivery.py`、`graphic_deliver.py` | 逐平台校验字数/封面/标签，草稿回读后停机 |
+| `wechat-bot` | 公众号图文排版、封面与草稿同步 | `gzh_deliver.py`（内部调用 `wechat_draft.py`） | 草稿写入与回读比对后等待 Owner 后台确认 |
+| `x-bot` | X 选题筛选、互动建议与人工发布包 | `x_deliver.py`、`x_post.py`、`x_daily.py`、`x_longform.py`（长文人工包） | 输出人工包；不自动发帖 |
+| `cn-article-bot`（按平台拆分） | 知乎 / CSDN / 掘金 / 头条 / 微博原生改写与草稿 | `zhihu_deliver.py`、`csdn_deliver.py`、`juejin_deliver.py`、`toutiao_deliver.py`、`weibo_deliver.py` | 逐平台校验后停在草稿回读；禁止调用已废弃的 `graphic_deliver.py` / `platform_delivery.py dispatch` |
 | `video-bot`（按平台拆分） | 视频脚本、分镜、质检与平台交付包（视频号/抖音/小红书视频/B站/快手/YouTube） | `ingest_recording.py`、`make_content.py`、`qc_video.py`、`platform_adapt.py`、`video_deliver.py` | 成片 QC + 人工审片；抖音须另行 `douyin_policy_ack` |
 | `metrics-review-bot` | 已登记实帖的指标汇总与下一轮编辑假设 | `wechat_metrics.py`、`bilibili_metrics.py`、`platform_learning_loop.py` | 缺测标 `NONE`/`unknown`，只输出待审选题 |
 

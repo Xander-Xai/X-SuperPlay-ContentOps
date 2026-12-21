@@ -214,6 +214,7 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
     wechat = routes["wechat_article"]
     assert wechat["connected"] is True
     assert {item["script"] for item in wechat["commands"]} == {
+        "scripts/gzh_deliver.py",
         "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
     }
@@ -226,7 +227,7 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
     ]
     assert routes["xiaohongshu_video"]["publish_authorized"] is False
     assert [item["script"] for item in routes["zhihu"]["commands"]] == [
-        "scripts/graphic_deliver.py",
+        "scripts/zhihu_deliver.py",
     ]
     assert routes["csdn"]["connected"] is True
     assert [item["script"] for item in routes["csdn"]["commands"]] == [
@@ -283,6 +284,7 @@ def test_graphic_status_carries_the_registry_route():
     route = payload["transport_route"]
     assert route["platform_id"] == "wechat_article"
     assert {item["script"] for item in route["commands"]} == {
+        "scripts/gzh_deliver.py",
         "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
     }

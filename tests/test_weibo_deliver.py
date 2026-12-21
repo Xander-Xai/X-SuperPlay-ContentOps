@@ -123,6 +123,96 @@ def test_readback_check_rejects_login_redirect() -> None:
     assert ok_res["ok"]
 
 
+def test_weibo_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    proj = _seed_project(tmp_path)
+
+    def _deny(*_args, **_kwargs):
+        return Decision("weibo", REFUSED, ("TEST_DENIED",))
+
+    old = weibo_deliver.delivery_gate.authorize_delivery
+    weibo_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+    finally:
+        weibo_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+
+
+def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import types
+    from contentops.platforms import draft_attempts
+
+    proj = _seed_project(tmp_path)
+    sync_calls: list[list[str]] = []
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    @contextlib.contextmanager
+    def _fake_bridge(_pw, open_url=""):
+        yield {"token": "t", "context": object()}
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        if args[:1] == ["auth"]:
+            return {"returncode": 0, "stdout": "已登录 weibo", "stderr": "", "bridge_connected": True}
+        sync_calls.append(list(args))
+        return {"returncode": 1, "stdout": "✗ weibo\n推送失败\n", "stderr": "", "bridge_connected": True}
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "bridge": weibo_deliver.wcs_bridge.bridge_session,
+        "run": weibo_deliver.wcs_bridge.run_cli,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        weibo_deliver.wcs_bridge.bridge_session = _fake_bridge
+        weibo_deliver.wcs_bridge.run_cli = _fake_run_cli
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            first_rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+        first = json.loads(buf.getvalue())
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            second_rc = weibo_deliver.main(["publish", "--project", str(proj), "--execute"])
+        second = json.loads(buf.getvalue())
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        weibo_deliver.wcs_bridge.bridge_session = saved["bridge"]
+        weibo_deliver.wcs_bridge.run_cli = saved["run"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert first_rc == 2, first_rc
+    assert first["ok"] is False
+    assert first["reason"] == "DRAFT_ATTEMPT_BLOCKED"
+    assert first["attempt"]["status"] == "unknown_outcome", first["attempt"]
+    assert second_rc == 2, second_rc
+    assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
+    assert len(sync_calls) == 1, sync_calls
+    assert any((tmp_path / "attempts").iterdir())
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -131,6 +221,8 @@ if __name__ == "__main__":
         ("test_ai_cliche_and_missing_evidence_are_blocked", test_ai_cliche_and_missing_evidence_are_blocked, True),
         ("test_bad_cover_aspect_and_missing_hashtags_blocked", test_bad_cover_aspect_and_missing_hashtags_blocked, True),
         ("test_readback_check_rejects_login_redirect", test_readback_check_rejects_login_redirect, False),
+        ("test_weibo_execute_refuses_when_delivery_gate_denies", test_weibo_execute_refuses_when_delivery_gate_denies, True),
+        ("test_weibo_execute_routes_through_draft_attempt_and_blocks_replay", test_weibo_execute_routes_through_draft_attempt_and_blocks_replay, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -138,4 +230,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 4 weibo_deliver tests passed.")
+    print("All 6 weibo_deliver tests passed.")

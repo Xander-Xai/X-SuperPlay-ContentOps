@@ -546,7 +546,7 @@ def test_the_four_verdicts_are_derived_from_the_same_issues():
             validate_post(ready, account, root=project))
 
         published = _mutated(status="published",
-                             status_url="https://x.com/superplay_en/status/123")
+                             status_url="https://x.com/XanderShi_/status/123")
         assert post_verdict(published, account, root=project) == "PUBLISHED"
     print("[ok] 16. DRAFT, IMAGE_MISSING, READY and PUBLISHED each mean one thing")
 
@@ -741,7 +741,7 @@ def test_cli_packages_and_records_explicit_text_posts_without_fabricated_image()
         assert payload["publication_mode"] == "MANUAL_ONLY"
 
         marked = _run([str(project), "--mark-published", "--id", pid,
-                       "--url", "https://x.com/example/status/123456",
+                       "--url", "https://x.com/XanderShi_/status/123456",
                        "--reviewer", "fixture-human", "--json"])
         assert marked.returncode == 0, marked.stdout + marked.stderr
         saved = json.loads(draft_path.read_text(encoding="utf-8"))
@@ -800,7 +800,7 @@ def test_the_cli_walks_a_record_from_draft_to_a_recorded_url():
         assert fake.returncode == 1, fake.stdout
 
         marked = _run([project_arg, "--mark-published", "--id", "20261030-001",
-                       "--url", "https://x.com/superplay_en/status/1799",
+                       "--url", "https://x.com/XanderShi_/status/1799",
                        "--reviewer", "Xander", "--json"])
         assert marked.returncode == 0, (marked.stdout or "") + (marked.stderr or "")
         assert (project / "receipts" / "x-publish-20261030-001.json").is_file()
@@ -822,7 +822,7 @@ def test_the_cli_refuses_to_record_a_publication_the_log_would_disagree_with():
         (project / "posts" / "20261030-001.json").write_text(
             json.dumps(_post(), indent=2), encoding="utf-8")
         marked = _run([str(project), "--mark-published", "--id", "20261030-001",
-                       "--url", "https://x.com/superplay_en/status/1799"])
+                       "--url", "https://x.com/XanderShi_/status/1799"])
         assert marked.returncode == 0, (marked.stdout or "") + (marked.stderr or "")
 
         csv_path = project / "templates" / "posts.csv"

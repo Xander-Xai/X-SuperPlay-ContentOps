@@ -22,7 +22,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic.wechat_theme import render_markdown_to_wechat_html, render_wechat_cover_html  # noqa: E402
-from contentops.platforms import wechat_draft as wechat_draft_mod  # noqa: E402
+from contentops.platforms import delivery_gate, wechat_draft as wechat_draft_mod  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
 
 VALIDATOR = ROOT / ".runtime" / "easel-v030" / "skills" / "builtin" / "gzh-design" / "scripts" / "validate_gzh_html.py"
@@ -192,6 +192,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+
+    gate = delivery_gate.authorize_delivery(
+        "wechat_article",
+        blockers=[],
+        publish_authorized_claim=False,
+        mode="draft",
+    )
+    if not gate.allowed:
+        return _fail("delivery_gate", "; ".join(gate.reasons), project_dir, {"gate": gate.to_dict()})
 
     if not args.env:
         return _fail("probe", "--execute 需要提供 --env <wechat.env>", project_dir)

@@ -15,7 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
-> 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。合入 `gzh_brief.py`、`gzh_deliver.py`、`wechat_theme.py` 及 `wechat_article` 双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）；`platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`），`xiaohongshu_image` 在 `main` 仍为 excluded，发布计数未变。
+> 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
@@ -54,18 +54,15 @@ translation_status: synced
 | 视频号 | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
 | 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`；`wechat_draft.py` 可停在草稿，适配器为 `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC` |
-| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
+| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`；代码在 `zhihu_deliver.py`，无已提交脱敏回执 |
+| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT`；代码在 `csdn_deliver.py`，无已提交脱敏回执 |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
 
 `x` 是唯一非 `PLANNED` 的行，而且范围很窄：X 发帖闸门只打包并停在
 `AWAITING_MANUAL_PUBLISH`。没有任何分支返回 `PUBLISHED`，`PublishMode.API` 直接抛出，
 也不回收任何指标。这个闸门属于本仓库，不构成对其他任何 X 执行仓库的授权主张。
 
-`PLATFORM_CODE_ABSENT` 现在是例外而不是常态：每条内容线都有交付运行器
-（`video_deliver.py`、`platform_delivery.py`），`PLANNED` 由缺失的账号与未解决的权利
-造成，而不是缺代码。仍没有平台专属代码的两行是知乎与 CSDN；CSDN 与 YouTube 另外还缺少
-上游 Easel 能力。
+`PLATFORM_CODE_ABSENT` 不再用于知乎或 CSDN：两行都有交付脚本和离线测试。它们仍是 `PLANNED`，因为没有绑定公开账号，也没有已提交的脱敏草稿回执。发布计数仍是 0。
 
 ## 跨平台计划（2026-11-16）
 

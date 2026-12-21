@@ -10,7 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
-> Last verified: 2026-12-21, GitHub `main` @ `aea566ef` (PR #385). Syncs graphic-line status: all 7 graphic platforms are built locally or on feature branches and are being consolidated onto `main` one small PR at a time (without raw receipts containing host paths or signed URLs), unlocking graphic Orca Bots alongside video-line (M4) development.
+> Last verified: 2026-12-21, baseline `07f10311`. The seven graphic platforms each have one canonical `scripts/*_deliver.py` entry. The registry remains 9 rows (1 `INTEGRATED`: `x`; 8 `PLANNED`) and the publication count is 0.
 
 ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
 
@@ -32,8 +32,8 @@ strategy & business facts (external repos)   X-SuperPlay-Strategy / OPC-Blueprin
         │
         ├── GRAPHIC_TEXT line (contentops.copy-to-graphic/v1, 7 stages)
         │   brief → outline → draft → images → layout → quality → delivery
-        │   entry: make_content.py (6 gates) → render_cards / render_article
-        │          → graphic_package / graphic_offline → delivery_gate.py
+        │   entry: make_content.py (6 gates) → scripts/*_deliver.py
+        │          (delivery_gate.py before any draft write)
         │
         ├── VIDEO line (contentops.copy-to-video/v1, 10 stages)
         │   brief → audience → research → script → audio → storyboard
@@ -75,13 +75,13 @@ strategy & business facts (external repos)   X-SuperPlay-Strategy / OPC-Blueprin
 
 | Platform | `platform_id` | Registry status | Line / format | Delivery channel | Key specs / notes |
 | --- | --- | --- | --- | --- | --- |
-| WeChat Official Account | `wechat_article` | `PLANNED` (`DRAFT_ONLY`) | `GZH_EDITORIAL` / HTML | `wechatpy:draft` (API), `wechatsync:weixin` | Title 64 hard / 25 soft, `2.35:1` cover; `wechat_metrics.py` data cube |
-| Zhihu | `zhihu` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:zhihu` | Title 100 / 60, `16:9` cover; no official write API (bridge only) |
-| CSDN | `csdn` | `PLANNED` | `ARTICLE_EDITORIAL` / MD | `wechatsync:csdn` | Title 100 / 60, `16:9` cover; keep code fence language tags |
-| X | `x` | `INTEGRATED` (`MANUAL_ONLY`) | `X_EDITORIAL` / Text | Manual post (`tweepy` unused) | **280 weighted chars** (CJK=2, URL=23); optional `1600×900` + ALT |
-| Juejin | `juejin` | none (delivery-only) | `ARTICLE_EDITORIAL` / MD | `wechatsync:juejin` | Title 100 / 50, `16:9` cover; category & tags required |
-| Toutiao | `toutiao` | none (delivery-only) | `ARTICLE_EDITORIAL` / HTML | `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
-| Weibo | `weibo` | none (delivery-only) | `TEXT_EDITORIAL` / Text | `wechatsync:weibo` | `main` baseline is short-post teaser (body 2000 / 140) |
+| WeChat Official Account | `wechat_article` | `PLANNED` (`DRAFT_ONLY`) | `GZH_EDITORIAL` / HTML | `gzh_deliver.py` → `wechatpy:draft` | Title 64 / 25, `2.35:1` cover |
+| Zhihu | `zhihu` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | Title 100 / 60, `16:9` cover |
+| CSDN | `csdn` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | Title 100 / 60, `16:9` cover |
+| X | `x` | `INTEGRATED` (`MANUAL_ONLY`) | `X_EDITORIAL` / Text | `x_deliver.py` manual package | **280 weighted chars**; optional `1600×900` + ALT |
+| Juejin | `juejin` | none (delivery-only) | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | Title 100 / 50, `16:9` cover; category and tags required |
+| Toutiao | `toutiao` | none (delivery-only) | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
+| Weibo | `weibo` | none (delivery-only) | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | Headline article: title hard 32, `16:9` cover |
 
 > `xiaohongshu_image` sits under `excluded` in `graphic-platforms.yaml` on `main` (Xiaohongshu belongs to the VIDEO line; see [integration status](docs/PLATFORM-INTEGRATION-STATUS.md)).
 
@@ -123,8 +123,8 @@ See the [runbook](docs/RUNBOOK.md) for production and delivery with real materia
 
 Roll out in order — **Architecture → Spec → Per-platform Dev → Real Verification & Tuning → Orca Bots** — verifying one platform at a time before expanding automation:
 
-1. **Consolidate the 7 graphic platforms onto `main` (M1 / M2 / M3)**: all 7 graphic platforms are built locally or on feature branches (local `DRAFT_VERIFIED` readback receipts for Zhihu, Juejin, and Toutiao; `DRY_RUN_READY` for CSDN; packed deliverable for Weibo; WeChat and X on pushed feature branches). Land them one small PR at a time: `wechat_article` → `x` → `zhihu` → `juejin` → `toutiao` → `csdn` → `weibo` (code, themes, tests, and CI wiring only — no raw sensitive receipts).
-2. **Graphic Orca Bots (M6-Graphic)**: once a graphic platform lands on `main` with a stable CLI, enable its Orca Bot (stopping at draft readback or manual-review gates).
+1. **One graphic entry per platform**: each platform uses its `scripts/*_deliver.py`. `graphic_deliver.py`, `gzh_workflow_run.py`, and `platform_delivery.py dispatch` are deprecated.
+2. **Graphic Orca Bots**: allow-lists name only those seven entries and stop at draft readback or a manual package.
 3. **M4 · Video line (primary next development focus)**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff, then expand to Douyin / Xiaohongshu video / Kuaishou / YouTube.
 4. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
 5. **M6-Video · Video Orca Bots**: once a video platform passes real verification and tuning, enable its dedicated Orca Bot (gated entries only, stopping at human review, writing receipts).

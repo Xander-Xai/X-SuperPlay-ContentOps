@@ -108,6 +108,116 @@ def test_zhihu_deliver_dry_run_end_to_end(tmp_path: Path) -> None:
     assert (tmp_path / "preview-zhihu.html").is_file()
 
 
+def test_zhihu_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    _make_png(tmp_path / "assets" / "cover-169.png")
+    _make_png(tmp_path / "assets" / "arch.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
+
+    def _deny(*_args, **_kwargs):
+        return Decision("zhihu", REFUSED, ("TEST_DENIED",))
+
+    old = zhihu_deliver.delivery_gate.authorize_delivery
+    zhihu_deliver.delivery_gate.authorize_delivery = _deny
+    try:
+        rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
+    finally:
+        zhihu_deliver.delivery_gate.authorize_delivery = old
+    assert rc == 2
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "delivery_gate"
+
+
+def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import types
+    from contentops.platforms import draft_attempts
+
+    _make_png(tmp_path / "assets" / "cover-169.png")
+    _make_png(tmp_path / "assets" / "arch.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
+
+    calls: list[list[str]] = []
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    class _Browser:
+        def new_page(self, **_kwargs):
+            return self
+
+        def goto(self, *_args, **_kwargs):
+            return None
+
+        def screenshot(self, **_kwargs):
+            return None
+
+        def close(self):
+            return None
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    @contextlib.contextmanager
+    def _fake_bridge(_pw, open_url=""):
+        yield {"token": "t", "context": object()}
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        calls.append(list(args))
+        return {"returncode": 1, "stdout": "✗ zhihu\n同步失败\n", "stderr": "", "bridge_connected": True}
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "launch": zhihu_deliver._launch_playwright_browser,
+        "bridge": zhihu_deliver.bridge_session,
+        "run": zhihu_deliver.run_cli,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        zhihu_deliver._launch_playwright_browser = lambda _pw: _Browser()
+        zhihu_deliver.bridge_session = _fake_bridge
+        zhihu_deliver.run_cli = _fake_run_cli
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            first_rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
+            first = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+            second_rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
+            second = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        zhihu_deliver._launch_playwright_browser = saved["launch"]
+        zhihu_deliver.bridge_session = saved["bridge"]
+        zhihu_deliver.run_cli = saved["run"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert first_rc == 2, first_rc
+    assert first["failed_stage"] == "draft_attempt", first
+    assert first["attempt"]["status"] == "unknown_outcome", first["attempt"]
+    assert second_rc == 2, second_rc
+    assert second["failed_stage"] == "draft_attempt", second
+    assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
+    assert len(calls) == 1, calls
+    assert any((tmp_path / "attempts").iterdir())
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -117,8 +227,10 @@ if __name__ == "__main__":
         ("test_normalize_strips_duplicate_h1_and_resolves_images", test_normalize_strips_duplicate_h1_and_resolves_images),
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html),
         ("test_zhihu_deliver_dry_run_end_to_end", test_zhihu_deliver_dry_run_end_to_end),
+        ("test_zhihu_execute_refuses_when_delivery_gate_denies", test_zhihu_execute_refuses_when_delivery_gate_denies),
+        ("test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay", test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay),
     ]:
         with tempfile.TemporaryDirectory() as td:
             fn(Path(td))
         print(f"[ OK ] {name}")
-    print("All 5 zhihu_deliver tests passed.")
+    print("All 7 zhihu_deliver tests passed.")

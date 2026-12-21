@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified end-to-end entry point for the gzh_未来智能 graphic-content workflow.
+"""[DEPRECATED — use scripts/gzh_deliver.py] Unified end-to-end entry point for the gzh_未来智能 graphic-content workflow.
 
 Runs the real engineering chain in one command and reports an auditable status:
   runtime deps -> identity -> matrix validation -> clean-room hygiene

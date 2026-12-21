@@ -65,9 +65,64 @@ def test_gzh_brief_validates_account_pillar() -> None:
         raise AssertionError("expected gzh_brief to refuse an undeclared pillar")
 
 
+def test_gzh_execute_refuses_when_delivery_gate_denies() -> None:
+    import json
+    import tempfile
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+    import gzh_deliver
+
+    calls: list[list[str]] = []
+
+    def _deny(*_args, **_kwargs):
+        return Decision("wechat_article", REFUSED, ("TEST_DENIED",))
+
+    def _run(script, args, *, cwd):
+        calls.append(list(args))
+        if args and args[0] in {"probe", "publish"}:
+            raise AssertionError("external write started after a denied gate")
+        return 0, "{}"
+
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        (project / "brief.json").write_text(
+            json.dumps({"title": "门禁拒绝不应写草稿", "digest": "摘要", "account_slug": "x-superplay-future-intelligence"}),
+            encoding="utf-8",
+        )
+        (project / "article.md").write_text("正文足够长。" * 40, encoding="utf-8")
+        cover = project / "cover.png"
+        cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+        validator = project / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+        old_validator = gzh_deliver.VALIDATOR
+        old_run = gzh_deliver._run_py
+        old_gate = gzh_deliver.delivery_gate.authorize_delivery
+        gzh_deliver.VALIDATOR = validator
+        gzh_deliver._run_py = _run
+        gzh_deliver.delivery_gate.authorize_delivery = _deny
+        try:
+            rc = gzh_deliver.main([
+                "--project", str(project),
+                "--cover", str(cover),
+                "--env", str(project / "wechat.env"),
+                "--execute",
+            ])
+        finally:
+            gzh_deliver.VALIDATOR = old_validator
+            gzh_deliver._run_py = old_run
+            gzh_deliver.delivery_gate.authorize_delivery = old_gate
+        assert rc == 2
+        receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "delivery_gate"
+        assert not any(args and args[0] in {"probe", "publish"} for args in calls)
+
+
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
     test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
     test_gzh_brief_validates_account_pillar()
+    test_gzh_execute_refuses_when_delivery_gate_denies()
     print("All wechat_theme tests passed.")
