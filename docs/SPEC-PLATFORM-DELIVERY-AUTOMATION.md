@@ -76,3 +76,30 @@ python scripts/dev_check.py
 | 2 | 跑现有生产入口，完成研究、成品和质量审核 | 收集 M1-A/B 证据；只针对实际阻塞拆小 PR |
 | 3 | 实跑草稿写入和回读，验证防重与对账 | 收集 M1-C/D 证据 |
 | 4 | Owner 验收，并同步平台状态与后续工作 | 收集 M1-E，确认下一账号或平台与其独立验收范围 |
+
+## 7. 每日图文双账号批次
+
+每日规划覆盖 7 个平台、14 个目标。公众号、知乎、CSDN、掘金、头条、微博和 X 各对应「1024 / 未来智能」。两者分别使用 `x-superplay-1024` 和 `x-superplay-future-intelligence` 的账号 DNA。
+
+| 层 | 可共用 | 各自负责 |
+| --- | --- | --- |
+| 主题来源 | 选定主题或热点、权威信源、实测记录、获准复用的原图和图表数据 | 按账号定位判断是否值得做，补充各自所需的证据 |
+| 账号编辑 | 可复核的事实和原始素材 | 1024 写实测、限制和可用性。未来智能写工程方案、取舍和复现。各自确定主题角度、预研、长文母稿、视觉包装和审阅 |
+| 平台适配 | 各账号自己的经过审阅的母稿 | 公众号排版，知乎问题与论证，CSDN 复现过程，掘金实现与取舍，头条大众表达，微博长文与信息流，X 短帖与账号语言 |
+| 交付 | 同一份日批清单和结果索引 | 独立的平台与账号绑定、预览、审批和草稿回执 |
+
+用 `python scripts/graphic_daily.py template --day YYYY-MM-DD` 输出 14 项模板。将它存到检出的 `projects/_local/`，填写 `source`、两份 `editorial` 和各目标的产物目录。主题来源的 `mode` 取 `USER_TOPIC` 或 `HOTSPOT_DISCOVERY`，`reference` 写用户指定主题或已选热点依据。每个账号填自己的 `topic`、`angle` 和 `research_project`，引用现有已签批的路由项目。适配稿 `account_slug` 必须匹配，X 还需 `content_id`。
+
+`shared_assets_project` 可指向一个含 `assets/` 的本地素材目录，各平台稿以 `assets/shared/<文件>` 引用。两套账号的证据表可分别补料。共用素材的权利按现有门禁确认，平台尺寸与文案按目标处理。
+
+```bash
+python scripts/graphic_daily.py plan --manifest projects/_local/daily-manifest.json
+python scripts/graphic_daily.py build --manifest projects/_local/daily-manifest.json --role articles
+python scripts/graphic_daily.py build --manifest projects/_local/daily-manifest.json --role short-form
+```
+
+批次只调用现有平台本地入口。两账号的正文不得重复，平台可用性、研究签批、账号一致性或稿件缺失会留下明确阻塞。每次构建写入独立本地目录，产物保留平台和账号身份。通过构建后进入人工内容审核，单平台失败时其他有效目标继续生成。
+
+启用 Orca 前，要求同一批 14 个目标在受保护主线的部署检出具备专属适配能力，分别留下可打开的预览和账号绑定证据，且两套内容各自通过质量检查。远端草稿授权与回读继续按对应平台里程碑验收。
+
+保留现有三个 Bot。公众号 Bot 担任选题与信源负责人，统一维护当日清单。知乎 Bot 负责长文母稿与公众号、知乎、CSDN、掘金、头条的账号版本协调。X Bot 负责 X 和微博短形态及微博长文交接。以日批、平台及账号标识交接，按职责运行，入口共同使用已验证的代码基线。
