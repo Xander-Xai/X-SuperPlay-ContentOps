@@ -1,6 +1,6 @@
 # 多平台内容生产与运营自动化 Spec
 
-> v0.2 · 提案 · 2026-12-21 · 核对基线 `main` @ `d5aff126`（补充图文 / 视频双线完整架构、全平台规格矩阵与 M6 Orca 分平台 Bot 编排）
+> v0.3 · 提案 · 2026-12-21 · 核对基线 `main` @ `aea566ef`（PR #385；同步 7 个图文平台本地/分支就绪事实与「收口合入 → 脱敏与幂等加固 → 图文 Orca Bot 先行 + 视频线主攻」节奏）
 
 ## 1. 目标与首轮范围
 
@@ -34,6 +34,20 @@
 - **图文 / 文本（[graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)，7 平台）**：`wechat_article`（API `wechatpy:draft` + 桥接）、`zhihu`（`wechatsync:zhihu`）、`csdn`（`wechatsync:csdn`）、`x`（人工包）、`juejin`\*（`wechatsync:juejin`）、`toutiao`\*（`wechatsync:toutiao`）、`weibo`\*（`wechatsync:weibo`）。`xiaohongshu_image` 在 `main` 基线位于 `excluded`（小红书归视频线）。
 - **视频（[video-platforms.yaml](../config/platforms/video-platforms.yaml)，6 平台）**：`douyin`（需 `douyin_policy_ack`）、`shipinhao`（**唯一支持 `--draft`**）、`xiaohongshu_video`（标题硬 20 字，权利 #51）、`bilibili`（必填 `--tid`，支持公开计数回读）、`kuaishou`\*、`youtube`（Shorts ≤180s）。排除 `tiktok`、`instagram_reels`、`weibo_video`。
 - 注：带 `*` 为仅交付渠道（`registry_row: false`），不改变 `config/registry/platforms.json` 既有 9 行状态。
+
+### 2.3 7 个图文平台本地/分支收口基线（2026-12-21）
+
+| 平台 | 代码所在位置 | 本地/分支证据边界（不代表已合入 `main`） | 合入 `main` 顺序与要求 |
+| --- | --- | --- | --- |
+| `wechat_article` | `origin/feat/gzh-future-intelligence-v1` | 双账号凭据槽位（`WECHAT_1_*`/`WECHAT_2_*`）、主题渲染与封面；本机 `issue208` 为离线 `AWAITING_MANUAL_PUBLISH` | PR #1：保留 `xiaohongshu_image` `excluded`；补 `tests/test_wechat_theme.py` 到 CI |
+| `x` | `origin/feat/x-editorial-v1` | 统一 `x_deliver.py`、`x_editorial` 中英文拆分、`codex_imagegen.py`（移除冗余暗色卡渲染器） | PR #2：保留 `accounts.json` 仅 `x-superplay-english`；补 `tests/test_x_deliver.py` 到 CI |
+| `zhihu` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（`published: false`） | PR #3：代码 + 主题 + 测试 + CI（含共享 `wcs_bridge` / `process_utils`）；不提交原始回执 |
+| `juejin` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（API 回读 `api_err: 0`，`published: false`） | PR #4：代码 + 测试 + CI；不提交含签名 CDN URL 的原始回执 |
+| `toutiao` | 本机未提交工作区 | 本机可见 `DRAFT_VERIFIED` 回执（标题/正文/图/封面均 `true`，`published: false`） | PR #5：代码 + 主题 + 排坑文档 + 测试 + CI；不提交含账号名/绝对路径的原始回执 |
+| `csdn` | 本机未提交工作区 | 本机可见 `DRY_RUN_READY` 回执 | PR #6：代码 + 主题 + `platform_audit` 修复 + `registry` 路由 + 测试 + CI |
+| `weibo` | 本机未提交工作区 | 本机可见打包产物与预览图 | PR #7：代码 + 测试 + CI + `graphic-platforms.yaml`（`registry_row: false` + 补齐 basis） |
+
+> 安全红线：以上任何 PR 均**禁止**提交原始 `*-delivery-receipt.json`、带签名的临时 CDN URL、账号 ID/昵称、本机绝对路径或 `projects/*` 草稿产物。
 
 ## 3. M1 验收
 

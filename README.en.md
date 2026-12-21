@@ -10,7 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
-> Last verified: 2026-12-21, GitHub `main` @ `d5aff126`. Adds the complete graphic/video dual-line architecture, per-platform spec matrices, and the Architecture → Spec → Per-platform Dev → Real Verification → Orca Bot rollout path.
+> Last verified: 2026-12-21, GitHub `main` @ `aea566ef` (PR #385). Syncs graphic-line status: all 7 graphic platforms are built locally or on feature branches and are being consolidated onto `main` one small PR at a time (without raw receipts containing host paths or signed URLs), unlocking graphic Orca Bots alongside video-line (M4) development.
 
 ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
 
@@ -123,12 +123,11 @@ See the [runbook](docs/RUNBOOK.md) for production and delivery with real materia
 
 Roll out in order — **Architecture → Spec → Per-platform Dev → Real Verification & Tuning → Orca Bots** — verifying one platform at a time before expanding automation:
 
-1. **M1 · WeChat Official Account** (first pilot): one qualified account, one article, `wechat_draft.py` write & readback, and idempotency verification.
-2. **M2 · X**: validate the manual package per account and language (originality gate, formatting, and real URL recording).
-3. **M3 · Other graphic platforms**: Zhihu → CSDN → Juejin → Toutiao → Weibo, one platform per slice with real verification and tuning.
-4. **M4 · Video**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff.
-5. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
-6. **M6 · Orca Bots per platform**: once a platform clears L1/L2, assign a dedicated Orca Bot that invokes only gated entries, stops at draft/manual-review gates, and records receipts.
+1. **Consolidate the 7 graphic platforms onto `main` (M1 / M2 / M3)**: all 7 graphic platforms are built locally or on feature branches (local `DRAFT_VERIFIED` readback receipts for Zhihu, Juejin, and Toutiao; `DRY_RUN_READY` for CSDN; packed deliverable for Weibo; WeChat and X on pushed feature branches). Land them one small PR at a time: `wechat_article` → `x` → `zhihu` → `juejin` → `toutiao` → `csdn` → `weibo` (code, themes, tests, and CI wiring only — no raw sensitive receipts).
+2. **Graphic Orca Bots (M6-Graphic)**: once a graphic platform lands on `main` with a stable CLI, enable its Orca Bot (stopping at draft readback or manual-review gates).
+3. **M4 · Video line (primary next development focus)**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff, then expand to Douyin / Xiaohongshu video / Kuaishou / YouTube.
+4. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
+5. **M6-Video · Video Orca Bots**: once a video platform passes real verification and tuning, enable its dedicated Orca Bot (gated entries only, stopping at human review, writing receipts).
 
 - [Platform rollout & Orca Bot Spec (Chinese)](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — dual-line contracts, M1–M6 acceptance criteria, Orca Bot responsibilities, and GitHub governance.
 - [Architecture](docs/ARCHITECTURE.md) · [Platform integration status](docs/PLATFORM-INTEGRATION-STATUS.md) · [Documentation index](docs/INDEX.md).
