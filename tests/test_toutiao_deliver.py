@@ -13,8 +13,6 @@ for candidate in (ROOT, ROOT / "src"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-import pytest
-
 from contentops.graphic.toutiao_theme import (
     audit_toutiao_article,
     render_markdown_to_toutiao_html,
