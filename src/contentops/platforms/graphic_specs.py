@@ -142,6 +142,11 @@ def is_registry_row(platform_id: str) -> bool:
     return bool(spec(platform_id)["registry_row"])
 
 
+def allowed_accounts(platform_id: str) -> list[str]:
+    """Configured candidates only. X still requires identity resolution."""
+    return list(spec(platform_id).get("allowed_accounts", []))
+
+
 def channels(platform_id: str) -> list[dict[str, Any]]:
     return list(spec(platform_id)["channels"])
 
@@ -224,7 +229,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     reviewed text.
     """
     r = rules(platform_id)
-    fmt = "text" if platform_id == "weibo" else r["native_format"]
+    fmt = spec(platform_id).get("pack_projection") or r["native_format"]
     blockers: list[str] = []
     warnings: list[str] = []
 

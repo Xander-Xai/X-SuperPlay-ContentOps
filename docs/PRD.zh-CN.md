@@ -7,6 +7,8 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 图文交接仅走各平台专属入口。X 必须人工发布，列入 `allowed_accounts` 的账号仍需授权。
+>
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。需求未变；合入公众号统一草稿/主题流水线与双账号凭据槽位，保持 `DRAFT_ONLY`。
 > 最后验证：2026-12-17（X 本地候选）。互动与学习可独立，经验在私有台账按证据召回并离线回看同龄效果；人工发布、独立运行和真实效果不等于本地代码通过。
 > 最后验证：2026-12-13——P0-07 的恢复要求已满足：孤儿或未知结果的付费请求有受支持、需证据的出口，绝不会静默二次 create；产品范围未变。
@@ -141,7 +143,7 @@ Founder（Xander-Xai）— 需要从真实工作产出高质量视频，最少�
 | FR-9 | 人工审核门控（100 分评分卡） | **门控已实现；尚未被满足** |
 | FR-10 | 每次运行产出完整凭证 | **已实现** |
 | FR-11 | 通过固定版本校验器渲染图文卡片与公众号文章 HTML | **已实现（离线）** —— `render_cards.py`、`render_article.py`；回执恒为 `production_ready: false` |
-| FR-12 | 打包各平台交付集，但不发布 | **已实现** —— `video_deliver.py`、`platform_delivery.py`、`graphic_deliver.py`；0 条交付回执、0 个已记录 URL |
+| FR-12 | 打包各平台交付集，但不发布 | **已实现** —— `video_deliver.py`、`platform_delivery.py`、`*_deliver.py`；0 条交付回执、0 个已记录 URL |
 | FR-13 | 所有生产者之前的唯一受门禁生产入口 | **已实现** —— `make_content.py` + `production_gates.py`（8 个 VIDEO / 6 个 GRAPHIC_TEXT 门禁） |
 
 ## 9. 非功能需求

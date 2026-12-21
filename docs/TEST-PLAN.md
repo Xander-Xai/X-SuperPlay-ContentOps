@@ -5,6 +5,8 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Offline tests passed for delivery gates (14/14) and graphic workflow (34/34). The Weibo headline and deprecated dispatch self-tests passed. Missing CLI and Tweepy blocked two environment checks.
+>
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `tests/test_wechat_theme.py` wired into `.github/workflows/ci.yml` and expanded `tests/test_wechat_draft.py` to 23 checks (dual credential slots, inline CDN rewrite, readback normalization).
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
 > Last verified: 2026-12-13 — `tests/test_paid_lease_hardening.py` is now 24 checks (was 14): orphan recovery, claim, reconciliation evidence and source, a real child-process crash, a SUCCEEDED-artifact reuse and the CLI exit for a marked RUNNING record. `tests/test_minimax_h3.py` is 115, adding a resumed terminal failure that must end AMBIGUOUS and stay reconcilable. Table counts updated.
