@@ -395,8 +395,9 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
             "proposed_topic": None,
             "approval": "FOUNDER_REVIEW_REQUIRED",
             "production_status": "NOT_AUTHORIZED",
-            "manual_route": "python scripts/content_route.py start --account <approved-account> "
-                            "--mode topic --topic <approved-evidence-backed-topic>"
+            "manual_route": "python scripts/x_daily.py start-topic --project "
+                            "<PRIVATE_ROOT>/x-growth-en --topic <approved-evidence-backed-topic> "
+                            "--source-url <https-evidence-url>"
         },
         "network_used": False, "publication_performed": False,
         "cross_platform_metrics_comparable": False
@@ -426,7 +427,7 @@ def _markdown(report):
                   "matching window, account, organic status and metric definition.",
                   "", "## Next decision (manual approval required)",
                   report["next_experiment"]["recommendation"],
-                  "Select a real, evidenced topic before running content_route.py.",
+                  "Select a real, evidenced topic before running the X USER_TOPIC handoff.",
                   "This report cannot authorize production, publication or strategy changes.",
                   ""])
     if report.get("warnings"):
@@ -455,6 +456,8 @@ def main(argv=None):
     parser.add_argument("--evidence-url")
     parser.add_argument("--topic", help="Founder-approved topic for routing")
     parser.add_argument("--reviewer", help="Human reviewer name for route")
+    parser.add_argument("--x-project", default=None,
+                        help="X project directory for the X-specific USER_TOPIC entry")
     parser.add_argument("--confirm", action="store_true", help="Explicitly create a draft routing run")
     args = parser.parse_args(argv)
     try:
@@ -497,26 +500,66 @@ def main(argv=None):
             profile = json.loads(profile_path.read_text(encoding="utf-8"))
             if profile.get("slug") != slug or "x" not in (profile.get("platforms") or []):
                 raise ValueError("report account does not match authorized X profile")
-            command = [python_executable(), str(ROOT / "scripts" / "content_route.py"),
-                       "start", "--account", slug, "--mode", "topic", "--topic", args.topic,
-                       "--url", args.evidence_url, "--by", args.reviewer]
+            project = (Path(args.x_project) if args.x_project
+                       else ROOT / "projects" / "x-growth-en")
+            command = [python_executable(), str(ROOT / "scripts" / "x_daily.py"),
+                       "start-topic", "--project", str(project),
+                       "--topic", args.topic, "--content-angle", args.decision,
+                       "--source-url", args.evidence_url, "--json"]
             handoff_dir = args.data_dir / "learning" / "handoffs"
             handoff_dir.mkdir(parents=True, exist_ok=True)
             receipt_path = handoff_dir / (args.report_id + "-" + args.decision + ".json")
             if receipt_path.exists():
                 raise ValueError("this report/decision already has a local route receipt; inspect it first")
             run = hidden_run(command, cwd=str(ROOT), timeout=60)
+            routed = False
+            intent_id = None
+            intent_digest = None
+            content_intent = None
+            if run.returncode == 0:
+                try:
+                    payload = json.loads(run.stdout or "{}")
+                except ValueError:
+                    payload = {}
+                intent = payload.get("intent") if isinstance(payload, dict) else None
+                if (isinstance(payload, dict)
+                        and payload.get("schema") == "contentops.x-daily-topic/v1"
+                        and payload.get("account_slug") == slug
+                        and payload.get("route_mode") == "USER_TOPIC"
+                        and isinstance(intent, dict)
+                        and intent.get("topic") == args.topic
+                        and intent.get("content_angle") == args.decision
+                        and list(intent.get("source_artifact_refs") or []) == [args.evidence_url]
+                        and (intent.get("route_context") or {}).get("topic_origin") == "USER_INPUT"
+                        and intent.get("approval_status") == "pending"
+                        and payload.get("intent_id")):
+                    routed = True
+                    intent_id = payload.get("intent_id")
+                    intent_digest = payload.get("intent_digest")
+                    content_intent = {
+                        "schema": intent.get("schema"),
+                        "route_mode": intent.get("route_mode"),
+                        "topic": intent.get("topic"),
+                        "content_angle": intent.get("content_angle"),
+                        "source_artifact_refs": list(intent.get("source_artifact_refs") or []),
+                        "approval_status": intent.get("approval_status"),
+                        "intent_id": intent_id,
+                        "intent_digest": intent_digest,
+                    }
             receipt = {"schema": "contentops.x-reviewed-handoff/v1",
                        "report_id": args.report_id, "account": args.account,
                        "account_slug": slug,
                        "reviewer": args.reviewer, "decision": args.decision,
                        "topic": args.topic, "evidence_url": args.evidence_url,
                        "router_exit_code": run.returncode,
-                       "status": "ROUTED_FOR_HUMAN_REVIEW" if run.returncode == 0 else "ROUTE_BLOCKED",
+                       "router_intent_id": intent_id,
+                       "router_intent_digest": intent_digest,
+                       "content_intent": content_intent,
+                       "status": "ROUTED_FOR_HUMAN_REVIEW" if routed else "ROUTE_BLOCKED",
                        "publication_authorized": False, "network_used_by_this_tool": False}
             receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(run.stdout or run.stderr)
-            return run.returncode
+            return 0 if routed else (run.returncode or 2)
         else:
             result = analyze(args.data_dir, args.account, args.window, experiment_id=args.experiment_id,
                              topic_cluster=args.topic_cluster, language=args.language,
