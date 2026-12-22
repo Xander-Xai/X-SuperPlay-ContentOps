@@ -1,12 +1,16 @@
+import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import graphic_daily as daily
 import graphic_operations as operations
 import platform_learning_loop as learning
 import editorial_inbox
+import ops_brief
 
 STAMP = "2026-12-21T12:00:00+08:00"
 PUBLISHED = "2026-12-20T12:00:00+08:00"
@@ -48,6 +52,78 @@ def snapshot(item, **overrides):
 
 
 class GraphicOperationsTest(unittest.TestCase):
+    def test_x_native_receipt_does_not_invent_publish_time(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = batch()
+            row = next(r for r in plan["targets"] if r["platform"] == "x")
+            row.update(project="projects/_local/x", content_id="x-test")
+            project = root / row["project"]
+            (project / "receipts").mkdir(parents=True)
+            (project / "posts").mkdir()
+            (project / "receipts/x-publish-x-test.json").write_text(json.dumps({
+                "schema": "contentops.x-post-gate/v1", "action": "mark-published",
+                "content_id": "x-test", "recorded_at": PUBLISHED, "status_url": URLS["x"],
+            }), encoding="utf-8")
+            (project / "posts/x-test.json").write_text(json.dumps({
+                "status": "published", "status_url": URLS["x"],
+            }), encoding="utf-8")
+            with patch.object(operations.x_account, "account_for", return_value={
+                "slug": row["account"], "publication": {"handle": "review_test"},
+            }):
+                result = operations.report(plan, [], [], [], STAMP, root=root)
+            target = next(t for t in result["targets"] if t["content_id"] == "x-test")
+            self.assertEqual(target["publication_status"], "PUBLISHED_RECEIPT_RECORDED")
+            self.assertEqual(target["workflow"]["stage"], "AWAITING_PUBLISHED_AT")
+            self.assertEqual(target["metric_windows"], {})
+
+    def test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = batch()
+            first, second, third = plan["targets"][:3]
+            first.update(content_id="fixture-1", project="projects/_local/published")
+            second.update(status="BLOCKED", blockers=["AWAITING_TARGET_COPY"])
+            third.update(status="SKIPPED", skip_reason="Not suited to this topic")
+            receipt_dir = root / first["project"] / "receipts/publish_backfill"
+            operations.backfill.record_backfill({
+                "platform": first["platform"], "content_id": first["content_id"],
+                "account_handle": first["platform_account"], "post_url": URLS[first["platform"]],
+                "confirmed_by": "Operator", "published_at": PUBLISHED,
+            }, receipt_dir, now=learning._date(STAMP))
+            manifest = root / "projects/_local/manifest.json"
+            manifest.write_text(json.dumps(plan), encoding="utf-8")
+            with patch.object(ops_brief, "ROOT", root), patch.object(daily, "plan", return_value=plan):
+                matrix = ops_brief._graphic_matrix(
+                    "projects/_local/manifest.json", root / ".local/metrics")
+            self.assertEqual(matrix["state"], "OK", matrix)
+            self.assertEqual(matrix["total"], 14)
+            self.assertEqual(matrix["targets"][0]["publication_status"], "PUBLISHED_RECEIPT_RECORDED")
+            self.assertEqual(set(matrix["targets"][0]["metric_windows"]), set(learning.WINDOW_HOURS))
+            self.assertEqual(matrix["targets"][1]["workflow"]["stage"], "BLOCKED")
+            self.assertEqual(matrix["targets"][2]["workflow"]["stage"], "SKIPPED")
+            self.assertFalse(matrix["batch_complete"])
+            self.assertIn("content-index.csv", matrix["missing_inputs"])
+            self.assertFalse((root / ".local").exists())
+            self.assertEqual(len(ops_brief._graphic_lines(matrix)), 16)
+
+            exported = post(first["platform"], first["account"], first["content_id"], suffix=199)
+            conflict = operations.report(plan, [exported], [], [], STAMP, root=root)
+            self.assertEqual(conflict["targets"][0]["workflow"]["stage"], "RECONCILE_PUBLICATION")
+
+    def test_stale_copy_review_blocks_handoff(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = batch()["targets"][0]
+            target.update(content_id="fixture-1", project="projects/_local/stale", status="READY_TO_BUILD")
+            with (
+                patch.object(operations.graphic_brief, "load_delivery_brief", return_value={}),
+                patch.object(operations.graphic_brief, "upstream_review_state",
+                             return_value={"ok": False, "blockers": ["COPY_REVIEW_STALE"]}),
+            ):
+                result = operations.target_workflow(root, target, "AWAITING_PUBLICATION_RECORD", {}, None)
+            self.assertEqual(result, {"stage": "AWAITING_COPY_REVIEW", "reasons": ["COPY_REVIEW_STALE"]})
+
     def test_draft_receipt_never_establishes_publication(self):
         plan = batch()
         for target in plan["targets"]:

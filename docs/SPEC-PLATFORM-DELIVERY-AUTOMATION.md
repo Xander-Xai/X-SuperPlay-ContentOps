@@ -91,6 +91,12 @@
 
 `scripts/graphic_operations.py` 只读汇总已有的人工发布登记与观察窗指标，运营人员沿用各轨道原入口记录。草稿回执不是发布。`publish_authorized` 保持 false。
 
+运行 `python scripts/ops_brief.py --graphic-manifest <当批清单>`，同一份清单会重新核对产物并列出全部 14 个目标。需要指定本地运营和反馈数据时使用 `--graphic-metrics-dir` 和 `--graphic-feedback-dir`。缺少清单和缺少运营数据都有单独提示。
+
+- 每个实跑目标填 `project`、`content_id` 和实际平台账号。计划可在该目标填写 `skip_reason`，日报保留原因。日清单的预研签批支持两个独立账号，实际目标稿继续独立审核。
+- 运营视图按目标项目、内容 ID、平台和账号核对既有发布回执，投影进本次报告。原有 CSV 与真实回执一致时合并查看，身份或 URL 冲突时要求人工对账。X 原生登记时间不作为发布时间，须用实际时间才能计算观测窗。
+- 草稿回读或人工包存在后，需人工确认本次目标版本。清单里的 `handoff_review` 保存具名 `reviewer` 和日报输出的 `copy_sha256`、`receipt_sha256`。不匹配会重新要求核对。指标完成后，用 `metrics_review` 记录具名 `reviewer`、真实 `post_url` 与此次复盘的 `windows` 状态。只有所有目标完成复盘或有明确跳过原因，批次才标记完成。
+
 `scripts/console_io.py` 让 CLI 在 CP1252 控制台上失败即替换不可编码字符，而不是让帮助文本崩溃。
 
 ## 3. M1 公众号草稿专项验收
