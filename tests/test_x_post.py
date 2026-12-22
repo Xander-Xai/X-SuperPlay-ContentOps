@@ -864,14 +864,20 @@ def test_unconfirmed_handle_refuses_publication():
         post = _post(account_slug=slug, mode="engineering_breakdown", language="en")
         path = gate.post_path(project, post["content_id"])
         path.write_text(json.dumps(post))
-        try:
-            gate.action_mark_published(project, post["content_id"],
-                                       "https://x.com/XanderShi_/status/123", None, None)
-        except gate.Refusal as exc:
-            assert exc.code == "HANDLE_UNCONFIRMED", (exc.code, exc.issues)
-            assert json.loads(path.read_text()) == post
-        else:
-            raise AssertionError("unknown handle accepted")
+        from unittest.mock import patch
+        account = gate.account_for(project)
+        for expected in ("URL_FOREIGN", "HANDLE_UNCONFIRMED"):
+            if expected == "HANDLE_UNCONFIRMED":
+                account["publication"] = {"handle": None, "handle_status": "UNKNOWN"}
+            with patch.object(gate, "account_for", return_value=account):
+                try:
+                    gate.action_mark_published(project, post["content_id"],
+                                               "https://x.com/XanderShi_/status/123", None, None)
+                except gate.Refusal as exc:
+                    assert exc.code == expected, (exc.code, exc.issues)
+                    assert json.loads(path.read_text()) == post
+                else:
+                    raise AssertionError("foreign or unknown handle accepted")
 
 
 @test

@@ -181,7 +181,7 @@ def analyze(data_dir: Path, account: str, window: str, *, experiment_id=None,
     # The confirmed real handle is the operational key. Only an unresolved slug
     # falls back to its own name as a provisional key (legacy/synthetic rows);
     # an unregistered real handle stays the supplied handle and is flagged.
-    match_handle = identity["handle"] or _normalize_handle(account)
+    match_handle = _normalize_handle(identity["handle"] or account)
     if not SCOPE_PATTERN.fullmatch(match_handle):
         raise ValueError("invalid account alias")
     controlled = compare and all(scope)
@@ -479,7 +479,7 @@ def main(argv=None):
             slug = identity["slug"]
             evidence = json.loads(latest.read_text(encoding="utf-8"))
             brief_slug = evidence.get("account_slug") or evidence.get("account")
-            if (brief_slug != slug or evidence.get("analysis_key") != identity["handle"]
+            if (brief_slug != slug or evidence.get("analysis_key") != _normalize_handle(identity["handle"])
                     or evidence.get("schema") != "contentops.local-learning-brief/v1"
                     or evidence.get("report_id") != args.report_id or not evidence.get("comparison_controlled")):
                 raise ValueError("learning brief account/schema mismatch")
