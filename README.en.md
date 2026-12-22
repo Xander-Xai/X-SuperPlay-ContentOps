@@ -66,6 +66,11 @@ flowchart TB
 
 ## Platform matrix (`main` baseline)
 
+> **What does "Registry status" mean?** `config/registry/platforms.json` tracks **verified live-account evidence**, not whether code exists:
+> - **`INTEGRATED` (`MANUAL_ONLY`)**: `x` has a bound public account row (`x-superplay-english`) and is designed as a manual package, so offline tests satisfy integration.
+> - **`PLANNED` (`DRAFT_ONLY`)**: `wechat_article`, `zhihu`, `csdn`, etc. **already have complete delivery code and offline tests**, but remain `PLANNED` until a public account is bound and a real draft-readback receipt is committed.
+> - **`Delivery-only (unregistered)`**: `juejin`, `toutiao`, `weibo`, and `kuaishou` **also have complete delivery code and tests**, added as delivery channels (`registry_row: false`) without expanding the 9-row strategy registry.
+
 ### Graphic / text platforms (7)
 
 | Platform | `platform_id` | Registry status | Line / format | Delivery channel | Key specs / notes |
@@ -74,9 +79,9 @@ flowchart TB
 | Zhihu | `zhihu` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | Title 100 / 60, `16:9` cover |
 | CSDN | `csdn` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | Title 100 / 60, `16:9` cover |
 | X | `x` | `INTEGRATED` (`MANUAL_ONLY`) | `X_EDITORIAL` / Text | `x_deliver.py` manual package | **280 weighted chars**; optional `1600×900` + ALT |
-| Juejin | `juejin` | none (delivery-only) | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | Title 100 / 50, `16:9` cover; category and tags required |
-| Toutiao | `toutiao` | none (delivery-only) | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
-| Weibo | `weibo` | none (delivery-only) | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | Headline article: title hard 32, `16:9` cover |
+| Juejin | `juejin` | Delivery-only (unregistered, `DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | Title 100 / 50, `16:9` cover; category and tags required |
+| Toutiao | `toutiao` | Delivery-only (unregistered, `DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
+| Weibo | `weibo` | Delivery-only (unregistered, `DRAFT_ONLY`) | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | Headline article: title hard 32, `16:9` cover |
 
 > `xiaohongshu_image` sits under `excluded` in `graphic-platforms.yaml` on `main` (Xiaohongshu belongs to the VIDEO line; see [integration status](docs/PLATFORM-INTEGRATION-STATUS.md)).
 
@@ -88,7 +93,7 @@ flowchart TB
 | WeChat Channels | `shipinhao` | `PLANNED` | 9:16 / ≤1800s / ≤2GB | 22 / 16 | `3:4` req · `sau (tencent)` · **only `--draft` target** |
 | Xiaohongshu (video) | `xiaohongshu_video` | `PLANNED` | 9:16 / ≤300s / ≤1GB | 20 / 20 | `3:4` · `sau (xiaohongshu)` · rights open (#51) |
 | Bilibili | `bilibili` | `PLANNED` | 9:16 / ≤3600s / ≤8GB | 80 / 60 | `16:9` · `sau (bilibili)` · `--tid` required; public counters |
-| Kuaishou | `kuaishou` | none (delivery-only) | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
+| Kuaishou | `kuaishou` | Delivery-only (unregistered) | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | 9:16 / ≤180s / ≤12GB | 100 / 70 | `16:9` · `sau (youtube)` · Shorts vertical window |
 
 ## Layer entry points

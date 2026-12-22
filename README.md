@@ -60,6 +60,11 @@ flowchart TB
 
 ## 平台矩阵（`main` 基线）
 
+> **如何理解“注册表状态”？** `config/registry/platforms.json` 只记录**已绑定公开账号且完成实测的证据级别**，不等于“有没有写代码”：
+> - **`INTEGRATED`（`MANUAL_ONLY`）**：`x` 已绑定公开账号行（`x-superplay-english`）且定位就是人工包，无需真实草稿回读即可满足离线集成。
+> - **`PLANNED`（`DRAFT_ONLY`）**：`wechat_article` / `zhihu` / `csdn` 等**交付代码与离线单测均已完备**，但尚未绑定公开账号并提交真实后台草稿回读回执，因此证据级别停留在 `PLANNED`。
+> - **`仅交付渠道（未入注册表）`**：`juejin` / `toutiao` / `weibo` / `kuaishou` 均**已有完整交付代码与单测**，因属后期扩展的交付通道（`registry_row: false`），不占原 9 行战略注册表名额。
+
 ### 图文 / 文本自媒体（7 平台）
 
 | 平台 | `platform_id` | 注册表状态 | 产线 / 格式 | 交付通道 | 核心规格 / 说明 |
@@ -68,9 +73,9 @@ flowchart TB
 | 知乎 | `zhihu` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | 标题硬 100 / 软 60，封面 `16:9` |
 | CSDN | `csdn` | `PLANNED`（`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | 标题硬 100 / 软 60，封面 `16:9` |
 | X | `x` | `INTEGRATED`（`MANUAL_ONLY`） | `X_EDITORIAL` / Text | `x_deliver.py` 人工包 | **280 加权字符**；选配 `1600×900` + ALT |
-| 掘金 | `juejin` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | 标题硬 100 / 软 50，封面 `16:9`；分类与标签必填 |
-| 头条号 | `toutiao` | 无（仅交付渠道） | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | 标题硬 30 / 软 24，封面 `16:9` |
-| 微博 | `weibo` | 无（仅交付渠道） | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | 头条文章：标题硬 32，封面 `16:9` |
+| 掘金 | `juejin` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | 标题硬 100 / 软 50，封面 `16:9`；分类与标签必填 |
+| 头条号 | `toutiao` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | 标题硬 30 / 软 24，封面 `16:9` |
+| 微博 | `weibo` | 仅交付渠道（未入注册表，`DRAFT_ONLY`） | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | 头条文章：标题硬 32，封面 `16:9` |
 
 > `xiaohongshu_image` 在 `main` 基线位于 `graphic-platforms.yaml` 的 `excluded`（小红书整体归视频线，见 [平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)）。
 
@@ -82,7 +87,7 @@ flowchart TB
 | 微信视频号 | `shipinhao` | `PLANNED` | 9:16 / ≤1800s / ≤2GB | 22 / 16 | `3:4` 必填 · `sau (tencent)` · **唯一支持 `--draft`** |
 | 小红书（视频） | `xiaohongshu_video` | `PLANNED` | 9:16 / ≤300s / ≤1GB | 20 / 20 | `3:4` · `sau (xiaohongshu)` · 权利未解（#51） |
 | B站 | `bilibili` | `PLANNED` | 9:16 / ≤3600s / ≤8GB | 80 / 60 | `16:9` · `sau (bilibili)` · 必填 `--tid`；公开计数可读 |
-| 快手 | `kuaishou` | 无（仅交付渠道） | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
+| 快手 | `kuaishou` | 仅交付渠道（未入注册表） | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
 | YouTube | `youtube` | `PLANNED` | 9:16 / ≤180s / ≤12GB | 100 / 70 | `16:9` · `sau (youtube)` · Shorts 竖版窗口 |
 
 ## 分层入口
