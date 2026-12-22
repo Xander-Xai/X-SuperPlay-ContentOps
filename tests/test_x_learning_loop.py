@@ -23,6 +23,18 @@ def append(path, **fields):
 
 
 class XLocalLearningTests(unittest.TestCase):
+    def test_unconfirmed_v2_slug(self):
+        from contentops.x.runtime import resolve_analysis_identity
+        for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
+            cfg = {"enabled": True}
+            dna = {"schema": "contentops.account-dna/v2", "slug": slug, "x_editorial": cfg}
+            accounts = self._accounts(extra={slug: dna}, directory=Path(self.tmp.name) / slug)
+            result = resolve_analysis_identity(slug, accounts_dir=accounts)
+            self.assertEqual(result["state"], "SLUG_WITHOUT_CONFIRMED_HANDLE")
+            cfg["publication"] = {"handle_status": "CONFIRMED", "handle": "OwnHandle"}
+            accounts = self._accounts(extra={slug: dna}, directory=Path(self.tmp.name) / slug)
+            self.assertEqual(resolve_analysis_identity("@OwnHandle", accounts_dir=accounts)["slug"], slug)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

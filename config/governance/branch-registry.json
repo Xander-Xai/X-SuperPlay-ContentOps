@@ -670,7 +670,15 @@
       "pr": 404,
       "created": "2026-12-22",
       "purpose": "Disable legacy draft writers and declare platform account and projection policies",
-      "status": "active",
+      "status": "merged",
+      "expires": "2027-01-20"
+    },
+    {
+      "name": "feat/7p-r2-x-identity-and-grafts",
+      "pr": 405,
+      "created": "2026-12-22",
+      "purpose": "Independent X identities, daily CLI, Bundle preparation, Studio and Zhihu context",
+      "status": "open",
       "expires": "2027-01-20"
     }
   ]

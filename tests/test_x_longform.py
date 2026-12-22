@@ -819,6 +819,8 @@ class MediaCounterexampleTest(Base):
 
     def test_chinese_chart_replay_through_a_pinned_local_font(self):
         cjk = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+        if not cjk.is_file() and sys.platform == "win32":
+            cjk = Path("C:/Windows/Fonts/msyh.ttc")
         if not cjk.is_file():
             self.skipTest("optional host CJK font is not installed")
         record = self.article()
@@ -1118,6 +1120,13 @@ class QuantityAndDeliveryRegression(Base):
         path = record_path(self.project, record["content_id"])
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(record), encoding="utf-8")
+        from x_post import Refusal
+        account["publication"]["handle_status"] = "UNKNOWN"
+        with self.assertRaises(Refusal) as caught:
+            action_mark_published(self.project, account, record["content_id"],
+                                  "https://x.com/testaccount/status/1")
+        self.assertEqual(caught.exception.code, "HANDLE_UNCONFIRMED")
+        account["publication"]["handle_status"] = "CONFIRMED"
         result = action_mark_published(self.project, account, record["content_id"],
                                        "https://x.com/testaccount/status/1")
         self.assertTrue(result["account_handle_matches"])

@@ -704,6 +704,8 @@ jobs:
       - name: Run X unified delivery tests
         run: python tests/test_x_deliver.py
 
+      - run: python tests/test_bundle_draft.py
+      - run: python tests/test_graphic_studio.py
       - name: Run X daily-ops regression tests
         run: python tests/test_x_daily.py
 

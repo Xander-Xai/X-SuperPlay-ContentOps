@@ -288,6 +288,47 @@ class SharedCopyTests(unittest.TestCase):
             capture_output=True, text=False, check=False,
         )
 
+    def test_zhihu_answer_and_article_are_distinct_offline_packages(self):
+        self.package()
+        def check(*args):
+            r = self.offline_cli(self.graphic, *args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+        legacy = check()
+        self.assertNotIn("zhihu_context", legacy["platforms"][0])
+        answer = check("--zhihu-form", "answer", "--zhihu-question",
+                       "https://zhihu.com/question/12345/?from=fixture")
+        article = check("--zhihu-form", "article")
+        self.assertNotEqual(answer["batch"], article["batch"])
+        for result, form, target in ((answer, "answer", "https://www.zhihu.com/question/12345"),
+                                     (article, "article", None)):
+            row = result["platforms"][0]
+            context = row["zhihu_context"]
+            self.assertEqual((context["form"], context["question_url"]), (form, target))
+            self.assertEqual(context["context_review"], "NEEDS_OWNER_ACTION")
+            self.assertEqual(context["native_editor"], "NOT_RUN")
+            self.assertFalse(result["publish_authorized"])
+            raw = (self.graphic / row["draft_ref"].removeprefix("project://")).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), row["draft_file_sha256"])
+            self.assertEqual(json.loads(raw)["zhihu_context"], context)
+            self.assertIn(self.text, json.loads(raw)["body"])
+            self.assertEqual(check("--verify-batch", result["batch"])["platforms"][0], row)
+            self.assertNotIn("zhihu_context", result["platforms"][1])
+        for args in (("--zhihu-form", "answer"),
+                     ("--zhihu-form", "answer", "--zhihu-question", "https://zhihu.com/question/12345/answer/9"),
+                     ("--zhihu-form", "answer", "--zhihu-question", "https://zhuanlan.zhihu.com/p/12345"),
+                     ("--zhihu-form", "article", "--zhihu-question", "https://zhihu.com/question/12345"),
+                     ("--verify-batch", answer["batch"], "--zhihu-form", "article")):
+            self.assertNotEqual(self.offline_cli(self.graphic, *args).returncode, 0)
+        cover = self.graphic / "assets/cover.png"
+        original_cover = cover.read_bytes()
+        cover.write_bytes(original_cover + b"drift")
+        self.assertNotEqual(self.offline_cli(self.graphic, "--verify-batch", article["batch"]).returncode, 0)
+        cover.write_bytes(original_cover)
+        self.evidence.write_text("Changed synthetic original source", encoding="utf-8")
+        self.assertNotEqual(self.offline_cli(self.graphic, "--verify-batch", answer["batch"]).returncode, 0)
+        self.assertNotEqual(self.offline_cli(self.graphic, "--zhihu-form", "article").returncode, 0)
+
     def test_offline_cli_receipt_resolves_current_files_after_move_and_blocks_drift(self):
         self.package()
         run = self.offline_cli(self.graphic)

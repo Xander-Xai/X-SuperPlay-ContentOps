@@ -64,6 +64,10 @@ def _graphic_stage(receipts: Path) -> tuple[str, str]:
     """Check the local output pair, not current rights or production approval."""
     from contentops.graphic.package import PACKAGE_SCHEMA
 
+    if (receipts.parent / "bundle.json").is_file():
+        from contentops.workflow.graphic_studio import status
+        step = status(project=receipts.parent)["next_action"]
+        return step["action"].upper(), step["why"]
     package = _read_json(receipts / "graphic-package.json")
     try:
         preview = (receipts / "graphic-preview.md").read_text(encoding="utf-8").splitlines()
@@ -86,8 +90,8 @@ def _project_stage(project: Path) -> Dict[str, Any]:
     m5 = _read_json(receipts / "m5-run.json")
     metrics = _read_json(receipts / "metrics-review.json")
     has_mp4 = final.is_dir() and any(final.glob("*.mp4"))
-    has_graphic = any((receipts / f).exists()
-                      for f in ("graphic-package.json", "graphic-preview.md"))
+    has_graphic = (project / "graphic-input.json").is_file() or any((receipts / f).exists()
+                      for f in ("bundle-handoff-graphic_text.json", "graphic-package.json", "graphic-preview.md"))
     graphic = _graphic_stage(receipts) if has_graphic else None
     if metrics is not None:
         stage, next_action = "REVIEWED", "write the next brief from this review"
