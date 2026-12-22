@@ -22,6 +22,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.platforms import graphic_brief  # noqa: E402
+import console_io  # noqa: E402
 
 
 def build_brief(
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--highlight", action="append", default=[], help="Up to 3 key takeaways")
     parser.add_argument("--out", required=True, help="Output brief.json path")
     args = parser.parse_args(argv)
+    console_io.configure_stdio()
 
     brief = build_brief(
         account_slug=args.account,
@@ -83,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path = Path(args.out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(brief, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": brief["pillar"]}, ensure_ascii=False))
+    console_io.emit_json({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": brief["pillar"]})
     return 0
 
 

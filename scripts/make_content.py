@@ -33,6 +33,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import production_gates as gates  # noqa: E402
+import console_io  # noqa: E402
 
 BLOCKED_EXIT = 4
 RUN_RECEIPT = Path("receipts") / "make-content.json"
@@ -121,7 +122,7 @@ def cmd_answer(args) -> int:
                "intent": str(gates.INTENT_FILE), "config": config, "inputs": inputs,
                "production_ready": False, "publish_authorized": False,
                "note": "Copy review is signed separately with scripts/copy_review.py --approve."}
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    console_io.emit_json(payload, indent=2)
     return 0
 
 
@@ -161,7 +162,7 @@ def cmd_check(args) -> int:
     report = gates.check(project, root=ROOT)
     if lane is not None:
         report["editorial_lane"] = lane
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    console_io.emit_json(report, indent=2)
     return 0 if report["ok"] else BLOCKED_EXIT
 
 
@@ -169,7 +170,7 @@ def cmd_status(args) -> int:
     project = _project(args.project)
     intent = gates.load_intent(project)
     report = gates.check(project, root=ROOT, intent=intent)
-    print(json.dumps({"intent": intent, "check": report}, ensure_ascii=False, indent=2))
+    console_io.emit_json({"intent": intent, "check": report}, indent=2)
     return 0
 
 
@@ -272,8 +273,7 @@ def cmd_run(args) -> int:
             # Recheck after input materialization; no lane-specific producer bypass.
             report["editorial_lane"] = require_editorial_lane(project, lane["lane"])
         if args.dry_run:
-            print(json.dumps({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report},
-                             ensure_ascii=False, indent=2))
+            console_io.emit_json({"state": "PREFLIGHT_PASS_DRY_RUN", "check": report}, indent=2)
             return 0
         graphic = gates._is_graphic_line(project)
         if graphic:
@@ -293,14 +293,14 @@ def cmd_run(args) -> int:
                 kwargs["avatar_generation_choice"] = "ask"
             result = produce_video.produce(project, **kwargs)
     except gates.GateError as exc:
-        print(json.dumps({"state": "BLOCKED", "code": exc.code,
-                          "reason": exc.detail,
-                          "check": exc.report}, ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "code": exc.code,
+                              "reason": exc.detail,
+                              "check": exc.report}, indent=2)
         return BLOCKED_EXIT
     except Exception as exc:
         # M5Blocked and DirtyCheckoutError both mean "stop, do not degrade".
-        print(json.dumps({"state": "BLOCKED", "failure_type": type(exc).__name__,
-                          "reason": str(exc)[:1000]}, ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "failure_type": type(exc).__name__,
+                              "reason": str(exc)[:1000]}, indent=2)
         return BLOCKED_EXIT
 
     receipt = {
@@ -322,7 +322,7 @@ def cmd_run(args) -> int:
         receipt.update({key: result.get(key) for key in ("package", "preview")})
         receipt["graphic_delivery"] = report["graphic_delivery"]
     gates._write_json(project / RUN_RECEIPT, receipt)
-    print(json.dumps(receipt, ensure_ascii=False, indent=2))
+    console_io.emit_json(receipt, indent=2)
     expected_state = "AWAITING_MANUAL_REVIEW" if graphic else "QC_PASSED"
     return 0 if result.get("state") == expected_state else 1
 
@@ -369,8 +369,7 @@ def build_parser():
 
 
 def main(argv=None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    console_io.configure_stdio()
     # The repository has no dotenv dependency, but it does have this loader:
     # it injects .env values into os.environ, returns names only, never
     # overrides an existing variable and refuses a Git-tracked file.
@@ -381,8 +380,7 @@ def main(argv=None) -> int:
     try:
         return args.func(args)
     except gates.GateError as exc:
-        print(json.dumps({"state": "BLOCKED", "code": exc.code, "reason": exc.detail},
-                         ensure_ascii=False, indent=2))
+        console_io.emit_json({"state": "BLOCKED", "code": exc.code, "reason": exc.detail}, indent=2)
         return BLOCKED_EXIT
 
 

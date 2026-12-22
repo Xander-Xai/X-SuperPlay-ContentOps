@@ -13,6 +13,7 @@ import sys
 import editorial_inbox
 import editorial_lifecycle
 import graphic_daily as daily
+import console_io
 import platform_learning_loop as learning
 from contentops.platforms import graphic_brief
 from contentops.publish.backfill import URL_RULES
@@ -208,11 +209,11 @@ def main():
             folder = local_data(daily.ROOT, args.feedback_dir)
             shared_copy.inside(folder, editorial_inbox.NAME)
             feedback = editorial_inbox.read(folder, account_check=editorial_inbox.graphic_account_allows)
-        sys.stdout.reconfigure(encoding="utf-8")
-        print(json.dumps(report(batch, index, snapshots, feedback, args.as_of), ensure_ascii=False, indent=2))
+        console_io.configure_stdio()
+        console_io.emit_json(report(batch, index, snapshots, feedback, args.as_of), indent=2)
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        print(f"BLOCKED: {exc}", file=sys.stderr)
+        console_io.emit_text(f"BLOCKED: {exc}", sys.stderr)
         return 4
 
 

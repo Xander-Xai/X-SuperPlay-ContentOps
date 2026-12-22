@@ -45,6 +45,7 @@ from contentops.graphic.articles import (  # noqa: E402
 )
 from contentops.easel import pins  # noqa: E402
 from process_utils import hidden_run  # noqa: E402
+import console_io  # noqa: E402
 from contentops.easel.path_safety import is_linklike as linked  # noqa: E402
 
 BLOCKED_EXIT = 4
@@ -85,6 +86,7 @@ def main(argv=None) -> int:
                         help="use v0.3 only after upstream, overlay and profile verification")
     parser.add_argument("--json", action="store_true", help="print receipt JSON to stdout")
     args = parser.parse_args(argv)
+    console_io.configure_stdio()
 
     if args.workbench_runtime and args.runtime_root:
         parser.error("--runtime-root and --workbench-runtime are mutually exclusive")
@@ -234,7 +236,7 @@ def main(argv=None) -> int:
         receipt_path = write_receipt(receipt, p.project)
 
     if args.json:
-        print(json.dumps(receipt, ensure_ascii=False, indent=2))
+        console_io.emit_json(receipt, indent=2)
     else:
         print(f"PASS: article verified and wrapped -> {receipt_path}")
         print(f"      preview: {p.preview_out}")

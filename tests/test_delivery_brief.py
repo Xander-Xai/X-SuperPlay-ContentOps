@@ -397,6 +397,55 @@ class UpstreamProjectionTests(unittest.TestCase):
         self.assertIn("upstream", projected_data)
         self.assertEqual(projected_data["platform"], "wechat_article")
 
+    def test_cli_cp1252_stdout_still_emits_parseable_json(self):
+        """Windows CI uses charmap/cp1252. Chinese pillar and error text must not crash."""
+        import io
+
+        import graphic_brief as cli
+
+        class _Cp1252(io.TextIOBase):
+            encoding = "cp1252"
+
+            def __init__(self):
+                self.chunks = []
+
+            def write(self, text):
+                text.encode("cp1252")
+                self.chunks.append(text)
+                return len(text)
+
+            def reconfigure(self, **_kwargs):
+                raise OSError("cp1252 console cannot be reconfigured")
+
+        out_stream = _Cp1252()
+        err_stream = _Cp1252()
+        out = Path(self._tmp.name) / "cp1252" / "brief.json"
+        previous = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = out_stream, err_stream
+        try:
+            rc = cli.main([
+                "--platform", "zhihu", "--account", "x-superplay-1024",
+                "--topic", "统一简报", "--pillar", "AI 新物种",
+                "--title", "统一简报标题", "--digest", "摘要", "--out", str(out),
+            ])
+            self.assertEqual(rc, 0)
+            payload = json.loads("".join(out_stream.chunks))
+            self.assertEqual(payload["pillar"], "AI 新物种")
+            self.assertTrue(payload["ok"])
+            written = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(written["pillar"], "AI 新物种")
+
+            bad = Path(self._tmp.name) / "cp1252-bad.json"
+            rc = cli.main([
+                "--platform", "zhihu", "--account", "x-superplay-1024",
+                "--topic", "统一简报", "--pillar", "不存在", "--out", str(bad),
+            ])
+            self.assertEqual(rc, 2)
+            self.assertTrue(err_stream.chunks)
+            self.assertFalse(bad.exists())
+        finally:
+            sys.stdout, sys.stderr = previous
+
 
 if __name__ == "__main__":
     unittest.main()

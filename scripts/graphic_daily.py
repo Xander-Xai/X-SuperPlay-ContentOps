@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
+import console_io  # noqa: E402
 from contentops.workflow import preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
@@ -258,11 +259,11 @@ def main():
         else:
             manifest = shared_copy.document(private_path(ROOT, args.manifest))
             result = plan(ROOT, manifest)
-        sys.stdout.reconfigure(encoding="utf-8")
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        console_io.configure_stdio()
+        console_io.emit_json(result, indent=2)
         return 0
     except (KeyError, ValueError, OSError, TypeError) as exc:
-        print(f"BLOCKED: {exc}", file=sys.stderr)
+        console_io.emit_text(f"BLOCKED: {exc}", sys.stderr)
         return 4
 
 

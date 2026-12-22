@@ -20,6 +20,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.platforms import graphic_brief  # noqa: E402
+import console_io  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -43,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--red-team", action="append", default=[], help="Weibo red-team note")
     parser.add_argument("--out", required=True, help="Output brief.json path")
     args = parser.parse_args(argv)
+    console_io.configure_stdio()
 
     try:
         if args.from_upstream:
@@ -99,20 +101,20 @@ def main(argv: list[str] | None = None) -> int:
         if not validation.ok:
             raise graphic_brief.BriefBuildError("BLOCKED: " + "; ".join(validation.blockers))
     except graphic_brief.BriefBuildError as exc:
-        print(str(exc), file=sys.stderr)
+        console_io.emit_text(str(exc), sys.stderr)
         return 2
 
     out_path = Path(args.out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(brief, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({
+    console_io.emit_json({
         "ok": True,
         "out": str(out_path),
         "platform": platform,
         "account_slug": brief.get("account_slug"),
         "pillar": brief.get("pillar"),
         "schema": brief.get("schema"),
-    }, ensure_ascii=False))
+    })
     return 0
 
 
