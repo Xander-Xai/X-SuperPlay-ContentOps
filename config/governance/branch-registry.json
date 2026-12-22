@@ -472,6 +472,14 @@
       "purpose": "archive offline evidence and stop the engineering loop; closed without merge",
       "status": "closed",
       "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/7p-r2-spec-v1-and-governance",
+      "pr": 407,
+      "created": "2026-12-22",
+      "purpose": "Spec v1.0, bilingual doc truth, and monthly branch-registry retirement for the seven-platform graphic chain",
+      "status": "open",
+      "expires": "2027-01-21"
     }
   ]
 }
