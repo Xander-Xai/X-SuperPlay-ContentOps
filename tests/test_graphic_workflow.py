@@ -854,7 +854,7 @@ def test_platform_policy_and_projection():
     assert graphic_specs.allowed_accounts("wechat_article") == [future, base]
     assert graphic_specs.allowed_accounts("x") == ["x-superplay-english", base, future]
     for pid in ("zhihu", "juejin", "toutiao", "csdn", "weibo"):
-        assert graphic_specs.allowed_accounts(pid) == [base]
+        assert graphic_specs.allowed_accounts(pid) == [future, base]
     assert graphic_specs.rules("weibo")["native_format"] == "html"
     assert graphic_specs.spec("weibo")["pack_projection"] == "text"
     assert graphic_specs.shape("weibo", "Headline", "Body")["body"] == "Headline Body"

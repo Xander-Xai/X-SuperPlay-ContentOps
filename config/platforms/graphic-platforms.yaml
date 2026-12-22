@@ -72,7 +72,7 @@ platforms:
         draft_only: true
 
   - platform_id: zhihu
-    allowed_accounts: [x-superplay-1024]
+    allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     display_name: 知乎
     registry_row: true
     strategy_platform: zhihu
@@ -98,7 +98,7 @@ platforms:
     note: 无官方写接口；社区逆向方案违反 ToS 且易失效，因此只保留已登录态桥
 
   - platform_id: csdn
-    allowed_accounts: [x-superplay-1024]
+    allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     display_name: CSDN
     registry_row: true
     strategy_platform: csdn
@@ -154,7 +154,7 @@ platforms:
     note: 280 是加权字符（CJK 计 2），不是 len()
 
   - platform_id: juejin
-    allowed_accounts: [x-superplay-1024]
+    allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     display_name: 掘金
     registry_row: false
     strategy_platform: juejin
@@ -181,7 +181,7 @@ platforms:
     note: 开发者向；分类与标签是必填项才能发
 
   - platform_id: toutiao
-    allowed_accounts: [x-superplay-1024]
+    allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     display_name: 头条号
     registry_row: false
     strategy_platform: toutiao
@@ -207,7 +207,7 @@ platforms:
     note: 标题卡 30 字；正文偏好短段 + 小标题
 
   - platform_id: weibo
-    allowed_accounts: [x-superplay-1024]
+    allowed_accounts: [x-superplay-future-intelligence, x-superplay-1024]
     pack_projection: text  # Offline review only. Headline Article delivery uses HTML.
     display_name: 微博
     registry_row: false

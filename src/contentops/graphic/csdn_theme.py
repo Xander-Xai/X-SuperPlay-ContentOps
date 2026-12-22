@@ -1,12 +1,14 @@
-"""CSDN editorial theme & 16:9 cover renderer for x-superplay-1024.
+"""CSDN editorial theme & 16:9 cover renderer.
 
-Follows the x-superplay-1024 palette (#0F1117 base, #38BDF8 accent,
+Uses the selected account palette (#0F1117 base, #38BDF8 accent,
 #FFFFFF surface, #18232B ink, github-light code blocks) and produces:
 1. A 1600x900 (16:9) Editorial x Swiss cover HTML for Playwright capture.
 2. A local desktop preview HTML for pre-sync layout & code-block inspection.
 """
 
 from __future__ import annotations
+
+from contentops.graphic.wechat_theme import THEMES
 
 import html
 import re
@@ -22,11 +24,14 @@ _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 def render_csdn_cover_html(
     *,
     title: str,
-    kicker: str = "X·超玩 1024 · 工程实测",
+    account_slug: str = "x-superplay-1024",
+    kicker: str = "",
     subtitle: str = "",
     art_uri: str = "",
 ) -> str:
     """Render a 1600x900 (16:9) dark Editorial x Swiss cover for CSDN."""
+    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
+    kicker = kicker or theme["brand_name"] + " · 工程实测"
     esc_title = html.escape(title)
     esc_kicker = html.escape(kicker)
     esc_sub = html.escape(subtitle)
@@ -60,10 +65,10 @@ def render_csdn_cover_html(
   .kicker {{
     display: inline-flex; align-items: center; gap: 12px;
     font-size: 22px; font-weight: 600; letter-spacing: 0.08em;
-    color: #38BDF8; text-transform: uppercase;
+    color: {theme["accent"]}; text-transform: uppercase;
   }}
   .kicker::before {{
-    content: ""; width: 28px; height: 3px; background: #38BDF8; display: inline-block;
+    content: ""; width: 28px; height: 3px; background: {theme["accent"]}; display: inline-block;
   }}
   .title {{
     font-size: 62px; line-height: 1.22; font-weight: 800;
@@ -108,7 +113,7 @@ def render_csdn_cover_html(
         {"<p class='subtitle'>" + esc_sub + "</p>" if esc_sub else ""}
       </div>
       <div class="footer">
-        <span class="brand">X超玩 · 1024</span>
+        <span class="brand">{theme["brand_name"]}</span>
         <span>把未知，玩成结果 · CSDN 技术专栏</span>
       </div>
     </div>
@@ -212,9 +217,11 @@ def render_csdn_preview_html(
     category: str,
     md_text: str,
     cover_src: str = "",
+    account_slug: str = "x-superplay-1024",
     base_href: str = "",
 ) -> str:
     """Render a clean CSDN-like desktop preview page for local visual self-check."""
+    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
     tags_html = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in tags)
     cover_html = (
         f'<div class="cover"><img src="{html.escape(cover_src)}" alt="cover" /></div>'

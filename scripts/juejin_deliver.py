@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified end-to-end Juejin (掘金) delivery pipeline for X-SuperPlay 1024.
+"""Unified end-to-end Juejin (掘金) delivery pipeline for X-SuperPlay.
 
 Runs the complete fail-closed chain from a reviewed project directory:
   brief.json + article.md -> shared brief/account/upstream gate
@@ -254,9 +254,10 @@ def main(argv: list[str] | None = None) -> int:
         art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
         art_path = (Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)) if art_ref else None
         render_juejin_cover_png(
+            account_slug=account_slug,
             out_path=cover_path,
             title=str(brief.get("cover_title") or title),
-            kicker=str(brief.get("cover_kicker") or "X·超玩 1024 · 工程实测"),
+            kicker=str(brief.get("cover_kicker") or ""),
             subtitle=str(brief.get("cover_subtitle") or ""),
             art_path=art_path,
         )

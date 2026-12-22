@@ -1,4 +1,4 @@
-"""Unified Juejin (掘金) editorial delivery module for X-SuperPlay 1024.
+"""Unified Juejin (掘金) editorial delivery module for X-SuperPlay.
 
 Reuses ``platform_audit``, ``graphic_specs``, and the persistent browser
 profile under ``.runtime/wechatsync-browser`` to run a deterministic,
@@ -12,6 +12,8 @@ Never clicks "确定并发布"; always stops at a verified platform draft.
 """
 
 from __future__ import annotations
+
+from contentops.graphic.wechat_theme import THEMES
 
 import base64
 import html
@@ -182,11 +184,14 @@ def validate_juejin_package(
 def render_juejin_cover_html(
     *,
     title: str,
-    kicker: str = "X·超玩 1024 · 工程实测",
+    account_slug: str = "x-superplay-1024",
+    kicker: str = "",
     subtitle: str = "",
     art_uri: str = "",
 ) -> str:
-    """Render a 1600x900 (16:9) Swiss-editorial cover for Juejin 1024."""
+    """Render a 1600x900 (16:9) Swiss-editorial cover for Juejin."""
+    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
+    kicker = kicker or theme["brand_name"] + " · 工程实测"
     bg_art = ""
     if art_uri:
         bg_art = (
@@ -228,9 +233,9 @@ def render_juejin_cover_html(
   .kicker {{
     display: inline-flex; align-items: center; gap: 12px;
     font-size: 24px; font-weight: 600; letter-spacing: 0.08em;
-    color: #38BDF8;
+    color: {theme["accent"]};
   }}
-  .dot {{ width: 12px; height: 12px; border-radius: 999px; background: #38BDF8; }}
+  .dot {{ width: 12px; height: 12px; border-radius: 999px; background: {theme["accent"]}; }}
   .title {{
     margin-top: 32px;
     font-size: 72px; font-weight: 800; line-height: 1.18;
@@ -240,7 +245,7 @@ def render_juejin_cover_html(
     display: flex; align-items: center; gap: 20px;
     font-size: 22px; color: #64748B;
   }}
-  .bar {{ width: 48px; height: 4px; background: #38BDF8; border-radius: 2px; }}
+  .bar {{ width: 48px; height: 4px; background: {theme["accent"]}; border-radius: 2px; }}
 </style>
 </head>
 <body>
@@ -254,7 +259,7 @@ def render_juejin_cover_html(
     </div>
     <div class="footer">
       <span class="bar"></span>
-      <span>X·超玩 1024 · 把未知，玩成结果</span>
+      <span>{theme["brand_name"]} · {theme["slogan"]}</span>
     </div>
   </div>
 </body>
@@ -265,7 +270,8 @@ def render_juejin_cover_png(
     *,
     out_path: Path,
     title: str,
-    kicker: str = "X·超玩 1024 · 工程实测",
+    account_slug: str = "x-superplay-1024",
+    kicker: str = "",
     subtitle: str = "",
     art_path: Path | None = None,
 ) -> Path:
@@ -277,6 +283,7 @@ def render_juejin_cover_png(
     if art_path and art_path.is_file():
         art_uri = "data:image/png;base64," + base64.b64encode(art_path.read_bytes()).decode("ascii")
     cover_html = render_juejin_cover_html(
+        account_slug=account_slug,
         title=title,
         kicker=kicker,
         subtitle=subtitle,

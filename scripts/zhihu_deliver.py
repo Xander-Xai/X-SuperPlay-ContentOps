@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single unified end-to-end Zhihu Column (专栏) delivery pipeline for ``1024``.
+"""Single unified end-to-end Zhihu Column (专栏) delivery pipeline.
 
 Runs the complete fail-closed chain from a reviewed project directory:
   brief.json + article.md -> shared brief/account/upstream gate -> zhihu lint
@@ -113,7 +113,7 @@ def _render_cover_png(brief: dict[str, Any], project_dir: Path, cover_path: Path
 
     cover_html = render_zhihu_cover_html(
         title=str(brief.get("cover_title") or brief.get("title") or ""),
-        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程实测 · 1024"),
+        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程实测"),
         subtitle=str(brief.get("cover_subtitle") or ""),
         account_slug=str(brief.get("account_slug") or "x-superplay-1024"),
         art_uri=art_uri,

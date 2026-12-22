@@ -184,7 +184,7 @@ def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path:
     assert any((tmp_path / "attempts").iterdir())
 
 
-def test_juejin_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+def test_juejin_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
     import contextlib
     import io
     import json
@@ -204,7 +204,13 @@ def test_juejin_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> Non
         "digest": "拆解本地 Agent 工程化落地的三个关键门禁与验证闭环。",
     }
 
-    locked = dict(base, account_slug="x-superplay-future-intelligence")
+    future = dict(base, account_slug="x-superplay-future-intelligence")
+    (tmp_path / "brief.json").write_text(json.dumps(future, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
+    assert rc == 0
+
+    locked = dict(base, account_slug="x-superplay-english")
     (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
     with contextlib.redirect_stdout(io.StringIO()):
         rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
@@ -247,7 +253,7 @@ if __name__ == "__main__":
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
-        ("test_juejin_blocks_non_1024_account_and_publish_claim", test_juejin_blocks_non_1024_account_and_publish_claim, True),
+        ("test_juejin_blocks_legacy_x_account_and_publish_claim", test_juejin_blocks_legacy_x_account_and_publish_claim, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:

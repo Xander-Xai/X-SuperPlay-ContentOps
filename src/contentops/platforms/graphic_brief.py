@@ -48,12 +48,12 @@ ROLE_STATUSES = frozenset({"ACTIVE", "DERIVED", "EXPERIMENT"})
 #: ``allowed_accounts(platform)``. The planner and all six writers read this.
 FALLBACK_ALLOWED_ACCOUNTS: dict[str, tuple[str, ...]] = {
     "wechat_article": ("x-superplay-future-intelligence", "x-superplay-1024"),
-    "zhihu": ("x-superplay-1024",),
-    "juejin": ("x-superplay-1024",),
-    "toutiao": ("x-superplay-1024",),
-    "csdn": ("x-superplay-1024",),
-    "weibo": ("x-superplay-1024",),
-    "x": ("x-superplay-1024", "x-superplay-future-intelligence"),
+    "zhihu": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "juejin": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "toutiao": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "csdn": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "weibo": ("x-superplay-future-intelligence", "x-superplay-1024"),
+    "x": ("x-superplay-english", "x-superplay-1024", "x-superplay-future-intelligence"),
 }
 
 DELIVERY_PLATFORMS = ("wechat_article", "zhihu", "juejin", "toutiao", "csdn", "weibo")

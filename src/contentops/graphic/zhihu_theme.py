@@ -1,6 +1,6 @@
 """Zhihu column (专栏) formatting, linting, cover rendering, and desktop preview.
 
-Reuses X-SuperPlay ``1024`` brand palette from ``wechat_theme.py`` and encodes
+Reuses X-SuperPlay account brand palette from ``wechat_theme.py`` and encodes
 Zhihu-specific rules:
 - Draft.js-safe Markdown normalization (strip duplicate top H1, resolve local
   image paths to absolute paths for Wechatsync upload, normalize spacing)
@@ -255,7 +255,7 @@ def lint_zhihu_article(
 def render_zhihu_cover_html(
     *,
     title: str,
-    kicker: str = "AI 工程实测 · 1024",
+    kicker: str = "AI 工程实测",
     subtitle: str = "",
     account_slug: str = "x-superplay-1024",
     art_uri: str = "",
@@ -317,7 +317,7 @@ def render_zhihu_cover_html(
   .kicker {{
     display: inline-block;
     font-size: 22px; font-weight: 700; letter-spacing: 0.08em;
-    color: {theme["accent_bright"]};
+    color: {theme["accent"]};
     background: rgba(56,189,248,0.12);
     border: 1px solid rgba(56,189,248,0.35);
     padding: 8px 18px; border-radius: 999px;
@@ -336,7 +336,7 @@ def render_zhihu_cover_html(
     margin-top: 32px; font-size: 20px; color: #94A3B8;
     display: flex; align-items: center; gap: 12px;
   }}
-  .dot {{ width: 10px; height: 10px; border-radius: 50%; background: {theme["accent_bright"]}; }}
+  .dot {{ width: 10px; height: 10px; border-radius: 50%; background: {theme["accent"]}; }}
   .art-box {{
     width: 460px; height: 280px; flex-shrink: 0;
     border-radius: 16px; overflow: hidden;
@@ -381,6 +381,7 @@ def render_zhihu_preview_html(
     project_dir: Path,
 ) -> str:
     """Render a Zhihu-column-faithful 690px desktop preview HTML."""
+    brand = THEMES.get(brief.get("account_slug"), THEMES["x-superplay-1024"])["brand_name"]
     title = str(brief.get("title") or "").strip()
     digest = str(brief.get("digest") or "").strip()
     tags = [str(t) for t in (brief.get("tags") or [])]
@@ -493,12 +494,12 @@ def render_zhihu_preview_html(
 </style>
 </head>
 <body>
-  <div class="topbar">知乎专栏预览 · X超玩·1024 · 桌面端 690px 模拟视图</div>
+  <div class="topbar">知乎专栏预览 · {brand} · 桌面端 690px 模拟视图</div>
   <div class="wrap">
     <img class="cover" src="{html.escape(cover_uri)}" alt="cover" />
     <h1>{html.escape(title)}</h1>
     <div class="meta">
-      <span>作者：X超玩·1024</span>
+      <span>作者：{brand}</span>
       <span class="ai-badge">{ai_badge}</span>
       {tag_pills}
     </div>

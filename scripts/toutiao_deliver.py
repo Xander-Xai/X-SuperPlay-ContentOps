@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single unified end-to-end Toutiao (头条号 / 1024) draft delivery pipeline.
+"""Single unified end-to-end Toutiao (头条号) draft delivery pipeline.
 
 Absorbs:
   - Offline editorial & anti-AI-slop gates + raster image verification
@@ -404,7 +404,8 @@ def main(argv: list[str] | None = None) -> int:
 
     title = str(brief.get("title") or "").strip()
     digest = str(brief.get("digest") or "").strip()
-    account_name = str(brief.get("account_name") or "X超玩·1024").strip()
+    from contentops.graphic.wechat_theme import THEMES
+    account_name = str(brief.get("account_name") or THEMES[account_slug]["brand_name"]).strip()
     tags = brief.get("tags") if isinstance(brief.get("tags"), list) else []
 
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-16x9.png")

@@ -1,4 +1,6 @@
 ---
+
+> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 translation_of: docs/PLATFORM-INTEGRATION-STATUS.md
 language: zh-CN
 translation_status: synced
@@ -85,12 +87,12 @@ translation_status: synced
 | 平台 | 注册表记录 | 权威入口 | 通道 | 允许账号 |
 |---|---|---|---|---|
 | `wechat_article` | 有，`PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`、`x-superplay-1024` |
-| `zhihu` | 有，`PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-1024` |
-| `csdn` | 有，`PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-1024` |
+| `zhihu` | 有，`PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `csdn` | 有，`PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `x` | 有，`INTEGRATED`，`MANUAL_ONLY` | `scripts/x_deliver.py`、`scripts/x_longform.py` | 无草稿通道；`wechatsync:x` `draft_only: false` | 英文、1024、未来智能（不继承 handle） |
-| `juejin` | **无** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-1024` |
-| `toutiao` | **无** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-1024` |
-| `weibo` | **无** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-1024` |
+| `juejin` | **无** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `toutiao` | **无** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `weibo` | **无** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `xiaohongshu_image` | **无** —— `excluded` | — | — | — |
 
 `xiaohongshu_image` 已于 2026-11-09 按运营指令移出注册表并排除出图文线：整个小红书平台
