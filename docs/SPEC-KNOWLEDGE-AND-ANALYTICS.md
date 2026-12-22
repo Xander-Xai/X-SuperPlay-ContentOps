@@ -63,6 +63,16 @@ flowchart TB
 - **时间窗自动催录**：`ops_brief.py` 读取 `publications` + `metric_snapshots`，自动列出到期未录的 `T+24H` / `T+72H` 作品；
 - **历史 CSV 迁移**：保留现有 `platform_learning_loop.py` 与 `x_learning_loop.py` 的 CSV 格式，提供幂等导入脚本将其写入 SQLite。
 
+### 3.3 人工改稿 Diff 自动反哺机制（Rule of Three）
+- 对标业界 Obsidian + AI 自进化工作流：每次人类修改 AI 初稿（`02_draft/draft.md` → 终稿 `article.md`）后，保留一次只读 diff 摘要；
+- **三振规则**：当同一种改写模式（如砍掉某类过渡词、调整开头结构）连续出现 3 次时，由分析脚本自动提炼为候选规则，经创始人确认后写入 `style_samples`（`.local/style-samples/`）或账号 `prompts/`，从根源减少后续人工改稿量。
+
+### 3.4 平台运营最佳实践对齐清单（2025–2026）
+- **微信公众号**：算法重心已从打开率转向**完读率**与私域留存；交付前提供 3 组不同痛点切角的备选标题，前 300 字强制抛出核心结论/反常识，文末支持挂载带归因标识的私域/工具包引导卡（对应 `conversions` 表）。
+- **知乎**：严打无实操支撑的 AI 车轱辘话；强制绑定 `ClaimLedger` 真实截图/数据锚点，优先结构化“痛点 → 原理 → 实测 → 结论”。
+- **X**：Thread 首帖强观点 + 信息图/数据图替代纯文字墙。
+- **B站 / 小红书（视频线）**：守住前 3–4 秒强钩子（`max_hook_s`）、强化“活人感”与章节分段，避免同质化流水线感。
+
 ---
 
 ## 4. 模块二：Obsidian 知识库单向投影（`Knowledge Vault Projection`）
