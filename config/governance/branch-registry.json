@@ -456,6 +456,14 @@
       "purpose": "add one-page dual-line (graphic 7 + video 6) shared-vs-custom architecture matrix doc and wire into INDEX and doc-freshness; merged via PR #410 as eaf7af12",
       "status": "merged",
       "expires": "2027-01-21"
+    },
+    {
+      "name": "chore/gov-ledger-skillrefs-20261222",
+      "pr": 411,
+      "created": "2026-12-22",
+      "purpose": "prune stale skill-reference records, retire six merged branch-registry entries whose remote branches are gone, mark docs/dual-line-platform-matrix merged, and sync the CURRENT-STATE/SPEC governance baseline to eaf7af12",
+      "status": "active",
+      "expires": "2027-01-21"
     }
   ]
 }
