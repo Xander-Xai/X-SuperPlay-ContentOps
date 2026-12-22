@@ -102,16 +102,6 @@
       "carried_by": "feat/content-router",
       "references": [
         {
-          "path": "src/contentops/quality/script_rhythm.py",
-          "carried_by": "feat/content-router",
-          "note": "deterministic rhythm checks"
-        },
-        {
-          "path": "scripts/copy_strategy.py",
-          "carried_by": null,
-          "note": "absent on every branch inspected"
-        },
-        {
           "path": "src/contentops/workflow/canonical_copy.py",
           "carried_by": "refactor/p0-dna-multi-engine",
           "note": "V3 canonical-copy layer; absent on this branch, carried by the P0 DNA multi-engine branch"
