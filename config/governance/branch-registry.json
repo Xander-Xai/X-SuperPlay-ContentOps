@@ -502,6 +502,14 @@
       "pr": 416,
       "created": "2026-12-22",
       "purpose": "add per-account personal style-sample store/CLI and shared copy-style audit across graphic platforms",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/spec-knowledge-and-analytics",
+      "pr": "TBD",
+      "created": "2026-12-22",
+      "purpose": "add proposed Spec for SQLite local analytics, Obsidian Vault projection, and full-lifecycle AI operations",
       "status": "active",
       "expires": "2027-01-21"
     }
