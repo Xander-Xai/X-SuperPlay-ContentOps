@@ -22,50 +22,44 @@ ContentOps turns topics, sources, and original material into reviewable articles
 
 Both production lines share one evidence layer, account DNA, and signed pre-copy research gate, diverge by medium during production, and fan out by platform spec at delivery. Every stage is gated and leaves a receipt.
 
-```text
-strategy & business facts (external repos)   X-SuperPlay-Strategy / OPC-Blueprint
-        │  Content Bundle (must be status=approved) + read-only strategy mirror
-        ▼
-┌─ SHARED EVIDENCE & DECISION ─────────────────────────────┐
-│ evidence/ (SourceArtifact · ClaimLedger quote checks)    │
-│ hotspots/ (15 sources) / user topic → Account DNA        │
-│ → ContentIntent → Brief → PRECOPY_RESEARCH (preresearch) │
-└──────────────────────────────────────────────────────────┘
-        │
-        ├── GRAPHIC_TEXT line (contentops.copy-to-graphic/v1, 7 stages)
-        │   brief → outline → draft → images → layout → quality → delivery
-        │   entry: make_content.py (6 gates) → scripts/*_deliver.py
-        │          (delivery_gate.py before any draft write)
-        │
-        ├── VIDEO line (contentops.copy-to-video/v1, 10 stages)
-        │   brief → audience → research → script → audio → storyboard
-        │   → assets → compose → quality → delivery
-        │   entry: ingest_recording.py (1024 cropped; FI forbidden)
-        │          → make_content.py (8 gates) → Easel v0.3.0 / Huashu
-        │          → qc_video.py / ASR backcheck → platform_adapt.py → video_deliver.py
-        │
-        └── X manual editorial track X_EDITORIAL (MANUAL_ONLY)
-            entry: x_deliver.py / x_longform.py (x_daily.py is the ops console)
-        │
-        ▼
-┌─ DELIVERY (packs or drafts only, never auto-publishes) ──┐
-│ GRAPHIC / TEXT (graphic-platforms.yaml, 7 platforms):    │
-│   API draft    wechat_article (wechatpy:draft)           │
-│   Bridge       Wechatsync: zhihu · csdn · toutiao · weibo│
-│   Editor       juejin (playwright:juejin, not wechatsync)│
-│   Manual only  x (x_deliver.py / x_longform.py)          │
-│                                                          │
-│ VIDEO (video-platforms.yaml, 6 platforms → external sau):│
-│   douyin (douyin_policy_ack) · shipinhao (--draft)       │
-│   xiaohongshu_video · bilibili (--tid) · kuaishou*       │
-│   youtube (Shorts ≤180s)                                 │
-│   * delivery-only, no registry row; excludes tiktok / ig_reels / weibo_video │
-└──────────────────────────────────────────────────────────┘
-        │
-        ▼
-   human review → manual publish → human records real URL
-   metrics: wechat_metrics.py / bilibili_metrics.py (operator-gated)
-            x_learning_loop.py / platform_learning_loop.py (offline CSV)
+```mermaid
+flowchart TB
+    EXT["Strategy & Business Facts (external repos)<br/>X-SuperPlay-Strategy / OPC-Blueprint<br/>Content Bundle (status=approved) + read-only mirror"]
+
+    subgraph L0["Shared Evidence & Decision Base (Layer 0: once per topic)"]
+        E1["evidence/: SourceArtifact · ClaimLedger quote checks"]
+        E2["hotspots/ (15 sources) / topic → Account DNA → ContentIntent → Brief"]
+        E3["PRECOPY_RESEARCH signed gate (preresearch.py)"]
+        E4["Unified entry: make_content.py · production_gates.py"]
+        E1 --> E2 --> E3 --> E4
+    end
+
+    subgraph LG["GRAPHIC_TEXT + X Line (7 platforms)"]
+        G1["Shared: graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
+        G2["API draft: wechat_article (gzh_deliver.py → wechatpy:draft)"]
+        G3["Bridge: zhihu · csdn · toutiao · weibo (wechatsync)"]
+        G4["Direct editor: juejin (juejin_deliver.py → playwright:juejin)"]
+        G5["X manual track: x_deliver.py · x_longform.py · x_daily.py (MANUAL_ONLY)"]
+        G1 --> G2 & G3 & G4 & G5
+    end
+
+    subgraph LV["VIDEO Line (6 platforms)"]
+        V1["M5 11 stages: m5_production.py + workflow/m5_*_stage.py"]
+        V2["Compose & QC: Easel v0.3.0 / Huashu · qc_video.py · ASR backcheck"]
+        V3["6-platform adapt: douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+        V1 --> V2 --> V3
+    end
+
+    subgraph L3["Human Closure & Review (never auto-publishes)"]
+        O1["Human review → manual publish → human records real URL"]
+        O2["Metrics: wechat_metrics / bilibili_metrics (operator-gated) · offline CSV"]
+        O1 --> O2
+    end
+
+    EXT --> L0
+    E4 -->|"copy-to-graphic/v1"| G1
+    E4 -->|"copy-to-video/v1"| V1
+    G2 & G3 & G4 & G5 & V3 --> O1
 ```
 
 > Status truth: `config/registry/platforms.json` currently has **9 rows** (1 `INTEGRATED`: `x`; 8 `PLANNED`) and 0 published URLs. An uploader exit 0 records `UPLOADER_EXIT_0` only; overseas candidates `threads` / `instagram` / `facebook` remain `PRE_CANONICAL` in [channel-candidates.json](config/registry/channel-candidates.json) and are not read by runtime routing.

@@ -16,50 +16,44 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 两条产线共享同一套证据、账号 DNA 与预研签批，在生产层按介质分叉，在交付层按平台规格分叉；每一步都由门禁保护且留下回执。
 
-```text
-战略与事实层（外部仓）               X-SuperPlay-Strategy / OPC-Blueprint
-        │  Content Bundle（须 status=approved）+ 只读战略状态镜像
-        ▼
-┌─ 共享证据与决策层 ────────────────────────────────────────┐
-│ evidence/（SourceArtifact 权限感知 · ClaimLedger 引文校验）│
-│ hotspots/（15 源）/ 主动主题 → 账号 DNA → ContentIntent    │
-│ → Brief → PRECOPY_RESEARCH 签名门禁（preresearch.py）      │
-└───────────────────────────────────────────────────────────┘
-        │
-        ├── 图文线 GRAPHIC_TEXT（contentops.copy-to-graphic/v1，7 阶段）
-        │   brief → outline → draft → images → layout → quality → delivery
-        │   入口：make_content.py（6 个门禁）→ 各平台 `scripts/*_deliver.py`
-        │         （写草稿前经过 delivery_gate.py；不走 graphic_deliver.py）
-        │
-        ├── 视频线 VIDEO（contentops.copy-to-video/v1，10 阶段）
-        │   brief → audience → research → script → audio → storyboard
-        │   → assets → compose → quality → delivery
-        │   入口：ingest_recording.py（1024 裁切录屏；未来智能禁录屏）
-        │         → make_content.py（8 个门禁）→ Easel v0.3.0 / Huashu
-        │         → qc_video.py / ASR 回检 → platform_adapt.py → video_deliver.py
-        │
-        └── X 人工编辑轨道 X_EDITORIAL（MANUAL_ONLY）
-            入口：x_deliver.py（复用 x_post.py / x_daily.py）
-        │
-        ▼
-┌─ 交付层（只打包或建草稿，绝不自动发布） ──────────────────┐
-│ 图文 / 文本（graphic-platforms.yaml，7 平台）：            │
-│   API 草稿   wechat_article（wechatpy:draft）              │
-│   浏览器桥   Wechatsync：zhihu · csdn · toutiao · weibo · wechat 备选 │
-│   编辑器直连 juejin（playwright:juejin，不是 wechatsync:juejin）       │
-│   人工发布   x（MANUAL_ONLY；不调用发布 API）              │
-│                                                            │
-│ 视频（video-platforms.yaml，6 平台 → 外部 sau 上传器）：   │
-│   douyin（需 douyin_policy_ack）· shipinhao（支持 --draft）│
-│   xiaohongshu_video · bilibili（必填 --tid）· kuaishou*    │
-│   youtube（Shorts ≤180s）                                  │
-│   * 为仅交付渠道，无注册表行；排除 tiktok / ig_reels / weibo_video │
-└───────────────────────────────────────────────────────────┘
-        │
-        ▼
-   人工审核 → 手动发布 → 人工登记真实 URL
-   指标回流：wechat_metrics.py / bilibili_metrics.py（需授权）
-             x_learning_loop.py / platform_learning_loop.py（离线 CSV）
+```mermaid
+flowchart TB
+    EXT["战略与事实层（外部仓）<br/>X-SuperPlay-Strategy / OPC-Blueprint<br/>Content Bundle（status=approved）+ 只读战略镜像"]
+
+    subgraph L0["共享证据与决策底座（第 0 层：只做 1 次）"]
+        E1["evidence/：SourceArtifact · ClaimLedger 引文校验"]
+        E2["hotspots/（15 源）/ 选题 → 账号 DNA → ContentIntent → Brief"]
+        E3["PRECOPY_RESEARCH 签名门禁（preresearch.py）"]
+        E4["统一门禁入口：make_content.py · production_gates.py"]
+        E1 --> E2 --> E3 --> E4
+    end
+
+    subgraph LG["图文线 GRAPHIC_TEXT + X（7 平台）"]
+        G1["线内共享：graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
+        G2["API 草稿：wechat_article（gzh_deliver.py → wechatpy:draft）"]
+        G3["浏览器桥：zhihu · csdn · toutiao · weibo（wechatsync）"]
+        G4["编辑器直连：juejin（juejin_deliver.py → playwright:juejin）"]
+        G5["X 独立轨：x_deliver.py · x_longform.py · x_daily.py（MANUAL_ONLY）"]
+        G1 --> G2 & G3 & G4 & G5
+    end
+
+    subgraph LV["视频线 VIDEO（6 平台）"]
+        V1["M5 11 阶段：m5_production.py + workflow/m5_*_stage.py"]
+        V2["合成与质检：Easel v0.3.0 / Huashu · qc_video.py · ASR 回检"]
+        V3["6 平台适配：douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+        V1 --> V2 --> V3
+    end
+
+    subgraph L3["人工收口与复盘（绝不自动发布）"]
+        O1["人工审核 → 手动发布 → 人工登记真实 URL"]
+        O2["指标回流：wechat_metrics / bilibili_metrics（需授权）· 离线 CSV 复盘"]
+        O1 --> O2
+    end
+
+    EXT --> L0
+    E4 -->|"copy-to-graphic/v1"| G1
+    E4 -->|"copy-to-video/v1"| V1
+    G2 & G3 & G4 & G5 & V3 --> O1
 ```
 
 > 状态口径：`config/registry/platforms.json` 当前为 **9 行**（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。上传器 exit 0 仅记 `UPLOADER_EXIT_0`；海外候选 `threads` / `instagram` / `facebook` 仅在 [channel-candidates.json](config/registry/channel-candidates.json) 中登记为 `PRE_CANONICAL`，不进入运行时路由。

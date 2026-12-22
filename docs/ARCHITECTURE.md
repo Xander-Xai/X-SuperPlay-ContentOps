@@ -24,45 +24,30 @@
 
 ## System Boundaries
 
-```text
-X-SuperPlay-OPC-Blueprint
-= Business Source of Truth (separate repo)
-    │
-    │ Source / Proof / Permission / PD State
-    ▼
-X-SuperPlay-ContentOps  ← THIS REPO
-= Executable Content Production Runtime
-    │
-    ├── SourceArtifact ingestion          (implemented, M5)
-    ├── Evidence + Claim binding          (implemented, M5)
-    ├── Script → Storyboard                (implemented, M5 / V1)
-    ├── Asset planning + media-use         (implemented, M4.5 / M5)
-    ├── Media generation (MiniMax)         (implemented, verified subsets)
-    ├── Voice synthesis                    (edge-tts, Windows SAPI)
-    ├── Video composition (Easel adapter)  (implemented)
-    ├── Automated QC                       (implemented)
-    ├── Human Review gate                  (implemented, never auto-approved)
-    └── Receipts (full provenance)         (implemented)
-    │
-    ▼
-Easel v0.3.0 (pinned upstream, guarded; v0.2.1 kept as rollback)
-= Content Production Host (target base, ADR-016)
-    ├── EXECUTED HERE TODAY
-    │   ├── auto-short-video/scripts/assemble.py   ← composition
-    │   └── tts.py                                 ← V1 narration only; M5 uses Windows SAPI
-    └── TARGET HOST SURFACE, NOT YET RUNNING
-        └── agent, web workbench, 114 skills, profiles/, outputs/ and publishing
-    │
-    ▼
-src/contentops/easel/
-= Deny-by-default host boundary
-    ├── loopback-only bind (127.0.0.1)
-    ├── read-only allowlist
-    └── HOST_BLOCKED until runtime and dependencies are reviewed
-    │
-    ▼
-FFmpeg / deterministic tools
-= Rendering / Media Utilities
+```mermaid
+flowchart TB
+    OPC["X-SuperPlay-OPC-Blueprint<br/>Business Source of Truth (separate repo)<br/>Source / Proof / Permission / PD State"]
+
+    subgraph CO["X-SuperPlay-ContentOps (THIS REPO: Executable Production Runtime)"]
+        C1["SourceArtifact ingestion + Evidence & Claim binding (M5)"]
+        C2["Script → Storyboard + Asset planning & media-use (M4.5 / M5)"]
+        C3["Media generation (MiniMax) + Voice synthesis (edge-tts, SAPI)"]
+        C4["Video composition (Easel adapter) + Automated QC"]
+        C5["Human Review gate (never auto-approved) + Provenance receipts"]
+        C1 --> C2 --> C3 --> C4 --> C5
+    end
+
+    subgraph EASEL["Easel v0.3.0 (pinned upstream, guarded; v0.2.1 rollback only)"]
+        EA1["Executed today: auto-short-video/assemble.py · tts.py (V1)"]
+        EA2["Target host surface (not yet running): agent, workbench, 114 skills"]
+    end
+
+    GUARD["src/contentops/easel/<br/>Deny-by-default host boundary<br/>127.0.0.1 loopback · read-only allowlist · HOST_BLOCKED"]
+    TOOLS["FFmpeg / deterministic tools<br/>Rendering & Media Utilities"]
+
+    OPC --> CO
+    CO --> EASEL
+    EASEL --> GUARD --> TOOLS
 ```
 
 ## Host Adoption (ADR-016)
@@ -93,35 +78,35 @@ Two lines share the evidence and review machinery, then diverge into their own
 production flow. They diverge before the render step: a video script and a graphic
 outline are already different objects.
 
-```text
-               shared
-    account positioning → topic → Brief
-                  │
-        SourceArtifact + ClaimLedger          (permission-aware evidence)
-                  │
-            rights check (Rights Gate)
-                  │
-        ┌─────────┴─────────┐
-        │                   │
-   VIDEO LINE          GRAPHIC LINE
-   script              outline / draft
-   storyboard          platform adapt
-   voice / subtitles   images / cards
-   compose (Easel)     layout (HTML/MD)
-   video QC            graphic QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-          human review gate
-                  │
-        delivery package + receipt
-                  │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
-                  │
-        owner publishes by hand
-                  │
-        owner records the URL
+```mermaid
+flowchart TB
+    subgraph S0["Shared Base (Layer 0)"]
+        S1["account positioning → topic → Brief"]
+        S2["SourceArtifact + ClaimLedger (permission-aware evidence)"]
+        S3["Rights Gate (rights check)"]
+        S1 --> S2 --> S3
+    end
+
+    subgraph VL["VIDEO LINE (copy-to-video/v1)"]
+        V1["script → storyboard → voice / subtitles"]
+        V2["compose (Easel v0.3.0) → video QC"]
+        V1 --> V2
+    end
+
+    subgraph GL["GRAPHIC LINE (copy-to-graphic/v1)"]
+        G1["outline / draft → platform adapt"]
+        G2["images / cards → layout (HTML/MD) → graphic QC"]
+        G1 --> G2
+    end
+
+    HR["human review gate → delivery package + receipt"]
+    PV["Video (6): douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+    PG["Graphic (7): wechat_article · zhihu · csdn · juejin · toutiao · weibo · x"]
+    PUB["owner publishes by hand → owner records real URL"]
+
+    S3 --> VL & GL
+    V2 & G2 --> HR
+    HR --> PV & PG --> PUB
 ```
 
 Rules:
