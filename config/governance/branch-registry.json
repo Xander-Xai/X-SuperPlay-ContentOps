@@ -494,6 +494,14 @@
       "pr": 409,
       "created": "2026-12-22",
       "purpose": "centralize shared AI cliché base list in platform_audit.py and compose per-platform extras across 5 CN graphic validators",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/dual-line-platform-matrix",
+      "pr": 410,
+      "created": "2026-12-22",
+      "purpose": "add one-page dual-line (graphic 7 + video 6) shared-vs-custom architecture matrix doc and wire into INDEX and doc-freshness",
       "status": "open",
       "expires": "2027-01-21"
     }
