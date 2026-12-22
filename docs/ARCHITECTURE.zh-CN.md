@@ -30,45 +30,30 @@ translation_status: synced
 
 ## 系统边界
 
-```text
-X-SuperPlay-OPC-Blueprint
-= 业务事实来源（独立仓库）
-    │
-    │ Source / Proof / Permission / PD State
-    ▼
-X-SuperPlay-ContentOps  ← 本仓库
-= 可执行内容生产运行时
-    │
-    ├── SourceArtifact 摄取          （已实现，M5）
-    ├── 证据 + 声明绑定              （已实现，M5）
-    ├── 脚本 → 分镜                  （已实现，M5 / V1）
-    ├── 资产规划 + media-use         （已实现，M4.5 / M5）
-    ├── 媒体生成（MiniMax）          （已实现，部分能力已验证）
-    ├── 语音合成                     （edge-tts、Windows SAPI）
-    ├── 视频合成（Easel 适配器）      （已实现）
-    ├── 自动 QC                      （已实现）
-    ├── 人工审核门禁                 （已实现，永不自动批准）
-    └── 凭证（完整来源链）            （已实现）
-    │
-    ▼
-Easel v0.3.0（活跃固定上游，受门禁保护；v0.2.1 仅作回滚）
-= 内容生产宿主（目标底座，ADR-016）
-    ├── 今天实际执行
-    │   ├── auto-short-video/scripts/assemble.py   ← 合成
-    │   └── tts.py                                 ← 仅 V1 旁白；M5 用 Windows SAPI
-    └── 目标宿主面，尚未运行
-        └── Agent、Web 工作台、114 个 Skill、profiles/、outputs/ 与发布
-    │
-    ▼
-src/contentops/easel/
-= 默认拒绝的宿主边界
-    ├── 仅监听回环（127.0.0.1）
-    ├── 只读白名单
-    └── 运行时或依赖未审查时保持 HOST_BLOCKED
-    │
-    ▼
-FFmpeg / 确定性工具
-= 渲染 / 媒体工具
+```mermaid
+flowchart TB
+    OPC["X-SuperPlay-OPC-Blueprint<br/>业务事实来源（独立仓库）<br/>Source / Proof / Permission / PD State"]
+
+    subgraph CO["X-SuperPlay-ContentOps（本仓库：可执行内容生产运行时）"]
+        C1["SourceArtifact 摄取 + 证据与声明绑定（M5）"]
+        C2["脚本 → 分镜 + 资产规划与 media-use（M4.5 / M5）"]
+        C3["媒体生成（MiniMax）+ 语音合成（edge-tts、Windows SAPI）"]
+        C4["视频合成（Easel 适配器）+ 自动 QC"]
+        C5["人工审核门禁（永不自动批准）+ 完整溯源回执"]
+        C1 --> C2 --> C3 --> C4 --> C5
+    end
+
+    subgraph EASEL["Easel v0.3.0（活跃固定上游，受门禁保护；v0.2.1 仅作回滚）"]
+        EA1["今天实际执行：auto-short-video/assemble.py · tts.py（V1）"]
+        EA2["目标宿主面（尚未运行）：Agent、Web 工作台、114 个 Skill"]
+    end
+
+    GUARD["src/contentops/easel/<br/>默认拒绝的宿主边界<br/>仅监听 127.0.0.1 · 只读白名单 · HOST_BLOCKED"]
+    TOOLS["FFmpeg / 确定性工具<br/>渲染与媒体工具"]
+
+    OPC --> CO
+    CO --> EASEL
+    EASEL --> GUARD --> TOOLS
 ```
 
 ## 宿主接管（ADR-016）
@@ -94,35 +79,35 @@ Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR
 两条产线共享证据与审核机制，随后各自进入独立的生产流程。分化早于渲染步骤：
 视频脚本与图文大纲本身就是不同的产物。
 
-```text
-               共享
-    账号定位 → 选题 → Brief
-                  │
-        SourceArtifact + ClaimLedger          （权限感知的证据）
-                  │
-            权利校验（Rights Gate）
-                  │
-        ┌─────────┴─────────┐
-        │                   │
-   视频产线              图文产线
-   脚本                  大纲 / 正文
-   分镜                  平台适配
-   配音 / 字幕           配图 / 卡片
-   合成（Easel）         排版（HTML/MD）
-   视频 QC               图文 QC
-        │                   │
-        └─────────┬─────────┘
-                  │
-              人工审核门禁
-                  │
-          交付包 + 回执
-                  │
-     ┌────────────┴────────────┐
-  抖音 · 视频号 · B站        X · 小红书 · 公众号 · 知乎
-                  │
-          由运营者手动发布
-                  │
-          由运营者回填 URL
+```mermaid
+flowchart TB
+    subgraph S0["共享底座（第 0 层）"]
+        S1["账号定位 → 选题 → Brief"]
+        S2["SourceArtifact + ClaimLedger（权限感知证据）"]
+        S3["权利校验（Rights Gate）"]
+        S1 --> S2 --> S3
+    end
+
+    subgraph VL["视频产线（copy-to-video/v1）"]
+        V1["脚本 → 分镜 → 配音 / 字幕"]
+        V2["合成（Easel v0.3.0）→ 视频 QC"]
+        V1 --> V2
+    end
+
+    subgraph GL["图文产线（copy-to-graphic/v1）"]
+        G1["大纲 / 正文 → 平台适配"]
+        G2["配图 / 卡片 → 排版（HTML/MD）→ 图文 QC"]
+        G1 --> G2
+    end
+
+    HR["人工审核门禁 → 交付包 + 回执"]
+    PV["视频（6 平台）：抖音 · 视频号 · 小红书视频 · B站 · 快手* · YouTube"]
+    PG["图文（7 平台）：公众号 · 知乎 · CSDN · 掘金 · 头条 · 微博 · X"]
+    PUB["由运营者手动发布 → 由运营者回填真实 URL"]
+
+    S3 --> VL & GL
+    V2 & G2 --> HR
+    HR --> PV & PG --> PUB
 ```
 
 规则：

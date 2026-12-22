@@ -475,9 +475,17 @@
     },
     {
       "name": "chore/arch-cleanup-and-m5-extract",
-      "pr": "TBD",
+      "pr": 413,
       "created": "2026-12-22",
       "purpose": "remove empty legacy subpackage dirs, fix stale MOTION-WORKFLOW-SPEC xhs refs, clarify account/script headers, and extract remaining m5_production stages to workflow/",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/mermaid-architecture-diagrams",
+      "pr": "TBD",
+      "created": "2026-12-22",
+      "purpose": "upgrade ASCII architecture diagrams in README and ARCHITECTURE docs to GitHub Mermaid flowcharts",
       "status": "active",
       "expires": "2027-01-21"
     }
