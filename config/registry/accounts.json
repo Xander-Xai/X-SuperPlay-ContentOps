@@ -14,7 +14,7 @@
       "platform_accounts": {
         "x": "x-superplay-english"
       },
-      "note": "Public X account row only. Other tracked DNA files (x-superplay-1024, x-superplay-future-intelligence) exist for graphic and video lines and are not listed here. This row is not a claim that x-superplay-english is the only X-enabled editorial config."
+      "note": "Public X account row only (compatibility slug; mapped to XanderShi_ alongside x-superplay-1024). Other tracked DNA files (x-superplay-1024, x-superplay-future-intelligence) use contentops.account-dna/v2 for graphic and video lines and are dispatched by src/contentops/accounts.py and src/contentops/publish/x_account.py rather than listed here."
     }
   ]
 }

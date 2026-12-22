@@ -26,7 +26,7 @@
 | Driver QC binding | `src/contentops/easel/driver.py` | `receipts/qc-report*.json` is resolved at plan time via `_step_receipts_ok`; a matching but ungraded or `FAIL` report is not completion |
 | Router → brief → M5 | `src/contentops/routing/`, `src/contentops/script/`, `scripts/content_route.py`, `scripts/brief_to_m5.py`, `scripts/m5_production.py` | account DNA → candidate → approved brief → `script/script.json` + claims + source refs; `copy_review.require_if_brief_driven` blocks an unreviewed brief |
 | S4 stage policies | `src/contentops/workflow/{audience,duration,copy_strategy,platform,delivery,visual_route}.py` | audience/duration/strategy/platform limits, manual delivery manifest and visual routing; no publication authority |
-| Graphic workflow adapters | `src/contentops/gzh/runtime.py`, `src/contentops/xhs/runtime.py`, `scripts/graphic_workflow.py` | locate/hash-verify/describe a locally installed GZH or XHS workflow; GRAPHIC_TEXT manual package surface; no execution, draft or publication |
+| Graphic workflow adapters | `src/contentops/gzh/runtime.py`, `scripts/graphic_workflow.py` | locate/hash-verify/describe a locally installed GZH workflow (`xhs` runtime adapter removed 2026-11-09); GRAPHIC_TEXT manual package surface; no execution, draft or publication |
 
 ### Graphic and editorial workflows (GZH / XHS / X)
 
