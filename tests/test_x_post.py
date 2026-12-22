@@ -855,12 +855,33 @@ def test_the_cli_refuses_an_unknown_account_and_a_missing_one():
 
 
 @test
+def test_unconfirmed_handle_refuses_publication():
+    import x_post as gate
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(tmp)
+        slug = "x-superplay-future-intelligence"
+        (project / "project.yaml").write_text("account_slug: " + slug)
+        post = _post(account_slug=slug, mode="engineering_breakdown", language="en")
+        path = gate.post_path(project, post["content_id"])
+        path.write_text(json.dumps(post))
+        try:
+            gate.action_mark_published(project, post["content_id"],
+                                       "https://x.com/XanderShi_/status/123", None, None)
+        except gate.Refusal as exc:
+            assert exc.code == "HANDLE_UNCONFIRMED", (exc.code, exc.issues)
+            assert json.loads(path.read_text()) == post
+        else:
+            raise AssertionError("unknown handle accepted")
+
+
+@test
 def test_a_video_account_is_refused_as_not_x():
     # The video DNA is not copied into this slice; the dispatch rule still has to
     # refuse one if the file is ever present.
     import x_post as gate
-    original = gate._load_dna
-    gate._load_dna = lambda slug: {"schema": "contentops.account-dna/v2", "slug": slug}
+    from contentops.publish import x_account
+    original = x_account._load_dna
+    x_account._load_dna = lambda slug, root: {"schema": "contentops.account-dna/v2", "slug": slug}
     try:
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp) / "video"
@@ -874,7 +895,7 @@ def test_a_video_account_is_refused_as_not_x():
             else:
                 raise AssertionError("a film account resolved through the X gate")
     finally:
-        gate._load_dna = original
+        x_account._load_dna = original
     print("[ok] 25. a film account is refused by schema, not half-validated")
 
 

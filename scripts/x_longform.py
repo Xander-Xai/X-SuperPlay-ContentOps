@@ -97,6 +97,9 @@ def action_new(project: Path, account: Dict[str, Any], content_id: str,
     The scaffold deliberately does not pre-fill prose: an empty article that
     "checks" because defaults were supplied is how a template becomes a post.
     """
+    language = language or account.get("default_post_language") or "en"
+    modes = [p["name"] for p in account.get("content_pillars") or [] if p.get("name")]
+    mode = mode or ("source_analysis" if "source_analysis" in modes else next(iter(modes), ""))
     x_formats.profile_for(fmt, account)  # refuses an unknown format here
     path = record_path(project, content_id)
     if path.exists():
@@ -226,14 +229,14 @@ def action_mark_published(project: Path, account: Dict[str, Any], content_id: st
     if not valid_status_url(url):
         raise Refusal("URL_INVALID",
                       f"{url!r} is not an https://x.com/<handle>/status/<id> link")
-    if handle and not valid_status_url(url, handle=handle):
+    if publication.get("handle_status") != "CONFIRMED" or not handle:
+        raise Refusal("HANDLE_UNCONFIRMED", "Confirm this account's X handle first")
+    if not valid_status_url(url, handle=handle):
         raise Refusal("URL_FOREIGN",
                       f"{url!r} was not posted by @{handle}; a different account's "
                       "post is not evidence that this one went out")
 
-    # The handle in the URL, when the account does not declare one, is still the
-    # only account this row can honestly claim.
-    recorded_handle = handle or url.strip().rstrip("/").split("/")[3]
+    recorded_handle = handle
     record["status"] = PENDING_STATUS
     record["publication_evidence"] = "USER_REPORTED_UNVERIFIED"
     record["status_url"] = url.strip()
@@ -279,8 +282,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--format", dest="fmt",
                         choices=(x_formats.LONGER_POST, x_formats.ARTICLE),
                         default=x_formats.ARTICLE)
-    parser.add_argument("--language", choices=("zh", "en"), default="en")
-    parser.add_argument("--mode", default="source_analysis")
+    parser.add_argument("--language", choices=("zh", "en"))
+    parser.add_argument("--mode")
     parser.add_argument("--purpose", choices=("rewards_mainline", "general_writing"),
                         default="rewards_mainline")
     parser.add_argument("--original-input", default="",
