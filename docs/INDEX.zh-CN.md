@@ -62,7 +62,7 @@ translation_status: synced
 ## 里程碑计划
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 现行契约：七个图文入口、简报/回执/账号锁，以及基于规则的 GitHub 治理
-- [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — **规划草案（PROPOSED）**：全生命周期 AI 运营、SQLite 本地分析库、Obsidian 知识库单向投影与长青翻新 Spec
+- [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — **规划草案（PROPOSED）**。首篇真实发布归档、Obsidian 与可选 Wiki、按需启用 SQLite 查询，以及 AI 运营回流验收
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 图文（7 平台）+ 视频（6 平台）双线一页式架构指南：共用底座 vs 逐平台定制矩阵
 
 - [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**
