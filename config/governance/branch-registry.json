@@ -510,6 +510,14 @@
       "pr": 417,
       "created": "2026-12-22",
       "purpose": "specify published asset capture, portable Markdown projection, derived local analytics and AI operations feedback",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "fix/graphic-workflow-reconciliation",
+      "pr": 418,
+      "created": "2026-12-22",
+      "purpose": "connect the daily manifest, local publication receipts and target workflow reconciliation",
       "status": "active",
       "expires": "2027-01-21"
     }

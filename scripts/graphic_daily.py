@@ -97,8 +97,21 @@ def validate(root, manifest):
             if key in accounts:
                 raise ValueError("distinct platform accounts need distinct aliases")
             accounts.add(key)
-        if row["platform"] == "x" and row["content_id"] and not CONTENT_ID.fullmatch(row["content_id"]):
-            raise ValueError("invalid X content ID")
+        if row["content_id"] and not CONTENT_ID.fullmatch(row["content_id"]):
+            raise ValueError("invalid target content ID")
+        if "skip_reason" in row and (not isinstance(row["skip_reason"], str)
+                                     or not row["skip_reason"].strip()):
+            raise ValueError("skip_reason must be a non-empty string")
+        for field, required in (("handoff_review", ("reviewer", "copy_sha256", "receipt_sha256")),
+                                ("metrics_review", ("reviewer", "post_url"))):
+            if field in row:
+                review = row[field]
+                if not isinstance(review, dict) or any(
+                    not isinstance(review.get(name), str) or not review[name].strip() for name in required
+                ):
+                    raise ValueError(f"{field} is missing required fields")
+        if "metrics_review" in row and not isinstance(row["metrics_review"].get("windows"), dict):
+            raise ValueError("metrics_review requires window states")
     return rows
 
 
@@ -233,11 +246,13 @@ def plan(root, manifest):
                         "copy_sha256": fingerprint,
                         "allowed_accounts": list(allowed),
                         "account_allowed": bool(account_allowed),
-                        "status": "BLOCKED" if blockers else "READY_TO_BUILD",
+                        "status": "SKIPPED" if row.get("skip_reason") else
+                        "BLOCKED" if blockers else "READY_TO_BUILD",
                         "binding": "NAMED" if row["platform_account"].strip() else "UNCONFIRMED"})
-    duplicate = Counter((row["platform"], row["copy_sha256"]) for row in planned if row["copy_sha256"])
+    duplicate = Counter((row["platform"], row["copy_sha256"]) for row in planned
+                        if row["copy_sha256"] and row["status"] != "SKIPPED")
     for row in planned:
-        if duplicate[row["platform"], row["copy_sha256"]] > 1:
+        if row["status"] != "SKIPPED" and duplicate[row["platform"], row["copy_sha256"]] > 1:
             row["blockers"].append("DUPLICATE_ACCOUNT_COPY")
             row["status"] = "BLOCKED"
     return {"schema": SCHEMA, "day": manifest["day"], "source": manifest["source"], "editorial": editorial,

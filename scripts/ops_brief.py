@@ -21,7 +21,7 @@ import argparse
 import json
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -144,19 +144,36 @@ def _latest_hotspots() -> Dict[str, Any]:
             "fetched": last.get("fetched"), "source": last.get("adapter") or last.get("source")}
 
 
-def _graphic_matrix() -> Dict[str, Any]:
+def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[str, Any]:
     """Read-only summary of the 7-platform x 2-account graphic daily planner."""
+    if manifest is None:
+        return {"state": "MANIFEST_REQUIRED", "detail": "用 --graphic-manifest 指定本批清单"}
     try:
-        import graphic_daily  # noqa: WPS433
-        rows = graphic_daily.plan(root=ROOT)
-    except Exception as exc:  # noqa: BLE001 - reported, not raised
-        return {"state": "UNAVAILABLE", "detail": str(exc), "total": 0, "ready": 0}
+        import graphic_daily
+        import graphic_operations
+        import platform_learning_loop
+        from contentops.workflow import shared_copy
+
+        batch = graphic_daily.plan(ROOT, shared_copy.document(graphic_daily.private_path(ROOT, manifest)))
+        rows = batch["targets"]
+        operations = graphic_operations.load_report(
+            batch, metrics_dir or platform_learning_loop.DEFAULT_DATA, feedback_dir,
+            datetime.now(timezone.utc).isoformat(), root=ROOT,
+        )
+    except (ValueError, OSError, KeyError, TypeError, ImportError) as exc:
+        return {"state": "UNAVAILABLE", "detail": str(exc)}
     ready = sum(1 for row in rows if row.get("status") == "READY_TO_BUILD")
     return {
         "state": "OK",
         "total": len(rows),
         "ready": ready,
-        "blocked": len(rows) - ready,
+        "blocked": sum(row["status"] == "BLOCKED" for row in rows),
+        "skipped": sum(row["status"] == "SKIPPED" for row in rows),
+        "day": batch["day"],
+        "targets": operations["targets"],
+        "workflow_counts": operations["workflow_counts"],
+        "batch_complete": operations["batch_complete"],
+        "missing_inputs": operations["missing_inputs"],
     }
 
 
@@ -178,14 +195,15 @@ def _style_samples_summary() -> Dict[str, Any]:
     return {"state": "OK", "accounts": accounts}
 
 
-def build(data_dir: Path, projects_root: Path) -> Dict[str, Any]:
+def build(data_dir: Path, projects_root: Path, *, graphic_manifest=None,
+          graphic_metrics_dir=None, graphic_feedback_dir=None) -> Dict[str, Any]:
     return {
         "schema": "contentops.ops-brief/v1",
         "date": date.today().isoformat(),
         "editorial": _editorial_queue(data_dir),
         "projects": _projects(projects_root),
         "platforms": _platforms(),
-        "graphic_matrix": _graphic_matrix(),
+        "graphic_matrix": _graphic_matrix(graphic_manifest, graphic_metrics_dir, graphic_feedback_dir),
         "style_samples": _style_samples_summary(),
         "hotspots": _latest_hotspots(),
         "external_action": "none",
@@ -240,9 +258,7 @@ def render_text(brief: Dict[str, Any]) -> str:
     for project in projects[:10]:
         lines.append(f"  - {project['project']:<34} {project['stage']:<16} next: {project['next']}")
     lines.append("[平台] " + " · ".join(f"{k}={v}" for k, v in sorted(brief["platforms"].items())))
-    gm = brief.get("graphic_matrix") or {}
-    if gm.get("state") == "OK":
-        lines.append(f"[图文矩阵] {gm.get('ready')}/{gm.get('total')} 个目标就绪（blocked={gm.get('blocked')}）")
+    lines.extend(_graphic_lines(brief["graphic_matrix"]))
     style = brief.get("style_samples") or {}
     if style.get("state") == "OK":
         summary = " · ".join(
@@ -264,12 +280,26 @@ def render_text(brief: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _graphic_lines(matrix):
+    if matrix["state"] != "OK":
+        return [f"[图文矩阵] {matrix['state']} · {matrix['detail']}"]
+    summary = (f"[图文矩阵] {matrix['day']} · {matrix['total']} 个目标"
+               f" · 计划就绪 {matrix['ready']} · 阻断 {matrix['blocked']} · 跳过 {matrix['skipped']}")
+    return [summary, *(["  缺少运营输入 · " + ", ".join(matrix["missing_inputs"])]
+                      if matrix["missing_inputs"] else []), *(
+        f"  - {row['platform']} / {row['account']}: {row['workflow']['stage']}"
+        + (f" · {', '.join(row['workflow']['reasons'])}" if row["workflow"]["reasons"] else "")
+        for row in matrix["targets"]
+    )]
+
+
 def render_html(brief: Dict[str, Any]) -> str:
     from html import escape
     rows = "".join(
         f"<tr><td>{escape(p['project'])}</td><td>{escape(p['stage'])}</td>"
         f"<td>{escape(p['next'])}</td></tr>" for p in brief["projects"])
     steps = "".join(f"<li>{escape(s)}</li>" for s in _next_steps(brief))
+    graphic = escape("\n".join(_graphic_lines(brief["graphic_matrix"])))
     qrows = "".join(
         f"<tr><td>{escape(str(q.get('topic')))}</td><td>{escape(str(q.get('decision')))}</td>"
         f"<td>{escape(str(q.get('next_gate')))}</td></tr>"
@@ -283,6 +313,7 @@ td,th{{padding:.55rem;border:1px solid #dde3ea;text-align:left}}th{{background:#
 <p>只读总览：不审批、不发布、不产生付费调用。</p>
 <h2>选题队列</h2><table><tr><th>Topic</th><th>Decision</th><th>Next</th></tr>{qrows}</table>
 <h2>项目阶段</h2><table><tr><th>项目</th><th>阶段</th><th>下一步</th></tr>{rows}</table>
+<h2>图文目标</h2><pre>{graphic}</pre>
 <h2>下一步</h2><ol>{steps}</ol></html>"""
 
 
@@ -290,6 +321,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read-only daily operations briefing")
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--projects", type=Path, default=DEFAULT_PROJECTS)
+    parser.add_argument("--graphic-manifest", help="daily manifest under projects/_local")
+    parser.add_argument("--graphic-metrics-dir", type=Path)
+    parser.add_argument("--graphic-feedback-dir", type=Path)
     parser.add_argument("--html", default="", help="also write a static html page")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -301,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
                 reconfigure(encoding="utf-8", errors="backslashreplace")
             except (OSError, ValueError):
                 pass
-    brief = build(args.data_dir, args.projects)
+    brief = build(args.data_dir, args.projects, graphic_manifest=args.graphic_manifest,
+                  graphic_metrics_dir=args.graphic_metrics_dir, graphic_feedback_dir=args.graphic_feedback_dir)
     if args.json:
         print(json.dumps(brief, ensure_ascii=False, indent=2))
     else:
@@ -309,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.html:
         Path(args.html).write_text(render_html(brief), encoding="utf-8")
         print(f"\nHTML: {args.html}", file=sys.stderr)
-    return 0
+    return 2 if args.graphic_manifest and brief["graphic_matrix"]["state"] != "OK" else 0
 
 
 if __name__ == "__main__":
