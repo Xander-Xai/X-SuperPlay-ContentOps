@@ -499,7 +499,7 @@
     },
     {
       "name": "docs/dual-line-platform-matrix",
-      "pr": 0,
+      "pr": 410,
       "created": "2026-12-22",
       "purpose": "add one-page dual-line (graphic 7 + video 6) shared-vs-custom architecture matrix doc and wire into INDEX and doc-freshness",
       "status": "open",
