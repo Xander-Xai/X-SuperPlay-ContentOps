@@ -478,6 +478,14 @@
       "pr": 407,
       "created": "2026-12-22",
       "purpose": "Spec v1.0, bilingual doc truth, and monthly branch-registry retirement for the seven-platform graphic chain",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/agents-open-tasks-trigger",
+      "pr": 0,
+      "created": "2026-12-22",
+      "purpose": "document the read-only open-tasks consolidation trigger and source hierarchy in AGENTS.md",
       "status": "open",
       "expires": "2027-01-21"
     }

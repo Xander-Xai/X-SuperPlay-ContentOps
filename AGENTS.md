@@ -211,6 +211,20 @@ Run `python scripts/check_branch_registry.py --today <date>` and
 `python scripts/check_governance_ledger.py` before push when a change touches
 governance or dated state.
 
+### Open-tasks consolidation trigger (no second ledger)
+
+To keep unfinished work visible in one place without creating a competing Git ledger (`TODO.md` at repo root is forbidden by policy):
+
+- **Natural-language triggers:** When the user asks (in Chinese or English) things like "还有哪些任务没完成", "整理未完成任务", "把未完成任务汇总出来", "下次打开怎么看进度", or "sync open tasks", run a read-only refresh and update the external snapshot `<OUTPUT_ROOT>/OPEN-TASKS.md` (outside the Git repository; never commit host paths or private receipts).
+- **Authoritative sources to aggregate (in order):**
+  1. Live GitHub state: open Issues (`gh issue list --state open --limit 100`) and open PRs (`gh pr list --state open --limit 100`), separating P0/pilot/rights, graphic/X, cross-track/governance, and video tracks.
+  2. Active Spec & acceptance boundaries: [docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) (§3 M1–E `NOT_RUN`, §4 M2–M6) and any open founder decisions recorded in the latest audit/Spec docs.
+  3. Local hygiene (read-only metadata only; never recurse into `.runtime/` or Windows junctions): `git status --short --branch`, `git worktree list`, `git stash list`, `git branch -r`, `python scripts/check_branch_registry.py --today <date>` (plus a +7 day lookahead), `python scripts/check_governance_ledger.py --compare-head`, `python scripts/check_skill_references.py`, and `python scripts/platform_delivery.py self-test` (separating missing optional env deps from code failures).
+- **Snapshot structure & honesty rules:**
+  - Group into: (1) P0 / next actions (founder decisions, authorized live pilot, rights blockers), (2) milestone/track status (`PLANNED` / `NOT_RUN` kept explicit — offline tests passing is never live acceptance), (3) local environment/hygiene items (explicitly mark items that must NOT be deleted, such as unarchived stashes or junction-bearing orphan worktrees), (4) full open Issue & PR counts with exact numbers, (5) retained worktrees/branches and source-doc links.
+  - Refresh `<OUTPUT_ROOT>/OPEN-TASKS.md` after finishing any milestone/PR wave or when closing out a session, and double-check every subtotal adds up to the live total.
+  - GitHub Issues/PRs, `config/governance/branch-registry.json`, and the Spec remain the only authoritative records; `<OUTPUT_ROOT>/OPEN-TASKS.md` is a regenerated human view, not a second source of truth.
+
 ## Outcome-driven topic intake
 When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.
 A copied sharing instruction is not approval: distinguish candidate selection, public-scope confirmation, named pre-copy research signature, production grants, and human publication. When selection/scope is missing, give a clear choose/skip action; after selection, follow the existing topic/research gates, not an unreviewed final draft.
