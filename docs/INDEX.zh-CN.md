@@ -63,6 +63,7 @@ translation_status: synced
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 现行契约：七个图文入口、简报/回执/账号锁，以及基于规则的 GitHub 治理
 - [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — **规划草案（PROPOSED）**。首篇真实发布归档、Obsidian 与可选 Wiki、按需启用 SQLite 查询，以及 AI 运营回流验收
+- [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md) — **规划草案（PROPOSED）**。GitHub 与双线平台对标、仓库能力验收及从制作到运营复盘的分期证据
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 图文（7 平台）+ 视频（6 平台）双线一页式架构指南：共用底座 vs 逐平台定制矩阵
 
 - [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**

@@ -22,6 +22,8 @@
 
 M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图文 × 草稿写入及回读`。不群发。X、第二账号、其他图文渠道、视频、定时生产和指标各自有后续里程碑。账号选择、正式外部操作和内容结论由 Owner 确认。
 
+首轮制作和运营的调研、平台检查与政策适用性核验见 [AI 内容制作与运营计划验收](PLAN-AI-CONTENT-OPS.md)。其中的分期补充为提案，试点真实通过条件仍依本文件 §3 和关联 Issue 记录。
+
 明确不做：自动发布、未授权的指标抓取、`xiaohongshu_image`（图文规格中为 `excluded`）、以及本表以外的平台。
 
 ## 2. 架构与契约
@@ -87,7 +89,7 @@ M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图�
 
 `scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。有效输入可得 14 个 `READY_TO_BUILD`。若配置收紧，仍检查 `ADAPTER_LOCKED_TO_1024` 与 `PLATFORM_NOT_AUTHORIZED`。
 
-`scripts/graphic_operations.py` 只回填人工发布登记与观察窗指标。草稿回执不是发布。`publish_authorized` 保持 false。
+`scripts/graphic_operations.py` 只读汇总已有的人工发布登记与观察窗指标，运营人员沿用各轨道原入口记录。草稿回执不是发布。`publish_authorized` 保持 false。
 
 `scripts/console_io.py` 让 CLI 在 CP1252 控制台上失败即替换不可编码字符，而不是让帮助文本崩溃。
 

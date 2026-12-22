@@ -55,6 +55,7 @@
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 active contract for the seven graphic delivery entries, brief/receipt/account locks, and rule-based GitHub governance
 - [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — **PROPOSED**: first-publication asset capture, Markdown for Obsidian and an optional Wiki, derived SQLite analytics, and AI feedback acceptance criteria
+- [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md) — **PROPOSED**: repository assessment, GitHub and platform references, and acceptance criteria from evidence-led creation to operating review
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — One-page architecture guide separating shared core vs per-platform customization across graphic (7) and video (6) lines
 
 - [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) ([EN](PRD-EASEL-V030-FOUNDATION.en.md)) — Easel v0.3.0 foundation adoption: two-step engine-then-cockpit migration, M0–M4, publishing tiers — **Proposed, awaiting Founder approval**
