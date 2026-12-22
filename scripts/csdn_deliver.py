@@ -396,6 +396,8 @@ def main(argv: list[str] | None = None) -> int:
                 browser.close()
 
     if not args.execute:
+        from contentops.platforms import platform_audit
+
         receipt = graphic_brief.receipt_envelope(
             PLATFORM,
             schema=SCHEMA,
@@ -415,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
                 "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
                 "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
                 "schema_state": brief_validation.schema_state,
+                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
             },
         )
         receipt = graphic_brief.sanitize_receipt(receipt, project_dir)

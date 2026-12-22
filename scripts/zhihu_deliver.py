@@ -414,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
         preview_png_path = png_target
 
     if not args.execute:
+        from contentops.platforms import platform_audit
+
         receipt = graphic_brief.receipt_envelope(
             PLATFORM,
             schema=SCHEMA,
@@ -431,6 +433,7 @@ def main(argv: list[str] | None = None) -> int:
                 "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
                 "schema_state": brief_validation.schema_state,
                 "stats": lint.stats,
+                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
             },
         )
         receipt = graphic_brief.sanitize_receipt(receipt, project_dir)

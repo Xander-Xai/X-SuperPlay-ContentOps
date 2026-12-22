@@ -407,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
                 upstream_gate=upstream_gate,
                 warnings=list(brief_validation.warnings),
             )
+        from contentops.platforms import platform_audit
+
         result = graphic_brief.receipt_envelope(
             PLATFORM,
             schema=SCHEMA,
@@ -420,6 +422,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "schema_state": brief_validation.schema_state,
                 "issues": shaped.get("issues", []),
+                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
                 "plan": _parse_json(plan_out),
             },
         )

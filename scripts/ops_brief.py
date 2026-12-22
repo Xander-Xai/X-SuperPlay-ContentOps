@@ -144,6 +144,40 @@ def _latest_hotspots() -> Dict[str, Any]:
             "fetched": last.get("fetched"), "source": last.get("adapter") or last.get("source")}
 
 
+def _graphic_matrix() -> Dict[str, Any]:
+    """Read-only summary of the 7-platform x 2-account graphic daily planner."""
+    try:
+        import graphic_daily  # noqa: WPS433
+        rows = graphic_daily.plan(root=ROOT)
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return {"state": "UNAVAILABLE", "detail": str(exc), "total": 0, "ready": 0}
+    ready = sum(1 for row in rows if row.get("status") == "READY_TO_BUILD")
+    return {
+        "state": "OK",
+        "total": len(rows),
+        "ready": ready,
+        "blocked": len(rows) - ready,
+    }
+
+
+def _style_samples_summary() -> Dict[str, Any]:
+    """Count personal expression samples per graphic account."""
+    try:
+        from contentops.workflow import style_samples  # noqa: WPS433
+    except Exception as exc:  # noqa: BLE001
+        return {"state": "UNAVAILABLE", "detail": str(exc), "accounts": {}}
+    accounts: Dict[str, Any] = {}
+    for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
+        doc = style_samples.load_style_samples(slug, root=ROOT)
+        samples = doc.get("samples") or {}
+        positive = sum(len(samples.get(cat) or []) for cat in ("openings", "pitfalls", "verdicts"))
+        accounts[slug] = {
+            "positive_samples": positive,
+            "banned_tones": len(samples.get("banned_tones") or []),
+        }
+    return {"state": "OK", "accounts": accounts}
+
+
 def build(data_dir: Path, projects_root: Path) -> Dict[str, Any]:
     return {
         "schema": "contentops.ops-brief/v1",
@@ -151,6 +185,8 @@ def build(data_dir: Path, projects_root: Path) -> Dict[str, Any]:
         "editorial": _editorial_queue(data_dir),
         "projects": _projects(projects_root),
         "platforms": _platforms(),
+        "graphic_matrix": _graphic_matrix(),
+        "style_samples": _style_samples_summary(),
         "hotspots": _latest_hotspots(),
         "external_action": "none",
         "publish_authorized": False,
@@ -171,6 +207,17 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
             steps.append(f"[{project['stage']}] {project['project']} — {project['next']}")
     if brief["hotspots"].get("state") != "OK":
         steps.append(f"[HOTSPOTS] {brief['hotspots'].get('state')} — run router_schedule or content_route")
+    style = brief.get("style_samples") or {}
+    if style.get("state") == "OK":
+        empty_accounts = [
+            slug for slug, counts in (style.get("accounts") or {}).items()
+            if counts.get("positive_samples", 0) == 0
+        ]
+        if empty_accounts:
+            steps.append(
+                f"[STYLE] {', '.join(empty_accounts)} has 0 personal samples — "
+                "run collect_style_sample.py add to reduce AI flavor"
+            )
     if not steps:
         steps.append("nothing waiting: import hotspots or create a topic with editorial_ops quick-create")
     return steps
@@ -193,6 +240,16 @@ def render_text(brief: Dict[str, Any]) -> str:
     for project in projects[:10]:
         lines.append(f"  - {project['project']:<34} {project['stage']:<16} next: {project['next']}")
     lines.append("[平台] " + " · ".join(f"{k}={v}" for k, v in sorted(brief["platforms"].items())))
+    gm = brief.get("graphic_matrix") or {}
+    if gm.get("state") == "OK":
+        lines.append(f"[图文矩阵] {gm.get('ready')}/{gm.get('total')} 个目标就绪（blocked={gm.get('blocked')}）")
+    style = brief.get("style_samples") or {}
+    if style.get("state") == "OK":
+        summary = " · ".join(
+            f"{slug}: {counts.get('positive_samples', 0)} 条语料/{counts.get('banned_tones', 0)} 条禁用词"
+            for slug, counts in sorted((style.get("accounts") or {}).items())
+        )
+        lines.append(f"[语感样本] {summary}")
     hot = brief["hotspots"]
     if hot.get("state") == "OK":
         lines.append(f"[热点] 最新采集 {hot.get('observed_at')} · {hot.get('fetched')} 条 · {hot.get('source')}")
