@@ -20,6 +20,18 @@ would simply have believed the old page.
 A policy that says "keep the docs current" is not a mechanism. A date plus a
 failing check is.
 
+## Document ownership and lifecycle
+
+| Information | Maintained source | What changes there |
+| --- | --- | --- |
+| Navigation and onboarding | [README](../README.md) and [INDEX](INDEX.md) | First steps, document links and lifecycle labels |
+| Open work and review state | [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) and [PRs](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) | Current status, blockers and disposition. Task snapshots are regenerated outside Git. |
+| Current capability and runtime state | [CURRENT-STATE](CURRENT-STATE.md), platform status and recorded evidence | Concise capability and acceptance summary. Platform-specific states live in the status page and registry; actual outcomes point to receipts. |
+| Requirements and execution | The applicable PRD/Spec, [RUNBOOK](RUNBOOK.md) and [TEST-PLAN](TEST-PLAN.md) | Spec defines scope and acceptance; runbook carries commands; test plan identifies verification. |
+| Decisions, research and history | [ADRs, research and historical records](INDEX.md#historical-records-and-audits) | Preserve accepted decisions and date-bound observations. Link replacements and pin past states to a Git commit where available. |
+
+Use the index to distinguish active procedures, proposals and historical records. When a proposal is accepted, update the active contract or decision and its index entry in the same PR. Link from dependent pages to the maintained source. When a current claim becomes historical, move the navigation to its dated source and keep the evidence link stable.
+
 ## The contract
 
 Every tracked doc carries one verification line near the top:
@@ -50,9 +62,9 @@ this section explains the shape, it does not duplicate the globs.
 | Doc | Covers |
 |---|---|
 | `README.md` / `README.en.md` | Repository status table, entry points |
-| `docs/CURRENT-STATE.md` | What runs today, dated Git snapshots |
+| `docs/CURRENT-STATE.md` | What runs today, current acceptance boundaries and historical references |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | Registry rows, per-platform blockers |
-| `docs/DEVELOPMENT-PLAN.md` | Milestone status and exit criteria |
+| `docs/DEVELOPMENT-PLAN.md` | Original production milestones and current acceptance references |
 | `docs/TEST-PLAN.md` | Suite inventory and CI wiring |
 | `docs/RUNBOOK.md` | Executable commands |
 | `docs/ARCHITECTURE.md` | Boundaries, component map, rules |

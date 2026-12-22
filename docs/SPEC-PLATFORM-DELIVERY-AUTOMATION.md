@@ -20,7 +20,9 @@
 | `x` | `x-superplay-english`、`x-superplay-1024`、`x-superplay-future-intelligence`。后两者不得隐式继承英文账号的 handle 或栏目 |
 | `zhihu`、`juejin`、`toutiao`、`csdn`、`weibo` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 
-M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图文 × 草稿写入及回读`。不群发。X、第二账号、其他图文渠道、视频、定时生产和指标各自有后续里程碑。账号选择、正式外部操作和内容结论由 Owner 确认。
+微信公众号、知乎、CSDN、X、掘金、头条号、微博在图文产品规划和运营验收中地位相同。各平台按受众和选题适配、账号授权、权利及原生通道条件独立安排交付。账号选择、正式外部操作和内容结论由 Owner 确认。
+
+首轮制作和运营的调研、平台检查与政策适用性核验见 [AI 内容制作与运营计划验收](PLAN-AI-CONTENT-OPS.md)。其中的分期补充为提案，试点真实通过条件仍依本文件 §3 和关联 Issue 记录。
 
 明确不做：自动发布、未授权的指标抓取、`xiaohongshu_image`（图文规格中为 `excluded`）、以及本表以外的平台。
 
@@ -87,11 +89,13 @@ M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图�
 
 `scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。有效输入可得 14 个 `READY_TO_BUILD`。若配置收紧，仍检查 `ADAPTER_LOCKED_TO_1024` 与 `PLATFORM_NOT_AUTHORIZED`。
 
-`scripts/graphic_operations.py` 只回填人工发布登记与观察窗指标。草稿回执不是发布。`publish_authorized` 保持 false。
+`scripts/graphic_operations.py` 只读汇总已有的人工发布登记与观察窗指标，运营人员沿用各轨道原入口记录。草稿回执不是发布。`publish_authorized` 保持 false。
 
 `scripts/console_io.py` 让 CLI 在 CP1252 控制台上失败即替换不可编码字符，而不是让帮助文本崩溃。
 
-## 3. M1 验收
+## 3. M1 公众号草稿专项验收
+
+[#382](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/382) 的范围为一个已授权账号、一篇中文图文及草稿写入回读。七平台共同的图文闭环验收见 §4。
 
 | 编号 | 验证 | 当前证据 |
 | --- | --- | --- |
@@ -122,13 +126,13 @@ python scripts/dev_check.py
 
 ## 4. 逐平台路线与 M6
 
-沿用 GitHub Milestone 名称。成熟度按 **平台 × 账号 × 动作** 记录。L0 盘点、L1 真实交接、L2 定时队列、L3 授权后的发布反馈。X 保持人工发布，直到该轨道另有决策。
+GitHub Milestone 用于归集专项证据。七个平台以同一组业务结果独立验收：原生交付与审核、人工实际发布及 URL 登记、观察窗记录、反馈复盘和资产归档。交接证据按通道分为草稿回读或人工交接。验收按 **平台 × 账号 × 动作** 记录；L0 盘点、L1 真实交接、L2 定时队列、L3 授权后的发布反馈。各平台满足条件即可独立推进。
 
 | 里程碑 | 范围 | 退出证据 | 当前 |
 | --- | --- | --- | --- |
 | M1 · 公众号 | 一个授权账号的草稿回读；第二账号单独验收 | 同一账号的真实草稿回读和 Owner 验收 | 入口与离线防重已有。实账号 `NOT_RUN` |
 | M2 · X | 按账号与语言验证人工交接 | 人工包；实帖单独登记 | 身份隔离已落地。实帖 URL `NOT_RUN` |
-| M3 · 其他图文 | 知乎、CSDN、掘金、头条、微博各一次 | 账号映射与草稿回读或人工包 | 入口与离线测试已有。均 `PLANNED`，实收 `NOT_RUN` |
+| M3 · 知乎、CSDN、掘金、头条、微博 | 五个平台分别验证 | 账号映射与草稿回读或人工包 | 入口与离线测试已有。均 `PLANNED`，实收 `NOT_RUN` |
 | M4 · 视频 | 一个有权利与账号条件的目标 | 成片、质检回执、人工审片 | 不在本 Spec 的图文验收内 |
 | M5 · 运营闭环 | 已验收账号的队列、回执和获准指标 | 可暂停试跑；真实指标与下一选题 | `graphic_daily` / `graphic_operations` 只读。无自动抓取 |
 | M6 · Orca 分平台 Bot | 单平台通过 M1–M5 真实验证后再配 Bot | 职责卡、白名单、停在草稿的演练回执 | **目标态，未启用** |
@@ -175,4 +179,4 @@ Bot 白名单只有上表入口。`graphic_deliver.py`、`platform_delivery.py d
 - 持久预留与重放拒绝由 CI 套件覆盖，不是实账号回读。
 - M1-C/D/E 实账号、真实 Playwright/Wechatsync 写入、X 实帖 URL、指标导入保持 `NOT_RUN`，直到授权试点把脱敏证据写进试点 Issue。
 
-下一刀不是再开一条写手。是 Owner 授权的 M1 试点，或按 §5 处理仍开放的权利 Issue。
+下一轮为七个平台准备原生首作和各自的交接、采数及归档计划。满足授权与权利条件的平台分别执行，按 §4 留存证据。涉及历史归档源时按 §5 跟进权利事项。

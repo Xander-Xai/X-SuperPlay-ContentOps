@@ -5,20 +5,9 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
-> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy draft writes are disabled. The seven platforms declare `allowed_accounts`. Enforcement in the platform runners remains follow-up work.
+> Last verified: 2026-12-22 on `main` at `dc1620d5`. The seven-platform account allowlist and delivery entry points are documented in the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md). Open work is tracked in [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues).
 >
-> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Graphic-line consolidation follows Spec v0.3 §2.3 (PR #386); `wechat_article` unified draft/theme pipeline lands first. Milestone scope and publication policy unchanged.
-> Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
-> Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
-> Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops vertical slice is delivered (read-only daily status/queue/candidates/missing inputs, advisory reply, long-form `NOT_SUPPORTED`) and the remaining P0-01..P0-07 guards are complete; milestone scope and ordering unchanged.
-> Last verified: 2026-12-11 (P0 security branch) — re-read the P0-01..P0-07 diffs; milestone scope and ordering unchanged; no unrelated facts changed.
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
-> Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
-> Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
-> Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
-> Last verified: 2026-11-21. M5 ASR/subtitle stages were checked against the extracted compatibility facades in #204/#205; the milestone's human-review and delivery blockers remain unchanged.
-> Last verified: 2026-11-14: X original-post contract now offers explicit text-only and raster+ALT modes plus strict technical versus general-interest human review. No live platform outcome claimed; CI of this change is tracked in its PR.
-> X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
+> Earlier verification entries are preserved in the [2026-12-22 development plan snapshot](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/DEVELOPMENT-PLAN.md).
 
 ## Status legend
 
@@ -28,6 +17,7 @@
 | **PARTIAL** | the mechanism exists; a named exit criterion is not met |
 | **ACTIVE** | current work |
 | **NOT STARTED** | no implementation |
+| **NOT_RUN** | live acceptance evidence is pending |
 
 ## Milestones
 
@@ -46,7 +36,7 @@
 | M5-M6 | Cross-repo `SourceArtifact` workflow and production E2E | **DONE (evidence in issue)** | three real-source runs on `main` (#117, #119) pass automated and visual QC; Founder review PASS recorded in #6, closed 2026-11-10. Caveat: the approval lives in the issue, not in an APPROVED `human-review.json` |
 | Content router | Account DNA → route → brief → existing pipeline | **DONE** | PRs #114 / #118; 15 hotspot sources opened to both accounts (#157) |
 | Delivery layer | Per-platform packs, thumbnails and draft-only handoff | **DONE (packaging)** | `video_deliver.py`, `platform_delivery.py`, `*_deliver.py`; 0 delivery receipts exist |
-| Publication | A work published on a platform with a recorded URL | **NOT STARTED** | no public account is bound; every registry row except `x` stays `PLANNED`; publication count 0 |
+| Publication | Authorized publication with a recorded URL and operations evidence | **NOT_RUN** | See the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) for current platform and account acceptance |
 | M5 stage split (#140) | Split the orchestrator into stage modules | **ACTIVE** | slice 1 landed as the characterization baseline (#153) |
 | Convergence | Documentation, skill, branch and pin convergence | **DONE (2026-11-01 plan; steps 3–5 landed later)** | [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md); steps 3–5 closed by #114/#118 and #132–#159 |
 
@@ -86,30 +76,23 @@ Read the milestone table above, not the issue number alone, when a document says
 - Current state: met, with the review recorded in Issue #6 rather than in a
   per-project receipt. Publication remains unauthorized.
 
-### Publication — the next open milestone
+### Publication — current acceptance
 
-- A bound public account for at least one platform row.
-- One delivery receipt naming a URL a person actually saw.
-- A registry row that moves above `PLANNED` because of that evidence, not
-  because a runner exists.
+- Use the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) §4 for the seven graphic platforms, including authorized accounts, native handoff, actual URLs and operating evidence.
 
-## Strict order
+## Historical production milestone sequence
 
 ```
 M0 → G0.5 → G0.6 → M1 → M2.0 → M2-M4 → M4.5 → M5 → M5-M6 → publication
 ```
 
-No skipping. A milestone whose exit criterion is not met stays open even when
-its implementation exists.
+This sequence records the original production milestones. Current platform acceptance is tracked in the platform delivery spec and its linked issues.
 
-## Current focus
+## Where to look for current work
 
-1. Publication evidence: the delivery runners are built, but nothing has a real
-   platform URL, and no public account is bound.
-2. Rights clearance (Issues #51, #56) that keeps the GZH and XHS rows at
-   `PLANNED`.
-3. M5 stage split (#140), guarded by the recorded characterization baseline.
+1. Platform delivery acceptance and evidence are defined in the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md).
+2. Live tasks and their dispositions are recorded in [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues).
 
 Editorial planning V1 (#216): local evidence/peer ledgers, advisory topic scores, cost lanes, native variants, calendar and series plans; research, rights and publication gates unchanged. See [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 candidate: project the existing reviewed VIDEO copy verbatim into GRAPHIC_TEXT; bind one shared copy identity to research/copy digests, Bundle, and claim/evidence references. Assets and review remain independent. Six non-X platform offline exports only, no external drafts, status upgrades or publication; X and Xiaohongshu image excluded. Initial scope is same-repository projects/, identical Bundle, treatment and topic, exact-copy only; merged on `main` via PR #219 (12f9065d); #211/#208 stay open for real dual-format acceptance.
+Historical delivery: PR #219 (`12f9065d`) added exact-copy projection of reviewed VIDEO copy to GRAPHIC_TEXT, with shared claim and evidence references and independent media review. Its six-platform export was offline. [#211](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/211) and [#208](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/208) closed on 2026-12-08.
