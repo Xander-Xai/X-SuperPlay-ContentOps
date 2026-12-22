@@ -1,0 +1,21 @@
+{
+  "schema": "contentops.style-samples/v1",
+  "account_slug": "x-superplay-future-intelligence",
+  "cadence_rules": [
+    "先抛清晰判断或结构性问题，再用架构/系统事实支撑",
+    "少用空洞形容词和三段对称排比，保留真实取舍和边界",
+    "结尾给出可验证的工程结论或检查清单"
+  ],
+  "samples": {
+    "openings": [],
+    "pitfalls": [],
+    "verdicts": [],
+    "banned_tones": [
+      { "text": "总而言之", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "综上所述", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "随着人工智能的飞速发展", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "赋能", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "闭环", "source": "baseline", "status": "VERIFIED_OWNER" }
+    ]
+  }
+}

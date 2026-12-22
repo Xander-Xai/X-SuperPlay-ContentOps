@@ -750,6 +750,8 @@ jobs:
         run: python tests/test_video_metric_intake.py
       - name: Copy structure diagnosis tests
         run: python tests/test_copy_quality.py
+      - name: Style samples and copy-style audit tests
+        run: python tests/test_style_samples.py
       - name: Editorial planning tests
         run: python tests/test_editorial_ops.py
       - name: Editorial feedback tests
