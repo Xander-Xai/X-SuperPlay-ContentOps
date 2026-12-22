@@ -1014,6 +1014,52 @@ def test_concurrent_platform_reconciliation():
         assert calls == [1]
 
 
+def test_shared_ai_cliches_compose_across_graphic_platforms():
+    """All five CN graphic validators share one base cliché list plus extras."""
+    from contentops.graphic import toutiao_theme, zhihu_theme
+    from contentops.platforms import (
+        csdn_delivery,
+        juejin_delivery,
+        platform_audit,
+        weibo_draft,
+    )
+
+    shared = set(platform_audit.SHARED_AI_CLICHES)
+    assert len(shared) >= 6
+    lists = {
+        "zhihu": zhihu_theme.AI_CLICHES,
+        "toutiao": toutiao_theme.AI_CLICHE_PATTERNS,
+        "juejin": juejin_delivery.AI_CLICHE_PATTERNS,
+        "csdn": csdn_delivery.AI_SLOP_PHRASES,
+        "weibo": weibo_draft.AI_CLICHE_PHRASES,
+    }
+    for name, phrases in lists.items():
+        assert shared.issubset(phrases), f"{name} missing shared clichés"
+        assert len(phrases) == len(set(phrases)), f"{name} has duplicate clichés"
+
+    # Platform-specific extras stay isolated (Toutiao clickbait is not shared).
+    assert "震惊" in toutiao_theme.CLICKBAIT_PATTERNS
+    assert "震惊" not in platform_audit.SHARED_AI_CLICHES
+    assert "生态位" in weibo_draft.AI_CLICHE_PHRASES
+    assert "生态位" not in juejin_delivery.AI_CLICHE_PATTERNS
+
+    # compose_ai_cliches preserves order and deduplicates.
+    composed = platform_audit.compose_ai_cliches(("自定义", "赋能", "自定义"))
+    assert composed == (*platform_audit.SHARED_AI_CLICHES, "自定义")
+
+    # find_ai_cliches matches shared + extra phrases deterministically.
+    assert platform_audit.find_ai_cliches("") == []
+    assert platform_audit.find_ai_cliches("综上所述，我们需要赋能团队，再聊自定义。", composed) == [
+        "综上所述",
+        "赋能",
+        "自定义",
+    ]
+    assert juejin_delivery.find_ai_cliches("总而言之，全链路闭环。") == [
+        "总而言之",
+        "全链路闭环",
+    ]
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

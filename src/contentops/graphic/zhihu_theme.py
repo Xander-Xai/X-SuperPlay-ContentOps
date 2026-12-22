@@ -22,6 +22,7 @@ from typing import Any
 from PIL import Image
 
 from contentops.graphic.wechat_theme import FONT_STACK, MONO_STACK, THEMES
+from contentops.platforms import platform_audit
 
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _FENCE_RE = re.compile(r"^```")
@@ -31,19 +32,14 @@ _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 _LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 # High-frequency AI filler phrases forbidden by shuorenhua / 1024 editorial DNA.
-AI_CLICHES: tuple[str, ...] = (
-    "综上所述",
-    "总而言之",
-    "值得注意的是",
+ZHIHU_EXTRA_AI_CLICHES: tuple[str, ...] = (
     "不言而喻",
     "毋庸置疑",
     "让我们深入探讨",
     "在当今数字化时代",
-    "随着人工智能的飞速发展",
     "是一把双刃剑",
-    "赋能",
-    "抓手",
 )
+AI_CLICHES: tuple[str, ...] = platform_audit.compose_ai_cliches(ZHIHU_EXTRA_AI_CLICHES)
 
 SUPPORTED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP"}
 
@@ -209,7 +205,7 @@ def lint_zhihu_article(
         warnings.append(f"存在超长段落（>450字，行号 {long_paras[:5]}），建议按 3-4 行拆分提升移动端完读率")
 
     prose_blob = "\n".join(prose_lines)
-    cliche_hits = [phrase for phrase in AI_CLICHES if phrase in prose_blob]
+    cliche_hits = platform_audit.find_ai_cliches(prose_blob, AI_CLICHES)
     if len(cliche_hits) >= 2:
         errors.append(f"命中多处 AI 套话（{', '.join(cliche_hits)}），请按 shuorenhua 规则改写")
     elif len(cliche_hits) == 1:

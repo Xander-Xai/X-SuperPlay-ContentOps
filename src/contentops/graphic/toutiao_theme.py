@@ -41,20 +41,16 @@ CLICKBAIT_PATTERNS: tuple[str, ...] = (
     "彻底沸腾",
 )
 
-AI_CLICHE_PATTERNS: tuple[str, ...] = (
-    "值得注意的是",
-    "综上所述",
-    "总而言之",
+TOUTIAO_EXTRA_AI_CLICHES: tuple[str, ...] = (
     "不可否认",
     "在这个快速发展的时代",
     "毫无疑问的是",
     "总而言之，言而总之",
     "让我们一起拭目以待",
     "不仅如此，更重要的是",
-    "赋能",
-    "抓手",
     "闭环",
 )
+AI_CLICHE_PATTERNS: tuple[str, ...] = platform_audit.compose_ai_cliches(TOUTIAO_EXTRA_AI_CLICHES)
 
 _IMG_MD_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
 _IMG_HTML_RE = re.compile(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -382,7 +378,7 @@ def audit_toutiao_article(
     if long_paras:
         blockers.append(f"PARAGRAPH_WALL_OF_TEXT:count={len(long_paras)},max={max(long_paras)}>260")
 
-    ai_hits = [kw for kw in AI_CLICHE_PATTERNS if kw in md_text]
+    ai_hits = platform_audit.find_ai_cliches(md_text, AI_CLICHE_PATTERNS)
     if len(ai_hits) >= 3:
         blockers.append(f"AI_CLICHE_EXCESS:{','.join(ai_hits)}")
     elif ai_hits:
