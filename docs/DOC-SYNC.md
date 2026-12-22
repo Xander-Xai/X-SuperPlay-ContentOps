@@ -2,7 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> Last verified: 2026-11-16 on `feat/173-easel-m0-pin`.
+> Last verified: 2026-12-22. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not
 > aspirational: a tracked doc carries the date it was verified against, and CI

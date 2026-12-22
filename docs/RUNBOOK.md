@@ -4,7 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
-> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Use `platform_delivery.py pack` for offline review. `graphic_deliver.py login` opens login tabs only. `--then-deliver` exits 2 before opening a browser.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py` is read-only.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
@@ -501,23 +501,40 @@ python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url>
 python scripts\platform_delivery.py list
-python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
+python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
+python scripts\zhihu_deliver.py --help
+python scripts\juejin_deliver.py --help
+python scripts\toutiao_deliver.py --help
+python scripts\csdn_deliver.py --help
+python scripts\weibo_deliver.py --help
+python scripts\x_deliver.py --help
+python scripts\x_longform.py --help
+python scripts\graphic_daily.py --help
+python scripts\graphic_operations.py --help
+python scripts\bundle_draft.py --help
+python scripts\graphic_studio.py --help
 ```
 
 - `video_deliver.py dispatch` runs an external uploader and requires `--execute` **and** an
   operator grant (`--grant`); without both it prints the argv it would run.
-- `graphic_deliver.py` and `platform_delivery.py dispatch` preserve gate refusals.
-  Gate-allowed requests exit 2 with `DEPRECATED_ENTRY_POINT`, including dispatch dry runs.
+- Graphic handoff uses `graphic_brief.py` then one `scripts/*_deliver.py`. Do not use
+  `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
+  (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
+- `graphic_daily.py` plans only. `graphic_operations.py` records a human publication; a draft
+  receipt is not a publish. `bundle_draft.py` and `graphic_studio.py` do not publish.
+- `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 
 ## 5.8 GZH workflow status
 
 ```powershell
-python scripts\gzh_workflow_run.py --workflow <gzh-workspace> --article <article-dir>
+python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
+
+`gzh_workflow_run.py` is diagnostic-only and is not the delivery step. `gzh_runtime.py` stays `VERIFY_ONLY`: `execution_authorized` and `publish_authorized` remain false.
 
 `gzh_workflow_run.py` runs the read-only chain (runtime deps → identity → matrix
 validation → clean-room hygiene → SDK adapter self-test → the 10 gate checks)

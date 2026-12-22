@@ -11,7 +11,7 @@ translation_status: synced
 > 当前运行状态。仅经验证的事实。无展望，无过时声明。
 >
 
-> 最后验证：2026-12-22，`main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306`, PR #404 (`28e1ef58`). 旧入口拒绝写草稿。X 无草稿通道，微博离线审阅用文本，交付保留 HTML。YAML 已声明账号清单。未实测线上交付。
+> 最后验证：2026-12-22，`main` @ `b23c3870eccff594740231e904cbf3ffcb6680a9`。第一轮 `#399`–`#403` 与第二轮 `#404`–`#406` 已合并。七个图文写手共用一份简报、账号锁，旧入口失败即关闭。M1-C/D/E 实账号回读仍为 `NOT_RUN`。注册表保持 1 `INTEGRATED` / 8 `PLANNED`。已跟踪回执不是被忽略的 `_local` 草稿。
 >
 > 最后验证：2026-12-21，`main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e`（PR #386 已合并；PR #387 `wechat_article` 切片）。PR #383（`d5aff126`）、PR #385（`aea566ef`，双线架构与 M6 Orca Bot 路线）及 PR #386（`68bfb076`，Spec v0.3 七图文平台基线）已合入；PR #387 合入 `gzh_brief.py`、`gzh_deliver.py`、`src/contentops/graphic/wechat_theme.py`、`wechat_draft.py` 双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）、走 `process_utils.hidden_run` 的 `codex_imagegen.py`，并将 `tests/test_wechat_theme.py` 接入 CI。`platforms.json` 仍为 9 行（1 `INTEGRATED`、8 `PLANNED`）；无真实付费调用或发布。
 > 最后验证：2026-12-19，`main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` —— PR #282（私有记录与宿主记忆边界、分支登记核对、CURRENT-STATE 同步）已合并；PR #281 已合并为 `4164f6a5`，草稿 PR #279、#280 仍未合并（#354、#355 已作为被整合项关闭）。未运行真实平台；仓库内未记录 #281 与 #282 变更的独立宿主验收。
@@ -69,8 +69,10 @@ translation_status: synced
 
 | 项目 | 核验结果 |
 |---|---|
-| 默认分支 | `main` @ `7bd25a86bcccc46c5b5a0c2b00b1aaa3fbf83306` |
-| PR #404 | `fix/7p-r2-close-legacy-bypasses` · 开放，复核日 2027-01-20 |
+| 默认分支 | `main` @ `b23c3870eccff594740231e904cbf3ffcb6680a9` |
+| 第一轮 | `#399`–`#403` 已合并：每平台一个入口、只读日计划、人工回填报告 |
+| 第二轮 | `#404` 旧写手失败即关闭；`#405` X 身份隔离；`#406` 交付简报与门禁顺序 |
+| 边界 | `production_ready` 为 false；发布计数 0；实账号回读 `NOT_RUN`。已跟踪回执用逻辑路径。`projects/_local` 仍被忽略 |
 
 ### Git — 2026-12-21 于 `main` @ `68bfb076` 验证（PR #386 已合并；PR #387 开放）
 

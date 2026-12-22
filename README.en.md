@@ -10,7 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
-> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Use the platform’s `*_deliver.py` for handoff. Legacy bulk delivery and dispatch refuse writes. X stays `MANUAL_ONLY`.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical handoff is `scripts/*_deliver.py` plus `x_longform.py`. Legacy bulk delivery and dispatch are fail-closed (`DEPRECATED_ENTRY_POINT`). X stays `MANUAL_ONLY`. Registry remains 1 `INTEGRATED` / 8 `PLANNED`. Live draft readback is `NOT_RUN`.
 >
 > Last verified: 2026-12-21, baseline `07f10311`. The seven graphic platforms each have one canonical `scripts/*_deliver.py` entry. The registry remains 9 rows (1 `INTEGRATED`: `x`; 8 `PLANNED`) and the publication count is 0.
 
@@ -45,16 +45,15 @@ strategy & business facts (external repos)   X-SuperPlay-Strategy / OPC-Blueprin
         │          → qc_video.py / ASR backcheck → platform_adapt.py → video_deliver.py
         │
         └── X manual editorial track X_EDITORIAL (MANUAL_ONLY)
-            entry: x_post.py / x_daily.py (280 weighted chars + 1600×900/ALT)
+            entry: x_deliver.py / x_longform.py (x_daily.py is the ops console)
         │
         ▼
 ┌─ DELIVERY (packs or drafts only, never auto-publishes) ──┐
 │ GRAPHIC / TEXT (graphic-platforms.yaml, 7 platforms):    │
 │   API draft    wechat_article (wechatpy:draft)           │
-│   Bridge       Wechatsync (127.0.0.1:9527):              │
-│                zhihu · csdn · juejin* · toutiao* · weibo*│
-│                wechat_article (fallback)                 │
-│   Manual only  x (MANUAL_ONLY; no publish API)           │
+│   Bridge       Wechatsync: zhihu · csdn · toutiao · weibo│
+│   Editor       juejin (playwright:juejin, not wechatsync)│
+│   Manual only  x (x_deliver.py / x_longform.py)          │
 │                                                          │
 │ VIDEO (video-platforms.yaml, 6 platforms → external sau):│
 │   douyin (douyin_policy_ack) · shipinhao (--draft)       │
@@ -113,11 +112,18 @@ Run these commands with Python from the repository root. They check the local re
 
 ```bash
 python scripts/platforms.py check
-python scripts/platforms.py route --platform wechat_article
-python scripts/platform_delivery.py list
-python scripts/platform_delivery.py self-test
+python scripts/gzh_deliver.py --help
+python scripts/x_deliver.py --help
+python scripts/zhihu_deliver.py --help
+python scripts/juejin_deliver.py --help
+python scripts/toutiao_deliver.py --help
+python scripts/csdn_deliver.py --help
+python scripts/weibo_deliver.py --help
+python scripts/x_longform.py --help
 python scripts/dev_check.py
 ```
+
+`platform_delivery.py list` and `self-test` stay offline diagnostics. `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed (`DEPRECATED_ENTRY_POINT`).
 
 See the [runbook](docs/RUNBOOK.md) for production and delivery with real material. The [current state](docs/CURRENT-STATE.md) and linked receipts describe verified capabilities.
 

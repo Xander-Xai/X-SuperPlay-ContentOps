@@ -7,7 +7,7 @@
 
 ## X account selection
 
-The project’s `account_slug` selects the X identity for daily operations, short posts and standalone longform. Only editorial review, visual and originality defaults are shared. The English account retains its own handle. 1024 uses `ai_exploration` (zh) and future-intelligence uses `engineering_breakdown` (en). Both allow local drafts with UNKNOWN handles. Recording a publication and matching metrics require an explicitly CONFIRMED handle on that account. Keep each account’s learning records in its own data directory.
+The project’s `account_slug` selects the X identity through `src/contentops/publish/x_account.py`. `x_post`, `x_deliver`, `x_longform` and `x_daily` share that resolver. Only the editorial rubric, visual defaults and originality rules may be shared with `x-superplay-english`. Do not inherit its handle (including `XanderShi_`) or its pillars. 1024 and future-intelligence keep their own pillars and languages. Local drafts may exist while `publication.handle` is `UNKNOWN`. Recording a URL or matching metrics requires an explicit confirmed handle on that account. `x_daily.py` supports `draft`, `reply` and `--trendradar-db` (`LOCAL_SOURCE_STALE` when the local source is stale; it does not scrape). `x_longform.py` is the short-post sibling and does not use `brief.json`. Both stop at a manual package.
 
 ## 1. 运行前提
 

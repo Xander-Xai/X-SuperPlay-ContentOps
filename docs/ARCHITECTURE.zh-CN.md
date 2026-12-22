@@ -51,7 +51,7 @@ X-SuperPlay-ContentOps  ← 本仓库
     └── 凭证（完整来源链）            （已实现）
     │
     ▼
-Easel v0.2.1（固定上游，受门禁保护）
+Easel v0.3.0（活跃固定上游，受门禁保护；v0.2.1 仅作回滚）
 = 内容生产宿主（目标底座，ADR-016）
     ├── 今天实际执行
     │   ├── auto-short-video/scripts/assemble.py   ← 合成
@@ -74,11 +74,11 @@ FFmpeg / 确定性工具
 ## 宿主接管（ADR-016）
 
 Owner 于 2026-11-02 决定把完整 Easel 系统作为生产底座，取代 ADR-015 D1。
-今天已验证的运行时仍是固定的 v0.2.1；工作台/Agent 面是**目标**，不是已接通能力。
+今天已验证的活跃运行时是固定的 v0.3.0（`.runtime/easel-v030`，commit `bb3c8ff`）；v0.2.1 / `3fe2d99` 只作回滚树。工作台/Agent 面是**目标**，不是已接通能力。
 
 | 事实 | 状态 |
 |---|---|
-| 固定上游 | v0.2.1，commit `3fe2d99`，只读 |
+| 固定上游 | v0.3.0，commit `bb3c8ff`，只读；v0.2.1 / `3fe2d99` 是回滚树 |
 | 宿主入口 | 只有 `scripts/easel_host.py` |
 | 监听 | `127.0.0.1`；不使用上游的 `0.0.0.0` |
 | 方法 | 仅 `GET`、`HEAD`、`OPTIONS` |
@@ -190,8 +190,21 @@ scripts/
 ├── render_cards.py       ← HTML 卡片 → PNG + 密度审计（固定版本 Skill）
 ├── render_article.py     ← 文章 HTML 校验 + 预览包装（固定版本 Skill）
 ├── video_deliver.py      ← 各平台视频交付包；dispatch 需运营授权
-├── platform_delivery.py  ← 离线打包与诊断，dispatch 禁用
-├── graphic_deliver.py    ← 旧批量入口仅返回拒绝回执
+├── graphic_brief.py      ← 交付简报投影（contentops.graphic-delivery-brief/v1）
+├── graphic_daily.py      ← 只读 7 平台日计划
+├── graphic_operations.py ← 仅人工发布回填
+├── bundle_draft.py       ← Bundle 草案准备，不发布
+├── graphic_studio.py     ← 离线图文 Studio 投影
+├── gzh_deliver.py        ← 公众号权威写手（wechatpy:draft）
+├── zhihu_deliver.py      ← 知乎权威写手（wechatsync:zhihu）
+├── juejin_deliver.py     ← 掘金权威写手（playwright:juejin）
+├── toutiao_deliver.py    ← 头条权威写手（wechatsync:toutiao）
+├── csdn_deliver.py       ← CSDN 权威写手（wechatsync:csdn）
+├── weibo_deliver.py      ← 微博权威写手（wechatsync:weibo）
+├── x_deliver.py          ← X 短帖人工包
+├── x_longform.py         ← X 长文兄弟记录，人工包
+├── platform_delivery.py  ← 离线打包与诊断；dispatch 失败即关闭
+├── graphic_deliver.py    ← 失败即关闭的旧批量入口（DEPRECATED_ENTRY_POINT）
 ├── wechat_draft.py       ← 公众号草稿路径（DRAFT_ONLY，需运营授权）
 ├── easel_host.py         ← 受门禁保护的宿主状态 / 回环启动
 ├── assemble_easel.py     ← Easel 编排适配器（Windows 字幕变通）

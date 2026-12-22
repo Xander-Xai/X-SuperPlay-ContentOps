@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> 最后验证：2026-11-16，分支 `feat/173-easel-m0-pin`。
+> 最后验证：2026-12-22。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。本页中英验证日相同。
 
 > 本仓库如何防止文档说谎。规则是机械的，不是口号：每份被跟踪的文档都写明它是在哪一天
 > 对着哪个提交核验的，而一旦它描述的代码在那之后发生变更，CI 就会失败。
