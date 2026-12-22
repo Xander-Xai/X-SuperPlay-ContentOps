@@ -146,6 +146,14 @@
         "config/accounts/",
         "config/governance/"
       ]
+    },
+    {
+      "doc": "docs/DUAL-LINE-PLATFORM-MATRIX.md",
+      "code": [
+        "config/platforms/",
+        "config/registry/",
+        "src/contentops/platforms/platform_audit.py"
+      ]
     }
   ],
   "exempt": [
