@@ -467,7 +467,7 @@
     },
     {
       "name": "feat/7p-dual-account-unlock",
-      "pr": "pending",
+      "pr": 412,
       "created": "2026-12-22",
       "purpose": "Enable both graphic accounts on seven platforms and map confirmed X handles",
       "status": "active",
