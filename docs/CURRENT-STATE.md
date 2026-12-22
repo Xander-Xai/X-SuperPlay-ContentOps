@@ -5,7 +5,7 @@
 > What runs today. Verified facts only. No aspirations, no stale claims.
 >
 
-> Last verified: 2026-12-22, `main` @ `b23c3870eccff594740231e904cbf3ffcb6680a9`. Round 1 `#399`–`#403` and Round 2 `#404`–`#406` are merged. Seven graphic writers share one brief, account lock and fail-closed legacy entries. Live M1-C/D/E readback remains `NOT_RUN`. Registry stays 1 `INTEGRATED` / 8 `PLANNED`. Tracked receipts are not ignored `_local` drafts.
+> Last verified: 2026-12-22, `main` @ `eaf7af12d878ba06ba26a8786d341cc7bf3c3f69`. Round 1 `#399`–`#403` and Round 2 `#404`–`#406` are merged; follow-ups `#407` (Spec v1.0 and governance registry convergence), `#408` (AGENTS.md open-tasks consolidation trigger), `#409` (shared AI cliché base list centralized in `platform_audit.py`) and `#410` (dual-line graphic/video platform matrix guide) are merged. Seven graphic writers share one brief, account lock and fail-closed legacy entries. Live M1-C/D/E readback remains `NOT_RUN`. Registry stays 1 `INTEGRATED` / 8 `PLANNED`. Tracked receipts are not ignored `_local` drafts.
 >
 > Last verified: 2026-12-21, `main` @ `68bfb076ddf1fe7574a10a8e6de295f81dd22c3e` (PR #386 merged; PR #387 `wechat_article` slice). Merged PR #383 (`d5aff126`), PR #385 (`aea566ef`, dual-line architecture & M6 Orca Bot roadmap), and PR #386 (`68bfb076`, Spec v0.3 for 7 locally built graphic platforms); PR #387 lands `gzh_brief.py`, `gzh_deliver.py`, `src/contentops/graphic/wechat_theme.py`, dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`) in `wechat_draft.py`, `codex_imagegen.py` via `process_utils.hidden_run`, and `tests/test_wechat_theme.py` in CI. `platforms.json` stays 9 rows (1 `INTEGRATED`, 8 `PLANNED`); no real paid call or publication.
 > Last verified: 2026-12-19, `main` @ `16b7385970d4c4a2f95aecbcf577b4627ebaed8e` — PR #282 (private-record and host-memory boundary, branch-registry reconciliation and CURRENT-STATE sync) is merged; PR #281 is merged as `4164f6a5`, and Drafts #279 and #280 remain open and unmerged (#354 and #355 were closed as superseded by #282). No real-platform run; the #281 and #282 changes have no independent host acceptance recorded in the repository.
@@ -65,10 +65,11 @@
 
 | Item | Verified state |
 |---|---|
-| Default branch | `main` @ `b23c3870eccff594740231e904cbf3ffcb6680a9` |
+| Default branch | `main` @ `eaf7af12d878ba06ba26a8786d341cc7bf3c3f69` |
 | Round 1 | `#399`–`#403` merged: one entry per graphic platform, read-only daily planner, manual backfill report |
 | Round 2 | `#404` fail-closed legacy writers; `#405` X identity isolation; `#406` delivery brief and gate order |
-| Boundary | `production_ready` false; publication count 0; live draft readback `NOT_RUN`. Tracked receipts use logical paths. `projects/_local` stays ignored |
+| Follow-up | `#407` Spec v1.0 and governance registry convergence; `#408` open-tasks consolidation trigger in AGENTS.md; `#409` shared AI cliché base list centralized in `platform_audit.py`; `#410` dual-line graphic/video platform matrix guide |
+| Boundary | `production_ready` false; publication count 0; live draft readback `NOT_RUN`; registry stays 1 `INTEGRATED` / 8 `PLANNED`. Tracked receipts use logical paths. `projects/_local` stays ignored |
 
 ### Git — verified 2026-12-21 on `main` @ `68bfb076` (PR #386 merged; PR #387 open)
 
