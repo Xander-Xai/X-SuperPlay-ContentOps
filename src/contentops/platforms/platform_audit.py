@@ -52,6 +52,43 @@ LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_+#.-]{2,}")
 CODE_FENCE = re.compile(r"^```([A-Za-z0-9_+-]*)\s*$", re.M)
 MD_NOISE = re.compile(r"```.*?```|`[^`]*`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\)", re.S)
 
+# Shared high-frequency AI filler/cliché phrases used across the Chinese graphic
+# platforms. Individual platforms compose their own rule list by calling
+# ``compose_ai_cliches(extra)`` instead of duplicating this core list.
+SHARED_AI_CLICHES: tuple[str, ...] = (
+    "综上所述",
+    "总而言之",
+    "值得注意的是",
+    "随着人工智能的飞速发展",
+    "赋能",
+    "抓手",
+)
+
+
+def compose_ai_cliches(
+    extra: Iterable[str] = (),
+    *,
+    include: Iterable[str] = SHARED_AI_CLICHES,
+) -> tuple[str, ...]:
+    """Build an order-preserving, deduplicated AI cliché tuple."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for phrase in (*include, *extra):
+        if phrase and phrase not in seen:
+            seen.add(phrase)
+            out.append(phrase)
+    return tuple(out)
+
+
+def find_ai_cliches(
+    text: str,
+    phrases: Iterable[str] = SHARED_AI_CLICHES,
+) -> list[str]:
+    """Return all cliché phrases occurring in ``text`` in rule order."""
+    haystack = text or ""
+    return [phrase for phrase in phrases if phrase in haystack]
+
+
 # An n-gram that starts or ends with one of these is a fragment of a sentence,
 # not a term: "管它的边" and "它的边界" are both pieces of "接管它的边界". Observing
 # the first real run of this module produced exactly those two as tags.

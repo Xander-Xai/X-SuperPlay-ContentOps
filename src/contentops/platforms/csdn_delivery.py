@@ -17,15 +17,15 @@ _H2_RE = re.compile(r"^##\s+\S+", re.MULTILINE)
 _LEADING_H1_RE = re.compile(r"^\s*#\s+[^\n]+\n+")
 
 # High-frequency AI boilerplate phrases to block before CSDN delivery.
-AI_SLOP_PHRASES = (
+CSDN_EXTRA_AI_SLOP_PHRASES: tuple[str, ...] = (
     "在当今数字化时代",
-    "随着人工智能的飞速发展",
     "综上所述，我们可以看出",
     "总而言之，言而总之",
     "让我们一起开启",
     "让我们拭目以待",
     "无疑是一把双刃剑",
 )
+AI_SLOP_PHRASES: tuple[str, ...] = platform_audit.compose_ai_cliches(CSDN_EXTRA_AI_SLOP_PHRASES)
 
 
 @dataclass
@@ -110,7 +110,7 @@ def validate_csdn_package(
         blockers.append(f"CODE_FENCE_WITHOUT_LANGUAGE:{bare_fences}")
 
     # Anti-AI-slop check.
-    slop_hits = [phrase for phrase in AI_SLOP_PHRASES if phrase in stripped]
+    slop_hits = platform_audit.find_ai_cliches(stripped, AI_SLOP_PHRASES)
     if slop_hits:
         blockers.append("AI_SLOP_DETECTED:" + ",".join(slop_hits))
 

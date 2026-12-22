@@ -39,17 +39,12 @@ JUEJIN_CATEGORIES = (
     "阅读",
 )
 
-AI_CLICHE_PATTERNS = (
-    "总而言之",
-    "综上所述",
-    "值得注意的是",
+JUEJIN_EXTRA_AI_CLICHES: tuple[str, ...] = (
     "不可否认的是",
     "在当今这个快速发展的时代",
-    "随着人工智能的飞速发展",
-    "赋能",
-    "抓手",
     "全链路闭环",
 )
+AI_CLICHE_PATTERNS: tuple[str, ...] = platform_audit.compose_ai_cliches(JUEJIN_EXTRA_AI_CLICHES)
 
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _DRAFT_ID_RE = re.compile(r"/editor/drafts/(\d+)")
@@ -110,7 +105,7 @@ def extract_local_markdown_images(md_text: str) -> list[str]:
 
 def find_ai_cliches(text: str) -> list[str]:
     """Detect high-frequency AI template phrases in Chinese technical prose."""
-    return [phrase for phrase in AI_CLICHE_PATTERNS if phrase in (text or "")]
+    return platform_audit.find_ai_cliches(text, AI_CLICHE_PATTERNS)
 
 
 def validate_juejin_package(

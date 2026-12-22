@@ -19,7 +19,7 @@ from PIL import Image
 
 from contentops.workflow import copy_quality
 
-from . import graphic_brief
+from . import graphic_brief, platform_audit
 
 SCHEMA = "contentops.weibo-deliver/v1"
 PLATFORM_ID = "weibo"
@@ -36,24 +36,20 @@ COVER_MIN_WIDTH = 1000
 COVER_ASPECT_MIN = 1.65
 COVER_ASPECT_MAX = 1.85
 
-AI_CLICHE_PHRASES = (
+WEIBO_EXTRA_AI_CLICHES: tuple[str, ...] = (
     "众所周知",
     "需要注意的是",
-    "综上所述",
-    "总而言之",
     "毫无疑问",
     "显而易见",
     "值得一提的是",
     "不可否认",
     "在当今时代",
-    "随着人工智能的飞速发展",
-    "赋能",
-    "抓手",
     "降维打击",
     "生态位",
     "不言而喻",
     "换句话说",
 )
+AI_CLICHE_PHRASES: tuple[str, ...] = platform_audit.compose_ai_cliches(WEIBO_EXTRA_AI_CLICHES)
 
 HASHTAG_RE = re.compile(r"#[^#\s]{2,30}#")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
@@ -259,7 +255,7 @@ def validate_weibo_post(post: Dict[str, Any], project: Path) -> WeiboValidation:
         ))
 
     full_text = f"{title}\n{lead}\n{feed_post}\n{md}"
-    cliche_hits = [p for p in AI_CLICHE_PHRASES if p in full_text]
+    cliche_hits = platform_audit.find_ai_cliches(full_text, AI_CLICHE_PHRASES)
     if cliche_hits:
         blockers.append(GateIssue(
             "AI_CLICHE_DETECTED", "blocker",
