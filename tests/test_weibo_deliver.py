@@ -80,6 +80,18 @@ def test_valid_weibo_project_packs_cleanly(tmp_path: Path) -> None:
     assert (proj / "deliveries" / "20261220-wb-001" / "preview-weibo.html").is_file()
 
 
+def test_weibo_account_scope_and_brand(tmp_path: Path) -> None:
+    proj = _seed_project(tmp_path)
+    path = proj / "weibo-post.json"
+    post = json.loads(path.read_text(encoding="utf-8"))
+    for slug, expected in [("x-superplay-english", 2), ("x-superplay-future-intelligence", 0)]:
+        post["account_slug"] = slug
+        path.write_text(json.dumps(post), encoding="utf-8")
+        assert weibo_deliver.main(["pack", "--project", str(proj)]) == expected
+    preview = proj / "deliveries" / "20261220-wb-001" / "preview-weibo.html"
+    assert "X超玩·未来智能" in preview.read_text(encoding="utf-8")
+
+
 def test_ai_cliche_and_missing_evidence_are_blocked(tmp_path: Path) -> None:
     proj = _seed_project(tmp_path)
     (proj / "evidence" / "evidence-lock.json").unlink()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified end-to-end CSDN (x-superplay-1024) delivery pipeline.
+"""Unified end-to-end CSDN delivery pipeline.
 
 Runs the complete automated chain from a reviewed project directory:
   brief.json + article.md -> hard gates (evidence, anti-AI-slop, code fences,
@@ -114,8 +114,9 @@ def _render_cover_if_needed(
         if art_file.is_file():
             art_uri = "data:image/png;base64," + base64.b64encode(art_file.read_bytes()).decode("ascii")
     cover_html = render_csdn_cover_html(
+        account_slug=brief["account_slug"],
         title=str(brief.get("cover_title") or brief.get("title") or ""),
-        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "X·超玩 1024 · 工程实测"),
+        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or ""),
         subtitle=str(brief.get("cover_subtitle") or brief.get("digest") or ""),
         art_uri=art_uri,
     )
@@ -368,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     deliveries_dir.mkdir(parents=True, exist_ok=True)
     preview_html_path = deliveries_dir / "preview-csdn.html"
     preview_html = render_csdn_preview_html(
+        account_slug=account_slug,
         title=title,
         digest=digest,
         tags=tags,
@@ -447,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         with sync_playwright() as pw:
             with _session(pw) as session:
                 if args.login_hold:
-                    print(f"HOLDING {args.login_hold}s — 请在打开的浏览器窗口中登录 CSDN (1024)", flush=True)
+                    print(f"HOLDING {args.login_hold}s — 请在打开的浏览器窗口中登录目标 CSDN 账号", flush=True)
                     time.sleep(args.login_hold)
 
                 token = session["token"]

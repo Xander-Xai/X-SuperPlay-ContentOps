@@ -203,7 +203,7 @@ def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path
     assert any((tmp_path / "attempts").iterdir())
 
 
-def test_toutiao_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+def test_toutiao_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
     import contextlib
     import io
 
@@ -219,6 +219,12 @@ def test_toutiao_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> No
 
     (tmp_path / "brief.json").write_text(json.dumps(
         {**base, "account_slug": "x-superplay-future-intelligence"}, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
+    assert rc == 0
+
+    (tmp_path / "brief.json").write_text(json.dumps(
+        {**base, "account_slug": "x-superplay-english"}, ensure_ascii=False), encoding="utf-8")
     with contextlib.redirect_stdout(io.StringIO()):
         rc = toutiao_deliver.main(["--project", str(tmp_path), "--skip-preview-png"])
     assert rc == 2
@@ -247,7 +253,7 @@ if __name__ == "__main__":
         ("test_audit_blocks_clickbait_and_ai_slop", test_audit_blocks_clickbait_and_ai_slop, True),
         ("test_toutiao_deliver_dry_run_passes", test_toutiao_deliver_dry_run_passes, True),
         ("test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay", test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay, True),
-        ("test_toutiao_blocks_non_1024_account_and_publish_claim", test_toutiao_blocks_non_1024_account_and_publish_claim, True),
+        ("test_toutiao_blocks_legacy_x_account_and_publish_claim", test_toutiao_blocks_legacy_x_account_and_publish_claim, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:

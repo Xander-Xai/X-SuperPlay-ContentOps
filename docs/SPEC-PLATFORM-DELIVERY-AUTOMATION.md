@@ -1,5 +1,7 @@
 # 多平台内容生产与运营自动化 Spec
 
+> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
+
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
 > 最后验证：2026-12-22
@@ -16,7 +18,7 @@
 | --- | --- |
 | `wechat_article` | `x-superplay-future-intelligence`（凭据槽 1）、`x-superplay-1024`（凭据槽 2） |
 | `x` | `x-superplay-english`、`x-superplay-1024`、`x-superplay-future-intelligence`。后两者不得隐式继承英文账号的 handle 或栏目 |
-| `zhihu`、`juejin`、`toutiao`、`csdn`、`weibo` | 仅 `x-superplay-1024` |
+| `zhihu`、`juejin`、`toutiao`、`csdn`、`weibo` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 
 M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图文 × 草稿写入及回读`。不群发。X、第二账号、其他图文渠道、视频、定时生产和指标各自有后续里程碑。账号选择、正式外部操作和内容结论由 Owner 确认。
 
@@ -43,11 +45,11 @@ M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图�
 | 平台 | 唯一入口 | 输入 | 通道 | 账号锁 | 停机 |
 | --- | --- | --- | --- | --- | --- |
 | `wechat_article` | `python scripts/gzh_deliver.py --project <dir> [--execute]` | `contentops.graphic-delivery-brief/v1` | `wechatpy:draft` | future-intelligence 或 1024 | 草稿回读，不群发 |
-| `zhihu` | `python scripts/zhihu_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:zhihu` | 仅 1024 | 草稿 |
-| `juejin` | `python scripts/juejin_deliver.py --project <dir> [--execute]` | 同上 | `playwright:juejin`（不走 `wechatsync:juejin`） | 仅 1024 | 草稿 |
-| `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:toutiao` | 仅 1024 | 草稿 |
-| `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:csdn` | 仅 1024 | 草稿 |
-| `weibo` | `python scripts/weibo_deliver.py --project <dir> [--execute]` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 仅 1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
+| `zhihu` | `python scripts/zhihu_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:zhihu` | 未来智能、1024 | 草稿 |
+| `juejin` | `python scripts/juejin_deliver.py --project <dir> [--execute]` | 同上 | `playwright:juejin`（不走 `wechatsync:juejin`） | 未来智能、1024 | 草稿 |
+| `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:toutiao` | 未来智能、1024 | 草稿 |
+| `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:csdn` | 未来智能、1024 | 草稿 |
+| `weibo` | `python scripts/weibo_deliver.py --project <dir> [--execute]` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 未来智能、1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
 | `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute]`；长文 `python scripts/x_longform.py` | 帖子或长文记录 | 无草稿通道。`wechatsync:x` 的 `draft_only` 为 false，门禁返回 `NO_DRAFT_CHANNEL` | 显式身份，见 §2.4 | 人工包。`--execute` 只写本地包 |
 
 账号锁的单一来源是 YAML 的 `allowed_accounts`，计划层（`graphic_daily.py`）与六个写草稿脚本读取同一规则。
@@ -83,7 +85,7 @@ M1 试点边界是 `wechat_article × 一个已授权账号 × 一篇中文图�
 
 ### 2.5 只读日计划与人工回填
 
-`scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。`x-superplay-future-intelligence` 对知乎、掘金、头条、CSDN、微博保持 `ADAPTER_LOCKED_TO_1024`；DNA 未授权的角色另记 `PLATFORM_NOT_AUTHORIZED`。这些行不是“生产未完成”。
+`scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。有效输入可得 14 个 `READY_TO_BUILD`。若配置收紧，仍检查 `ADAPTER_LOCKED_TO_1024` 与 `PLATFORM_NOT_AUTHORIZED`。
 
 `scripts/graphic_operations.py` 只回填人工发布登记与观察窗指标。草稿回执不是发布。`publish_authorized` 保持 false。
 

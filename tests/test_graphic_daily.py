@@ -54,7 +54,7 @@ class GraphicDailyTests(unittest.TestCase):
     def test_plans_fourteen_targets_with_distinct_editorial_evidence(self):
         report = daily.plan(self.root, self.manifest)
         self.assertEqual(len(report["targets"]), 14)
-        self.assertEqual(report["counts"], {"READY_TO_BUILD": 9, "BLOCKED": 5})
+        self.assertEqual(report["counts"], {"READY_TO_BUILD": 14})
         self.assertEqual({row["platform_account"] for row in report["targets"]}, {"1024", "未来智能"})
         self.assertFalse(report["publish_authorized"])
 
@@ -98,8 +98,15 @@ class GraphicDailyTests(unittest.TestCase):
             platform = target["platform"]
             name = "gzh" if platform == "wechat_article" else platform
             self.assertEqual(target["adapter"], name + "_deliver.py")
-            if platform not in {"wechat_article", "x"} and target["account"] != daily.ACCOUNTS[0]:
-                self.assertEqual(target["status"], "BLOCKED")
+            if target["account"] == daily.ACCOUNTS[1]:
+                self.assertEqual(target["status"], "READY_TO_BUILD")
+
+    def test_restricted_yaml_preserves_lock_diagnostic(self):
+        with patch.object(daily.graphic_specs, "allowed_accounts", return_value=[daily.ACCOUNTS[0]]):
+            report = daily.plan(self.root, self.manifest)
+        for row in report["targets"]:
+            if row["account"] == daily.ACCOUNTS[1]:
+                self.assertIn("ADAPTER_LOCKED_TO_1024", row["blockers"])
 
 
     def test_weibo_role_and_shared_account_policy(self):
@@ -107,13 +114,8 @@ class GraphicDailyTests(unittest.TestCase):
         weibo_rows = [row for row in report["targets"] if row["platform"] == "weibo"]
         self.assertEqual({row["role"] for row in weibo_rows}, {"headline-article+feed"})
         for row in weibo_rows:
-            self.assertEqual(row["allowed_accounts"], ["x-superplay-1024"])
-            if row["account"] == daily.ACCOUNTS[1]:
-                self.assertFalse(row["account_allowed"])
-                self.assertIn("ADAPTER_LOCKED_TO_1024", row["blockers"])
-                self.assertEqual(row["status"], "BLOCKED")
-            else:
-                self.assertTrue(row["account_allowed"])
+            self.assertCountEqual(row["allowed_accounts"], daily.ACCOUNTS)
+            self.assertTrue(row["account_allowed"])
 
     def test_weibo_prefers_brief_json_and_refuses_ambiguous_inputs(self):
         row = next(item for item in self.manifest["targets"]

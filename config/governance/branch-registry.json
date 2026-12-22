@@ -462,6 +462,14 @@
       "pr": 411,
       "created": "2026-12-22",
       "purpose": "prune stale skill-reference records, retire six merged branch-registry entries whose remote branches are gone, mark docs/dual-line-platform-matrix merged, and sync the CURRENT-STATE/SPEC governance baseline to eaf7af12",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/7p-dual-account-unlock",
+      "pr": 412,
+      "created": "2026-12-22",
+      "purpose": "Enable both graphic accounts on seven platforms and map confirmed X handles",
       "status": "active",
       "expires": "2027-01-21"
     }

@@ -218,12 +218,17 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     assert any((tmp_path / "attempts").iterdir())
 
 
-def test_zhihu_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+def test_zhihu_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
     _make_png(tmp_path / "assets" / "arch.png")
     _make_png(tmp_path / "assets" / "cover-169.png", (1600, 900))
     (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
 
-    locked = {**_valid_brief(), "account_slug": "x-superplay-future-intelligence"}
+    future = {**_valid_brief(), "account_slug": "x-superplay-future-intelligence"}
+    (tmp_path / "brief.json").write_text(json.dumps(future, ensure_ascii=False), encoding="utf-8")
+    rc = zhihu_deliver.main(["--project", str(tmp_path)])
+    assert rc == 0
+
+    locked = {**_valid_brief(), "account_slug": "x-superplay-english"}
     (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
     rc = zhihu_deliver.main(["--project", str(tmp_path)])
     assert rc == 2
@@ -352,7 +357,7 @@ if __name__ == "__main__":
         ("test_zhihu_deliver_dry_run_end_to_end", test_zhihu_deliver_dry_run_end_to_end),
         ("test_zhihu_execute_refuses_when_delivery_gate_denies", test_zhihu_execute_refuses_when_delivery_gate_denies),
         ("test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay", test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay),
-        ("test_zhihu_blocks_non_1024_account_and_publish_claim", test_zhihu_blocks_non_1024_account_and_publish_claim),
+        ("test_zhihu_blocks_legacy_x_account_and_publish_claim", test_zhihu_blocks_legacy_x_account_and_publish_claim),
         ("test_zhihu_readback_title_mismatch_fails_verification", test_zhihu_readback_title_mismatch_fails_verification),
     ]:
         with tempfile.TemporaryDirectory() as td:

@@ -1,5 +1,6 @@
 {
   "schema": "contentops.x-account/v1",
+  "legacy_alias_of": "x-superplay-1024",
   "slug": "x-superplay-english",
   "account": "X · SuperPlay (one bilingual account)",
   "language": "multi",

@@ -118,15 +118,39 @@ class DeliveryBriefValidationTests(unittest.TestCase):
         self.assertFalse(validation.ok)
         self.assertTrue(any(b.startswith("BRIEF_SCHEMA_UNSUPPORTED") for b in validation.blockers))
 
-    def test_account_lock_blocks_non_1024_on_five_platforms(self):
+    def test_account_lock_blocks_legacy_x_on_five_platforms(self):
         for platform in ("zhihu", "juejin", "toutiao", "csdn", "weibo"):
-            brief = _valid_brief(platform, "x-superplay-future-intelligence")
+            for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
+                brief = _valid_brief(platform, slug)
+                if slug.endswith("intelligence"):
+                    brief["pillar"] = "AI 工程拆解"
+                result = graphic_brief.validate_delivery_brief(brief, platform, self.project)
+                self.assertTrue(result.ok, result.blockers)
+            brief = _valid_brief(platform, "x-superplay-english")
             validation = graphic_brief.validate_delivery_brief(brief, platform, self.project)
             self.assertFalse(validation.ok, platform)
             self.assertTrue(
                 any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in validation.blockers),
                 (platform, validation.blockers),
             )
+
+    def test_account_brands_and_replay_keys(self):
+        from contentops.graphic.csdn_theme import render_csdn_cover_html
+        from contentops.graphic.zhihu_theme import render_zhihu_cover_html
+        from contentops.graphic.wechat_theme import THEMES
+        from contentops.platforms.juejin_delivery import render_juejin_cover_html
+        from contentops.platforms import draft_attempts
+
+        keys = set()
+        for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
+            for render in (render_csdn_cover_html, render_zhihu_cover_html, render_juejin_cover_html):
+                cover = render(title="Test", account_slug=slug)
+                self.assertIn(THEMES[slug]["brand_name"], cover)
+                self.assertIn(THEMES[slug]["accent"], cover)
+            for platform in ("zhihu", "juejin", "toutiao", "csdn", "weibo"):
+                keys.add(draft_attempts._attempt_key(platform=platform, account=slug, title="Test",
+                                                     article=None, article_bytes=b"same", cover=None))
+        self.assertEqual(len(keys), 10)
 
     def test_wechat_article_allows_both_accounts(self):
         pillars = {
@@ -385,7 +409,7 @@ class UpstreamProjectionTests(unittest.TestCase):
         self.assertFalse(bad.exists())
 
         rc = cli.main([
-            "--platform", "zhihu", "--account", "x-superplay-future-intelligence",
+            "--platform", "zhihu", "--account", "x-superplay-english",
             "--topic", "统一简报", "--out", str(bad),
         ])
         self.assertEqual(rc, 2)

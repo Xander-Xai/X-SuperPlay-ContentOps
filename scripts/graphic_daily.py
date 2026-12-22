@@ -29,9 +29,7 @@ PLATFORMS = {
     "weibo": ("weibo_deliver.py", "headline-article+feed"),
     "x": ("x_deliver.py", "short-form"),
 }
-#: Platforms whose adapter is locked to the primary 1024 account. Kept as the
-#: stable blocker label; the actual scope comes from graphic_brief.allowed_accounts.
-ACCOUNT_LOCKED = {"zhihu", "juejin", "toutiao", "csdn", "weibo"}
+
 CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
 
@@ -208,7 +206,7 @@ def plan(root, manifest):
         if not (root / "scripts" / script).is_file():
             blockers.append("ADAPTER_UNAVAILABLE")
         elif not account_allowed:
-            blockers.append("ADAPTER_LOCKED_TO_1024" if platform in ACCOUNT_LOCKED
+            blockers.append("ADAPTER_LOCKED_TO_1024" if tuple(allowed) == (ACCOUNTS[0],)
                             else "ACCOUNT_NOT_ALLOWED")
         if ("gzh" if platform == "wechat_article" else platform) not in permissions[account]:
             blockers.append("PLATFORM_NOT_AUTHORIZED")

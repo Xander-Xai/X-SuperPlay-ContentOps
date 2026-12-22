@@ -1,5 +1,7 @@
 # 图文 + 视频双线架构与多平台适配矩阵
 
+> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
+
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
 > 最后验证：2026-12-22
@@ -73,11 +75,11 @@ flowchart TB
 | 平台（唯一入口） | 账号锁 | 封面 / 比例 | 标题（硬/软） | 正文 / 摘要 | 原生格式与排版 | 独有必填与硬门禁 | 通道 / 停机 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 公众号 `gzh_deliver.py` | `future-intelligence`（槽 1）、`1024`（槽 2） | `2.35:1`（`1800×766` + 1:1 安全区） | `64` / `25` | `≥200`、硬 `20000`；摘要 `≤120` | 内联 CSS + `<span leaf="">`；禁 `<div>`/`<style>`/`class`；外链转文末脚注 `[1]` | `validate_gzh_html`；`pillar` 必在账号 DNA 栏目中 | `wechatpy:draft`（草稿回读） |
-| 知乎 `zhihu_deliver.py` | 仅 `1024` | `16:9`（`1600×900`） | `100` / `60` | `≥600`、软 `5000`、硬 `100000`；摘要 `≤120` | Draft.js 安全 MD；去重顶部 H1；690px 预览 | `tags` 1–5 + `ai_assistance: yes\|no`；套话 ≥2 处阻断；配图需 ALT | `wechatsync:zhihu`（草稿） |
-| CSDN `csdn_deliver.py` | 仅 `1024` | `16:9`（暗黑 Swiss） | `100` / `60` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤120` | 技术长文 MD（github-light 代码块） | `category` + `tags` + `evidence` 列表；≥2 个 `##`；裸代码块阻断；禁外链热链图 | `wechatsync:csdn`（草稿） |
-| 掘金 `juejin_deliver.py` | 仅 `1024` | `16:9` | `100` / `50` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤100` | 开发者向 MD | `category` 限 8 选 1 枚举 + `tags` 1–5；裸代码块阻断 | `playwright:juejin`（API 回读） |
-| 头条号 `toutiao_deliver.py` | 仅 `1024` | `16:9` | `30` / `24` | `≥600`、软 `5000`、硬 `50000`；摘要 `≤100` | 洁净语义 HTML；外链转 `[1]`（无外跳 `<a>`） | ≥2 个 H2/H3；独立 `CLICKBAIT_PATTERNS` 禁标题党；短段化 | `wechatsync:toutiao`（草稿） |
-| 微博 `weibo_deliver.py` | 仅 `1024` | `16:9`（宽 `≥1000`） | `32` / `24` | 软 `2500`、硬 `50000`；导语 `60`/`44` | 原生 HTML（离线 pack 投影 text） | `lead` 导语 + `feed_post` 配套短博（`#话题#`，软 `180`/硬 `2000`）+ 证据锁；段落 `≤180` 字；兼容 `weibo-post.json` | `wechatsync:weibo`（草稿） |
+| 知乎 `zhihu_deliver.py` | `future-intelligence`、`1024` | `16:9`（`1600×900`） | `100` / `60` | `≥600`、软 `5000`、硬 `100000`；摘要 `≤120` | Draft.js 安全 MD；去重顶部 H1；690px 预览 | `tags` 1–5 + `ai_assistance: yes\|no`；套话 ≥2 处阻断；配图需 ALT | `wechatsync:zhihu`（草稿） |
+| CSDN `csdn_deliver.py` | `future-intelligence`、`1024` | `16:9`（暗黑 Swiss） | `100` / `60` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤120` | 技术长文 MD（github-light 代码块） | `category` + `tags` + `evidence` 列表；≥2 个 `##`；裸代码块阻断；禁外链热链图 | `wechatsync:csdn`（草稿） |
+| 掘金 `juejin_deliver.py` | `future-intelligence`、`1024` | `16:9` | `100` / `50` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤100` | 开发者向 MD | `category` 限 8 选 1 枚举 + `tags` 1–5；裸代码块阻断 | `playwright:juejin`（API 回读） |
+| 头条号 `toutiao_deliver.py` | `future-intelligence`、`1024` | `16:9` | `30` / `24` | `≥600`、软 `5000`、硬 `50000`；摘要 `≤100` | 洁净语义 HTML；外链转 `[1]`（无外跳 `<a>`） | ≥2 个 H2/H3；独立 `CLICKBAIT_PATTERNS` 禁标题党；短段化 | `wechatsync:toutiao`（草稿） |
+| 微博 `weibo_deliver.py` | `future-intelligence`、`1024` | `16:9`（宽 `≥1000`） | `32` / `24` | 软 `2500`、硬 `50000`；导语 `60`/`44` | 原生 HTML（离线 pack 投影 text） | `lead` 导语 + `feed_post` 配套短博（`#话题#`，软 `180`/硬 `2000`）+ 证据锁；段落 `≤180` 字；兼容 `weibo-post.json` | `wechatsync:weibo`（草稿） |
 | X `x_deliver.py` / `x_longform.py` | `english` / `1024` / `future-intelligence` 显式隔离 | 非必填（带图 `1600×900` + ALT） | 短帖无标题（Article 有） | 短帖 `280` 加权字符（CJK 计 2） | 独立 JSON 记录；长文含 Article / Longer Post | 原创性 + 人审评分；禁隐式继承 `XanderShi_` handle 与英文栏目 | `MANUAL_ONLY`（本地人工包） |
 
 排除项：`xiaohongshu_image`（小红书图文）已按既定规则归入视频线。

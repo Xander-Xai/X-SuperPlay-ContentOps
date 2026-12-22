@@ -466,7 +466,7 @@ class XLocalLearningTests(unittest.TestCase):
         by_slug = runtime.resolve_analysis_identity("x-superplay-english", accounts_dir=accounts)
         self.assertEqual(by_slug["state"], "RESOLVED")
         self.assertEqual(by_slug["kind"], "slug")
-        self.assertEqual(by_slug["handle"], "realhandle")
+        self.assertEqual(by_slug["handle"], "RealHandle")
         by_handle = runtime.resolve_analysis_identity("@RealHandle", accounts_dir=accounts)
         self.assertEqual(by_handle["state"], "RESOLVED")
         self.assertEqual(by_handle["kind"], "handle")

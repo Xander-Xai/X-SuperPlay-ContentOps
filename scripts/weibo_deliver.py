@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Single unified delivery pipeline for Weibo (x-superplay-1024).
+"""Single unified delivery pipeline for Weibo.
 
 Subcommands:
     preflight --project <dir>                      Offline readiness & runtime check
-    login     [--hold 300]                         Open isolated browser to login Weibo 1024
+    login     [--hold 300]                         Open isolated browser to login Weibo
     pack      --project <dir> [--render-preview-png]  Validate gates, render HTML/PNG preview
     publish   --project <dir> --execute [--render-preview-png]
                                                    Pack -> Wechatsync Weibo draft -> Playwright readback
@@ -128,7 +128,7 @@ def _render_delivery_card(
     feed_post = str(post.get("feed_post") or "")
     m = validation.metrics
     return "\n".join([
-        f"# Weibo 1024 Delivery Card · `{content_id}`",
+        f"# Weibo Delivery Card · `{content_id}`",
         "",
         f"- **Account**: `{post.get('account_slug')}`",
         f"- **Title** (`{m.get('title_len')}/{weibo_draft.TITLE_MAX_HARD}`): {title}",
@@ -218,10 +218,14 @@ def _validate_project(
 
 
 def cmd_preflight(project: Path) -> int:
-    account_file = ROOT / "config" / "accounts" / f"{weibo_draft.DEFAULT_ACCOUNT_SLUG}.json"
+    try:
+        slug = weibo_draft.load_weibo_project(project).get("account_slug")
+    except (ValueError, OSError, graphic_brief.BriefError):
+        slug = None
     chromium_exe = wcs_bridge._resolve_chromium_executable()
     checks = {
-        "account_dna_exists": account_file.is_file(),
+        "account_dna_exists": (slug in graphic_brief.allowed_accounts(PLATFORM)
+                               and (ROOT / "config" / "accounts" / f"{slug}.json").is_file()),
         "wechatsync_ext_exists": (wcs_bridge.EXT_DIR / "manifest.json").is_file(),
         "wechatsync_cli_exists": wcs_bridge.CLI_ENTRY.is_file(),
         "chromium_executable": chromium_exe or "NOT_FOUND",
@@ -244,7 +248,7 @@ def cmd_login(hold_seconds: int) -> int:
     with sync_playwright() as pw:
         with wcs_bridge.bridge_session(pw, open_url="https://weibo.com/login.php") as session:
             print(
-                f"WEIBO_LOGIN_WINDOW_OPEN: 请在打开的浏览器窗口中扫码登录微博「1024」账号（等待最多 {hold_seconds}s）。",
+                f"WEIBO_LOGIN_WINDOW_OPEN: 请在打开的浏览器窗口中扫码登录微博目标账号（等待最多 {hold_seconds}s）。",
                 flush=True,
             )
             deadline = time.time() + hold_seconds
@@ -460,7 +464,7 @@ def cmd_publish(
         rendered = weibo_draft.render_weibo_html(post, project, for_preview=False)
         existing = draft_attempts.existing_attempt_outcome(
             platform=PLATFORM,
-            account=weibo_draft.DEFAULT_ACCOUNT_SLUG,
+            account=account_slug,
             article=None,
             article_bytes=rendered.encode("utf-8"),
             title=title,
@@ -542,7 +546,7 @@ def cmd_publish(
 
                 submitted = draft_attempts.submit_platform_draft_once(
                     platform=PLATFORM,
-                    account=weibo_draft.DEFAULT_ACCOUNT_SLUG,
+                    account=account_slug,
                     article=paths["article_html"],
                     title=title,
                     cover=cover_path,

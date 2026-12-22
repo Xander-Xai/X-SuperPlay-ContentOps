@@ -1,4 +1,4 @@
-"""Weibo Headline Article + companion Feed Post pipeline for x-superplay-1024.
+"""Weibo Headline Article + companion Feed Post pipeline.
 
 Transport-free core module that validates evidence, de-AI-ifies copy, enforces
 Weibo readability and 16:9 visual specs, renders Weibo-native HTML and dual
@@ -6,6 +6,8 @@ desktop/mobile previews, and verifies backend readback.
 """
 
 from __future__ import annotations
+
+from contentops.graphic.wechat_theme import THEMES
 
 import hashlib
 import html
@@ -433,11 +435,12 @@ def render_preview_html(
         f"<li>[{html.escape(w.code)}] {html.escape(w.detail)}</li>" for w in validation.warnings
     ) or "<li>None</li>"
 
+    brand = html.escape(THEMES.get(post.get("account_slug"), THEMES[DEFAULT_ACCOUNT_SLUG])["brand_name"])
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>Weibo 1024 Preview · {html.escape(str(post.get('content_id') or ''))}</title>
+<title>Weibo {brand} Preview · {html.escape(str(post.get('content_id') or ''))}</title>
 <style>
   * {{ box-sizing: border-box; }}
   body {{
@@ -478,11 +481,11 @@ def render_preview_html(
 <div class="wrap">
   <div>
     <div class="card">
-      <div class="tag">微博信息流预览 · 1024</div>
+      <div class="tag">微博信息流预览 · {brand}</div>
       <div class="feed-head">
-        <div class="avatar">1024</div>
+        <div class="avatar">{brand}</div>
         <div>
-          <div class="nick">X超玩·1024</div>
+          <div class="nick">{brand}</div>
           <div class="sub">刚刚 · 来自 微博网页版</div>
         </div>
       </div>
