@@ -483,9 +483,17 @@
     },
     {
       "name": "docs/mermaid-architecture-diagrams",
-      "pr": "TBD",
+      "pr": 414,
       "created": "2026-12-22",
       "purpose": "upgrade ASCII architecture diagrams in README and ARCHITECTURE docs to GitHub Mermaid flowcharts",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "docs/readme-registry-status-note",
+      "pr": "TBD",
+      "created": "2026-12-22",
+      "purpose": "clarify registry status vs delivery-code readiness in README.md and README.en.md",
       "status": "active",
       "expires": "2027-01-21"
     }
