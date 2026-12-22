@@ -13,7 +13,9 @@ import sys
 import editorial_inbox
 import editorial_lifecycle
 import graphic_daily as daily
+import console_io
 import platform_learning_loop as learning
+from contentops.platforms import graphic_brief
 from contentops.publish.backfill import URL_RULES
 from contentops.workflow import shared_copy
 
@@ -170,6 +172,8 @@ def report(batch, index, snapshots, feedback, as_of):
                  "AWAITING_PUBLICATION_RECORD" if row.get("content_id") else "AWAITING_CONTENT_ID")
         results.append({
             "platform": key[0], "account": key[1], "platform_account": row.get("platform_account"),
+            "allowed_accounts": list(graphic_brief.allowed_accounts(key[0])),
+            "account_allowed": key[1] in graphic_brief.allowed_accounts(key[0]),
             "production_status": row.get("status"), "publication_status": state,
             "publication_tasks": records,
             "feedback_review": {"surface": REVIEW[key[0]], "candidates": feedback_by_target[key],
@@ -205,11 +209,11 @@ def main():
             folder = local_data(daily.ROOT, args.feedback_dir)
             shared_copy.inside(folder, editorial_inbox.NAME)
             feedback = editorial_inbox.read(folder, account_check=editorial_inbox.graphic_account_allows)
-        sys.stdout.reconfigure(encoding="utf-8")
-        print(json.dumps(report(batch, index, snapshots, feedback, args.as_of), ensure_ascii=False, indent=2))
+        console_io.configure_stdio()
+        console_io.emit_json(report(batch, index, snapshots, feedback, args.as_of), indent=2)
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        print(f"BLOCKED: {exc}", file=sys.stderr)
+        console_io.emit_text(f"BLOCKED: {exc}", sys.stderr)
         return 4
 
 

@@ -477,10 +477,11 @@ def _motion_runtime_present(root: Path = ROOT) -> bool:
 
 def _graphic_validator_present(root: Path = ROOT) -> bool:
     """Use the existing article producer's complete pinned-runtime resolver."""
+    from contentops.easel import pins
     from contentops.graphic.articles import ArticleError, ArticleTools
 
     try:
-        ArticleTools.resolve(root / ".runtime" / "easel")
+        ArticleTools.resolve(pins.active_root(root, fallback=True))
         return True
     except ArticleError:
         return False

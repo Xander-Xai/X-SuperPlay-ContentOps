@@ -119,10 +119,156 @@ def test_gzh_execute_refuses_when_delivery_gate_denies() -> None:
         assert not any(args and args[0] in {"probe", "publish"} for args in calls)
 
 
+def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
+    import json
+    import tempfile
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import gzh_deliver
+
+    def _never(*_args, **_kwargs):
+        raise AssertionError("render/validator/probe must not run for a brief/limit blocker")
+
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        base_brief = {
+            "schema": "contentops.graphic-delivery-brief/v1",
+            "platform": "wechat_article",
+            "account_slug": "x-superplay-future-intelligence",
+            "pillar": "AI 工程拆解",
+            "digest": "摘要",
+            "article_path": "article.md",
+        }
+        (project / "article.md").write_text("正文足够长。" * 40, encoding="utf-8")
+
+        claiming = {**base_brief, "title": "声明发布授权必须被拒绝", "publish_authorized": True}
+        (project / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
+        old_run = gzh_deliver._run_py
+        gzh_deliver._run_py = _never
+        try:
+            rc = gzh_deliver.main(["--project", str(project), "--execute"])
+            assert rc == 2
+            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            assert receipt["failed_stage"] == "brief_check"
+            assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+
+            long_title = {**base_brief, "title": "超" * 65}
+            (project / "brief.json").write_text(json.dumps(long_title, ensure_ascii=False), encoding="utf-8")
+            rc = gzh_deliver.main(["--project", str(project), "--execute"])
+            assert rc == 2
+            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            assert receipt["failed_stage"] == "content_limits"
+            assert any(b.startswith("TITLE_OVER_HARD") for b in receipt["blockers"])
+
+            long_body = {**base_brief, "title": "正常标题"}
+            (project / "brief.json").write_text(json.dumps(long_body, ensure_ascii=False), encoding="utf-8")
+            (project / "article.md").write_text("长" * 20001, encoding="utf-8")
+            rc = gzh_deliver.main(["--project", str(project), "--execute"])
+            assert rc == 2
+            receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+            assert receipt["failed_stage"] == "content_limits"
+            assert any(b.startswith("BODY_OVER_HARD") for b in receipt["blockers"])
+        finally:
+            gzh_deliver._run_py = old_run
+
+
+def test_gzh_attempt_precheck_runs_before_probe() -> None:
+    import hashlib
+    import json
+    import tempfile
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    from contentops.accounts import load_account
+    from contentops.graphic.wechat_theme import render_markdown_to_wechat_html
+    from contentops.platforms import wechat_draft
+    import gzh_deliver
+
+    account = "x-superplay-future-intelligence"
+    appid = "wx1234567890abcdef"
+    title = "预检命中不探测"
+    digest = "摘要"
+    article_md = "正文内容足够长。" * 40
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        (project / "article.md").write_text(article_md, encoding="utf-8")
+        (project / "brief.json").write_text(json.dumps({
+            "schema": "contentops.graphic-delivery-brief/v1",
+            "platform": "wechat_article",
+            "account_slug": account,
+            "pillar": "AI 工程拆解",
+            "title": title,
+            "digest": digest,
+            "article_path": "article.md",
+        }, ensure_ascii=False), encoding="utf-8")
+        cover = project / "cover.png"
+        cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+        env = project / "wechat.env"
+        env.write_text(
+            f"WECHAT_1_APPID={appid}\nWECHAT_1_APPSECRET=0123456789abcdef0123456789abcdef\n",
+            encoding="utf-8",
+        )
+        validator = project / "validate.py"
+        validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+
+        html_text = render_markdown_to_wechat_html(article_md, account_slug=account, highlights=None)
+        dna = load_account(ROOT / "config" / "accounts" / f"{account}.json")
+        shaped = wechat_draft.build_articles(
+            {"title": title, "digest": digest, "content": html_text},
+            dna, thumb_media_id="<cover-upload-id>",
+        )
+        marker_root = project / "attempts"
+        marker = wechat_draft.attempt_path(
+            marker_root, appid, dict(shaped["article"]),
+            hashlib.sha256(cover.read_bytes()).hexdigest(),
+        )
+        marker.mkdir(parents=True)
+
+        calls: list[list[str]] = []
+
+        def _run(script, args, *, cwd):
+            calls.append(list(args))
+            if args and args[0] in {"probe", "publish"}:
+                raise AssertionError("probe/publish started despite an existing attempt marker")
+            return 0, "{}"
+
+        saved = {
+            "validator": gzh_deliver.VALIDATOR,
+            "wrap": gzh_deliver.WRAP_PREVIEW,
+            "run": gzh_deliver._run_py,
+            "attempt": gzh_deliver.ATTEMPT_ROOT,
+        }
+        try:
+            gzh_deliver.VALIDATOR = validator
+            gzh_deliver.WRAP_PREVIEW = project / "missing-wrap.py"
+            gzh_deliver._run_py = _run
+            gzh_deliver.ATTEMPT_ROOT = marker_root
+            rc = gzh_deliver.main([
+                "--project", str(project),
+                "--cover", str(cover),
+                "--env", str(env),
+                "--execute",
+            ])
+        finally:
+            gzh_deliver.VALIDATOR = saved["validator"]
+            gzh_deliver.WRAP_PREVIEW = saved["wrap"]
+            gzh_deliver._run_py = saved["run"]
+            gzh_deliver.ATTEMPT_ROOT = saved["attempt"]
+
+        assert rc == 2
+        receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        assert receipt["failed_stage"] == "draft_attempt"
+        assert receipt["attempt"]["status"] == "reconciliation_required"
+        assert not any(args and args[0] in {"probe", "publish"} for args in calls)
+
+
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
     test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
     test_gzh_brief_validates_account_pillar()
     test_gzh_execute_refuses_when_delivery_gate_denies()
+    test_gzh_publish_claim_and_hard_limits_are_blockers_before_render()
+    test_gzh_attempt_precheck_runs_before_probe()
     print("All wechat_theme tests passed.")

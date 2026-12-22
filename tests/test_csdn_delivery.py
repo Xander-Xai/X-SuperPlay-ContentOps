@@ -232,6 +232,175 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
     assert any((tmp_path / "attempts").iterdir())
 
 
+def test_csdn_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+
+    locked = {**_valid_brief(), "account_slug": "x-superplay-future-intelligence"}
+    (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "account_check"
+    assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
+
+    claiming = {**_valid_brief(), "publish_authorized": True}
+    (tmp_path / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+
+
+def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+    from contentops.platforms.delivery_gate import Decision, REFUSED
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+    # No cover file: --regen-cover would normally render one via Playwright.
+    assert not (tmp_path / "assets" / "cover-16x9.png").exists()
+
+    rendered: list[str] = []
+    old_render = csdn_deliver._render_cover_if_needed
+    old_gate = csdn_deliver.delivery_gate.authorize_delivery
+    saved_pw = sys.modules.get("playwright")
+    saved_api = sys.modules.get("playwright.sync_api")
+
+    def _deny(*_args, **_kwargs):
+        return Decision("csdn", REFUSED, ("TEST_DENIED",))
+
+    def _render(**_kwargs):
+        rendered.append("called")
+
+    try:
+        csdn_deliver._render_cover_if_needed = _render
+        csdn_deliver.delivery_gate.authorize_delivery = _deny
+        sys.modules["playwright"] = None
+        sys.modules["playwright.sync_api"] = None
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = csdn_deliver.main([
+                "--project", str(tmp_path), "--regen-cover", "--execute",
+            ])
+    finally:
+        csdn_deliver._render_cover_if_needed = old_render
+        csdn_deliver.delivery_gate.authorize_delivery = old_gate
+        if saved_pw is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved_pw
+        if saved_api is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved_api
+
+    assert rc == 2
+    assert rendered == []
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "delivery_gate"
+
+
+def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+    import types
+    from contentops.platforms import draft_attempts
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        return {
+            "returncode": 0,
+            "stdout": "✓ csdn\nhttps://blog.csdn.net/test/article/details/123\n同步完成\n",
+            "stderr": "",
+            "bridge_connected": True,
+        }
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "run": csdn_deliver.run_cli,
+        "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "token": csdn_deliver.TOKEN_FILE,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        csdn_deliver.run_cli = _fake_run_cli
+        csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = csdn_deliver.main([
+                "--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach",
+            ])
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        csdn_deliver.run_cli = saved["run"]
+        csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.TOKEN_FILE = saved["token"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "DRAFT_UNVERIFIED"
+    assert receipt["verified"] is False
+    assert receipt["readback"] == {"ok": False, "skipped": True}
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+    assert receipt["production_ready"] is False
+    assert receipt["generated_at"]
+    assert receipt["platform"] == "csdn"
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -242,6 +411,9 @@ if __name__ == "__main__":
         ("test_csdn_theme_renders_cover_and_preview", test_csdn_theme_renders_cover_and_preview, False),
         ("test_csdn_execute_refuses_when_delivery_gate_denies", test_csdn_execute_refuses_when_delivery_gate_denies, True),
         ("test_csdn_execute_routes_through_draft_attempt_and_blocks_replay", test_csdn_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_csdn_blocks_non_1024_account_and_publish_claim", test_csdn_blocks_non_1024_account_and_publish_claim, True),
+        ("test_csdn_regen_cover_gate_denied_never_imports_playwright", test_csdn_regen_cover_gate_denied_never_imports_playwright, True),
+        ("test_csdn_attach_execute_marks_draft_unverified", test_csdn_attach_execute_marks_draft_unverified, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -249,4 +421,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 6 csdn_delivery tests passed.")
+    print("All 9 csdn_delivery tests passed.")

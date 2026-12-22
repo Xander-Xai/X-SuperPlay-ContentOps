@@ -218,6 +218,129 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     assert any((tmp_path / "attempts").iterdir())
 
 
+def test_zhihu_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+    _make_png(tmp_path / "assets" / "arch.png")
+    _make_png(tmp_path / "assets" / "cover-169.png", (1600, 900))
+    (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
+
+    locked = {**_valid_brief(), "account_slug": "x-superplay-future-intelligence"}
+    (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
+    rc = zhihu_deliver.main(["--project", str(tmp_path)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "brief_check"
+    assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
+
+    claiming = {**_valid_brief(), "publish_authorized": True}
+    (tmp_path / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
+    rc = zhihu_deliver.main(["--project", str(tmp_path)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+    assert receipt["published"] is False
+    assert receipt["publish_authorized"] is False
+    assert receipt["production_ready"] is False
+
+
+def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import types
+    from contentops.platforms import draft_attempts
+
+    _make_png(tmp_path / "assets" / "cover-169.png")
+    _make_png(tmp_path / "assets" / "arch.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_markdown(), encoding="utf-8")
+
+    class _Sync:
+        def __enter__(self):
+            return object()
+
+        def __exit__(self, *_exc):
+            return False
+
+    class _Browser:
+        def new_page(self, **_kwargs):
+            return self
+
+        def goto(self, *_args, **_kwargs):
+            return None
+
+        def screenshot(self, **_kwargs):
+            return None
+
+        def close(self):
+            return None
+
+    fake_api = types.ModuleType("playwright.sync_api")
+    fake_api.sync_playwright = lambda: _Sync()
+
+    @contextlib.contextmanager
+    def _fake_bridge(_pw, open_url=""):
+        yield {"token": "t", "context": object()}
+
+    def _fake_run_cli(args, *, timeout_ms=0, token=""):
+        return {
+            "returncode": 0,
+            "stdout": "✓ zhihu\nhttps://zhuanlan.zhihu.com/p/123\n同步完成\n",
+            "stderr": "",
+            "bridge_connected": True,
+        }
+
+    def _fake_readback(_context, _url, _path):
+        return {
+            "url": "https://zhuanlan.zhihu.com/p/123",
+            "page_title": "完全不相关的标题",
+            "draft_title": "完全不相关的标题",
+            "body_chars": 800,
+            "zhimg_count": 1,
+            "broken_imgs": [],
+        }
+
+    saved = {
+        "api": sys.modules.get("playwright.sync_api"),
+        "mod": sys.modules.get("playwright"),
+        "launch": zhihu_deliver._launch_playwright_browser,
+        "bridge": zhihu_deliver.bridge_session,
+        "run": zhihu_deliver.run_cli,
+        "readback": zhihu_deliver._readback_zhihu_draft,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        sys.modules["playwright"] = types.ModuleType("playwright")
+        sys.modules["playwright.sync_api"] = fake_api
+        zhihu_deliver._launch_playwright_browser = lambda _pw: _Browser()
+        zhihu_deliver.bridge_session = _fake_bridge
+        zhihu_deliver.run_cli = _fake_run_cli
+        zhihu_deliver._readback_zhihu_draft = _fake_readback
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
+    finally:
+        if saved["api"] is None:
+            sys.modules.pop("playwright.sync_api", None)
+        else:
+            sys.modules["playwright.sync_api"] = saved["api"]
+        if saved["mod"] is None:
+            sys.modules.pop("playwright", None)
+        else:
+            sys.modules["playwright"] = saved["mod"]
+        zhihu_deliver._launch_playwright_browser = saved["launch"]
+        zhihu_deliver.bridge_session = saved["bridge"]
+        zhihu_deliver.run_cli = saved["run"]
+        zhihu_deliver._readback_zhihu_draft = saved["readback"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert rc == 2
+    receipt = json.loads((tmp_path / "zhihu-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "readback_verify"
+    assert receipt["readback_check"]["title_ok"] is False
+    assert receipt["readback_check"]["ok"] is False
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -229,8 +352,10 @@ if __name__ == "__main__":
         ("test_zhihu_deliver_dry_run_end_to_end", test_zhihu_deliver_dry_run_end_to_end),
         ("test_zhihu_execute_refuses_when_delivery_gate_denies", test_zhihu_execute_refuses_when_delivery_gate_denies),
         ("test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay", test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay),
+        ("test_zhihu_blocks_non_1024_account_and_publish_claim", test_zhihu_blocks_non_1024_account_and_publish_claim),
+        ("test_zhihu_readback_title_mismatch_fails_verification", test_zhihu_readback_title_mismatch_fails_verification),
     ]:
         with tempfile.TemporaryDirectory() as td:
             fn(Path(td))
         print(f"[ OK ] {name}")
-    print("All 7 zhihu_deliver tests passed.")
+    print("All 9 zhihu_deliver tests passed.")

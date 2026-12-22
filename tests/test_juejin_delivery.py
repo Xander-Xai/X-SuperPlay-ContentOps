@@ -184,6 +184,58 @@ def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path:
     assert any((tmp_path / "attempts").iterdir())
 
 
+def test_juejin_blocks_non_1024_account_and_publish_claim(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import juejin_deliver
+
+    cover = tmp_path / "assets" / "cover-16x9.png"
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    cover.write_bytes(b"\x89PNG\r\n\x1a\n")
+    (tmp_path / "article.md").write_text(_good_body(), encoding="utf-8")
+    base = {
+        "title": "从 Demo 到可交付：Agent 工程化落地拆解",
+        "category": "人工智能",
+        "tags": ["AI Agent", "Python", "工程实践"],
+        "digest": "拆解本地 Agent 工程化落地的三个关键门禁与验证闭环。",
+    }
+
+    locked = dict(base, account_slug="x-superplay-future-intelligence")
+    (tmp_path / "brief.json").write_text(json.dumps(locked, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "BLOCKED"
+    assert receipt["failed_stage"] == "brief_check"
+    assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
+
+    claiming = dict(base, account_slug="x-superplay-1024", publish_authorized=True)
+    (tmp_path / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
+    assert receipt["published"] is False
+
+    upstream = dict(base, account_slug="x-superplay-1024", schema="contentops.graphic-delivery-brief/v1",
+                    platform="juejin")
+    (tmp_path / "brief.json").write_text(json.dumps(upstream, ensure_ascii=False), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = juejin_deliver.main([
+            "--project", str(tmp_path), "--cover", str(cover), "--require-upstream-review",
+        ])
+    assert rc == 2
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "upstream_review"
+    assert receipt["upstream_gate"] == "BLOCKED"
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -195,6 +247,7 @@ if __name__ == "__main__":
         ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_juejin_blocks_non_1024_account_and_publish_claim", test_juejin_blocks_non_1024_account_and_publish_claim, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -202,4 +255,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 7 juejin_delivery tests passed.")
+    print("All 8 juejin_delivery tests passed.")

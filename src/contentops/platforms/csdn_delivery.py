@@ -56,8 +56,14 @@ def validate_csdn_package(
     brief: dict[str, Any],
     md_text: str,
     cover_path: Path,
+    require_cover: bool = True,
 ) -> CsdnCheckResult:
-    """Run all deterministic CSDN quality, image, cover, and anti-AI-slop gates."""
+    """Run all deterministic CSDN quality, image, cover, and anti-AI-slop gates.
+
+    ``require_cover=False`` lets the caller run the content gates and the
+    delivery gate before a ``--regen-cover`` Playwright render; the full check
+    with ``require_cover=True`` still runs afterwards.
+    """
     blockers: list[str] = []
     warnings: list[str] = []
 
@@ -131,9 +137,9 @@ def validate_csdn_package(
 
     # 16:9 Cover check.
     cover_size: tuple[int, int] | None = None
-    if not cover_path.is_file():
+    if require_cover and not cover_path.is_file():
         blockers.append(f"COVER_MISSING:{cover_path}")
-    else:
+    elif require_cover:
         try:
             with Image.open(cover_path) as cov:
                 cover_size = cov.size

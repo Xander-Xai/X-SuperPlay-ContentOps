@@ -102,5 +102,48 @@ class GraphicDailyTests(unittest.TestCase):
                 self.assertEqual(target["status"], "BLOCKED")
 
 
+    def test_weibo_role_and_shared_account_policy(self):
+        report = daily.plan(self.root, self.manifest)
+        weibo_rows = [row for row in report["targets"] if row["platform"] == "weibo"]
+        self.assertEqual({row["role"] for row in weibo_rows}, {"headline-article+feed"})
+        for row in weibo_rows:
+            self.assertEqual(row["allowed_accounts"], ["x-superplay-1024"])
+            if row["account"] == daily.ACCOUNTS[1]:
+                self.assertFalse(row["account_allowed"])
+                self.assertIn("ADAPTER_LOCKED_TO_1024", row["blockers"])
+                self.assertEqual(row["status"], "BLOCKED")
+            else:
+                self.assertTrue(row["account_allowed"])
+
+    def test_weibo_prefers_brief_json_and_refuses_ambiguous_inputs(self):
+        row = next(item for item in self.manifest["targets"]
+                   if item["platform"] == "weibo" and item["account"] == daily.ACCOUNTS[0])
+        project = self.root / row["project"]
+        (project / "weibo-post.json").unlink()
+        self.write(project / "brief.json", {
+            "schema": "contentops.graphic-delivery-brief/v1",
+            "platform": "weibo",
+            "account_slug": row["account"],
+            "title": "Weibo brief fixture",
+            "content_id": "daily-001",
+            "article_path": "article.md",
+        })
+        report = daily.plan(self.root, self.manifest)
+        updated = next(item for item in report["targets"] if item["platform"] == "weibo"
+                       and item["account"] == daily.ACCOUNTS[0])
+        self.assertNotIn("TARGET_COPY_UNREADABLE", updated["blockers"])
+        self.assertTrue(updated["copy_sha256"])
+
+        self.write(project / "weibo-post.json", {
+            "account_slug": row["account"],
+            "title": "Different legacy title",
+            "content_id": "daily-001",
+        })
+        report = daily.plan(self.root, self.manifest)
+        updated = next(item for item in report["targets"] if item["platform"] == "weibo"
+                       and item["account"] == daily.ACCOUNTS[0])
+        self.assertIn("TARGET_COPY_UNREADABLE", updated["blockers"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,10 @@
 
 Prevents free-styling by locking the target account's promise, core audience,
 selected pillar, and forbidden constraints into ``brief.json`` before writing.
+
+Kept as a backward-compatible WeChat wrapper over
+:mod:`contentops.platforms.graphic_brief`; new callers can use
+``scripts/graphic_brief.py`` for every graphic platform.
 """
 
 from __future__ import annotations
@@ -17,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.accounts import load_account  # noqa: E402
+from contentops.platforms import graphic_brief  # noqa: E402
+import console_io  # noqa: E402
 
 
 def build_brief(
@@ -32,40 +37,23 @@ def build_brief(
     cover_art: str = "",
     highlights: list[str] | None = None,
 ) -> dict[str, Any]:
-    dna_path = ROOT / "config" / "accounts" / f"{account_slug}.json"
-    if not dna_path.is_file():
-        raise SystemExit(f"BLOCKED: 账号 DNA 不存在 {dna_path}")
-    dna = load_account(dna_path)
-    declared_pillars = [
-        str(p.get("name")).strip()
-        for p in (dna.get("content_pillars") or [])
-        if isinstance(p, dict) and str(p.get("name") or "").strip()
-    ]
-    resolved_pillar = pillar.strip()
-    if not resolved_pillar and declared_pillars:
-        resolved_pillar = declared_pillars[0]
-    if declared_pillars and resolved_pillar not in declared_pillars:
-        raise SystemExit(
-            f"BLOCKED: pillar {resolved_pillar!r} 不在账号 {account_slug} 的 content_pillars {declared_pillars} 中"
+    try:
+        return graphic_brief.build_delivery_brief(
+            platform="wechat_article",
+            account_slug=account_slug,
+            topic=topic,
+            pillar=pillar,
+            title=title,
+            digest=digest,
+            cover_hook=cover_hook,
+            cover_subtitle=cover_subtitle,
+            cover_art=cover_art,
+            highlights=highlights,
+            schema=graphic_brief.GZH_BRIEF_SCHEMA,
+            root=ROOT,
         )
-    return {
-        "schema": "contentops.gzh-brief/v1",
-        "account_slug": account_slug,
-        "account_name": dna.get("account", account_slug),
-        "role": dna.get("role", ""),
-        "promise": dna.get("promise", ""),
-        "pillar": resolved_pillar,
-        "topic": topic.strip(),
-        "audience": list(dna.get("audience") or [])[:4],
-        "forbidden": list((dna.get("brand") or {}).get("forbidden_effects") or []),
-        "title": (title or topic).strip(),
-        "digest": digest.strip(),
-        "cover_title": (cover_hook or title or topic).strip(),
-        "cover_kicker": f"{resolved_pillar} · NO.01",
-        "cover_subtitle": cover_subtitle.strip(),
-        "cover_art": cover_art.strip(),
-        "highlights": highlights or [],
-    }
+    except graphic_brief.BriefBuildError as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--highlight", action="append", default=[], help="Up to 3 key takeaways")
     parser.add_argument("--out", required=True, help="Output brief.json path")
     args = parser.parse_args(argv)
+    console_io.configure_stdio()
 
     brief = build_brief(
         account_slug=args.account,
@@ -96,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path = Path(args.out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(brief, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": brief["pillar"]}, ensure_ascii=False))
+    console_io.emit_json({"ok": True, "out": str(out_path), "account_slug": args.account, "pillar": brief["pillar"]})
     return 0
 
 

@@ -47,7 +47,7 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "vendor" / "wechatpy"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import load_account  # noqa: E402
-from contentops.platforms import wechat_draft  # noqa: E402
+from contentops.platforms import delivery_gate, wechat_draft  # noqa: E402
 
 ATTEMPT_ROOT = ROOT / ".runtime" / "wechat-official-draft-attempts"
 
@@ -305,6 +305,23 @@ def main(argv: list[str] | None = None) -> int:
         "metrics": "NONE",
         "secrets_echoed": False,
     }
+
+    # Defence in depth: the unified entry (gzh_deliver.py) already ran the
+    # shared brief gate, but the transport itself must never accept a
+    # publish_authorized claim or a platform refusal.
+    gate = delivery_gate.authorize_delivery(
+        "wechat_article",
+        blockers=[],
+        publish_authorized_claim=bool(article.get("publish_authorized")),
+        mode="draft",
+    )
+    receipt["gate"] = gate.to_dict()
+    if not gate.allowed:
+        receipt["status"] = "BLOCKED"
+        receipt["reason"] = "; ".join(gate.reasons)
+        _write_receipt(receipt, args)
+        _emit(receipt)
+        return 2
 
     def report_prior_attempt(marker: Path) -> int:
         prior = wechat_draft.load_attempt(marker)
