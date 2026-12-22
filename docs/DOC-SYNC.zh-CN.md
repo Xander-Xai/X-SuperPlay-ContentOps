@@ -22,6 +22,18 @@ translation_status: synced
 
 "保持文档最新"这句话不是机制。**一个日期 + 一个会失败的检查**才是。
 
+## 文档归属与生命周期
+
+| 信息 | 维护来源 | 在这里更新什么 |
+| --- | --- | --- |
+| 导航与上手 | [README](../README.md) 和[索引](INDEX.zh-CN.md) | 入门步骤、文档入口及现行、提案、历史标识 |
+| 开放任务与评审 | [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 和 [PR](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) | 实时状态、阻碍与处置。任务快照在 Git 之外按需重新生成。 |
+| 当前能力和运行现状 | [CURRENT-STATE](CURRENT-STATE.zh-CN.md)、平台状态与实际证据 | 维护简明能力与验收摘要；各平台状态由状态页和注册表维护，实跑结果引用回执。 |
+| 需求与执行 | 适用的 PRD/Spec、[运行手册](RUNBOOK.zh-CN.md)和[测试计划](TEST-PLAN.zh-CN.md) | Spec 定义范围与验收，运行手册维护可执行命令，测试计划记录验证方式。 |
+| 决策、研究与历史 | [索引里的决策、研究和历史记录](INDEX.zh-CN.md#历史记录与审计) | 保留已接受的决策和带日期的观察。链接替代条目，已有 Git 记录的旧状态使用固定提交链接。 |
+
+通过索引查找现行文档、提案与历史记录。提案通过后，在同一 PR 更新现行契约或决策及其索引入口。依赖页面链接维护来源。当前事实转为历史时，导航指向带日期的原始记录，保留稳定的证据链接。
+
 ## 契约
 
 每份被跟踪的文档在开头写一行验证声明：
@@ -51,9 +63,9 @@ translation_status: synced
 | 文档 | 覆盖内容 |
 |---|---|
 | `README.md` / `README.en.md` | 仓库状态表、入口命令 |
-| `docs/CURRENT-STATE.md` | 当前跑什么、带日期的 Git 快照 |
+| `docs/CURRENT-STATE.md` | 当前能力、验收边界及历史入口 |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | 注册表记录、各平台阻断原因 |
-| `docs/DEVELOPMENT-PLAN.md` | 里程碑状态与退出标准 |
+| `docs/DEVELOPMENT-PLAN.md` | 原生产里程碑和现行验收入口 |
 | `docs/TEST-PLAN.md` | 套件清单与 CI 接线 |
 | `docs/RUNBOOK.md` | 可执行命令 |
 | `docs/ARCHITECTURE.md` | 边界、组件地图、规则 |

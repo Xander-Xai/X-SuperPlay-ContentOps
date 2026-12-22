@@ -1,5 +1,7 @@
 # 今日头条（1024）全链路交付与问题台账
 
+> 账号专项技术记录。当前获准的通道、账号和实跑验收见[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)。本页现象供对照排查，实收状态由对应的授权回执记录。
+
 ## 唯一主链路
 
 - 排版与硬门禁：[toutiao_theme.py](../src/contentops/graphic/toutiao_theme.py)

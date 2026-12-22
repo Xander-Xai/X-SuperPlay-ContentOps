@@ -7,18 +7,7 @@
 
 > Last verified: 2026-12-22 on `main` at `dc1620d5`. The seven-platform account allowlist and delivery entry points are documented in the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md). Open work is tracked in [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues).
 >
-> Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Graphic-line consolidation follows Spec v0.3 §2.3 (PR #386); `wechat_article` unified draft/theme pipeline lands first. Milestone scope and publication policy unchanged.
-> Last verified: 2026-12-17 (X local candidate). Reuse #262/#257/#224; the writing-experience ledger and account identity are the only X closeout here. No new milestone, content format, media engine, or deployment scope.
-> Last verified: 2026-12-13 — the P0-07 paid-request lease gained a supported recovery path (orphan/claim/reconcile console) and success is bound to a durable artifact; milestone scope and ordering unchanged.
-> Last verified: 2026-12-12 (integration branch) — the M1 X daily-ops vertical slice is delivered (read-only daily status/queue/candidates/missing inputs, advisory reply, long-form `NOT_SUPPORTED`) and the remaining P0-01..P0-07 guards are complete; milestone scope and ordering unchanged.
-> Last verified: 2026-12-11 (P0 security branch) — re-read the P0-01..P0-07 diffs; milestone scope and ordering unchanged; no unrelated facts changed.
-> Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
-> Last verified: 2026-12-08. Re-read the X V2.0-R1 diff (experimental cadence, text-first default, short-post review scoping, status compatibility); no unrelated facts in this document changed.
-> Last verified: 2026-11-26. #219 shared copy and offline graphic paths reviewed; #219 merged on `main` (12f9065d).
-> Last verified: 2026-11-26 (editorial planning slice; previous checkpoints remain historical).
-> Last verified: 2026-11-21. M5 ASR/subtitle stages were checked against the extracted compatibility facades in #204/#205; the milestone's human-review and delivery blockers remain unchanged.
-> Last verified: 2026-11-14: X original-post contract now offers explicit text-only and raster+ALT modes plus strict technical versus general-interest human review. No live platform outcome claimed; CI of this change is tracked in its PR.
-> X policy: Strategy canonical SOP and registered account DNA; source metrics and publishing still require human verification.
+> Earlier verification entries are preserved in the [2026-12-22 development plan snapshot](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/DEVELOPMENT-PLAN.md).
 
 ## Status legend
 

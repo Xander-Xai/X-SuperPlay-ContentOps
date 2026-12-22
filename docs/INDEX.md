@@ -2,16 +2,16 @@
 
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 
-> Single navigation hub. One fact, one owner. Other docs link, never duplicate.
+> Start with the question you need to answer. [Documentation governance](DOC-SYNC.md#document-ownership-and-lifecycle) defines where each kind of information is maintained.
 
 ## Quick Start
 
 1. [README.md](../README.md) — What this repo is, why it exists, status, quick start
-2. [CURRENT-STATE.md](CURRENT-STATE.md) — What runs today (verified facts only)
+2. [CURRENT-STATE.md](CURRENT-STATE.md) — Current capability, acceptance boundaries and evidence
 3. [ARCHITECTURE.md](ARCHITECTURE.md) — System boundaries and component diagram
 4. [PRD.md](PRD.md) — Product requirements and acceptance criteria
 5. [RUNBOOK.md](RUNBOOK.md) — Real executable commands (derived from code)
-6. [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md) — M0–M6 milestones
+6. [Open Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — Current work and review status
 7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — Video/content/fact quality gates
 8. [TEST-PLAN.md](TEST-PLAN.md) — Test strategy and coverage
 
@@ -19,7 +19,7 @@
 
 - [SOURCE-ARTIFACT-CONTRACT.md](SOURCE-ARTIFACT-CONTRACT.md) — SourceArtifact schema
 - [MEDIA-PROVIDER-CONTRACT.md](MEDIA-PROVIDER-CONTRACT.md) — MediaProvider interface
-- [PLATFORM-INTEGRATION-STATUS.md](PLATFORM-INTEGRATION-STATUS.md) — What this branch can do per platform; GitHub as proof infrastructure; Easel coverage
+- [PLATFORM-INTEGRATION-STATUS.md](PLATFORM-INTEGRATION-STATUS.md) — Platform capabilities, configured states and integration blockers
 - [EASEL-CAPABILITY-INVENTORY.md](EASEL-CAPABILITY-INVENTORY.md) — Upstream-declared vs integrated vs executable vs production-allowed Easel capabilities
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) — Delivery-layer adapter interface; no second registry, no second production engine
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) — Ordered lifecycle stages, owners, current state and receipts
@@ -37,35 +37,30 @@
 - [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) — authoritative X interaction triage (REPLY_DRAFT / OBSERVE / SKIP, one-draft default, MANUAL_ONLY); host-loaded Skills live in [skills/x-organic-growth-operator/](../skills/x-organic-growth-operator/SKILL.md) and [skills/x-high-engagement-copywriter/](../skills/x-high-engagement-copywriter/SKILL.md)
 - [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — cross-platform local feedback loop (local-only pilot; no real metrics imported)
 - [METRICS-REVIEW.md](METRICS-REVIEW.md) — manual post-publication metrics import; no login, scraping or estimation
-- [OVERSEAS-CHANNEL-CANDIDATES-20261111.md](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — **proposed / not executable** overseas channel research catalog
 - [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — local editorial planning and the public learning/building outcome intake convention
-
-## Motion assets (draft)
-
-- [motion-asset-handoff-draft.md](motion-asset-handoff-draft.md) — **DRAFT, not implemented or authorized**: external motion asset handoff contract
-- [motion-source-rights-ledger-20261102.md](motion-source-rights-ledger-20261102.md) — **DRAFT / not rights-cleared**: motion source rights ledger
+- [TOUTIAO-1024-DELIVERY.md](TOUTIAO-1024-DELIVERY.md) — Account-scoped troubleshooting notes; current authorization and acceptance are in the platform delivery spec
 
 
 ## Upstream
 
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel pin policy, upgrade process, compatibility matrix
-- TrendRadar pin: `runtime/trendradar.lock.json` (v6.11.0, commit `ceabb027`), vendored at `.runtime/trendradar/v6.11.0/`, recorded in `docs/CURRENT-STATE.md` — no dedicated policy doc yet
+- [TrendRadar lock](../runtime/trendradar.lock.json) — Pinned upstream version
 
-## Milestone plans
+## Active delivery and acceptance
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 active contract for the seven graphic delivery entries, brief/receipt/account locks, and rule-based GitHub governance
-- [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — **PROPOSED**: first-publication asset capture, Markdown for Obsidian and an optional Wiki, derived SQLite analytics, and AI feedback acceptance criteria
-- [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md) — **PROPOSED**: repository assessment, GitHub and platform references, and acceptance criteria from evidence-led creation to operating review
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — One-page architecture guide separating shared core vs per-platform customization across graphic (7) and video (6) lines
-
-- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) ([EN](PRD-EASEL-V030-FOUNDATION.en.md)) — Easel v0.3.0 foundation adoption: two-step engine-then-cockpit migration, M0–M4, publishing tiers — **Proposed, awaiting Founder approval**
+- [REAL-DELIVERY-ACCEPTANCE.md](REAL-DELIVERY-ACCEPTANCE.md) — Dual-account video acceptance procedure and required evidence for #199
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md) ([EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)) — clip backends on the Easel timeline: pinned Remotion P0, Motion Canvas and Manim blocked, account evidence rules unchanged
-- [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md) — docs / skills / branch / upstream-pin convergence — **accepted 2026-11-01; steps 3–5 landed later**
-- [M4-H3-PLAN.md](M4-H3-PLAN.md) — M4 MiniMax H3 video (Issue #22) — **implemented**
-- [M4.5-MEDIA-CONVERGENCE-PLAN.md](M4.5-MEDIA-CONVERGENCE-PLAN.md) — M4.5 media convergence (Issue #27) — **implemented**
-- [ENHANCED-GOLDEN-PLAN.md](ENHANCED-GOLDEN-PLAN.md) — Enhanced Golden A/B/C/D — **next executable phase after convergence**
-- [m5-baseline/m5-characterization-2026-11-10.md](m5-baseline/m5-characterization-2026-11-10.md) — pass counts a structural M5 refactor must preserve (slice 1 of #140)
+
+## Proposals and drafts
+
+- [SPEC-KNOWLEDGE-AND-ANALYTICS.md](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — Publication asset capture, portable Markdown and derived analytics
+- [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md) — External benchmarks and staged creation-to-operations acceptance
+- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md) ([EN](PRD-EASEL-V030-FOUNDATION.en.md)) — Workbench adoption and approval boundaries
+- [OVERSEAS-CHANNEL-CANDIDATES-20261111.md](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — Overseas-channel research
+- [motion-asset-handoff-draft.md](motion-asset-handoff-draft.md) · [Motion source rights ledger](motion-source-rights-ledger-20261102.md) — Draft handoff and pending rights review
 
 ## Governance
 
@@ -126,7 +121,14 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 
 - [../research/README.md](../research/README.md) — Research index and archive
 
-## Audit
+## Historical records and audits
+
+- [Current State snapshot, 2026-12-22](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [简体中文](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) — Original reports and receipts, pinned to the verified commit
+- [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md) — Original production milestones and pointers to current acceptance
+- [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md) · [M4 H3 plan](M4-H3-PLAN.md) · [M4.5 convergence plan](M4.5-MEDIA-CONVERGENCE-PLAN.md) — Earlier delivery plans
+- [ENHANCED-GOLDEN-PLAN.md](ENHANCED-GOLDEN-PLAN.md) — October 2026 A/B/C/D experiment plan
+- [M5 characterization](m5-baseline/m5-characterization-2026-11-10.md) · [Baseline data](m5-baseline/m5-characterization-2026-11-10.json) — Dated baseline for #140
+- [Architecture refactor review, 2026-11-09](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md) — Branch-scoped proposal and historical assessment
 
 - [AUDIT-REPORT.md](AUDIT-REPORT.md) — **historical snapshot**: repository audit (2026-10-03); not the current state
 - [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) — **historical snapshot** (2026-11-10): start-to-finish subsystem map as of that date
@@ -158,5 +160,3 @@ REAL EXECUTION RECEIPT
 > RESEARCH
 > OLD PLAN
 ```
-
-- [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — Local editorial planning / 本地运营策划
