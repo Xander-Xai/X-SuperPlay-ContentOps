@@ -11,7 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
-> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧入口已禁止写草稿。七个平台已声明 `allowed_accounts`，各平台入口仍需落实账号校验。
+> 最后验证：2026-12-22，`main` @ `dc1620d5`。七平台的账号白名单与交付入口以[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)为准。开放任务以 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 为准。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。图文线收口遵循 Spec v0.3 §2.3（PR #386），首个合入 `wechat_article` 统一草稿与主题流水线；里程碑范围与发布政策未变。
 > 最后验证：2026-12-17（X 本地候选）。继承 #262/#257/#224，仅收尾已有经验台账与复盘身份，不新增里程碑、内容形式、媒体引擎或部署。
@@ -34,6 +34,7 @@ translation_status: synced
 | **PARTIAL** | 机制存在；某个具名退出标准未满足 |
 | **ACTIVE** | 当前工作 |
 | **NOT STARTED** | 无实现 |
+| **NOT_RUN** | 仍待实跑验收证据 |
 
 ## 里程碑
 
@@ -52,7 +53,7 @@ translation_status: synced
 | M5-M6 | 跨仓库 `SourceArtifact` 工作流与生产 E2E | **DONE（证据在 issue）** | `main` 上三次真实来源运行（#117、#119）通过自动与视觉 QC；Founder 审核 PASS 记录在 #6，已于 2026-11-10 关闭。注意：批准记录在 issue 里，而不是 APPROVED 的 `human-review.json` |
 | 内容路由 | 账号 DNA → 路线 → Brief → 现有流水线 | **DONE** | PR #114 / #118；15 个热点源对两个账号开放（#157） |
 | 交付层 | 各平台交付包、缩略图与仅草稿交接 | **DONE（打包）** | `video_deliver.py`、`platform_delivery.py`、`*_deliver.py`；仓库内 0 条交付回执 |
-| 发布 | 作品真的发到平台并记录 URL | **NOT STARTED** | 未绑定公开账号；除 `x` 外每条注册表记录仍为 `PLANNED`；发布计数 0 |
+| 发布 | 经授权发布，记录真实 URL 与运营证据 | **NOT_RUN** | 具体平台与账号的验收条件见[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) |
 | M5 阶段拆分（#140） | 把编排器拆成阶段模块 | **ACTIVE** | slice 1 已作为特征基线落地（#153） |
 | 收敛 | 文档、Skill、分支与固定版本收敛 | **DONE（2026-11-01 计划；步骤 3–5 后落地）** | [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md)；步骤 3–5 由 #114/#118 与 #132–#159 关闭 |
 
@@ -89,26 +90,23 @@ translation_status: synced
 - 每个都经过 Founder 审核。
 - 当前状态：已满足，但审核记录在 Issue #6，而不是每项目回执中。发布仍未获授权。
 
-### 发布 —— 下一个开放里程碑
+### 发布验收
 
-- 至少一条平台记录绑定公开账号。
-- 一条交付回执写下人真正看到的 URL。
-- 因该证据（而不是因为运行器存在）有一条注册表记录升到 `PLANNED` 之上。
+- 图文七平台的授权账号、原生交接、真实 URL、运营证据和整体通过条件见[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) §4。
 
-## 严格顺序
+## 历史生产里程碑顺序
 
 ```text
 M0 → G0.5 → G0.6 → M1 → M2.0 → M2-M4 → M4.5 → M5 → M5-M6 → 发布
 ```
 
-不得跳步。实现存在但退出标准未满足的里程碑仍保持开放。
+这条顺序记录原生产链里程碑。当前平台验收按平台交付 Spec 及关联 Issue 跟踪。
 
-## 当前重点
+## 当前任务入口
 
-1. 发布证据：交付运行器已经建好，但没有任何作品持有真实平台 URL，也没有绑定公开账号。
-2. 权利清理（Issue #51、#56），它们把公众号与小红书记录压在 `PLANNED`。
-3. M5 阶段拆分（#140），由已记录的特征基线守住。
+1. 平台交付验收与证据要求见[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)。
+2. 任务的实时状态与处置见 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues)。
 
 运营策划 V1（#216）：本地需求与同行案例、建议选题评分、成本分级、原生变体、日历与系列规划；不改变研究、版权或发布门禁。详见 [EDITORIAL-OPS.md](EDITORIAL-OPS.md).
 
-#211/#208 候选分支：从现有已审核 VIDEO 文案逐字派生 GRAPHIC_TEXT，共享文案 ID、研究/文案摘要、Bundle、claim/evidence 绑定；独立素材与审核。新增六个非 X 平台离线打包入口，不创建平台草稿、升级状态或发布。X 与小红书图文排除；当前仅同仓 projects/、同 Bundle、同账号 treatment、同主题的逐字派生，已通过 PR #219 合并到 `main`（12f9065d）；#211/#208 仍开放，等待真实双格式验收。
+历史交付：PR #219（`12f9065d`）实现把已审核的 VIDEO 文案逐字投影为 GRAPHIC_TEXT，保留共同的事实与证据引用，分别审核素材。该交付覆盖六个离线导出渠道。[#211](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/211) 和 [#208](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/208) 已于 2026-12-08 关闭。
