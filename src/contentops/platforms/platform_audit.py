@@ -300,3 +300,39 @@ def audit(platform_id: str, title: str, body: str, *, rules: dict[str, Any]) -> 
         "blockers": blockers,
         "warnings": warnings,
     }
+
+
+def audit_copy_style(
+    text: str,
+    *,
+    account_slug: str = "",
+    extra_cliches: Iterable[str] = (),
+    copy_format: str = "article",
+    root: Any = None,
+) -> dict[str, Any]:
+    """Unified copy-style & de-AI diagnostic across all 7 graphic platforms.
+
+    Combines ``SHARED_AI_CLICHES``, account-level ``banned_tones`` from
+    ``style_samples``, and ``copy_quality.diagnose(format=copy_format)``.
+    Read-only advisory output; never rewrites user copy or approves delivery.
+    """
+    from contentops.workflow import copy_quality
+    from contentops.workflow.style_samples import banned_phrases
+
+    account_banned = (
+        banned_phrases(account_slug, root=root)
+        if account_slug and root is not None
+        else banned_phrases(account_slug) if account_slug else ()
+    )
+    phrases = compose_ai_cliches((*extra_cliches, *account_banned))
+    cliche_hits = find_ai_cliches(text, phrases)
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    cq = copy_quality.diagnose(lines, format=copy_format) if lines else {"score": 0, "findings": []}
+    return {
+        "schema": "contentops.copy-style-audit/v1",
+        "account_slug": account_slug or None,
+        "copy_quality_score": cq.get("score", 0),
+        "cliche_hits": cliche_hits,
+        "findings": cq.get("findings", []),
+        "production_ready": False,
+    }

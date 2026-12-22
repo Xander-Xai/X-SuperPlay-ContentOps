@@ -480,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.execute:
         if not args.skip_preview_png:
             _render_preview_png(preview_path, preview_png)
+        from contentops.platforms import platform_audit
+
         payload = graphic_brief.receipt_envelope(
             PLATFORM,
             schema=SCHEMA,
@@ -497,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
                 "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "audit": audit,
+                "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
                 "schema_state": brief_validation.schema_state,
             },
         )

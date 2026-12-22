@@ -491,9 +491,17 @@
     },
     {
       "name": "docs/readme-registry-status-note",
-      "pr": "TBD",
+      "pr": 415,
       "created": "2026-12-22",
       "purpose": "clarify registry status vs delivery-code readiness in README.md and README.en.md",
+      "status": "merged",
+      "expires": "2027-01-21"
+    },
+    {
+      "name": "feat/style-samples-and-copy-quality",
+      "pr": 416,
+      "created": "2026-12-22",
+      "purpose": "add per-account personal style-sample store/CLI and shared copy-style audit across graphic platforms",
       "status": "active",
       "expires": "2027-01-21"
     }

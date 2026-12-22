@@ -1,0 +1,21 @@
+{
+  "schema": "contentops.style-samples/v1",
+  "account_slug": "x-superplay-1024",
+  "cadence_rules": [
+    "短句为主，直接讲实测过程和踩坑点，不做宏大铺垫",
+    "每段尽量带上具体数字、命令、截图锚点或真实结果",
+    "结尾给明确结论或可复现下一步，不强行升华说教"
+  ],
+  "samples": {
+    "openings": [],
+    "pitfalls": [],
+    "verdicts": [],
+    "banned_tones": [
+      { "text": "总而言之", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "综上所述", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "值得注意的是", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "赋能", "source": "baseline", "status": "VERIFIED_OWNER" },
+      { "text": "抓手", "source": "baseline", "status": "VERIFIED_OWNER" }
+    ]
+  }
+}
