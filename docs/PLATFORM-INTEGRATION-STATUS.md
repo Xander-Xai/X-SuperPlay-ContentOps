@@ -9,7 +9,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-22, PR #404 (`28e1ef58`). `wechatsync:x` has `draft_only: false`. Weibo uses `pack_projection: text` for review and `native_format: html` for Headline Articles. The seven `allowed_accounts` lists declare candidates. X still requires identity resolution.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.
 >
 > Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
 > Last verified: 2026-12-13 (post-merge #259). Re-read `delivery_gate.py` and
@@ -88,16 +88,16 @@ disagreement stays visible: a platform can have a spec and still be `PLANNED`.
 to seven platforms. Three of them have no registry row, by design — a delivery
 channel is not a platform status:
 
-| Platform | Registry row | Channels |
-|---|---|---|
-| `wechat_article` | yes | api, browser_bridge |
-| `zhihu` | yes | browser_bridge (no official write API; only the logged-in bridge) |
-| `csdn` | yes | browser_bridge |
-| `x` | yes | api, browser_bridge |
-| `juejin` | **no** | browser_bridge |
-| `toutiao` | **no** | browser_bridge |
-| `weibo` | **no** | browser_bridge |
-| `xiaohongshu_image` | **no** — listed under `excluded` | — |
+| Platform | Registry row | Canonical entry | Channel | Allowed accounts |
+|---|---|---|---|---|
+| `wechat_article` | yes, `PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`, `x-superplay-1024` |
+| `zhihu` | yes, `PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-1024` |
+| `csdn` | yes, `PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-1024` |
+| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | no draft channel; `wechatsync:x` `draft_only: false` | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
+| `juejin` | **no** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-1024` |
+| `toutiao` | **no** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-1024` |
+| `weibo` | **no** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-1024` |
+| `xiaohongshu_image` | **no** — `excluded` | — | — | — |
 
 `xiaohongshu_image` was removed from the registry and excluded from the graphic
 line on 2026-11-09 by operator instruction: the whole Xiaohongshu platform

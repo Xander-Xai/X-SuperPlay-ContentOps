@@ -11,7 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 投递门禁（14/14）与图文工作流（34/34）离线测试通过。微博标题与废弃 dispatch 自检通过。缺少外部 CLI 和 Tweepy，两项环境检查受阻。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `tests/test_wechat_theme.py` 并接入 `.github/workflows/ci.yml`，`tests/test_wechat_draft.py` 扩充至 23 项（双账号凭据槽位、正文图 CDN 改写与回读归一化）。
 > 最后验证：2026-12-17（X 本地候选）。学习回路与私有经验测试覆盖账号诊断、范围召回、同龄对照、不完整和负向反馈拒绝升级。只用合成数据，不读个人运营库。
@@ -79,6 +79,12 @@ python tests/test_media_convergence.py
 
 | 套件 | 文件 | 数量 | CI |
 |---|---|---:|---|
+| 交付简报契约 | `tests/test_delivery_brief.py` | 已接入 CI | 是 |
+| Bundle 草案准备 | `tests/test_bundle_draft.py` | 已接入 CI | 是 |
+| 图文 Studio 投影 | `tests/test_graphic_studio.py` | 已接入 CI | 是 |
+| 七平台日计划 | `tests/test_graphic_daily.py` | 已接入 CI | 是 |
+| 人工发布回填 | `tests/test_graphic_operations.py` | 已接入 CI | 是 |
+| X 长文兄弟记录 | `tests/test_x_longform.py` | 已接入 CI | 是 |
 | 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |

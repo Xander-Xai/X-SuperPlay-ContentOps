@@ -10,7 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
-> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 离线审阅请用 `platform_delivery.py pack`。`graphic_deliver.py login` 仅打开登录页，附加 `--then-deliver` 会在启动浏览器前返回 2。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py` 只读。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增公众号入口：`scripts/gzh_brief.py`、`scripts/gzh_deliver.py`（仅止步草稿、不群发）及走 `process_utils.hidden_run` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 支持双账号凭据槽位（`WECHAT_1_*` / `WECHAT_2_*`）。
 > 最后验证：2026-12-17（X 本地候选）。离线复盘走 `x_learning_loop.py analyze`，私有经验走 `x_experience_ledger.py`；见 [X 本地学习手册](X-LOCAL-LEARNING-LOOP.md) 的输入与权限要求。
@@ -315,23 +315,39 @@ python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
 python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
 python scripts\platform_delivery.py list
-python scripts\platform_delivery.py pack  --package projects\bundle-dual-line-graphic\receipts\graphic-package.json
+python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
+python scripts\zhihu_deliver.py --help
+python scripts\juejin_deliver.py --help
+python scripts\toutiao_deliver.py --help
+python scripts\csdn_deliver.py --help
+python scripts\weibo_deliver.py --help
+python scripts\x_deliver.py --help
+python scripts\x_longform.py --help
+python scripts\graphic_daily.py --help
+python scripts\graphic_operations.py --help
+python scripts\bundle_draft.py --help
+python scripts\graphic_studio.py --help
 ```
 
 - `video_deliver.py dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
   缺任一项时它只打印将要执行的 argv。
-- `graphic_deliver.py` 与 `platform_delivery.py dispatch` 保留门禁拒绝原因。
-  门禁允许时仍返回 2 和 `DEPRECATED_ENTRY_POINT`，包括 dispatch 的预演模式。
-- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，
-  绝不被导入。
+- 图文交接用 `graphic_brief.py`，再调用一个 `scripts/*_deliver.py`。不要使用 `graphic_deliver.py --all`。
+  该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
+  `login --then-deliver` 被拒绝。
+- `graphic_daily.py` 只计划。`graphic_operations.py` 登记人工发布；草稿回执不是发布。
+  `bundle_draft.py` 与 `graphic_studio.py` 不发布。
+- `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
+- 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不被导入。
 
 ## 5.9 公众号工作流状态
 
 ```powershell
-python scripts\gzh_workflow_run.py --workflow <公众号工作区> --article <文章目录>
+python scripts\gzh_deliver.py --help
 python scripts\gzh_runtime.py status
 ```
+
+`gzh_workflow_run.py` 只读诊断，不是交付步骤。
 
 `gzh_workflow_run.py` 运行只读链路（运行时依赖 → 身份 → 矩阵校验 → 洁净室检查 →
 SDK 适配器自检 → 10 项门禁检查）并写出状态回执。它从不推进门禁，被阻断的门禁会

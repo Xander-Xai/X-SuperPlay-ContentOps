@@ -15,7 +15,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
-> 最后验证：2026-12-22，PR #404 (`28e1ef58`). `wechatsync:x` 已设 `draft_only: false`。微博离线审阅使用 `pack_projection: text`，头条文章保留 `native_format: html`。七个平台的 `allowed_accounts` 声明候选账号，X 仍需核验身份。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。
 >
 > 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
@@ -82,16 +82,16 @@ translation_status: synced
 `config/platforms/graphic-platforms.yaml` 把图文线塑形并交接给七个平台。其中三个按设计
 没有注册表记录 —— 交付渠道不是平台状态：
 
-| 平台 | 注册表记录 | 渠道 |
-|---|---|---|
-| `wechat_article` | 有 | api、browser_bridge |
-| `zhihu` | 有 | browser_bridge（无官方写接口，只保留已登录态桥） |
-| `csdn` | 有 | browser_bridge |
-| `x` | 有 | api、browser_bridge |
-| `juejin` | **无** | browser_bridge |
-| `toutiao` | **无** | browser_bridge |
-| `weibo` | **无** | browser_bridge |
-| `xiaohongshu_image` | **无** —— 记在 `excluded` 下 | — |
+| 平台 | 注册表记录 | 权威入口 | 通道 | 允许账号 |
+|---|---|---|---|---|
+| `wechat_article` | 有，`PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `zhihu` | 有，`PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-1024` |
+| `csdn` | 有，`PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-1024` |
+| `x` | 有，`INTEGRATED`，`MANUAL_ONLY` | `scripts/x_deliver.py`、`scripts/x_longform.py` | 无草稿通道；`wechatsync:x` `draft_only: false` | 英文、1024、未来智能（不继承 handle） |
+| `juejin` | **无** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-1024` |
+| `toutiao` | **无** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-1024` |
+| `weibo` | **无** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-1024` |
+| `xiaohongshu_image` | **无** —— `excluded` | — | — | — |
 
 `xiaohongshu_image` 已于 2026-11-09 按运营指令移出注册表并排除出图文线：整个小红书平台
 归 VIDEO 线。该排除记录在规格文件中，不是隐含约定。

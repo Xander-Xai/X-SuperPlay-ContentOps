@@ -4,7 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
-> 最后验证：2026-12-22，PR #404 (`28e1ef58`). 交接请用各平台的 `*_deliver.py`。旧批量入口与 dispatch 均拒绝写入，X 仅限人工操作（`MANUAL_ONLY`）。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。交接用 `scripts/*_deliver.py` 与 `x_longform.py`。旧批量入口与 dispatch 失败即关闭（`DEPRECATED_ENTRY_POINT`）。X 仅人工。注册表仍为 1 `INTEGRATED` / 8 `PLANNED`。实账号回读为 `NOT_RUN`。
 >
 > 最后验证：2026-12-21，基线 `07f10311`。7 个图文平台的权威入口是 `scripts/*_deliver.py`。注册表仍为 9 行（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。
 
@@ -106,11 +106,18 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 ```bash
 python scripts/platforms.py check
-python scripts/platforms.py route --platform wechat_article
-python scripts/platform_delivery.py list
-python scripts/platform_delivery.py self-test
+python scripts/gzh_deliver.py --help
+python scripts/x_deliver.py --help
+python scripts/zhihu_deliver.py --help
+python scripts/juejin_deliver.py --help
+python scripts/toutiao_deliver.py --help
+python scripts/csdn_deliver.py --help
+python scripts/weibo_deliver.py --help
+python scripts/x_longform.py --help
 python scripts/dev_check.py
 ```
+
+`platform_delivery.py list` 与 `self-test` 仍是离线诊断。`graphic_deliver.py` 与 `platform_delivery.py dispatch` 失败即关闭（`DEPRECATED_ENTRY_POINT`）。
 
 真实素材制作与交付入口见[运行手册](docs/RUNBOOK.zh-CN.md)。平台账号和现有能力以[当前状态](docs/CURRENT-STATE.zh-CN.md)与对应回执为准。
 

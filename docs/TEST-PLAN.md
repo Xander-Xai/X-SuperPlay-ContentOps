@@ -5,7 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-22, PR #404 (`28e1ef58`). Offline tests passed for delivery gates (14/14) and graphic workflow (34/34). The Weibo headline and deprecated dispatch self-tests passed. Missing CLI and Tweepy blocked two environment checks.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `tests/test_wechat_theme.py` wired into `.github/workflows/ci.yml` and expanded `tests/test_wechat_draft.py` to 23 checks (dual credential slots, inline CDN rewrite, readback normalization).
 > Last verified: 2026-12-17 (X local candidate). The X learning-loop tests and private experience ledger suite now cover identity diagnostics, scoped retrieval, same-age comparable baselines and refusal to promote on invalid/negative data. Tests use synthetic rows, not operator analytics.
@@ -71,6 +71,12 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 
 | Suite | File | Count | CI |
 |---|---|---:|---|
+| Delivery brief contract | `tests/test_delivery_brief.py` | CI-wired | yes |
+| Bundle draft preparation | `tests/test_bundle_draft.py` | CI-wired | yes |
+| Graphic studio projection | `tests/test_graphic_studio.py` | CI-wired | yes |
+| Seven-platform daily planner | `tests/test_graphic_daily.py` | CI-wired | yes |
+| Manual publication backfill | `tests/test_graphic_operations.py` | CI-wired | yes |
+| X longform sibling record | `tests/test_x_longform.py` | CI-wired | yes |
 | Script smoke | `scripts/test_basic.py` | 10 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |

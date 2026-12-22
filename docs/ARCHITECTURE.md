@@ -68,9 +68,10 @@ FFmpeg / deterministic tools
 ## Host Adoption (ADR-016)
 
 The Owner decided on 2026-11-02 to adopt the full Easel system as the
-production base, superseding ADR-015 D1. The verified runtime today is still
-the pinned v0.2.1 checkout; the workbench/agent surface is **target**, not a
-running integration.
+production base, superseding ADR-015 D1. The active pinned runtime is
+v0.3.0 (`.runtime/easel-v030`, commit `bb3c8ff`); v0.2.1 / `3fe2d99` is
+rollback only. The workbench/agent surface is **target**, not a running
+integration.
 
 | Fact | State |
 |---|---|
@@ -194,8 +195,21 @@ scripts/
 ├── render_cards.py       ← HTML cards → PNG + density audit (pinned skill)
 ├── render_article.py     ← Article HTML validation + preview wrap (pinned skill)
 ├── video_deliver.py      ← Per-platform video packs; dispatch needs an operator grant
-├── platform_delivery.py  ← Offline packs and diagnostics, dispatch disabled
-├── graphic_deliver.py    ← Legacy bulk requests produce refusal receipts only
+├── graphic_brief.py      ← Delivery brief projection (contentops.graphic-delivery-brief/v1)
+├── graphic_daily.py      ← Read-only 7-platform daily planner
+├── graphic_operations.py ← Manual publication backfill only
+├── bundle_draft.py       ← Bundle draft preparation, not publication
+├── graphic_studio.py     ← Offline graphic studio projection
+├── gzh_deliver.py        ← wechat_article canonical writer (wechatpy:draft)
+├── zhihu_deliver.py      ← zhihu canonical writer (wechatsync:zhihu)
+├── juejin_deliver.py     ← juejin canonical writer (playwright:juejin)
+├── toutiao_deliver.py    ← toutiao canonical writer (wechatsync:toutiao)
+├── csdn_deliver.py       ← csdn canonical writer (wechatsync:csdn)
+├── weibo_deliver.py      ← weibo canonical writer (wechatsync:weibo)
+├── x_deliver.py          ← X short-post manual package
+├── x_longform.py         ← X longform sibling record, manual package
+├── platform_delivery.py  ← Offline packs and diagnostics; dispatch is fail-closed
+├── graphic_deliver.py    ← Fail-closed legacy bulk entry (DEPRECATED_ENTRY_POINT)
 ├── wechat_draft.py       ← GZH draft path (DRAFT_ONLY, operator grant)
 ├── easel_host.py         ← Guarded host status / loopback serve
 ├── assemble_easel.py     ← Easel orchestration adapter (Windows subtitle workaround)

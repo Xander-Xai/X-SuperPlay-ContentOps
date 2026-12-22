@@ -128,6 +128,24 @@
         "scripts/check_i18n.py",
         "config/docs/doc-freshness.json"
       ]
+    },
+    {
+      "doc": "docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md",
+      "code": [
+        "scripts/gzh_deliver.py",
+        "scripts/x_deliver.py",
+        "scripts/zhihu_deliver.py",
+        "scripts/juejin_deliver.py",
+        "scripts/toutiao_deliver.py",
+        "scripts/csdn_deliver.py",
+        "scripts/weibo_deliver.py",
+        "scripts/graphic_daily.py",
+        "scripts/graphic_brief.py",
+        "src/contentops/platforms/",
+        "config/platforms/",
+        "config/accounts/",
+        "config/governance/"
+      ]
     }
   ],
   "exempt": [
