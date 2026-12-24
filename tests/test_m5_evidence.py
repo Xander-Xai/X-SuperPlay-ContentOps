@@ -496,7 +496,143 @@ def test_stage_compose_records_blocked_receipt_before_refusing() -> None:
     assert receipt["reason"] == "storyboard missing"
 
 
-def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
+def test_complete_m5_aborts_required_avatar_failure_and_rejects_later_identity_drift() -> None:
+    import hashlib
+    from contentops.workflow.m5_transaction import production, VideoTransactionError
+    project = _project()
+    slug = project.name
+    (project / "script").mkdir(exist_ok=True)
+    storyboard = project / "script/storyboard.json"
+    storyboard.write_text('{"shots":[]}', encoding="utf-8")
+    video = project / "final" / f"{slug}.mp4"
+    video.parent.mkdir(exist_ok=True)
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    review_path = receipts / "human-review.json"
+    previous, prior_review = b"prior approved fixture", b'{"review":"prior fixture"}'
+    current = b"new staged fixture"
+    sha = hashlib.sha256(current).hexdigest()
+    story_sha = hashlib.sha256(storyboard.read_bytes()).hexdigest()
+    for failure, expected, allowed_calls in (
+            ("avatar_error", "fixture postprocess failed", ["compose", "_compose_avatar_bookends"]),
+            ("avatar_no_output", "VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE", ["compose", "_compose_avatar_bookends"]),
+            ("wrong_qc", "VIDEO_FINAL_QC_IDENTITY_MISMATCH", ["compose", "qc"]),
+            ("wrong_visual", "VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH", ["compose", "qc", "visual_qc"]),
+            ("wrong_review", "VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH", ["compose", "qc", "visual_qc", "human_review_package"]),
+            ("", None, ["compose", "qc", "visual_qc", "human_review_package"])):
+        video.write_bytes(previous)
+        review_path.write_bytes(prior_review)
+        calls = []
+        stages = {}
+        def run_stage(name, stage, *args, **kwargs):
+            calls.append(name)
+            if name == "compose":
+                # Test the actual final-stage orchestration with a declared
+                # successful composer output; no audible media or provider.
+                video.write_bytes(current)
+                return {"video": f"project://final/{slug}.mp4",
+                        "compose_attempt": {
+                            "run_id": "a"*32, "returncode": 0,
+                            "upstream_output_state": "CURRENT_ATTEMPT_FILE",
+                            "promotion": "PROMOTED", "output_sha256": sha,
+                            "storyboard_sha256": story_sha}}
+            if name == "_compose_avatar_bookends":
+                if failure == "avatar_error":
+                    raise m5_production.M5Blocked("fixture postprocess failed")
+                return {"state": "BLOCKED"}
+            if name == "qc":
+                return {"report": {"schema": "contentops.qc-canonical/v1", "currency": "CURRENT",
+                                   "overall": "PASS", "graded_target": f"project://final/{slug}.mp4",
+                                   "graded_video_sha256": "0"*64 if failure=="wrong_qc" else sha,
+                                   "checks": [], "m5_checks": {"audio_stream": True}}}
+            if name == "visual_qc":
+                return {"state": "PASS", "gate_light": "green",
+                        "video_sha256": "0"*64 if failure=="wrong_visual" else sha}
+            if name == "human_review_package":
+                result = stage(*args, **kwargs)
+                return ({**result, "final_identity": {}} if failure=="wrong_review" else result)
+            raise AssertionError(name)
+        avatar = {"state":"READY"} if failure.startswith("avatar") else None
+        try:
+            with production(project, slugs=(slug,)), mock.patch.object(m5_production, "_has_audio", return_value=True):
+                identity, review = m5_production._complete_video_run(project, slug, run_stage, stages, avatar)
+                if failure:
+                    raise AssertionError("failed stage reached approval")
+        except (m5_production.M5Blocked, VideoTransactionError) as error:
+            assert expected and expected in str(error), (failure, error)
+            assert video.read_bytes() == previous and review_path.read_bytes() == prior_review
+        else:
+            assert identity["video_sha256"] == sha
+            assert review["video_sha256"] == sha and review["decision"] is None
+        assert calls == allowed_calls, (failure, calls)
+
+
+def test_avatar_declared_horizontal_blocks_before_media_processing():
+    from contentops.workflow.m5_avatar_stage import require_portrait_target, compose_avatar_bookends
+    import tempfile
+    from process_utils import hidden_run
+
+    for config in ({"target": {"native_relayout": True}}, {"target": {"resolution":"1920x1080"}}):
+        try:
+            require_portrait_target(config, m5_production.M5Blocked)
+        except m5_production.M5Blocked as exc:
+            assert "AVATAR_NATIVE_HORIZONTAL_UNSUPPORTED" in str(exc)
+        else:
+            raise AssertionError("horizontal request would use portrait adapter")
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        final = project / "final"; final.mkdir()
+        video = final / "wide.mp4"
+        proc = hidden_run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                           "testsrc2=s=256x144:r=12:d=1","-an","-c:v","libx264","-threads","1",str(video)],timeout=30)
+        assert proc.returncode == 0, proc.stderr
+        before = video.read_bytes()
+        def forbidden(*args, **kwargs):
+            raise AssertionError("portrait concat must not execute on horizontal media")
+        with mock.patch.object(m5_production, "_has_audio", return_value=False):
+            try:
+                compose_avatar_bookends(project,"wide",{
+                    "state":"READY","intro":{"video":video},"outro":{"video":video}},
+                    video,repo_root=ROOT,blocked_error=m5_production.M5Blocked,
+                    write_json=forbidden,read_json_or_none=forbidden,
+                    sha256=m5_production._sha256,logical_path=m5_production._logical_path,
+                    hidden_run=forbidden)
+            except m5_production.M5Blocked as exc:
+                assert "AVATAR_PORTRAIT_GEOMETRY_REQUIRED" in str(exc)
+            else:
+                raise AssertionError("horizontal video was admitted")
+        assert video.read_bytes() == before
+
+
+def test_avatar_final_identity_keeps_base_lineage():
+    import hashlib
+    from contentops.workflow.m5_transaction import final_identity, check_final, VideoTransactionError
+    project = _project()
+    (project / "final").mkdir(exist_ok=True)
+    (project / "script").mkdir(exist_ok=True)
+    story = project / "script/storyboard.json"; story.write_bytes(b"{}")
+    base = project / "final/base.mp4"; base.write_bytes(b"subject media fixture")
+    final = project / "final/sample.mp4"; final.write_bytes(b"combined media fixture")
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    compose = {"compose_attempt":{"promotion":"PROMOTED","upstream_output_state":"CURRENT_ATTEMPT_FILE",
+                                "returncode":0,"run_id":"a"*32,"output_sha256":sha(base),
+                                "storyboard_sha256":sha(story)}}
+    avatar = {"state":"COMPOSED","video":"project://final/sample.mp4",
+              "main_only":"project://final/base.mp4","base_sha256":sha(base),
+              "video_sha256":sha(final),"intro_sha256":"b"*64,"outro_sha256":"c"*64}
+    identity = final_identity(project,"sample",compose,avatar)
+    assert check_final(project,identity,identity["target"])
+    base.write_bytes(b"changed subject media")
+    assert not check_final(project,identity,identity["target"])
+    try:
+        final_identity(project,"sample",compose,avatar)
+    except VideoTransactionError as exc:
+        assert "VIDEO_FINAL_AVATAR_IDENTITY_REQUIRED" in str(exc)
+    else:
+        raise AssertionError("stale avatar main-only body accepted")
+
+
+def _run_visual_qc_stage(project: Path, *, extraction_failures: int, horizontal: bool = False, stale: bool = False) -> dict:
     video = project / "final" / "sample.mp4"
     video.parent.mkdir(parents=True, exist_ok=True)
     video.write_bytes(b"fixture video bytes")
@@ -504,6 +640,11 @@ def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
     receipts.mkdir(parents=True, exist_ok=True)
     contact_sheet = receipts / "visual-contact-sheet.png"
     contact_sheet.write_bytes(b"contact sheet fixture")
+    if horizontal:
+        (project / "project.yaml").write_text("target:\n  platform: bilibili\n  resolution: 1920x1080\n  native_relayout: true\n", encoding="utf-8")
+        story = project / "script/storyboard.json"
+        story.parent.mkdir(parents=True, exist_ok=True)
+        story.write_text('{"size":"1920x1080"}', encoding="utf-8")
     runtime = project / "fake-huashu"
     gate_script = runtime / "scripts" / "film_gate.py"
     gate_script.parent.mkdir(parents=True, exist_ok=True)
@@ -511,12 +652,15 @@ def _run_visual_qc_stage(project: Path, *, extraction_failures: int) -> dict:
 
     def hidden_run(command, **_kwargs):
         if any(str(part).endswith("qc_visual.py") for part in command):
-            (receipts / "visual-qc.json").write_text(json.dumps({
-                "status": "PASS", "video": str(video),
+            import hashlib
+            raw = json.dumps({"status": "PASS", "video": str(video),
+                "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                 "contact_sheet": str(contact_sheet),
-                "summary": {"extraction_failures": extraction_failures},
-            }), encoding="utf-8")
-            return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+                "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
+                "summary": {"extraction_failures": extraction_failures}})
+            (receipts / "visual-qc.json").write_text(raw, encoding="utf-8")
+            return type("R", (), {"returncode": 0, "stdout": "" if stale else raw, "stderr": ""})()
+        assert command[command.index("--vertical") + 1] == ("no" if horizontal else "yes"), command
         return type("R", (), {
             "returncode": 0,
             "stdout": json.dumps({"gate_light": "green", "verdict": "green"}),
@@ -541,6 +685,18 @@ def test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending() -> None:
         encoding="utf-8"))
     assert saved == result
     print("[ok] visual PASS is video-bound and never replaces founder review")
+
+
+def test_visual_gate_uses_native_horizontal_target():
+    result = _run_visual_qc_stage(_project(), extraction_failures=0, horizontal=True)
+    assert result["target_orientation"] == "horizontal" and result["state"] == "PASS"
+
+
+def test_visual_gate_rejects_retained_receipt_after_empty_success():
+    project = _project()
+    message = _raises(m5_production.M5Blocked, _run_visual_qc_stage, project,
+                      extraction_failures=0, stale=True)
+    assert "visual motion gate BLOCKED" in message
 
 
 def test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass() -> None:
@@ -942,10 +1098,15 @@ TESTS = [
     test_m5_claim_facade_keeps_receipt_and_fail_closed_error,
     test_stage_assets_refuses_a_path_outside_the_repository,
     test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
+    test_visual_gate_uses_native_horizontal_target,
+    test_visual_gate_rejects_retained_receipt_after_empty_success,
     test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
     test_stage_compose_preserves_previous_output_and_writes_engine_receipt,
     test_stage_compose_rejects_old_file_and_changed_bytes_even_on_ok,
     test_stage_compose_records_blocked_receipt_before_refusing,
+    test_complete_m5_aborts_required_avatar_failure_and_rejects_later_identity_drift,
+    test_avatar_declared_horizontal_blocks_before_media_processing,
+    test_avatar_final_identity_keeps_base_lineage,
     test_stage_script_refuses_unknown_claim_and_undeclared_asset,
     test_stage_script_writes_the_legacy_check_and_source_bound_master,
     test_stage_script_refuses_duplicate_ids_and_empty_narration,

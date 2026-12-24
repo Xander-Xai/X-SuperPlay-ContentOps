@@ -1138,11 +1138,20 @@ def run(project: Path, out_name: str = "easel", *,
         workbench_runtime: bool = False) -> dict:
     """Use the production adapter or create a separate, receipted candidate run."""
     if not workbench_runtime:
-        result = _run_impl(project, out_name=out_name)
-        block = _engine_block()
-        if block and isinstance(result, dict):
-            result["easel"] = block
-        return result
+        from contentops.workflow.m5_transaction import production, VideoTransactionError
+        if not Path(project).is_dir():
+            return {"status": "BLOCKED", "reason": "project missing"}
+        try:
+            with production(Path(project), slugs=(out_name,)) as transaction:
+                result = _run_impl(project, out_name=out_name)
+                block = _engine_block()
+                if block and isinstance(result, dict):
+                    result["easel"] = block
+                if result.get("status") != "OK":
+                    transaction["failed"] = True
+                return result
+        except VideoTransactionError as exc:
+            return {"status": "BLOCKED", "reason": str(exc)}
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", out_name):
         return {"status": "BLOCKED", "reason": "invalid candidate output name"}
     project = Path(project)

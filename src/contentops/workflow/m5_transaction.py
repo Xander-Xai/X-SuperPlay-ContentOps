@@ -1,0 +1,361 @@
+"""One local video writer and recoverable protection of the previous edition.
+
+This is not a new publishing or billing ledger. The existing project work dir,
+canonical final and review/QC receipts remain the authorities. A small ignored
+journal preserves their previous bytes until the entire producer succeeds.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import uuid
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Iterable
+
+from contentops.easel.path_safety import is_linklike
+from contentops.easel.offline_task import (
+    OfflineTaskError, _acquire_project_lock, _release_project_lock,
+)
+
+STATE_DIR = Path("work/video-transactions")
+ID = re.compile(r"^[0-9a-f]{32}$")
+DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_ACTIVE: ContextVar[dict | None] = ContextVar("video_transaction", default=None)
+
+
+class VideoTransactionError(RuntimeError):
+    pass
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _safe(project: Path, relative: str | Path, *, directory: bool = False) -> Path:
+    rel = Path(relative)
+    if rel.is_absolute() or not rel.parts or ".." in rel.parts:
+        raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
+    current = project
+    for part in rel.parts:
+        current = current / part
+        if is_linklike(current):
+            raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
+    if current.exists() and (not current.is_dir() if directory else not current.is_file()):
+        raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
+    return current
+
+
+def _dir(project: Path, relative: Path) -> Path:
+    path = _safe(project, relative, directory=True)
+    path.mkdir(parents=True, exist_ok=True)
+    if _safe(project, relative, directory=True) != path:
+        raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
+    return path
+
+
+def _atomic_json(path: Path, data: dict) -> None:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                     dir=path.parent, prefix=".txn-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _read(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
+
+
+def _copy(source: Path, destination: Path, expected: str) -> None:
+    if is_linklike(source) or not source.is_file():
+        raise VideoTransactionError("VIDEO_TRANSACTION_SNAPSHOT_MISSING")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".txn-", delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            with source.open("rb") as reader:
+                shutil.copyfileobj(reader, stream, length=1024 * 1024)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        if _sha(temporary) != expected or _sha(source) != expected:
+            raise VideoTransactionError("VIDEO_TRANSACTION_SOURCE_CHANGED")
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _safe_slug(value: str) -> str:
+    if (not isinstance(value, str) or not value or value in {".", ".."}
+            or any(c in value for c in ("/", "\\", ":", "\0"))):
+        raise VideoTransactionError("VIDEO_TRANSACTION_INVALID_TARGET")
+    return value
+
+
+def _protected(slugs: Iterable[str]) -> list[str]:
+    paths = {"receipts/produce-video.json", "receipts/human-review.json",
+             "receipts/compose.json", "receipts/m5-run.json",
+             "receipts/visual-gate.json", "receipts/visual-qc.json",
+             "receipts/visual-contact-sheet.png", "receipts/qc-report.json", "receipts/qc-report.md"}
+    for raw in slugs:
+        slug = _safe_slug(raw)
+        paths.update((f"final/{slug}.mp4", f"receipts/qc-report-{slug}.json",
+                      f"receipts/qc-report-{slug}.md"))
+    return sorted(paths)
+
+
+def _current(project: Path) -> tuple[Path, dict] | None:
+    pointer = _safe(project, STATE_DIR / "active.json")
+    if not pointer.is_file():
+        return None
+    token = _read(pointer).get("attempt")
+    if not isinstance(token, str) or not ID.fullmatch(token):
+        raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
+    slot = _safe(project, STATE_DIR / token, directory=True)
+    journal = _read(_safe(project, STATE_DIR / token / "journal.json"))
+    if (journal.get("attempt") != token or journal.get("state") not in
+            {"RUNNING", "COMMITTED", "ROLLED_BACK"}
+            or not isinstance(journal.get("slugs"), list)
+            or not isinstance(journal.get("files"), dict)
+            or set(journal["files"]) != set(_protected(journal["slugs"]))):
+        raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
+    if any(value is not None and
+           (not isinstance(value, str) or not DIGEST.fullmatch(value))
+           for value in journal["files"].values()):
+        raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
+    return slot, journal
+
+
+def _finish(project: Path, slot: Path, journal: dict, state: str) -> None:
+    updated = {**journal, "state": state}
+    _atomic_json(_safe(project, slot.relative_to(project) / "journal.json"), updated)
+
+
+def _rollback(project: Path, slot: Path, journal: dict) -> None:
+    """Idempotent: archive changed candidate bytes before restoring old bytes."""
+    # Validate every prior snapshot first. Do not guess if a backup is gone.
+    previous = slot.relative_to(project) / "previous"
+    for relative, expected in journal["files"].items():
+        if expected is not None:
+            backup = _safe(project, previous / relative)
+            if not backup.is_file() or _sha(backup) != expected:
+                raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_SNAPSHOT_INVALID")
+    for relative, expected in journal["files"].items():
+        target = _safe(project, relative)
+        now = _sha(target) if target.is_file() else None
+        if now == expected:
+            continue
+        # When there is no prior production receipt, keep an explicitly
+        # blocked/failed non-rendered attempt visible in the existing CLI and
+        # status views. Never retain RUNNING or a claim of a successful output.
+        if relative == "receipts/produce-video.json" and expected is None and now is not None:
+            try:
+                failed = _read(target)
+            except VideoTransactionError:
+                failed = {}
+            if (failed.get("state") in {"BLOCKED", "FAILED"}
+                    and failed.get("rendered") is False
+                    and failed.get("production_ready") is False
+                    and failed.get("published") is not True):
+                continue
+        if now is not None:
+            # Preserve even failed/new candidate bytes instead of deleting them.
+            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            if archived.is_file() and _sha(archived) != now:
+                raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_ARCHIVE_INVALID")
+            if expected is None:
+                archived.parent.mkdir(parents=True, exist_ok=True)
+                if archived.exists():
+                    # A prior interrupted recovery had already saved identical bytes.
+                    archived = archived.with_name(archived.name + "-" + uuid.uuid4().hex)
+                os.replace(target, archived)
+            elif not archived.is_file():
+                _copy(target, archived, now)
+        if expected is not None:
+            _copy(_safe(project, previous / relative), target, expected)
+    _finish(project, slot, journal, "ROLLED_BACK")
+
+
+@contextmanager
+def _lock(project: Path, *, create: bool):
+    # A pure first-use plan does not create a state dir or file. The caller
+    # rechecks whether a writer appeared before returning the advisory result.
+    path = _safe(project, STATE_DIR / "owner.lock")
+    if not create and not path.exists():
+        if _current(project) is not None:
+            raise VideoTransactionError("VIDEO_TRANSACTION_LOCK_MISSING")
+        yield
+        if path.exists():
+            raise VideoTransactionError("VIDEO_PROJECT_STATE_CHANGED_REPLAN")
+        return
+    _dir(project, STATE_DIR)
+    try:
+        fd = _acquire_project_lock(path)
+    except (OSError, OfflineTaskError):
+        raise VideoTransactionError("VIDEO_PROJECT_BUSY: another video operation owns this project") from None
+    try:
+        yield
+    finally:
+        _release_project_lock(fd)
+
+
+@contextmanager
+def production(project: Path, *, slugs: Iterable[str]):
+    """Serialize producer, M5 and ordinary compose using one real project root."""
+    project = Path(project).resolve(strict=True)
+    names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
+    nested = _ACTIVE.get()
+    if nested is not None:
+        if nested["project"] != project or not set(names) <= set(nested["slugs"]):
+            raise VideoTransactionError("VIDEO_TRANSACTION_NESTED_TARGET_MISMATCH")
+        yield nested
+        return
+    with _lock(project, create=True):
+        prior = _current(project)
+        if prior and prior[1]["state"] == "RUNNING":
+            _rollback(project, *prior)
+        token = uuid.uuid4().hex
+        relative_slot = STATE_DIR / token
+        slot = _dir(project, relative_slot)
+        files = {}
+        for relative in _protected(names):
+            actual = _safe(project, relative)
+            expected = _sha(actual) if actual.is_file() else None
+            files[relative] = expected
+            if expected is not None:
+                _copy(actual, _safe(project, relative_slot / "previous" / relative), expected)
+        journal = {"attempt": token, "slugs": names, "files": files, "state": "RUNNING"}
+        _atomic_json(_safe(project, relative_slot / "journal.json"), journal)
+        _atomic_json(_safe(project, STATE_DIR / "active.json"), {"attempt": token})
+        handle = {"project": project, "slugs": names, "attempt": token, "failed": False}
+        context = _ACTIVE.set(handle)
+        try:
+            yield handle
+        except BaseException:
+            _rollback(project, slot, journal)
+            raise
+        else:
+            if handle["failed"]:
+                _rollback(project, slot, journal)
+            else:
+                _finish(project, slot, journal, "COMMITTED")
+        finally:
+            _ACTIVE.reset(context)
+
+
+@contextmanager
+def packaging(project: Path, *, write: bool):
+    """Read/pack against the same lock; never advance a half-written receipt."""
+    project = Path(project).resolve(strict=True)
+    with _lock(project, create=write):
+        prior = _current(project)
+        if prior is not None and prior[1]["state"] == "RUNNING":
+            raise VideoTransactionError("VIDEO_PRODUCTION_RECOVERY_REQUIRED: rerun the producer before packaging")
+        yield
+
+
+def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None = None) -> dict:
+    """Bind the current final to the exact completed compositor/postprocessor."""
+    _safe_slug(slug)
+    attempt = compose.get("compose_attempt") or {}
+    target = f"project://final/{slug}.mp4"
+    path = _safe(project, f"final/{slug}.mp4")
+    if (attempt.get("promotion") != "PROMOTED"
+            or attempt.get("upstream_output_state") != "CURRENT_ATTEMPT_FILE"
+            or attempt.get("returncode") != 0
+            or not ID.fullmatch(str(attempt.get("run_id", "")))
+            or not DIGEST.fullmatch(str(attempt.get("output_sha256", "")))
+            or not path.is_file()):
+        raise VideoTransactionError("VIDEO_FINAL_COMPOSE_IDENTITY_REQUIRED")
+    base = attempt["output_sha256"]
+    story = _safe(project, "script/storyboard.json")
+    if not story.is_file() or _sha(story) != attempt.get("storyboard_sha256"):
+        raise VideoTransactionError("VIDEO_FINAL_STORYBOARD_CHANGED")
+    expected = base
+    avatar_state = "NOT_REQUESTED"
+    details = {}
+    if avatar is not None:
+        if (avatar.get("state") != "COMPOSED" or avatar.get("base_sha256") != base
+                or not DIGEST.fullmatch(str(avatar.get("video_sha256", "")))
+                or avatar.get("video") != target):
+            raise VideoTransactionError("VIDEO_FINAL_AVATAR_IDENTITY_REQUIRED")
+        main_only = avatar.get("main_only")
+        if not isinstance(main_only, str) or not main_only.startswith("project://"):
+            raise VideoTransactionError("VIDEO_FINAL_AVATAR_IDENTITY_REQUIRED")
+        body = _safe(project, main_only[len("project://"):])
+        if not body.is_file() or _sha(body) != base:
+            raise VideoTransactionError("VIDEO_FINAL_AVATAR_IDENTITY_REQUIRED")
+        if any(not DIGEST.fullmatch(str(avatar.get(key, ""))) for key in ("intro_sha256", "outro_sha256")):
+            raise VideoTransactionError("VIDEO_FINAL_AVATAR_IDENTITY_REQUIRED")
+        expected = avatar["video_sha256"]
+        avatar_state = "COMPOSED"
+        details = {"main_only": main_only, "intro_sha256": avatar["intro_sha256"],
+                   "outro_sha256": avatar["outro_sha256"]}
+    if _sha(path) != expected:
+        raise VideoTransactionError("VIDEO_FINAL_CHANGED_AFTER_COMPOSITION")
+    return {"schema": "contentops.video-final-identity/v1", "compose_attempt": attempt["run_id"],
+            "storyboard_sha256": attempt["storyboard_sha256"], "base_sha256": base,
+            "avatar_state": avatar_state, "target": target, "video_sha256": expected, **details}
+
+
+def check_final(project: Path, identity: dict, target: str) -> bool:
+    """Test current actual bytes and the storyboard attached to this edition."""
+    try:
+        if (not isinstance(identity, dict)
+                or identity.get("schema") != "contentops.video-final-identity/v1"
+                or identity.get("target") != target
+                or not isinstance(target, str) or not target.startswith("project://final/")
+                or not ID.fullmatch(str(identity.get("compose_attempt", "")))
+                or not DIGEST.fullmatch(str(identity.get("base_sha256", "")))
+                or not DIGEST.fullmatch(str(identity.get("video_sha256", "")))
+                or identity.get("avatar_state") not in {"NOT_REQUESTED", "COMPOSED"}):
+            return False
+        video = _safe(project, target[len("project://"):])
+        storyboard = _safe(project, "script/storyboard.json")
+        if identity["avatar_state"] == "COMPOSED":
+            reference = identity.get("main_only")
+            if (not isinstance(reference, str) or not reference.startswith("project://")
+                    or any(not DIGEST.fullmatch(str(identity.get(key, ""))) for key in
+                           ("intro_sha256", "outro_sha256"))):
+                return False
+            base = _safe(project, reference[len("project://"):])
+            if not base.is_file() or _sha(base) != identity["base_sha256"]:
+                return False
+        return (video.is_file() and _sha(video) == identity["video_sha256"]
+                and storyboard.is_file()
+                and _sha(storyboard) == identity.get("storyboard_sha256")
+                and (identity["avatar_state"] == "COMPOSED"
+                     or identity["base_sha256"] == identity["video_sha256"]))
+    except (OSError, TypeError, ValueError, VideoTransactionError):
+        return False

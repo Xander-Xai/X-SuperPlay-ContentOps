@@ -275,6 +275,111 @@ def test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs():
         assert all(digest(path) == sha for path, sha, _ in results)
 
 
+def test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit():
+    """Two actually independent processes, actual silent MP4, no provider."""
+    import hashlib
+    import time
+    from process_utils import hidden_popen
+
+    sys.path.insert(0, str(ROOT / "src"))
+    from contentops.workflow.m5_transaction import (
+        production, packaging, VideoTransactionError, STATE_DIR,
+    )
+    from unittest.mock import patch
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td).resolve()
+        project = root / "同项目"
+        (project / "final").mkdir(parents=True)
+        (project / "receipts").mkdir()
+        final = project / "final/film.mp4"
+        candidate = root / "candidate.mp4"
+        for color, path in (("blue", final), ("red", candidate)):
+            proc = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                               f"color=c={color}:s=144x256:r=12:d=1", "-an", "-c:v", "libx264",
+                               "-threads", "1", str(path)], timeout=30)
+            assert proc.returncode == 0, proc.stderr
+        original_sha = digest(final)
+        review = project / "receipts/human-review.json"
+        qc = project / "receipts/qc-report-film.json"
+        prior_produce = project / "receipts/produce-video.json"
+        for path in (review, qc, prior_produce):
+            path.write_text(json.dumps({"fixture": "prior approved edition", "digest": original_sha}))
+        prior_records = {path: path.read_bytes() for path in (review, qc, prior_produce)}
+        with packaging(project, write=False):
+            assert not (project / STATE_DIR).exists(), "a first-use plan wrote state"
+
+        ready, exit_signal = root / "ready", root / "exit"
+        child = (
+            "import os,sys,json,time,shutil; from pathlib import Path; "
+            f"sys.path.insert(0,{str(ROOT / 'src')!r})\n"
+            "from contentops.workflow.m5_transaction import production\n"
+            "p,source,ready,exit_signal=map(Path,sys.argv[1:]); "
+            "video=p/'final/film.mp4'\n"
+            "with production(p,slugs=('film',)):\n"
+            " shutil.copyfile(source,video)\n"
+            " for name in ('human-review.json','qc-report-film.json','produce-video.json'):\n"
+            "  (p/'receipts'/name).write_text(json.dumps({'fixture':'partial-new-transaction'}))\n"
+            " ready.write_text('ready')\n"
+            " start=time.monotonic()\n"
+            " while not exit_signal.exists() and time.monotonic()-start<20: time.sleep(0.05)\n"
+            " os._exit(23)\n"
+        )
+        process = hidden_popen([PYTHON, "-c", child, str(project), str(candidate), str(ready), str(exit_signal)])
+        try:
+            end = time.monotonic() + 10
+            while not ready.exists() and process.poll() is None and time.monotonic() < end:
+                time.sleep(0.05)
+            assert ready.exists(), "child failed to reach the lock"
+            before = prior_produce.read_bytes()
+            active = (project / STATE_DIR / "active.json").read_bytes()
+            for factory in (lambda: production(project, slugs=("film",)),
+                            lambda: packaging(project, write=False),
+                            lambda: packaging(project, write=True)):
+                try:
+                    with factory():
+                        raise AssertionError("parallel access acquired")
+                except VideoTransactionError as exc:
+                    assert "VIDEO_PROJECT_BUSY" in str(exc), exc
+                assert prior_produce.read_bytes() == before
+                assert (project / STATE_DIR / "active.json").read_bytes() == active
+        finally:
+            exit_signal.write_text("exit")
+            stdout, stderr = process.communicate(timeout=25)
+        assert process.returncode == 23, (process.returncode, stdout, stderr)
+        old_attempt = json.loads(active)["attempt"]
+        assert digest(final) == digest(candidate)
+        try:
+            with packaging(project, write=False):
+                raise AssertionError("reader accepted an interrupted transaction")
+        except VideoTransactionError as exc:
+            assert "VIDEO_PRODUCTION_RECOVERY_REQUIRED" in str(exc)
+        # Next writer recovers first, before any new work; nested stages own
+        # the same lock and no second attempt. The kernel released the crashed lock.
+        with production(project, slugs=("film",)) as outer:
+            assert digest(final) == original_sha
+            assert all(path.read_bytes() == value for path, value in prior_records.items())
+            with production(project, slugs=("film",)) as inner:
+                assert outer is inner
+            archived = project / STATE_DIR / old_attempt / "failed" / digest(candidate) / "final/film.mp4"
+            assert archived.is_file() and digest(archived) == digest(candidate)
+        assert json.loads((project / STATE_DIR / old_attempt / "journal.json").read_text())["state"] == "ROLLED_BACK"
+        # A regular later exception has identical rollback behaviour.
+        try:
+            with production(project, slugs=("film",)):
+                shutil.copyfile(candidate, final)
+                review.write_text("{}")
+                raise ValueError("test failure")
+        except ValueError:
+            pass
+        assert digest(final) == original_sha and review.read_bytes() == prior_records[review]
+        with packaging(project, write=False):
+            pass
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (
@@ -284,6 +389,7 @@ if __name__ == "__main__":
         test_ffmpeg_subtitle_path_escaping,
         test_compose_preserves_final_on_failed_burn_or_decode,
         test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs,
+        test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):

@@ -915,10 +915,19 @@ def test_avatar_bookend_composition_preserves_the_main_only_render():
             Path(command[-1]).write_bytes(b"combined")
             return SimpleNamespace(returncode=0, stderr="")
 
-        with mock.patch.object(m5_production, "hidden_run", side_effect=fake_ffmpeg):
+        def promoted(candidate, destination, *, env, require_audio_span, measured, input_identities):
+            assert require_audio_span and len(input_identities) == 4
+            candidate.replace(destination)
+            measured["promoted_video_sha256"] = hashlib.sha256(destination.read_bytes()).hexdigest()
+            return None
+        with mock.patch.object(m5_production, "hidden_run", side_effect=fake_ffmpeg), \
+                mock.patch("contentops.workflow.m5_avatar_stage._portrait_media"), \
+                mock.patch("assemble_easel._promote_render", side_effect=promoted):
             result = m5_production._compose_avatar_bookends(project, "demo", avatar, video)
         assert video.read_bytes() == b"combined"
-        assert (final / "demo-main-only.mp4").read_bytes() == b"main-only"
+        assert (final / "demo-main-only.mp4").read_bytes() == b"stale-body-from-prior-run"
+        assert (project / result["main_only"].removeprefix("project://")).read_bytes() == b"main-only"
+        assert result["base_sha256"] == hashlib.sha256(b"main-only").hexdigest()
         assert result["state"] == "COMPOSED"
         filt = calls[0][calls[0].index("-filter_complex") + 1]
         assert "concat=n=3:v=1:a=1" in filt
@@ -1076,9 +1085,16 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
                     target / "final" / "demo-project.mp4"),
                 "contact_sheet": "project://receipts/visual-contact-sheet.png",
             }), encoding="utf-8")
+            story = target / "script/storyboard.json"
+            story.write_text('{"shots":[]}', encoding="utf-8")
+            identity = {"schema": "contentops.video-final-identity/v1", "compose_attempt": "a"*32,
+                        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+                        "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                        "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
+                        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
             return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
                                "visual_qc": {"state": "PASS"}},
-                    "human_review": "PENDING_FOUNDER_REVIEW"}
+                    "final_identity": identity, "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = Path(str(root).swapcase()) if sys.platform == "win32" else root
         produce_video.m5_production.build = fake_build
@@ -1144,8 +1160,15 @@ def test_producer_review_mode_renders_local_draft_for_review():
                 "graded_target": f"project://final/{target.name}.mp4",
                 "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                 "overall": "PASS"}), encoding="utf-8")
+            story = target / "script/storyboard.json"
+            story.write_text('{"shots":[]}', encoding="utf-8")
+            identity = {"schema": "contentops.video-final-identity/v1", "compose_attempt": "a"*32,
+                        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+                        "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                        "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
+                        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
             return {"stages": {"visual_qc": {"state": "PASS"}},
-                    "stage_timings_seconds": {"motion": 1.0},
+                    "final_identity": identity, "stage_timings_seconds": {"motion": 1.0},
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = root

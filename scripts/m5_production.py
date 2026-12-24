@@ -746,6 +746,64 @@ def _guard_checkout(project: Path) -> Dict[str, Any]:
     return ensure_writable_checkout(project, repo_root=ROOT)
 
 
+def _complete_video_run(project: Path, slug: str, run_stage, stages: dict, avatar: dict | None):
+    """Existing final stages, with one identity and no best-effort approval."""
+    if avatar is not None and avatar.get("state") != "READY":
+        raise M5Blocked("VIDEO_AVATAR_REQUIRED_NOT_READY")
+    compose = run_stage("compose", stage_compose, project, slug)
+    composed_avatar = None
+    if avatar is not None and avatar.get("state") == "READY":
+        try:
+            composed_avatar = run_stage(_compose_avatar_bookends.__name__,
+                                        _compose_avatar_bookends, project, slug, avatar,
+                                        project / "final" / f"{slug}.mp4")
+            if not isinstance(composed_avatar, dict) or composed_avatar.get("state") != "COMPOSED":
+                raise M5Blocked("VIDEO_AVATAR_POSTPROCESS_NOT_COMPLETE")
+            stages["avatar_compose"] = composed_avatar
+        except M5Blocked as exc:
+            stages["avatar_compose"] = {"state": "BLOCKED", "reason": str(exc),
+                                         "production_ready": False}
+            avatar_receipt = _read_json_or_none(project / "receipts" / "avatar-bookends.json") or {}
+            avatar_receipt["compose_blocked_reason"] = str(exc)
+            _write_json(project / "receipts" / "avatar-bookends.json", avatar_receipt)
+            raise
+    stages["compose"] = {"state": "OK", "video": compose.get("video"),
+                         "receipt": "receipts/compose.json",
+                         "compose_attempt": compose.get("compose_attempt")}
+    from contentops.workflow.m5_transaction import final_identity, check_final
+    identity = final_identity(project, slug, compose, composed_avatar)
+    qc = run_stage("qc", stage_qc, project, slug)
+    report = qc["report"]
+    if (report.get("graded_target") != identity["target"]
+            or report.get("graded_video_sha256") != identity["video_sha256"]
+            or not check_final(project, identity, identity["target"])):
+        raise M5Blocked("VIDEO_FINAL_QC_IDENTITY_MISMATCH")
+    from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
+    if judge_technical_qc(report, has_audio=_has_audio(project / "final" / f"{slug}.mp4"),
+                          account_bound=project_is_account_bound(project),
+                          graded_target=identity["target"])["blocked"]:
+        raise M5Blocked("VIDEO_FINAL_TECHNICAL_QC_BLOCKED")
+    qc["final_identity"] = identity
+    stages["qc"] = {"overall": qc["report"].get("overall"),
+                    "audio": qc["report"]["m5_checks"]["audio_stream"]}
+    visual = run_stage("visual_qc", stage_visual_qc, project, slug)
+    if (visual.get("video_sha256") != identity["video_sha256"]
+            or not check_final(project, identity, identity["target"])):
+        raise M5Blocked("VIDEO_FINAL_VISUAL_IDENTITY_MISMATCH")
+    stages["visual_qc"] = {
+        "state": visual["state"], "gate_light": visual.get("gate_light"),
+        "receipt": "receipts/visual-gate.json",
+        "contact_sheet": visual.get("contact_sheet"),
+    }
+    review = run_stage("human_review_package", stage_review, project, slug, qc,
+                       bundle=stages.get("bundle"))
+    if (review.get("final_identity") != identity
+            or review.get("video_sha256") != identity["video_sha256"]
+            or not check_final(project, identity, identity["target"])):
+        raise M5Blocked("VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH")
+    return identity, review
+
+
 def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = None,
           narration_provider: Optional[str] = None,
           narration_audio: Optional[Path] = None,
@@ -772,266 +830,235 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     # Same rule as produce_video: no stage of this run may write into a main
     # checkout that already holds unreviewed work.
     _guard_checkout(project)
-    context = RunContext(clock=time.monotonic)
-    stages = context.stages
-    timings = context.timings
-    run_stage = context.run_stage
+    from contentops.workflow.m5_transaction import production, VideoTransactionError
+    try:
+        declared = _read_yaml(project / "project.yaml")
+        expected_slug = str(declared.get("id") or project.name)
+        with production(project, slugs=(project.name, expected_slug)):
+            context = RunContext(clock=time.monotonic)
+            stages = context.stages
+            timings = context.timings
+            run_stage = context.run_stage
 
-    if assets_dir is not None:
-        from contentops.media.local_assets import LocalAssetError, import_local_assets
-        try:
-            imported = run_stage("user_assets", import_local_assets, assets_dir,
-                                 project, repo_root=ROOT)
-        except LocalAssetError as exc:
-            raise M5Blocked(f"user asset import: {exc}") from None
-        stages["user_assets"] = {
-            "state": "IMPORTED_LOCAL_PREVIEW_ONLY",
-            "count": len(imported["assets"]),
-            "receipt": "receipts/user-assets-import.json",
-            "distribution_authorized": False,
-            "evidence_capable": False,
-        }
-
-    config = _read_yaml(project / "project.yaml")
-    slug = config.get("id") or project.name
-    avatar_profile = _load_digital_presenter_profile(config)
-    if avatar_profile and avatar_use_decision is False:
-        # The caller recorded a decision not to use bookends for this run (an
-        # explicit no/no or a diagnostic skip). Honour it; do not re-enable
-        # them from account DNA.
-        avatar_profile = {}
-    if avatar_profile and avatar_use_decision is not False:
-        avatar_provider = avatar_provider or avatar_profile.get("provider")
-        avatar_assets_dir = avatar_assets_dir or (
-            ROOT / str(avatar_profile.get("asset_dir") or "assert")
-        ).resolve()
-    if avatar_profile and avatar_use_decision is not False and not avatar_provider:
-        # DNA says bookends are enabled but names no provider. Shipping without
-        # them would silently drop a requested feature, so fail closed instead.
-        raise M5Blocked(
-            "account DNA enables digital_presenter but names no provider; refusing "
-            "to silently skip the requested bookends"
-        )
-    if avatar_provider == "minimax-h3":
-        reusable_pair_supplied = bool(avatar_intro_video and avatar_outro_video) or has_reusable_avatar_pair(
-            project, avatar_assets_dir or (ROOT / "assert"))
-        if avatar_generation_confirmed is None and avatar_use_decision is True:
-            avatar_generation_confirmed = True
-            avatar_confirmation = avatar_confirmation or {
-                "decision": "CONFIRMED", "human_confirmation": True,
-                "origin": "caller",
-            }
-        if avatar_generation_confirmed is None:
-            avatar_confirmation = confirm_avatar_generation(
-                project, provider=avatar_provider, quota_budget=avatar_quota_budget,
-                run_id=f"m5-{int(time.time())}", reusable_clips=reusable_pair_supplied)
-            avatar_generation_confirmed = avatar_confirmation.get("decision") == "CONFIRMED"
-        elif avatar_confirmation is None:
-            avatar_confirmation = {
-                "decision": "CONFIRMED" if avatar_generation_confirmed else "NOT_CONFIRMED",
-                "human_confirmation": bool(avatar_generation_confirmed),
-                "origin": "caller",
-            }
-        # Fail closed on a rejected/undecided bookend instead of dropping it.
-        require_bookend_decision(avatar_profile, provider=avatar_provider,
-                                 confirmed=bool(avatar_generation_confirmed),
-                                 confirmation=avatar_confirmation)
-
-    # A router project's copy is final only after the brief bridge writes
-    # script.json and claims.json, so its review has to cover those files.
-    # The gate therefore sits before narration, not at the draft. A project
-    # with no 00_brief/brief.json is a legacy sample and is not retroactively
-    # blocked; see copy_review.require_if_brief_driven.
-    # In AUTO, draft video rendering can proceed without a separate manual
-    # copy sign-off. Source/claim/asset checks still run; final publishing
-    # remains separately subject to human review.
-    reviewed_copy = None
-    if require_copy_review:
-        try:
-            reviewed_copy = copy_review.require_if_brief_driven(project)
-        except copy_review.CopyReviewRequired as exc:
-            raise M5Blocked(f"copy review: {exc}") from None
-
-    bundle = run_stage("bundle", stage_bundle, project, config)
-
-    # stage_script cites sources/source-refs.json and stage_motion's automatic
-    # shot plan reads it. It used to be written only by the brief bridge, so a
-    # project that entered any other way produced uncited copy and a static-card
-    # film. Materialise it here, before the script stage, idempotently.
-    from production_gates import ensure_source_refs
-
-    ensure_source_refs(project, ROOT)
-    if bundle["state"] != "NOT_CONFIGURED":
-        stages["bundle"] = bundle
-    sources = run_stage("sources", stage_sources, project, config)
-    stages["sources"] = {"count": sources["count"]}
-    media = run_stage("media_use", stage_media_use, project, config, adapter=media_adapter)
-    stages["media_use"] = {
-        "state": media["state"], "count": media["count"],
-        "bgm": bool(media["audio"]["bgm"]), "sfx": len(media["audio"]["sfx"]),
-    }
-    claims = run_stage("claims", stage_claims, project, sources["artifacts"])
-    stages["claims"] = {"count": claims["count"]}
-    script_payload = _load_script(project)
-    assets = run_stage("assets", stage_assets, project, extra_assets=media["assets"])
-    stages["assets"] = {"count": len(assets)}
-    script = run_stage("script", stage_script, project, claims["ledger"], assets)
-    stages["script"] = {"lines": script["lines"]}
-    narration_defaults = _resolve_narration_defaults(config)
-    provider = (narration_provider
-                or (config.get("narration") or {}).get("provider")
-                or narration_defaults.get("provider")
-                or "sapi")
-    narration_voice = narration_voice or narration_defaults.get("voice")
-    narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
-    narration = run_stage("narration", stage_narration, project, script["script"],
-                          provider=provider, narration_audio=narration_audio,
-                          narration_receipt=narration_receipt,
-                          narration_voice=narration_voice,
-                          narration_model=narration_model,
-                          temporary_voice=temporary_voice,
-                          cost_budget_cny=cost_budget_cny)
-    stages["narration"] = {"duration_s": narration["duration_s"],
-                           "engine": narration["engine"],
-                           "provider": narration.get("voice_provider", provider)}
-    # ASR verifies the narration that will actually be heard. When compose is
-    # skipped there is no render and nothing can enter review, so the backcheck is
-    # not run and not faked: it is recorded as NOT_RUN, which is not a pass.
-    if not skip_compose:
-        asr = run_stage("asr_backcheck", stage_asr_backcheck, project, config,
-                        script["script"], narration)
-        stages["asr_backcheck"] = {
-            "status": asr["status"], "provider": asr["provider"], "model": asr["model"],
-            "coverage": asr["coverage"], "blocks_human_review": asr["blocks_human_review"],
-            "receipt": "receipts/asr-backcheck.json",
-        }
-    else:
-        stages["asr_backcheck"] = {
-            "status": "NOT_RUN", "reason": "compose skipped", "blocks_human_review": False,
-        }
-    motion = run_stage("motion", stage_motion, project, config, script["script"],
-                       require_copy_review=require_copy_review, narration=narration,
-                       rerender_shots=rerender_shots)
-    if motion["state"] != "NOT_CONFIGURED":
-        stages["motion"] = motion
-        assets = run_stage("motion_assets", stage_assets, project,
-                           extra_assets=media["assets"])
-        stages["assets"] = {"count": len(assets)}
-    subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
-    stages["subtitles"] = {"cues": subtitles["cues"]}
-    storyboard = run_stage("storyboard", stage_storyboard, project, config,
-                            script["script"], narration, subtitles, assets,
-                            media_audio=media["audio"])
-    stages["storyboard"] = {
-        "shots": storyboard["shots"],
-        "bgm": "bgm" in storyboard["storyboard"],
-        "sfx": len(storyboard["storyboard"].get("sfx") or []),
-    }
-
-    avatar = None
-    if avatar_provider:
-        if avatar_provider != "minimax-h3":
-            stages["avatar"] = {"state": "BLOCKED",
-                                "reason": f"unsupported avatar provider {avatar_provider!r}"}
-            raise M5Blocked(f"unsupported avatar provider {avatar_provider!r}")
-        asset_root = (avatar_assets_dir or (ROOT / "assert")).resolve()
-        intro_line = avatar_intro_line or str(
-            avatar_profile.get("intro_line") or "本期我们来拆解一个关键问题。"
-        )
-        outro_line = avatar_outro_line or str(
-            avatar_profile.get("outro_line") or "关注我，继续拆解 AI 技术。"
-        )
-        try:
-            avatar = run_stage("avatar", stage_avatar, project, slug,
-                               asset_root=asset_root,
-                               quota_budget=avatar_quota_budget,
-                               intro_line=intro_line, outro_line=outro_line,
-                               intro_video=avatar_intro_video,
-                               outro_video=avatar_outro_video,
-                               generation_confirmed=bool(avatar_generation_confirmed),
-                               confirmation=avatar_confirmation)
-        except M5Blocked as exc:
-            avatar = {"state": "BLOCKED", "blocked_reason": str(exc),
-                      "production_ready": False}
-            _write_json(project / "receipts" / "avatar-bookends.json", avatar)
-        stages["avatar"] = {
-            "state": avatar.get("state"), "provider": avatar.get("provider", avatar_provider),
-            "receipt": "receipts/avatar-bookends.json",
-            "audio_mode": avatar.get("audio_mode"),
-            "blocked_reason": avatar.get("blocked_reason"),
-        }
-        # A confirmed decision that produced no usable bookends is a failed
-        # production, never a QC_PASSED film with the declared opening missing.
-        if avatar.get("state") != "READY":
-            raise M5Blocked(
-                "digital-human bookends are declared but not ready: "
-                + str(avatar.get("blocked_reason") or avatar.get("state")))
-
-    if skip_compose:
-        stages["compose"] = {"state": "NOT_RUN"}
-        stages["qc"] = {"state": "NOT_RUN"}
-        review = None
-    else:
-        compose = run_stage("compose", stage_compose, project, slug)
-        if avatar is not None and avatar.get("state") == "READY":
-            try:
-                composed_avatar = run_stage(_compose_avatar_bookends.__name__,
-                                            _compose_avatar_bookends, project, slug, avatar,
-                                            project / "final" / f"{slug}.mp4")
-                stages["avatar_compose"] = composed_avatar
-            except M5Blocked as exc:
-                stages["avatar_compose"] = {"state": "BLOCKED", "reason": str(exc),
-                                             "production_ready": False}
-                avatar_receipt = _read_json_or_none(project / "receipts" / "avatar-bookends.json") or {}
-                avatar_receipt["compose_blocked_reason"] = str(exc)
-                _write_json(project / "receipts" / "avatar-bookends.json", avatar_receipt)
-        elif avatar is not None and avatar.get("state") == "PARTIAL":
-            available_clips = any(
-                isinstance(avatar.get(name), dict) and avatar[name].get("video")
-                for name in ("intro", "outro")
-            )
-            if available_clips:
+            if assets_dir is not None:
+                from contentops.media.local_assets import LocalAssetError, import_local_assets
                 try:
-                    preview = run_stage(
-                        _compose_partial_avatar_preview.__name__,
-                        _compose_partial_avatar_preview, project, slug, avatar,
-                        project / "final" / f"{slug}.mp4",
-                        project / "final" / f"{slug}-avatar-preview.mp4",
-                    )
-                    stages["avatar_preview"] = preview
-                except M5Blocked as exc:
-                    stages["avatar_preview"] = {
-                        "state": "BLOCKED", "reason": str(exc),
-                        "production_ready": False,
-                    }
-        stages["compose"] = {"state": "OK", "video": compose.get("video"),
-                             "receipt": "receipts/compose.json",
-                             "compose_attempt": compose.get("compose_attempt")}
-        qc = run_stage("qc", stage_qc, project, slug)
-        stages["qc"] = {"overall": qc["report"].get("overall"),
-                        "audio": qc["report"]["m5_checks"]["audio_stream"]}
-        visual = run_stage("visual_qc", stage_visual_qc, project, slug)
-        stages["visual_qc"] = {
-            "state": visual["state"], "gate_light": visual.get("gate_light"),
-            "receipt": "receipts/visual-gate.json",
-            "contact_sheet": visual.get("contact_sheet"),
-        }
-        review = run_stage("human_review_package", stage_review, project, slug, qc,
-                           bundle=stages.get("bundle"))
+                    imported = run_stage("user_assets", import_local_assets, assets_dir,
+                                         project, repo_root=ROOT)
+                except LocalAssetError as exc:
+                    raise M5Blocked(f"user asset import: {exc}") from None
+                stages["user_assets"] = {
+                    "state": "IMPORTED_LOCAL_PREVIEW_ONLY",
+                    "count": len(imported["assets"]),
+                    "receipt": "receipts/user-assets-import.json",
+                    "distribution_authorized": False,
+                    "evidence_capable": False,
+                }
 
-    run = {
-        "schema": RUN_SCHEMA,
-        "project": relative_label(project),
-        "stages": stages,
-        "stage_timings_seconds": timings,
-        "production_ready": False,
-        "copy_review_required_for_render": require_copy_review,
-        **({"shared_copy_id": reviewed_copy["shared_copy_id"], "copy_sha256": reviewed_copy["copy_sha256"]}
-           if reviewed_copy and reviewed_copy.get("shared_copy_id") else {}),
-        "human_review": "PENDING_FOUNDER_REVIEW" if review else "NOT_RUN",
-    }
-    _write_json(project / "receipts" / "m5-run.json", run)
-    return run
+            config = _read_yaml(project / "project.yaml")
+            slug = config.get("id") or project.name
+            if slug != expected_slug:
+                raise M5Blocked("VIDEO_PRODUCTION_TARGET_CHANGED")
+            avatar_profile = _load_digital_presenter_profile(config)
+            if avatar_profile and avatar_use_decision is False:
+                # The caller recorded a decision not to use bookends for this run (an
+                # explicit no/no or a diagnostic skip). Honour it; do not re-enable
+                # them from account DNA.
+                avatar_profile = {}
+            if avatar_profile and avatar_use_decision is not False:
+                avatar_provider = avatar_provider or avatar_profile.get("provider")
+                avatar_assets_dir = avatar_assets_dir or (
+                    ROOT / str(avatar_profile.get("asset_dir") or "assert")
+                ).resolve()
+            if avatar_profile and avatar_use_decision is not False and not avatar_provider:
+                # DNA says bookends are enabled but names no provider. Shipping without
+                # them would silently drop a requested feature, so fail closed instead.
+                raise M5Blocked(
+                    "account DNA enables digital_presenter but names no provider; refusing "
+                    "to silently skip the requested bookends"
+                )
+            if avatar_provider:
+                from contentops.workflow.m5_avatar_stage import require_portrait_target
+                require_portrait_target(config, M5Blocked)
+            if avatar_provider == "minimax-h3":
+                reusable_pair_supplied = bool(avatar_intro_video and avatar_outro_video) or has_reusable_avatar_pair(
+                    project, avatar_assets_dir or (ROOT / "assert"))
+                if avatar_generation_confirmed is None and avatar_use_decision is True:
+                    avatar_generation_confirmed = True
+                    avatar_confirmation = avatar_confirmation or {
+                        "decision": "CONFIRMED", "human_confirmation": True,
+                        "origin": "caller",
+                    }
+                if avatar_generation_confirmed is None:
+                    avatar_confirmation = confirm_avatar_generation(
+                        project, provider=avatar_provider, quota_budget=avatar_quota_budget,
+                        run_id=f"m5-{int(time.time())}", reusable_clips=reusable_pair_supplied)
+                    avatar_generation_confirmed = avatar_confirmation.get("decision") == "CONFIRMED"
+                elif avatar_confirmation is None:
+                    avatar_confirmation = {
+                        "decision": "CONFIRMED" if avatar_generation_confirmed else "NOT_CONFIRMED",
+                        "human_confirmation": bool(avatar_generation_confirmed),
+                        "origin": "caller",
+                    }
+                # Fail closed on a rejected/undecided bookend instead of dropping it.
+                require_bookend_decision(avatar_profile, provider=avatar_provider,
+                                         confirmed=bool(avatar_generation_confirmed),
+                                         confirmation=avatar_confirmation)
+
+            # A router project's copy is final only after the brief bridge writes
+            # script.json and claims.json, so its review has to cover those files.
+            # The gate therefore sits before narration, not at the draft. A project
+            # with no 00_brief/brief.json is a legacy sample and is not retroactively
+            # blocked; see copy_review.require_if_brief_driven.
+            # In AUTO, draft video rendering can proceed without a separate manual
+            # copy sign-off. Source/claim/asset checks still run; final publishing
+            # remains separately subject to human review.
+            reviewed_copy = None
+            if require_copy_review:
+                try:
+                    reviewed_copy = copy_review.require_if_brief_driven(project)
+                except copy_review.CopyReviewRequired as exc:
+                    raise M5Blocked(f"copy review: {exc}") from None
+
+            bundle = run_stage("bundle", stage_bundle, project, config)
+
+            # stage_script cites sources/source-refs.json and stage_motion's automatic
+            # shot plan reads it. It used to be written only by the brief bridge, so a
+            # project that entered any other way produced uncited copy and a static-card
+            # film. Materialise it here, before the script stage, idempotently.
+            from production_gates import ensure_source_refs
+
+            ensure_source_refs(project, ROOT)
+            if bundle["state"] != "NOT_CONFIGURED":
+                stages["bundle"] = bundle
+            sources = run_stage("sources", stage_sources, project, config)
+            stages["sources"] = {"count": sources["count"]}
+            media = run_stage("media_use", stage_media_use, project, config, adapter=media_adapter)
+            stages["media_use"] = {
+                "state": media["state"], "count": media["count"],
+                "bgm": bool(media["audio"]["bgm"]), "sfx": len(media["audio"]["sfx"]),
+            }
+            claims = run_stage("claims", stage_claims, project, sources["artifacts"])
+            stages["claims"] = {"count": claims["count"]}
+            script_payload = _load_script(project)
+            assets = run_stage("assets", stage_assets, project, extra_assets=media["assets"])
+            stages["assets"] = {"count": len(assets)}
+            script = run_stage("script", stage_script, project, claims["ledger"], assets)
+            stages["script"] = {"lines": script["lines"]}
+            narration_defaults = _resolve_narration_defaults(config)
+            provider = (narration_provider
+                        or (config.get("narration") or {}).get("provider")
+                        or narration_defaults.get("provider")
+                        or "sapi")
+            narration_voice = narration_voice or narration_defaults.get("voice")
+            narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
+            narration = run_stage("narration", stage_narration, project, script["script"],
+                                  provider=provider, narration_audio=narration_audio,
+                                  narration_receipt=narration_receipt,
+                                  narration_voice=narration_voice,
+                                  narration_model=narration_model,
+                                  temporary_voice=temporary_voice,
+                                  cost_budget_cny=cost_budget_cny)
+            stages["narration"] = {"duration_s": narration["duration_s"],
+                                   "engine": narration["engine"],
+                                   "provider": narration.get("voice_provider", provider)}
+            # ASR verifies the narration that will actually be heard. When compose is
+            # skipped there is no render and nothing can enter review, so the backcheck is
+            # not run and not faked: it is recorded as NOT_RUN, which is not a pass.
+            if not skip_compose:
+                asr = run_stage("asr_backcheck", stage_asr_backcheck, project, config,
+                                script["script"], narration)
+                stages["asr_backcheck"] = {
+                    "status": asr["status"], "provider": asr["provider"], "model": asr["model"],
+                    "coverage": asr["coverage"], "blocks_human_review": asr["blocks_human_review"],
+                    "receipt": "receipts/asr-backcheck.json",
+                }
+            else:
+                stages["asr_backcheck"] = {
+                    "status": "NOT_RUN", "reason": "compose skipped", "blocks_human_review": False,
+                }
+            motion = run_stage("motion", stage_motion, project, config, script["script"],
+                               require_copy_review=require_copy_review, narration=narration,
+                               rerender_shots=rerender_shots)
+            if motion["state"] != "NOT_CONFIGURED":
+                stages["motion"] = motion
+                assets = run_stage("motion_assets", stage_assets, project,
+                                   extra_assets=media["assets"])
+                stages["assets"] = {"count": len(assets)}
+            subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
+            stages["subtitles"] = {"cues": subtitles["cues"]}
+            storyboard = run_stage("storyboard", stage_storyboard, project, config,
+                                    script["script"], narration, subtitles, assets,
+                                    media_audio=media["audio"])
+            stages["storyboard"] = {
+                "shots": storyboard["shots"],
+                "bgm": "bgm" in storyboard["storyboard"],
+                "sfx": len(storyboard["storyboard"].get("sfx") or []),
+            }
+
+            avatar = None
+            if avatar_provider:
+                if avatar_provider != "minimax-h3":
+                    stages["avatar"] = {"state": "BLOCKED",
+                                        "reason": f"unsupported avatar provider {avatar_provider!r}"}
+                    raise M5Blocked(f"unsupported avatar provider {avatar_provider!r}")
+                asset_root = (avatar_assets_dir or (ROOT / "assert")).resolve()
+                intro_line = avatar_intro_line or str(
+                    avatar_profile.get("intro_line") or "本期我们来拆解一个关键问题。"
+                )
+                outro_line = avatar_outro_line or str(
+                    avatar_profile.get("outro_line") or "关注我，继续拆解 AI 技术。"
+                )
+                try:
+                    avatar = run_stage("avatar", stage_avatar, project, slug,
+                                       asset_root=asset_root,
+                                       quota_budget=avatar_quota_budget,
+                                       intro_line=intro_line, outro_line=outro_line,
+                                       intro_video=avatar_intro_video,
+                                       outro_video=avatar_outro_video,
+                                       generation_confirmed=bool(avatar_generation_confirmed),
+                                       confirmation=avatar_confirmation)
+                except M5Blocked as exc:
+                    avatar = {"state": "BLOCKED", "blocked_reason": str(exc),
+                              "production_ready": False}
+                    _write_json(project / "receipts" / "avatar-bookends.json", avatar)
+                stages["avatar"] = {
+                    "state": avatar.get("state"), "provider": avatar.get("provider", avatar_provider),
+                    "receipt": "receipts/avatar-bookends.json",
+                    "audio_mode": avatar.get("audio_mode"),
+                    "blocked_reason": avatar.get("blocked_reason"),
+                }
+                # A confirmed decision that produced no usable bookends is a failed
+                # production, never a QC_PASSED film with the declared opening missing.
+                if avatar.get("state") != "READY":
+                    raise M5Blocked(
+                        "digital-human bookends are declared but not ready: "
+                        + str(avatar.get("blocked_reason") or avatar.get("state")))
+
+            if skip_compose:
+                stages["compose"] = {"state": "NOT_RUN"}
+                stages["qc"] = {"state": "NOT_RUN"}
+                review = None
+            else:
+                identity, review = _complete_video_run(project, slug, run_stage, stages, avatar)
+
+            run = {
+                "schema": RUN_SCHEMA,
+                "project": relative_label(project),
+                "stages": stages,
+                "stage_timings_seconds": timings,
+                "production_ready": False,
+                "copy_review_required_for_render": require_copy_review,
+                **({"shared_copy_id": reviewed_copy["shared_copy_id"], "copy_sha256": reviewed_copy["copy_sha256"]}
+                   if reviewed_copy and reviewed_copy.get("shared_copy_id") else {}),
+                "human_review": "PENDING_FOUNDER_REVIEW" if review else "NOT_RUN",
+                **({"final_identity": identity} if review else {}),
+            }
+            _write_json(project / "receipts" / "m5-run.json", run)
+            return run
+
+    except VideoTransactionError as exc:
+        raise M5Blocked(str(exc)) from None
 
 
 def main() -> int:

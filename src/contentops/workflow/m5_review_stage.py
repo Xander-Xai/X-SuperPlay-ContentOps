@@ -99,6 +99,7 @@ def stage_review(
 
     context = delivery_context(project, Path(__file__).resolve().parents[3])
     payload = {
+        **({"final_identity": qc["final_identity"]} if qc.get("final_identity") else {}),
         "delivery_context": context,
         "platform_text_sha256": platform_text_digest(project),
         "project": relative_label(project),

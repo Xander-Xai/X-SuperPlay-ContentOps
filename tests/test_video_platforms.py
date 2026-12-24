@@ -556,13 +556,25 @@ def _test_media(path: Path, color: str, duration: int, size: str = "144x256") ->
 def _fixture_binding(project: Path) -> dict:
     # Synthetic evidence only. The production writer and approval template own this in a real run.
     from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
+    receipt = project / "receipts/produce-video.json"
+    previous = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
     return {"delivery_context": delivery_context(project, ROOT),
-            "platform_text_sha256": platform_text_digest(project)}
+            "platform_text_sha256": platform_text_digest(project),
+            "final_identity": previous.get("final_identity")}
 
 
 def _select_media(project: Path, video: Path) -> str:
     target = f"project://final/{video.name}"
     digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    import uuid
+    storyboard = project / "script/storyboard.json"
+    storyboard.parent.mkdir(parents=True, exist_ok=True)
+    if not storyboard.exists():
+        storyboard.write_text('{"shots":[]}', encoding="utf-8")
+    identity = {"schema": "contentops.video-final-identity/v1",
+                "compose_attempt": uuid.uuid4().hex, "base_sha256": digest,
+                "video_sha256": digest, "avatar_state": "NOT_REQUESTED", "target": target,
+                "storyboard_sha256": hashlib.sha256(storyboard.read_bytes()).hexdigest()}
     qc = f"qc-report-{video.stem}.json"
     receipts = project / "receipts"
     receipts.mkdir(exist_ok=True)
@@ -573,6 +585,7 @@ def _select_media(project: Path, video: Path) -> str:
     (receipts / "produce-video.json").write_text(json.dumps({
         "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
         "video": target, "video_sha256": digest, "qc_receipt": qc, **_fixture_binding(project),
+        "final_identity": identity,
     }), encoding="utf-8")
     return digest
 
@@ -1035,6 +1048,25 @@ def test_delivery_remeasures_existing_declared_audio_span():
         _select_media(project, source)
         _, result = _cli(project, "pack", "--platforms", "douyin")
         assert result["media"]["video_timeline"]["ok"] and result["media"]["audio_timeline"] is None
+
+
+def test_final_identity_mandatory_for_new_handoff():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        clip = project / "final/clip.mp4"
+        _test_media(clip, "blue", 1)
+        _select_media(project, clip)
+        receipt = project / "receipts/produce-video.json"
+        original = json.loads(receipt.read_text())
+        for altered in (None, {**original["final_identity"], "video_sha256": "0"*64}):
+            receipt.write_text(json.dumps({**original, "final_identity": altered}), encoding="utf-8")
+            for command in ("plan", "pack", "status", "dispatch"):
+                code, data = _cli(project, command)
+                assert code == 2 and "VIDEO_FINAL_IDENTITY_REQUIRED" in data["reason"], data
+        receipt.write_text(json.dumps(original), encoding="utf-8")
+        assert _cli(project, "plan")[0] == 0
 
 
 def test_video_draft_flags_cannot_promote_unverified_accounts():

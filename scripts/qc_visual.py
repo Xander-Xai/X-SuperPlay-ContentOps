@@ -540,6 +540,7 @@ def qc_visual(project: Path, target: str = "") -> dict:
         if extracted:
             sheet_ok = build_contact_sheet(extracted, sheet_path)
             result["contact_sheet"] = str(sheet_path) if sheet_ok else None
+            result["contact_sheet_sha256"] = file_sha256(sheet_path) if sheet_ok else None
 
     # Summary
     black_count = sum(1 for f in frames_data if f.get("black_frame") is True)
@@ -592,6 +593,8 @@ def qc_visual(project: Path, target: str = "") -> dict:
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description="Visual QC: frame sampling and contact sheet")
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--video", default="", help="which render: easel.mp4 | fallback.mp4 | <file>")

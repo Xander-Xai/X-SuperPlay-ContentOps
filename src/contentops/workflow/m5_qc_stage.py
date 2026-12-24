@@ -48,6 +48,12 @@ def stage_qc(
             raise blocked_error("QC_PROCESS_FAILED: no usable fresh verdict")
         if not matches_graded_video(report, video):
             raise blocked_error("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
+        try:
+            emitted = json.loads(proc.stdout or "{}")
+        except (TypeError, ValueError):
+            emitted = {}
+        if emitted != report:
+            raise blocked_error("QC_PROCESS_NO_CURRENT_REPORT: a retained receipt is not a new verdict")
     audio = has_audio(video)
     canonical = canonical_qc_report(
         report, repo_root=repo_root, project_root=project,

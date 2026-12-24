@@ -128,7 +128,7 @@ def test_stage_qc_preserves_pass_receipt_without_approving():
             }), encoding="utf-8")
             m5_production._has_audio = lambda _video: True
             m5_production.hidden_run = lambda *_args, **_kwargs: type(
-                "R", (), {"returncode": 0, "stdout": "", "stderr": ""},
+                "R", (), {"returncode": 0, "stdout": report_path.read_text(encoding="utf-8"), "stderr": ""},
             )()
 
             result = m5_production.stage_qc(project, slug)
@@ -168,7 +168,7 @@ def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
             )
             m5_production._has_audio = lambda _video: True
             m5_production.hidden_run = lambda *_args, **_kwargs: type(
-                "R", (), {"returncode": 0, "stdout": "", "stderr": ""},
+                "R", (), {"returncode": 0, "stdout": report_path.read_text(encoding="utf-8"), "stderr": ""},
             )()
             try:
                 m5_production.stage_qc(project, slug)
@@ -211,7 +211,7 @@ def test_stage_qc_blocks_stale_bytes_and_failed_process_without_rewriting():
                 report["graded_video_sha256"] = digest
             raw = json.dumps(report)
             receipt.write_text(raw, encoding="utf-8")
-            completed = type("R", (), {"returncode": returncode, "stdout": "", "stderr": ""})()
+            completed = type("R", (), {"returncode": returncode, "stdout": raw, "stderr": ""})()
             with patch.object(m5_production, "hidden_run", return_value=completed), \
                     patch.object(m5_production, "_has_audio", return_value=True):
                 try:
@@ -221,6 +221,20 @@ def test_stage_qc_blocks_stale_bytes_and_failed_process_without_rewriting():
                 else:
                     raise AssertionError("stale video or failed process did not block")
             assert receipt.read_text(encoding="utf-8") == raw
+        # Even unchanged bytes and a zero exit code cannot turn an old
+        # receipt into proof of a new grading invocation.
+        report = {**payload, "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+        raw = json.dumps(report)
+        receipt.write_text(raw, encoding="utf-8")
+        completed = type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        with patch.object(m5_production, "hidden_run", return_value=completed):
+            try:
+                m5_production.stage_qc(project, slug)
+            except m5_production.M5Blocked as exc:
+                assert "QC_PROCESS_NO_CURRENT_REPORT" in str(exc)
+            else:
+                raise AssertionError("retained QC passed on an empty invocation")
+        assert receipt.read_text(encoding="utf-8") == raw
     print("[ok] stale QC and failed rerun are blocked without rewriting the receipt")
 
 

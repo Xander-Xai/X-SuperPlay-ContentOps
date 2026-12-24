@@ -8,6 +8,8 @@ or ``hidden_run`` on the facade continues to apply.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import re
 import shutil
 import sys
@@ -423,6 +425,28 @@ def stage_avatar(
     return outputs
 
 
+def require_portrait_target(config: dict, blocked_error: type[Exception]) -> None:
+    """The existing bookend composer has no verified native landscape mode."""
+    target = config.get("target") or {}
+    size = re.fullmatch(r"\s*(\d+)x(\d+)\s*", str(target.get("resolution") or ""), re.I)
+    if (target.get("native_relayout") or target.get("orientation") == "horizontal"
+            or target.get("aspect") == "16:9" or (size and int(size[1]) > int(size[2]))):
+        raise blocked_error("AVATAR_NATIVE_HORIZONTAL_UNSUPPORTED: choose independently reviewed no-bookend content or a native horizontal bookend workflow; do not pad portrait assets")
+
+
+def _portrait_media(path: Path, blocked_error: type[Exception]) -> None:
+    from contentops.media.video_qc import primary_video_stream
+    from qc_video import ffprobe_meta, display_geometry
+
+    try:
+        stream = primary_video_stream(ffprobe_meta(path))
+        width, height = display_geometry(stream) if stream else (0, 0)
+        if width <= 0 or height <= 0 or width * 16 != height * 9:
+            raise ValueError("portrait required")
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError):
+        raise blocked_error("AVATAR_PORTRAIT_GEOMETRY_REQUIRED") from None
+
+
 def compose_avatar_bookends(
     project: Path,
     slug: str,
@@ -443,11 +467,21 @@ def compose_avatar_bookends(
     intro, outro = avatar["intro"]["video"], avatar["outro"]["video"]
     if not intro.is_file() or not outro.is_file() or not video.is_file():
         raise blocked_error("avatar bookend or composed M5 video disappeared before assembly")
-    base_copy = video.with_name(f"{slug}-main-only.mp4")
-    staged_base = base_copy.with_name(f"{base_copy.stem}.tmp{base_copy.suffix}")
-    shutil.copy2(video, staged_base)
-    staged_base.replace(base_copy)
-    staged = video.with_name(f"{slug}.avatar.tmp.mp4")
+    from contentops.easel.path_safety import is_linklike
+    from assemble_easel import _promote_render
+
+    for path in (intro, outro, video):
+        if is_linklike(path):
+            raise blocked_error("AVATAR_INPUT_UNSAFE")
+        _portrait_media(path, blocked_error)
+    base_sha = sha256(video)
+    intro_sha, outro_sha = sha256(intro), sha256(outro)
+    # Keep the base edition by its digest. Never overwrite an older main-only
+    # file or trust an old fixed temporary MP4 returned by an empty invocation.
+    base_copy = video.with_name(f"{slug}-main-only-{base_sha}.mp4")
+    if is_linklike(base_copy) or (base_copy.exists() and
+                                 (not base_copy.is_file() or sha256(base_copy) != base_sha)):
+        raise blocked_error("AVATAR_BASE_SNAPSHOT_UNSAFE")
     filter_complex = (
         "[0:v]fps=30,scale=1080:1920:force_original_aspect_ratio=decrease,"
         "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v0];"
@@ -460,18 +494,38 @@ def compose_avatar_bookends(
         "[2:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a2];"
         "[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[outv][outa]"
     )
-    proc = hidden_run(
-        ["ffmpeg", "-y", "-i", str(intro), "-i", str(base_copy), "-i", str(outro),
-         "-filter_complex", filter_complex, "-map", "[outv]", "-map", "[outa]",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(staged)],
-        cwd=str(repo_root), timeout=900,
-    )
-    if proc.returncode != 0 or not staged.is_file():
-        raise blocked_error(f"avatar bookend concat failed: {(proc.stderr or '')[-500:]}")
-    staged.replace(video)
+    with tempfile.TemporaryDirectory(prefix=".avatar-", dir=video.parent) as temporary:
+        stage = Path(temporary)
+        if not base_copy.is_file():
+            staged_base = stage / "main.mp4"
+            shutil.copy2(video, staged_base)
+            if sha256(staged_base) != base_sha or sha256(video) != base_sha:
+                raise blocked_error("AVATAR_BASE_CHANGED")
+            os.replace(staged_base, base_copy)
+        staged = stage / "candidate.mp4"
+        proc = hidden_run(
+            ["ffmpeg", "-y", "-i", str(intro), "-i", str(base_copy), "-i", str(outro),
+             "-filter_complex", filter_complex, "-map", "[outv]", "-map", "[outa]",
+             "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(staged)],
+            cwd=str(repo_root), timeout=900,
+        )
+        if proc.returncode != 0 or not staged.is_file() or is_linklike(staged):
+            raise blocked_error("AVATAR_CURRENT_ATTEMPT_OUTPUT_REQUIRED")
+        measured = {}
+        refusal = _promote_render(
+            staged, video, env=dict(os.environ), require_audio_span=True, measured=measured,
+            input_identities=[("base", base_copy, base_sha), ("target", video, base_sha),
+                              ("intro", intro, intro_sha), ("outro", outro, outro_sha)],
+        )
+        if refusal:
+            raise blocked_error("AVATAR_POSTPROCESS_BLOCKED: " + str(refusal.get("reason")))
+        promoted_sha = measured.get("promoted_video_sha256")
+        if promoted_sha != sha256(video):
+            raise blocked_error("AVATAR_FINAL_OUTPUT_CHANGED")
     result = {"state": "COMPOSED", "video": logical_path(video, project),
-              "main_only": logical_path(base_copy, project),
+              "main_only": logical_path(base_copy, project), "base_sha256": base_sha,
+              "intro_sha256": intro_sha, "outro_sha256": outro_sha,
               "intro_duration_s": avatar["intro"].get("duration_s"),
               "outro_duration_s": avatar["outro"].get("duration_s"),
               "video_sha256": sha256(video), "audio": "H3 native intro and outro audio; M5 audio in the middle",
