@@ -182,6 +182,99 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
         assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
 
 
+def test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs():
+    """Actual local subprocess stub, real silent H.264 files, no upstream install."""
+    import hashlib
+    from unittest.mock import patch
+    import assemble_easel as assembler
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td).resolve()
+        upstream = root / "runtime/a/b/c/d/assemble.py"
+        upstream.parent.mkdir(parents=True)
+        # Deliberately emulate an exit-0/no-write renderer, then a real copy of
+        # an existing silent video; no audio synthesis or platform action.
+        upstream.write_text(
+            "import sys, pathlib, json, shutil\n"
+            "a=sys.argv; dest=pathlib.Path(a[a.index('-o')+1]); "
+            "d=json.loads(pathlib.Path(a[a.index('--storyboard')+1]).read_text(encoding='utf-8'))\n"
+            "mode=d.get('fixture_mode'); dest.parent.mkdir(parents=True,exist_ok=True)\n"
+            "if mode == 'no_write': sys.exit(0)\n"
+            "src=pathlib.Path(d['shots'][0]['video']); shutil.copyfile(src,dest)\n"
+            "if mode == 'change_media': shutil.copyfile(d['replacement'],src)\n"
+            "if mode == 'change_storyboard': pathlib.Path(d['original']).write_text('{}',encoding='utf-8')\n",
+            encoding="utf-8")
+        videos = {}
+        for color in ("red", "blue", "green"):
+            path = root / f"{color}.mp4"
+            proc = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                               f"color=c={color}:s=144x256:r=12:d=1", "-an", "-c:v", "libx264",
+                               "-threads", "1", str(path)], timeout=30)
+            assert proc.returncode == 0, proc.stderr
+            videos[color] = path
+        projects = [(root / dirname / "同名 视频") for dirname in ("first", "second")]
+        legacy = upstream.parents[4] / "outputs" / projects[0].name / "final.mp4"
+        legacy.parent.mkdir(parents=True)
+        shutil.copyfile(videos["red"], legacy)
+        legacy_sha = digest(legacy)
+        results = []
+        for project, color in zip(projects, ("blue", "green")):
+            (project / "script").mkdir(parents=True)
+            (project / "final").mkdir()
+            chosen = project / "final" / "approved.mp4"
+            source = project / "source.mp4"
+            shutil.copyfile(videos["red"], chosen)
+            shutil.copyfile(videos[color], source)
+            storyboard = project / "script/storyboard.json"
+            previous = digest(chosen)
+            def prepare(mode):
+                storyboard.write_text(json.dumps({
+                    "size": "144x256", "shots": [{"video": str(source), "duration": 1}],
+                    "fixture_mode": mode, "replacement": str(videos["red"]),
+                    "original": str(storyboard)}, ensure_ascii=False), encoding="utf-8")
+            with patch.object(assembler, "_upstream_assemble", return_value=upstream):
+                prepare("no_write")
+                bad = assembler._run_impl(project, "approved")
+                attempt = bad["compose_attempt"]
+                assert bad["status"] == "BLOCKED" and bad["reason"] == "UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED", bad
+                assert attempt["returncode"] == 0 and attempt["upstream_output_state"] == "MISSING_OR_UNSAFE"
+                assert digest(chosen) == previous and digest(legacy) == legacy_sha
+                prepare("success")
+                ok = assembler._run_impl(project, "approved")
+                attempt1 = ok["compose_attempt"]
+                assert ok["status"] == "OK" and digest(chosen) == digest(source), ok
+                assert attempt1["output_sha256"] == digest(chosen)
+                assert attempt1["storyboard_sha256"] == digest(storyboard)
+                assert {x["slot"]: x["sha256"] for x in attempt1["input_media"]}["shot:0:video"] == digest(source)
+                # Identical bytes are legitimate when actually created by a new attempt.
+                again = assembler._run_impl(project, "approved")
+                assert again["status"] == "OK" and again["compose_attempt"]["run_id"] != attempt1["run_id"]
+                assert again["compose_attempt"]["output_sha256"] == attempt1["output_sha256"]
+                approved = digest(chosen)
+                prepare("change_media")
+                changed = assembler._run_impl(project, "approved")
+                assert changed["reason"] == "COMPOSE_INPUT_CHANGED" and digest(chosen) == approved, changed
+                shutil.copyfile(videos[color], source)
+                prepare("change_storyboard")
+                changed = assembler._run_impl(project, "approved")
+                assert changed["reason"] == "COMPOSE_INPUT_CHANGED" and digest(chosen) == approved, changed
+                prepare("success")
+                candidate_dir = project / "candidate-run"
+                candidate_dir.mkdir()
+                candidate = assembler._run_impl(project, "approved", workbench_runtime=True, candidate_dir=candidate_dir)
+                assert candidate["status"] == "OK" and Path(candidate["video"]).parent == candidate_dir / "final", candidate
+                assert digest(chosen) == approved and digest(Path(candidate["video"])) == digest(source)
+            assert digest(legacy) == legacy_sha
+            # Only the legacy file remains; our attempt staging dirs were cleaned.
+            assert list(legacy.parent.iterdir()) == [legacy]
+            results.append((chosen, approved, attempt1["run_id"]))
+        assert results[0][1] != results[1][1] and results[0][2] != results[1][2]
+        assert all(digest(path) == sha for path, sha, _ in results)
+
+
 if __name__ == "__main__":
     failures = []
     for fn in (
@@ -190,6 +283,7 @@ if __name__ == "__main__":
         test_utf8_stdout,
         test_ffmpeg_subtitle_path_escaping,
         test_compose_preserves_final_on_failed_burn_or_decode,
+        test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):

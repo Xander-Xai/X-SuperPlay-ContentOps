@@ -217,3 +217,5 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
 
 原生 QC 回归：`python tests/test_bilibili_native_qc.py` 测无声 MP4/MKV 的非零时间戳、多画轨容器中的短主画轨、缺音轨时保护既有成片；另以明确模拟的音帧时刻/采样数量检验音轨尾部判断。不合成声音、不调用供应商，不把数据模拟当成真实原声混合或试听验收；此两项须有授权素材和真人审阅。
+
+`test_windows_paths.py::test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs` 实跑本地退出 0 却空写的子进程、真实无声 MP4、不同根同名项目、同字节合法重跑、分镜/素材途中变化；同时覆盖独立候选路径。M5 evidence 负例拒绝缺少或错绑的本次尝试回执。工程夹具不代表真实平台或审美验收。

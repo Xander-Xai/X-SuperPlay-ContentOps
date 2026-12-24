@@ -422,14 +422,28 @@ def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> 
         "tree_sha256": "f" * 64, "layout": "builtin",
     }
 
+    import hashlib
+    delivered = b"new synthetic composition fixture"
+    storyboard = project / "script" / "storyboard.json"
+    storyboard.parent.mkdir(parents=True, exist_ok=True)
+    storyboard.write_bytes(b"{}")
+    attempt = {
+        "run_id": "1" * 32, "returncode": 0,
+        "upstream_output_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
+        "storyboard_sha256": hashlib.sha256(storyboard.read_bytes()).hexdigest(),
+        "render_plan_sha256": "3" * 64,
+        "upstream_video_sha256": "4" * 64, "output_sha256": hashlib.sha256(delivered).hexdigest(),
+    }
+
     def compose(current_project: Path, *, out_name: str) -> dict:
         backup = current_project / "final" / "sample-before-avatar-refresh.mp4"
         assert backup.read_bytes() == b"previous render"
         assert out_name == "sample"
+        final.write_bytes(delivered)
         return {
             "status": "OK", "video": str(final), "subtitles_burned": True,
             "upstream": "skills/builtin/auto-short-video/scripts/assemble.py",
-            "easel": engine,
+            "easel": engine, "compose_attempt": attempt,
         }
 
     with mock.patch.object(assemble_easel, "run", side_effect=compose):
@@ -439,11 +453,30 @@ def test_stage_compose_preserves_previous_output_and_writes_engine_receipt() -> 
         "status": "OK", "video": "project://final/sample.mp4",
         "subtitles_burned": True,
         "upstream": "easel@v0.3.0:skills/builtin/auto-short-video/scripts/assemble.py",
-        "easel": engine,
+        "easel": engine, "compose_attempt": attempt,
     }
     assert result == expected
     assert json.loads((project / "receipts" / "compose.json").read_text(
         encoding="utf-8")) == expected
+
+
+def test_stage_compose_rejects_old_file_and_changed_bytes_even_on_ok() -> None:
+    project = _project()
+    final = project / "final" / "sample.mp4"
+    final.parent.mkdir(parents=True)
+    prior = b"previous fixture"
+    final.write_bytes(prior)
+    fake = {"status": "OK", "video": str(final)}
+    for attempt in (None, {
+            "run_id": "a" * 32, "returncode": 0,
+            "upstream_output_state": "CURRENT_ATTEMPT_FILE", "promotion": "PROMOTED",
+            "storyboard_sha256": "b" * 64, "render_plan_sha256": "c" * 64,
+            "upstream_video_sha256": "d" * 64, "output_sha256": "e" * 64}):
+        with mock.patch.object(assemble_easel, "run", return_value={**fake, "compose_attempt": attempt}):
+            message = _raises(m5_production.M5Blocked, m5_production.stage_compose, project, "sample")
+        assert "M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED" in message
+        receipt = json.loads((project / "receipts" / "compose.json").read_text(encoding="utf-8"))
+        assert receipt["status"] == "BLOCKED" and final.read_bytes() == prior
 
 
 def test_stage_compose_records_blocked_receipt_before_refusing() -> None:
@@ -911,6 +944,7 @@ TESTS = [
     test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending,
     test_stage_visual_qc_blocks_incomplete_frame_sampling_even_on_gate_pass,
     test_stage_compose_preserves_previous_output_and_writes_engine_receipt,
+    test_stage_compose_rejects_old_file_and_changed_bytes_even_on_ok,
     test_stage_compose_records_blocked_receipt_before_refusing,
     test_stage_script_refuses_unknown_claim_and_undeclared_asset,
     test_stage_script_writes_the_legacy_check_and_source_bound_master,

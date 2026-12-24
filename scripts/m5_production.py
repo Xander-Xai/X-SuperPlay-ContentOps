@@ -1004,7 +1004,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                         "state": "BLOCKED", "reason": str(exc),
                         "production_ready": False,
                     }
-        stages["compose"] = {"state": "OK", "video": compose.get("video")}
+        stages["compose"] = {"state": "OK", "video": compose.get("video"),
+                             "receipt": "receipts/compose.json",
+                             "compose_attempt": compose.get("compose_attempt")}
         qc = run_stage("qc", stage_qc, project, slug)
         stages["qc"] = {"overall": qc["report"].get("overall"),
                         "audio": qc["report"]["m5_checks"]["audio_stream"]}

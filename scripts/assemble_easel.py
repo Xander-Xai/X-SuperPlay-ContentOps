@@ -487,12 +487,55 @@ def _mix_native_tail(base: Path, output: Path, storyboard: dict, *, env: dict) -
 
 
 
+def _render_inputs(storyboard: dict, original: dict, project: Path) -> list[tuple[str, Path, str]]:
+    """Fingerprint only the media this existing composer will actually consume.
+
+    File paths are kept in memory; receipts store logical input slots and digests
+    rather than absolute host locations. The caller already chose these inputs.
+    """
+    items: list[tuple[str, object, bool]] = []
+    for index, shot in enumerate(storyboard.get("shots") or []):
+        field = "video" if shot.get("video") else "image"
+        if shot.get(field):
+            items.append((f"shot:{index}:{field}", shot[field], False))
+    for field in ("narration", "bgm"):
+        if storyboard.get(field):
+            items.append((field, storyboard[field], False))
+    for index, item in enumerate(storyboard.get("sfx") or []):
+        if isinstance(item, dict) and item.get("file"):
+            items.append((f"sfx:{index}", item["file"], False))
+    if original.get("subtitle"):
+        items.append(("subtitle", original["subtitle"], True))
+    bound = []
+    for slot, value, is_subtitle in items:
+        if not isinstance(value, str) or not value:
+            raise ValueError("invalid declared media input")
+        raw = Path(value)
+        options = ([raw] if raw.is_absolute() else
+                   [project / raw, ROOT / raw] if is_subtitle else [ROOT / raw])
+        selected = next((p for p in options if p.is_file()), None)
+        if selected is None or _linklike(selected):
+            raise ValueError("declared media input missing or linked")
+        bound.append((slot, selected, _hash_file(selected)))
+    return bound
+
+
+def _inputs_unchanged(inputs: list[tuple[str, Path, str]]) -> bool:
+    try:
+        return all(not _linklike(path) and path.is_file() and _hash_file(path) == sha
+                   for _, path, sha in inputs)
+    except OSError:
+        return False
+
+
 def _promote_render(candidate: Path, final: Path, *, env: dict,
-                    require_audio_span: bool = False, measured: dict | None = None) -> dict | None:
+                    require_audio_span: bool = False, measured: dict | None = None,
+                    input_identities: list[tuple[str, Path, str]] | None = None) -> dict | None:
     """Decode a newly generated file completely before atomically replacing final."""
     try:
-        if not candidate.is_file() or not candidate.stat().st_size:
-            return {"status": "BLOCKED", "stage": "output_validation", "reason": "composition produced no video"}
+        if (_linklike(candidate) or not candidate.is_file() or not candidate.stat().st_size):
+            return {"status": "BLOCKED", "stage": "output_validation", "reason": "composition produced no safe video"}
+        graded_sha = _hash_file(candidate)
         decoded = hidden_run(
             ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(candidate),
              "-map", "0:V:0", "-map", "0:a?", "-abort_on", "empty_output_stream",
@@ -518,6 +561,12 @@ def _promote_render(candidate: Path, final: Path, *, env: dict,
             if not span["ok"]:
                 return {"status": "BLOCKED", "stage": "looped_audio_timeline",
                         "reason": span["code"], "audio_timeline": span}
+        if _linklike(candidate) or _hash_file(candidate) != graded_sha:
+            return {"status": "BLOCKED", "stage": "output_validation",
+                    "reason": "COMPOSE_OUTPUT_CHANGED"}
+        if input_identities is not None and not _inputs_unchanged(input_identities):
+            return {"status": "BLOCKED", "stage": "output_validation",
+                    "reason": "COMPOSE_INPUT_CHANGED"}
     except (OSError, TimeoutExpired, ValueError, RuntimeError, KeyError, TypeError):
         return {"status": "BLOCKED", "stage": "output_validation",
                 "reason": "composition video could not be validated"}
@@ -526,6 +575,8 @@ def _promote_render(candidate: Path, final: Path, *, env: dict,
     except OSError:
         return {"status": "BLOCKED", "stage": "output_promotion",
                 "reason": "validated composition could not replace the final video"}
+    if measured is not None:
+        measured["promoted_video_sha256"] = graded_sha
     return None
 
 
@@ -541,8 +592,22 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     except RuntimeError as e:
         return {"status": "BLOCKED", "reason": str(e)}
 
-    sb = (candidate_storyboard if candidate_storyboard is not None
-          else json.loads(storyboard.read_text(encoding="utf-8")))
+    if _linklike(storyboard):
+        return {"status": "BLOCKED", "stage": "storyboard", "reason": "storyboard is linked"}
+    try:
+        source_bytes = storyboard.read_bytes()
+        source_digest = hashlib.sha256(source_bytes).hexdigest()
+        sb = (candidate_storyboard if candidate_storyboard is not None
+              else json.loads(source_bytes.decode("utf-8")))
+        if not isinstance(sb, dict):
+            raise ValueError("storyboard must be an object")
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return {"status": "BLOCKED", "stage": "storyboard", "reason": "storyboard is unreadable"}
+    # Keep valid Chinese output names but never let an output name escape final/.
+    if (not isinstance(out_name, str) or not out_name
+            or any(item in out_name for item in ("/", "\\", ":", "\0"))
+            or out_name in (".", "..")):
+        return {"status": "BLOCKED", "stage": "output_staging", "reason": "invalid output name"}
     sub_rel = sb.get("subtitle")
     has_captions = any(isinstance(shot, dict) and shot.get("caption")
                        for shot in sb.get("shots", []))
@@ -559,12 +624,29 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     # then copy into the project so the project owns its deliverable.
     # The shared resolver supports both v0.2 openclaw and v0.3 builtin layouts.
     easel_dir = upstream_assemble.parents[4]
-    topic_out = ((candidate_dir / "outputs" / project.name) if candidate_dir is not None
-                 else (easel_dir / "outputs" / project.name))
-    topic_out.mkdir(parents=True, exist_ok=True)
-    upstream_out = topic_out / "final.mp4"
-
+    output_root = (candidate_dir if candidate_dir is not None else easel_dir) / "outputs"
+    topic_out = output_root / project.name
+    run_id = uuid.uuid4().hex
+    run = {"run_id": run_id, "storyboard_sha256": source_digest,
+           "upstream_output_state": "NOT_RUN", "promotion": "NOT_RUN", "intermediate_retained": False}
     with tempfile.TemporaryDirectory(dir=candidate_dir) as td, ExitStack() as output_cleanup:
+        # Never read the legacy fixed final.mp4, even on exit 0. Each invocation
+        # gets an exclusively allocated directory, for both runtime paths and
+        # equal project names. Remove only this run's own transient files.
+        try:
+            if _linklike(output_root) or _linklike(topic_out):
+                raise ValueError("upstream output directory is linked")
+            topic_out.mkdir(parents=True, exist_ok=True)
+            private = Path(output_cleanup.enter_context(tempfile.TemporaryDirectory(
+                prefix=f"run-{run_id}-", dir=topic_out)))
+            if _linklike(private) or private.resolve().parent != topic_out.resolve():
+                raise ValueError("unsafe upstream attempt directory")
+            upstream_out = private / "final.mp4"
+            if upstream_out.exists() or _linklike(upstream_out):
+                raise ValueError("upstream output already exists")
+        except (OSError, ValueError):
+            return {"status": "BLOCKED", "stage": "upstream_staging",
+                    "reason": "UPSTREAM_ATTEMPT_DIRECTORY_UNSAFE", "compose_attempt": run}
         tmp_sb = Path(td) / "storyboard.json"
         # Strip BOTH the explicit subtitle and the per-shot captions: upstream
         # falls back to auto-generating a subtitle from `caption`
@@ -607,6 +689,12 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 if probe.returncode != 0 or not probe.stdout.strip():
                     return {"status": "BLOCKED", "stage": "native_audio",
                             "reason": f"shot {index} requests native audio but no audio stream was found"}
+        try:
+            bound = [("storyboard", storyboard, source_digest), *_render_inputs(no_sub, sb, project)]
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {"status": "BLOCKED", "stage": "input_binding",
+                    "reason": "COMPOSE_INPUT_UNVERIFIED", "compose_attempt": run}
+        run["input_media"] = [{"slot": slot, "sha256": sha} for slot, _, sha in bound]
         generated_subtitle = None
         if not sub_rel and has_captions:
             generated_subtitle = Path(td) / "shot-captions.srt"
@@ -621,7 +709,10 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         )
         render_plan = ({k: v for k, v in no_sub.items() if k not in
                         {"narration", "bgm", "bgm_volume", "sfx"}} if remix else no_sub)
-        tmp_sb.write_text(json.dumps(render_plan, ensure_ascii=False), encoding="utf-8")
+        plan_bytes = json.dumps(render_plan, ensure_ascii=False).encode("utf-8")
+        tmp_sb.write_bytes(plan_bytes)
+        run["render_plan_sha256"] = hashlib.sha256(plan_bytes).hexdigest()
+        run["upstream_output_state"] = "RUNNING"
         try:
             proc = hidden_run(
                 [python_executable(), str(upstream_assemble), "assemble",
@@ -629,14 +720,29 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 cwd=str(ROOT), env=env, timeout=1800,
             )
         except TimeoutExpired:
+            run["upstream_output_state"] = "TIMEOUT"
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": "upstream composition timed out"}
+                    "reason": "upstream composition timed out", "compose_attempt": run}
         except OSError:
+            run["upstream_output_state"] = "START_FAILED"
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": "upstream composer could not be started"}
-        if proc.returncode != 0 or not upstream_out.exists():
+                    "reason": "upstream composer could not be started", "compose_attempt": run}
+        run["returncode"] = proc.returncode
+        if proc.returncode != 0:
+            run["upstream_output_state"] = "FAILED"
             return {"status": "BLOCKED", "stage": "upstream_assemble",
-                    "reason": (proc.stderr or proc.stdout or "")[-800:]}
+                    "reason": (proc.stderr or proc.stdout or "")[-800:], "compose_attempt": run}
+        try:
+            if (_linklike(private) or _linklike(upstream_out)
+                    or not upstream_out.is_file() or not upstream_out.stat().st_size
+                    or upstream_out.resolve().parent != private.resolve()):
+                raise ValueError("missing or unsafe output")
+            run["upstream_video_sha256"] = _hash_file(upstream_out)
+        except (OSError, ValueError):
+            run["upstream_output_state"] = "MISSING_OR_UNSAFE"
+            return {"status": "BLOCKED", "stage": "upstream_assemble",
+                    "reason": "UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED", "compose_attempt": run}
+        run["upstream_output_state"] = "CURRENT_ATTEMPT_FILE"
 
         media = upstream_out
         audio_mix = None
@@ -646,12 +752,22 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 audio_mix = _mix_native_tail(upstream_out, media, no_sub, env=env)
             except (OSError, TimeoutExpired, TypeError, ValueError, OverflowError):
                 return {"status": "BLOCKED", "stage": "native_tail_mix",
-                        "reason": "separate native audio mix could not be verified"}
+                        "reason": "separate native audio mix could not be verified", "compose_attempt": run}
         require_audio_span = bool(no_sub.get("bgm")) or remix
         measured = {}
         def promote(staged: Path, final: Path):
+            try:
+                current_upstream = (not _linklike(upstream_out)
+                                    and _hash_file(upstream_out) == run["upstream_video_sha256"])
+            except OSError:
+                current_upstream = False
+            if not current_upstream:
+                return {"status": "BLOCKED", "stage": "output_validation",
+                        "reason": "UPSTREAM_ATTEMPT_OUTPUT_CHANGED", "compose_attempt": run}
             refusal = _promote_render(staged, final, env=env, require_audio_span=require_audio_span,
-                                      measured=measured)
+                                      measured=measured, input_identities=bound)
+            run["promotion"] = "BLOCKED" if refusal else "PROMOTED"
+            run["output_sha256"] = measured.get("promoted_video_sha256")
             if no_sub.get("bgm") and measured.get("audio_span") is not None:
                 measured["bgm_timeline"] = measured["audio_span"]
             if audio_mix is not None and measured.get("audio_span") is not None:
@@ -659,19 +775,22 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     "code": measured["audio_span"]["code"].replace("BGM_", "MIX_", 1)}
                 measured["audio_mix"] = audio_mix
             if refusal:
-                return {**refusal, **{k: v for k, v in measured.items() if k != "audio_span"}}
+                return {**refusal, **{k: v for k, v in measured.items() if k != "audio_span"},
+                        "compose_attempt": run}
             return None
 
         final_dir = (candidate_dir / "final") if candidate_dir is not None else (project / "final")
         out_mp4 = final_dir / f"{out_name}.mp4"
         try:
+            if _linklike(final_dir) or _linklike(out_mp4):
+                raise OSError("unsafe final path")
             final_dir.mkdir(parents=True, exist_ok=True)
             staging_dir = output_cleanup.enter_context(
                 tempfile.TemporaryDirectory(prefix=".compose-", dir=final_dir)
             )
         except OSError:
             return {"status": "BLOCKED", "stage": "output_staging",
-                    "reason": "could not create composition staging directory"}
+                    "reason": "could not create composition staging directory", "compose_attempt": run}
         staged_mp4 = Path(staging_dir) / "candidate.mp4"
 
         if not sub_rel and not has_captions:
@@ -679,12 +798,12 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 shutil.copyfile(media, staged_mp4)
             except OSError:
                 return {"status": "BLOCKED", "stage": "output_staging",
-                        "reason": "could not stage the composed video"}
+                        "reason": "could not stage the composed video", "compose_attempt": run}
             refused = promote(staged_mp4, out_mp4)
             if refused:
                 return refused
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
-                    "upstream": str(upstream_assemble),
+                    "upstream": str(upstream_assemble), "compose_attempt": run,
                     **{k: v for k, v in measured.items() if k != "audio_span"}}
 
         # --- our one extra pass: burn subtitles (upstream's step that breaks on Windows)
@@ -693,7 +812,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             candidates = [raw] if raw.is_absolute() else [project / raw, ROOT / raw]
             sub_path = next((c for c in candidates if c.is_file()), None)
             if sub_path is None:
-                return {"status": "BLOCKED", "reason": f"subtitle not found: {sub_rel}"}
+                return {"status": "BLOCKED", "reason": "subtitle not found", "compose_attempt": run}
         else:
             sub_path = generated_subtitle
 
@@ -708,7 +827,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                             max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
-                    "reason": f"subtitle conversion failed: {str(exc)[:300]}"}
+                    "reason": f"subtitle conversion failed: {str(exc)[:300]}", "compose_attempt": run}
 
         try:
             burn = hidden_run(
@@ -717,12 +836,12 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                 cwd=td, timeout=900, env=env,
             )
         except TimeoutExpired:
-            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out"}
+            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "subtitle burn timed out", "compose_attempt": run}
         except OSError:
-            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started"}
+            return {"status": "BLOCKED", "stage": "subtitle_burn", "reason": "ffmpeg could not be started", "compose_attempt": run}
         if burn.returncode != 0 or not staged_mp4.exists():
             return {"status": "BLOCKED", "stage": "subtitle_burn",
-                    "reason": (burn.stderr or "")[-800:]}
+                    "reason": (burn.stderr or "")[-800:], "compose_attempt": run}
 
         refused = promote(staged_mp4, out_mp4)
         if refused:
@@ -733,7 +852,7 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         "video": str(out_mp4),
         "subtitles_burned": True,
         "upstream": str(upstream_assemble),
-        "upstream_intermediate": str(upstream_out),
+        "compose_attempt": run,
         **{k: v for k, v in measured.items() if k != "audio_span"},
     }
 
@@ -1113,7 +1232,7 @@ def run(project: Path, out_name: str = "easel", *,
         "production_ready": False, "publish_authorized": False,
         "human_review": "PENDING", "qc": "NOT_RUN",
     }
-    for key in ("video_timeline", "bgm_timeline", "audio_mix"):
+    for key in ("video_timeline", "bgm_timeline", "audio_mix", "compose_attempt"):
         if result.get(key) is not None:
             record[key] = result[key]
     receipt = project / "receipts" / f"build-easel-v030-{run_id}.json"

@@ -613,3 +613,5 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
 
 **交接前核对实际时间轴。** `qc_video.py --video <name>.mp4` 与 `video_deliver.py plan/pack/status` 重读真实画帧时刻；`VIDEO_TIMELINE_INCOMPLETE` 需重新渲染而非改容器时长。已声明完整底音的场景若音轨缺失或过早结束，在烧字幕后替换旧成片前阻断；主动静音保持静音。原声混合只取已声明且获权的素材，真实试听/许可另验。
+
+遇到 `UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED` 不要复用旧运行时 `outputs/<topic>/final.mp4`：进程结束却没有本次新文件。按原入口恢复缺少的声明素材或重跑；既有项目成片与此前的历史中间件保持不变。遇到 `COMPOSE_INPUT_CHANGED` 或 `M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED`，先核当前分镜和素材后重新运行，不转移旧审核。`compose.json` 记录尝试编号、实际使用素材指纹、晋升输出摘要；仅清理当前尝试的临时中间件。
