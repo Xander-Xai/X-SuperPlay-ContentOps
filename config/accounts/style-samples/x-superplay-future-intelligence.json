@@ -2,14 +2,143 @@
   "schema": "contentops.style-samples/v1",
   "account_slug": "x-superplay-future-intelligence",
   "cadence_rules": [
-    "先抛清晰判断或结构性问题，再用架构/系统事实支撑",
-    "少用空洞形容词和三段对称排比，保留真实取舍和边界",
-    "结尾给出可验证的工程结论或检查清单"
+    "先用三代演变或真伪对照抛出结构性判断，再用源码/架构事实支撑",
+    "关键工程判断压缩成 8–12 字可复述短句（如“新建会话 = 环境隔离”“异步通知 > 同步陪聊”）",
+    "少用空洞形容词和口水词；图文精炼耐读，视频允许少量自然口语和停顿",
+    "每段保留真实取舍和诚实短板，结尾给可验证的检查清单或下一步动作"
   ],
   "samples": {
-    "openings": [],
-    "pitfalls": [],
-    "verdicts": [],
+    "openings": [
+      {
+        "text": "很多人把这三个工具当成“三选一的竞品”——其实它们是上下三层，就像从代码编辑器走到终端 Agent，再走到真正的智能体工作台。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "为什么即使你今天只写一个简单的查库问答，也必须看懂这三层分工？因为选错一层，后期改权限和限流就是在拆承重墙。",
+        "source": "v1_seed:video3_cognition_list",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "事实上，把同一个大语言模型装进这四个载体，你会得到四个完全不同的智能体。",
+        "source": "wechat_ref:agent_harness_comparison",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "RAG 已经从“考点”降级成“基本功”。这两周面下来，真正决定过不过的是三个问题：什么时候不该上 Agent、工具挂了怎么办、上下文怎么取舍。",
+        "source": "wechat_ref:6_agent_interviews",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "整理几份文档不叫本体，搭个知识库也不叫本体。混着用，架构从一开始就会跑偏。",
+        "source": "wechat_ref:ontology_fde",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "能跑是能跑，但请求一多，后面的请求就只能排队干等，性能很差。那么问题来了，怎样才能在不增加 GPU 的前提下提升模型性能？没有什么是加一层中间层不能解决的。",
+        "source": "video_ref:xiaobai_debug_vllm",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "这期视频我们不整那些虚头巴脑的商业概念，我们就从最底层的工程视角出发，一个一个把这些概念拆开揉碎讲清楚。",
+        "source": "video_ref:mark_tech_ai_logic",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "听起来挺高大上，但说白了也就这么两件事：先从资料库里检索相关内容，再基于这些内容生成答案。",
+        "source": "video_ref:mark_tech_rag",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "很多人以为大模型是跟人一样先思考再回答；其实它只是个数学函数，不会思考，只会算概率——而概率最高，从来就不等于正确答案。",
+        "source": "video_ref:zhenshuranshao_ai_common_sense",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "别被“协议”这两个字吓到了，MCP 就像 AI 界共同打造的万能接口——不懂这个协议，你的 Agent 其实是个偏科生。",
+        "source": "video_ref:01lab_agent_concepts",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "调用 API 相当于去餐馆点菜，你只管付钱享服务；把模型部署在自己服务器上，才像在家做饭，麻烦点，但数据干净可控。",
+        "source": "video_ref:tongsu_open_source",
+        "status": "VIDEO_REF_SPOKEN"
+      }
+    ],
+    "pitfalls": [
+      {
+        "text": "真正的隔离不是多开两个终端窗口，而是新建会话 = 环境隔离；否则目录一冲突，你花在擦屁股上的时间比让 AI 写代码还久。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "最容易被忽略的代价不是模型调不通，而是审查瓶颈：物理隔离防不了逻辑架构冲突，人如果一直同步陪聊，注意力马上会被打散。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "AI 写的代码很具有迷惑性，命名规范、注释准确、排版工整，这些“糖衣炮弹”会让你在 Review 的时候放松警惕，最后只获得了“我这次 Review 了”的心理安慰。",
+        "source": "wechat_ref:code_review_waiwai",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "关键设计是 L2 里的 rejected 状态——被否决的方案必须以“否定”形态留在槽位里，否则模型过几轮又会端上来。",
+        "source": "wechat_ref:6_agent_interviews",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "该复用的是业务模型、能力组件和工程方法；把上一家的业务配置原封不动搬过来，那不叫复用，那叫埋雷。",
+        "source": "wechat_ref:ontology_fde",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "通用引擎有个问题，每做一个优化都得照顾几百种模型，很难针对某个模型将性能拉到极致。",
+        "source": "video_ref:xiaobai_debug_deepinfer",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "训练完成那一刻，它不可能拿到未来的数据。大模型的知识有两个维度的局限：一是时间节点，二是知识范围。",
+        "source": "video_ref:laosong_ai_3layer",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "如果今天所有人都说一加一等于三，三的概率就会反超成为新答案——在古代叫三人成虎，在现代叫水军。所以对 AI 不可不信，不可全信。",
+        "source": "video_ref:zhenshuranshao_ai_common_sense",
+        "status": "VIDEO_REF_SPOKEN"
+      },
+      {
+        "text": "之前很多 AI 突破是我知道这事是真的、但不知道怎么证；这次是把人类坚信几十年的支柱性假说直接证伪了。",
+        "source": "video_ref:feitian_shanke_eth",
+        "status": "VIDEO_REF_SPOKEN"
+      }
+    ],
+    "verdicts": [
+      {
+        "text": "好用的 Agent 工作台遵循四个默认动作：新建即隔离、异步通知大于同步陪聊、Diff 和验收占位、底层执行环可插拔。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "敲代码的成本正在归零，真正拉开差距的是两件事：开工前怎么把需求拆成模块，完工后怎么用确定性规则验收。",
+        "source": "v1_seed:video1_ade_judgment",
+        "status": "V1_SEED_FROM_USER_REFS"
+      },
+      {
+        "text": "能用 workflow 解决的，就不要上 Agent。我只有在“步骤数不可预期 + 选择依赖上一步结果 + 操作可回滚”三个条件同时成立时，才会引入 Agent。",
+        "source": "wechat_ref:6_agent_interviews",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "单任务的上限取决于模型能力，多任务的上限取决于人的注意力。流程决策权应固化在框架确定性代码内，而非交由模型运行时自主判断。",
+        "source": "wechat_ref:deepseek_super_agent",
+        "status": "WECHAT_REF_VERBATIM"
+      },
+      {
+        "text": "RAG 让 AI 有知识，知识图谱让 AI 看清关系，Ontology 让 AI 懂业务，Agent 让 AI 能行动。",
+        "source": "wechat_ref:ontology_fde",
+        "status": "WECHAT_REF_VERBATIM"
+      }
+    ],
     "banned_tones": [
       { "text": "总而言之", "source": "baseline", "status": "VERIFIED_OWNER" },
       { "text": "综上所述", "source": "baseline", "status": "VERIFIED_OWNER" },

@@ -79,6 +79,7 @@ platforms:
     pipeline: ARTICLE_EDITORIAL
     production_line: TEXT_EDITORIAL
     native_format: markdown
+    sync_input_format: html
     title_max_hard: 100
     title_max_hard_basis: third_party
     title_max_soft: 60
