@@ -101,7 +101,13 @@ class EditorialTests(unittest.TestCase):
             json.dumps({"state": "PENDING_FOUNDER_REVIEW"}), encoding="utf-8")
         brief = ops_brief.build(Path(self.directory), projects)
         stages = {p["project"]: p["stage"] for p in brief["projects"]}
-        self.assertEqual(stages.get("demo"), "AWAITING_REVIEW")
+        # A receipt-shaped file without account/current film is not
+        # a reviewable video edition. Old APPROVED/metrics labels must not
+        # promote it or advertise publication.
+        self.assertEqual(stages.get("demo"), "BLOCKED")
+        (receipts / "human-review.json").write_text('{"decision": "APPROVED"}', encoding="utf-8")
+        (receipts / "metrics-review.json").write_text('{}', encoding="utf-8")
+        self.assertEqual(ops_brief._project_stage(receipts.parent)["stage"], "BLOCKED")
         self.assertIn("NEEDS_SCORING", brief["editorial"]["by_decision"])
         text = ops_brief.render_text(brief)
         self.assertIn("今日运营简报", text)
@@ -150,14 +156,16 @@ class EditorialTests(unittest.TestCase):
         self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
         package.unlink()
         (project / "receipts/m5-run.json").write_text('{"mode": "STRICT"}', encoding="utf-8")
-        self.assertEqual(stage(), "IN_PRODUCTION")
-        # The briefing is not video QC: an MP4-shaped artifact only points to QC.
+        # This is an explicit graphic project, not a current video slot.
+        # An orphan M5 receipt must not conceal the incomplete graphic pair.
+        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
+        # A zero-byte MP4 is not a current video, and must not change the graph status.
         final = project / "final"
         final.mkdir(exist_ok=True)
         (final / "review.mp4").touch()
-        self.assertEqual(stage(), "RENDERED")
+        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
         package.write_text("{", encoding="utf-8")
-        self.assertEqual(stage(), "RENDERED")
+        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
 
 
     def test_no_evidence(self):
