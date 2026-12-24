@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -435,6 +436,9 @@ DELIVERY_SEMANTIC_FIELDS = (
     "ai_assistance",
     "proof_grade",
     "label",
+    "creator_grill_required",
+    "upstream_review_required",
+    "required_gates",
 )
 
 
@@ -625,11 +629,13 @@ def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
             return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
                     "reviewed_sha256": matched.get("semantic_sha256") or matched.get("copy_sha256"),
+                    "reviewed_at": reviewed_at, "reviewer": reviewer,
                     "detail": "the target copy changed after batch review"}
         if entry_status != "APPROVED":
             return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
-                    "reviewer": reviewer, "opinion": opinion,
+                    "reviewer": reviewer, "opinion": opinion, "reviewed_at": reviewed_at,
+                    "batch_review_file": candidate.name,
                     "detail": "batch review requested changes for this target"}
         return {"schema": GATE_SCHEMA, "ok": True, "state": "APPROVED",
                 "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
@@ -649,15 +655,16 @@ def delivery_review_status(
     fingerprint = delivery_copy_fingerprint(project)
     semantic_sha = delivery_semantic_fingerprint(project, brief=brief)
     path = project / DELIVERY_RECORD
+    batch_hit = _lookup_batch_review(
+        project, semantic_sha=semantic_sha, exact_sha=fingerprint, brief=brief, root=root)
     remedy = (
         f"python scripts/copy_review.py --delivery {project.as_posix()} "
         "--approve --reviewer <name> --opinion \"<what you decided>\" --confirm"
     )
     if not path.is_file():
-        batch_hit = _lookup_batch_review(
-            project, semantic_sha=semantic_sha, exact_sha=fingerprint, brief=brief, root=root)
         if batch_hit is not None:
-            return {**batch_hit, "remedy": "" if batch_hit["ok"] else remedy}
+            return {**batch_hit, "source_record": batch_hit.get("batch_review_file"),
+                    "remedy": "" if batch_hit["ok"] else remedy}
         return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha, "remedy": remedy,
                 "detail": f"no {DELIVERY_RECORD.as_posix()} or covering batch-review.json"}
@@ -665,9 +672,27 @@ def delivery_review_status(
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         record = {"schema": SCHEMA, "status": "UNREADABLE"}
+    local_reviewed_at = record.get("reviewed_at") if isinstance(record, dict) else None
+
+    def review_time(value: Any) -> float | None:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        try:
+            return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).timestamp()
+        except (ValueError, OverflowError):
+            return None
+
+    batch_time = review_time(batch_hit.get("reviewed_at")) if batch_hit else None
+    local_time = review_time(local_reviewed_at)
+    if batch_hit is not None and batch_time is not None and (
+        local_time is None or batch_time > local_time
+    ):
+        return {**batch_hit, "source_record": batch_hit.get("batch_review_file"),
+                "remedy": "" if batch_hit["ok"] else remedy}
     if not isinstance(record, dict) or record.get("status") not in STATUSES:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "NOT_REVIEWED",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha, "remedy": remedy,
+                "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
                 "detail": f"unrecognised delivery review record {record!r}"[:300]}
     reviewer = record.get("reviewer")
     opinion = record.get("opinion")
@@ -678,6 +703,7 @@ def delivery_review_status(
             or not isinstance(reviewed_at, str) or not reviewed_at.strip()):
         return {"schema": GATE_SCHEMA, "ok": False, "state": "INVALID_RECORD",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha, "remedy": remedy,
+                "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
                 "detail": "the delivery review record needs a named reviewer, a written "
                           "opinion and a review time"}
     exact_match = record.get("copy_sha256") == fingerprint
@@ -687,15 +713,20 @@ def delivery_review_status(
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
                 "reviewed_sha256": record.get("copy_sha256"),
+                "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
+                "reviewed_at": reviewed_at,
                 "remedy": remedy, "detail": "the delivery copy changed after it was reviewed"}
     if record["status"] != "APPROVED":
         return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
+                "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
+                "reviewed_at": reviewed_at,
                 "reviewer": record.get("reviewer"),
                 "opinion": record.get("opinion"), "remedy": remedy,
                 "detail": "the reviewer asked for changes"}
     return {"schema": GATE_SCHEMA, "ok": True, "state": "APPROVED",
             "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
+            "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
             "match_mode": "exact" if exact_match else "semantic",
             "reviewer": record.get("reviewer"),
             "opinion": record.get("opinion"), "reviewed_at": record.get("reviewed_at")}

@@ -100,6 +100,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=str(DEFAULT_PROFILE_DIR), help="Persistent browser profile directory")
     args = parser.parse_args(argv)
 
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
     project_dir = Path(args.project).expanduser().resolve()
     profile_dir = Path(args.profile).expanduser().resolve()
 
@@ -263,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
             return blocked
         prechecked = True
 
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+    if args.regen_cover:
         image_router.ensure_cover(
             PLATFORM,
             project_dir=project_dir,
@@ -281,6 +284,14 @@ def main(argv: list[str] | None = None) -> int:
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=brief_warnings,
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
         )
 
     if args.execute and not prechecked:

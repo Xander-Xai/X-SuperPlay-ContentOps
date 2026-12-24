@@ -368,6 +368,9 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     parser.add_argument("--execute", action="store_true", help="Push draft via wechatsync:zhihu and verify readback")
     args = parser.parse_args(argv)
 
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
     md_path = project_dir / "article.md"
@@ -533,7 +536,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             return blocked
         prechecked = True
 
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+    if args.regen_cover:
         _render_cover_png(brief, project_dir, cover_path, mode=args.image_mode)
 
     cover_ok, cover_detail = _verify_cover(cover_path)
@@ -546,6 +549,14 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=brief_warnings,
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
         )
 
     if args.execute and not prechecked:

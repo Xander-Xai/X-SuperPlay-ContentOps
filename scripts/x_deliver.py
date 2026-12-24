@@ -246,6 +246,18 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         raise x_post.Refusal("POST_NOT_FOUND", str(post_file))
 
     post = load_post(post_file)
+    writing_context = graphic_brief.writing_context_state(project, post)
+    if not writing_context.get("ok"):
+        raise x_post.Refusal(
+            "WRITING_CONTEXT_REQUIRED",
+            "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
+        )
+    image_evidence = graphic_brief.image_review_evidence(project, post)
+    if not image_evidence.get("ok"):
+        raise x_post.Refusal(
+            "IMAGE_VISUAL_REVIEW_REQUIRED",
+            "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+        )
     upstream = graphic_brief.upstream_review_state(
         project,
         post,
@@ -283,6 +295,12 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
                 regen=regen_image,
                 mode=image_mode,
             )
+            image_evidence = graphic_brief.image_review_evidence(project, post)
+            if not image_evidence.get("ok"):
+                raise x_post.Refusal(
+                    "IMAGE_VISUAL_REVIEW_REQUIRED",
+                    "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+                )
 
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
@@ -372,6 +390,10 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         "project": graphic_brief.relative_ref(project, project),
         "content_id": content_id,
         "account_slug": account.get("slug"),
+        "image_evidence": image_evidence["images"],
+        "image_review_gate": image_evidence["status"],
+        "writing_context_gate": writing_context["status"],
+        "writing_context_sha256": writing_context.get("context_sha256"),
         "status": status,
         "verdict": verdict,
         "handoff_ready": verdict == "READY",
@@ -428,6 +450,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
                         help="Image generation routing mode")
     args = parser.parse_args(argv)
+
+    if args.regen_image and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
     try:
         receipt = deliver(

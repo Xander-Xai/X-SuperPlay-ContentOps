@@ -347,6 +347,9 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     parser.add_argument("--execute", action="store_true", help="Push draft to Toutiao & run live readback verification")
     args = parser.parse_args(argv)
 
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
     md_path = project_dir / "article.md"
@@ -416,7 +419,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     html_path = project_dir / "article.html"
     html_path.write_text(html_text, encoding="utf-8")
 
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+    if args.regen_cover:
         image_router.ensure_cover(
             PLATFORM,
             project_dir=project_dir,
@@ -433,6 +436,14 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             md_text=md_text,
             regen=True,
             mode=args.image_mode,
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
         )
 
     audit = audit_toutiao_article(

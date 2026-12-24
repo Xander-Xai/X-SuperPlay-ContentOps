@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -291,7 +292,11 @@ def _binding_base(project: Path, binding: dict[str, Any], root: Path | str = ROO
             if not resolved.is_dir():
                 continue
             if candidate.is_absolute():
-                return resolved
+                if in_repo and (repo_root in resolved.parents or resolved == repo_root):
+                    return resolved
+                if not in_repo and (fallback_boundary in resolved.parents or resolved == fallback_boundary):
+                    return resolved
+                continue
             if in_repo:
                 if repo_root in resolved.parents or resolved == repo_root:
                     return resolved
@@ -393,11 +398,50 @@ def resolve_shared_master_article(
         if batch_dir == repo_root or repo_root not in batch_dir.parents:
             break
         manifest_path = batch_dir / "daily-manifest.json"
-        if manifest_path.is_file():
-            candidate = batch_dir / "shared" / "master-article.md"
-            if candidate.is_file():
-                return candidate.resolve()
+        manifest = _read_json(manifest_path) if manifest_path.is_file() else None
+        if not isinstance(manifest, dict) or manifest.get("schema") != "contentops.graphic-daily/v1":
+            continue
+        shared_ref = str(manifest.get("shared_assets_project") or "").strip()
+        if not shared_ref:
+            fallback_master = batch_dir / "shared" / "master-article.md"
+            return fallback_master.resolve() if fallback_master.is_file() else None
+        try:
+            from contentops.workflow import shared_copy
+
+            shared_project = shared_copy.inside(repo_root, shared_ref)
+        except (ValueError, OSError):
+            return None
+        local_root = (repo_root / "projects" / "_local").resolve()
+        try:
+            if local_root not in shared_project.resolve().parents:
+                return None
+        except OSError:
+            return None
+        candidate = shared_project / "shared" / "master-article.md"
+        return candidate.resolve() if candidate.is_file() else None
     return None
+
+
+def shared_master_article_configured(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> bool:
+    """Tell an absent shared master from an intentionally unconfigured one."""
+    project = Path(project_dir).resolve()
+    repo_root = Path(root).resolve()
+    upstream = brief.get("upstream") if isinstance(brief, dict) else None
+    if isinstance(upstream, dict) and str(upstream.get("master_article") or "").strip():
+        return True
+    for batch_dir in project.parents:
+        if batch_dir == repo_root or repo_root not in batch_dir.parents:
+            break
+        manifest_path = batch_dir / "daily-manifest.json"
+        manifest = _read_json(manifest_path) if manifest_path.is_file() else None
+        if isinstance(manifest, dict) and str(manifest.get("shared_assets_project") or "").strip():
+            return True
+    return False
 
 
 def _delivery_copy_for_audit(project: Path, brief: dict[str, Any] | None) -> tuple[str, str, str]:
@@ -405,6 +449,8 @@ def _delivery_copy_for_audit(project: Path, brief: dict[str, Any] | None) -> tup
     doc = brief if isinstance(brief, dict) else {}
     platform = str(doc.get("platform") or "")
     account = str(doc.get("account_slug") or "")
+    if not platform and (project / "posts").is_dir():
+        platform = "x"
     if platform == "x":
         content_id = str(doc.get("content_id") or "")
         candidates = [project / "posts" / f"{content_id}.json"] if content_id else []
@@ -488,12 +534,17 @@ def _binding_copy_fingerprint(base: Path) -> str:
     return hashlib.sha256(b"").hexdigest()
 
 
-def upstream_binding_blockers(project_dir: Path | str, brief: dict[str, Any]) -> list[str]:
+def upstream_binding_blockers(
+    project_dir: Path | str,
+    brief: dict[str, Any],
+    *,
+    root: Path | str = ROOT,
+) -> list[str]:
     """Recompute the optional ``upstream`` digest block; mismatch is STALE."""
     binding = brief.get("upstream") if isinstance(brief, dict) else None
     if not isinstance(binding, dict) or not binding:
         return []
-    base = _binding_base(Path(project_dir), binding)
+    base = _binding_base(Path(project_dir), binding, root=root)
     from contentops.workflow import preresearch
 
     actual = {
@@ -512,11 +563,84 @@ def upstream_binding_blockers(project_dir: Path | str, brief: dict[str, Any]) ->
     return blockers
 
 
+def image_review_evidence(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Collect generated-image provenance and enforce its digest-bound visual review."""
+    from contentops.graphic import image_router
+
+    project = Path(project_dir).resolve()
+    doc = brief if isinstance(brief, dict) else (
+        _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
+    )
+    if not doc:
+        posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
+        if len(posts) == 1:
+            doc = _read_json(posts[0]) or {}
+    if not doc:
+        doc = _read_json(project / "receipts" / "graphic-package.json") or {}
+    refs: list[str] = []
+    for field in ("cover_art", "cover", "image"):
+        value = doc.get(field)
+        if isinstance(value, dict):
+            value = value.get("path")
+        if isinstance(value, str) and value.strip():
+            refs.append(value.strip())
+    for item in doc.get("images") or []:
+        value = item.get("path") if isinstance(item, dict) else item
+        if isinstance(value, str) and value.strip():
+            refs.append(value.strip())
+    if not any(ref for ref in refs if Path(ref).name.lower().startswith("cover")):
+        refs.extend(
+            ref for ref in ("assets/cover-235.png", "assets/cover-16x9.png", "assets/cover-169.png")
+            if (project / ref).is_file()
+        )
+    article_rel = str(doc.get("article_path") or "article.md")
+    article_path = Path(article_rel) if Path(article_rel).is_absolute() else project / article_rel
+    if _contained(project, article_rel) and article_path.is_file():
+        article_text = article_path.read_text(encoding="utf-8", errors="replace")
+        refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text))
+        refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I))
+
+    evidence: list[dict[str, Any]] = []
+    seen: set[Path] = set()
+    for ref in refs:
+        if ref.startswith(("http://", "https://", "data:", "#")):
+            continue
+        raw = Path(ref)
+        candidate = raw if raw.is_absolute() else project / raw
+        try:
+            image = candidate.resolve()
+            if project not in image.parents or image in seen:
+                continue
+            seen.add(image)
+        except OSError:
+            continue
+        state = image_router.visual_review_state(image)
+        if state is not None:
+            evidence.append({"path": image.relative_to(project).as_posix(), **state})
+    blockers = [
+        f"IMAGE_VISUAL_REVIEW_REQUIRED:{item['path']}:{item.get('status') or 'BLOCKED'}"
+        for item in evidence if item.get("ok") is not True
+    ]
+    return {
+        "status": "BLOCKED" if blockers else "APPROVED" if evidence else "NOT_APPLICABLE",
+        "ok": not blockers,
+        "images": evidence,
+        "blockers": blockers,
+    }
+
+
 def validate_delivery_brief(
     brief: dict[str, Any],
     platform: str,
     project_dir: Path | str | None = None,
     root: Path | str = ROOT,
+    *,
+    check_writing_context: bool = True,
 ) -> BriefValidation:
     """Validate one delivery brief against schema, DNA, account scope and refs."""
     blockers: list[str] = []
@@ -597,8 +721,49 @@ def validate_delivery_brief(
         for field_name, ref in refs:
             if not _contained(project, ref):
                 blockers.append(f"REF_ESCAPES_PROJECT:{field_name}:{ref}")
+
+        from contentops.graphic import image_router
+
+        declared_images = [
+            str(item.get("path") or "") for item in brief.get("images") or []
+            if isinstance(item, dict) and str(item.get("path") or "").strip()
+        ]
+        article_rel = str(brief.get("article_path") or "article.md")
+        article_candidate = (project / article_rel).resolve()
+        if article_candidate.is_file() and project.resolve() in article_candidate.parents:
+            article_text = article_candidate.read_text(encoding="utf-8", errors="replace")
+            declared_images.extend(re.findall(
+                r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text,
+            ))
+            declared_images.extend(re.findall(
+                r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I,
+            ))
+        for image_ref in declared_images:
+            cleaned = image_ref.strip()
+            if not cleaned or cleaned.startswith(("http://", "https://", "//", "data:", "#")):
+                continue
+            if not _contained(project, cleaned):
+                blockers.append(f"REF_ESCAPES_PROJECT:image:{cleaned}")
+        delivery_text, _delivery_account, _delivery_platform = _delivery_copy_for_audit(project, brief)
+        if delivery_text.strip():
+            shape = graphic_specs.shape(
+                platform, str(brief.get("title") or ""), delivery_text,
+                use_pack_projection=False,
+            )
+            blockers.extend(shape.get("blockers") or [])
+            warnings.extend(shape.get("warnings") or [])
         if isinstance(brief.get("upstream"), dict) and brief["upstream"]:
-            blockers.extend(upstream_binding_blockers(project, brief))
+            blockers.extend(upstream_binding_blockers(project, brief, root=root))
+
+        image_review = image_review_evidence(project, brief, root=root)
+        blockers.extend(image_review["blockers"])
+        if check_writing_context:
+            writing_doc = dict(brief)
+            writing_doc.setdefault("platform", platform)
+            writing_context = writing_context_state(
+                project, writing_doc, root=root,
+            )
+            blockers.extend(writing_context.get("blockers") or [])
 
         copy_text, account_slug, audit_platform = _delivery_copy_for_audit(project, brief)
         style_audit = platform_audit.audit_copy_style(
@@ -607,12 +772,20 @@ def validate_delivery_brief(
         )
         blockers.extend(str(leak) for leak in style_audit.get("internal_leak_blockers") or [])
         master_article = resolve_shared_master_article(project, brief, root=root)
+        master_configured = shared_master_article_configured(project, brief, root=root)
+        if master_configured and master_article is None:
+            blockers.append("SHARED_MASTER_ARTICLE_MISSING")
         if master_article is not None and audit_platform != "x" and copy_text:
             parity = platform_audit.audit_reference_link_parity(
                 master_article.read_text(encoding="utf-8", errors="replace"), copy_text
             )
+            parity["state"] = "CHECKED"
             if not parity.get("ok"):
                 blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
+        elif not master_configured:
+            parity = {"state": "NOT_CONFIGURED", "ok": True, "missing_urls": []}
+        elif master_article is None:
+            parity = {"state": "MISSING", "ok": False, "missing_urls": []}
 
     blockers = list(dict.fromkeys(blockers))
     warnings = list(dict.fromkeys(warnings))
@@ -633,17 +806,19 @@ def upstream_enabled(
     root: Path | str = ROOT,
 ) -> bool:
     project = Path(project_dir)
-    if ((project / "00_preresearch").is_dir()
-            or (project / "00_brief" / "brief.json").is_file()
-            or any((project / "posts").glob("*.json"))):
-        return True
     doc = brief if isinstance(brief, dict) else _read_json(project / "brief.json")
-    if isinstance(doc, dict) and doc.get("schema") == DELIVERY_BRIEF_SCHEMA:
-        return True
-    if _research_project_from_daily_manifest(project, root=root) is not None:
-        return True
+    if isinstance(doc, dict):
+        if doc.get("upstream_review_required") is True:
+            return True
+        gates = doc.get("required_gates")
+        if isinstance(gates, list) and "upstream_review" in gates:
+            return True
+        if doc.get("schema") == DELIVERY_BRIEF_SCHEMA:
+            return True
     binding = doc.get("upstream") if isinstance(doc, dict) else None
-    return isinstance(binding, dict) and bool(str(binding.get("source_project") or "").strip())
+    if isinstance(binding, dict) and bool(str(binding.get("source_project") or "").strip()):
+        return True
+    return (project / "00_preresearch").is_dir()
 
 
 def requires_creator_grill(
@@ -666,6 +841,12 @@ def requires_creator_grill(
         required = doc.get("required_gates")
         if isinstance(required, list) and "creator_grill" in required:
             return True
+    handoff = _read_json(project / "receipts" / "bundle-handoff-graphic_text.json")
+    if isinstance(handoff, dict) and (
+        handoff.get("creator_grill_required") is True
+        or "creator_grill" in (handoff.get("required_gates") or [])
+    ):
+        return True
     for ancestor in project.parents:
         if ancestor == Path(root).resolve() or Path(root).resolve() not in ancestor.parents:
             break
@@ -689,10 +870,11 @@ def upstream_review_state(
 ) -> dict[str, Any]:
     """Evaluate the upstream research + delivery copy-review hook.
 
-    Auto-enabled when ``00_preresearch/`` or ``00_brief/brief.json`` exists, when
-    ``brief.upstream.source_project`` points to a shared research project, when
-    ``research_project`` is passed explicitly, or with ``require=True``
-    (``--require-upstream-review``). Absent and not required => ``NOT_CONFIGURED``.
+    Auto-enabled only by an explicit ``upstream_review_required``/required-gate
+    marker, a non-empty upstream binding, an explicit ``research_project``, or
+    ``require=True`` (``--require-upstream-review``). Directory names and legacy
+    schema shape do not enable or disable this gate. Absent and not required =>
+    ``NOT_CONFIGURED``.
     Enabled => research in the resolved ``research_project`` must be current and
     approved, the delivery copy review (local or batch-level) must be current and
     approved, and any ``upstream`` digest block must still match.
@@ -710,6 +892,7 @@ def upstream_review_state(
             "blockers": [],
             "warnings": [],
             "research": None,
+            "creator_grill": None,
             "copy_review": None,
         }
 
@@ -753,7 +936,7 @@ def upstream_review_state(
         blockers.append(code)
 
     if isinstance(brief, dict):
-        blockers.extend(upstream_binding_blockers(project, brief))
+        blockers.extend(upstream_binding_blockers(project, brief, root=root))
 
     copy_text, account_slug, audit_platform = _delivery_copy_for_audit(project, brief)
     style_audit = platform_audit.audit_copy_style(
@@ -762,13 +945,25 @@ def upstream_review_state(
     )
     blockers.extend(str(leak) for leak in style_audit.get("internal_leak_blockers") or [])
     master_article = resolve_shared_master_article(project, brief, root=root)
-    parity = None
+    master_configured = shared_master_article_configured(project, brief, root=root)
+    parity = {"state": "NOT_CONFIGURED", "ok": True, "missing_urls": []}
+    if master_configured and master_article is None:
+        blockers.append("SHARED_MASTER_ARTICLE_MISSING")
+        parity = {"state": "MISSING", "ok": False, "missing_urls": []}
     if master_article is not None and audit_platform != "x" and copy_text:
         parity = platform_audit.audit_reference_link_parity(
             master_article.read_text(encoding="utf-8", errors="replace"), copy_text
         )
+        parity["state"] = "CHECKED"
         if not parity.get("ok"):
             blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
+
+    image_evidence = image_review_evidence(project, brief, root=root)
+    blockers.extend(image_evidence["blockers"])
+    writing_context = writing_context_state(
+        project, brief, root=root,
+    )
+    blockers.extend(writing_context.get("blockers") or [])
 
     blockers = list(dict.fromkeys(blockers))
     ok = not blockers
@@ -790,6 +985,8 @@ def upstream_review_state(
         },
         "creator_grill": grill,
         "copy_review": copy_status,
+        "image_evidence": image_evidence,
+        "writing_context": writing_context,
         "copy_style_audit": style_audit,
         "reference_link_parity": parity,
     }
@@ -887,11 +1084,21 @@ def build_delivery_brief(
         "cover_art": cover_art.strip(),
         "highlights": list(highlights or []),
         "article_path": "article.md",
+        "upstream_review_required": True,
         "creator_grill_required": True,
+        "writing_context_required": True,
+        "writing_context_sha256": writing_context_payload(
+            account_slug, platform, root=Path(root)
+        )["context_sha256"],
     }
     if extra:
         brief.update(extra)
     brief["creator_grill_required"] = True
+    brief["upstream_review_required"] = True
+    brief["writing_context_required"] = True
+    brief["writing_context_sha256"] = writing_context_payload(
+        account_slug, platform, root=Path(root)
+    )["context_sha256"]
     return brief
 
 
@@ -973,7 +1180,16 @@ def project_from_upstream(
 
     from contentops.workflow import preresearch
 
-    binding: dict[str, Any] = {"source_project": upstream.name}
+    try:
+        source_project_ref = upstream.relative_to(Path(root).resolve()).as_posix()
+    except ValueError as exc:
+        raise BriefBuildError(
+            "BLOCKED: upstream project must be inside the configured repository root"
+        ) from exc
+    binding: dict[str, Any] = {
+        "source_project": source_project_ref,
+        "source_project_ref_schema": "repo-relative/v1",
+    }
     route_sha = _sha_file(route_brief_path)
     if route_sha:
         binding["route_brief_sha256"] = route_sha
@@ -1023,6 +1239,22 @@ def sanitize_receipt(value: Any, project_dir: Path | str) -> Any:
     machine layout and break reproducibility. Project paths become
     ``project://...`` and repository paths become ``repo://...``.
     """
+    if isinstance(value, dict):
+        value = dict(value)
+        project = Path(project_dir)
+        receipt_doc = _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
+        content_id = str(value.get("content_id") or "").strip()
+        if content_id:
+            receipt_doc = _read_json(project / "posts" / f"{content_id}.json") or receipt_doc
+        receipt_content_id = str(receipt_doc.get("content_id") or "").strip() if isinstance(receipt_doc, dict) else ""
+        if receipt_content_id:
+            value.setdefault("content_id", receipt_content_id)
+        evidence = image_review_evidence(project_dir, receipt_doc, root=ROOT)
+        writing_context = writing_context_state(project_dir, receipt_doc, root=ROOT)
+        value.setdefault("image_evidence", evidence["images"])
+        value.setdefault("image_review_gate", evidence["status"])
+        value.setdefault("writing_context_gate", writing_context["status"])
+        value.setdefault("writing_context_sha256", writing_context.get("context_sha256"))
     replacements: list[tuple[str, str]] = []
     base = Path(project_dir).resolve()
     for variant in {str(base), base.as_posix(), str(pathlib_win(base))}:
@@ -1053,6 +1285,132 @@ def sanitize_receipt(value: Any, project_dir: Path | str) -> Any:
 
 def pathlib_win(path: Path) -> str:
     return str(path).replace("/", "\\")
+
+
+def writing_context_payload(
+    account_slug: str,
+    platform_id: str,
+    *,
+    root: Path | str = ROOT,
+    max_per_category: int = 4,
+) -> dict[str, Any]:
+    """Fingerprint the full graphic prompt, shared narrative cards and style samples."""
+    base = Path(root).resolve()
+    context = render_writing_brief_context(
+        account_slug, platform_id, root=base, max_per_category=max_per_category,
+    )
+    from contentops.workflow import style_samples
+
+    sources: dict[str, str] = {}
+    prompt_file = base / "config" / "accounts" / "prompts" / "graphic" / f"{account_slug}.prompt.md"
+    if prompt_file.is_file():
+        sources[f"graphic-prompt/{account_slug}"] = _sha_file(prompt_file) or ""
+    adaptations = base / "config" / "accounts" / "prompts" / "graphic" / "platform-adaptations.md"
+    if adaptations.is_file():
+        sources["graphic-platform-adaptations"] = _sha_file(adaptations) or ""
+    copy_skill_dir = base / "config" / "accounts" / "copy-skills"
+    for name in ("ade-judgment-card.md", "tension-narrative-arc.md",
+                 "cognition-list-card.md", "register-guide.md"):
+        source = copy_skill_dir / name
+        if not source.is_file():
+            raise BriefBuildError(f"BLOCKED: required copy skill card missing: {name}")
+        sources[f"copy-skill/{name}"] = _sha_file(source) or ""
+    sample_doc = style_samples.load_style_samples(account_slug, root=base)
+    for index, raw in enumerate(sample_doc.get("sources") or []):
+        source = Path(raw)
+        digest = _sha_file(source) if source.is_file() else None
+        if digest:
+            role = "public-style-sample" if "style-samples" in source.parts else "local-style-sample"
+            sources[f"{role}/{account_slug}/{index}"] = digest
+    return {
+        "schema": "contentops.graphic-writing-context/v1",
+        "account_slug": account_slug,
+        "platform": platform_id,
+        "context_sha256": hashlib.sha256(context.encode("utf-8")).hexdigest(),
+        "sources": sources,
+    }
+
+
+def record_writing_context(
+    project_dir: Path | str,
+    account_slug: str,
+    platform_id: str,
+    *,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Save a project-local receipt proving the canonical prompt block was rendered."""
+    project = Path(project_dir).resolve()
+    repo_root = Path(root).resolve()
+    if repo_root not in project.parents:
+        raise BriefBuildError("BLOCKED: writing-context project must be repository-local")
+    payload = writing_context_payload(account_slug, platform_id, root=repo_root)
+    payload["rendered_at"] = _now()
+    target = project / "receipts" / "writing-context.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return payload
+
+
+def writing_context_state(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+    required_override: bool = False,
+) -> dict[str, Any]:
+    """Check that the recorded prompt context matches current source bytes."""
+    project = Path(project_dir).resolve()
+    doc = brief if isinstance(brief, dict) else (
+        _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
+    )
+    if not doc:
+        posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
+        if len(posts) == 1:
+            doc = _read_json(posts[0]) or {}
+    required = required_override or doc.get("writing_context_required") is True or (
+        isinstance(doc.get("required_gates"), list)
+        and "writing_context" in doc.get("required_gates")
+    )
+    repo_root = Path(root).resolve()
+    if not required and (project == repo_root or repo_root in project.parents):
+        for ancestor in project.parents:
+            if ancestor == repo_root or repo_root not in ancestor.parents:
+                break
+            manifest = _read_json(ancestor / "daily-manifest.json")
+            gates = manifest.get("required_gates") if isinstance(manifest, dict) else None
+            if isinstance(gates, list) and "writing_context" in gates:
+                required = True
+                break
+    path = project / "receipts" / "writing-context.json"
+    if not required and path.is_file():
+        required = True
+    if not required:
+        return {"ok": True, "status": "NOT_REQUIRED", "context_sha256": None}
+    platform = str(doc.get("platform") or ("x" if (project / "posts").is_dir() else ""))
+    if not path.is_file():
+        return {"ok": False, "status": "WRITING_CONTEXT_REQUIRED",
+                "blockers": ["WRITING_CONTEXT_REQUIRED"]}
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        current = writing_context_payload(
+            str(doc.get("account_slug") or ""), platform, root=root,
+        )
+    except (OSError, ValueError, BriefBuildError) as exc:
+        return {"ok": False, "status": "WRITING_CONTEXT_UNREADABLE",
+                "blockers": [f"WRITING_CONTEXT_UNREADABLE:{type(exc).__name__}"]}
+    expected = str(doc.get("writing_context_sha256") or current["context_sha256"])
+    valid = (
+        isinstance(record, dict)
+        and record.get("schema") == current["schema"]
+        and record.get("account_slug") == doc.get("account_slug")
+        and record.get("platform") == platform
+        and record.get("context_sha256") == current["context_sha256"] == expected
+        and record.get("sources") == current["sources"]
+    )
+    return {"ok": valid, "status": "READY" if valid else "WRITING_CONTEXT_STALE",
+            "context_sha256": current["context_sha256"],
+            "blockers": [] if valid else ["WRITING_CONTEXT_STALE"],
+            "source_count": len(current["sources"])}
 
 
 def receipt_envelope(
@@ -1124,6 +1482,16 @@ def render_writing_brief_context(
             if needle in heading:
                 sections.append("## " + block.strip())
                 break
+
+    copy_skill_dir = Path(root) / "config" / "accounts" / "copy-skills"
+    skill_sections: list[str] = ["## Shared narrative cards · graphic register"]
+    for name in ("ade-judgment-card.md", "tension-narrative-arc.md",
+                 "cognition-list-card.md", "register-guide.md"):
+        path = copy_skill_dir / name
+        if not path.is_file():
+            raise BriefBuildError(f"BLOCKED: required copy skill card missing: {name}")
+        skill_sections.append(f"### {name}\n{path.read_text(encoding='utf-8').strip()}")
+    sections.append("\n\n".join(skill_sections))
 
     sections.append(
         style_samples.render_prompt_block(

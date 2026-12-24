@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Read-only editorial planning for the daily graphic account matrix."""
+"""Plan and scaffold the daily graphic account matrix; record explicit human reviews."""
 from __future__ import annotations
 
 import argparse
-from datetime import date
+import hashlib
+from datetime import date, datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import uuid
 from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,13 +37,15 @@ CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
 
 def template(day):
+    day_id = date.fromisoformat(day).strftime("%Y%m%d")
     return {
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
         "required_gates": ["creator_grill"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
         "editorial": {account: {"topic": "", "angle": "", "research_project": ""} for account in ACCOUNTS},
         "targets": [
-            {"platform": platform, "account": account, "platform_account": ALIASES[account], "project": "", "content_id": ""}
+            {"platform": platform, "account": account, "platform_account": ALIASES[account], "project": "",
+             "content_id": f"{day_id}-{platform}-{'1024' if account == ACCOUNTS[0] else 'future'}"}
             for platform in PLATFORMS for account in ACCOUNTS
         ],
     }
@@ -49,14 +54,25 @@ def template(day):
 def private_path(root, relative):
     if not isinstance(relative, str):
         raise ValueError("local project path must be a string")
-    local = shared_copy.inside(root, "projects/_local")
-    path = shared_copy.inside(root, relative)
+    base = Path(root).resolve()
+    candidate_ref = Path(relative)
+    if candidate_ref.is_absolute() or ".." in candidate_ref.parts:
+        raise ValueError("daily inputs must be repository-relative paths without parent traversal")
+    cursor = base
+    for part in candidate_ref.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError("daily inputs cannot traverse symlinks")
+    local = shared_copy.inside(base, "projects/_local")
+    path = shared_copy.inside(base, relative)
     if local not in path.parents:
         raise ValueError("daily inputs must be in projects/_local")
     return path
 
 
 def validate(root, manifest):
+    if not isinstance(manifest, dict):
+        raise ValueError("daily graphic manifest must be an object")
     if manifest.get("schema") != SCHEMA:
         raise ValueError("incorrect daily graphic manifest schema")
     required_gates = manifest.get("required_gates", [])
@@ -77,6 +93,8 @@ def validate(root, manifest):
     for record in editorial.values():
         if not isinstance(record, dict) or any(not isinstance(record.get(k), str) for k in ("topic", "angle", "research_project")):
             raise ValueError("each account needs a separate topic, angle and research_project")
+        if record["research_project"]:
+            private_path(root, record["research_project"])
     if not set(PLATFORMS).issubset(graphic_specs.platform_ids()):
         raise ValueError("the daily matrix and platform specifications disagree")
     rows = manifest.get("targets")
@@ -89,7 +107,7 @@ def validate(root, manifest):
     positions = {(row["platform"], row["account"]) for row in rows}
     if positions != expected or len(rows) != len(expected):
         raise ValueError("each of the seven platforms needs exactly one target for each editorial account")
-    projects, accounts = set(), set()
+    projects, accounts, content_ids = set(), set(), set()
     for row in rows:
         if row["project"]:
             project = private_path(root, row["project"])
@@ -104,6 +122,11 @@ def validate(root, manifest):
             accounts.add(key)
         if row["content_id"] and not CONTENT_ID.fullmatch(row["content_id"]):
             raise ValueError("invalid target content ID")
+        if row["content_id"]:
+            content_key = (row["platform"], row["content_id"].casefold())
+            if content_key in content_ids:
+                raise ValueError("content IDs must be unique within each platform")
+            content_ids.add(content_key)
         if "skip_reason" in row and (not isinstance(row["skip_reason"], str)
                                      or not row["skip_reason"].strip()):
             raise ValueError("skip_reason must be a non-empty string")
@@ -118,6 +141,19 @@ def validate(root, manifest):
         if "metrics_review" in row and not isinstance(row["metrics_review"].get("windows"), dict):
             raise ValueError("metrics_review requires window states")
     return rows
+
+
+def validate_batch_layout(root, manifest_path, rows):
+    """Keep manifest targets below their batch directory so manifest links resolve."""
+    batch_dir = Path(manifest_path).resolve().parent
+    for row in rows:
+        if row.get("skip_reason") or not row.get("project"):
+            continue
+        project = private_path(root, row["project"])
+        if batch_dir not in project.parents:
+            raise ValueError(
+                f"target project must be inside its manifest batch directory: {row['platform']}:{row['account']}"
+            )
 
 
 def research_for(root, record, account, source, *, require_creator_grill=True):
@@ -200,7 +236,89 @@ def copy_digest(project, row, metadata):
     return shared_copy.digest(normalized.encode("utf-8"))
 
 
-def plan(root, manifest):
+def target_shape(project, row, metadata, *, require_image_review=True,
+                 require_writing_context=False, require_assets=True, root=ROOT):
+    """Apply the shared title/body and asset-count contract during planning."""
+    platform = row["platform"]
+    if platform == "x":
+        parts = (metadata.get("post_copy") or {}).get("parts") or []
+        title = ""
+        body = "\n".join(str(part) for part in parts)
+        image = metadata.get("image")
+        image_refs = [str(image.get("path") or "")] if isinstance(image, dict) else []
+    else:
+        title = str(metadata.get("title") or "")
+        article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
+        body = shared_copy.read(article).decode("utf-8")
+        image_refs = [str(item.get("path") or "") for item in metadata.get("images") or []
+                      if isinstance(item, dict)]
+        image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
+        image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
+
+    shaped = graphic_specs.shape(platform, title, body, use_pack_projection=False)
+    blockers = list(shaped.get("blockers") or [])
+    warnings = list(shaped.get("warnings") or [])
+
+    spec = graphic_specs.spec(platform)
+    if require_assets and spec.get("needs_cover"):
+        cover = metadata.get("cover")
+        if isinstance(cover, dict):
+            cover = cover.get("path")
+        cover_ref = str(cover or metadata.get("cover_art") or "").strip()
+        candidates = [cover_ref] if cover_ref else [
+            "assets/cover-235.png", "assets/cover-16x9.png", "assets/cover-169.png",
+        ]
+        cover_exists = False
+        for ref in candidates:
+            if not ref:
+                continue
+            try:
+                cover_path = shared_copy.inside(project, ref)
+            except ValueError:
+                blockers.append("COVER_REF_ESCAPES_PROJECT")
+                continue
+            cover_exists = cover_exists or cover_path.is_file()
+        if not cover_exists:
+            blockers.append("COVER_REQUIRED")
+
+    from contentops.graphic import image_router
+    requirements = image_router.inline_requirements(platform)
+    count = len({ref for ref in image_refs if ref.strip()})
+    if require_assets:
+        for ref in image_refs:
+            cleaned = ref.strip()
+            if cleaned and not cleaned.startswith(("http://", "https://", "//", "data:", "#")):
+                candidate = Path(cleaned) if Path(cleaned).is_absolute() else project / cleaned
+                if not candidate.is_file():
+                    blockers.append(f"INLINE_IMAGE_MISSING:{cleaned}")
+    if require_assets and count < requirements["minimum"]:
+        blockers.append(f"INLINE_IMAGES_BELOW_MINIMUM:{count}<{requirements['minimum']}")
+    elif require_assets and count < requirements["recommended"]:
+        warnings.append(f"INLINE_IMAGES_BELOW_RECOMMENDED:{count}<{requirements['recommended']}")
+    review_evidence = graphic_brief.image_review_evidence(project, metadata, root=root)
+    if require_image_review:
+        blockers.extend(review_evidence["blockers"])
+    writing_doc = dict(metadata)
+    writing_doc.setdefault("platform", platform)
+    writing_context = graphic_brief.writing_context_state(
+        project, writing_doc, root=root, required_override=require_writing_context,
+    )
+    if not writing_context["ok"]:
+        blockers.extend(writing_context.get("blockers") or [writing_context["status"]])
+    return {
+        "title_length": shaped.get("title_len"),
+        "body_length": shaped.get("body_len"),
+        "inline_images": count,
+        "inline_image_minimum": requirements["minimum"],
+        "inline_images_recommended": requirements["recommended"],
+        "image_review": review_evidence,
+        "writing_context": writing_context,
+        "blockers": list(dict.fromkeys(blockers)),
+        "warnings": list(dict.fromkeys(warnings)),
+    }
+
+
+def plan(root, manifest, *, require_image_review=True, require_assets=True):
     rows = validate(root, manifest)
     editorial = {}
     permissions = {}
@@ -222,11 +340,15 @@ def plan(root, manifest):
             if isinstance(role, dict) and isinstance(role.get("role"), str) and role["role"].strip()
             and role.get("status") in ("ACTIVE", "DERIVED", "EXPERIMENT")
         }
+        research_ref = record["research_project"]
+        if research_ref:
+            research_ref = private_path(root, research_ref).relative_to(Path(root).resolve()).as_posix()
         editorial[account] = {
             **research_for(
                 root, record, account, manifest["source"],
                 require_creator_grill="creator_grill" in (manifest.get("required_gates") or []),
             ),
+            "research_project": research_ref,
             "topic": record["topic"], "angle": record["angle"], "dna": dna_path,
             "dna_sha256": shared_copy.digest(raw), "promise": dna.get("promise"),
         }
@@ -248,6 +370,8 @@ def plan(root, manifest):
             blockers.append("PLATFORM_NOT_AUTHORIZED")
         if not row["platform_account"].strip():
             blockers.append("ACCOUNT_BINDING_MISSING")
+        if not row["content_id"]:
+            blockers.append("CONTENT_ID_REQUIRED")
         ed_status = editorial[account]["status"]
         co_sign_pending = ed_status == "CO_SIGN_WITH_COPY"
         if ed_status not in {"APPROVED", "CO_SIGN_WITH_COPY"}:
@@ -255,6 +379,8 @@ def plan(root, manifest):
         if same_angle:
             blockers.append("ACCOUNT_ANGLES_IDENTICAL")
         fingerprint = None
+        copy_error = None
+        shape = None
         if not row["project"]:
             blockers.append("AWAITING_TARGET_COPY")
         else:
@@ -262,12 +388,32 @@ def plan(root, manifest):
             try:
                 metadata = shared_copy.document(target_metadata(project, row))
                 fingerprint = copy_digest(project, row, metadata)
-            except (KeyError, TypeError, ValueError, OSError):
+            except (KeyError, TypeError, ValueError, OSError) as exc:
                 blockers.append("TARGET_COPY_UNREADABLE")
+                copy_error = {
+                    "code": str(getattr(exc, "code", "") or "TARGET_COPY_UNREADABLE"),
+                    "detail": str(exc)[:400],
+                }
             else:
+                try:
+                    shape = target_shape(
+                        project, row, metadata,
+                        require_image_review=require_image_review,
+                        require_writing_context="writing_context" in (manifest.get("required_gates") or []),
+                        require_assets=require_assets,
+                        root=root,
+                    )
+                    blockers.extend(shape["blockers"])
+                except (KeyError, TypeError, ValueError, OSError) as exc:
+                    blockers.append("PLATFORM_SHAPE_UNREADABLE")
+                    copy_error = {"code": "PLATFORM_SHAPE_UNREADABLE", "detail": str(exc)[:400]}
                 if metadata.get("account_slug") != account:
                     blockers.append("TARGET_ACCOUNT_MISMATCH")
+                if row["content_id"] and metadata.get("content_id") != row["content_id"]:
+                    blockers.append("TARGET_CONTENT_ID_MISMATCH")
         planned.append({**row, "role": role, "adapter": script, "blockers": blockers,
+                        "copy_error": copy_error if row["project"] else None,
+                        "platform_shape": shape,
                         "copy_sha256": fingerprint,
                         "allowed_accounts": list(allowed),
                         "account_allowed": bool(account_allowed),
@@ -286,17 +432,304 @@ def plan(root, manifest):
             "external_action": "none", "production_ready": False, "publish_authorized": False}
 
 
+def scaffold(root, manifest_path, *, confirm=False):
+    """Create missing target skeletons and stage shared assets without overwrites."""
+    root = Path(root).resolve()
+    manifest_input = Path(manifest_path)
+    if manifest_input.is_symlink():
+        raise ValueError("manifest symlinks are not accepted by scaffold")
+    manifest_path = manifest_input.resolve()
+    batch_dir = manifest_path.parent
+    manifest_rel = manifest_path.relative_to(root).as_posix()
+    private_path(root, manifest_rel)
+    if manifest_path.name != "daily-manifest.json" or not manifest_path.is_file():
+        raise ValueError("scaffold requires an existing daily-manifest.json")
+    manifest = shared_copy.document(manifest_path)
+    rows = validate(root, manifest)
+    updated = json.loads(json.dumps(manifest, ensure_ascii=False))
+    creations: list[tuple[Path, bytes, str]] = []
+    target_projects: list[tuple[dict, Path]] = []
+    shared_asset_count = 0
+
+    for row, write_row in zip(rows, updated["targets"]):
+        if row.get("skip_reason"):
+            continue
+        platform, account = row["platform"], row["account"]
+        content_id = row["content_id"] or (
+            f"{date.fromisoformat(manifest['day']):%Y%m%d}-{platform}-"
+            f"{'1024' if account == ACCOUNTS[0] else 'future'}"
+        )
+        write_row["content_id"] = content_id
+        relative = row["project"] or (
+            manifest_path.parent / "targets" / platform / account
+        ).relative_to(root).as_posix()
+        project = private_path(root, relative)
+        if batch_dir.resolve() not in project.parents:
+            raise ValueError(f"scaffold target must stay inside the manifest batch directory: {relative}")
+        write_row["project"] = relative
+        target_projects.append((write_row, project))
+        topic = str(manifest["editorial"][account].get("topic") or "").strip()
+        if platform == "x":
+            destination = project / "posts" / f"{content_id}.json"
+            post = {
+                "schema": "contentops.x-post/v2", "platform": "x", "content_id": content_id,
+                "account_slug": account, "language": "zh-CN", "post_format": "text",
+                "mode": "", "topic": topic, "sources": [], "audience_job": "",
+                "proof_grade": "P0", "unique_artifact_ref": "", "experiment_variable": "",
+                "label": "", "theses": [], "red_team": [], "post_copy": {"parts": []},
+                "writing_context_required": True, "review": None, "status": "draft",
+                "image_brief": "", "image": None, "image_status": "missing", "alt_text": "",
+                "prompt_ref": "", "provenance": None,
+                "originality": {"purpose": "general_writing", "author_input": {"state": "none",
+                    "kind": None, "ref": None, "declared_by": None, "declared_at": None},
+                    "ai_assistance": [], "platform_eligibility": "NOT_ASSESSED"},
+                "source_category": "", "source_angles": [], "status_url": None,
+                "scheduled_for": None, "metrics": None,
+                "notes": "Scaffold only. Fill and review every field before packaging.",
+            }
+            payload = (json.dumps(post, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        else:
+            destination = project / "brief.json"
+            try:
+                brief = graphic_brief.build_delivery_brief(
+                    platform=platform, account_slug=account, topic=topic, title=topic,
+                    extra={"content_id": content_id}, root=root,
+                )
+            except graphic_brief.BriefBuildError:
+                brief = {
+                    "schema": graphic_brief.DELIVERY_BRIEF_SCHEMA,
+                    "platform": platform, "account_slug": account, "topic": topic,
+                    "title": topic, "digest": "", "article_path": "article.md",
+                    "content_id": content_id, "upstream_review_required": True,
+                    "creator_grill_required": True, "writing_context_required": True,
+                    "writing_context_sha256": graphic_brief.writing_context_payload(
+                        account, platform, root=root,
+                    )["context_sha256"],
+                }
+            payload = (json.dumps(brief, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            article = project / "article.md"
+            if not article.exists():
+                creations.append((article, b"", "empty article placeholder"))
+        if not destination.exists():
+            creations.append((destination, payload, "target template"))
+        elif destination.is_symlink():
+            raise ValueError(f"refusing target symlink: {destination.relative_to(root).as_posix()}")
+
+    shared_ref = str(manifest.get("shared_assets_project") or "").strip()
+    if shared_ref:
+        source_assets = private_path(root, shared_ref) / "assets"
+        if source_assets.is_symlink() or private_path(root, shared_ref) not in source_assets.resolve().parents:
+            raise ValueError("shared assets directory must stay inside its project")
+        for source in sorted(source_assets.rglob("*")):
+            if source.is_symlink():
+                raise ValueError(f"shared assets cannot contain symlinks: {source.name}")
+            if not source.is_file():
+                continue
+            source_bytes = source.read_bytes()
+            for _, project in target_projects:
+                destination = project / "assets" / "shared" / source.relative_to(source_assets)
+                if destination.exists():
+                    if destination.is_symlink() or destination.read_bytes() != source_bytes:
+                        raise ValueError(
+                            "shared asset conflicts with existing target file: "
+                            + destination.relative_to(root).as_posix()
+                        )
+                    continue
+                creations.append((destination, source_bytes, "shared asset copy"))
+                shared_asset_count += 1
+
+    manifest_payload = None
+    if updated != manifest:
+        manifest_payload = (json.dumps(updated, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+    if not confirm:
+        return {
+            "schema": SCHEMA, "status": "PREVIEW", "targets": len(target_projects),
+            "files_to_create": [path.relative_to(root).as_posix() for path, _, _ in creations],
+            "shared_asset_copies": shared_asset_count,
+            "manifest_update_required": manifest_payload is not None,
+            "external_action": "none",
+        }
+
+    for destination, payload, kind in creations:
+        if destination.exists():
+            if destination.is_symlink() or destination.read_bytes() != payload:
+                raise ValueError(f"scaffold would overwrite existing work: {destination}")
+    for _, project in target_projects:
+        project.mkdir(parents=True, exist_ok=True)
+        for child in ("assets", "receipts", "posts"):
+            (project / child).mkdir(parents=True, exist_ok=True)
+    for destination, payload, _kind in creations:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with destination.open("xb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except FileExistsError:
+            if destination.is_symlink() or destination.read_bytes() != payload:
+                raise ValueError(f"scaffold race: existing file differs: {destination}")
+    if manifest_payload is not None:
+        temp = manifest_path.with_name(manifest_path.name + ".scaffold.tmp")
+        with temp.open("xb") as handle:
+            handle.write(manifest_payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, manifest_path)
+    return {
+        "schema": SCHEMA, "status": "SCAFFOLDED", "targets": len(target_projects),
+        "files_created": [path.relative_to(root).as_posix() for path, _, _ in creations],
+        "shared_asset_copies": shared_asset_count,
+        "manifest_updated": manifest_payload is not None,
+        "reviews": "handoff_review and metrics_review remain explicit human records",
+        "external_action": "none",
+    }
+
+
+def _manifest_target(root, manifest_path, platform, account):
+    manifest_input = Path(manifest_path)
+    if manifest_input.is_symlink():
+        raise ValueError("manifest symlinks are not accepted by review commands")
+    manifest_path = manifest_input.resolve()
+    relative = manifest_path.relative_to(Path(root).resolve()).as_posix()
+    private_path(root, relative)
+    if manifest_path.name != "daily-manifest.json":
+        raise ValueError("review commands require a regular daily-manifest.json")
+    manifest = shared_copy.document(manifest_path)
+    validate(root, manifest)
+    matches = [row for row in manifest["targets"]
+               if row["platform"] == platform and row["account"] == account]
+    if len(matches) != 1:
+        raise ValueError(f"target is not unique in manifest: {platform}:{account}")
+    row = matches[0]
+    if row.get("skip_reason") or not row.get("project"):
+        raise ValueError("target must be active and have a project")
+    return manifest_path, manifest, row, private_path(root, row["project"])
+
+
+def _write_manifest(manifest_path, manifest):
+    temp = manifest_path.with_name(manifest_path.name + f".{uuid.uuid4().hex}.tmp")
+    payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    try:
+        with temp.open("xb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, manifest_path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=False):
+    manifest_path, manifest, row, project = _manifest_target(root, manifest_path, platform, account)
+    research_project = str(manifest["editorial"][account].get("research_project") or "")
+    metadata = shared_copy.document(target_metadata(project, row))
+    upstream = graphic_brief.upstream_review_state(
+        project, metadata, require=True, research_project=research_project, root=root,
+    )
+    if not upstream.get("ok"):
+        raise ValueError("target copy/upstream gate is not approved: "
+                         + "; ".join(upstream.get("blockers") or []))
+    content_id = row["content_id"]
+    receipt_rel = (f"deliveries/{content_id}/x-delivery-receipt.json" if platform == "x" else
+                   f"receipts/{'weibo-' if platform == 'weibo' else ''}delivery-receipt.json"
+                   if platform == "weibo" else
+                   f"{'gzh' if platform == 'wechat_article' else platform}-delivery-receipt.json")
+    receipt_path = shared_copy.inside(project, receipt_rel)
+    if not receipt_path.is_file():
+        raise ValueError(f"delivery receipt is missing: {receipt_rel}")
+    receipt = shared_copy.document(receipt_path)
+    if receipt.get("account_slug") != account or receipt.get("published") is not False:
+        raise ValueError("delivery receipt does not match the target or claims publication")
+    review = upstream.get("copy_review") or {}
+    copy_sha = str(review.get("copy_sha256") or "")
+    if not copy_sha:
+        raise ValueError("current copy review fingerprint is missing")
+    record = {
+        "reviewer": str(reviewer).strip(), "copy_sha256": copy_sha,
+        "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
+        "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "scope": "target_handoff",
+    }
+    if not record["reviewer"]:
+        raise ValueError("reviewer is required")
+    if confirm:
+        row["handoff_review"] = record
+        _write_manifest(manifest_path, manifest)
+    return {"status": "RECORDED" if confirm else "PREVIEW", "target": f"{platform}:{account}",
+            "handoff_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
+
+
+def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *, confirm=False):
+    manifest_path, manifest, row, _project = _manifest_target(root, manifest_path, platform, account)
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(str(post_url).strip())
+    required_windows = {"T+24H", "T+72H", "T+7D"}
+    accepted = {"ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE"}
+    if parsed.scheme != "https" or not parsed.netloc or not str(post_url).strip():
+        raise ValueError("post_url must be a real HTTPS platform URL")
+    if not str(reviewer).strip():
+        raise ValueError("reviewer is required")
+    if not isinstance(windows, dict) or set(windows) != required_windows:
+        raise ValueError("windows must contain exactly T+24H, T+72H and T+7D")
+    if any(value not in accepted for value in windows.values()):
+        raise ValueError("each metrics window must be observed, observation-only or unavailable")
+    record = {"reviewer": str(reviewer).strip(), "post_url": str(post_url).strip(),
+              "windows": windows,
+              "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")}
+    if confirm:
+        row["metrics_review"] = record
+        _write_manifest(manifest_path, manifest)
+    return {"status": "RECORDED" if confirm else "PREVIEW", "target": f"{platform}:{account}",
+            "metrics_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("template").add_argument("--day", required=True)
     sub.add_parser("plan").add_argument("--manifest", required=True)
+    scaffold_parser = sub.add_parser("scaffold", help="Preview or create the 14 target project skeletons")
+    scaffold_parser.add_argument("--manifest", required=True)
+    scaffold_parser.add_argument("--confirm", action="store_true",
+                                 help="Create missing local files and update target paths in the manifest")
+    handoff_parser = sub.add_parser("handoff-review", help="Preview or record a version-bound target handoff review")
+    handoff_parser.add_argument("--manifest", required=True)
+    handoff_parser.add_argument("--platform", choices=PLATFORMS, required=True)
+    handoff_parser.add_argument("--account", choices=ACCOUNTS, required=True)
+    handoff_parser.add_argument("--reviewer", required=True)
+    handoff_parser.add_argument("--confirm", action="store_true")
+    metrics_parser = sub.add_parser("metrics-review", help="Preview or record the three-window metrics review")
+    metrics_parser.add_argument("--manifest", required=True)
+    metrics_parser.add_argument("--platform", choices=PLATFORMS, required=True)
+    metrics_parser.add_argument("--account", choices=ACCOUNTS, required=True)
+    metrics_parser.add_argument("--reviewer", required=True)
+    metrics_parser.add_argument("--post-url", required=True)
+    metrics_parser.add_argument("--windows-json", required=True,
+                                help='JSON object with T+24H/T+72H/T+7D states')
+    metrics_parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
     try:
         if args.command == "template":
             result = template(args.day)
+        elif args.command == "scaffold":
+            result = scaffold(ROOT, ROOT / args.manifest, confirm=args.confirm)
+        elif args.command == "handoff-review":
+            result = handoff_review(
+                ROOT, ROOT / args.manifest, args.platform, args.account,
+                args.reviewer, confirm=args.confirm,
+            )
+        elif args.command == "metrics-review":
+            result = metrics_review(
+                ROOT, ROOT / args.manifest, args.platform, args.account,
+                args.reviewer, args.post_url, json.loads(args.windows_json),
+                confirm=args.confirm,
+            )
         else:
             manifest = shared_copy.document(private_path(ROOT, args.manifest))
+            validate_batch_layout(ROOT, ROOT / args.manifest, validate(ROOT, manifest))
             result = plan(ROOT, manifest)
         console_io.configure_stdio()
         console_io.emit_json(result, indent=2)

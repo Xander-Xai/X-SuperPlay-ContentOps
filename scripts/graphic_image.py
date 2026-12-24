@@ -53,6 +53,15 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--status", required=True, choices=image_router.VALID_STATUSES)
     p_rec.add_argument("--reason", required=True)
 
+    p_review = sub.add_parser("review", help="Record a human visual decision bound to the current image digest")
+    p_review.add_argument("--image", required=True)
+    p_review.add_argument("--reviewer", required=True)
+    p_review.add_argument("--opinion", required=True)
+    p_review.add_argument("--status", choices=("APPROVED", "CHANGES_REQUESTED"), default="APPROVED")
+    p_review.add_argument("--confirm", action="store_true", help="Confirm that the exact image was visually inspected")
+
+    sub.add_parser("audit-ledger", help="Check YAML strategy IDs/statuses against the narrative experiment ledger")
+
     args = parser.parse_args(argv)
     if args.command == "health":
         console_io.emit_json(image_router.provider_health(), indent=2)
@@ -71,6 +80,23 @@ def main(argv: list[str] | None = None) -> int:
         )
         console_io.emit_json({"ok": True, "updated": updated}, indent=2)
         return 0
+    if args.command == "audit-ledger":
+        report = image_router.audit_strategy_ledger()
+        console_io.emit_json(report, indent=2)
+        return 0 if report.get("ok") else 2
+    if args.command == "review":
+        if not args.confirm:
+            console_io.emit_json({"ok": False, "code": "VISUAL_CONFIRMATION_REQUIRED"}, indent=2)
+            return 2
+        try:
+            receipt = image_router.record_visual_review(
+                args.image, reviewer=args.reviewer, opinion=args.opinion, status=args.status,
+            )
+        except (OSError, ValueError) as exc:
+            console_io.emit_json({"ok": False, "code": "VISUAL_REVIEW_REFUSED", "detail": str(exc)}, indent=2)
+            return 2
+        console_io.emit_json({"ok": args.status == "APPROVED", "review": receipt}, indent=2)
+        return 0 if args.status == "APPROVED" else 2
 
     order = [x.strip() for x in args.order.split(",") if x.strip()] if args.order else None
     receipt = image_router.generate_graphic_image(

@@ -38,6 +38,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 CONFIG_PATH = ROOT / "config" / "platforms" / "image-strategies.yaml"
 RECEIPT_SCHEMA = "contentops.graphic-image-receipt/v1"
+VISUAL_REVIEW_SCHEMA = "contentops.graphic-image-visual-review/v1"
 VALID_STATUSES = ("ADOPTED", "CANDIDATE", "TRIED_PARTIAL", "TRIED_REJECTED", "DEFAULT")
 
 
@@ -47,6 +48,121 @@ def _now() -> str:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def inline_requirements(platform: str, config: Dict[str, Any] | None = None) -> Dict[str, int]:
+    """Return the configured minimum and recommended inline image counts."""
+    data = config if isinstance(config, dict) else load_strategy_config()
+    row = (data.get("platforms") or {}).get(platform) or {}
+    return {
+        "minimum": int(row.get("min_inline_images") or 0),
+        "recommended": int(row.get("recommended_inline_images") or 0),
+    }
+
+
+def visual_review_state(image_path: Path | str) -> Dict[str, Any] | None:
+    """Return a generated-image receipt and digest-bound human visual review."""
+    image = Path(image_path).expanduser().resolve()
+    sidecar = image.with_suffix(image.suffix + ".receipt.json")
+    if not sidecar.is_file():
+        return None
+    try:
+        receipt = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"ok": False, "status": "GENERATION_RECEIPT_UNREADABLE", "image": image.name}
+    if not image.is_file() or not isinstance(receipt, dict):
+        return {"ok": False, "status": "GENERATION_RECEIPT_INVALID", "image": image.name}
+    digest = _sha256(image)
+    if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("ok") is not True
+            or receipt.get("sha256") != digest):
+        return {"ok": False, "status": "GENERATION_RECEIPT_STALE", "image": image.name,
+                "sha256": digest}
+    review_path = image.with_suffix(image.suffix + f".review-{digest}.json")
+    review = None
+    if review_path.is_file():
+        try:
+            review = json.loads(review_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            review = None
+    valid_review = (
+        isinstance(review, dict)
+        and review.get("schema") == VISUAL_REVIEW_SCHEMA
+        and review.get("image_sha256") == digest
+        and review.get("status") in {"APPROVED", "CHANGES_REQUESTED"}
+        and bool(str(review.get("reviewer") or "").strip())
+        and bool(str(review.get("opinion") or "").strip())
+        and bool(str(review.get("reviewed_at") or "").strip())
+    )
+    status = str(review.get("status")) if valid_review else "NOT_REVIEWED"
+    return {
+        "ok": valid_review and status == "APPROVED",
+        "status": status,
+        "image": image.name,
+        "image_sha256": digest,
+        "provider_used": receipt.get("provider_used"),
+        "strategy_id": receipt.get("strategy_id"),
+        "generation_receipt": sidecar.name,
+        "review_receipt": review_path.name if valid_review else None,
+        "reviewer": review.get("reviewer") if valid_review else None,
+    }
+
+
+def record_visual_review(
+    image_path: Path | str,
+    *,
+    reviewer: str,
+    opinion: str,
+    status: str = "APPROVED",
+) -> Dict[str, Any]:
+    """Write an append-only visual decision bound to one generated image digest."""
+    if status not in {"APPROVED", "CHANGES_REQUESTED"}:
+        raise ValueError("visual review status must be APPROVED or CHANGES_REQUESTED")
+    if not str(reviewer or "").strip() or not str(opinion or "").strip():
+        raise ValueError("visual review requires a named reviewer and written opinion")
+    image = Path(image_path).expanduser().resolve()
+    if not image.is_file():
+        raise ValueError("image file is missing")
+    state = visual_review_state(image)
+    if state is None:
+        raise ValueError("image has no current image_router generation receipt")
+    if state.get("status") in {"GENERATION_RECEIPT_UNREADABLE", "GENERATION_RECEIPT_INVALID",
+                                "GENERATION_RECEIPT_STALE"}:
+        raise ValueError(str(state.get("status")))
+    digest = _sha256(image)
+    target = image.with_suffix(image.suffix + f".review-{digest}.json")
+    payload = {
+        "schema": VISUAL_REVIEW_SCHEMA,
+        "status": status,
+        "image_sha256": digest,
+        "reviewer": str(reviewer).strip(),
+        "opinion": str(opinion).strip(),
+        "reviewed_at": _now(),
+    }
+    with target.open("x", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return {**payload, "review_receipt": target.name}
+
+
+def audit_strategy_ledger(doc_path: Path | str | None = None,
+                          config_path: Path | None = None) -> Dict[str, Any]:
+    """Check that each configured experiment strategy and state is in the narrative ledger."""
+    doc = Path(doc_path) if doc_path else ROOT / "docs" / "IMAGE-STRATEGY-AND-EXPERIMENT-LEDGER.zh-CN.md"
+    cfg = load_strategy_config(config_path)
+    text = doc.read_text(encoding="utf-8")
+    problems: list[str] = []
+    for strategy_id, entry in sorted((cfg.get("strategies") or {}).items()):
+        lines = [line for line in text.splitlines() if strategy_id in line]
+        if not lines:
+            problems.append(f"STRATEGY_NOT_DOCUMENTED:{strategy_id}")
+            continue
+        status = str((entry or {}).get("status") or "")
+        if status and not any(status in line for line in lines):
+            problems.append(f"STRATEGY_STATUS_DRIFT:{strategy_id}:{status}")
+    return {"ok": not problems, "strategies": len(cfg.get("strategies") or {}),
+            "document": doc.name, "blockers": problems}
 
 
 def load_strategy_config(path: Path | None = None) -> Dict[str, Any]:

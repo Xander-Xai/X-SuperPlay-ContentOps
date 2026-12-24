@@ -53,6 +53,8 @@ def main() -> int:
                          help="Separate graphic (article) vs video (spoken narration) register")
     p_block.add_argument("--platform", default="",
                          help="For --track graphic, compose full prompt + platform adaptation + Few-Shot")
+    p_block.add_argument("--project", default="",
+                         help="For --track graphic, save the exact prompt-source fingerprint under the target project")
 
     args = parser.parse_args()
     try:
@@ -76,10 +78,18 @@ def main() -> int:
         if args.track == "graphic" and args.platform:
             from contentops.platforms import graphic_brief
 
-            print(graphic_brief.render_writing_brief_context(
+            context = graphic_brief.render_writing_brief_context(
                 args.account, args.platform, root=ROOT, max_per_category=args.max_per_category
-            ))
+            )
+            if args.project:
+                receipt = graphic_brief.record_writing_context(
+                    args.project, args.account, args.platform, root=ROOT,
+                )
+                print(json.dumps({"writing_context": receipt}, ensure_ascii=False), file=sys.stderr)
+            print(context)
             return 0
+        if args.project:
+            raise StyleSampleError("--project requires --track graphic and --platform")
         print(render_prompt_block(args.account, max_per_category=args.max_per_category, track=args.track, root=ROOT))
         return 0
     except StyleSampleError as exc:

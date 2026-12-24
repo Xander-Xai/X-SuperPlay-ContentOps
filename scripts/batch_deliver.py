@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 from io import StringIO
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -68,6 +70,34 @@ def _stage_of(platform_id: str) -> str:
     return "stage4_direct_playwright"
 
 
+def _receipt_path(platform_id: str, project_dir: Path, x_id: str = "") -> Path:
+    names = {
+        "wechat_article": "gzh-delivery-receipt.json",
+        "zhihu": "zhihu-delivery-receipt.json",
+        "csdn": "csdn-delivery-receipt.json",
+        "juejin": "juejin-delivery-receipt.json",
+        "toutiao": "toutiao-delivery-receipt.json",
+        "weibo": "receipts/weibo-delivery-receipt.json",
+    }
+    if platform_id == "x":
+        return project_dir / "deliveries" / x_id / "x-delivery-receipt.json"
+    return project_dir / names[platform_id]
+
+
+def _safe_diagnostic(raw: str, project_dir: Path) -> str:
+    text = raw or ""
+    for value in (str(ROOT), ROOT.as_posix(), str(project_dir), project_dir.as_posix()):
+        if value:
+            text = text.replace(value, "<PROJECT>")
+    text = re.sub(r"(?i)(token from cache\s+)[^\s]+", r"\1<redacted>", text)
+    text = re.sub(
+        r"(?i)(appid|secret|token|authorization|cookie|password|credential)([\"']?\s*[:=]\s*[\"']?)([^,\s\"'}]+)",
+        r"\1\2<redacted>", text,
+    )
+    text = re.sub(r"(https?://[^\s?]+)\?[^\s]+", r"\1?<redacted>", text)
+    return text[-2400:]
+
+
 def _build_argv(
     platform_id: str,
     platform_dir: Path,
@@ -75,12 +105,15 @@ def _build_argv(
     execute: bool,
     x_id: str,
     require_upstream_review: bool,
+    require_ready: bool = False,
 ) -> list[str]:
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
     if require_upstream_review:
         argv.append("--require-upstream-review")
+    if platform_id == "x" and require_ready:
+        argv.append("--require-ready")
     if execute:
         argv.append("--execute")
     return argv
@@ -93,6 +126,7 @@ def _invoke_platform(
     execute: bool,
     x_id: str,
     require_upstream_review: bool,
+    require_ready: bool = False,
     session: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     mod = MODULES[platform_id]
@@ -102,24 +136,39 @@ def _invoke_platform(
         execute=execute,
         x_id=x_id,
         require_upstream_review=require_upstream_review,
+        require_ready=require_ready,
     )
     t0 = time.monotonic()
+    stdout_buffer, stderr_buffer = StringIO(), StringIO()
     try:
         # Platform CLIs print full receipts and diagnostics. Keep that chatter
         # inside the sub-run so batch stdout remains one parseable JSON object.
-        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+        with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
             if session is not None and platform_id in WECHATSYNC_PLATFORMS:
                 rc = int(mod.main(argv, session=session))
             else:
                 rc = int(mod.main(argv))
-        return {
+        receipt_file = _receipt_path(platform_id, Path(platform_dir), x_id)
+        diagnostics: dict[str, Any] = {
+            "receipt_ref": receipt_file.relative_to(Path(platform_dir)).as_posix(),
+            "receipt_sha256": hashlib.sha256(receipt_file.read_bytes()).hexdigest()
+            if receipt_file.is_file() else None,
+        }
+        if rc != 0:
+            diagnostics["stdout_tail"] = _safe_diagnostic(stdout_buffer.getvalue(), Path(platform_dir))
+            diagnostics["stderr_tail"] = _safe_diagnostic(stderr_buffer.getvalue(), Path(platform_dir))
+            if not diagnostics["stderr_tail"] and not diagnostics["stdout_tail"]:
+                diagnostics["message"] = f"platform returned {rc} without a diagnostic"
+        receipt = {
             "platform_id": platform_id,
             "stage": _stage_of(platform_id),
             "ok": rc == 0,
             "returncode": rc,
             "duration_s": round(time.monotonic() - t0, 2),
             "error": "" if rc == 0 else f"EXIT_{rc}",
+            "diagnostics": diagnostics,
         }
+        return receipt
     except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
         return {
             "platform_id": platform_id,
@@ -128,6 +177,10 @@ def _invoke_platform(
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
             "error": f"{type(exc).__name__}: {exc}",
+        "diagnostics": {
+            "stdout_tail": _safe_diagnostic(stdout_buffer.getvalue(), Path(platform_dir)),
+            "stderr_tail": _safe_diagnostic(stderr_buffer.getvalue(), Path(platform_dir)),
+        },
         }
 
 
@@ -148,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--root", help="Batch project root containing <platform_id>/ subdirs")
     source.add_argument("--manifest", help="daily-manifest.json created by graphic_daily.py")
     parser.add_argument("--platforms", default="", help="Comma-separated platform ids (default: all 7)")
+    parser.add_argument("--account", action="append", default=[],
+                        help="Manifest account slug to include; repeatable for dry-run")
+    parser.add_argument("--confirm-account", action="append", default=[],
+                        help="Record the observed login handle as platform:actual_handle; it must match the manifest alias")
     parser.add_argument("--x-id", default="", help="Required to include platform 'x' (passed to x_deliver --id)")
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Forward --require-upstream-review to every platform deliverer")
@@ -169,26 +226,54 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest:
         manifest_path = Path(args.manifest).expanduser().resolve()
         try:
-            manifest_path.relative_to(ROOT.resolve())
-        except ValueError:
+            manifest_rel = manifest_path.relative_to(ROOT.resolve()).as_posix()
+            import graphic_daily
+
+            graphic_daily.private_path(ROOT, manifest_rel)
+            if manifest_path.name != "daily-manifest.json":
+                raise ValueError("manifest must be named daily-manifest.json")
+        except (ValueError, OSError):
             print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "MANIFEST_OUTSIDE_REPO"},
                              ensure_ascii=False, indent=2))
             return 2
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            import graphic_daily
-
             rows = graphic_daily.validate(ROOT, manifest)
+            graphic_daily.validate_batch_layout(ROOT, manifest_path, rows)
+            planned = graphic_daily.plan(ROOT, manifest)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "MANIFEST_INVALID",
                               "detail": str(exc)}, ensure_ascii=False, indent=2))
             return 2
+        plan_by_key = {
+            (str(item.get("platform") or ""), str(item.get("account") or "")): item
+            for item in planned.get("targets") or []
+        }
+        selected_accounts = set(args.account)
         for row in rows:
             pid = str(row["platform"])
             if requested and pid not in requested:
                 continue
             account = str(row["account"])
+            if selected_accounts and account not in selected_accounts:
+                continue
             key = f"{pid}:{account}"
+            plan_row = plan_by_key.get((pid, account), {})
+            if not row.get("skip_reason"):
+                state = str(plan_row.get("status") or "BLOCKED")
+                blockers = list(plan_row.get("blockers") or [])
+                if state == "BLOCKED" or state == "SKIPPED":
+                    print(json.dumps({
+                        "schema": SCHEMA, "status": "BLOCKED", "reason": "DAILY_PLAN_BLOCKED",
+                        "target": key, "blockers": blockers or [state],
+                    }, ensure_ascii=False, indent=2))
+                    return 2
+                if state == "READY_FOR_COPY_REVIEW":
+                    print(json.dumps({
+                        "schema": SCHEMA, "status": "BLOCKED", "reason": "COPY_REVIEW_REQUIRED",
+                        "target": key, "blockers": blockers,
+                    }, ensure_ascii=False, indent=2))
+                    return 2
             project_dir = graphic_daily.private_path(ROOT, str(row["project"])) if row.get("project") else None
             target_entries.append({
                 "key": key,
@@ -196,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
                 "project_dir": project_dir,
                 "x_id": str(row.get("content_id") or "") if pid == "x" else "",
                 "account": account,
+                "platform_account": str(row.get("platform_account") or ""),
+                "plan_status": str(plan_row.get("status") or "SKIPPED"),
+                "research_project": str((manifest.get("editorial", {}).get(account) or {}).get("research_project") or ""),
                 "skip_reason": str(row.get("skip_reason") or ""),
             })
         root_dir = manifest_path.parent
@@ -217,12 +305,49 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "NO_TARGETS_SELECTED"},
                          ensure_ascii=False, indent=2))
         return 2
+    account_slugs = {str(entry.get("account") or "") for entry in target_entries
+                     if not entry.get("skip_reason") and entry.get("account")}
+    if args.execute and args.manifest and len(account_slugs) != 1:
+        print(json.dumps({
+            "schema": SCHEMA, "status": "BLOCKED", "reason": "MULTIPLE_ACCOUNTS_PER_EXECUTION",
+            "detail": "执行批次必须只选一个 account；同一浏览器会话不得交付多个账号。",
+            "accounts": sorted(account_slugs),
+            "remedy": "按账号分别运行 --account <slug>，并为每个平台传入 --confirm-account platform:actual_handle。",
+        }, ensure_ascii=False, indent=2))
+        return 2
+    observed_by_platform: dict[str, str] = {}
+    if args.execute and args.manifest:
+        expected_by_platform = {
+            str(entry["platform_id"]): str(entry.get("platform_account") or "").strip()
+            for entry in target_entries if not entry.get("skip_reason")
+        }
+        malformed_confirmations = []
+        for value in args.confirm_account:
+            raw = str(value).strip()
+            platform_id, separator, handle = raw.partition(":")
+            if not separator or not platform_id.strip() or not handle.strip():
+                malformed_confirmations.append(raw or "<empty>")
+                continue
+            observed_by_platform[platform_id.strip()] = handle.strip()
+        mismatches = [
+            {"platform": platform_id, "expected": expected, "observed": observed_by_platform.get(platform_id)}
+            for platform_id, expected in expected_by_platform.items()
+            if not expected or observed_by_platform.get(platform_id, "").casefold() != expected.casefold()
+        ]
+        if mismatches or malformed_confirmations:
+            print(json.dumps({
+                "schema": SCHEMA, "status": "BLOCKED", "reason": "PLATFORM_ACCOUNT_IDENTITY_MISMATCH",
+                "mismatches": mismatches, "malformed_confirmations": malformed_confirmations,
+                "detail": "执行前人工读取各平台当前登录 handle；仅当与 manifest.platform_account 完全一致时传入 --confirm-account platform:actual_handle。",
+            }, ensure_ascii=False, indent=2))
+            return 2
     selected = [entry["key"] for entry in target_entries]
 
     # Stage 1: offline gate / dry-run across every selected platform.
     stage1_results: dict[str, dict[str, Any]] = {}
     ready: list[str] = []
     entry_by_key = {entry["key"]: entry for entry in target_entries}
+    require_upstream_review = bool(args.require_upstream_review or args.manifest)
     for key in selected:
         entry = entry_by_key[key]
         pid = str(entry["platform_id"])
@@ -250,7 +375,8 @@ def main(argv: list[str] | None = None) -> int:
             continue
         res = _invoke_platform(
             pid, Path(pdir), execute=False, x_id=x_id,
-            require_upstream_review=args.require_upstream_review,
+            require_upstream_review=require_upstream_review,
+            require_ready=bool(args.manifest),
         )
         res["stage"] = "stage1_offline_gate"
         res["target"] = key
@@ -270,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
                 exec_results[key] = _invoke_platform(
                     pid, Path(entry["project_dir"]), execute=True,
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=args.require_upstream_review,
+                    require_upstream_review=require_upstream_review,
+                    require_ready=bool(args.manifest),
                 )
 
         # Stage 3: single shared WeChatSync Chromium session for up to 4 platforms.
@@ -291,7 +418,8 @@ def main(argv: list[str] | None = None) -> int:
                             exec_results[key] = _invoke_platform(
                                 pid, Path(entry["project_dir"]), execute=True,
                                 x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                                require_upstream_review=args.require_upstream_review,
+                                require_upstream_review=require_upstream_review,
+                                require_ready=bool(args.manifest),
                                 session=session,
                             )
             except Exception as exc:  # noqa: BLE001 - report bridge failure cleanly
@@ -315,7 +443,8 @@ def main(argv: list[str] | None = None) -> int:
                 exec_results[key] = _invoke_platform(
                     pid, Path(entry["project_dir"]), execute=True,
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=args.require_upstream_review,
+                    require_upstream_review=require_upstream_review,
+                    require_ready=bool(args.manifest),
                 )
 
     final_results = []
@@ -326,6 +455,19 @@ def main(argv: list[str] | None = None) -> int:
             "target": key,
             "platform_id": entry_by_key[key]["platform_id"],
             "project": str(entry_by_key[key].get("project_dir") or ""),
+            "account": entry_by_key[key].get("account", ""),
+            "platform_account": entry_by_key[key].get("platform_account", ""),
+            "account_confirmation": ({
+                "expected_handle": entry_by_key[key].get("platform_account") or "",
+                "observed_handle": observed_by_platform.get(str(entry_by_key[key]["platform_id"])),
+                "method": "operator_attestation",
+                "machine_verified": False,
+            } if args.execute and args.manifest else None),
+            "account_confirmed": bool(
+                args.execute and args.manifest
+                and observed_by_platform.get(str(entry_by_key[key]["platform_id"]), "").casefold()
+                == str(entry_by_key[key].get("platform_account") or "").casefold()
+            ),
             "stage1": s1,
             "execute": ex,
             "ok": bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped")),
@@ -341,6 +483,7 @@ def main(argv: list[str] | None = None) -> int:
         "generated_at": _now(),
         "root": str(root_dir),
         "mode": "execute" if args.execute else "dry_run",
+        "required_gates": {"upstream_review": require_upstream_review, "x_ready": bool(args.manifest)},
         "selected": selected,
         "ready_after_stage1": ready,
         "bridge_sessions_opened": bridge_sessions_opened,

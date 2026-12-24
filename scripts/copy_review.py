@@ -74,6 +74,7 @@ def _read_style_audit(
     platform: str = "",
     content_id: str = "",
     master_article: Optional[Path] = None,
+    shared_master_configured: bool = False,
 ) -> Dict[str, Any]:
     """Read-only style audit with stable deterministic blockers."""
     from contentops.platforms import platform_audit
@@ -117,15 +118,26 @@ def _read_style_audit(
 
     audit = platform_audit.audit_copy_style(text, account_slug=account_slug, copy_format=copy_format, root=ROOT)
     audit["track"] = track
-    if track == "graphic" and platform != "x" and master_article and master_article.is_file() and text:
-        parity = platform_audit.audit_reference_link_parity(
-            master_article.read_text(encoding="utf-8", errors="replace"),
-            text,
-        )
-        audit["reference_link_parity"] = parity
+    if track == "graphic" and platform != "x":
+        if master_article and master_article.is_file():
+            parity = platform_audit.audit_reference_link_parity(
+                master_article.read_text(encoding="utf-8", errors="replace"), text,
+            ) if text else {"ok": True, "missing_urls": []}
+            parity["state"] = "CHECKED"
+            audit["reference_link_parity"] = parity
+        elif shared_master_configured:
+            audit["reference_link_parity"] = {
+                "state": "MISSING", "ok": False, "missing_urls": [],
+            }
+        else:
+            audit["reference_link_parity"] = {
+                "state": "NOT_CONFIGURED", "ok": True, "missing_urls": [],
+            }
     gate_blockers = list(audit.get("internal_leak_blockers") or [])
     parity = audit.get("reference_link_parity")
-    if isinstance(parity, dict) and not parity.get("ok"):
+    if isinstance(parity, dict) and parity.get("state") == "MISSING":
+        gate_blockers.append("SHARED_MASTER_ARTICLE_MISSING")
+    elif isinstance(parity, dict) and not parity.get("ok"):
         gate_blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
     audit["gate_blockers"] = gate_blockers
     return audit
@@ -133,7 +145,8 @@ def _read_style_audit(
 
 def _handle_batch(args: argparse.Namespace) -> int:
     from contentops.platforms import graphic_brief
-    from contentops.workflow import creator_grill, preresearch
+    from contentops.workflow import creator_grill, preresearch, shared_copy
+    import graphic_daily
 
     manifest_path = Path(args.batch)
     if not manifest_path.is_absolute():
@@ -145,15 +158,57 @@ def _handle_batch(args: argparse.Namespace) -> int:
                    "code": "MANIFEST_MISSING", "detail": f"missing manifest: {manifest_path}"}
         _emit(payload, args.json)
         return 1
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        manifest_rel = manifest_path.relative_to(ROOT.resolve()).as_posix()
+        graphic_daily.private_path(ROOT, manifest_rel)
+        if manifest_path.name != "daily-manifest.json":
+            raise ValueError("manifest must be named daily-manifest.json")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        rows = graphic_daily.validate(ROOT, manifest)
+        graphic_daily.validate_batch_layout(ROOT, manifest_path, rows)
+        planned = graphic_daily.plan(
+            ROOT, manifest, require_image_review=False, require_assets=False,
+        )
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                   "code": "MANIFEST_INVALID", "detail": str(exc)}
+        _emit(payload, args.json)
+        return 1
     batch_dir = manifest_path.parent
+    missing_targets = [
+        f"{t['platform']}:{t['account']}" for t in rows
+        if not t.get("skip_reason") and not str(t.get("project") or "").strip()
+    ]
+    if missing_targets:
+        payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                   "code": "DAILY_PLAN_BLOCKED", "targets": missing_targets,
+                   "detail": "非跳过目标必须先绑定独立 target project。"}
+        _emit(payload, args.json)
+        return 1
     active_targets = [
-        t for t in (manifest.get("targets") or [])
+        t for t in rows
         if isinstance(t, dict) and not t.get("skip_reason") and str(t.get("project") or "").strip()
     ]
     exclude = {p.strip() for p in (args.exclude or "").split(",") if p.strip()}
     if exclude:
         active_targets = [t for t in active_targets if t.get("platform") not in exclude]
+
+    plan_by_key = {
+        (str(item.get("platform") or ""), str(item.get("account") or "")): item
+        for item in planned.get("targets") or []
+    }
+    for target in active_targets:
+        plan_row = plan_by_key.get((str(target["platform"]), str(target["account"])), {})
+        plan_state = str(plan_row.get("status") or "BLOCKED")
+        if plan_state not in {"READY_TO_BUILD", "READY_FOR_COPY_REVIEW"}:
+            payload = {
+                "project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                "code": "DAILY_PLAN_BLOCKED",
+                "target": f"{target['platform']}:{target['account']}",
+                "blockers": list(plan_row.get("blockers") or [plan_state]),
+            }
+            _emit(payload, args.json)
+            return 1
 
     # Validate every active account's research_project.
     # For already-selected topics (USER_TOPIC / HOTSPOT_SELECTION) whose 5
@@ -167,7 +222,7 @@ def _handle_batch(args: argparse.Namespace) -> int:
     require_grill = "creator_grill" in (manifest.get("required_gates") or [])
     if not require_grill:
         for candidate in active_targets:
-            candidate_project = (ROOT / str(candidate["project"])).resolve()
+            candidate_project = graphic_daily.private_path(ROOT, str(candidate["project"]))
             candidate_brief_path = candidate_project / "brief.json"
             candidate_brief = None
             if candidate_brief_path.is_file():
@@ -183,7 +238,9 @@ def _handle_batch(args: argparse.Namespace) -> int:
     if not require_grill:
         for account in sorted(accounts):
             rp_rel = str(((manifest.get("editorial") or {}).get(account) or {}).get("research_project") or "").strip()
-            if rp_rel and graphic_brief.requires_creator_grill((ROOT / rp_rel).resolve(), None, root=ROOT):
+            if rp_rel and graphic_brief.requires_creator_grill(
+                graphic_daily.private_path(ROOT, rp_rel), None, root=ROOT
+            ):
                 require_grill = True
                 break
     co_signed_accounts: list[str] = []
@@ -195,7 +252,7 @@ def _handle_batch(args: argparse.Namespace) -> int:
                        "detail": f"account {account} has no research_project"}
             _emit(payload, args.json)
             return 1
-        rp_path = (ROOT / rp_rel).resolve()
+        rp_path = graphic_daily.private_path(ROOT, rp_rel)
         res = preresearch.check(rp_path)
         research_reports[account] = res
         research_paths[account] = rp_path
@@ -216,11 +273,17 @@ def _handle_batch(args: argparse.Namespace) -> int:
             return 1
         research_shas[account] = str(res.get("artifacts_sha256") or "")
 
-    master_article = batch_dir / "shared" / "master-article.md"
     style_audits: Dict[str, Any] = {}
     for target in active_targets:
-        target_project = (ROOT / str(target["project"])).resolve()
+        target_project = graphic_daily.private_path(ROOT, str(target["project"]))
         key = f"{target['platform']}:{target['account']}"
+        metadata = shared_copy.document(graphic_daily.target_metadata(target_project, target))
+        master_article = graphic_brief.resolve_shared_master_article(
+            target_project, metadata, root=ROOT,
+        )
+        shared_master_configured = graphic_brief.shared_master_article_configured(
+            target_project, metadata, root=ROOT,
+        )
         audit = _read_style_audit(
             target_project,
             track="graphic",
@@ -228,6 +291,7 @@ def _handle_batch(args: argparse.Namespace) -> int:
             platform=str(target.get("platform") or ""),
             content_id=str(target.get("content_id") or ""),
             master_article=master_article,
+            shared_master_configured=shared_master_configured,
         )
         style_audits[key] = audit
         if audit.get("gate_blockers"):
@@ -279,16 +343,16 @@ def _handle_batch(args: argparse.Namespace) -> int:
     statuses = {}
     all_ok = True
     for t in active_targets:
-        tp = (ROOT / str(t["project"])).resolve()
+        tp = graphic_daily.private_path(ROOT, str(t["project"]))
         st = copy_review.delivery_review_status(tp, root=ROOT)
         st = dict(st)
-        st["style_audit"] = _read_style_audit(
+        key = f"{t['platform']}:{t['account']}"
+        st["style_audit"] = style_audits.get(key) or _read_style_audit(
             tp,
             track="graphic",
             account_slug=str(t.get("account") or ""),
             platform=str(t.get("platform") or ""),
             content_id=str(t.get("content_id") or ""),
-            master_article=master_article,
         )
         if st["style_audit"].get("gate_blockers"):
             st["ok"] = False
@@ -419,17 +483,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if args.approve and style_audit.get("gate_blockers"):
                     raise ValueError("COPY_AUDIT_BLOCKED: " + "; ".join(style_audit["gate_blockers"]))
                 research = None
-                if args.approve and copy_review.is_brief_driven(project):
+                if args.approve:
                     from contentops.workflow import creator_grill, preresearch
 
+                    # Research-then-copy: a signed pre-copy research gate must be
+                    # current before any copy decision can be recorded.
                     research = preresearch.check(project)
                     if not research["ok"] and not preresearch.can_co_sign_with_copy(research):
                         raise ValueError(
                             f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
-                    grill = creator_grill.check_creator_grill(project, research_project=project)
-                    if not grill.get("ok"):
-                        raise ValueError(
-                            f"CREATOR_GRILL_REQUIRED: {grill.get('status')}: {'; '.join(grill.get('blockers') or [])}")
+                    if copy_review.is_brief_driven(project):
+                        grill = creator_grill.check_creator_grill(project, research_project=project)
+                        if not grill.get("ok"):
+                            raise ValueError(
+                                f"CREATOR_GRILL_REQUIRED: {grill.get('status')}: {'; '.join(grill.get('blockers') or [])}")
                 status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
                 reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
                     "+00:00", "Z")

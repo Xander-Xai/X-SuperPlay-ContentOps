@@ -39,6 +39,7 @@ import html as _html
 import json
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -48,9 +49,7 @@ HTML_MAX_BYTES_HARD = 1_000_000
 
 def _visible_char_count(content: str) -> int:
     """Count visible prose characters instead of inline CSS/HTML markup bytes."""
-    stripped = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", content, flags=re.I | re.S)
-    stripped = re.sub(r"<[^>]+>", "", stripped)
-    return len(_html.unescape(stripped).strip())
+    return graphic_specs.visible_text_len(content)
 
 from . import graphic_specs
 
@@ -72,6 +71,8 @@ __all__ = [
 
 PLATFORM = "wechat_article"
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "wechat-official-draft-attempts"
+RETRY_AUTH_SCHEMA = "contentops.wechat-draft-retry/v1"
+RETRY_AUTH_FILE = "retry-authorization.json"
 
 #: The slot naming this repository already uses for the first account.
 CREDENTIAL_KEYS = ("WECHAT_1_APPID", "WECHAT_1_APPSECRET")
@@ -401,6 +402,88 @@ def save_attempt(marker, thumb_id, media_id):
     tmp.replace(marker / "ids.json")
 
 
+def _retry_authorization(marker):
+    try:
+        retries_dir = marker / "retries"
+        if retries_dir.is_symlink():
+            return None
+        data = json.loads((marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    retry_id = str(data.get("retry_id") or "") if isinstance(data, dict) else ""
+    if (not isinstance(data, dict) or data.get("schema") != RETRY_AUTH_SCHEMA
+            or data.get("status") != "AUTHORIZED"
+            or data.get("attempt_sha256") != marker.name
+            or data.get("confirmed_no_draft") is not True
+            or not str(data.get("reviewer") or "").strip()
+            or not str(data.get("reason") or "").strip()
+            or not re.fullmatch(r"[0-9a-f]{32}", retry_id)):
+        return None
+    retry_marker = marker / "retries" / retry_id
+    if retry_marker.exists() or retry_marker.is_symlink():
+        return None
+    return data
+
+
+def claim_attempt(marker):
+    """Reserve a new attempt or consume one signed, unused no-draft retry."""
+    marker = Path(marker)
+    if marker.is_symlink():
+        return None
+    try:
+        marker.mkdir(mode=0o700)
+        return marker
+    except FileExistsError:
+        authorization = _retry_authorization(marker)
+        if authorization is None:
+            return None
+        retries_dir = marker / "retries"
+        if retries_dir.is_symlink():
+            return None
+        retry_marker = marker / "retries" / str(authorization["retry_id"])
+        try:
+            retry_marker.mkdir(parents=True, mode=0o700)
+            return retry_marker
+        except (FileExistsError, OSError):
+            return None
+    except OSError:
+        return None
+
+
+def authorize_retry(marker, *, reviewer, reason, confirmed_no_draft=False):
+    """Authorize exactly one retry for a full SHA-256 attempt after manual reconciliation."""
+    marker = Path(marker)
+    if marker.is_symlink() or not marker.is_dir() or not re.fullmatch(r"[0-9a-f]{64}", marker.name):
+        raise ValueError("Expected an existing direct WeChat attempt marker with a SHA-256 name")
+    if not str(reviewer or "").strip() or not str(reason or "").strip():
+        raise ValueError("A named reviewer and retry reason are required")
+    if not confirmed_no_draft:
+        raise ValueError("A human must explicitly confirm that no WeChat draft exists")
+    if load_attempt(marker) is not None:
+        raise ValueError("An existing WeChat draft ID is present; verify it instead of retrying")
+    if (marker / RETRY_AUTH_FILE).exists():
+        raise ValueError("A retry authorization already exists for this attempt")
+    if (marker / "retries").is_symlink():
+        raise ValueError("Refusing a symlinked retry directory")
+    import uuid
+    payload = {
+        "schema": RETRY_AUTH_SCHEMA,
+        "status": "AUTHORIZED",
+        "attempt_sha256": marker.name,
+        "retry_id": uuid.uuid4().hex,
+        "reviewer": str(reviewer).strip(),
+        "reason": str(reason).strip(),
+        "confirmed_no_draft": True,
+        "authorized_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    with (marker / RETRY_AUTH_FILE).open("x", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return payload
+
+
 def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=None,
                              cover_digest: str = ""):
     """Deterministic precheck for an existing official-API attempt marker.
@@ -414,8 +497,17 @@ def existing_attempt_outcome(state_root=None, appid: str = "", shaped_article=No
     marker = attempt_path(root, str(appid or ""), shaped_article, str(cover_digest or ""))
     if not marker.exists() and not marker.is_symlink():
         return None
+    if _retry_authorization(marker) is not None:
+        return None
     attempt_id = marker.name[:16]
     prior = load_attempt(marker)
+    if prior is None:
+        try:
+            authorization = json.loads((marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
+            prior = load_attempt(retry_marker)
+        except (OSError, ValueError, TypeError, AttributeError):
+            prior = None
     if prior is None:
         return {
             "ok": False,

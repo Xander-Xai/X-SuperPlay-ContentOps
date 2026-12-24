@@ -331,7 +331,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     def report_prior_attempt(marker: Path) -> int:
-        prior = wechat_draft.load_attempt(marker)
+        receipt["attempt_sha256"] = marker.name
+        active_marker = marker
+        try:
+            authorization = json.loads(
+                (marker / wechat_draft.RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
+            if retry_marker.is_dir() and not retry_marker.is_symlink():
+                active_marker = retry_marker
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        prior = wechat_draft.load_attempt(active_marker)
         if prior is None:
             receipt.update(status="RECONCILIATION_REQUIRED",
                            reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
@@ -375,15 +385,14 @@ def main(argv: list[str] | None = None) -> int:
                 identity["inline_sha256"] = [_sha256_file(path) for _, path in resolved_inline]
             marker = wechat_draft.attempt_path(ATTEMPT_ROOT, appid, identity, _sha256_file(cover))
             receipt["attempt_id"] = marker.name[:16]
+            receipt["attempt_sha256"] = marker.name
             marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if marker.exists() or marker.is_symlink():
+            attempt_marker = wechat_draft.claim_attempt(marker)
+            if attempt_marker is None:
                 return report_prior_attempt(marker)
-            WeChatClient = _import_client()
-            try:
-                marker.mkdir(mode=0o700)
-            except FileExistsError:
-                return report_prior_attempt(marker)
+            marker = attempt_marker
             claimed = True
+            WeChatClient = _import_client()
             client = WeChatClient(appid, env[secret_key].strip())
             if resolved_inline:
                 url_map: dict[str, str] = {}

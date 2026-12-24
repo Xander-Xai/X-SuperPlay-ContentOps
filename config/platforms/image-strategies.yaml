@@ -167,10 +167,3 @@ strategies:
     status: CANDIDATE
     reason: "已接入第二顺位套餐内生图（BillingGuard 强锁仅套餐额度），待真实出图目视验收"
     updated_at: "2026-12-23"
-  diagram-design-hybrid:
-    provider: codex
-    skill: tech-diagram-card
-    asset_kinds: [cover]
-    status: CANDIDATE
-    reason: "AI 生成无字清爽插画底图 + HTML 叠精确中文字与标题，待与纯 HTML 方案做 A/B"
-    updated_at: "2026-12-23"

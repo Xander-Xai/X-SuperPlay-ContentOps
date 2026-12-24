@@ -192,6 +192,13 @@ def weighted_len(text: str, platform_id: str) -> int:
     return total
 
 
+def visible_text_len(value: str) -> int:
+    """Count user-visible prose in rendered HTML, ignoring markup and styles."""
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", str(value or ""), flags=re.I | re.S)
+    text = re.sub(r"<[^>]+>", "", text)
+    return len(unescape(text).strip())
+
+
 def rules(platform_id: str) -> dict[str, Any]:
     """Normalised shaping rules, with defaults filled in."""
     row = spec(platform_id)
@@ -208,7 +215,13 @@ def rules(platform_id: str) -> dict[str, Any]:
     }
 
 
-def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
+def shape(
+    platform_id: str,
+    title: str,
+    body: str,
+    *,
+    use_pack_projection: bool = True,
+) -> dict[str, Any]:
     """Shape one article into a platform's native form.
 
     Three conversions happen here, all deterministic and offline:
@@ -229,7 +242,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
     reviewed text.
     """
     r = rules(platform_id)
-    fmt = spec(platform_id).get("pack_projection") or r["native_format"]
+    fmt = (spec(platform_id).get("pack_projection") if use_pack_projection else None) or r["native_format"]
     blockers: list[str] = []
     warnings: list[str] = []
 
@@ -256,7 +269,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
         warnings.append(f"TITLE_OVER_SOFT:{title_len}>{r['title_max_soft']}")
 
     method = "as_is"
-    body_len = weighted_len(body, platform_id)
+    body_len = visible_text_len(body) if platform_id == "wechat_article" else weighted_len(body, platform_id)
     if r["body_max_hard"] and body_len > r["body_max_hard"]:
         condensed, method = _condense(body, r["body_max_hard"], platform_id)
         blockers.append(
@@ -264,7 +277,7 @@ def shape(platform_id: str, title: str, body: str) -> dict[str, Any]:
         )
         blockers.append(f"BODY_REWRITTEN:{method}:{body_len}->{weighted_len(condensed, platform_id)}")
         body = condensed
-        body_len = weighted_len(body, platform_id)
+        body_len = visible_text_len(body) if platform_id == "wechat_article" else weighted_len(body, platform_id)
     elif r["body_max_soft"] and body_len > r["body_max_soft"]:
         warnings.append(f"BODY_OVER_SOFT:{body_len}>{r['body_max_soft']}")
 

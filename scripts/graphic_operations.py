@@ -229,24 +229,28 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     project = daily.private_path(root, row["project"])
     platform = row["platform"]
     review_info = None
+    review_brief = None
     if platform == "x":
         path = f"deliveries/{ident}/x-delivery-receipt.json"
-        version = shared_copy.digest(shared_copy.read(daily.target_metadata(project, row)))
+        review_brief = shared_copy.document(daily.target_metadata(project, row))
     else:
         prefix = "gzh" if platform == "wechat_article" else platform
         path = f"{prefix}-delivery-receipt.json"
         if platform == "weibo":
             path = f"receipts/{path}"
-        review_info = graphic_brief.upstream_review_state(
-            project,
-            graphic_brief.load_delivery_brief(project, platform),
-            require=True,
-            research_project=research_project,
-            root=root,
-        )
-        if not review_info["ok"]:
-            return {"stage": "AWAITING_COPY_REVIEW", "reasons": review_info["blockers"]}
-        version = review_info["copy_review"]["copy_sha256"]
+        review_brief = graphic_brief.load_delivery_brief(project, platform)
+    review_info = graphic_brief.upstream_review_state(
+        project,
+        review_brief,
+        require=True,
+        research_project=research_project,
+        root=root,
+    )
+    if not review_info["ok"]:
+        return {"stage": "AWAITING_COPY_REVIEW", "reasons": review_info["blockers"]}
+    version = str((review_info.get("copy_review") or {}).get("copy_sha256") or "")
+    if not version:
+        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["COPY_REVIEW_FINGERPRINT_MISSING"]}
     delivery = shared_copy.inside(project, path)
     if not delivery.is_file():
         return {"stage": "AWAITING_DELIVERY", "reasons": reasons}

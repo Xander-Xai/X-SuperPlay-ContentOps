@@ -316,16 +316,19 @@ def _validate_project(
     account_slug = str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG).strip()
     result["account_slug"] = account_slug or weibo_draft.DEFAULT_ACCOUNT_SLUG
     brief_validation = graphic_brief.validate_delivery_brief(post, PLATFORM, project)
+    image_evidence = graphic_brief.image_review_evidence(project, post)
     upstream = graphic_brief.upstream_review_state(
         project, post, require=require_upstream_review)
     validation = weibo_draft.validate_weibo_post(post, project)
     result["brief_validation"] = brief_validation
+    result["image_evidence"] = image_evidence
     result["upstream"] = upstream
     result["validation"] = validation
     blockers = list(brief_validation.blockers)
+    blockers.extend(image_evidence.get("blockers") or [])
     blockers.extend(b.code for b in validation.blockers)
     result["blockers"] = list(dict.fromkeys(blockers))
-    result["ok"] = (not brief_validation.blockers and validation.ok
+    result["ok"] = (not blockers and validation.ok
                     and bool(upstream.get("ok")))
     return result
 
@@ -440,7 +443,7 @@ def _ensure_weibo_assets(
     cover_rel = str(post.get("cover") or "").strip()
     if cover_rel:
         cover_path = Path(cover_rel) if Path(cover_rel).is_absolute() else (project / cover_rel)
-        if regen_cover or not cover_path.is_file():
+        if regen_cover:
             image_router.ensure_cover(
                 PLATFORM,
                 project_dir=project,
@@ -932,6 +935,10 @@ def main(argv: Optional[list[str]] = None, *, session: Optional[Dict[str, Any]] 
     p_ver.add_argument("--url", default=None)
 
     args = parser.parse_args(argv)
+    if (getattr(args, "regen_cover", False) or getattr(args, "regen_images", False)) and not (
+        bool(getattr(args, "execute", False)) and getattr(args, "cmd", None) != "pack"
+    ):
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
     if args.cmd is None:
         if not args.project:
             parser.error("--project is required (or use a subcommand)")

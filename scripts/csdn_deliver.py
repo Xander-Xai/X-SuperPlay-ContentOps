@@ -43,6 +43,7 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
     TOKEN_FILE,
     bridge_session,
     ensure_playwright_browsers_path,
+    ensure_supported_extension,
     parse_sync_result,
     preupload_images,
     run_cli,
@@ -136,6 +137,9 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         help="Require approved pre-copy research + delivery copy review")
     args = parser.parse_args(argv)
 
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
     md_path = project_dir / "article.md"
@@ -222,7 +226,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
 
     # Content gates run before any cover render / Playwright. Cover checks are
     # deferred until after the cover exists (or was supplied).
-    cover_will_render = args.regen_cover or (not args.cover and not cover_path.is_file())
+    cover_will_render = bool(args.regen_cover)
     pre_check = validate_csdn_package(
         project_dir=project_dir,
         brief=brief,
@@ -322,14 +326,23 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             mode=args.image_mode,
         )
 
-    _render_cover_if_needed(
-        project_dir=project_dir,
-        brief=brief,
-        cover_path=cover_path,
-        inline_refs=inline_refs,
-        regen=args.regen_cover,
-        mode=args.image_mode,
-    )
+    if args.regen_cover:
+        _render_cover_if_needed(
+            project_dir=project_dir,
+            brief=brief,
+            cover_path=cover_path,
+            inline_refs=inline_refs,
+            regen=args.regen_cover,
+            mode=args.image_mode,
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
+        )
 
     check = validate_csdn_package(
         project_dir=project_dir,
@@ -428,6 +441,16 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
         return 0
 
     import contextlib as _ctx
+
+    if args.attach:
+        try:
+            ensure_supported_extension()
+        except BridgeError as exc:
+            return _fail(
+                "extension_version", str(exc), project_dir,
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
 
     @_ctx.contextmanager
     def _session():

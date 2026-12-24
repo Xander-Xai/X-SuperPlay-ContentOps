@@ -178,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
 
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
+
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
     md_path = project_dir / "article.md"
@@ -203,17 +206,16 @@ def main(argv: list[str] | None = None) -> int:
 
     rules = graphic_specs.rules(PLATFORM)
     md_text = md_path.read_text(encoding="utf-8")
-    limit_blockers: list[str] = []
-    if title and rules["title_max_hard"] and len(title) > rules["title_max_hard"]:
-        limit_blockers.append(
-            f"TITLE_OVER_HARD:{len(title)}>{rules['title_max_hard']}")
-    if rules["body_max_hard"] and len(md_text) > rules["body_max_hard"]:
-        limit_blockers.append(
-            f"BODY_OVER_HARD:{len(md_text)}>{rules['body_max_hard']}")
+    shared_shape = graphic_specs.shape(PLATFORM, title, md_text)
+    limit_blockers = list(shared_shape.get("blockers") or [])
 
     # Shared brief/account/gate validation runs before any render, cover
     # Playwright or network probe.
-    early_blockers = list(brief_validation.blockers) + list(upstream.get("blockers") or []) + limit_blockers
+    limit_set = set(limit_blockers)
+    non_limit_brief_blockers = [b for b in brief_validation.blockers if b not in limit_set]
+    early_blockers = list(dict.fromkeys(
+        list(non_limit_brief_blockers) + list(upstream.get("blockers") or []) + limit_blockers
+    ))
     gate = delivery_gate.authorize_delivery(
         PLATFORM,
         blockers=early_blockers,
@@ -222,12 +224,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     gate_dict = gate.to_dict()
 
-    if brief_validation.blockers:
+    if non_limit_brief_blockers:
         return _fail(
             "brief_check",
-            "; ".join(brief_validation.blockers),
+            "; ".join(non_limit_brief_blockers),
             project_dir,
-            {"blockers": brief_validation.blockers,
+            {"blockers": non_limit_brief_blockers,
              "schema_state": brief_validation.schema_state},
             account_slug=account_slug,
             gate=gate_dict,
@@ -318,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-235.png")
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+    if args.regen_cover:
         image_router.ensure_cover(
             PLATFORM,
             project_dir=project_dir,
@@ -337,6 +339,14 @@ def main(argv: list[str] | None = None) -> int:
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=list(brief_validation.warnings),
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=list(brief_validation.warnings),
         )
 
     # Validate HTML against WeChat editor rules.

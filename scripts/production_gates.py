@@ -758,6 +758,12 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         f"{rights['images']} image(s) with ALT, licence and file" if rights["ok"]
         else "; ".join(rights["problems"][:4]) or "no images declared")
 
+    from contentops.platforms import graphic_brief
+    image_review = graphic_brief.image_review_evidence(project, root=root)
+    add("image_visual_review", image_review["ok"],
+        "generated images have current digest-bound human visual reviews"
+        if image_review["ok"] else "; ".join(image_review["blockers"]))
+
     from contentops.graphic.package import GraphicPackageError, plan_delivery
 
     delivery = None
@@ -779,6 +785,18 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     add("precopy_research", research["ok"],
         "research approved and fingerprint current" if research["ok"]
         else f"{research['state']}: {research['detail']} | {research['remedy']}")
+
+    if graphic_brief.requires_creator_grill(project, root=root):
+        from contentops.workflow import creator_grill
+
+        try:
+            grill = creator_grill.check_creator_grill(project, research_project=project)
+        except Exception as exc:  # noqa: BLE001 - an unreadable signature blocks production
+            grill = {"ok": False, "status": "UNREADABLE", "blockers": [str(exc)]}
+        add("creator_grill", grill.get("ok") is True,
+            "creator POV grill signed and current" if grill.get("ok") is True
+            else f"{grill.get('status') or 'BLOCKED'}: "
+                 + "; ".join(str(item) for item in grill.get("blockers") or []))
 
     ok = all(row["ok"] for row in rows)
     return {"schema": CHECK_SCHEMA, "ok": ok, "project": project.name,
