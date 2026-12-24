@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-25。视频链候选 #423：复用 CI 已接线的 `test_platform_adapt.py`、`test_visual_qc_states.py`、`test_qc_verdict.py`、`test_m5_evidence.py`、`test_windows_paths.py`，验证四平台独立静音诊断、删除槽标记、并发质检及新接触表。静音 fixture 与模拟不验证实际声音、华叔、审美或真实发布。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >

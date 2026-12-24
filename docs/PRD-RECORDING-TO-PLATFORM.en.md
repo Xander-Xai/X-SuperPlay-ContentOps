@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-25. Video-chain candidate #423, not merged. Native slots reuse the approved mother Brief and neutral Bundle, each with separate project, target and local review/delivery. Recording, account rights and manual publication boundaries are unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). This branch updates style-sample helpers under `config/accounts/`; recording evidence, account permissions, language constraints, and manual publication requirements are unchanged.
 > Last verified: 2026-12-22 (PR #405). Each account declares its own `x_editorial` pillar. `x-superplay-1024` uses `ai_exploration` in Chinese and `x-superplay-future-intelligence` uses `engineering_breakdown` in English. Both handles are `null` with status `UNKNOWN`. Local drafting is available. Recording a publication URL requires a `CONFIRMED` handle for that account. Recording evidence, rights and manual publication requirements remain unchanged.
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
@@ -189,6 +190,25 @@ Risk levels follow `docs/TEST-PLAN.md` L0–L3.
 | FR-ADP-02 | The plan must name which platforms need a second render (Bilibili 16:9 long cut) instead of pretending one file fits all | rows carry `requires_variant: true/false` with a reason | L2 | R2 ✅ |
 | FR-ADP-03 | Unknown platform, or a platform the account does not declare → `BLOCKED`, never silently skipped | unit test | L2 | R2 ✅ |
 | FR-ADP-04 | The plan plans; it neither re-renders nor publishes. `publish_authorized` is always false | receipt schema | L1 | R2 ✅ |
+
+**Native local preparation (video-chain candidate #423)**:
+`python scripts/platform_adapt.py prepare --project <mother> --json`
+creates ordinary named sibling projects for the account's declared core video
+targets (repeat `--platform` for a subset). The existing
+`receipts/platform-adaptation.json` indexes them as `video_slots`. Future
+Intelligence Bilibili is a native 1920x1080 cut, not a blurred carrier; Douyin
+and Channels are 1080x1920; Xiaohongshu is only allocated for an account that
+actually declares it. The text/graphic branch remains separate.
+
+The exact approved mother Brief and neutral approved Bundle are shared locally.
+Research/creator, source/rights, asset, copy and individual render/review
+authority remain separate; no downstream approval is copied. Use the existing
+`make_content.py run --project <slot> --mode STRICT` and then
+`video_deliver.py pack --project <slot>` for the specific reviewed target.
+Re-preparation is idempotent, and changed source/account/canvas or missing slot
+identity never reuse old approvals. `PREPARED_EVIDENCE_REQUIRED` records the
+recording/evidence gap and still refuses formal production. No platform status,
+login, fee, draft-write or publishing permission is upgraded.
 
 ### 6.4 PUB — publishing tiers
 
