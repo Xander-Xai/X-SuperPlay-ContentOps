@@ -233,10 +233,7 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
             "stage": "BLOCKED", "reasons": ["SKIP_REASON_MISSING"]}
     if state in {"PUBLICATION_AMBIGUOUS", "PUBLICATION_RECONCILIATION_REQUIRED"}:
         return {"stage": "RECONCILE_PUBLICATION", "reasons": reasons}
-    if row.get("status") == "BLOCKED":
-        return {"stage": "BLOCKED", "reasons": reasons}
-    if row.get("status") == "READY_FOR_COPY_REVIEW":
-        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["RESEARCH_CO_SIGN_WITH_COPY"]}
+    # Current delivery blockers do not stop tracking an existing publication.
     if state in {"PUBLISHED_INDEX_RECORDED", "PUBLISHED_RECEIPT_RECORDED"}:
         if not windows:
             return {"stage": "AWAITING_PUBLISHED_AT", "reasons": reasons}
@@ -249,6 +246,10 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
                     and review.get("windows") == windows)
         return {"stage": ("REVIEWED" if reviewed else "AWAITING_METRICS_REVIEW") if complete else "AWAITING_METRICS",
                 "reasons": reasons}
+    if row.get("status") == "BLOCKED":
+        return {"stage": "BLOCKED", "reasons": reasons}
+    if row.get("status") == "READY_FOR_COPY_REVIEW":
+        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["RESEARCH_CO_SIGN_WITH_COPY"]}
     ident = row.get("content_id", "")
     if not daily.CONTENT_ID.fullmatch(ident):
         return {"stage": "AWAITING_CONTENT_ID", "reasons": reasons}
@@ -285,6 +286,14 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     receipt = shared_copy.document(delivery)
     if receipt.get("account_slug") != row["account"]:
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_ACCOUNT_MISMATCH"]}
+    attempt = receipt.get("attempt")
+    if isinstance(attempt, dict) and attempt.get("status") in {
+        "unknown_outcome", "reconciliation_required", "manually_reconciled",
+    }:
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_ATTEMPT_REQUIRES_RECONCILIATION"]}
+    if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
+            or receipt.get("status") == "DRAFT_UNVERIFIED"):
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
     if platform == "x":
         x_draft = (
             receipt.get("delivery_mode") == "wechatsync_article_draft"
