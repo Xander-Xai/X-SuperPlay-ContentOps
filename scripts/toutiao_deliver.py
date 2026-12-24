@@ -30,6 +30,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.graphic.toutiao_theme import (  # noqa: E402
     audit_toutiao_article,
     render_markdown_to_toutiao_html,
@@ -37,7 +38,6 @@ from contentops.graphic.toutiao_theme import (  # noqa: E402
 )
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
-    _resolve_chromium_executable,
     bridge_session,
     parse_sync_result,
     run_cli,
@@ -111,12 +111,8 @@ def _render_preview_png(preview_html_path: Path, preview_png_path: Path) -> None
     from playwright.sync_api import sync_playwright
 
     _ensure_pw_env()
-    exe_path = _resolve_chromium_executable()
-    launch_kwargs: dict[str, Any] = {"headless": True}
-    if exe_path:
-        launch_kwargs["executable_path"] = exe_path
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(**launch_kwargs)
+        browser = browser_runtime.launch_chromium(pw, headless=True)
         try:
             page = browser.new_page(viewport={"width": 760, "height": 1200}, device_scale_factor=1)
             page.goto(preview_html_path.resolve().as_uri(), wait_until="load", timeout=30_000)
@@ -159,8 +155,8 @@ def _upload_image_to_toutiao(page, image_path: Path) -> str:
     return url
 
 
-def _probe_toutiao_auth(context) -> dict[str, Any]:
-    page = context.pages[0] if context.pages else context.new_page()
+def _probe_toutiao_auth(context, page=None) -> dict[str, Any]:
+    page = page or (context.pages[0] if context.pages else context.new_page())
     page.wait_for_timeout(1500)
     res = page.evaluate(
         f"""async () => {{
@@ -332,11 +328,17 @@ def _verify_draft_readback(
     }
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
     parser.add_argument("--cover", default="", help="16:9 cover image path (defaults to assets/cover-16x9.png)")
+    parser.add_argument("--regen-cover", action="store_true",
+                        help="Force regeneration of the 16:9 cover via the unified image pipeline")
+    parser.add_argument("--regen-images", action="store_true",
+                        help="Regenerate local inline Markdown images via the unified image pipeline")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image pipeline routing mode (auto | pure-ai | html)")
     parser.add_argument("--timeout", type=int, default=60000, help="Wechatsync CLI timeout (ms)")
     parser.add_argument("--login-hold", type=int, default=0, help="Seconds to wait for manual login if not authenticated")
     parser.add_argument("--skip-preview-png", action="store_true", help="Skip Playwright local preview screenshot")
@@ -413,6 +415,25 @@ def main(argv: list[str] | None = None) -> int:
     html_text = render_markdown_to_toutiao_html(md_text)
     html_path = project_dir / "article.html"
     html_path.write_text(html_text, encoding="utf-8")
+
+    if args.regen_cover or (not args.cover and not cover_path.is_file()):
+        image_router.ensure_cover(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            cover_path=cover_path,
+            regen=bool(args.regen_cover),
+            mode=args.image_mode,
+        )
+    if args.regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            md_text=md_text,
+            regen=True,
+            mode=args.image_mode,
+        )
 
     audit = audit_toutiao_article(
         title=title,
@@ -533,16 +554,22 @@ def main(argv: list[str] | None = None) -> int:
             warnings=brief_warnings,
         )
 
-    from playwright.sync_api import sync_playwright
+    import contextlib
 
-    _ensure_pw_env()
-    with sync_playwright() as pw:
-        with bridge_session(pw, open_url=TOUTIAO_PUBLISH_URL) as session:
-            auth = _probe_toutiao_auth(session["context"])
+    def _run_with_session(active_session: dict[str, Any]) -> int:
+        owns_tab = session is not None
+        toutiao_page = None
+        try:
+            if owns_tab:
+                toutiao_page = active_session["context"].new_page()
+                toutiao_page.goto(TOUTIAO_PUBLISH_URL, wait_until="domcontentloaded", timeout=30_000)
+                auth = _probe_toutiao_auth(active_session["context"], page=toutiao_page)
+            else:
+                auth = _probe_toutiao_auth(active_session["context"])
             if not auth["logged_in"] and args.login_hold > 0:
                 print(f"AUTH_WAIT {args.login_hold}s — 请在打开的浏览器中扫码登录头条号", flush=True)
                 time.sleep(args.login_hold)
-                auth = _probe_toutiao_auth(session["context"])
+                auth = _probe_toutiao_auth(active_session["context"], page=toutiao_page)
             if not auth["logged_in"]:
                 return _fail(
                     "auth_probe", "头条号未登录或会话失效", project_dir,
@@ -552,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
             if not args.skip_preview_png:
-                p_prev = session["context"].new_page()
+                p_prev = active_session["context"].new_page()
                 try:
                     p_prev.set_viewport_size({"width": 760, "height": 1200})
                     p_prev.goto(preview_path.resolve().as_uri(), wait_until="load", timeout=30_000)
@@ -561,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
                 finally:
                     p_prev.close()
 
-            page = session["context"].pages[0]
+            page = toutiao_page if toutiao_page is not None else active_session["context"].pages[0]
 
             def _send_toutiao() -> dict[str, Any]:
                 toutiao_html = html_text
@@ -582,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
                     "--cover",
                     str(cover_path.resolve()),
                 ]
-                return run_cli(argv_cli, timeout_ms=args.timeout, token=session["token"])
+                return run_cli(argv_cli, timeout_ms=args.timeout, token=active_session["token"])
 
             submitted = draft_attempts.submit_platform_draft_once(
                 platform=PLATFORM,
@@ -620,7 +647,7 @@ def main(argv: list[str] | None = None) -> int:
 
             readback_png = project_dir / "toutiao-draft-readback.png"
             readback = _verify_draft_readback(
-                session["context"],
+                active_session["context"],
                 parsed["url"],
                 title,
                 len(audit["inline_images"]),
@@ -637,30 +664,44 @@ def main(argv: list[str] | None = None) -> int:
                     upstream_gate=upstream_gate, warnings=brief_warnings,
                 )
 
-    summary = graphic_brief.receipt_envelope(
-        PLATFORM,
-        schema=SCHEMA,
-        status="DRAFT_VERIFIED",
-        account_slug=account_slug,
-        gate=gate_dict,
-        upstream_gate=upstream_gate,
-        warnings=brief_warnings + list(audit.get("warnings") or []),
-        extra={
-            "auth": auth,
-            "title": title,
-            "digest": audit["digest"],
-            "tags": audit["tags"],
-            "draft_url": parsed["url"],
-            "readback": readback,
-            "html_path": graphic_brief.relative_ref(html_path, project_dir),
-            "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
-            "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
-            "audit": audit,
-        },
-    )
-    summary = _write_receipt(project_dir, summary)
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
+            summary = graphic_brief.receipt_envelope(
+                PLATFORM,
+                schema=SCHEMA,
+                status="DRAFT_VERIFIED",
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings + list(audit.get("warnings") or []),
+                extra={
+                    "auth": auth,
+                    "title": title,
+                    "digest": audit["digest"],
+                    "tags": audit["tags"],
+                    "draft_url": parsed["url"],
+                    "readback": readback,
+                    "html_path": graphic_brief.relative_ref(html_path, project_dir),
+                    "preview_png": graphic_brief.relative_ref(preview_png, project_dir) if preview_png.is_file() else "",
+                    "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                    "audit": audit,
+                },
+            )
+            summary = _write_receipt(project_dir, summary)
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        finally:
+            if owns_tab and toutiao_page is not None:
+                toutiao_page.close()
+
+    if session is not None:
+        with contextlib.nullcontext(session) as active_session:
+            return _run_with_session(active_session)
+
+    from playwright.sync_api import sync_playwright
+
+    _ensure_pw_env()
+    with sync_playwright() as pw:
+        with bridge_session(pw, open_url=TOUTIAO_PUBLISH_URL) as active_session:
+            return _run_with_session(active_session)
 
 
 if __name__ == "__main__":

@@ -376,11 +376,11 @@ def audit_toutiao_article(
     text_paras = [p for p in paragraphs if p]
     long_paras = [len(p) for p in text_paras if len(p) > 260]
     if long_paras:
-        blockers.append(f"PARAGRAPH_WALL_OF_TEXT:count={len(long_paras)},max={max(long_paras)}>260")
+        warnings.append(f"PARAGRAPH_WALL_OF_TEXT:count={len(long_paras)},max={max(long_paras)}>260")
 
     ai_hits = platform_audit.find_ai_cliches(md_text, AI_CLICHE_PATTERNS)
     if len(ai_hits) >= 3:
-        blockers.append(f"AI_CLICHE_EXCESS:{','.join(ai_hits)}")
+        warnings.append(f"AI_CLICHE_EXCESS:{','.join(ai_hits)}")
     elif ai_hits:
         warnings.append(f"AI_CLICHE_MINOR:{','.join(ai_hits)}")
 

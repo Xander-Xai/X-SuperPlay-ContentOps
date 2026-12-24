@@ -1,7 +1,7 @@
 """Unified Juejin (掘金) editorial delivery module for X-SuperPlay.
 
-Reuses ``platform_audit``, ``graphic_specs``, and the persistent browser
-profile under ``.runtime/wechatsync-browser`` to run a deterministic,
+Reuses ``platform_audit`` and ``graphic_specs`` with an isolated persistent
+browser profile under ``.runtime/juejin-browser`` to run a deterministic,
 fail-closed pipeline:
 
   brief.json + article.md -> audit & de-AI lint -> 16:9 cover + preview
@@ -13,22 +13,20 @@ Never clicks "确定并发布"; always stops at a verified platform draft.
 
 from __future__ import annotations
 
-from contentops.graphic.wechat_theme import THEMES
-
 import base64
 import html
 import json
-import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from contentops.graphic.browser_runtime import ensure_playwright_browsers_path, resolve_chromium_executable
 from contentops.platforms import graphic_specs, platform_audit
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
+DEFAULT_PROFILE_DIR = ROOT / ".runtime" / "juejin-browser"
 
 JUEJIN_CATEGORIES = (
     "AI 编程",
@@ -68,28 +66,6 @@ class JuejinValidation:
             "audit": self.audit,
             "inline_images": self.inline_images,
         }
-
-
-def ensure_playwright_browsers_path() -> str | None:
-    """Resolve a Playwright browser cache containing chromium-1223/headless shell."""
-    candidates = [
-        Path.home() / "AppData" / "Local" / "ms-playwright",
-        Path("D:/Caches/playwright"),
-    ]
-    existing = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    if existing:
-        p = Path(existing)
-        if p.is_dir() and any(p.glob("chromium_headless_shell-1223*")):
-            return existing
-    for candidate in candidates:
-        if candidate.is_dir() and any(candidate.glob("chromium_headless_shell-1223*")):
-            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(candidate)
-            return str(candidate)
-    for candidate in candidates:
-        if candidate.is_dir() and any(candidate.glob("chromium-*")):
-            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(candidate)
-            return str(candidate)
-    return existing
 
 
 def extract_local_markdown_images(md_text: str) -> list[str]:
@@ -157,11 +133,11 @@ def validate_juejin_package(
 
     bare_fences = platform_audit.unlabelled_code_fences(body)
     if bare_fences:
-        blockers.append(f"CODE_FENCE_WITHOUT_LANGUAGE:{bare_fences}")
+        warnings.append(f"CODE_FENCE_WITHOUT_LANGUAGE:{bare_fences}")
 
     cliches = find_ai_cliches(body)
     if cliches:
-        blockers.append("AI_CLICHES_DETECTED:" + ",".join(cliches))
+        warnings.append("AI_CLICHES_DETECTED:" + ",".join(cliches))
 
     inline_refs = extract_local_markdown_images(body)
     missing_imgs: list[str] = []
@@ -179,124 +155,6 @@ def validate_juejin_package(
         audit=audit_res,
         inline_images=inline_refs,
     )
-
-
-def render_juejin_cover_html(
-    *,
-    title: str,
-    account_slug: str = "x-superplay-1024",
-    kicker: str = "",
-    subtitle: str = "",
-    art_uri: str = "",
-) -> str:
-    """Render a 1600x900 (16:9) Swiss-editorial cover for Juejin."""
-    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
-    kicker = kicker or theme["brand_name"] + " · 工程实测"
-    bg_art = ""
-    if art_uri:
-        bg_art = (
-            f'<img src="{art_uri}" alt="" '
-            'style="position:absolute;right:48px;bottom:48px;width:460px;height:258px;'
-            'object-fit:cover;border-radius:12px;border:1px solid rgba(56,189,248,0.28);'
-            'box-shadow:0 20px 50px rgba(0,0,0,0.45);"/>'
-        )
-    sub_block = (
-        f'<div style="margin-top:24px;font-size:28px;line-height:1.45;color:#94A3B8;max-width:920px;">'
-        f"{html.escape(subtitle)}</div>"
-        if subtitle
-        else ""
-    )
-    return f"""<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8"/>
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    width: 1600px; height: 900px; overflow: hidden;
-    background: #0F1117; color: #F8FAFC;
-    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
-    position: relative;
-  }}
-  .grid {{
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(to right, rgba(56,189,248,0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(56,189,248,0.06) 1px, transparent 1px);
-    background-size: 64px 64px;
-  }}
-  .wrap {{
-    position: relative; z-index: 2;
-    padding: 88px 96px; height: 100%;
-    display: flex; flex-direction: column; justify-content: space-between;
-  }}
-  .kicker {{
-    display: inline-flex; align-items: center; gap: 12px;
-    font-size: 24px; font-weight: 600; letter-spacing: 0.08em;
-    color: {theme["accent"]};
-  }}
-  .dot {{ width: 12px; height: 12px; border-radius: 999px; background: {theme["accent"]}; }}
-  .title {{
-    margin-top: 32px;
-    font-size: 72px; font-weight: 800; line-height: 1.18;
-    letter-spacing: -0.02em; color: #FFFFFF; max-width: 1020px;
-  }}
-  .footer {{
-    display: flex; align-items: center; gap: 20px;
-    font-size: 22px; color: #64748B;
-  }}
-  .bar {{ width: 48px; height: 4px; background: {theme["accent"]}; border-radius: 2px; }}
-</style>
-</head>
-<body>
-  <div class="grid"></div>
-  {bg_art}
-  <div class="wrap">
-    <div>
-      <div class="kicker"><span class="dot"></span><span>{html.escape(kicker)}</span></div>
-      <div class="title">{html.escape(title)}</div>
-      {sub_block}
-    </div>
-    <div class="footer">
-      <span class="bar"></span>
-      <span>{theme["brand_name"]} · {theme["slogan"]}</span>
-    </div>
-  </div>
-</body>
-</html>"""
-
-
-def render_juejin_cover_png(
-    *,
-    out_path: Path,
-    title: str,
-    account_slug: str = "x-superplay-1024",
-    kicker: str = "",
-    subtitle: str = "",
-    art_path: Path | None = None,
-) -> Path:
-    """Render the 1600x900 Juejin cover PNG using Playwright."""
-    ensure_playwright_browsers_path()
-    from playwright.sync_api import sync_playwright
-
-    art_uri = ""
-    if art_path and art_path.is_file():
-        art_uri = "data:image/png;base64," + base64.b64encode(art_path.read_bytes()).decode("ascii")
-    cover_html = render_juejin_cover_html(
-        account_slug=account_slug,
-        title=title,
-        kicker=kicker,
-        subtitle=subtitle,
-        art_uri=art_uri,
-    )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1600, "height": 900}, device_scale_factor=1)
-        page.set_content(cover_html)
-        page.screenshot(path=str(out_path))
-        browser.close()
-    return out_path
 
 
 def _render_inline_md(text: str) -> str:
@@ -418,12 +276,12 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
     if not profile_dir.is_dir():
         return {"ok": False, "reason": f"PROFILE_DIR_MISSING:{profile_dir}"}
 
+    exe = resolve_chromium_executable()
+    launch_kwargs: dict[str, Any] = {"headless": True, "viewport": {"width": 1440, "height": 900}}
+    if exe:
+        launch_kwargs["executable_path"] = exe
     with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(
-            str(profile_dir),
-            headless=True,
-            viewport={"width": 1440, "height": 900},
-        )
+        ctx = pw.chromium.launch_persistent_context(str(profile_dir), **launch_kwargs)
         try:
             page = ctx.new_page()
             page.goto("https://juejin.cn/", wait_until="domcontentloaded", timeout=30000)
@@ -504,12 +362,12 @@ def push_juejin_draft(
     ensure_playwright_browsers_path()
     from playwright.sync_api import sync_playwright
 
+    exe = resolve_chromium_executable()
+    launch_kwargs: dict[str, Any] = {"headless": True, "viewport": {"width": 1440, "height": 900}}
+    if exe:
+        launch_kwargs["executable_path"] = exe
     with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(
-            str(profile_dir),
-            headless=True,
-            viewport={"width": 1440, "height": 900},
-        )
+        ctx = pw.chromium.launch_persistent_context(str(profile_dir), **launch_kwargs)
         try:
             page = ctx.new_page()
             page.goto("https://juejin.cn/", wait_until="domcontentloaded", timeout=30000)

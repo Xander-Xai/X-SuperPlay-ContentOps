@@ -157,8 +157,19 @@ def load_weibo_project(project: Path) -> Dict[str, Any]:
     ev_file = project / "evidence" / "evidence-lock.json"
     if ev_file.is_file():
         post["_evidence"] = json.loads(ev_file.read_text(encoding="utf-8"))
+        post["_evidence_derived"] = False
     else:
-        post["_evidence"] = None
+        derived = graphic_brief.derive_evidence_from_upstream(project, post)
+        if derived and derived["sources"]:
+            post["_evidence"] = {
+                "topic": str(post.get("topic") or post.get("title") or ""),
+                "sources": derived["sources"],
+                "claims": derived["claims"],
+            }
+            post["_evidence_derived"] = True
+        else:
+            post["_evidence"] = None
+            post["_evidence_derived"] = False
     return post
 
 
@@ -186,6 +197,11 @@ def validate_weibo_post(post: Dict[str, Any], project: Path) -> WeiboValidation:
     if not isinstance(ev, dict):
         blockers.append(GateIssue("EVIDENCE_MISSING", "blocker", "Missing evidence/evidence-lock.json"))
     else:
+        if post.get("_evidence_derived"):
+            warnings.append(GateIssue(
+                "EVIDENCE_DERIVED_FROM_UPSTREAM", "warning",
+                "Evidence derived automatically from upstream 00_preresearch/evidence-list.json",
+            ))
         sources = ev.get("sources") or []
         claims = ev.get("claims") or []
         if not sources:
@@ -259,8 +275,8 @@ def validate_weibo_post(post: Dict[str, Any], project: Path) -> WeiboValidation:
     full_text = f"{title}\n{lead}\n{feed_post}\n{md}"
     cliche_hits = platform_audit.find_ai_cliches(full_text, AI_CLICHE_PHRASES)
     if cliche_hits:
-        blockers.append(GateIssue(
-            "AI_CLICHE_DETECTED", "blocker",
+        warnings.append(GateIssue(
+            "AI_CLICHE_DETECTED", "warning",
             f"AI-style cliché(s) found: {', '.join(cliche_hits)}",
         ))
 
@@ -338,6 +354,7 @@ def validate_weibo_post(post: Dict[str, Any], project: Path) -> WeiboValidation:
 
 def _inline_md_to_html(text: str) -> str:
     escaped = html.escape(text)
+    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
     escaped = BOLD_MD_RE.sub(r"<strong>\1</strong>", escaped)
     escaped = LINK_MD_RE.sub(r'<a href="\2">\1</a>', escaped)
     return escaped
@@ -355,14 +372,66 @@ def render_weibo_html(post: Dict[str, Any], project: Path, *, for_preview: bool 
         blocks.append(f"<blockquote><p><strong>导语：</strong>{html.escape(lead)}</p></blockquote>")
 
     list_items: List[str] = []
+    table_lines: List[str] = []
+    in_fence = False
+    fence_lang = ""
+    fence_lines: List[str] = []
 
     def _flush_list() -> None:
         if list_items:
             blocks.append("<ul>" + "".join(f"<li>{item}</li>" for item in list_items) + "</ul>")
             list_items.clear()
 
+    def _flush_table() -> None:
+        if not table_lines:
+            return
+        rows: List[List[str]] = []
+        for index, raw_row in enumerate(table_lines):
+            cells = [cell.strip() for cell in raw_row.strip().strip("|").split("|")]
+            if index == 1 and cells and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells):
+                continue
+            rows.append(cells)
+        if rows:
+            header = rows[0]
+            body = rows[1:]
+            blocks.append(
+                "<table><thead><tr>"
+                + "".join(f"<th>{_inline_md_to_html(cell)}</th>" for cell in header)
+                + "</tr></thead><tbody>"
+                + "".join(
+                    "<tr>" + "".join(f"<td>{_inline_md_to_html(cell)}</td>" for cell in row) + "</tr>"
+                    for row in body
+                )
+                + "</tbody></table>"
+            )
+        table_lines.clear()
+
     for raw in md.splitlines():
         line = raw.strip()
+        fence_match = re.fullmatch(r"```([A-Za-z0-9_+-]*)\s*", line)
+        if fence_match:
+            _flush_list()
+            _flush_table()
+            if in_fence:
+                lang = re.sub(r"[^A-Za-z0-9_+-]", "", fence_lang)
+                language_attr = f' class="language-{html.escape(lang)}"' if lang else ""
+                code = html.escape("\n".join(fence_lines))
+                blocks.append(f"<pre><code{language_attr}>{code}</code></pre>")
+                fence_lines.clear()
+                fence_lang = ""
+                in_fence = False
+            else:
+                in_fence = True
+                fence_lang = fence_match.group(1)
+            continue
+        if in_fence:
+            fence_lines.append(raw)
+            continue
+        if line.startswith("|") and "|" in line[1:]:
+            _flush_list()
+            table_lines.append(line)
+            continue
+        _flush_table()
         if not line:
             _flush_list()
             continue
@@ -388,6 +457,10 @@ def render_weibo_html(post: Dict[str, Any], project: Path, *, for_preview: bool 
             _flush_list()
             blocks.append(f"<h3>{_inline_md_to_html(line[4:].strip())}</h3>")
             continue
+        if line.startswith("# "):
+            _flush_list()
+            blocks.append(f"<h1>{_inline_md_to_html(line[2:].strip())}</h1>")
+            continue
         if line.startswith("> "):
             _flush_list()
             blocks.append(f"<blockquote><p>{_inline_md_to_html(line[2:].strip())}</p></blockquote>")
@@ -399,6 +472,11 @@ def render_weibo_html(post: Dict[str, Any], project: Path, *, for_preview: bool 
         blocks.append(f"<p>{_inline_md_to_html(line)}</p>")
 
     _flush_list()
+    _flush_table()
+    if in_fence:
+        lang = re.sub(r"[^A-Za-z0-9_+-]", "", fence_lang)
+        language_attr = f' class="language-{html.escape(lang)}"' if lang else ""
+        blocks.append(f"<pre><code{language_attr}>{html.escape(chr(10).join(fence_lines))}</code></pre>")
     body_html = "\n".join(blocks)
     if for_preview:
         return body_html
@@ -543,5 +621,6 @@ def readback_check(sent_title: str, editor_state: Dict[str, Any]) -> Dict[str, A
         "observed_title": observed_title,
         "body_len": body_len,
         "has_cover": bool(editor_state.get("has_cover")),
+        "cover_src": str(editor_state.get("cover_src") or ""),
         "img_count": int(editor_state.get("img_count") or 0),
     }

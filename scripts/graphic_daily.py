@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
-from contentops.workflow import preresearch, shared_copy  # noqa: E402
+from contentops.workflow import creator_grill, preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
@@ -36,6 +36,7 @@ CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 def template(day):
     return {
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
+        "required_gates": ["creator_grill"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
         "editorial": {account: {"topic": "", "angle": "", "research_project": ""} for account in ACCOUNTS},
         "targets": [
@@ -58,6 +59,10 @@ def private_path(root, relative):
 def validate(root, manifest):
     if manifest.get("schema") != SCHEMA:
         raise ValueError("incorrect daily graphic manifest schema")
+    required_gates = manifest.get("required_gates", [])
+    if (not isinstance(required_gates, list)
+            or any(not isinstance(item, str) for item in required_gates)):
+        raise ValueError("required_gates must be a list of gate names")
     date.fromisoformat(manifest["day"])
     source = manifest.get("source")
     if (not isinstance(source, dict) or source.get("mode") not in {"USER_TOPIC", "HOTSPOT_DISCOVERY"}
@@ -115,21 +120,36 @@ def validate(root, manifest):
     return rows
 
 
-def research_for(root, record, account, source):
+def research_for(root, record, account, source, *, require_creator_grill=True):
     path = record["research_project"]
     if not source["reference"].strip() or not record["topic"].strip() or not record["angle"].strip() or not path:
         return {"status": "AWAITING_TOPIC_OR_RESEARCH"}
     project = private_path(root, path)
     report = preresearch.check(project)
-    if not report["ok"]:
+    if not (report["ok"] or preresearch.can_co_sign_with_copy(report)):
         return {"status": report["state"]}
+    grill = None
+    if require_creator_grill:
+        grill = creator_grill.check_creator_grill(project, research_project=project)
+        if not grill.get("ok"):
+            return {
+                "status": f"CREATOR_GRILL_{str(grill.get('status') or 'BLOCKED')}",
+                "research_state": report.get("state"),
+                "creator_grill_state": grill.get("status"),
+            }
     intent = shared_copy.document(project / preresearch.INTENT_FILE)
     if (report["intent_bound_to_brief"] is not True or intent.get("account_id") != account
             or intent.get("topic") != record["topic"] or intent.get("route_mode") != source["mode"]):
         return {"status": "RESEARCH_SCOPE_MISMATCH"}
     evidence = project / preresearch.EVIDENCE_FILE
-    return {"status": "APPROVED", "research_sha256": report["artifacts_sha256"],
-            "evidence_sha256": shared_copy.digest(shared_copy.read(evidence))}
+    if report["ok"]:
+        return {"status": "APPROVED", "research_sha256": report["artifacts_sha256"],
+                "evidence_sha256": shared_copy.digest(shared_copy.read(evidence)),
+                "creator_grill_sha256": grill.get("grill_sha256") if grill else None}
+    return {"status": "CO_SIGN_WITH_COPY", "research_state": report["state"],
+            "research_sha256": report["artifacts_sha256"],
+            "evidence_sha256": shared_copy.digest(shared_copy.read(evidence)),
+            "creator_grill_sha256": grill.get("grill_sha256") if grill else None}
 
 
 def target_metadata(project, row):
@@ -203,7 +223,10 @@ def plan(root, manifest):
             and role.get("status") in ("ACTIVE", "DERIVED", "EXPERIMENT")
         }
         editorial[account] = {
-            **research_for(root, record, account, manifest["source"]),
+            **research_for(
+                root, record, account, manifest["source"],
+                require_creator_grill="creator_grill" in (manifest.get("required_gates") or []),
+            ),
             "topic": record["topic"], "angle": record["angle"], "dna": dna_path,
             "dna_sha256": shared_copy.digest(raw), "promise": dna.get("promise"),
         }
@@ -225,8 +248,10 @@ def plan(root, manifest):
             blockers.append("PLATFORM_NOT_AUTHORIZED")
         if not row["platform_account"].strip():
             blockers.append("ACCOUNT_BINDING_MISSING")
-        if editorial[account]["status"] != "APPROVED":
-            blockers.append(editorial[account]["status"])
+        ed_status = editorial[account]["status"]
+        co_sign_pending = ed_status == "CO_SIGN_WITH_COPY"
+        if ed_status not in {"APPROVED", "CO_SIGN_WITH_COPY"}:
+            blockers.append(ed_status)
         if same_angle:
             blockers.append("ACCOUNT_ANGLES_IDENTICAL")
         fingerprint = None
@@ -247,7 +272,8 @@ def plan(root, manifest):
                         "allowed_accounts": list(allowed),
                         "account_allowed": bool(account_allowed),
                         "status": "SKIPPED" if row.get("skip_reason") else
-                        "BLOCKED" if blockers else "READY_TO_BUILD",
+                        "BLOCKED" if blockers else
+                        "READY_FOR_COPY_REVIEW" if co_sign_pending else "READY_TO_BUILD",
                         "binding": "NAMED" if row["platform_account"].strip() else "UNCONFIRMED"})
     duplicate = Counter((row["platform"], row["copy_sha256"]) for row in planned
                         if row["copy_sha256"] and row["status"] != "SKIPPED")

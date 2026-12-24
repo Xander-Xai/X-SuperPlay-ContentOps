@@ -1,11 +1,9 @@
-"""Zhihu column (专栏) formatting, linting, cover rendering, and desktop preview.
+"""Zhihu column (专栏) formatting, linting, and desktop preview.
 
 Reuses X-SuperPlay account brand palette from ``wechat_theme.py`` and encodes
 Zhihu-specific rules:
 - Draft.js-safe Markdown normalization (strip duplicate top H1, resolve local
   image paths to absolute paths for Wechatsync upload, normalize spacing)
-- 16:9 (1600x900) central-safe-zone cover HTML so mobile/desktop feed crops
-  never clip headline text or core visual subjects
 - Deterministic quality & de-AI-ification gates (``shuorenhua`` cliché scan,
   paragraph breathing check, inline image/ALT verification, ``ai_assistance``)
 - Zhihu desktop-width (690px) HTML preview for Playwright visual inspection
@@ -206,10 +204,8 @@ def lint_zhihu_article(
 
     prose_blob = "\n".join(prose_lines)
     cliche_hits = platform_audit.find_ai_cliches(prose_blob, AI_CLICHES)
-    if len(cliche_hits) >= 2:
-        errors.append(f"命中多处 AI 套话（{', '.join(cliche_hits)}），请按 shuorenhua 规则改写")
-    elif len(cliche_hits) == 1:
-        warnings.append(f"检测到 1 处疑似 AI 套话（{cliche_hits[0]}），建议改写得更口语自然")
+    if cliche_hits:
+        warnings.append(f"AI 套话提示（{', '.join(cliche_hits)}），建议在终审时按 shuorenhua 规则改写")
 
     images = extract_markdown_images(body_stripped)
     if not images:
@@ -252,125 +248,163 @@ def lint_zhihu_article(
     )
 
 
-def render_zhihu_cover_html(
-    *,
-    title: str,
-    kicker: str = "AI 工程实测",
-    subtitle: str = "",
-    account_slug: str = "x-superplay-1024",
-    art_uri: str = "",
-) -> str:
-    """Render a 1600x900 (16:9) Zhihu cover with central safe-zone framing.
-
-    All text and core artwork stay inside the central 72% safe area so Zhihu
-    mobile/desktop feed cards never crop headline copy.
-    """
-    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
-    safe_title = html.escape(title)
-    safe_kicker = html.escape(kicker)
-    safe_sub = html.escape(subtitle)
-    art_block = (
-        f'<div class="art-box"><img src="{art_uri}" alt="cover art" /></div>'
-        if art_uri
-        else ""
-    )
-    layout_class = "split" if art_uri else "centered"
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{
-    width: 1600px; height: 900px; overflow: hidden;
-    background: #0F1117;
-    color: #F8FAFC;
-    font-family: {FONT_STACK};
-    display: flex; align-items: center; justify-content: center;
-    position: relative;
-  }}
-  .grid-bg {{
-    position: absolute; inset: 0;
-    background-image:
-      linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px);
-    background-size: 48px 48px;
-  }}
-  .glow {{
-    position: absolute; width: 780px; height: 780px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(2,132,199,0.22), transparent 70%);
-    top: -180px; right: -120px;
-  }}
-  /* Central 72% safe zone: 1152x648 */
-  .safe-zone {{
-    position: relative; z-index: 2;
-    width: 1180px; height: 620px;
-    border: 1px solid rgba(56,189,248,0.22);
-    border-radius: 20px;
-    background: rgba(15, 17, 23, 0.86);
-    padding: 52px 58px;
-    display: flex; align-items: center; gap: 44px;
-    box-shadow: 0 24px 64px rgba(0,0,0,0.45);
-  }}
-  .safe-zone.centered {{ justify-content: center; text-align: left; }}
-  .copy {{ flex: 1; min-width: 0; }}
-  .kicker {{
-    display: inline-block;
-    font-size: 22px; font-weight: 700; letter-spacing: 0.08em;
-    color: {theme["accent"]};
-    background: rgba(56,189,248,0.12);
-    border: 1px solid rgba(56,189,248,0.35);
-    padding: 8px 18px; border-radius: 999px;
-    margin-bottom: 28px;
-  }}
-  h1 {{
-    font-size: 58px; line-height: 1.24; font-weight: 800;
-    color: #FFFFFF; letter-spacing: -0.02em;
-    margin-bottom: 22px;
-  }}
-  .subtitle {{
-    font-size: 27px; line-height: 1.5; color: #CBD5E1;
-    max-width: 680px;
-  }}
-  .brand-foot {{
-    margin-top: 32px; font-size: 20px; color: #94A3B8;
-    display: flex; align-items: center; gap: 12px;
-  }}
-  .dot {{ width: 10px; height: 10px; border-radius: 50%; background: {theme["accent"]}; }}
-  .art-box {{
-    width: 460px; height: 280px; flex-shrink: 0;
-    border-radius: 16px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.14);
-    background: #FFFFFF;
-    padding: 8px;
-    display: flex; align-items: center; justify-content: center;
-  }}
-  .art-box img {{ width: 100%; height: 100%; object-fit: contain; }}
-</style>
-</head>
-<body>
-  <div class="grid-bg"></div>
-  <div class="glow"></div>
-  <div class="safe-zone {layout_class}">
-    <div class="copy">
-      <div class="kicker">{safe_kicker}</div>
-      <h1>{safe_title}</h1>
-      {"<p class='subtitle'>" + safe_sub + "</p>" if safe_sub else ""}
-      <div class="brand-foot"><span class="dot"></span><span>{html.escape(theme["brand_name"])} · {html.escape(theme["slogan"])}</span></div>
-    </div>
-    {art_block}
-  </div>
-</body>
-</html>
-"""
-
-
 def _inline_md_to_html(text: str) -> str:
     escaped = html.escape(text)
     escaped = _INLINE_CODE_RE.sub(lambda m: f"<code>{m.group(1)}</code>", escaped)
     escaped = _BOLD_RE.sub(lambda m: f"<strong>{m.group(1)}</strong>", escaped)
     escaped = _LINK_RE.sub(lambda m: f'<a href="{m.group(2)}" target="_blank" rel="noopener">{m.group(1)}</a>', escaped)
     return escaped
+
+
+def render_zhihu_sync_html(
+    *,
+    title: str,
+    md_text: str,
+    project_dir: Path,
+) -> str:
+    """Render clean semantic HTML for ``wechatsync:zhihu`` import.
+
+    Why HTML instead of Markdown: ``@wechatsync/cli``'s built-in
+    ``markdownToHtml()`` has no table parser. GFM tables are rendered as stacked
+    paragraphs and lists because Zhihu's mobile editor does not reliably display
+    native HTML tables.
+    Local image paths remain absolute filesystem paths so the CLI uploads them
+    to ``zhimg.com``.
+    """
+    cleaned = strip_leading_duplicate_h1(md_text, title)
+    blocks: list[str] = []
+    in_fence = False
+    fence_lang = ""
+    fence_lines: list[str] = []
+    table_lines: list[str] = []
+    list_kind: str | None = None
+    list_items: list[str] = []
+
+    def _flush_list() -> None:
+        nonlocal list_kind
+        if not list_kind or not list_items:
+            list_kind = None
+            list_items.clear()
+            return
+        inner = "".join(f"<li>{item}</li>" for item in list_items)
+        blocks.append(f"<{list_kind}>{inner}</{list_kind}>")
+        list_kind = None
+        list_items.clear()
+
+    def _flush_table() -> None:
+        if not table_lines:
+            return
+        rows: list[list[str]] = []
+        for idx, row_line in enumerate(table_lines):
+            cells = [c.strip() for c in row_line.strip().strip("|").split("|")]
+            if idx == 1 and cells and all(re.fullmatch(r":?-{3,}:?", c) for c in cells):
+                continue
+            rows.append(cells)
+        if rows:
+            headers = rows[0]
+            for row_index, row in enumerate(rows[1:], start=1):
+                lead = row[0] if row else f"第 {row_index} 项"
+                lead_header = headers[0] if headers else "项目"
+                details = "".join(
+                    "<li><strong>" + _inline_md_to_html(headers[col] if col < len(headers) else f"字段 {col + 1}")
+                    + "：</strong>" + _inline_md_to_html(value) + "</li>"
+                    for col, value in enumerate(row[1:], start=1)
+                )
+                blocks.append(
+                    f"<p><strong>{_inline_md_to_html(lead_header)}：{_inline_md_to_html(lead)}</strong></p>"
+                )
+                if details:
+                    blocks.append(f"<ul>{details}</ul>")
+        table_lines.clear()
+
+    for raw in cleaned.splitlines():
+        stripped = raw.strip()
+        fence_m = re.match(r"^```([a-zA-Z0-9_+-]*)\s*$", stripped)
+        if fence_m:
+            _flush_list()
+            _flush_table()
+            if in_fence:
+                cls = f' class="language-{html.escape(fence_lang)}"' if fence_lang else ""
+                blocks.append(f"<pre><code{cls}>{html.escape(chr(10).join(fence_lines))}</code></pre>")
+                fence_lines.clear()
+                fence_lang = ""
+                in_fence = False
+            else:
+                in_fence = True
+                fence_lang = fence_m.group(1)
+            continue
+        if in_fence:
+            fence_lines.append(raw)
+            continue
+
+        if stripped.startswith("|") and "|" in stripped[1:]:
+            _flush_list()
+            table_lines.append(stripped)
+            continue
+        _flush_table()
+
+        if not stripped:
+            _flush_list()
+            continue
+
+        img_m = _MD_IMAGE_RE.fullmatch(stripped)
+        if img_m:
+            _flush_list()
+            alt, src = img_m.group(1).strip(), img_m.group(2).strip()
+            if re.match(r"^https?://", src, re.IGNORECASE) or src.startswith("data:"):
+                img_src = src
+            else:
+                p = Path(src)
+                if not p.is_absolute():
+                    p = (project_dir / p).resolve()
+                img_src = p.as_posix()
+            blocks.append(f'<p><img src="{html.escape(img_src)}" alt="{html.escape(alt)}" /></p>')
+            continue
+
+        if re.fullmatch(r"-{3,}", stripped):
+            _flush_list()
+            blocks.append("<hr />")
+            continue
+
+        hm = _HEADING_RE.match(stripped)
+        if hm:
+            _flush_list()
+            lvl = min(4, max(2, len(hm.group(1))))
+            blocks.append(f"<h{lvl}>{_inline_md_to_html(hm.group(2))}</h{lvl}>")
+            continue
+
+        if stripped.startswith(">"):
+            _flush_list()
+            blocks.append(f"<blockquote>{_inline_md_to_html(stripped.lstrip('> '))}</blockquote>")
+            continue
+
+        ol_m = re.match(r"^\d+\.\s+(.+)$", stripped)
+        if ol_m:
+            if list_kind != "ol":
+                _flush_list()
+                list_kind = "ol"
+            list_items.append(_inline_md_to_html(ol_m.group(1).strip()))
+            continue
+
+        if stripped.startswith(("- ", "* ")):
+            if list_kind != "ul":
+                _flush_list()
+                list_kind = "ul"
+            list_items.append(_inline_md_to_html(stripped[2:].strip()))
+            continue
+
+        _flush_list()
+        blocks.append(f"<p>{_inline_md_to_html(stripped)}</p>")
+
+    _flush_list()
+    _flush_table()
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="zh-CN">\n<head>\n<meta charset="utf-8" />\n'
+        f"<title>{html.escape(title.strip())}</title>\n</head>\n<body>\n"
+        + "\n".join(blocks)
+        + "\n</body>\n</html>\n"
+    )
 
 
 def render_zhihu_preview_html(

@@ -25,14 +25,13 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
-    ensure_playwright_browsers_path,
     extract_local_markdown_images,
     probe_juejin_login,
     push_juejin_draft,
-    render_juejin_cover_png,
     render_juejin_preview_html,
     validate_juejin_package,
 )
@@ -89,6 +88,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
     parser.add_argument("--cover", default="", help="Cover PNG path (defaults to assets/cover-16x9.png)")
     parser.add_argument("--regen-cover", action="store_true", help="Render 1600x900 Swiss-editorial cover from brief.json")
+    parser.add_argument("--regen-images", action="store_true",
+                        help="Regenerate local inline Markdown images via the unified image pipeline")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image pipeline routing mode (auto | pure-ai | html)")
     parser.add_argument("--preview-png", action="store_true", help="Also capture preview.png of rendered preview.html")
     parser.add_argument("--probe", action="store_true", help="Probe Juejin login state without writing a draft")
     parser.add_argument("--require-upstream-review", action="store_true",
@@ -161,6 +164,16 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     md_text = md_path.read_text(encoding="utf-8")
+
+    if args.regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            md_text=md_text,
+            regen=True,
+            mode=args.image_mode,
+        )
 
     title = str(brief.get("title") or "").strip()
     category = str(brief.get("category") or "").strip()
@@ -251,15 +264,13 @@ def main(argv: list[str] | None = None) -> int:
         prechecked = True
 
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
-        art_ref = str(brief.get("cover_art") or (validation.inline_images[0] if validation.inline_images else "")).strip()
-        art_path = (Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)) if art_ref else None
-        render_juejin_cover_png(
-            account_slug=account_slug,
-            out_path=cover_path,
-            title=str(brief.get("cover_title") or title),
-            kicker=str(brief.get("cover_kicker") or ""),
-            subtitle=str(brief.get("cover_subtitle") or ""),
-            art_path=art_path,
+        image_router.ensure_cover(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            cover_path=cover_path,
+            regen=bool(args.regen_cover),
+            mode=args.image_mode,
         )
     if not cover_path.is_file():
         return _fail(
@@ -291,12 +302,12 @@ def main(argv: list[str] | None = None) -> int:
 
     preview_png_path: Path | None = None
     if args.preview_png:
-        ensure_playwright_browsers_path()
+        browser_runtime.ensure_playwright_browsers_path()
         from playwright.sync_api import sync_playwright
 
         preview_png_path = project_dir / "preview.png"
         with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+            browser = browser_runtime.launch_chromium(pw, headless=True)
             page = browser.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=1)
             page.set_content(preview_html)
             page.screenshot(path=str(preview_png_path), full_page=True)

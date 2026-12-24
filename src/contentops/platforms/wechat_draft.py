@@ -35,11 +35,22 @@ What this module refuses to pretend
 from __future__ import annotations
 
 import hashlib
+import html as _html
 import json
 import os
 import re
 from pathlib import Path
 from typing import Any
+
+#: Official WeChat Draft API rejects HTML payloads over 1 MB (1,048,576 bytes).
+HTML_MAX_BYTES_HARD = 1_000_000
+
+
+def _visible_char_count(content: str) -> int:
+    """Count visible prose characters instead of inline CSS/HTML markup bytes."""
+    stripped = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", content, flags=re.I | re.S)
+    stripped = re.sub(r"<[^>]+>", "", stripped)
+    return len(_html.unescape(stripped).strip())
 
 from . import graphic_specs
 
@@ -192,10 +203,17 @@ def build_articles(
             "code": "CONTENT_EMPTY", "severity": "blocker",
             "detail": "草稿正文为空",
         })
-    if rules["body_max_hard"] and len(content) > rules["body_max_hard"]:
+    visible_len = _visible_char_count(content)
+    if rules["body_max_hard"] and visible_len > rules["body_max_hard"]:
         issues.append({
             "code": "BODY_OVER_HARD_LIMIT", "severity": "blocker",
-            "detail": f"正文 {len(content)} 字符超过硬上限 {rules['body_max_hard']}；不静默删减交付",
+            "detail": f"正文可见文本 {visible_len} 字符超过硬上限 {rules['body_max_hard']}；不静默删减交付",
+        })
+    raw_bytes = len(content.encode("utf-8"))
+    if raw_bytes > HTML_MAX_BYTES_HARD:
+        issues.append({
+            "code": "HTML_PAYLOAD_OVER_HARD_LIMIT", "severity": "blocker",
+            "detail": f"HTML 体积 {raw_bytes} 字节超过上限 {HTML_MAX_BYTES_HARD}；请精简内联样式",
         })
 
     digest_raw = str(article.get("digest") or "").strip()

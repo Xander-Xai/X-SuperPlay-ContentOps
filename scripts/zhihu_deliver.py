@@ -27,12 +27,13 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.graphic.zhihu_theme import (  # noqa: E402
     extract_markdown_images,
     lint_zhihu_article,
     normalize_zhihu_markdown,
-    render_zhihu_cover_html,
     render_zhihu_preview_html,
+    render_zhihu_sync_html,
 )
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
@@ -40,6 +41,7 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
     _resolve_chromium_executable,
     bridge_session,
     parse_sync_result,
+    preupload_images,
     run_cli,
 )
 
@@ -94,39 +96,18 @@ def _fail(
 
 
 def _launch_playwright_browser(pw):
-    exe_path = _resolve_chromium_executable()
-    kwargs: dict[str, Any] = {}
-    if exe_path:
-        kwargs["executable_path"] = exe_path
-    return pw.chromium.launch(**kwargs)
+    return browser_runtime.launch_chromium(pw, headless=True)
 
 
-def _render_cover_png(brief: dict[str, Any], project_dir: Path, cover_path: Path) -> None:
-    from playwright.sync_api import sync_playwright
-
-    art_uri = ""
-    art_ref = str(brief.get("cover_art") or "").strip()
-    if art_ref:
-        art_file = Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)
-        if art_file.is_file():
-            art_uri = "data:image/png;base64," + base64.b64encode(art_file.read_bytes()).decode("ascii")
-
-    cover_html = render_zhihu_cover_html(
-        title=str(brief.get("cover_title") or brief.get("title") or ""),
-        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程实测"),
-        subtitle=str(brief.get("cover_subtitle") or ""),
-        account_slug=str(brief.get("account_slug") or "x-superplay-1024"),
-        art_uri=art_uri,
+def _render_cover_png(brief: dict[str, Any], project_dir: Path, cover_path: Path, *, mode: str = "auto") -> None:
+    image_router.ensure_cover(
+        PLATFORM,
+        project_dir=project_dir,
+        brief=brief,
+        cover_path=cover_path,
+        regen=True,
+        mode=mode,
     )
-    cover_path.parent.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as pw:
-        browser = _launch_playwright_browser(pw)
-        try:
-            page = browser.new_page(viewport={"width": 1600, "height": 900}, device_scale_factor=1)
-            page.set_content(cover_html, wait_until="load")
-            page.screenshot(path=str(cover_path))
-        finally:
-            browser.close()
 
 
 def _verify_cover(cover_path: Path) -> tuple[bool, str]:
@@ -145,43 +126,178 @@ def _verify_cover(cover_path: Path) -> tuple[bool, str]:
         return False, f"封面图损坏 ({exc}): {cover_path}"
 
 
-def _verify_zhihu_readback(readback: dict[str, Any], expected_title: str) -> dict[str, Any]:
-    """Title, body length and broken-image verification for the Zhihu draft."""
+def _count_markdown_tables(md_text: str) -> int:
+    """Count GFM table separator rows outside code fences."""
+    import re as _re
+
+    count = 0
+    in_fence = False
+    for raw in md_text.splitlines():
+        s = raw.strip()
+        if s.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if s.startswith("|") and s.count("|") >= 2:
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if cells and all(_re.fullmatch(r":?-{3,}:?", c) for c in cells):
+                count += 1
+    return count
+
+
+def _verify_zhihu_readback(
+    readback: dict[str, Any],
+    expected_title: str,
+    *,
+    expected_tables: int = 0,
+    expected_images: int = 0,
+) -> dict[str, Any]:
+    """Title, body length, broken-image and table verification for the Zhihu draft."""
     observed_title = str(readback.get("draft_title") or "").strip()
     if not observed_title:
         observed_title = str(readback.get("page_title") or "").strip()
     body_chars = int(readback.get("body_chars") or 0)
+    image_count = int(readback.get("zhimg_count") or 0)
     broken = list(readback.get("broken_imgs") or [])
     title_ok = bool(observed_title) and bool(
         expected_title[:12] in observed_title or observed_title[:12] in expected_title
     )
     body_ok = body_chars >= 200
-    images_ok = not broken
+    images_ok = not broken and image_count >= expected_images
+    table_count = readback.get("table_count")
+    has_raw_pipe = bool(readback.get("has_raw_pipe_table"))
+    if expected_tables > 0 and table_count is not None:
+        # Tables are intentionally linearized before upload for mobile readers.
+        # A native table here means the delivery bypassed that conversion.
+        tables_ok = int(table_count) == 0 and not has_raw_pipe
+    else:
+        tables_ok = True
+    cover_ok = True if "cover_ok" not in readback else bool(readback.get("cover_ok"))
     return {
-        "ok": bool(title_ok and body_ok and images_ok),
+        "ok": bool(title_ok and body_ok and images_ok and tables_ok and cover_ok),
         "title_ok": title_ok,
         "body_ok": body_ok,
         "images_ok": images_ok,
+        "zhimg_count": image_count,
+        "expected_images": expected_images,
+        "tables_ok": tables_ok,
+        "cover_ok": cover_ok,
+        "cover_src": str(readback.get("cover_src") or ""),
+        "table_count": table_count,
+        "has_raw_pipe_table": has_raw_pipe,
         "observed_title": observed_title,
         "body_chars": body_chars,
         "broken_imgs": broken,
     }
 
 
-def _readback_zhihu_draft(context, draft_url: str, screenshot_path: Path) -> dict[str, Any]:
+def _attach_zhihu_cover(page, cover_path: Path) -> dict[str, Any]:
+    """Upload the 16:9 article cover inside the Zhihu Draft.js editor and verify."""
+    page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+    page.wait_for_timeout(500)
+
+    def _probe_cover() -> dict[str, Any]:
+        return page.evaluate(
+            """() => {
+              const sels = [
+                'img[alt="封面图"]',
+                'img[class*="TitleImage"]',
+                '.TitleImage img',
+                '[class*="WriteCover"] img',
+                '.UploadPicture-wrapper img',
+              ];
+              for (const sel of sels) {
+                const img = document.querySelector(sel);
+                if (img && img.complete && Number(img.naturalWidth || 0) > 0) {
+                  return { ok: true, src: img.getAttribute('src') || '' };
+                }
+              }
+              return { ok: false, src: '' };
+            }"""
+        )
+
+    existing = _probe_cover()
+    if existing.get("ok"):
+        return {"cover_ok": True, "cover_src": existing["src"], "attached": False}
+
+    try:
+        inp = page.locator("input.UploadPicture-input").first
+        inp.set_input_files(str(cover_path.resolve()), timeout=10_000)
+    except Exception as exc:  # noqa: BLE001
+        return {"cover_ok": False, "cover_src": "", "attached": False, "error": str(exc)}
+
+    # Handle optional crop/confirm button if Zhihu opens a modal after upload.
+    for _ in range(12):
+        page.wait_for_timeout(600)
+        clicked = page.evaluate(
+            """() => {
+              const modal = document.querySelector('.Modal-inner, [role="dialog"]');
+              if (!modal) return false;
+              const btn = [...modal.querySelectorAll('button')]
+                .find(b => /^(确定|确认|完成|保存|应用)$/.test((b.innerText || '').trim()));
+              if (btn && !btn.disabled) { btn.click(); return true; }
+              return false;
+            }"""
+        )
+        cur = _probe_cover()
+        if cur.get("ok"):
+            # Let Zhihu auto-save the updated draft cover.
+            page.wait_for_timeout(2500)
+            return {"cover_ok": True, "cover_src": cur["src"], "attached": True}
+        if clicked:
+            page.wait_for_timeout(1000)
+
+    final = _probe_cover()
+    return {"cover_ok": bool(final.get("ok")), "cover_src": final.get("src", ""), "attached": bool(final.get("ok"))}
+
+
+def _readback_zhihu_draft(
+    context,
+    draft_url: str,
+    screenshot_path: Path,
+    cover_path: Path | None = None,
+) -> dict[str, Any]:
     """Open the created Zhihu draft URL in the authenticated browser and verify."""
     page = context.new_page()
     try:
         page.goto(draft_url, wait_until="domcontentloaded", timeout=35_000)
         page.wait_for_timeout(3000)
+        cover_info: dict[str, Any] = {}
+        if cover_path is not None and cover_path.is_file():
+            cover_info = _attach_zhihu_cover(page, cover_path)
         # Scroll through the draft so lazy-loaded zhimg.com images decode before checking.
         page.evaluate(
             """async () => {
-              const step = 600;
-              for (let y = 0; y < document.body.scrollHeight; y += step) {
+              const step = 500;
+              for (let y = 0; y < document.body.scrollHeight + step; y += step) {
                 window.scrollTo(0, y);
-                await new Promise(r => setTimeout(r, 250));
+                await new Promise(r => setTimeout(r, 350));
               }
+              const editorSelectors = [
+                '.Post-RichTextContainer',
+                '.PostIndex-content',
+                '.RichText',
+                '.public-DraftEditor-content',
+                '.DraftEditor-root',
+                'article',
+              ];
+              let editor = null;
+              for (const sel of editorSelectors) {
+                const candidate = document.querySelector(sel);
+                if (candidate) { editor = candidate; break; }
+              }
+              editor = editor || document.body;
+              const imgs = [...editor.querySelectorAll('img')].filter(i => {
+                const src = i.getAttribute('src') || '';
+                return (src.includes('zhimg.com') || src.includes('pic-private.zhihu.com') || src.startsWith('blob:') || src.startsWith('data:'))
+                  && !i.closest('.Avatar, [class*="avatar" i]');
+              });
+              await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+                const t = setTimeout(res, 4000);
+                img.addEventListener('load', () => { clearTimeout(t); res(); }, {once: true});
+                img.addEventListener('error', () => { clearTimeout(t); res(); }, {once: true});
+              })));
               window.scrollTo(0, 0);
             }"""
         )
@@ -190,13 +306,30 @@ def _readback_zhihu_draft(context, draft_url: str, screenshot_path: Path) -> dic
             """() => {
               const titleEl = document.querySelector('textarea[placeholder*="标题"], input[placeholder*="标题"], h1, .PostIndex-title');
               const titleText = titleEl ? (titleEl.value || titleEl.innerText || '').trim() : '';
-              const editor = document.querySelector('.DraftEditor-root, .public-DraftEditor-content, .RichText, article');
+              const editorSelectors = [
+                '.Post-RichTextContainer',
+                '.PostIndex-content',
+                '.RichText',
+                '.public-DraftEditor-content',
+                '.DraftEditor-root',
+                'article',
+              ];
+              let editor = null;
+              for (const sel of editorSelectors) {
+                const candidate = document.querySelector(sel);
+                if (candidate) { editor = candidate; break; }
+              }
+              editor = editor || document.body;
               const bodyText = editor ? (editor.innerText || '').trim() : (document.body ? document.body.innerText.trim() : '');
-              const imgs = [...document.querySelectorAll('img')].filter(img => {
+              const imgs = [...editor.querySelectorAll('img')].filter(img => {
                 const src = img.getAttribute('src') || '';
-                return src.includes('zhimg.com') || src.startsWith('blob:') || src.startsWith('data:');
+                const inBodyImage = src.includes('zhimg.com') || src.includes('pic-private.zhihu.com')
+                  || src.startsWith('blob:') || src.startsWith('data:');
+                return inBodyImage && !img.closest('.Avatar, [class*="avatar" i]');
               });
               const broken = imgs.filter(img => !img.complete || img.naturalWidth === 0).map(img => img.src);
+              const tableCount = editor.querySelectorAll('table').length;
+              const hasRawPipeTable = /\\|\\s*:?-{3,}:?\\s*\\|/.test(bodyText);
               return {
                 url: window.location.href,
                 page_title: document.title,
@@ -204,22 +337,31 @@ def _readback_zhihu_draft(context, draft_url: str, screenshot_path: Path) -> dic
                 body_chars: bodyText.length,
                 zhimg_count: imgs.length,
                 broken_imgs: broken,
+                table_count: tableCount,
+                has_raw_pipe_table: hasRawPipeTable,
               };
             }"""
         )
         page.screenshot(path=str(screenshot_path), full_page=False)
         info["screenshot"] = str(screenshot_path)
+        if cover_info:
+            info["cover_ok"] = bool(cover_info.get("cover_ok"))
+            info["cover_src"] = str(cover_info.get("cover_src") or "")
+            info["cover_attached"] = bool(cover_info.get("attached"))
         return info
     finally:
         page.close()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
-    parser.add_argument("--cover", default="", help="Override 16:9 cover path (defaults to assets/cover-169.png)")
-    parser.add_argument("--regen-cover", action="store_true", help="Render 1600x900 central-safe-zone cover")
+    parser.add_argument("--cover", default="", help="Override 16:9 cover path (defaults to brief.cover, then assets/cover-16x9.png, then assets/cover-169.png)")
+    parser.add_argument("--regen-cover", action="store_true", help="Regenerate 1600x900 cover via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation mode for image_router")
     parser.add_argument("--render-preview-png", action="store_true", help="Capture 690px desktop preview PNG")
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Require approved pre-copy research + delivery copy review")
@@ -284,6 +426,16 @@ def main(argv: list[str] | None = None) -> int:
 
     md_text = md_path.read_text(encoding="utf-8")
 
+    if args.regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            md_text=md_text,
+            regen=True,
+            mode=args.image_mode,
+        )
+
     lint = lint_zhihu_article(brief, md_text, project_dir=project_dir)
     if not lint.ok:
         gate = delivery_gate.authorize_delivery(
@@ -326,6 +478,10 @@ def main(argv: list[str] | None = None) -> int:
     zhihu_md = normalize_zhihu_markdown(md_text, title=title, project_dir=project_dir)
     zhihu_md_path = project_dir / "article.zhihu.md"
     zhihu_md_path.write_text(zhihu_md, encoding="utf-8")
+    zhihu_html = render_zhihu_sync_html(title=title, md_text=md_text, project_dir=project_dir)
+    zhihu_html_path = project_dir / "article.zhihu.html"
+    zhihu_html_path.write_text(zhihu_html, encoding="utf-8")
+    expected_tables = _count_markdown_tables(zhihu_md)
 
     zhihu_assets = []
     for _alt, ref in extract_markdown_images(zhihu_md):
@@ -334,7 +490,15 @@ def main(argv: list[str] | None = None) -> int:
         asset = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
         zhihu_assets.append(asset.resolve())
 
-    cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-169.png")
+    brief_cover = str(brief.get("cover") or "").strip()
+    if args.cover:
+        cover_path = Path(args.cover).expanduser().resolve()
+    elif brief_cover:
+        cover_path = (Path(brief_cover) if Path(brief_cover).is_absolute() else (project_dir / brief_cover)).resolve()
+    elif (project_dir / "assets" / "cover-16x9.png").is_file():
+        cover_path = (project_dir / "assets" / "cover-16x9.png").resolve()
+    else:
+        cover_path = (project_dir / "assets" / "cover-169.png").resolve()
 
     def _attempt_precheck() -> int | None:
         if not args.execute:
@@ -342,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         existing = draft_attempts.existing_attempt_outcome(
             platform=PLATFORM,
             account=account_slug,
-            article=zhihu_md_path,
+            article=zhihu_html_path,
             title=title,
             cover=cover_path,
             assets=zhihu_assets,
@@ -370,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
         prechecked = True
 
     if args.regen_cover or (not args.cover and not cover_path.is_file()):
-        _render_cover_png(brief, project_dir, cover_path)
+        _render_cover_png(brief, project_dir, cover_path, mode=args.image_mode)
 
     cover_ok, cover_detail = _verify_cover(cover_path)
     if not cover_ok:
@@ -400,17 +564,26 @@ def main(argv: list[str] | None = None) -> int:
 
     preview_png_path: Path | None = None
     if args.render_preview_png or args.execute:
-        from playwright.sync_api import sync_playwright
-
         png_target = project_dir / "preview-zhihu-desktop.png"
-        with sync_playwright() as pw:
-            browser = _launch_playwright_browser(pw)
+        if session is not None and session.get("context") is not None:
+            page = session["context"].new_page()
             try:
-                page = browser.new_page(viewport={"width": 980, "height": 1200})
+                page.set_viewport_size({"width": 980, "height": 1200})
                 page.goto(preview_html_path.resolve().as_uri(), wait_until="load")
                 page.screenshot(path=str(png_target), full_page=True)
             finally:
-                browser.close()
+                page.close()
+        else:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as pw:
+                browser = _launch_playwright_browser(pw)
+                try:
+                    page = browser.new_page(viewport={"width": 980, "height": 1200})
+                    page.goto(preview_html_path.resolve().as_uri(), wait_until="load")
+                    page.screenshot(path=str(png_target), full_page=True)
+                finally:
+                    browser.close()
         preview_png_path = png_target
 
     if not args.execute:
@@ -443,117 +616,163 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0
 
-    from playwright.sync_api import sync_playwright
+    import contextlib
+
+    def _run_with_session(active_session: dict[str, Any]) -> int:
+        upload_html_path = zhihu_html_path
+        if zhihu_assets:
+            up = preupload_images(
+                zhihu_assets,
+                platform=PLATFORM,
+                token=active_session["token"],
+                retries=3,
+                expected_host_substrings=("zhimg.com",),
+            )
+            if not up.get("ok"):
+                return _fail(
+                    "image_preupload",
+                    "知乎正文图片预上传失败；已阻止推送避免裂图",
+                    project_dir,
+                    {"upload": up},
+                    account_slug=account_slug,
+                    gate=gate_dict,
+                    upstream_gate=upstream_gate,
+                    warnings=brief_warnings,
+                )
+            uploaded_html = zhihu_html
+            for abs_path_str, cdn_url in up["uploads"].items():
+                posix_src = Path(abs_path_str).as_posix()
+                uploaded_html = uploaded_html.replace(f'src="{posix_src}"', f'src="{cdn_url}"')
+                uploaded_html = uploaded_html.replace(f'src="{abs_path_str}"', f'src="{cdn_url}"')
+            upload_html_path = project_dir / "article.zhihu.upload.html"
+            upload_html_path.write_text(uploaded_html, encoding="utf-8")
+
+        def _send_zhihu() -> dict[str, Any]:
+            return run_cli(
+                [
+                    "sync",
+                    str(upload_html_path.resolve()),
+                    "-p",
+                    "zhihu",
+                    "--title",
+                    title,
+                    "--cover",
+                    str(cover_path.resolve()),
+                ],
+                timeout_ms=90_000,
+                token=active_session["token"],
+            )
+
+        submitted = draft_attempts.submit_platform_draft_once(
+            platform=PLATFORM,
+            account=account_slug,
+            article=zhihu_html_path,
+            title=title,
+            cover=cover_path,
+            assets=zhihu_assets,
+            send=_send_zhihu,
+        )
+        if isinstance(submitted, dict) and "attempt_id" in submitted:
+            return _fail(
+                "draft_attempt",
+                str(submitted.get("reason") or submitted.get("status")),
+                project_dir,
+                {"attempt": submitted},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
+            )
+        cli_out = submitted
+        parsed = parse_sync_result(cli_out["stdout"])
+        if not cli_out["bridge_connected"]:
+            return _fail(
+                "bridge_connect", "Wechatsync 扩展未连接", project_dir,
+                {"cli": cli_out},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
+        if cli_out["returncode"] != 0 or not parsed["ok"] or not parsed["url"]:
+            return _fail(
+                "sync_push",
+                parsed["reason"] or "wechatsync:zhihu 推送草稿失败",
+                project_dir,
+                {"parsed": parsed, "stdout": cli_out["stdout"][-2000:], "stderr": cli_out["stderr"][-1000:]},
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
+
+        readback_png = project_dir / "zhihu-draft-readback.png"
+        readback = _readback_zhihu_draft(
+            active_session["context"],
+            parsed["url"],
+            readback_png,
+            cover_path=cover_path,
+        )
+        return _finish(parsed, readback)
+
+    def _finish(parsed: dict[str, Any], readback: dict[str, Any]) -> int:
+        readback_check = _verify_zhihu_readback(
+            readback, title, expected_tables=expected_tables, expected_images=len(zhihu_assets)
+        )
+        if not readback_check["ok"]:
+            return _fail(
+                "readback_verify",
+                "知乎草稿回读校验未通过（标题/正文/图片/表格）",
+                project_dir,
+                {"draft_url": parsed["url"], "readback": readback,
+                 "readback_check": readback_check},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=brief_warnings,
+            )
+
+        receipt = graphic_brief.receipt_envelope(
+            PLATFORM,
+            schema=SCHEMA,
+            status="DRAFT_VERIFIED",
+            account_slug=account_slug,
+            gate=gate_dict,
+            upstream_gate=upstream_gate,
+            warnings=brief_warnings + list(lint.warnings),
+            extra={
+                "title": title,
+                "draft_url": parsed["url"],
+                "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "cover_size": cover_detail,
+                "zhihu_md_path": graphic_brief.relative_ref(zhihu_md_path, project_dir),
+                "zhihu_html_path": graphic_brief.relative_ref(zhihu_html_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
+                "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
+                "readback": {**readback, "screenshot": graphic_brief.relative_ref(readback.get("screenshot"), project_dir)},
+                "readback_check": readback_check,
+                "schema_state": brief_validation.schema_state,
+                "stats": lint.stats,
+            },
+        )
+        receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
+        (project_dir / "zhihu-delivery-receipt.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(json.dumps(receipt, ensure_ascii=False, indent=2))
+        return 0
 
     try:
+        if session is not None:
+            with contextlib.nullcontext(session) as active_session:
+                return _run_with_session(active_session)
+        from playwright.sync_api import sync_playwright
+
         with sync_playwright() as pw:
-            with bridge_session(pw, open_url="https://zhuanlan.zhihu.com/write") as session:
-                def _send_zhihu() -> dict[str, Any]:
-                    return run_cli(
-                        [
-                            "sync",
-                            str(zhihu_md_path.resolve()),
-                            "-p",
-                            "zhihu",
-                            "--title",
-                            title,
-                            "--cover",
-                            str(cover_path.resolve()),
-                        ],
-                        timeout_ms=90_000,
-                        token=session["token"],
-                    )
-
-                submitted = draft_attempts.submit_platform_draft_once(
-                    platform=PLATFORM,
-                    account=account_slug,
-                    article=zhihu_md_path,
-                    title=title,
-                    cover=cover_path,
-                    assets=zhihu_assets,
-                    send=_send_zhihu,
-                )
-                if isinstance(submitted, dict) and "attempt_id" in submitted:
-                    return _fail(
-                        "draft_attempt",
-                        str(submitted.get("reason") or submitted.get("status")),
-                        project_dir,
-                        {"attempt": submitted},
-                        account_slug=account_slug,
-                        gate=gate_dict,
-                        upstream_gate=upstream_gate,
-                        warnings=brief_warnings,
-                    )
-                cli_out = submitted
-                parsed = parse_sync_result(cli_out["stdout"])
-                if not cli_out["bridge_connected"]:
-                    return _fail(
-                        "bridge_connect", "Wechatsync 扩展未连接", project_dir,
-                        {"cli": cli_out},
-                        account_slug=account_slug, gate=gate_dict,
-                        upstream_gate=upstream_gate, warnings=brief_warnings,
-                    )
-                if cli_out["returncode"] != 0 or not parsed["ok"] or not parsed["url"]:
-                    return _fail(
-                        "sync_push",
-                        parsed["reason"] or "wechatsync:zhihu 推送草稿失败",
-                        project_dir,
-                        {"parsed": parsed, "stdout": cli_out["stdout"][-2000:], "stderr": cli_out["stderr"][-1000:]},
-                        account_slug=account_slug, gate=gate_dict,
-                        upstream_gate=upstream_gate, warnings=brief_warnings,
-                    )
-
-                readback_png = project_dir / "zhihu-draft-readback.png"
-                readback = _readback_zhihu_draft(session["context"], parsed["url"], readback_png)
+            with bridge_session(pw, open_url="https://zhuanlan.zhihu.com/write") as active_session:
+                return _run_with_session(active_session)
     except BridgeError as exc:
         return _fail(
             "bridge_boot", str(exc), project_dir,
             account_slug=account_slug, gate=gate_dict,
             upstream_gate=upstream_gate, warnings=brief_warnings,
         )
-
-    readback_check = _verify_zhihu_readback(readback, title)
-    if not readback_check["ok"]:
-        return _fail(
-            "readback_verify",
-            "知乎草稿回读校验未通过（标题/正文/图片）",
-            project_dir,
-            {"draft_url": parsed["url"], "readback": readback,
-             "readback_check": readback_check},
-            account_slug=account_slug,
-            gate=gate_dict,
-            upstream_gate=upstream_gate,
-            warnings=brief_warnings,
-        )
-
-    receipt = graphic_brief.receipt_envelope(
-        PLATFORM,
-        schema=SCHEMA,
-        status="DRAFT_VERIFIED",
-        account_slug=account_slug,
-        gate=gate_dict,
-        upstream_gate=upstream_gate,
-        warnings=brief_warnings + list(lint.warnings),
-        extra={
-            "title": title,
-            "draft_url": parsed["url"],
-            "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
-            "cover_size": cover_detail,
-            "zhihu_md_path": graphic_brief.relative_ref(zhihu_md_path, project_dir),
-            "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
-            "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
-            "readback": {**readback, "screenshot": graphic_brief.relative_ref(readback.get("screenshot"), project_dir)},
-            "readback_check": readback_check,
-            "schema_state": brief_validation.schema_state,
-            "stats": lint.stats,
-        },
-    )
-    receipt = graphic_brief.sanitize_receipt(receipt, project_dir)
-    (project_dir / "zhihu-delivery-receipt.json").write_text(
-        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    print(json.dumps(receipt, ensure_ascii=False, indent=2))
-    return 0
 
 
 if __name__ == "__main__":

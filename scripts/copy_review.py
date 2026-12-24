@@ -29,18 +29,21 @@ from contentops.workflow import copy_review  # noqa: E402
 from contentops.paths import resolve_project, trusted_project_root  # noqa: E402
 
 
-def _project_path(value: str) -> Path:
+def _project_path(value: str, *, allow_nested_local: bool = False) -> Path:
     project = resolve_project(value)
     root = trusted_project_root(project, ROOT)
     if root is None:
         raise ValueError(
             "PROJECT_OUTSIDE_REPO: project must be under projects/<slug>") from None
     relative_project = project.relative_to(root)
-    # checkout_guard exempts only projects/_local/ on a dirty main checkout,
-    # so that sandbox must be able to sign its own copy review. Allow exactly
-    # that one two-level shape; refuse any other nesting.
-    local_sandbox = (len(relative_project.parts) == 2
-                     and relative_project.parts[0] == "_local")
+    # checkout_guard exempts projects/_local/ on a dirty main checkout. Delivery
+    # batches nest targets as projects/_local/<batch>/targets/<platform>; allow
+    # that layout when --delivery is explicit, while keeping top-level strict.
+    local_sandbox = (
+        len(relative_project.parts) >= 2
+        and relative_project.parts[0] == "_local"
+        and (allow_nested_local or len(relative_project.parts) == 2)
+    )
     if not local_sandbox and len(relative_project.parts) != 1:
         raise ValueError(
             "PROJECT_INVALID: name projects/<slug> or projects/_local/<slug>")
@@ -63,9 +66,265 @@ def _emit(payload: Dict[str, Any], as_json: bool) -> None:
         print(f"next     {gate['remedy']}")
 
 
+def _read_style_audit(
+    project: Path,
+    *,
+    track: str,
+    account_slug: str = "",
+    platform: str = "",
+    content_id: str = "",
+    master_article: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Read-only style audit with stable deterministic blockers."""
+    from contentops.platforms import platform_audit
+
+    text = ""
+    if track == "graphic":
+        article = project / "article.md"
+        if article.is_file():
+            text = article.read_text(encoding="utf-8", errors="replace")
+        if not platform and (project / "posts").is_dir():
+            platform = "x"
+        copy_format = "article" if platform != "x" else "text"
+        if platform == "x":
+            preferred = project / "posts" / f"{content_id}.json" if content_id else None
+            posts = [preferred] if preferred is not None and preferred.is_file() else []
+            if not posts:
+                posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
+            if posts:
+                try:
+                    data = json.loads(posts[-1].read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        account_slug = account_slug or str(data.get("account_slug") or "")
+                    parts = (data.get("post_copy") or {}).get("parts") if isinstance(data, dict) else None
+                    text = "\n".join(str(part) for part in parts) if isinstance(parts, list) else str(
+                        (data.get("text") or data.get("body") or "") if isinstance(data, dict) else "")
+                except (OSError, ValueError):
+                    pass
+    else:
+        script_json = project / "script" / "script.json"
+        master_md = project / "script" / "master.md"
+        if script_json.is_file():
+            try:
+                data = json.loads(script_json.read_text(encoding="utf-8"))
+                lines = [str(row.get("narration") or "") for row in (data.get("lines") or []) if isinstance(row, dict)]
+                text = "\n".join(line for line in lines if line.strip())
+            except (OSError, ValueError):
+                text = ""
+        elif master_md.is_file():
+            text = master_md.read_text(encoding="utf-8", errors="replace")
+        copy_format = "video"
+
+    audit = platform_audit.audit_copy_style(text, account_slug=account_slug, copy_format=copy_format, root=ROOT)
+    audit["track"] = track
+    if track == "graphic" and platform != "x" and master_article and master_article.is_file() and text:
+        parity = platform_audit.audit_reference_link_parity(
+            master_article.read_text(encoding="utf-8", errors="replace"),
+            text,
+        )
+        audit["reference_link_parity"] = parity
+    gate_blockers = list(audit.get("internal_leak_blockers") or [])
+    parity = audit.get("reference_link_parity")
+    if isinstance(parity, dict) and not parity.get("ok"):
+        gate_blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
+    audit["gate_blockers"] = gate_blockers
+    return audit
+
+
+def _handle_batch(args: argparse.Namespace) -> int:
+    from contentops.platforms import graphic_brief
+    from contentops.workflow import creator_grill, preresearch
+
+    manifest_path = Path(args.batch)
+    if not manifest_path.is_absolute():
+        manifest_path = (ROOT / manifest_path).resolve()
+    else:
+        manifest_path = manifest_path.resolve()
+    if not manifest_path.is_file():
+        payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                   "code": "MANIFEST_MISSING", "detail": f"missing manifest: {manifest_path}"}
+        _emit(payload, args.json)
+        return 1
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    batch_dir = manifest_path.parent
+    active_targets = [
+        t for t in (manifest.get("targets") or [])
+        if isinstance(t, dict) and not t.get("skip_reason") and str(t.get("project") or "").strip()
+    ]
+    exclude = {p.strip() for p in (args.exclude or "").split(",") if p.strip()}
+    if exclude:
+        active_targets = [t for t in active_targets if t.get("platform") not in exclude]
+
+    # Validate every active account's research_project.
+    # For already-selected topics (USER_TOPIC / HOTSPOT_SELECTION) whose 5
+    # artifacts are complete & valid (AWAITING_APPROVAL), do NOT force a
+    # separate pre-copy signature — co-sign research together with copy approval!
+    has_decision = args.approve or args.request_changes
+    research_shas: Dict[str, str] = {}
+    research_reports: Dict[str, Any] = {}
+    grill_reports: Dict[str, Any] = {}
+    research_paths: Dict[str, Path] = {}
+    require_grill = "creator_grill" in (manifest.get("required_gates") or [])
+    if not require_grill:
+        for candidate in active_targets:
+            candidate_project = (ROOT / str(candidate["project"])).resolve()
+            candidate_brief_path = candidate_project / "brief.json"
+            candidate_brief = None
+            if candidate_brief_path.is_file():
+                try:
+                    parsed_brief = json.loads(candidate_brief_path.read_text(encoding="utf-8"))
+                    candidate_brief = parsed_brief if isinstance(parsed_brief, dict) else None
+                except (OSError, ValueError):
+                    candidate_brief = None
+            if graphic_brief.requires_creator_grill(candidate_project, candidate_brief, root=ROOT):
+                require_grill = True
+                break
+    accounts = {str(t.get("account") or "") for t in active_targets if t.get("account")}
+    if not require_grill:
+        for account in sorted(accounts):
+            rp_rel = str(((manifest.get("editorial") or {}).get(account) or {}).get("research_project") or "").strip()
+            if rp_rel and graphic_brief.requires_creator_grill((ROOT / rp_rel).resolve(), None, root=ROOT):
+                require_grill = True
+                break
+    co_signed_accounts: list[str] = []
+    for account in sorted(accounts):
+        rp_rel = str(((manifest.get("editorial") or {}).get(account) or {}).get("research_project") or "").strip()
+        if not rp_rel:
+            payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                       "code": "PRECOPY_RESEARCH_REQUIRED",
+                       "detail": f"account {account} has no research_project"}
+            _emit(payload, args.json)
+            return 1
+        rp_path = (ROOT / rp_rel).resolve()
+        res = preresearch.check(rp_path)
+        research_reports[account] = res
+        research_paths[account] = rp_path
+        if not res.get("ok") and not preresearch.can_co_sign_with_copy(res):
+            payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                       "code": "PRECOPY_RESEARCH_REQUIRED",
+                       "detail": f"{account}: {res.get('state')} — {res.get('detail')}"}
+            _emit(payload, args.json)
+            return 1
+        grill = (creator_grill.check_creator_grill(rp_path, research_project=rp_path)
+                 if require_grill else {"status": "NOT_REQUIRED", "ok": True, "blockers": []})
+        grill_reports[account] = grill
+        if require_grill and not grill.get("ok"):
+            payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                       "code": "CREATOR_GRILL_REQUIRED",
+                       "detail": f"{account}: {grill.get('status')} — {'; '.join(grill.get('blockers') or [])}"}
+            _emit(payload, args.json)
+            return 1
+        research_shas[account] = str(res.get("artifacts_sha256") or "")
+
+    master_article = batch_dir / "shared" / "master-article.md"
+    style_audits: Dict[str, Any] = {}
+    for target in active_targets:
+        target_project = (ROOT / str(target["project"])).resolve()
+        key = f"{target['platform']}:{target['account']}"
+        audit = _read_style_audit(
+            target_project,
+            track="graphic",
+            account_slug=str(target.get("account") or ""),
+            platform=str(target.get("platform") or ""),
+            content_id=str(target.get("content_id") or ""),
+            master_article=master_article,
+        )
+        style_audits[key] = audit
+        if audit.get("gate_blockers"):
+            payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
+                       "code": "COPY_AUDIT_BLOCKED", "target": key,
+                       "detail": "; ".join(audit["gate_blockers"])}
+            _emit(payload, args.json)
+            return 1
+
+    if has_decision:
+        status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
+        reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        if args.approve:
+            for account in sorted(accounts):
+                res = research_reports[account]
+                if not res.get("ok") and preresearch.can_co_sign_with_copy(res):
+                    preresearch.approve(
+                        research_paths[account],
+                        reviewer=args.reviewer,
+                        opinion=args.opinion,
+                        reviewed_at=reviewed_at,
+                        co_signed_with="batch_review",
+                    )
+                    co_signed_accounts.append(account)
+        record = copy_review.decide_batch(
+            batch_dir,
+            active_targets,
+            status_value=status_value,
+            reviewer=args.reviewer,
+            opinion=args.opinion,
+            reviewed_at=reviewed_at,
+            research_sha256=json.dumps(research_shas, sort_keys=True) if len(research_shas) > 1
+            else next(iter(research_shas.values()), None),
+            root=ROOT,
+        )
+        payload = {
+            "project": manifest_path.relative_to(ROOT.resolve()).as_posix(),
+            "action": "BATCH_APPROVAL_RECORDED" if args.approve else "BATCH_CHANGES_REQUESTED",
+            "state": record["status"],
+            "ok": record["status"] == "APPROVED",
+            "co_signed_research": co_signed_accounts,
+            "creator_grill_status": {account: report.get("status") for account, report in grill_reports.items()},
+            "targets_covered": list(record["targets"].keys()),
+            "receipt": (batch_dir / copy_review.BATCH_REVIEW_RECORD).relative_to(ROOT.resolve()).as_posix(),
+        }
+        _emit(payload, args.json)
+        return 0
+
+    statuses = {}
+    all_ok = True
+    for t in active_targets:
+        tp = (ROOT / str(t["project"])).resolve()
+        st = copy_review.delivery_review_status(tp, root=ROOT)
+        st = dict(st)
+        st["style_audit"] = _read_style_audit(
+            tp,
+            track="graphic",
+            account_slug=str(t.get("account") or ""),
+            platform=str(t.get("platform") or ""),
+            content_id=str(t.get("content_id") or ""),
+            master_article=master_article,
+        )
+        if st["style_audit"].get("gate_blockers"):
+            st["ok"] = False
+            st["state"] = "COPY_AUDIT_BLOCKED"
+            st["blockers"] = list(st["style_audit"]["gate_blockers"])
+        statuses[f"{t['platform']}:{t['account']}"] = st
+        if not st.get("ok"):
+            all_ok = False
+    research_states = {acc: str(rep.get("state") or "") for acc, rep in research_reports.items()}
+    payload = {
+        "project": manifest_path.relative_to(ROOT.resolve()).as_posix(),
+        "action": "BATCH_CHECK",
+        "track": "graphic",
+        "state": "APPROVED" if all_ok else "AWAITING_COPY_REVIEW",
+        "ok": all_ok,
+        "research_ready": all(
+            (rep.get("ok") or preresearch.can_co_sign_with_copy(rep))
+            and grill_reports[account].get("ok")
+            for account, rep in research_reports.items()
+        ),
+        "research_states": research_states,
+        "targets": statuses,
+    }
+    _emit(payload, args.json)
+    return 0 if all_ok else 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("project", help="project directory under projects/<slug>")
+    parser.add_argument("project", nargs="?", default="", help="project directory under projects/<slug>")
+    parser.add_argument("--delivery", action="store_true",
+                        help="check or sign receipts/delivery-copy-review.json (supports nested projects/_local/<batch>/targets/<platform>)")
+    parser.add_argument("--batch", default="",
+                        help="daily-manifest.json path to check or sign one batch-review.json across active Chinese graphic targets")
+    parser.add_argument("--exclude", default="",
+                        help="comma-separated platforms to exclude from --batch signing")
     parser.add_argument("--check", action="store_true",
                         help="check the current fingerprint and review receipt (default)")
     decision = parser.add_mutually_exclusive_group()
@@ -92,30 +351,106 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not has_decision and (args.reviewer or args.opinion or args.confirm):
         parser.error("--reviewer, --opinion and --confirm require a decision flag")
 
-    try:
-        project = _project_path(args.project)
-        action = "CHECK"
-        if has_decision:
-            # Research-then-copy: a signed pre-copy research gate must be
-            # current before any copy decision can be recorded.
-            from contentops.workflow import preresearch
+    if args.batch:
+        return _handle_batch(args)
+    if not args.project:
+        parser.error("project path is required unless --batch is passed")
 
-            research = preresearch.check(project)
-            if not research["ok"]:
-                raise ValueError(
-                    f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
-            status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
-            reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
-                "+00:00", "Z")
-            copy_review.decide(
+    style_audit: Optional[Dict[str, Any]] = None
+    try:
+        project = _project_path(args.project, allow_nested_local=args.delivery)
+        action = "CHECK"
+        if args.delivery:
+            from contentops.platforms import graphic_brief
+            from contentops.workflow import creator_grill, preresearch
+
+            brief_doc = None
+            brief_file = project / "brief.json"
+            if brief_file.is_file():
+                try:
+                    brief_doc = json.loads(brief_file.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    brief_doc = None
+            account_slug = str((brief_doc or {}).get("account_slug") or "")
+            platform = str((brief_doc or {}).get("platform") or "")
+            style_audit = _read_style_audit(
                 project,
-                status_value=status_value,
-                reviewer=args.reviewer,
-                opinion=args.opinion,
-                reviewed_at=reviewed_at,
+                track="graphic",
+                account_slug=account_slug,
+                platform=platform,
+                content_id=str((brief_doc or {}).get("content_id") or ""),
+                master_article=graphic_brief.resolve_shared_master_article(project, brief_doc, root=ROOT),
             )
-            action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
-        gate = copy_review.status(project)
+            if has_decision:
+                if args.approve and style_audit.get("gate_blockers"):
+                    raise ValueError("COPY_AUDIT_BLOCKED: " + "; ".join(style_audit["gate_blockers"]))
+                research_base = graphic_brief.resolve_research_project(project, brief_doc, root=ROOT)
+                research = preresearch.check(research_base)
+                if not research["ok"] and not preresearch.can_co_sign_with_copy(research):
+                    raise ValueError(
+                        f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
+                if args.approve and graphic_brief.requires_creator_grill(project, brief_doc, root=ROOT):
+                    grill = creator_grill.check_creator_grill(research_base, research_project=research_base)
+                    if not grill.get("ok"):
+                        raise ValueError(
+                            f"CREATOR_GRILL_REQUIRED: {grill.get('status')}: {'; '.join(grill.get('blockers') or [])}")
+                status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
+                reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+                if args.approve and not research["ok"] and preresearch.can_co_sign_with_copy(research):
+                    preresearch.approve(
+                        research_base,
+                        reviewer=args.reviewer,
+                        opinion=args.opinion,
+                        reviewed_at=reviewed_at,
+                        co_signed_with="delivery_copy_review",
+                    )
+                copy_review.decide_delivery(
+                    project,
+                    status_value=status_value,
+                    reviewer=args.reviewer,
+                    opinion=args.opinion,
+                    reviewed_at=reviewed_at,
+                )
+                action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
+            gate = copy_review.delivery_review_status(project, brief=brief_doc, root=ROOT)
+        else:
+            style_audit = _read_style_audit(project, track="video")
+            if has_decision:
+                if args.approve and style_audit.get("gate_blockers"):
+                    raise ValueError("COPY_AUDIT_BLOCKED: " + "; ".join(style_audit["gate_blockers"]))
+                research = None
+                if args.approve and copy_review.is_brief_driven(project):
+                    from contentops.workflow import creator_grill, preresearch
+
+                    research = preresearch.check(project)
+                    if not research["ok"] and not preresearch.can_co_sign_with_copy(research):
+                        raise ValueError(
+                            f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
+                    grill = creator_grill.check_creator_grill(project, research_project=project)
+                    if not grill.get("ok"):
+                        raise ValueError(
+                            f"CREATOR_GRILL_REQUIRED: {grill.get('status')}: {'; '.join(grill.get('blockers') or [])}")
+                status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
+                reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
+                    "+00:00", "Z")
+                if (research is not None and not research["ok"]
+                        and preresearch.can_co_sign_with_copy(research)):
+                    preresearch.approve(
+                        project,
+                        reviewer=args.reviewer,
+                        opinion=args.opinion,
+                        reviewed_at=reviewed_at,
+                        co_signed_with="copy_review",
+                    )
+                copy_review.decide(
+                    project,
+                    status_value=status_value,
+                    reviewer=args.reviewer,
+                    opinion=args.opinion,
+                    reviewed_at=reviewed_at,
+                )
+                action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
+            gate = copy_review.status(project)
     except (OSError, ValueError) as exc:
         message = str(exc)
         code = message.split(":", 1)[0] if ":" in message else "COPY_REVIEW_BLOCKED"
@@ -124,10 +459,35 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _emit(payload, args.json)
         return 1
 
+    if style_audit and style_audit.get("gate_blockers"):
+        gate = {**gate, "ok": False, "state": "COPY_AUDIT_BLOCKED",
+                "blockers": list(style_audit["gate_blockers"]),
+                "detail": "; ".join(style_audit["gate_blockers"])}
+
     # Resolve ROOT too: Windows may return a long-name project path while the
     # caller supplied the same temp directory through its 8.3 short alias.
-    payload = {"project": project.relative_to(ROOT.resolve()).as_posix(), "action": action,
-               "state": gate["state"], "ok": gate["ok"], "gate": gate}
+    track = "graphic" if args.delivery else "video"
+    acct_slug = ""
+    plat_id = ""
+    for meta_file in (project / "brief.json", project / "project.yaml"):
+        if meta_file.suffix == ".json" and meta_file.is_file():
+            try:
+                m = json.loads(meta_file.read_text(encoding="utf-8"))
+                acct_slug = str(m.get("account_slug") or m.get("account_id") or "")
+                plat_id = str(m.get("platform") or "")
+                break
+            except (OSError, ValueError):
+                pass
+    payload = {
+        "project": project.relative_to(ROOT.resolve()).as_posix(),
+        "action": action,
+        "track": track,
+        "state": gate["state"],
+        "ok": gate["ok"],
+        "gate": gate,
+        "style_audit": style_audit or _read_style_audit(
+            project, track=track, account_slug=acct_slug, platform=plat_id),
+    }
     _emit(payload, args.json)
     if has_decision:
         return 0

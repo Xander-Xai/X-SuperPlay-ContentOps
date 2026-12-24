@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import graphic_specs
+from . import graphic_specs, platform_audit
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -266,7 +266,7 @@ def _contained(project: Path, ref: str) -> bool:
         return False
 
 
-def _binding_base(project: Path, binding: dict[str, Any]) -> Path:
+def _binding_base(project: Path, binding: dict[str, Any], root: Path | str = ROOT) -> Path:
     source = binding.get("source_project")
     if not isinstance(source, str) or not source.strip():
         return project
@@ -274,14 +274,195 @@ def _binding_base(project: Path, binding: dict[str, Any]) -> Path:
     if name in (".", project.name):
         return project
     candidate = Path(name)
-    tries = [candidate] if candidate.is_absolute() else [project / candidate, project.parent / candidate]
+    repo_root = Path(root).resolve()
+    project_resolved = Path(project).resolve()
+    in_repo = repo_root == project_resolved or repo_root in project_resolved.parents
+    if candidate.is_absolute():
+        tries = [candidate]
+    else:
+        tries = [project_resolved / candidate, project_resolved.parent / candidate, repo_root / candidate]
+    # Enforce repo-root containment for real repository projects; for isolated
+    # temp-dir test fixtures outside repo_root, still bound relative climbs to
+    # at most three parent directories above the target.
+    fallback_boundary = project_resolved.parents[min(3, len(project_resolved.parents) - 1)]
     for item in tries:
         try:
-            if item.is_dir():
-                return item.resolve()
+            resolved = item.resolve()
+            if not resolved.is_dir():
+                continue
+            if candidate.is_absolute():
+                return resolved
+            if in_repo:
+                if repo_root in resolved.parents or resolved == repo_root:
+                    return resolved
+            elif fallback_boundary in resolved.parents or resolved == fallback_boundary:
+                return resolved
         except OSError:
             continue
     return project
+
+
+def resolve_research_project(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    research_project: Path | str | None = None,
+    root: Path | str = ROOT,
+) -> Path:
+    """Resolve the authoritative ``00_preresearch/`` directory for a target.
+
+    Prefers an explicit ``research_project``, then ``brief.upstream.source_project``,
+    and finally ``project_dir`` itself for single-directory layouts.
+    """
+    project = Path(project_dir).resolve()
+    if research_project:
+        rp = Path(research_project)
+        resolved = rp.resolve() if rp.is_absolute() else (Path(root).resolve() / rp).resolve()
+        return resolved
+    manifest_research = _research_project_from_daily_manifest(project, root=root)
+    if manifest_research is not None:
+        return manifest_research
+    binding = brief.get("upstream") if isinstance(brief, dict) else None
+    if isinstance(binding, dict) and binding.get("source_project"):
+        return _binding_base(project, binding, root=root)
+    return project
+
+
+def _research_project_from_daily_manifest(
+    project_dir: Path | str,
+    *,
+    root: Path | str = ROOT,
+) -> Path | None:
+    """Resolve the account research project named by a containing daily manifest."""
+    project = Path(project_dir).resolve()
+    repo_root = Path(root).resolve()
+    if project != repo_root and repo_root not in project.parents:
+        return None
+    for batch_dir in project.parents:
+        if batch_dir == repo_root or repo_root not in batch_dir.parents:
+            break
+        manifest_path = batch_dir / "daily-manifest.json"
+        if not manifest_path.is_file():
+            continue
+        manifest = _read_json(manifest_path)
+        if not isinstance(manifest, dict) or manifest.get("schema") != "contentops.graphic-daily/v1":
+            continue
+        match = None
+        for target in manifest.get("targets") or []:
+            if not isinstance(target, dict) or not str(target.get("project") or "").strip():
+                continue
+            raw_target = Path(str(target["project"]))
+            resolved_target = raw_target.resolve() if raw_target.is_absolute() else (repo_root / raw_target).resolve()
+            if resolved_target == project:
+                match = target
+                break
+        if match is None:
+            continue
+        account = str(match.get("account") or "")
+        editorial = manifest.get("editorial")
+        research_ref = str(((editorial or {}).get(account) or {}).get("research_project") or "").strip()
+        if not research_ref:
+            return None
+        research_path = Path(research_ref)
+        resolved_research = research_path.resolve() if research_path.is_absolute() else (repo_root / research_path).resolve()
+        if resolved_research != repo_root and repo_root not in resolved_research.parents:
+            return None
+        return resolved_research
+    return None
+
+
+def resolve_shared_master_article(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> Path | None:
+    """Resolve the shared master article linked by a brief or daily manifest."""
+    project = Path(project_dir).resolve()
+    repo_root = Path(root).resolve()
+    upstream = brief.get("upstream") if isinstance(brief, dict) else None
+    explicit = str((upstream or {}).get("master_article") or "").strip() if isinstance(upstream, dict) else ""
+    if explicit:
+        raw = Path(explicit)
+        candidates = [raw] if raw.is_absolute() else [repo_root / raw, project / raw]
+        for candidate in candidates:
+            resolved = candidate.resolve()
+            if (resolved == repo_root or repo_root in resolved.parents) and resolved.is_file():
+                return resolved
+    for batch_dir in project.parents:
+        if batch_dir == repo_root or repo_root not in batch_dir.parents:
+            break
+        manifest_path = batch_dir / "daily-manifest.json"
+        if manifest_path.is_file():
+            candidate = batch_dir / "shared" / "master-article.md"
+            if candidate.is_file():
+                return candidate.resolve()
+    return None
+
+
+def _delivery_copy_for_audit(project: Path, brief: dict[str, Any] | None) -> tuple[str, str, str]:
+    """Return (text, account, platform) for the common style/link audit."""
+    doc = brief if isinstance(brief, dict) else {}
+    platform = str(doc.get("platform") or "")
+    account = str(doc.get("account_slug") or "")
+    if platform == "x":
+        content_id = str(doc.get("content_id") or "")
+        candidates = [project / "posts" / f"{content_id}.json"] if content_id else []
+        if not candidates:
+            candidates = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
+        for candidate in candidates:
+            try:
+                post = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            parts = ((post.get("post_copy") or {}).get("parts")
+                     if isinstance(post, dict) and isinstance(post.get("post_copy"), dict) else None)
+            if isinstance(parts, list):
+                return "\n".join(str(part) for part in parts), account, platform
+        return "", account, platform
+    relative = str(doc.get("article_path") or "article.md")
+    candidate = Path(relative) if Path(relative).is_absolute() else (project / relative)
+    try:
+        text = candidate.read_text(encoding="utf-8", errors="replace") if candidate.is_file() else ""
+    except OSError:
+        text = ""
+    return text, account, platform
+
+
+def derive_evidence_from_upstream(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    research_project: Path | str | None = None,
+    root: Path | str = ROOT,
+) -> dict[str, Any] | None:
+    """Read ``00_preresearch/evidence-list.json`` from the bound upstream project.
+
+    Returns ``None`` when no upstream evidence list exists so callers keep
+    strict standalone ``EVIDENCE_MISSING`` behaviour.
+    """
+    base = resolve_research_project(project_dir, brief, research_project=research_project, root=root)
+    ev_path = base / "00_preresearch" / "evidence-list.json"
+    if not ev_path.is_file():
+        return None
+    doc = _read_json(ev_path)
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not items:
+        return None
+    return {
+        "source_project": base.name,
+        "items": items,
+        "refs": [str(it.get("url") or it.get("title") or "").strip() for it in items if isinstance(it, dict) and (it.get("url") or it.get("title"))],
+        "sources": [
+            {"id": f"S{i}", "title": str(it.get("title") or it.get("url") or f"source-{i}"), "ref": str(it.get("url") or ""), "kind": str(it.get("kind") or "primary")}
+            for i, it in enumerate(items, start=1) if isinstance(it, dict)
+        ],
+        "claims": [
+            {"id": f"C{i}", "text": str(it.get("note") or it.get("claim") or it.get("title") or "").strip(), "source": f"S{i}"}
+            for i, it in enumerate(items, start=1)
+            if isinstance(it, dict) and str(it.get("note") or it.get("claim") or it.get("title") or "").strip()
+        ],
+    }
 
 
 def _binding_copy_fingerprint(base: Path) -> str:
@@ -419,6 +600,20 @@ def validate_delivery_brief(
         if isinstance(brief.get("upstream"), dict) and brief["upstream"]:
             blockers.extend(upstream_binding_blockers(project, brief))
 
+        copy_text, account_slug, audit_platform = _delivery_copy_for_audit(project, brief)
+        style_audit = platform_audit.audit_copy_style(
+            copy_text, account_slug=account_slug,
+            copy_format="text" if audit_platform == "x" else "article", root=root,
+        )
+        blockers.extend(str(leak) for leak in style_audit.get("internal_leak_blockers") or [])
+        master_article = resolve_shared_master_article(project, brief, root=root)
+        if master_article is not None and audit_platform != "x" and copy_text:
+            parity = platform_audit.audit_reference_link_parity(
+                master_article.read_text(encoding="utf-8", errors="replace"), copy_text
+            )
+            if not parity.get("ok"):
+                blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
+
     blockers = list(dict.fromkeys(blockers))
     warnings = list(dict.fromkeys(warnings))
     return BriefValidation(
@@ -431,9 +626,57 @@ def validate_delivery_brief(
     )
 
 
-def upstream_enabled(project_dir: Path | str) -> bool:
+def upstream_enabled(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> bool:
     project = Path(project_dir)
-    return (project / "00_preresearch").is_dir() or (project / "00_brief" / "brief.json").is_file()
+    if ((project / "00_preresearch").is_dir()
+            or (project / "00_brief" / "brief.json").is_file()
+            or any((project / "posts").glob("*.json"))):
+        return True
+    doc = brief if isinstance(brief, dict) else _read_json(project / "brief.json")
+    if isinstance(doc, dict) and doc.get("schema") == DELIVERY_BRIEF_SCHEMA:
+        return True
+    if _research_project_from_daily_manifest(project, root=root) is not None:
+        return True
+    binding = doc.get("upstream") if isinstance(doc, dict) else None
+    return isinstance(binding, dict) and bool(str(binding.get("source_project") or "").strip())
+
+
+def requires_creator_grill(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> bool:
+    """Enable the companion gate for explicitly versioned/new workflows.
+
+    Existing signed projects keep their prior delivery eligibility. New brief
+    and daily-manifest generators mark the requirement explicitly; an already
+    present grill is also validated so edits cannot silently stale it.
+    """
+    project = Path(project_dir).resolve()
+    doc = brief if isinstance(brief, dict) else _read_json(project / "brief.json")
+    if isinstance(doc, dict):
+        if doc.get("creator_grill_required") is True:
+            return True
+        required = doc.get("required_gates")
+        if isinstance(required, list) and "creator_grill" in required:
+            return True
+    for ancestor in project.parents:
+        if ancestor == Path(root).resolve() or Path(root).resolve() not in ancestor.parents:
+            break
+        manifest = _read_json(ancestor / "daily-manifest.json")
+        required = manifest.get("required_gates") if isinstance(manifest, dict) else None
+        if isinstance(required, list) and "creator_grill" in required:
+            return True
+    from contentops.workflow import creator_grill
+
+    return ((project / creator_grill.GRILL_FILE).is_file()
+            or (project / creator_grill.RECEIPT).is_file())
 
 
 def upstream_review_state(
@@ -441,18 +684,21 @@ def upstream_review_state(
     brief: dict[str, Any] | None = None,
     *,
     require: bool = False,
+    research_project: Path | str | None = None,
     root: Path | str = ROOT,
 ) -> dict[str, Any]:
     """Evaluate the upstream research + delivery copy-review hook.
 
-    Auto-enabled when ``00_preresearch/`` or ``00_brief/brief.json`` exists, or
-    explicitly with ``require=True`` (``--require-upstream-review``). Absent and
-    not required => ``NOT_CONFIGURED``. Enabled => research must be current and
-    approved, the delivery copy review must be current and approved, and any
-    ``upstream`` digest block must still match.
+    Auto-enabled when ``00_preresearch/`` or ``00_brief/brief.json`` exists, when
+    ``brief.upstream.source_project`` points to a shared research project, when
+    ``research_project`` is passed explicitly, or with ``require=True``
+    (``--require-upstream-review``). Absent and not required => ``NOT_CONFIGURED``.
+    Enabled => research in the resolved ``research_project`` must be current and
+    approved, the delivery copy review (local or batch-level) must be current and
+    approved, and any ``upstream`` digest block must still match.
     """
     project = Path(project_dir)
-    auto = upstream_enabled(project)
+    auto = upstream_enabled(project, brief, root=root) or bool(research_project)
     if not require and not auto:
         return {
             "status": "NOT_CONFIGURED",
@@ -467,11 +713,13 @@ def upstream_review_state(
             "copy_review": None,
         }
 
-    from contentops.workflow import copy_review, preresearch
+    from contentops.workflow import copy_review, creator_grill, preresearch
 
+    research_base = resolve_research_project(
+        project, brief, research_project=research_project, root=root)
     blockers: list[str] = []
     try:
-        research = preresearch.check(project)
+        research = preresearch.check(research_base)
     except Exception as exc:  # noqa: BLE001 - a broken research gate blocks
         research = {"ok": False, "state": "UNREADABLE", "detail": str(exc)}
     if not research.get("ok"):
@@ -480,8 +728,17 @@ def upstream_review_state(
                 else f"PRECOPY_RESEARCH_REQUIRED:{state}")
         blockers.append(code)
 
+    grill = None
+    if requires_creator_grill(project, brief, root=root):
+        try:
+            grill = creator_grill.check_creator_grill(research_base, research_project=research_base)
+        except Exception as exc:  # noqa: BLE001 - a broken human-signature gate blocks
+            grill = {"ok": False, "status": "UNREADABLE", "blockers": [str(exc)]}
+        if not grill.get("ok"):
+            blockers.append(f"CREATOR_GRILL_REQUIRED:{str(grill.get('status') or 'BLOCKED')}")
+
     try:
-        copy_status = copy_review.delivery_review_status(project)
+        copy_status = copy_review.delivery_review_status(project, brief=brief, root=root)
     except Exception as exc:  # noqa: BLE001
         copy_status = {"schema": "contentops.copy-gate/v1", "ok": False,
                        "state": "UNREADABLE", "detail": str(exc)}
@@ -498,6 +755,21 @@ def upstream_review_state(
     if isinstance(brief, dict):
         blockers.extend(upstream_binding_blockers(project, brief))
 
+    copy_text, account_slug, audit_platform = _delivery_copy_for_audit(project, brief)
+    style_audit = platform_audit.audit_copy_style(
+        copy_text, account_slug=account_slug,
+        copy_format="text" if audit_platform == "x" else "article", root=root,
+    )
+    blockers.extend(str(leak) for leak in style_audit.get("internal_leak_blockers") or [])
+    master_article = resolve_shared_master_article(project, brief, root=root)
+    parity = None
+    if master_article is not None and audit_platform != "x" and copy_text:
+        parity = platform_audit.audit_reference_link_parity(
+            master_article.read_text(encoding="utf-8", errors="replace"), copy_text
+        )
+        if not parity.get("ok"):
+            blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
+
     blockers = list(dict.fromkeys(blockers))
     ok = not blockers
     status = "APPROVED" if ok else "BLOCKED"
@@ -508,6 +780,7 @@ def upstream_review_state(
         "ok": ok,
         "required": True,
         "auto_enabled": auto,
+        "research_project": relative_ref(research_base, project) if research_base != project else ".",
         "blockers": blockers,
         "warnings": [],
         "research": {
@@ -515,7 +788,10 @@ def upstream_review_state(
             "state": research.get("state"),
             "artifacts_sha256": research.get("artifacts_sha256"),
         },
+        "creator_grill": grill,
         "copy_review": copy_status,
+        "copy_style_audit": style_audit,
+        "reference_link_parity": parity,
     }
 
 
@@ -611,9 +887,11 @@ def build_delivery_brief(
         "cover_art": cover_art.strip(),
         "highlights": list(highlights or []),
         "article_path": "article.md",
+        "creator_grill_required": True,
     }
     if extra:
         brief.update(extra)
+    brief["creator_grill_required"] = True
     return brief
 
 
@@ -813,3 +1091,46 @@ def receipt_envelope(
     if extra:
         payload.update(extra)
     return payload
+
+
+def render_writing_brief_context(
+    account_slug: str,
+    platform_id: str = "",
+    *,
+    root: Path = ROOT,
+    max_per_category: int = 4,
+) -> str:
+    """Compose the single canonical graphic writing prompt for an account/platform.
+
+    Keeps the graphic track strictly separate from video storyboard prompts:
+      1. ``config/accounts/prompts/graphic/<account>.prompt.md``
+      2. matching section in ``config/accounts/prompts/graphic/platform-adaptations.md``
+      3. ``style_samples.render_prompt_block(account_slug, track="graphic")``
+    """
+    from contentops.workflow import style_samples
+
+    sections: list[str] = []
+    prompt_file = Path(root) / "config" / "accounts" / "prompts" / "graphic" / f"{account_slug}.prompt.md"
+    if prompt_file.is_file():
+        sections.append(prompt_file.read_text(encoding="utf-8").strip())
+
+    adapt_file = Path(root) / "config" / "accounts" / "prompts" / "graphic" / "platform-adaptations.md"
+    if platform_id and adapt_file.is_file():
+        adapt_text = adapt_file.read_text(encoding="utf-8")
+        needle = f"`{platform_id}`"
+        blocks = adapt_text.split("\n## ")
+        for block in blocks[1:]:
+            heading = block.splitlines()[0]
+            if needle in heading:
+                sections.append("## " + block.strip())
+                break
+
+    sections.append(
+        style_samples.render_prompt_block(
+            account_slug,
+            max_per_category=max_per_category,
+            track="graphic",
+            root=Path(root),
+        ).strip()
+    )
+    return "\n\n---\n\n".join(s for s in sections if s) + "\n"

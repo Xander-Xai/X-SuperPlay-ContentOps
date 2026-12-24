@@ -5,14 +5,19 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import uuid
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from contentops.platforms.wcs_bridge import parse_sync_result
 
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "graphic-draft-attempts"
+RETRY_AUTH_SCHEMA = "contentops.draft-attempt-retry/v1"
+RETRY_AUTH_FILE = "retry-authorization.json"
 
 
 @contextmanager
@@ -78,6 +83,38 @@ def _existing_marker_outcome(marker: Path, key: str) -> dict:
             "reason": "已有发送尝试或记录缺失；未再次提交，请人工核验平台草稿"}
 
 
+def _fs_path(path: Path) -> Path:
+    """Use Win32 extended-length paths when deep attempt/retry dirs near MAX_PATH."""
+    if os.name == "nt":
+        raw = os.path.abspath(str(path))
+        if len(raw) >= 240 and not raw.startswith("\\\\?\\"):
+            if raw.startswith("\\\\"):
+                return Path("\\\\?\\UNC\\" + raw[2:])
+            return Path("\\\\?\\" + raw)
+    return path
+
+
+def _retry_authorization(marker: Path, key: str) -> dict | None:
+    """Return one valid, unused no-draft authorization for this exact digest."""
+    try:
+        receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(receipt, dict):
+        return None
+    retry_id = str(receipt.get("retry_id") or "")
+    if (receipt.get("schema") != RETRY_AUTH_SCHEMA
+            or receipt.get("state") != "AUTHORIZED"
+            or receipt.get("attempt_sha256") != key
+            or receipt.get("confirmed_no_draft") is not True
+            or not str(receipt.get("reviewer") or "").strip()
+            or not str(receipt.get("reason") or "").strip()
+            or not re.fullmatch(r"[0-9a-f]{32}", retry_id)):
+        return None
+    retry_marker = _fs_path(marker / "retries" / retry_id)
+    return None if retry_marker.exists() else receipt
+
+
 def existing_attempt_outcome(*, platform, account, article=None, title, cover=None,
                             assets=(), state_root=None, article_bytes=None) -> dict | None:
     """Return the refusal for an existing attempt marker without reserving or sending.
@@ -98,6 +135,20 @@ def existing_attempt_outcome(*, platform, account, article=None, title, cover=No
     marker = (Path(state_root) if state_root else ATTEMPT_ROOT) / key
     if not marker.exists():
         return None
+    if marker.is_symlink() or not marker.is_dir():
+        return {"ok": False, "status": "reconciliation_required", "attempt_id": key[:16],
+                "reason": "发送记录不是安全目录；未再次提交，请人工核验"}
+    authorization = _retry_authorization(marker, key)
+    if authorization:
+        return None
+    try:
+        retry_receipt = json.loads(_fs_path(marker / RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+        retry_id = str(retry_receipt.get("retry_id") or "") if isinstance(retry_receipt, dict) else ""
+        retry_marker = _fs_path(marker / "retries" / retry_id)
+        if retry_id and retry_marker.is_dir():
+            return _existing_marker_outcome(retry_marker, key)
+    except (OSError, ValueError):
+        pass
     return _existing_marker_outcome(marker, key)
 
 
@@ -114,7 +165,21 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
     try:
         marker.mkdir(mode=0o700)
     except FileExistsError:
-        return _existing_marker_outcome(marker, key)
+        if marker.is_symlink() or not marker.is_dir():
+            return {"ok": False, "status": "reconciliation_required", "attempt_id": key[:16],
+                    "reason": "发送记录不是安全目录；未再次提交，请人工核验"}
+        authorization = _retry_authorization(marker, key)
+        if authorization is None:
+            return _existing_marker_outcome(marker, key)
+        retry_marker = _fs_path(marker / "retries" / str(authorization["retry_id"]))
+        try:
+            retry_marker.mkdir(parents=True, mode=0o700)
+            marker = retry_marker
+        except FileExistsError:
+            return _existing_marker_outcome(retry_marker, key)
+        except OSError:
+            return {"ok": False, "status": "attempt_state_unavailable",
+                    "reason": "无法保留经人工授权的重试记录；未提交"}
     except OSError:
         return {"ok": False, "status": "attempt_state_unavailable",
                 "reason": "无法保留本地提交记录；未提交"}
@@ -129,7 +194,8 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
         else:
             url = locator(out)
         if _usable_bridge_locator(url):
-            temp = marker / "confirmed.tmp"
+            marker_fs = _fs_path(marker)
+            temp = _fs_path(marker_fs / "confirmed.tmp")
             with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
                            "w", encoding="utf-8") as receipt:
                 # Retain a comparable receipt fingerprint, not private title or
@@ -139,7 +205,7 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
                           receipt)
                 receipt.flush()
                 os.fsync(receipt.fileno())
-            os.replace(temp, marker / "confirmed.json")
+            os.replace(temp, _fs_path(marker_fs / "confirmed.json"))
             return {"ok": True, "status": "bridge_reported", "attempt_id": attempt_id,
                     "reason": "桥接器报告了草稿；平台及当前账号尚未独立核验",
                     "cli_returncode": out.get("returncode")}
@@ -179,3 +245,41 @@ def reconcile_draft(marker: Path, *, confirmed_url: str, reviewer: str) -> None:
                    "locator_sha256": hashlib.sha256(confirmed_url.encode()).hexdigest()}, receipt)
         receipt.flush()
         os.fsync(receipt.fileno())
+
+
+def authorize_retry(marker: Path, *, reviewer: str, reason: str,
+                    confirmed_no_draft: bool = False) -> dict:
+    """Authorize exactly one new attempt after a human verified no draft exists.
+
+    The old marker stays in place. The next reservation is created below its
+    ``retries/`` directory, making the audit trail append-only.
+    """
+    marker = Path(marker)
+    reviewer_clean = (reviewer or "").strip()
+    reason_clean = (reason or "").strip()
+    key = marker.name
+    if marker.is_symlink() or not marker.is_dir() or not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("Expected an existing direct attempt marker with a SHA-256 name")
+    if not reviewer_clean or not reason_clean:
+        raise ValueError("A named reviewer and retry reason are required")
+    if not confirmed_no_draft:
+        raise ValueError("A human must explicitly confirm that no platform draft exists")
+    if (marker / "manual.json").is_file():
+        raise ValueError("A manually reconciled draft already exists; retry is refused")
+    payload = {
+        "schema": RETRY_AUTH_SCHEMA,
+        "state": "AUTHORIZED",
+        "attempt_sha256": key,
+        "retry_id": uuid.uuid4().hex,
+        "reviewer": reviewer_clean,
+        "reason": reason_clean,
+        "confirmed_no_draft": True,
+        "authorized_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    auth_path = marker / RETRY_AUTH_FILE
+    with auth_path.open("x", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return payload

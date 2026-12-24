@@ -420,8 +420,26 @@ def check(project: Path) -> Dict[str, Any]:
 status = check
 
 
+def can_co_sign_with_copy(report: Dict[str, Any]) -> bool:
+    """True when research is complete/valid and the topic is already chosen by the human.
+
+    For ``USER_TOPIC`` or already-selected ``HOTSPOT_SELECTION`` items, requiring
+    a separate pre-copy sign-off before the author sees the actual copy is pure
+    friction. Callers may co-sign the research receipt during copy approval.
+    """
+    if not isinstance(report, dict):
+        return False
+    if report.get("state") != "AWAITING_APPROVAL":
+        return False
+    if report.get("missing") or report.get("problems"):
+        return False
+    return (report.get("route_mode") == "USER_TOPIC"
+            or report.get("topic_origin") == "HOTSPOT_SELECTION")
+
+
 def approve(project: Path, *, reviewer: str, opinion: str,
-            reviewed_at: Optional[str] = None) -> Dict[str, Any]:
+            reviewed_at: Optional[str] = None,
+            co_signed_with: Optional[str] = None) -> Dict[str, Any]:
     """Write a fingerprint-bound approval. Requires a green artifact check."""
     project = Path(project).resolve()
     if not isinstance(reviewer, str) or not reviewer.strip():
@@ -444,8 +462,14 @@ def approve(project: Path, *, reviewer: str, opinion: str,
         "artifacts_sha256": fingerprint(project),
         "production_ready": False,
         "publish_authorized": False,
-        "note": "Human sign-off on the research phase only; copy review is separate.",
+        "note": (
+            f"Co-signed together with human {co_signed_with}; research artifacts were complete and validated."
+            if co_signed_with
+            else "Human sign-off on the research phase only; copy review is separate."
+        ),
     }
+    if co_signed_with:
+        record["co_signed_with"] = co_signed_with
     path = project / RECEIPT
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as handle:
