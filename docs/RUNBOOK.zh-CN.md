@@ -637,7 +637,7 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 内部视觉诊断可使用手动准备、已锁定的 HyperFrames 0.8.222，走其
 `init --skip-skills --skip-transcribe`、本地字体/GSAP、`check` 指定关键时刻、
 无音频输入的 `render --format png-sequence`。如需静音审片文件，仅对实际
-渲染帧 `-an` 编码。此为实测可用的独立视觉工具，尚非已注册 M5 clip backend；
+渲染帧 `-an` 编码。此为实测可用的独立视觉工具，#423 接入显式本地短镜头导入（不执行 HTML）；
 当前 media-use 的锁定版本不是一般视频执行授权。不另建旁路生产线、不调用
 配音/音乐/音效、不执行不可信下载作品；预演在本地，与公开发布隔离。正式
 交审前检查实际解码的手机画面、公式字形（根号、上下标）、转场、证据遮挡
@@ -648,3 +648,10 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 Attention/Transformer 文案画成无关 LoRA、量化或显存图，也不从名称列表推断
 Q→K→V 或编造矩阵。Manim/Remotion 既有 clip 路径用于 B站原生横版前，仍需
 实证其原生横屏能力，不将硬竖屏当已打通。
+
+HyperFrames 本地短镜头接入（#423 候选）：项目明确选择
+`motion.backend: hyperframes`、`motion.shot_plan`，按
+[动画接入契约](PRD-ANIMATION-SKILLS-INTEGRATION.md)登记独立原生横/竖静音
+MP4。现有素材、事实、技术质检与真人审核仍是同一条主链。导入不执行 HTML、
+不代表运行时获准或作品通过；缺少、改变来源/画幅/镜头计划或实际时长不合时
+明确阻断。真实配音、逐镜人审、平台发布仍未验。

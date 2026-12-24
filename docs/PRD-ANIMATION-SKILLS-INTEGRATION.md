@@ -2,7 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
-> Last verified: 2026-11-17
+> Last verified: 2026-12-25 (Draft #423; local export import, not automated rendering)
 > 状态：**P0 clip render + P3-A/P3-B 已实现（P3-B 单镜头真实导出）** — Remotion 短镜头已在本机渲染并接入 M5 调度；2026-11-17 新增 Manim 单一能力矩阵扩展、两个参数化模板（`math_formula_reveal` / `attention_matrix_flow`）、隔离 venv 真实渲染与 TEST_ONLY e2e 项目。Manim 是 `IMPLEMENTED_NOT_VERIFIED`：已装运行时并本机渲染不等于 VERIFIED，能力矩阵只接受回执证据升级。同日 P3-B 补齐 Motion Canvas 两个参数化模板与适配器：官方导出仍须编辑器交互，不宣称无人值守 CLI；`mc-arch01` 已由编辑器真实导出并经 `--import-editor-export` 回灌、ffprobe/SHA/抽帧与 QC，`mc-state01` 仍为 `EDITOR_EXPORT_REQUIRED`。后端矩阵凭真实回执可显示 `VERIFIED`，但发布、生产与人工审核仍关闭；CI 缺外置 MP4 时明确报告 `REAL_MEDIA_NOT_RUN`。2026-11-17 新增并本机验证 DNA 驱动的 3 秒冲突式 `title_card` 与可信渲染缓存。
 > 本文是需求与验收记录。生成片段不是真实录屏，也不能代替 Founder 审核。
 
@@ -266,3 +266,34 @@ PR #195 复查发现：`register_generated_clip` 每次用 `[envelope]` 整文�
 - 快照区分后端与模板粒度：后端 `motion-canvas` 在 `mc-arch01` 回执证据下为 `VERIFIED`；模板层 `mc-arch01` 为 `REAL_MEDIA_VERIFIED`，`mc-state01` 仍 `EDITOR_EXPORT_REQUIRED`，不继承另一镜头的证据。
 - `tests/test_p3_motion_canvas.py` 在本地有外置 MP4 时重新推导能力矩阵并逐字段比对快照；在 CI 缺失 MP4 时仅校验来源、历史阶段与治理字段，并打印 `REAL_MEDIA_NOT_RUN`。任何情况下 `production_ready`、`publish_authorized` 与人工审核门禁都保持关闭。
 - 唯一合并路径：PR #196 作为最终 squash 集成；#193 与 #195 的提交已按原 SHA 完整包含，合并后只标记 superseded 并关闭，不重复合并。
+
+## HyperFrames 独立本地短镜头导入（Draft #423，2026-12-25）
+
+显式 M5 镜头选择 `hyperframes`，不安装运行时、执行任意 HTML、请求网络、
+生成声音或签署作品。原 0.8.222 media-use pin 只允许离线素材操作。
+项目 `motion/shot-plan.json` 声明分镜与 spec，`script/script.json` 必须有
+对应显式 `visual_shots` 解释型镜头（非 proof）。沿用唯一 M5 主链，亦可用
+`animation_render.py <project> --render --backend hyperframes --spec motion/shot.json
+--placement-id S1 --asset-id HF-S1 --account <account>` 做本地导入。
+
+spec 为 `contentops.hyperframes-import/v1`，填写 backend/runtime_version、
+project_id、account_slug、target（1920x1080 或 1080x1920）、
+placement_id、asset_id、source_asset_id、claim_id、source_sha256（实际 ClaimLedger
+引用 artifact id 到 SHA 的映射）、context_sha256（
+`hyperframes_import._context(..., bind=False)` 返回当前上下文的排序 JSON SHA）、
+duration_s（2–8）、purpose=`visual_support`、
+rights=`SELF_AUTHORED_COMPOSITION`、`motion/exports/` 中 export {path,sha256}、
+composition_files（完整 `motion/composition/` 文件清单，每项 path、sha256、
+origin、license，第三方依赖需 source_url，至少含 index.html、hyperframes.json、
+package-lock.json）。来源、账号/目标、镜头、权利声明、文件增删/变化、未知许可、
+不支持素材均按实阻断。当前仅既有仓内 SourceArtifact 证据路径；外部工作区
+不可假装已支持或为此搬运私密内容。
+导入不执行代码、不证明源代码渲染出该视频，只实测 MP4 H.264/yuv420p、真实
+1:1 SAR/无旋转、无封面冒充视频、无声、30fps 恒定逐帧时间戳、2–8秒、完整解码，
+并绑定实际文件及当前事实/分镜身份。实际镜头时长应匹配现有时间轴，
+不可裁切/补帧冒充对齐。复用 generated_clip 清单，导入失败保留原登记。
+1024 真录屏 intake、事实、权利、人审和发布门不变。
+
+本轮真实工具重新渲染同一个点积解释镜头两个原生画幅，各6秒180帧静音，
+均经现有资料、事实、素材、motion、storyboard 贯通。本轮只证技术导入而非
+成片质量或配音/听审/平台实测；能力表如实记 LOCAL_EXPORT_REQUIRED。

@@ -27,7 +27,7 @@ ACCOUNT_FUTURE = "x-superplay-future-intelligence"
 VIDEO_ACCOUNTS = (ACCOUNT_1024, ACCOUNT_FUTURE)
 
 HUASHU_BACKENDS = ("huashu-art-motion", "huashu-motion")
-CLIP_BACKENDS = ("remotion", "motion-canvas", "manim")
+CLIP_BACKENDS = ("remotion", "motion-canvas", "manim", "hyperframes")
 KNOWN_BACKENDS = HUASHU_BACKENDS + CLIP_BACKENDS
 
 REMOTION_VERSION = "4.0.543"
@@ -594,6 +594,10 @@ def preflight(backend: str, probe: Mapping[str, Any]) -> Dict[str, Any]:
     if probe.get("error"):
         return _blocked(str(probe["error"]), str(probe.get("detail") or "probe failed"), backend=name)
     missing = [item for item in ("node", "ffmpeg") if probe.get(item) is False]
+    if name == "hyperframes":
+        return _blocked("LOCAL_EXPORT_REQUIRED",
+                        "Import a checked project-local HyperFrames export; rendering HTML is not authorized here",
+                        backend=name)
     if name == "remotion":
         if probe.get("browser") is False:
             missing.append("browser")
@@ -853,6 +857,7 @@ CAPABILITY_LOCKS = {
     "huashu-motion": "runtime/huashu-motion.lock.json",
     "manim": "runtime/manim.lock.json",
     "motion-canvas": "runtime/motion-canvas.lock.json",
+    "hyperframes": "runtime/media-use-runtime-baseline.json",
 }
 
 CAPABILITY_TEMPLATES = {
@@ -885,6 +890,7 @@ CAPABILITY_RENDER_ENTRY = {
     "huashu-motion": "scripts/huashu_motion_adapter.py",
     "manim": "scripts/manim_render.py",
     "motion-canvas": "scripts/motion_canvas_adapter.py",
+    "hyperframes": "scripts/animation_render.py",
 }
 
 # Honest default: no backend is render-verified until a receipt-backed evidence
@@ -900,6 +906,7 @@ CAPABILITY_DEFAULT_STATE = {
     # flips either to VERIFIED, and blocking gates outrank historical evidence.
     "manim": "IMPLEMENTED_NOT_VERIFIED",
     "motion-canvas": "IMPLEMENTED_NOT_VERIFIED",
+    "hyperframes": "LOCAL_EXPORT_REQUIRED",
 }
 
 
@@ -948,7 +955,7 @@ def capability_matrix(
             version = MOTION_CANVAS_VERSION
             version_source = "animation_backend.MOTION_CANVAS_VERSION"
         proof = evidence.get(backend)
-        verified = bool(isinstance(proof, Mapping) and proof.get("verified_at")
+        verified = bool(backend != "hyperframes" and isinstance(proof, Mapping) and proof.get("verified_at")
                         and proof.get("sha256") and proof.get("receipt"))
         blocking = str(blocks.get(backend) or "") or None
         # A blocking gate outranks a historical receipt: a currently blocked
@@ -975,14 +982,17 @@ def capability_matrix(
             # Honest export shape. Only an editor-exported, receipt-backed MP4
             # can ever promote motion-canvas to VERIFIED; compiling the Vite
             # project is not a render and must not be recorded as one.
-            "export_mode": ("EDITOR_EXPORT_REQUIRED" if backend == "motion-canvas"
+            "export_mode": ("LOCAL_EXPORT_IMPORT_ONLY" if backend == "hyperframes"
+                            else "EDITOR_EXPORT_REQUIRED" if backend == "motion-canvas"
                             else "HEADLESS"),
             "supported_shot_types": list(CAPABILITY_SHOT_TYPES.get(backend, ())),
             "templates": list(CAPABILITY_TEMPLATES.get(backend, ())),
             "render_entry": CAPABILITY_RENDER_ENTRY.get(backend),
-            "input_contract": PLAN_SCHEMA,
-            "output_contract": SCHEMA,
-            "output_spec": {"width": 1080, "height": 1920, "fps": 30, "codec": "h264",
+            "input_contract": "contentops.hyperframes-import/v1" if backend == "hyperframes" else PLAN_SCHEMA,
+            "output_contract": "contentops.hyperframes-import-receipt/v1" if backend == "hyperframes" else SCHEMA,
+            "output_spec": {**({"native_sizes": [[1080, 1920], [1920, 1080]]}
+                               if backend == "hyperframes" else {"width": 1080, "height": 1920}),
+                            "fps": 30, "codec": "h264",
                             "pix_fmt": "yuv420p", "duration_s": [2, 8], "audio": False},
             "render_verified": verified,
             "render_evidence": dict(proof) if isinstance(proof, Mapping) else None,

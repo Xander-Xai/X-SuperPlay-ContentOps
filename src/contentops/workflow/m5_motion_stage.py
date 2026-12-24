@@ -387,7 +387,20 @@ def stage_motion(
             raise blocked_error(f"{placement_id}: motion asset_id must map to its visual shot")
         if not spec:
             raise blocked_error(f"{placement_id}: motion shot plan has no spec path")
-        if shot_backend in CLIP_BACKENDS:
+        if shot_backend == "hyperframes":
+            if shot.get("purpose") == "test":
+                raise blocked_error("HyperFrames test-only clips cannot enter the visual-support path")
+            if placement_id in rerender_set:
+                raise blocked_error("HyperFrames requires a fresh explicit local export, not automatic rerender")
+            from contentops.media.hyperframes_import import import_clip
+            try:
+                result = import_clip(project, repo_root, spec,
+                                     placement_id=placement_id, asset_id=asset_id,
+                                     account_id=account_id, run=hidden_run)
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+                raise blocked_error(f"HyperFrames local import blocked for {placement_id}: {exc}") from None
+            command = None
+        elif shot_backend in CLIP_BACKENDS:
             command = [python_executable(), str(repo_root / "scripts" / "animation_render.py"),
                        str(project), "--render", "--backend", shot_backend,
                        "--spec", spec, "--placement-id", placement_id,
@@ -411,17 +424,21 @@ def stage_motion(
                        "--asset-id", asset_id, "--json"]
             if placement_id in rerender_set:
                 command.append("--force-render")
-        proc = hidden_run(command, timeout=3600, cwd=str(repo_root),
-                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
-        try:
-            result = json.loads(proc.stdout or "{}")
-        except ValueError:
-            result = {}
+        if command is not None:
+            proc = hidden_run(command, timeout=3600, cwd=str(repo_root),
+                              env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+            try:
+                result = json.loads(proc.stdout or "{}")
+            except ValueError:
+                result = {}
+            returncode, diagnostic = proc.returncode, proc.stderr or proc.stdout
+        else:
+            returncode, diagnostic = 0, "local import returned no execution receipt"
         execution = result.get("execution") or {}
-        if proc.returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
+        if returncode != 0 or execution.get("state") not in ("EXECUTED", "REUSED"):
             detail = (execution.get("error") or
                       (result.get("decision") or {}).get("detail") or
-                      (proc.stderr or proc.stdout or "adapter returned no execution receipt"))
+                      (diagnostic or "adapter returned no execution receipt"))
             raise blocked_error(f"{shot_backend} blocked for {placement_id}: {str(detail)[-700:]}")
         results.append({"placement_id": placement_id, "asset_id": asset_id,
                         "source_asset_id": shot.get("source_asset_id", line.get("asset_id")),
@@ -430,6 +447,7 @@ def stage_motion(
                         "evidence_ref": shot.get("evidence_ref", line.get("evidence_ref")),
                         "content_point": shot.get("content_point", line.get("narration")),
                         "backend": shot_backend,
+                        **({"spec": spec} if shot_backend == "hyperframes" else {}),
                         "motion_syntax": shot.get("motion_syntax", "explicit-shot-plan"),
                         "execution_state": execution.get("state"),
                         "reused_render": execution.get("reused") is True,

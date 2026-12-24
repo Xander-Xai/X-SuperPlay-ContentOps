@@ -44,3 +44,5 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `dc1620d5` |
+
+Draft #423 additionally verifies an explicit HyperFrames local-export import into the existing M5 timeline, two native six-second silent shots. No approved general renderer or complete work is claimed. Main remains separately identified above.

@@ -2593,8 +2593,163 @@ def test_produce_video_cli_requires_strict_for_a_production_run():
         assert run.call_count == 1
 
 
+def _hyperframes_local_project(project: Path, target: str, clip: Path,
+                                *, duration: float = 2.0):
+    """Isolated declared local export. Test input is not a published work."""
+    from contentops.media import hyperframes_import as hf
+    import shutil
+    from PIL import Image
+    account = "x-superplay-future-intelligence"
+    relative = lambda path: path.relative_to(ROOT).as_posix()
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    def write(name, data):
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return path
+    project.mkdir(parents=True, exist_ok=True)
+    config = {"id": project.name, "account_slug": account,
+              "target": {"resolution": target},
+              "motion": {"backend": "hyperframes", "shot_plan": "motion/shot-plan.json"}}
+    proof = project / "sources" / "calculation.md"
+    proof.parent.mkdir(parents=True, exist_ok=True)
+    proof.write_text("For q=(1,2) and three stated keys, dot products are 1, 2, 3.",
+                     encoding="utf-8")
+    write("sources/source-refs.json", {"schema": "contentops.m5-source-refs/v1", "refs": [
+        {"id": "E1", "type": "local_experiment", "path": relative(proof),
+         "title": "Independent toy calculation", "permission": "CREATED_BY_OWNER", "sha256": sha(proof)}]})
+    write("script/claims.json", {"schema": "contentops.claim-ledger/v1", "claims": [
+        {"id": "C1", "text": "Toy dot products", "artifacts": ["E1"],
+         "quotes": ["dot products are 1, 2, 3"]}]})
+    still = project / "assets" / "source.png"
+    still.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (16, 16), (20, 45, 65)).save(still)
+    write("sources/assets.json", {"schema": "contentops.m5-source-assets/v1", "assets": [
+        {"id": "A1", "type": "DIAGRAM", "repo_path": relative(still),
+         "permission": "CREATED_BY_OWNER", "sha256": sha(still), "evidence_capable": False}]})
+    script = {"schema": m5_production.SCRIPT_SCHEMA,
+              "lines": [{"id": "P1", "asset_id": "A1", "claim": "C1",
+                         "narration": "点积计算得到一、二、三。", "caption": "点积"}],
+              "visual_shots": [{"shot_id": "S1", "segment_id": "P1",
+                                "asset_id": "A1", "visual_role": "explain",
+                                "evidence_ref": "C1", "duration_weight": 1}]}
+    write("script/script.json", script)
+    write("motion/shot-plan.json", {"shots": [
+        {"placement_id": "S1", "asset_id": "HF-S1", "source_asset_id": "A1",
+         "backend": "hyperframes", "spec": "motion/shot.json", "duration_s": duration}]})
+    write("project.yaml", config)
+    composition = project / "motion" / "composition"
+    composition.mkdir(parents=True)
+    (composition / "index.html").write_text("<html>fixture not executed</html>", encoding="utf-8")
+    for name in ("hyperframes.json", "package-lock.json"):
+        (composition / name).write_text("{}", encoding="utf-8")
+    output = project / "motion" / "exports" / "clip.mp4"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(clip, output)
+    files = [{"path": part.relative_to(project).as_posix(), "sha256": sha(part),
+              "origin": "SELF_AUTHORED", "license": "SELF_AUTHORED"}
+             for part in sorted(composition.rglob("*")) if part.is_file()]
+    raw = {"schema": hf.SCHEMA, "backend": "hyperframes", "runtime_version": hf.VERSION,
+           "project_id": project.name, "account_slug": account, "target": target,
+           "placement_id": "S1", "asset_id": "HF-S1", "source_asset_id": "A1",
+           "claim_id": "C1", "source_sha256": {"E1": sha(proof)},
+           "purpose": "visual_support", "rights": "SELF_AUTHORED_COMPOSITION",
+           "composition_files": files, "export": {"path": output.relative_to(project).as_posix(),
+                                                    "sha256": sha(output)}, "duration_s": duration}
+    raw["context_sha256"] = hf._canonical_sha(hf._context(
+        project, ROOT, raw, "S1", "HF-S1", account, bind=False))
+    spec = write("motion/shot.json", raw)
+    return config, script, spec, output
+
+
+def test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_inputs():
+    """True silent diagnostic media; neither real platform nor human approval."""
+    import shutil
+    from process_utils import hidden_run
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        print("[skip] ffmpeg/ffprobe unavailable")
+        return
+
+    def refuses(call, substring):
+        try:
+            call()
+        except (ValueError, RuntimeError) as exc:
+            assert substring in str(exc), exc
+        else:
+            raise AssertionError(f"expected refusal {substring}")
+
+    local = ROOT / "projects" / "_local"
+    local.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=local) as folder:
+        root = Path(folder)
+        for target in ("1920x1080", "1080x1920"):
+            video = root / (target + ".mp4")
+            cmd = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                   "testsrc2=size=" + target + ":rate=30:duration=2", "-an",
+                   "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-y", str(video)]
+            proc = hidden_run(cmd, timeout=60)
+            assert proc.returncode == 0 and video.is_file(), proc.stderr
+            project = root / target
+            config, script, spec, output = _hyperframes_local_project(project, target, video)
+            narration = {"lines": [{"line_id": "P1", "start": 0, "duration": 2.0}],
+                         "duration_s": 2.0, "voice_provider": "unrun-test-timing"}
+            state = m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                narration=narration)
+            assert state == {"state": "OK", "backend": "hyperframes", "shots": 1}, state
+            assets = m5_production.stage_assets(project)
+            assert assets["HF-S1"]["generated"] and not assets["HF-S1"]["evidence_capable"]
+            board = m5_production.stage_storyboard(project, config, script, narration, {}, assets)
+            assert board["storyboard"]["size"] == target
+            assert board["storyboard"]["shots"][0]["video"] == output.relative_to(ROOT).as_posix()
+            assert board["storyboard"]["generated_visuals"]["asset_ids"] == ["HF-S1"]
+            receipt = project / "receipts" / "hyperframes-S1.json"
+            saved = receipt.read_bytes()
+            old_source = (project / "sources/assets.json").read_bytes()
+            old_board = board["path"].read_bytes()
+            assert not json.loads(saved)["production_ready"]
+            assert not json.loads(saved)["runtime_render_verified"]
+            from contentops.workflow.m5_review_stage import delivery_context
+            context = delivery_context(project, ROOT)
+            assert context and context["source_authority"]["hyperframes_imports"]
+            html = project / "motion/composition/index.html"
+            old_html = html.read_bytes()
+            html.write_bytes(old_html + b" changed")
+            assert delivery_context(project, ROOT) is None, "stale composition must revoke handoff context"
+            html.write_bytes(old_html)
+            assert delivery_context(project, ROOT) == context
+            long = {**narration, "lines": [{**narration["lines"][0], "duration": 3.0}],
+                    "duration_s": 3.0}
+            refuses(lambda: m5_production.stage_storyboard(project, config, script, long, {}, assets),
+                    "duration no longer matches")
+            original = spec.read_bytes()
+            raw = json.loads(original)
+            raw["target"] = "1080x1920" if target == "1920x1080" else "1920x1080"
+            spec.write_text(json.dumps(raw), encoding="utf-8")
+            refuses(lambda: m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                        narration=narration), "NATIVE_TARGET_MISMATCH")
+            spec.write_bytes(original)
+            proof = project / "sources/calculation.md"
+            evidence = proof.read_bytes()
+            proof.write_bytes(evidence + b" changed")
+            refuses(lambda: m5_production.stage_storyboard(project, config, script, narration, {}, assets),
+                    "stale")
+            proof.write_bytes(evidence)
+            export = output.read_bytes()
+            output.write_bytes(export + b"changed")
+            refuses(lambda: m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                        narration=narration), "INPUT_HASH_MISMATCH")
+            output.write_bytes(export)
+            assert receipt.read_bytes() == saved
+            assert (project / "sources/assets.json").read_bytes() == old_source
+            assert board["path"].read_bytes() == old_board
+        assert animation_backend.preflight("hyperframes", {})["code"] == "LOCAL_EXPORT_REQUIRED"
+        cap = animation_backend.capability_matrix(ROOT)["backends"]["hyperframes"]
+        assert cap["export_mode"] == "LOCAL_EXPORT_IMPORT_ONLY" and not cap["render_verified"]
+
+
 def main() -> int:
-    tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
+    tests = (test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_inputs,
+             test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
              test_produce_refuses_an_undecided_bookend_before_building,
              test_a_recorded_no_bookend_decision_is_honoured_not_failed,

@@ -163,5 +163,7 @@ LoRA 图，也不强制所有东西做3D。专业制作参考 [原始 Attention 
 [HyperFrames 官方指南](https://github.com/heygen-com/hyperframes) 与
 [KaTeX API](https://katex.org/docs/api.html)。内部可按需用固定版本工具验证关键帧、
 可读性与正确公式；只有显式接入现有 motion→素材权利→M5 的实际受审路径，
-才算完成该能力。现状 HyperFrames standalone 视觉诊断与 M5 专属 clip 登记是
-不同层级；不得把临时验证工程、平台规格、截图或静音 MP4 标作真实作品通过。
+才算完成该能力。#423 已实跑 HyperFrames 0.8.222 两个6秒、180帧的独立
+横/竖短镜头，经现有 generated_clip、事实与素材门、M5 motion→storyboard
+实际取用。导入为 LOCAL_EXPORT_IMPORT_ONLY，不开放自动渲染或外部渠道。
+不得把静音短镜头、平台规格、截图或技术通过标为真人审美、听审或真实平台作品通过。

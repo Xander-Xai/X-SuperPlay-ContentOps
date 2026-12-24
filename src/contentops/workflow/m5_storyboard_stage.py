@@ -94,9 +94,10 @@ def stage_storyboard(
 
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
-    motion_configured = (config.get("motion") or {}).get("backend") in {
-        "huashu-art-motion", "huashu-motion", "art-motion", "motion",
-    }
+    from contentops.media.animation_backend import CLIP_BACKENDS, HUASHU_BACKENDS, normalize_backend
+    motion_configured = normalize_backend((config.get("motion") or {}).get("backend")) in (
+        CLIP_BACKENDS + HUASHU_BACKENDS)
+    imported_clips = {}
     if motion_configured and not motion_receipt.is_file():
         raise blocked_error("motion backend was requested but no motion-stage receipt was written")
     if motion_receipt.is_file():
@@ -104,6 +105,9 @@ def stage_storyboard(
             motion_data = json.loads(motion_receipt.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise blocked_error(f"motion stage receipt is invalid: {exc}") from None
+        if (normalize_backend((config.get("motion") or {}).get("backend")) == "hyperframes"
+                and motion_data.get("state") != "OK"):
+            raise blocked_error("HyperFrames requires a current successful motion-stage receipt")
         if motion_data.get("state") == "OK":
             expected_script_sha = payload_sha256(script)
             if motion_data.get("script_sha256") != expected_script_sha:
@@ -115,6 +119,38 @@ def stage_storyboard(
                     for row in motion_data.get("shots", [])
                     if row.get("placement_id") and row.get("asset_id")
                 }
+                for row in motion_data.get("shots", []):
+                    if row.get("backend") != "hyperframes":
+                        continue
+                    from contentops.media.hyperframes_import import verify_registered
+                    from process_utils import hidden_run
+                    try:
+                        clip = verify_registered(project, repo_root, row,
+                                                 account_id=str(config.get("account_slug") or ""),
+                                                 run=hidden_run)
+                    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
+                        raise blocked_error(f"HyperFrames storyboard import is stale: {exc}") from None
+                    selected = assets.get(str(row["asset_id"])) or {}
+                    if (selected.get("sha256") != clip["sha256"]
+                            or (repo_root / str(selected.get("repo_path") or "")).resolve()
+                            != (project / clip["output"]).resolve()):
+                        raise blocked_error("HyperFrames registered asset identity changed")
+                    imported_clips[str(row["placement_id"])] = clip
+    if (config.get("motion") or {}).get("shot_plan") or imported_clips:
+        from contentops.media.hyperframes_import import planned_rows
+        try:
+            expected_imports = planned_rows(project, config)
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+            raise blocked_error(f"motion plan unavailable: {exc}") from None
+        if expected_imports or imported_clips:
+            expected = {str(row.get("placement_id") or row.get("id")):
+                        (str(row.get("asset_id") or row.get("placement_id") or row.get("id")),
+                         str(row.get("spec") or ""))
+                        for row in expected_imports}
+            actual = {key: (value["context"]["asset_id"], value["spec"])
+                      for key, value in imported_clips.items()}
+            if expected != actual:
+                raise blocked_error("HyperFrames current motion plan differs from the imported shots")
     storyboard_lines = []
     for original in script["lines"]:
         line = dict(original)
@@ -158,6 +194,12 @@ def stage_storyboard(
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
     shots = align(shots, narration["lines"])
+    if set(imported_clips) - {str(shot.get("shot_id") or "") for shot in shots}:
+        raise blocked_error("HyperFrames motion receipt is not used by the current storyboard")
+    for shot in shots:
+        imported = imported_clips.get(str(shot.get("shot_id") or ""))
+        if imported and abs(float(shot["duration_s"]) - imported["duration_s"]) > 0.05:
+            raise blocked_error("HyperFrames clip duration no longer matches measured shot; export the current shot again")
     target = (config.get("target") or {}).get("resolution", "1080x1920")
     generated_visual_ids = sorted({
         str(shot.get("asset_id")) for shot in shots

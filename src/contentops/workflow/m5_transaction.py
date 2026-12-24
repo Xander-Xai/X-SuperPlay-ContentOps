@@ -288,6 +288,20 @@ def packaging(project: Path, *, write: bool):
 
 
 @contextmanager
+def motion_import(project: Path):
+    """A local clip import shares the real project lock, including M5's own process."""
+    project = Path(project).resolve(strict=True)
+    prior = _ACTIVE.get()
+    if prior is not None:
+        if prior["project"] != project or prior["pid"] != os.getpid():
+            raise VideoTransactionError("VIDEO_TRANSACTION_NESTED_TARGET_MISMATCH")
+        yield
+    else:
+        with packaging(project, write=True):
+            yield
+
+
+@contextmanager
 def quality(project: Path, target: str):
     """Select one local MP4 and a QC output scope under the producer lock.
 

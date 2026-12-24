@@ -184,6 +184,17 @@ def checkout_state(project: Path, *, repo_root: Path) -> Dict[str, Any]:
 
     main_root = main_checkout_root(repo_root)
     if main_root is None:
+        # Bare-backed linked worktrees have a valid common Git directory that
+        # is not called ".git". Only allow the documented local sandbox if Git
+        # independently proves it is ignored AND has no tracked files.
+        if local_sandbox:
+            ignored = _git(repo_root, "check-ignore", "--quiet", "--", relative.as_posix())
+            tracked = _git(repo_root, "ls-files", "--", relative.as_posix())
+            if (ignored is not None and ignored.returncode == 0
+                    and tracked is not None and tracked.returncode == 0 and not tracked.stdout.strip()):
+                return {"allowed": True, "reason": "LOCAL_SANDBOX",
+                        "checkout": "WORKTREE_OR_UNKNOWN", "project": relative.as_posix(),
+                        "local_sandbox": True, "dirty_count": 0, "dirty_paths": []}
         return {
             "allowed": False,
             "reason": "GIT_UNAVAILABLE",

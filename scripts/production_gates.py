@@ -67,7 +67,7 @@ GATES = (
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
+MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "hyperframes", "none")
 YES_NO = ("yes", "no")
 
 
@@ -521,6 +521,32 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if (normalize_backend(motion_backend) in HUASHU_BACKENDS
                 and not _motion_runtime_present(root)):
             problems.append("the Huashu motion runtime is not discoverable on this host")
+        # Read only the explicit shot plan and validate every imported shot
+        # before narration, avatar or any provider may execute. No HTML runs.
+        try:
+            import yaml
+            from contentops.media import hyperframes_import
+            from process_utils import hidden_run as motion_probe
+            config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+            if isinstance(config, dict):
+                motion_config = config.get("motion") or {}
+                if normalize_backend(motion_backend) == "hyperframes" or motion_config.get("shot_plan"):
+                    rows = hyperframes_import.planned_rows(project, config)
+                    if normalize_backend(motion_backend) == "hyperframes" and not rows:
+                        raise ValueError("HYPERFRAMES_EXPLICIT_SHOT_PLAN_REQUIRED")
+                    for row in rows:
+                        placement = str(row.get("placement_id") or row.get("id") or "")
+                        asset = str(row.get("asset_id") or placement)
+                        hyperframes_import.validate(
+                            project, root, str(row.get("spec") or ""), placement_id=placement,
+                            asset_id=asset, account_id=str(intent.get("account_slug") or ""),
+                            run=motion_probe)
+                        if intent.get("account_slug") == "x-superplay-1024":
+                            from animation_render import _has_other_recording
+                            if not _has_other_recording(project, asset):
+                                raise ValueError("HYPERFRAMES_MISSING_REAL_RECORDING")
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError) as exc:
+            problems.append("explicit local motion plan needs repair: " + str(exc))
 
     if intent.get("bgm_policy") == "local-asset":
         import os

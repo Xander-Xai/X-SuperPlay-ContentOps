@@ -145,6 +145,29 @@ def test_local_sandbox_is_exempt_even_when_dirty():
 
 
 @test
+def test_bare_backed_worktree_allows_only_proven_gitignored_local_sandbox():
+    with tempfile.TemporaryDirectory() as tmp:
+        reset_cache()
+        base = Path(tmp)
+        repo = _make_repo(base)
+        (repo / ".gitignore").write_text("projects/_local/run-*/\n", encoding="utf-8")
+        _git(repo, "add", ".gitignore")
+        _git(repo, "-c", "user.email=t@example.invalid", "-c", "user.name=test",
+             "commit", "-qm", "fixture ignored outputs")
+        bare = base / "bare.git"
+        _git(base, "clone", "--bare", str(repo), str(bare))
+        work = base / "linked"
+        _git(bare, "worktree", "add", "--detach", str(work), "HEAD")
+        local = work / "projects/_local/run-proven"
+        local.mkdir(parents=True)
+        assert checkout_state(local, repo_root=work)["reason"] == "LOCAL_SANDBOX"
+        ordinary = work / "projects/_local/not-ignored"
+        ordinary.mkdir(parents=True)
+        assert not checkout_state(ordinary, repo_root=work)["allowed"]
+        assert not checkout_state(work / "projects/demo", repo_root=work)["allowed"]
+
+
+@test
 def test_project_outside_the_repository_is_not_judged():
     with tempfile.TemporaryDirectory() as tmp:
         reset_cache()

@@ -76,11 +76,17 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                         "grill_state": grill.get("status"),
                         "grill_sha256": grill.get("grill_sha256"),
                         "grill_receipt_sha256": sha(project / creator_grill.RECEIPT)}
+        motion = data.get("motion") or {}
+        if motion.get("shot_plan") or motion.get("backend") == "hyperframes":
+            from contentops.media.hyperframes_import import delivery_authority
+            imported = delivery_authority(project, root, data)
+            if imported is not None:
+                authority["hyperframes_imports"] = imported
         return {"schema": "contentops.video-selection-context/v1", "account": account,
                 **({"video_slot": slot, "slot_research": research} if slot is not None else {}),
                 "account_dna_sha256": dna, "project_config_sha256": sha(config), "bundle": bundle,
                 "film_source_sha256": film_fingerprint(project), "source_authority": authority}
-    except (OSError, ValueError, TypeError, AttributeError, KeyError, yaml.YAMLError):
+    except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError, yaml.YAMLError):
         return None
 
 

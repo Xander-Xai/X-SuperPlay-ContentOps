@@ -909,9 +909,13 @@ For an internal visual-treatment diagnostic, an explicitly provisioned pinned
 HyperFrames 0.8.222 can use its own `init --skip-skills --skip-transcribe`,
 local fonts and GSAP, `check` with key times, and `render --format png-sequence`
 with no audio inputs. Encode only those actual frames with `-an` if a silent
-review file is needed. This is an observed standalone visual tool, not yet a
-registered M5 clip backend. The current media-use pin supplies no general video
-execution grant. Do not create an unreviewed competing production path, call
+review file is needed. Draft #423 connects the explicit, independently supplied
+short export to the existing M5 motion/asset/storyboard chain: choose
+`motion.backend: hyperframes`, an explicit `motion.shot_plan` and the import
+contract in [Animation specification](PRD-ANIMATION-SKILLS-INTEGRATION.en.md).
+The adapter verifies bytes, sources, rights declarations, native dimensions
+and silent 30fps frames; it does not execute HTML or attest to the export's
+renderer. The current media-use pin supplies no general video execution grant. Do not create an unreviewed competing production path, call
 TTS/music/effects, or run arbitrary downloaded compositions; keep the project
 local and separate from publication. Check actual decoded phone-width frames,
 math glyphs, transitions, evidence overlays and visual dwell time before

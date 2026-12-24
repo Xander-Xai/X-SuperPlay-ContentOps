@@ -342,3 +342,5 @@ readable. A moving table without a new fact is not quality evidence. Retain
 tool warnings and obtain cold review; silent visual treatments remain outside
 human voice, bilingual subtitle sync and platform acceptance. The existing
 100-point scorecard and publication boundary remain unchanged.
+
+HyperFrames local imported motion: native size, silent real frames, source/claim and shot identity, full decode and measured planned duration are technical prerequisites. The clip is illustrative, not evidence, and still pending human review.
