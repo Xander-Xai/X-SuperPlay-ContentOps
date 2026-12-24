@@ -1,5 +1,6 @@
 """Shared rendered-article image selectors; no platform or provider dependencies."""
 import re
+from collections.abc import Callable
 
 
 _ARTICLE_FENCE = re.compile(r" {0,3}```[A-Za-z0-9_+-]*[ \t]*")
@@ -46,3 +47,21 @@ def article_image_refs(text: str) -> list[str]:
     """Referenced paths for planning and visual review, including raw HTML."""
     visible = _visible_source(text)
     return [ref for _alt, ref in _MD_IMAGE.findall(visible)] + _HTML_IMAGE.findall(visible)
+
+
+def substitute_visible_image_refs(
+    pattern: re.Pattern[str], replace: Callable[[re.Match[str]], str], line: str,
+) -> str:
+    """Transform real image syntax on a non-fenced line; leave literal examples byte-for-byte."""
+    spans = iter(_ARTICLE_CODE_SPAN.finditer(line))
+    active = next(spans, None)
+
+    def guarded(match: re.Match[str]) -> str:
+        nonlocal active
+        while active is not None and active.end() <= match.start():
+            active = next(spans, None)
+        if active is not None and active.start() <= match.start() < active.end():
+            return match.group(0)
+        return replace(match)
+
+    return pattern.sub(guarded, line)

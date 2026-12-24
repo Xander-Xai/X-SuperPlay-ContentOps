@@ -51,18 +51,10 @@ class ZhihuLintResult:
 
 
 def extract_markdown_images(md_text: str) -> list[tuple[str, str]]:
-    """Return list of ``(alt, src)`` for Markdown images outside code fences."""
-    results: list[tuple[str, str]] = []
-    in_fence = False
-    for line in md_text.splitlines():
-        if _FENCE_RE.match(line.strip()):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        for match in _MD_IMAGE_RE.finditer(line):
-            results.append((match.group(1).strip(), match.group(2).strip()))
-    return results
+    """Select real Markdown images without treating literal examples as media."""
+    from contentops.graphic_article_images import markdown_image_items
+
+    return [(alt.strip(), ref.strip()) for alt, ref in markdown_image_items(md_text)]
 
 
 def strip_leading_duplicate_h1(md_text: str, title: str) -> str:
@@ -93,6 +85,8 @@ def normalize_zhihu_markdown(md_text: str, *, title: str, project_dir: Path) -> 
       can upload them regardless of its own cwd
     - Ensures blank lines around headings and image paragraphs
     """
+    from contentops.graphic_article_images import substitute_visible_image_refs
+
     cleaned = strip_leading_duplicate_h1(md_text, title)
     out_lines: list[str] = []
     in_fence = False
@@ -116,7 +110,7 @@ def normalize_zhihu_markdown(md_text: str, *, title: str, project_dir: Path) -> 
             out_lines.append(raw)
             continue
 
-        line = _MD_IMAGE_RE.sub(_resolve_img, raw)
+        line = substitute_visible_image_refs(_MD_IMAGE_RE, _resolve_img, raw)
         is_heading = bool(_HEADING_RE.match(line.strip()))
         is_img = bool(_MD_IMAGE_RE.fullmatch(line.strip()))
         if (is_heading or is_img) and out_lines and out_lines[-1].strip():
