@@ -6,10 +6,58 @@ never approves production or publication; bundle changes revoke prior review.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
+
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from contentops.paths import relative_label
+
+
+def delivery_context(project: Path, root: Path) -> dict | None:
+    """Re-read the portable identity of the episode, account and actual Bundle.
+
+    No named account, invalid/missing declared bundle, or an unbound old
+    production is never evidence for a platform handoff. No external calls.
+    """
+    import yaml
+    from contentops.content_kernel.handoff import handoff_filename, verify_bundle_unchanged
+    from contentops.workflow.copy_review import film_fingerprint
+
+    def sha(path: Path):
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+    try:
+        config = project / "project.yaml"
+        data = yaml.safe_load(config.read_text(encoding="utf-8"))
+        account = data.get("account_slug")
+        if not isinstance(account, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", account):
+            return None
+        dna = sha(root / "config" / "accounts" / (account + ".json"))
+        if not dna:
+            return None
+        bundle = None
+        if data.get("content_bundle") is not None:
+            handoff = json.loads((project / "receipts" / handoff_filename("VIDEO")).read_text(encoding="utf-8"))
+            verify_bundle_unchanged(handoff, repo_root=root, project_dir=project)
+            if not handoff.get("bundle_id") or not handoff.get("bundle_sha256"):
+                return None
+            bundle = {"id": handoff["bundle_id"], "sha256": handoff["bundle_sha256"]}
+        authority = {p: sha(project / p) for p in (
+            "00_brief/brief.json", "00_brief/evidence-pack.json", "00_brief/source-permissions.json",
+            "sources/assets.json", "sources/source-refs.json", "script/asset-map.json")}
+        return {"schema": "contentops.video-selection-context/v1", "account": account,
+                "account_dna_sha256": dna, "project_config_sha256": sha(config), "bundle": bundle,
+                "film_source_sha256": film_fingerprint(project), "source_authority": authority}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, yaml.YAMLError):
+        return None
+
+
+def platform_text_digest(project: Path) -> str | None:
+    path = project / "script/platform-copy.json"
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
 def stage_review(
@@ -48,7 +96,10 @@ def stage_review(
     voice_quality = (voice_check.get("voice_quality")
                      or voice_check.get("voice_provider") or "unknown")
 
+    context = delivery_context(project, Path(__file__).resolve().parents[3])
     payload = {
+        "delivery_context": context,
+        "platform_text_sha256": platform_text_digest(project),
         "project": relative_label(project),
         "video": f"{relative_label(project)}/final/{slug}.mp4",
         "video_target": video_target,

@@ -119,6 +119,30 @@ def test_valid_bundle_writes_a_video_handoff():
         assert saved["publish_authorized"] is False
 
 
+def test_delivery_context_validates_a_real_bundle_handoff_without_mutating_it():
+    from contentops.workflow.m5_review_stage import delivery_context
+    with tempfile.TemporaryDirectory() as tmp:
+        project = _project(Path(tmp))
+        data = {"id": "bundle-video", "account_slug": "x-superplay-1024", "content_bundle": {
+            "path": "bundle.json", "account": "explorer",
+            "source_map": {"SRC-20261102-002": "SRC-RUNTIME-002"}}}
+        (project / "project.yaml").write_text(json.dumps(data), encoding="utf-8")
+        stage = m5_production.stage_bundle(project, data)
+        context = delivery_context(project, ROOT)
+        assert context["bundle"] == {"id": stage["bundle_id"], "sha256": stage["bundle_sha256"]}
+        handoff = project / stage["handoff"]
+        before = handoff.read_bytes()
+        bundle = project / "bundle.json"
+        original = bundle.read_bytes()
+        doc = json.loads(original)
+        doc["account_treatments"]["explorer"]["narrative_angle"] = "A new editorial angle"
+        bundle.write_text(json.dumps(doc), encoding="utf-8")
+        assert delivery_context(project, ROOT) is None
+        assert handoff.read_bytes() == before
+        bundle.write_bytes(original)
+        assert delivery_context(project, ROOT) == context
+
+
 def test_handoff_path_survives_a_windows_short_path_alias():
     """The caller may pass a project path living under an 8.3-aliased parent.
 

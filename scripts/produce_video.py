@@ -820,7 +820,9 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             )
         technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
         state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
+        from contentops.workflow.m5_review_stage import delivery_context
         receipt.update({"state": state, "video": graded_target,
+                        "delivery_context": delivery_context(project, ROOT),
                         "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
                         "rendered": True, "technical_qc": technical_qc,
                         "historical_qc_exception": decision["historical_exception"],

@@ -61,6 +61,7 @@ from contentops.media.qc_canonical import (  # noqa: E402
     CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
 )
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
+from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
 from process_utils import hidden_run, interactive_run  # noqa: E402
 
 SAU_ROOT = ROOT / ".runtime" / "sau"
@@ -204,8 +205,12 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
         raise DeliverySelectionError("SELECTED_QC_REQUIRED: selected version and current QC disagree")
     if not matches_graded_video(qc, video):
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    context = delivery_context(project_dir, ROOT)
+    if not context or production.get("delivery_context") != context:
+        raise DeliverySelectionError("PRODUCTION_CONTEXT_CHANGED: rerun STRICT production and review this account, Bundle and episode; old receipts cannot authorize handoff")
     return video, {
         "scope": "TECHNICAL_QC_BOUND",
+        "delivery_context": context,
         "target": target,
         "sha256": digest,
         "production_receipt": "receipts/produce-video.json",
@@ -548,6 +553,11 @@ def _apply_review_state(project_dir: Path, package: dict[str, Any]) -> dict[str,
         review.get("decision") in ("APPROVE", "APPROVED")
         and all(isinstance(review.get(key), str) and review[key].strip()
                 for key in ("reviewer", "reviewed_at"))
+        and selection.get("delivery_context") is not None
+        and review.get("delivery_context") == selection["delivery_context"]
+        and review.get("platform_text_sha256") == platform_text_digest(project_dir)
+        and review.get("bundle_sha256") == (selection["delivery_context"].get("bundle") or {}).get("sha256")
+        and review.get("bundle_id") == (selection["delivery_context"].get("bundle") or {}).get("id")
         and review.get("video_target") == selection["target"]
         and review.get("video_sha256") == selection["sha256"]
     )
@@ -657,8 +667,12 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     media = _probe(video)
     if not diagnostic and media["sha256"] != selection["sha256"]:
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
-    variant_selection = _validate_requested_variant(
-        project_dir, video, selection, media, getattr(args, "variant", None))
+    request = getattr(args, "variant", None)
+    derivative = (((account.get("render") or {}).get("canvas") or {}).get("derivative") or {})
+    if (not diagnostic and targets == ["bilibili"] and derivative.get("platform") == "bilibili"
+            and derivative.get("orientation") == "horizontal" and not request):
+        request = "horizontal"
+    variant_selection = _validate_requested_variant(project_dir, video, selection, media, request)
     caption_source = _caption_package_reference(project_dir)
     hook = _hook_end(project_dir)
 

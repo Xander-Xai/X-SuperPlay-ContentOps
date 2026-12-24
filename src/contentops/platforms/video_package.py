@@ -262,6 +262,12 @@ def build(
         draft = {**dna, **{f: item[f] for f in (*fields, "hashtags")}, "platform_roles": {}}
         shaped = shape_metadata(pid, draft, hook_s=hook_s)
         issues = list(shaped["issues"])
+        derivative = (((dna.get("render") or {}).get("canvas") or {}).get("derivative") or {})
+        if (pid == "bilibili" and derivative.get("platform") == pid
+                and derivative.get("orientation") == "horizontal" and not native_bilibili_horizontal):
+            issues.append({"code": "ACCOUNT_NATIVE_HORIZONTAL_REQUIRED", "field": "media",
+                           "severity": video_specs.ISSUE_BLOCKER,
+                           "detail": "本账号为 B 站指定横版。请选择并审核原生横向重排，不沿用竖片或模糊填边。"})
         if not valid:
             issues.append({"code": "PROJECT_PLATFORM_COPY_REQUIRED", "field": "metadata",
                            "severity": video_specs.ISSUE_BLOCKER,

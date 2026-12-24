@@ -553,6 +553,13 @@ def _test_media(path: Path, color: str, duration: int, size: str = "144x256") ->
     assert result.returncode == 0
 
 
+def _fixture_binding(project: Path) -> dict:
+    # Synthetic evidence only. The production writer and approval template own this in a real run.
+    from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
+    return {"delivery_context": delivery_context(project, ROOT),
+            "platform_text_sha256": platform_text_digest(project)}
+
+
 def _select_media(project: Path, video: Path) -> str:
     target = f"project://final/{video.name}"
     digest = hashlib.sha256(video.read_bytes()).hexdigest()
@@ -565,7 +572,7 @@ def _select_media(project: Path, video: Path) -> str:
     }), encoding="utf-8")
     (receipts / "produce-video.json").write_text(json.dumps({
         "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
-        "video": target, "video_sha256": digest, "qc_receipt": qc,
+        "video": target, "video_sha256": digest, "qc_receipt": qc, **_fixture_binding(project),
     }), encoding="utf-8")
     return digest
 
@@ -603,7 +610,7 @@ def test_video_cli_binds_real_media_and_refuses_stale_selection() -> None:
         assert info["media"]["duration_s"] == 1.0
         assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
         review = project / "receipts" / "human-review.json"
-        approve = {"decision": "APPROVE", "reviewer": "synthetic fixture",
+        approve = {**_fixture_binding(project), "decision": "APPROVE", "reviewer": "synthetic fixture",
                    "reviewed_at": "2026-12-19T00:00:00Z", "video_target": info["video_selection"]["target"]}
         review.write_text(json.dumps(approve), encoding="utf-8")
         assert _cli(project, "status")[1]["video_review"] == "AWAITING_VIDEO_REVIEW"
@@ -657,10 +664,10 @@ def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:
         _, diag = _cli(project, "plan", "--diagnostic-video", landscape.name, "--variant", "horizontal")
         assert diag["state"] == "DIAGNOSTIC_ONLY" and diag["variant_selection"]["actual"] == "horizontal"
 
-        digest = _select_media(project, landscape)
         config.write_text("account_slug: x-superplay-1024\ntarget:\n  platform: bilibili\n"
                           "  resolution: 1920x1080\n  native_relayout: true\n", encoding="utf-8")
         (project / "script/storyboard.json").write_text('{"size":"1920x1080"}', encoding="utf-8")
+        digest = _select_media(project, landscape)
         qc = project / "receipts/qc-report-landscape.json"
         loaded = json.loads(qc.read_text(encoding="utf-8"))
         _, info = _cli(project, "plan", "--variant", "horizontal")
@@ -670,7 +677,7 @@ def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:
         _, info = _cli(project, "plan", "--variant", "horizontal")
         assert info["reason"].startswith("VIDEO_REVIEW_REQUIRED"), info
         approval = project / "receipts/human-review.json"
-        approval.write_text(json.dumps({
+        approval.write_text(json.dumps({**_fixture_binding(project),
             "decision": "APPROVE", "reviewer": "synthetic fixture", "reviewed_at": "2026-12-19T00:00:00Z",
             "video_target": "project://final/landscape.mp4", "video_sha256": digest,
         }), encoding="utf-8")
@@ -799,7 +806,7 @@ def test_video_package_moves_with_selected_file_and_thumbnails():
         _test_media(video, "blue", 1)
         digest = _select_media(former, video)
         review = former / "receipts/human-review.json"
-        review.write_text(json.dumps({"decision": "APPROVE", "reviewer": "fixture",
+        review.write_text(json.dumps({**_fixture_binding(former), "decision": "APPROVE", "reviewer": "fixture",
             "reviewed_at": "2026-12-19T00:00:00Z", "video_target": "project://final/clip.mp4",
             "video_sha256": digest}), encoding="utf-8")
         caption = former / "assets/captions/default.srt"
@@ -897,13 +904,16 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
         path = project / "final/timing-test.mp4"
         _test_media(path, "blue", 1)
         digest = _select_media(project, path)
-        (project / "receipts/human-review.json").write_text(json.dumps({
-            "decision": "APPROVE", "reviewer": "test fixture, not a human acceptance",
-            "reviewed_at": "2026-12-24T00:00:00Z", "video_target": "project://final/timing-test.mp4",
-            "video_sha256": digest}), encoding="utf-8")
+        approval = project / "receipts/human-review.json"
+        def sign_fixture():
+            approval.write_text(json.dumps({**_fixture_binding(project),
+                "decision": "APPROVE", "reviewer": "test fixture, not a human acceptance",
+                "reviewed_at": "2026-12-24T00:00:00Z", "video_target": "project://final/timing-test.mp4",
+                "video_sha256": digest}), encoding="utf-8")
         textfile = project / "script/platform-copy.json"
         docs = {p: {"title": "Git " + p[:8], "description": "Fixture: two parent commits.", "hashtags": ["git"]} for p in pids}
         textfile.write_text(json.dumps(docs), encoding="utf-8")
+        sign_fixture()
         # A signed video alone cannot substitute for this episode's signed platform texts.
         _, missing = _cli(project, "plan", "--platforms", "bilibili", "--tid", "231")
         assert "PROJECT_PLATFORM_COPY_REQUIRED" in missing["platforms"][0]["issues"]
@@ -936,11 +946,52 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
         copy_review.decide(project, status_value="APPROVED", reviewer="fixture", opinion="second topic fixture",
                            reviewed_at="2026-12-24T00:10:00Z")
         _, ready = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
+        assert ready["video_review"] == "AWAITING_VIDEO_REVIEW"
+        sign_fixture()
+        _, ready = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
         row = json.loads((project / "06_delivery/bilibili.json").read_text(encoding="utf-8"))
         assert row["metadata"]["title"] == docs["bilibili"]["title"] and ready["video_sha256"] == digest
+        assert ready["video_review"] == "APPROVED_CURRENT_VIDEO"
         (project / "project.yaml").write_text("account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        for verb in ("plan", "pack", "status", "dispatch"):
+            code, refused = _cli(project, verb, "--platforms", "bilibili")
+            assert code == 2 and "PRODUCTION_CONTEXT_CHANGED" in refused["reason"], refused
+        # Even a fresh production for this account does not convert a portrait into native B站.
+        _select_media(project, path)
+        code, refused = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
+        assert code == 2 and "VARIANT_SELECTION_REQUIRED" in refused["reason"], refused
+        assert _cli(project, "pack", "--platforms", "douyin")[1]["video_review"] != "APPROVED_CURRENT_VIDEO"
         code, refused = _cli(project, "plan", "--platforms", "xhs")
         assert code == 2 and "VIDEO_PLATFORM_NOT_DECLARED" in refused["reason"]
+
+
+def test_selection_context_matches_the_episode_and_bundle_authority():
+    from contentops.workflow.m5_review_stage import delivery_context
+    from contentops.content_kernel.handoff import bundle_digest
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "script").mkdir()
+        (project / "receipts").mkdir()
+        cfg = project / "project.yaml"
+        cfg.write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        context = delivery_context(project, ROOT)
+        assert context and context["bundle"] is None and context["account_dna_sha256"]
+        master = project / "script/master.md"
+        master.write_text("first episode", encoding="utf-8")
+        assert delivery_context(project, ROOT) != context
+        missing = project / "receipts/bundle-handoff-video.json"
+        cfg.write_text("account_slug: x-superplay-1024\ncontent_bundle: {path: bundle.json}\n", encoding="utf-8")
+        assert delivery_context(project, ROOT) is None
+        doc = {"bundle_id": "fixture", "document": "version 1"}
+        bp = project / "bundle.json"
+        bp.write_text(json.dumps(doc), encoding="utf-8")
+        missing.write_text(json.dumps({"bundle_id": "fixture", "bundle_sha256": bundle_digest(doc),
+                           "bundle_path": "bundle.json", "bundle_scope": "project"}), encoding="utf-8")
+        with patch("contentops.content_kernel.handoff.load_bundle", side_effect=lambda p: json.loads(p.read_text())):
+            assert delivery_context(project, ROOT)["bundle"]["sha256"] == bundle_digest(doc)
+            bp.write_text(json.dumps({**doc, "document": "version 2"}), encoding="utf-8")
+            assert delivery_context(project, ROOT) is None
 
 
 def test_video_draft_flags_cannot_promote_unverified_accounts():
