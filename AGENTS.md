@@ -249,7 +249,7 @@ A copied sharing instruction is not approval: distinguish candidate selection, p
 - Once chosen, lock `account_id` in `content-intent.json` and `daily-manifest.json`.
 - For both graphic and video copywriting, load the shared narrative cards in `config/accounts/copy-skills/` and positive Few-Shot samples in `config/accounts/style-samples/`.
 - **Mandatory pre-draft brief & reader-link contract (graphic)**:
-  1. Before drafting or rewriting any graphic article, run `python scripts/collect_style_sample.py prompt-block --account <account> --track graphic --platform <platform>` (never skip the style samples and write a dry spec sheet).
+  1. Before drafting or rewriting any graphic article, run `python scripts/collect_style_sample.py prompt-block --account <account> --track graphic --platform <platform> --project <target-project>` (never skip the style samples and write a dry spec sheet). The command injects all four `config/accounts/copy-skills/` cards and records a digest-bound `receipts/writing-context.json`; current workflows fail closed when it is absent or stale.
   2. **Content balance**: lead with the domain concept, evolution, contrasts, and transferable engineering lessons (≥60%); use a single repo only as grounded evidence, never as a bare filename walkthrough.
   3. **Public URLs over local paths**: if a repo is public on GitHub, cite its public URL — never write `我本地的…` / `本地源码` / host paths (`D:\Projects\...`).
   4. **Reference-link parity**: keep every authoritative URL from `shared/master-article.md` inside every Chinese platform adaptation (checked automatically by `platform_audit.audit_reference_link_parity()` inside `scripts/copy_review.py --batch --check`).

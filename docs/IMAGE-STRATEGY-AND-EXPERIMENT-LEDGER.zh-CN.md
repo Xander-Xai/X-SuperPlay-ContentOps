@@ -53,7 +53,6 @@
 | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | 无多余阴影、强网格排版、单文件自包含 HTML/SVG 技术图（治 Mermaid-slop） | [tech-diagram-card.md](../config/graphic/skills/tech-diagram-card.md) | `ADOPTED` |
 | [coleam00/excalidraw-diagram-skill](https://github.com/coleam00/excalidraw-diagram-skill) | “图表要论证而非罗列”原则 + 渲染后自检裁切/对比度 | [tech-diagram-card.md](../config/graphic/skills/tech-diagram-card.md) | `ADOPTED` |
 | [vssinghh/article-illustrations](https://github.com/vssinghh/article-illustrations) | 16:9 横版文章配图 shot list 与留白隐喻构图 | [article-illustrator-rules.md](../config/graphic/skills/article-illustrator-rules.md) | `ADOPTED` |
-| [iamzifei/xiaohongshu-images-skill](https://github.com/iamzifei/xiaohongshu-images-skill) | AI 无字封面底图 + HTML 叠字截图混合流水线思路 | `diagram-design-hybrid` 策略（`CANDIDATE`） | `CANDIDATE` |
 
 ---
 
@@ -65,7 +64,7 @@
 | `EXP-20261223-02` | 2026-12-23 | 7 平台 | `cover` / `diagram` / `table` | `editorial-light-swiss-html` | `html` | `ADOPTED` | 白底 `#FFFFFF/#F8FAFC` + `#0284C7` 点缀，明媚清爽、文字精确零乱码，已用于 `gaobao-lc-lg-da-20261223` 全部 4 张新图（`cover-235` / `cover-16x9` / `fig2` / `fig3`）。 |
 | `EXP-20261223-03` | 2026-12-23 | 7 平台 | `cover` / `illustration` / `scene` | `codex-editorial-light-v1` | `codex` | `CANDIDATE` | 已接入回退链 #1（本机 CLI 可用），待真实主题出图目视验收后升级或淘汰。 |
 | `EXP-20261223-04` | 2026-12-23 | 7 平台 | `cover` / `illustration` / `scene` | `minimax-mplan-image01-v1` | `minimax` | `CANDIDATE` | 已接入回退链 #2（本机 `mmx` 与 key 可用，强锁套餐内额度），待真实出图验收。 |
-| `EXP-20261223-05` | 2026-12-23 | 7 平台封面 | `cover` | `diagram-design-hybrid` | `codex` + `html` | `CANDIDATE` | AI 生成无字清爽底图 + HTML 叠精确中文字与代码标识，待与纯 HTML 方案做 A/B。 |
+| `EXP-20261223-05` | 2026-12-23 | 7 平台封面 | `cover` | `diagram-design-hybrid` | `codex` + `html` | `DEFERRED` | 组合策略尚无实现，已从机器路由配置移除；实现组合生成器后再重新登记候选。 |
 
 ---
 
@@ -85,6 +84,12 @@
    ```powershell
    python scripts\graphic_image.py generate --platform zhihu --kind cover --prompt "..." --title "..." --out assets\cover-16x9.png
    ```
+4. **人工目视验收并核对策略台账**：
+   ```powershell
+   python scripts\graphic_image.py review --image assets\cover-16x9.png --reviewer "Founder" --opinion "核对文字、裁切、事实和平台尺寸" --confirm
+   python scripts\graphic_image.py audit-ledger
+   ```
+   验收回执绑定图片 SHA-256；图片改变后必须重新验收。交付门禁读取生成回执和对应验收回执。
 
 ### 附：七平台唯一主链路验收矩阵（消灭双轨）
 

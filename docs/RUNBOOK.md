@@ -5,7 +5,8 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
-> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py` is read-only.
+> Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).
 > Last verified: 2026-12-17 (X local candidate). The supported X learning entries are `x_learning_loop.py analyze` for offline post metrics and `x_experience_ledger.py` for the private ledger; see [supported inputs and permissions](X-LOCAL-LEARNING-LOOP.md).
@@ -519,12 +520,30 @@ python scripts\graphic_studio.py --help
 
 - `video_deliver.py dispatch` runs an external uploader and requires `--execute` **and** an
   operator grant (`--grant`); without both it prints the argv it would run.
-- Graphic handoff uses `graphic_brief.py` then one `scripts/*_deliver.py`. Do not use
+- Graphic handoff uses `graphic_brief.py` then one `scripts/*_deliver.py`. A brief made with
+  `--from-upstream` stores a repository-relative source-project reference, so the delivery
+  target may live in a separate directory. Batch manifests must be named `daily-manifest.json`
+  and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
+  Execute one account per batch and provide `--confirm-account platform:actual_handle` for
+  every selected platform after checking the actual platform login. The observed handle must match
+  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`.
+  Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
+  `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
+  regeneration flags. An explicit regen flag during execute may create an image, after which the
+  image review gate blocks draft creation until that image is reviewed. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
-- `graphic_daily.py` plans only. `graphic_operations.py` records a human publication; a draft
-  receipt is not a publish. `bundle_draft.py` and `graphic_studio.py` do not publish.
+- `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before
+  adding `--confirm`; it creates only missing target files, never overwrites existing work, and
+  stages shared assets under each target's `assets/shared/`. Use `handoff-review` to preview or
+  confirm a receipt/copy-fingerprint record, and `metrics-review --windows-json <json>` to preview
+  or confirm the three metrics windows. Both commands write the manifest only with `--confirm`.
+  `graphic_operations.py` records a human publication; a draft receipt is not a publish.
+  `bundle_draft.py` and `graphic_studio.py` do not publish.
 - `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
+- For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
+  after confirming no draft exists in the official backend, use
+  `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <name> --reason <text> --confirm-no-draft`.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 
