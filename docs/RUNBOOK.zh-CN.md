@@ -316,7 +316,7 @@ python scripts\platform_adapt.py plan --project projects\my-video --platform bil
 python scripts\video_deliver.py plan   --project projects\my-video
 python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
-python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
+python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL> --confirmed-by <本人姓名> --published-at <带时区时间> --artifact-sha256 <成片摘要> --confirm
 python scripts\platform_delivery.py list
 python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
@@ -429,10 +429,18 @@ python scripts/check_skill_references.py --json
 V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
 （跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
 （`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 取 `final/` 下第一个非 `before` 的
-`*.mp4`，因此不依赖文件名。人工上传后执行
-`python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
-登记；工具退出码不是发布，URL 才是。
+`final/<slug>.mp4`。每个独立账号/平台制作槽只消费当前 STRICT 选中的实际成片，
+不按目录文件名猜测。打开当前成片、接触表和本期平台文案，由本人填写现有审片
+评分卡：具名、带时区审核时间、八项分数、总分至少 80 且无硬伤、decision/state
+为 APPROVED、production_ready 为 true。不要复制旧审批或手填指纹；本期成片、
+质检、证据、Bundle 或文案改变要求重新核准。
+
+`pack --thumbnails` 生成本地交付包；本人使用原生编辑器核查后发布。母项目适配索引、
+`video_deliver.py status` 与 `ops_brief.py` 使用同一当前状态和下一步，未知外部结果
+须先人工核实，禁止重发。真实人工发布之后，按上面的 `record` 完整命令登记；此为
+具名操作者证据，不等于已联网核验。未识别的分享链接、未验证的作品 URL 类型须
+另行人工核对。`status --metrics-dir` 可读指定的现有授权同龄指标目录，缺值仍 UNKNOWN，
+旧 metrics-review 文件不证明本期复盘。工具 exit0 不是发布。
 
 ## 6.10 X 日常运营
 

@@ -33,11 +33,9 @@ from process_utils import hidden_run, python_executable  # noqa: E402
 RENDER_CARD = ROOT / ".runtime" / "easel" / "skills" / "shared" / "scripts" / "render_card.py"
 CARD_AUDIT = ROOT / ".runtime" / "easel" / "skills" / "openclaw" / "card-design" / "scripts" / "card_audit.py"
 
-REVIEW_DIMENSIONS = [
-    ("hook", 15), ("information_density", 15), ("evidence_quality", 15),
-    ("voice_naturalness", 15), ("visual_quality", 15), ("pacing", 10),
-    ("platform_fit", 10), ("trustworthiness", 5),
-]
+from contentops.workflow.m5_review_stage import VIDEO_REVIEW_WEIGHTS
+
+REVIEW_DIMENSIONS = list(VIDEO_REVIEW_WEIGHTS.items())
 
 
 def _sha(path: Path) -> str:

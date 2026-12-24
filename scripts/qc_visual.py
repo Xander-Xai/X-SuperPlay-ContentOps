@@ -90,44 +90,12 @@ def technical_state(canonical_qc: dict) -> str:
 
 
 def human_review_states(project: Path, video: Path | None = None) -> tuple[str, str]:
-    """CONTENT/PUBLICATION layers come only from a real, complete human review.
-
-    An absent, unsigned, unscored or non-approving human-review.json can never
-    become PUBLISH_APPROVED, no matter how many technical/visual checks passed.
-    """
-    path = project / "receipts" / "human-review.json"
-    try:
-        review = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    """Reuse the same real human-review predicate as video handoff."""
+    from contentops.workflow.m5_review_stage import current_human_review
+    if video is None or not current_human_review(project, ROOT, video=video)["approved"]:
         return "CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"
-    approved = (
-        isinstance(review, dict)
-        and review.get("decision") == "APPROVED"
-        and review.get("production_ready") is True
-        and bool(review.get("reviewer"))
-        and bool(review.get("reviewed_at"))
-        and isinstance(review.get("scores"), dict)
-        and bool(review["scores"])
-        and video is not None
-    )
-    if approved:
-        from contentops.workflow.m5_transaction import check_final
-        from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
-        target = f"project://final/{video.name}"
-        context = delivery_context(project, ROOT)
-        approved = (
-            bool(context)
-            and review.get("delivery_context") == context
-            and review.get("video_target") == target
-            and review.get("video_sha256") == file_sha256(video)
-            and check_final(project, review.get("final_identity"), target)
-            and review.get("platform_text_sha256") == platform_text_digest(project)
-            and review.get("bundle_id") == (context.get("bundle") or {}).get("id")
-            and review.get("bundle_sha256") == (context.get("bundle") or {}).get("sha256")
-        )
-    if not approved:
-        return "CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"
-    return "CONTENT_REVIEWED", "PUBLISH_APPROVED"
+    # Even a qualified human content review does not record an external post.
+    return "CONTENT_REVIEWED", "PUBLICATION_NOT_RECORDED"
 
 
 def ffprobe_duration(path: Path) -> float:

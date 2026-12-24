@@ -1092,9 +1092,12 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
                         "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                         "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
                         "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+            from test_video_platforms import _quality_receipt_fixture
+            quality = _quality_receipt_fixture(target, video)
             return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
                                "visual_qc": {"state": "PASS"}},
-                    "final_identity": identity, "human_review": "PENDING_FOUNDER_REVIEW"}
+                    "final_identity": identity, "quality_evidence": quality,
+                    "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = Path(str(root).swapcase()) if sys.platform == "win32" else root
         produce_video.m5_production.build = fake_build
@@ -1167,8 +1170,11 @@ def test_producer_review_mode_renders_local_draft_for_review():
                         "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                         "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
                         "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+            from test_video_platforms import _quality_receipt_fixture
+            quality = _quality_receipt_fixture(target, video)
             return {"stages": {"visual_qc": {"state": "PASS"}},
-                    "final_identity": identity, "stage_timings_seconds": {"motion": 1.0},
+                    "final_identity": identity, "quality_evidence": quality,
+                    "stage_timings_seconds": {"motion": 1.0},
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = root

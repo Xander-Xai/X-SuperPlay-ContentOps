@@ -120,6 +120,8 @@ def stage_visual_qc(
         "frame_sampling": visual_qc.get("status") if visual_qc else "BLOCKED",
         "frame_sampling_failures": (visual_qc.get("summary") or {}).get("extraction_failures")
         if visual_qc else None,
+        "contact_sheet_sha256": file_sha256(contact_sheet) if frame_sampling_valid else None,
+        "visual_qc_sha256": file_sha256(visual_qc_path) if frame_sampling_valid else None,
         "contact_sheet": "project://receipts/visual-contact-sheet.png"
         if contact_sheet.is_file() else None,
         "reason": sampling_block_reason or (

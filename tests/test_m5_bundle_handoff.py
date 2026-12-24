@@ -227,7 +227,7 @@ def test_review_receipt_preserves_qc_summary_and_stays_pending():
     assert review["production_ready"] is False
     assert review["reviewer"] is None
     assert review["reviewed_at"] is None
-    assert review["scores"] is None
+    assert all(score is None for score in review["scores"].values())
     assert review["decision"] is None
     assert saved == review
 

@@ -546,6 +546,8 @@ def test_complete_m5_aborts_required_avatar_failure_and_rejects_later_identity_d
                                    "graded_video_sha256": "0"*64 if failure=="wrong_qc" else sha,
                                    "checks": [], "m5_checks": {"audio_stream": True}}}
             if name == "visual_qc":
+                from test_video_platforms import _quality_receipt_fixture
+                _quality_receipt_fixture(project, video)
                 return {"state": "PASS", "gate_light": "green",
                         "video_sha256": "0"*64 if failure=="wrong_visual" else sha}
             if name == "human_review_package":

@@ -502,7 +502,7 @@ python scripts\platform_adapt.py plan --project projects\my-video --platform bil
 python scripts\video_deliver.py plan   --project projects\my-video
 python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
-python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url>
+python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url> --confirmed-by <name> --published-at <ISO-time> --artifact-sha256 <sha256> --confirm
 python scripts\platform_delivery.py list
 python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
@@ -589,12 +589,23 @@ V1 does **not** auto-publish, and neither does the delivery layer. Open the
 render in `final/` — the V1 engine writes `final/easel.mp4` (plus
 `final/fallback.mp4` when the diagnostic engine ran), and the gated production
 path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
-`final/<slug>.mp4`. Review it, then either upload through each platform's
-creator UI yourself and run
-`video_deliver.py record --platform <id> --url <real-url>`, or run
-`video_deliver.py dispatch` with an operator grant and record the URL afterwards.
-`video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
-does not depend on the file name. A tool exit is not a publication; the URL is.
+`final/<slug>.mp4`. For each independently prepared account/platform slot, review the exact current
+video, contact sheet and platform copy. Complete the existing human-review scorecard
+with a named reviewer/time, all eight scores, total >= 80, no hard fail,
+decision and state APPROVED, and production_ready true. Never copy old approval
+or fill digests by hand. The program checks the selected current STRICT output,
+technical/visual evidence and source/Bundle/copy identities; old or changed receipts
+need renewed review.
+
+Use `video_deliver.py pack --thumbnails` for the local package, then the native editor
+yourself. `video_deliver.py status`, the mother adaptation index and `ops_brief.py`
+read the same authority and show the next action, not a separate stage counter.
+After genuine manual publication, use `record` with all arguments shown above;
+it records named operator evidence only, not network readback. An unrecognized
+share link or unsupported work URL form requires manual reconciliation. Existing
+unknown or stale delivery/publication evidence must be checked before any retry.
+The optional `status --metrics-dir` reads the existing authorized same-age index;
+missing observations stay UNKNOWN. Never infer publication from a tool exit.
 
 ## 7.1 X daily operations
 

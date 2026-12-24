@@ -277,7 +277,12 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     if not video.is_file() or not report_path.is_file() or not visual_path.is_file():
         return None
     from contentops.workflow.m5_transaction import check_final
-    if not check_final(project, receipt.get("final_identity"), f"project://final/{project.name}.mp4"):
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    selected = f"project://final/{project.name}.mp4"
+    if not check_final(project, receipt.get("final_identity"), selected):
+        return None
+    quality = current_quality_evidence(project, selected, receipt.get("video_sha256"))
+    if not quality or receipt.get("quality_evidence") != quality:
         return None
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -857,12 +862,16 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                     )
                 technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
                 state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
-                from contentops.workflow.m5_review_stage import delivery_context
+                from contentops.workflow.m5_review_stage import delivery_context, current_quality_evidence
+                quality = current_quality_evidence(project, graded_target, _hash_file(video))
+                if not quality or m5_run.get("quality_evidence") != quality:
+                    raise m5_production.M5Blocked("VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED")
                 context = delivery_context(project, ROOT)
                 if slot_required and not context:
                     raise m5_production.M5Blocked("VIDEO_SLOT_CONTEXT_CHANGED")
                 receipt.update({"state": state, "video": graded_target,
                                 "final_identity": identity,
+                                "quality_evidence": quality,
                                 "delivery_context": context,
                                 "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
                                 "rendered": True, "technical_qc": technical_qc,

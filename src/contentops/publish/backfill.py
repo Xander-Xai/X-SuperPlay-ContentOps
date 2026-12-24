@@ -217,6 +217,15 @@ def _validate(payload: Dict[str, Any], *, now: datetime) -> Dict[str, Any]:
         version["source_commit"] = commit
     if version:
         document["published_version"] = version
+    binding = payload.get("video_binding")
+    if binding is not None:
+        if (not isinstance(binding, dict) or set(binding) !=
+                {"account_slug", "platform_id", "package_sha256", "review_sha256"}
+                or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", str(binding.get("account_slug") or ""))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(binding.get("package_sha256") or ""))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(binding.get("review_sha256") or ""))):
+            raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "video requires exact account, platform and reviewed package")
+        document["video_binding"] = dict(binding)
 
     receipt_ref = str(payload.get("package_receipt_ref") or "").strip()
     if receipt_ref:
@@ -235,17 +244,39 @@ def _validate(payload: Dict[str, Any], *, now: datetime) -> Dict[str, Any]:
 def _check_against_package(document: Dict[str, Any], project: Optional[Path]) -> None:
     """Where the package receipt is readable, the backfill must agree with it."""
     ref = document.get("package_receipt_ref")
+    binding = document.get("video_binding")
+    if binding is not None and (ref != "receipts/video-delivery.json" or project is None):
+        raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "current local video delivery receipt required")
     if not ref or project is None:
         return
     package_path = Path(ref)
     if not package_path.is_absolute():
         package_path = Path(project) / package_path
     if not package_path.is_file():
+        if binding is not None:
+            raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "delivery receipt missing")
         return
     try:
         package = json.loads(package_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        if binding is not None:
+            raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "delivery receipt unreadable") from None
         return
+    if package.get("schema") == "contentops.video-delivery/v1":
+        pid = (binding or {}).get("platform_id")
+        backfill_platform = "xiaohongshu" if pid == "xiaohongshu_video" else pid
+        current = (package.get("review_evidence") or {})
+        if (not binding or backfill_platform != document["platform"]
+                or binding["account_slug"] != package.get("account")
+                or binding["package_sha256"] != package.get("package_sha256")
+                or binding["review_sha256"] != current.get("review_sha256")
+                or current.get("approved") is not True
+                or (document.get("published_version") or {}).get("artifact_sha256") != package.get("video_sha256")
+                or not any(row.get("platform_id") == pid and row.get("state") == "READY_FOR_HANDOFF"
+                           for row in package.get("platforms") or [])):
+            raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "video receipt scope or reviewed edition differs")
+    elif binding is not None:
+        raise BackfillError("VIDEO_PUBLICATION_BINDING_INVALID", "video delivery receipt required")
     if str(package.get("content_id") or "") != document["content_id"]:
         raise BackfillError(
             "PACKAGE_CONTENT_ID_MISMATCH",
@@ -257,7 +288,7 @@ def _check_against_package(document: Dict[str, Any], project: Optional[Path]) ->
             built = datetime.fromisoformat(str(built_at).replace("Z", "+00:00"))
         except ValueError:
             return
-        if _parse_time(document["published_at"]) < built:
+        if _parse_time(document["published_at"]) < built.replace(microsecond=0):
             raise BackfillError(
                 "PUBLISHED_BEFORE_PACKAGE",
                 f"published_at {document['published_at']} precedes package built_at {built_at}")

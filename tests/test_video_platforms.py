@@ -340,7 +340,7 @@ def test_published_url_must_belong_to_the_platform() -> None:
     assert bad["accepted"] is False
     assert "URL_HOST_MISMATCH" in bad["reasons"][0]
 
-    good = video_delivery.record_publication("bilibili", "https://www.bilibili.com/video/BV1xx")
+    good = video_delivery.record_publication("bilibili", "https://www.bilibili.com/video/BV1ab411W7xQ")
     assert good["accepted"] is True
     assert good["state"] == video_delivery.URL_RECORDED
     assert good["host"] == "www.bilibili.com"
@@ -352,7 +352,7 @@ def test_published_url_must_be_absolute() -> None:
 
 def test_metrics_are_kept_only_as_numbers_and_labelled_as_manual() -> None:
     receipt = video_delivery.record_publication(
-        "youtube", "https://youtu.be/abc123", metrics={"views": 12, "note": "x", "liked": True},
+        "youtube", "https://youtu.be/abc123def45", metrics={"views": 12, "note": "x", "liked": True},
     )
     assert receipt["accepted"] is True
     assert receipt["metrics"] == {"views": 12}, receipt["metrics"]
@@ -553,14 +553,52 @@ def _test_media(path: Path, color: str, duration: int, size: str = "144x256") ->
     assert result.returncode == 0
 
 
+def _quality_receipt_fixture(project: Path, video: Path, report: dict | None = None) -> dict:
+    """Synthetic QC records for identity tests, not an assertion of real audio/visual PASS."""
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    qc_path = receipts / f"qc-report-{video.stem}.json"
+    qc = {**(report or {}), "schema": "contentops.qc-canonical/v1", "currency": "CURRENT",
+          "overall": "PASS", "graded_target": f"project://final/{video.name}",
+          "graded_video_sha256": digest, "m5_checks": {"blocked": False, "audio_stream": True},
+          "checks": (report or {}).get("checks", [])}
+    qc_path.write_text(json.dumps(qc), encoding="utf-8")
+    contact = receipts / "visual-contact-sheet.png"
+    contact.write_bytes(bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"))
+    image_sha = hashlib.sha256(contact.read_bytes()).hexdigest()
+    sample_path = receipts / "visual-qc.json"
+    sample_path.write_text(json.dumps({"status":"PASS", "video_sha256":digest,
+        "contact_sheet":"project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256":image_sha, "summary":{"extraction_failures":0}}),encoding="utf-8")
+    (receipts / "visual-gate.json").write_text(json.dumps({
+        "schema":"contentops.visual-gate/v1","state":"PASS","video_sha256":digest,
+        "frame_sampling":"PASS","frame_sampling_failures":0,
+        "contact_sheet":"project://receipts/visual-contact-sheet.png",
+        "contact_sheet_sha256":image_sha,
+        "visual_qc_sha256":hashlib.sha256(sample_path.read_bytes()).hexdigest()}), encoding="utf-8")
+    result = current_quality_evidence(project, qc["graded_target"], digest)
+    assert result is not None
+    return result
+
+
 def _fixture_binding(project: Path) -> dict:
     # Synthetic evidence only. The production writer and approval template own this in a real run.
-    from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
+    from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest, VIDEO_REVIEW_WEIGHTS
     receipt = project / "receipts/produce-video.json"
     previous = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else {}
-    return {"delivery_context": delivery_context(project, ROOT),
+    context = delivery_context(project, ROOT)
+    return {"delivery_context": context,
+            "bundle_id": (context.get("bundle") or {}).get("id"),
+            "bundle_sha256": (context.get("bundle") or {}).get("sha256"),
             "platform_text_sha256": platform_text_digest(project),
-            "final_identity": previous.get("final_identity")}
+            "final_identity": previous.get("final_identity"),
+            "quality_evidence": previous.get("quality_evidence"),
+            "state": "APPROVED", "production_ready": True,
+            "scores": dict(VIDEO_REVIEW_WEIGHTS), "total": 100, "hard_fail": False}
 
 
 def _select_media(project: Path, video: Path) -> str:
@@ -582,10 +620,12 @@ def _select_media(project: Path, video: Path) -> str:
         "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
         "graded_target": target, "graded_video_sha256": digest,
     }), encoding="utf-8")
+    quality = _quality_receipt_fixture(project, video)
     (receipts / "produce-video.json").write_text(json.dumps({
+        **_fixture_binding(project),
         "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
-        "video": target, "video_sha256": digest, "qc_receipt": qc, **_fixture_binding(project),
-        "final_identity": identity,
+        "video": target, "video_sha256": digest, "qc_receipt": qc,
+        "final_identity": identity, "quality_evidence": quality,
     }), encoding="utf-8")
     return digest
 
@@ -686,7 +726,11 @@ def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:
         _, info = _cli(project, "plan", "--variant", "horizontal")
         assert info["reason"].startswith("VARIANT_NATIVE_QC_REQUIRED"), info
         loaded["checks"] = [{"id": "native_storyboard_source_geometry", "ok": True}]
-        qc.write_text(json.dumps(loaded), encoding="utf-8")
+        refreshed = _quality_receipt_fixture(project, landscape, loaded)
+        prod = project / "receipts/produce-video.json"
+        data = json.loads(prod.read_text(encoding="utf-8"))
+        data["quality_evidence"] = refreshed
+        prod.write_text(json.dumps(data), encoding="utf-8")
         _, info = _cli(project, "plan", "--variant", "horizontal")
         assert info["reason"].startswith("VIDEO_REVIEW_REQUIRED"), info
         approval = project / "receipts/human-review.json"
@@ -1076,6 +1120,55 @@ def test_video_draft_flags_cannot_promote_unverified_accounts():
                 draft_requested=requested, grant={"scope":"draft_only", "platforms": {
                     pid: {"execute": True, "douyin_policy_ack": True}}}, cookie_ready=True)
             assert not result.executable and any("PLATFORM_DRAFT_NOT_VERIFIED" in r for r in result.reasons)
+
+
+def test_current_metric_index_accepts_zero_rejects_wrong_identity_and_duplicates():
+    import csv
+    from datetime import datetime, timedelta, timezone
+    import platform_learning_loop as learning
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        observation = datetime.now(timezone.utc) - timedelta(minutes=1)
+        published = observation - timedelta(hours=24)
+        pub = {"content_id":"fixture", "platform":"douyin", "account":"fixture-account",
+               "url":"https://www.douyin.com/video/1234567890123456789",
+               "published_at":published.isoformat()}
+        learning.initialize(directory)
+        index = {key:"" for key in learning.INDEX_COLUMNS}
+        index.update(content_id=pub["content_id"], platform=pub["platform"], account_alias=pub["account"],
+                     content_format="video", post_url=pub["url"], published_at=pub["published_at"],
+                     publish_status="reported_published", experiment_id="fixture")
+        snapshot = {key:"" for key in learning.SNAPSHOT_COLUMNS}
+        snapshot.update(content_id=pub["content_id"], platform=pub["platform"], account_alias=pub["account"],
+                        content_format="video", post_url=pub["url"], published_at=pub["published_at"],
+                        experiment_id="fixture",window="T+24H",observed_at=observation.isoformat(),
+                        data_access="partial",metric_source="native_manual",metric_definition_version="fixture-v1",
+                        views_or_reads="0")
+        def write(name, fields, entries):
+            with (directory/name).open("w", newline="", encoding="utf-8") as f:
+                writer=csv.DictWriter(f,fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(entries)
+        write("content-index.csv", learning.INDEX_COLUMNS, [index])
+        write("metric-snapshots.csv", learning.SNAPSHOT_COLUMNS, [snapshot])
+        state=video_deliver._metric_windows(directory,pub,directory)
+        assert state["state"]=="OBSERVED" and state["windows"]["T+24H"]=="OBSERVED",state
+        assert state["windows"]["T+72H"]=="NOT_DUE"
+        write("metric-snapshots.csv", learning.SNAPSHOT_COLUMNS, [snapshot, snapshot])
+        assert video_deliver._metric_windows(directory,pub,directory)["state"]=="RECONCILE"
+        write("metric-snapshots.csv", learning.SNAPSHOT_COLUMNS, [{**snapshot,"views_or_reads":""}])
+        assert video_deliver._metric_windows(directory,pub,directory)["state"]=="RECONCILE"
+        write("content-index.csv", learning.INDEX_COLUMNS, [{**index,"account_alias":"wrong"}])
+        assert video_deliver._metric_windows(directory,pub,directory)["state"]=="UNKNOWN"
+
+
+def test_publication_legacy_url_helper_does_not_accept_homepage_or_invalid_counts():
+    for url in ("https://www.douyin.com/","https://v.douyin.com/short"):
+        assert not video_delivery.record_publication("douyin",url)["accepted"]
+    for value in (-1,float("NaN"),float("inf")):
+        result=video_delivery.record_publication("douyin","https://www.douyin.com/video/1234567890123456789",
+                                                  metrics={"views":value})
+        assert not result["accepted"] or "views" not in result["metrics"]
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

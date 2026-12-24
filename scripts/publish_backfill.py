@@ -83,6 +83,12 @@ def _cmd_record(args: argparse.Namespace) -> int:
     }
     payload = {key: value for key, value in payload.items() if value is not None}
     project = Path(args.project).resolve()
+    if (args.platform in {"bilibili", "douyin", "shipinhao", "xiaohongshu", "xiaohongshu_video", "youtube", "kuaishou"}
+            and ((project / "receipts/produce-video.json").exists() or
+                 (project / "receipts/video-delivery.json").exists() or
+                 (project / "00_brief/shared-content-bundle.json").exists())):
+        raise BackfillError("VIDEO_CURRENT_ENTRY_REQUIRED",
+                            "use video_deliver.py record for the exact currently reviewed video")
     document = record_backfill(
         payload, _receipts_dir(project), project=project)
     path = document.pop("receipt")

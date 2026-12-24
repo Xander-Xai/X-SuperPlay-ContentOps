@@ -278,7 +278,7 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
     base: Dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at": _now(),
-        "project": project.as_posix(),
+        "project": project.name,
         "account": {"slug": slug, "kind": ""},
         "status": BLOCKED,
         "reason_code": "",
@@ -315,6 +315,29 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
                                     role=(dna.get("platform_roles") or {}).get("x"),
                                     role_status="ACTIVE")])
         return base
+
+    # A child is already a native platform project. It must never advertise
+    # the rest of its account's platforms as if the child were a mother.
+    config = _yaml(project)
+    if is_video_slot_project(project, config):
+        try:
+            context = video_slot_context(project, root)
+            pid = context["platform"]
+            if platforms and any(video_package.canonical_platform(name) != pid for name in platforms):
+                raise AdaptationError("VIDEO_SLOT_PLATFORM_NOT_DECLARED")
+            row = _row(pid, dna=dna, master=master, declared=True, role=None, role_status="DECLARED")
+            row.update(requires_variant=False, variant_reason="现有原生平台独立项目",
+                       canvas={k:context[k] for k in ("orientation", "resolution", "native_relayout")},
+                       account_video_assignment="DECLARED")
+            from video_deliver import inspect_video_status
+            current = inspect_video_status(project, platforms=pid)
+            base.update(status=PLANNED, reason_code="NATIVE_SLOT", platforms=[row],
+                        current_video=_current_slot_projection(current))
+            return base
+        except (AdaptationError, OSError, ValueError, TypeError) as exc:
+            base.update(status=BLOCKED, reason_code="VIDEO_SLOT_CONTEXT_CHANGED",
+                        reason=str(exc))
+            return base
 
     named = _platforms_for(dna)
     requested = [str(item).strip() for item in (platforms or named) if str(item).strip()]
@@ -593,8 +616,30 @@ def video_slot_context(project: Path, root: Path) -> Optional[dict]:
     return expected
 
 
+def _current_slot_projection(current: dict) -> dict:
+    """Safe local index of current authority, not a second package or ledger."""
+    selection = current.get("video_selection") or {}
+    targets = current.get("targets") or []
+    return {
+        "state": current.get("workflow_stage", "BLOCKED"),
+        "next": current.get("next", "核查当前项目阻断"),
+        "next_action": current.get("next_action"),
+        "reason": current.get("reason"),
+        "local_handoff_ready": current.get("local_handoff_ready") is True,
+        "video_target": selection.get("target"),
+        "video_sha256": current.get("video_sha256"),
+        "video_review": current.get("video_review"),
+        "quality_evidence": selection.get("quality_evidence"),
+        "package_sha256": current.get("package_sha256"),
+        "publication_state": (targets[0].get("publication") or {}).get("state", "UNKNOWN") if len(targets)==1 else "UNKNOWN",
+        "metrics_state": (targets[0].get("metrics") or {}).get("state", "UNKNOWN") if len(targets)==1 else "UNKNOWN",
+        "production_ready": False, "publish_authorized": False,
+    }
+
+
 def _existing_video_slots(project: Path, root: Path, dna: dict) -> dict:
     from contentops.easel.path_safety import is_linklike
+    from video_deliver import inspect_video_status
     slots = {}
     for platform in video_package.targets(dna):
         try:
@@ -606,18 +651,17 @@ def _existing_video_slots(project: Path, root: Path, dna: dict) -> dict:
         if not child.exists() and not is_linklike(child):
             continue
         entry = {"project_slug": slug, "platform": platform, **spec,
-                 "state": "PREPARED", "production_ready": False, "publish_authorized": False,
-                 "next": "verify research and creator POV, produce and review this exact slot",
+                 "state": "BLOCKED", "production_ready": False, "publish_authorized": False,
+                 "next": "核查当前独立视频项目",
                  "delivery_receipt": "receipts/video-delivery.json"}
         try:
             context = video_slot_context(child, root)
             if context is None:
                 raise AdaptationError("VIDEO_SLOT_UNBOUND")
-            if context["brief_evidence_state"] != "READY":
-                entry.update(state="PREPARED_EVIDENCE_REQUIRED",
-                             next="obtain the required real capture or narrow and reapprove the source brief")
+            current = inspect_video_status(child, platforms=platform)
+            entry.update(_current_slot_projection(current))
         except (AdaptationError, OSError, ValueError, TypeError):
-            entry.update(state="BLOCKED", next="inspect the existing slot or prepare a new mother version")
+            entry.update(state="BLOCKED", next="核对已有槽；母源变化则创建新版本")
         slots[platform] = entry
     return slots
 

@@ -351,6 +351,38 @@ def resolve_category(
     return "", "unresolved"
 
 
+def canonical_video_url(platform_id: str, url: str) -> str | None:
+    """Offline recognition of known direct work links, never a remote readback.
+
+    Core video IDs follow the existing metric-intake/backfill contracts.
+    Short/share URLs have no locally proven work identity. No request is
+    made to expand links or read a platform.
+    """
+    import re
+    from urllib.parse import urlsplit
+
+    try:
+        value = urlsplit(str(url or "").strip())
+        if (value.scheme != "https" or value.username or value.password
+                or value.port is not None or value.fragment or not value.hostname):
+            return None
+        host, path = value.hostname, value.path.rstrip("/")
+    except (ValueError, TypeError):
+        return None
+    if platform_id == "bilibili" and host == "www.bilibili.com" and re.fullmatch(r"/video/BV[0-9A-Za-z]{10}", path):
+        return "https://"+host+path
+    if platform_id == "douyin" and host == "www.douyin.com" and re.fullmatch(r"/video/[0-9]{1,24}", path):
+        return "https://"+host+path
+    if (platform_id == "xiaohongshu_video" and host == "www.xiaohongshu.com"
+            and re.fullmatch(r"/(?:explore|discovery/item)/[0-9a-f]{24}", path)):
+        return "https://"+host+"/explore/"+path.split("/")[-1]
+    if platform_id == "youtube" and host == "youtu.be" and re.fullmatch(r"/[A-Za-z0-9_-]{11}", path):
+        return "https://"+host+path
+    # Channels/Kuaishou: no verified direct public-work identity in the local
+    # contract yet. Keep the manual editor route available, do not guess a URL.
+    return None
+
+
 def record_publication(
     platform_id: str,
     url: str,
@@ -390,17 +422,25 @@ def record_publication(
             "reasons": [f"URL_HOST_MISMATCH: {host or '空'} 不属于 {platform_id}（应为 {'/'.join(allowed)}）"],
         }
 
+    canonical = canonical_video_url(platform_id, candidate)
+    if canonical is None:
+        return {"accepted": False, "state": REFUSED,
+                "reasons": ["VIDEO_WORK_URL_UNVERIFIED: provide a direct work URL, not a homepage or short/share link"]}
+    import math
     snapshot: dict[str, Any] = {}
     if metrics:
         for key, value in metrics.items():
             if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if not math.isfinite(value) or value < 0:
+                    return {"accepted": False, "state": REFUSED,
+                            "reasons": ["VIDEO_METRIC_INVALID: count must be finite and non-negative"]}
                 snapshot[str(key)] = value
 
     return {
         "accepted": True,
         "state": URL_RECORDED,
         "platform_id": platform_id,
-        "url": candidate,
+        "url": canonical,
         "host": host,
         "metrics": snapshot,
         "metrics_note": (

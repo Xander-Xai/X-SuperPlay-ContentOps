@@ -61,7 +61,9 @@ from contentops.media.qc_canonical import (  # noqa: E402
     CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
 )
 from contentops.platforms import video_delivery, video_package, video_specs  # noqa: E402
-from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
+from contentops.workflow.m5_review_stage import (
+    delivery_context, current_quality_evidence, current_human_review,
+)
 from process_utils import hidden_run, interactive_run  # noqa: E402
 
 SAU_ROOT = ROOT / ".runtime" / "sau"
@@ -212,7 +214,17 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     identity = production.get("final_identity")
     if not check_final(project_dir, identity, target):
         raise DeliverySelectionError("VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production before handoff")
+    if context.get("video_slot"):
+        from contentops.platforms.adaptation import require_video_slot_inputs, AdaptationError
+        try:
+            require_video_slot_inputs(project_dir, ROOT)
+        except AdaptationError as exc:
+            raise DeliverySelectionError(str(exc)) from None
+    quality = current_quality_evidence(project_dir, target, digest)
+    if not quality or production.get("quality_evidence") != quality:
+        raise DeliverySelectionError("VIDEO_QUALITY_EVIDENCE_REQUIRED: rerun complete current QC and review")
     return video, {
+        "quality_evidence": quality,
         "final_identity": identity,
         "scope": "TECHNICAL_QC_BOUND",
         "delivery_context": context,
@@ -572,25 +584,13 @@ def _resolve_tid(args: argparse.Namespace, project: dict[str, Any], account: dic
 
 
 def _apply_review_state(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
-    """Separate a byte-bound candidate for local review from a human-selected version."""
+    """Reuse one quality-bound human review. Approval is not publication."""
     selection = package["video_selection"]
-    try:
-        review = _selection_record(project_dir / "receipts" / "human-review.json", "")
-    except DeliverySelectionError:
-        review = {}
-    reviewed = (
-        review.get("decision") in ("APPROVE", "APPROVED")
-        and all(isinstance(review.get(key), str) and review[key].strip()
-                for key in ("reviewer", "reviewed_at"))
-        and selection.get("delivery_context") is not None
-        and review.get("delivery_context") == selection["delivery_context"]
-        and review.get("final_identity") == selection.get("final_identity")
-        and review.get("platform_text_sha256") == platform_text_digest(project_dir)
-        and review.get("bundle_sha256") == (selection["delivery_context"].get("bundle") or {}).get("sha256")
-        and review.get("bundle_id") == (selection["delivery_context"].get("bundle") or {}).get("id")
-        and review.get("video_target") == selection["target"]
-        and review.get("video_sha256") == selection["sha256"]
-    )
+    review = current_human_review(
+        project_dir, ROOT, video=_local_package_path(project_dir, selection["target"]),
+        selection=selection)
+    reviewed = review["approved"]
+    package["review_evidence"] = review
     package["video_review"] = "APPROVED_CURRENT_VIDEO" if reviewed else "AWAITING_VIDEO_REVIEW"
     for row in [package, *(package.get("platforms") or [])]:
         if row.get("state") in (video_package.STATE_READY, "AWAITING_VIDEO_REVIEW"):
@@ -666,7 +666,9 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
         rows = package.get("platforms") or []
         recorded = [r["platform_id"] for r in rows]
         allowed = _requested_targets(current_account, "", current_project)
-        if (package.get("account") != current_account.get("slug") or not set(recorded) <= set(allowed)):
+        if (package.get("account") != current_account.get("slug")
+                or (current_project.get("id") and package.get("project") != str(current_project["id"]))
+                or not set(recorded) <= set(allowed)):
             raise DeliverySelectionError("STALE_VIDEO_PLATFORM_SCOPE: account or eligible platforms changed")
         if args.command == "status" and getattr(args, "platforms", "") and (
                 _requested_targets(current_account, args.platforms, current_project) != recorded):
@@ -681,11 +683,22 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
                                     supplied_args=package.get("supplied_args"), hook_s=_hook_end(project_dir))
         if any(old.get("metadata") != new["metadata"] for old, new in zip(rows, fresh["platforms"])):
             raise DeliverySelectionError("STALE_VIDEO_PLATFORM_COPY: the cached platform text no longer matches")
+        raw = _selection_record(package_file, "VIDEO_PACK_REQUIRED")
         # Recompute shaping blockers too; a cached editable state is never authority.
         package.update({k: fresh[k] for k in ("state", "platforms", "blockers")})
         package["media"].update({key: fresh["media"][key]
                                  for key in ("video_timeline", "audio_timeline", "duration_s")})
-        return _apply_review_state(project_dir, package)
+        package = _apply_review_state(project_dir, package)
+        if args.command == "dispatch":
+            _stored_delivery(project_dir, raw)
+            if package != raw:
+                raise DeliverySelectionError("VIDEO_PACK_REVIEW_CHANGED: run pack for the current reviewed edition")
+        return package
+    if args.command == "dispatch":
+        # Preserve an earlier, more useful selection/variant refusal without
+        # building derivatives or dispatching an unpersisted local package.
+        pack(project_dir, argparse.Namespace(**{**vars(args), "command": "plan"}))
+        raise DeliverySelectionError("VIDEO_PACK_REQUIRED: prepare the current local package first")
     return pack(project_dir, args)
 
 
@@ -776,27 +789,22 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     return package if diagnostic else _apply_review_state(project_dir, package)
 
 
-def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
-    delivery = project_dir / DELIVERY_DIR
-    delivery.mkdir(parents=True, exist_ok=True)
-    (delivery / "video-package.json").write_text(
-        json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    for entry in package.get("platforms") or []:
-        (delivery / f"{entry['platform_id']}.json").write_text(
-            json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-    receipts = project_dir / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
+def _delivery_summary(package: dict[str, Any], package_sha: str,
+                      platform_shas: dict[str, str]) -> dict[str, Any]:
     summary = {
         "schema": "contentops.video-delivery/v1",
         "project": package.get("project"),
+        "content_id": package.get("project"),
+        "package_sha256": package_sha,
+        "platform_file_sha256": platform_shas,
+        "built_at": package.get("generated_at"),
         "path_contract": package.get("path_contract"),
         "account": package.get("account"),
         "state": package.get("state"),
         "video_sha256": package.get("video_sha256"),
         "video_selection": package.get("video_selection"),
         "video_review": package.get("video_review"),
+        "review_evidence": package.get("review_evidence"),
         "platform_copy_review": package.get("platform_copy_review"),
         "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
@@ -816,12 +824,315 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
             }
             for e in package.get("platforms") or []
         ],
-        "generated_at": _stamp(),
+        "generated_at": package.get("generated_at"),
     }
-    (receipts / "video-delivery.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
     return summary
+
+
+def _stored_delivery(project: Path, raw: dict[str, Any]) -> dict[str, Any]:
+    """Verify the existing aggregate and exact per-platform local products."""
+    from contentops.workflow.m5_transaction import _safe, VideoTransactionError
+    try:
+        package_path = _safe(project, f"{DELIVERY_DIR}/video-package.json")
+        receipt_path = _safe(project, "receipts/video-delivery.json")
+        summary = _selection_record(receipt_path, "VIDEO_PACK_RECEIPT_REQUIRED: run pack")
+        if _selection_record(package_path, "VIDEO_PACK_REQUIRED") != raw:
+            raise DeliverySelectionError("VIDEO_PACK_RECEIPT_STALE: current package changed")
+        hashes = {}
+        for entry in raw.get("platforms") or []:
+            pid = entry.get("platform_id")
+            if pid not in video_specs.platform_ids() or pid in hashes:
+                raise DeliverySelectionError("VIDEO_PACK_SCOPE_INVALID")
+            entry_path = _safe(project, f"{DELIVERY_DIR}/{pid}.json")
+            if _selection_record(entry_path, "VIDEO_PACK_PLATFORM_FILE_REQUIRED: run pack") != entry:
+                raise DeliverySelectionError("VIDEO_PACK_PLATFORM_FILE_STALE: run pack")
+            hashes[pid] = _sha256(entry_path)
+        if not hashes:
+            raise DeliverySelectionError("VIDEO_PACK_SCOPE_INVALID")
+        expected = _delivery_summary(raw, _sha256(package_path), hashes)
+        if summary != expected:
+            raise DeliverySelectionError("VIDEO_PACK_RECEIPT_STALE: run pack for this exact edition")
+        return summary
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, VideoTransactionError) as exc:
+        raise DeliverySelectionError("VIDEO_PACK_RECEIPT_STALE: unreadable or unsafe local package") from None
+
+
+def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
+    from contentops.workflow.m5_transaction import _atomic_json, _safe, _dir
+    project_dir = project_dir.resolve(strict=True)
+    package_path = _safe(project_dir, f"{DELIVERY_DIR}/video-package.json")
+    receipt_path = _safe(project_dir, "receipts/video-delivery.json")
+    if package_path.is_file():
+        try:
+            previous = _selection_record(package_path, "VIDEO_PACK_REQUIRED")
+            if ({k: v for k,v in previous.items() if k != "generated_at"}
+                    == {k: v for k,v in package.items() if k != "generated_at"}):
+                return _stored_delivery(project_dir, previous)
+        except DeliverySelectionError:
+            pass
+    _dir(project_dir, Path(DELIVERY_DIR))
+    _dir(project_dir, Path("receipts"))
+    # The summary is promoted last; an interrupted multi-file write never
+    # presents an old summary as matching the new local assets.
+    hashes = {}
+    for entry in package.get("platforms") or []:
+        pid = entry["platform_id"]
+        if pid not in video_specs.platform_ids() or pid in hashes:
+            raise DeliverySelectionError("VIDEO_PACK_SCOPE_INVALID")
+        entry_path = _safe(project_dir, f"{DELIVERY_DIR}/{pid}.json")
+        _atomic_json(entry_path, entry)
+        hashes[pid] = _sha256(entry_path)
+    _atomic_json(package_path, package)
+    summary = _delivery_summary(package, _sha256(package_path), hashes)
+    _atomic_json(receipt_path, summary)
+    return summary
+
+
+_NEXT_ACTIONS = {
+    "PREPARED": ("RESEARCH_AND_CREATOR_GRILL", "完成本槽证据研究、本人观点质询和签审后进入制作"),
+    "PREPARED_EVIDENCE_REQUIRED": ("RECONCILE_SOURCE_EVIDENCE", "补真实证据或收窄并重新批准母 Brief"),
+    "NEEDS_PRODUCTION": ("PRODUCE_STRICT", "经现有 make_content.py 正式制作当前目标并实际质检"),
+    "AWAITING_VIDEO_REVIEW": ("REVIEW_CURRENT_VIDEO", "打开当前成片及接触表，具名填完整评分并明确批准或返工"),
+    "NEEDS_LOCAL_PACK": ("PACK_CURRENT_VIDEO", "使用 video_deliver.py pack 生成当前唯一平台本地交付包"),
+    "LOCAL_HANDOFF_READY": ("OPEN_NATIVE_EDITOR", "由本人核对当前本地包并手工操作平台编辑器；不自动发布"),
+    "PLATFORM_REQUIREMENTS_BLOCKED": ("FIX_PLATFORM_REQUIREMENTS", "补本期平台文案、封面、分类或明确画幅要求"),
+    "PUBLICATION_RECONCILE": ("RECONCILE_PUBLICATION", "先核对旧发布或未知外部结果，不重复投递"),
+    "PUBLICATION_RECORDED": ("COLLECT_METRICS", "按既有同龄窗口整理真实平台指标；未取得保留未知"),
+    "METRICS_REVIEW_AVAILABLE": ("REVIEW_METRIC_WINDOWS", "审查现有同龄指标及实际需求反馈，不推断未经验证的收益"),
+    "BLOCKED": ("RESOLVE_CURRENT_BLOCKER", "核对当前项目/母源/文件/回执阻断，不沿用旧审批"),
+}
+
+
+def _status_step(row: dict, stage: str, reason: str = "") -> dict:
+    action, detail = _NEXT_ACTIONS[stage]
+    return {**row, "workflow_stage": stage, "next_action": {"action": action, "detail": detail},
+            "next": detail, **({"reason": reason} if reason else {}),
+            "publish_authorized": False, "production_ready": False}
+
+
+def _publication_status(project: Path, platform: str, summary: dict) -> dict:
+    """Read only the existing human backfill receipt, exact current edition.
+
+    Older video-published files / unknown transport results are kept as
+    reconciliation prompts, never used as evidence that this cut is posted.
+    """
+    from contentops.publish import backfill
+    from contentops.workflow.m5_transaction import _safe, VideoTransactionError
+    alias = "xiaohongshu" if platform == "xiaohongshu_video" else platform
+    content_id = summary.get("content_id") or project.name
+    state = {"state": "NOT_RECORDED", "live_verified": False}
+    try:
+        receipt_dir = _safe(project, "receipts/publish_backfill", directory=True)
+        candidate = backfill._receipt_path(receipt_dir, alias, content_id)
+        path = _safe(project, candidate.relative_to(project))
+        old = _safe(project, f"receipts/video-published-{platform}.json")
+        dispatch = _safe(project, f"{DELIVERY_DIR}/dispatch-plan.json")
+        if path.is_file():
+            record = _selection_record(path, "VIDEO_PUBLICATION_UNREADABLE")
+            binding = record.get("video_binding")
+            if (record.get("schema") != backfill.SCHEMA
+                    or record.get("status") not in {backfill.STATUS_RECORDED, backfill.STATUS_VERIFIED}
+                    or record.get("platform") != alias or record.get("content_id") != content_id
+                    or not isinstance(binding, dict) or binding.get("platform_id") != platform
+                    or binding.get("account_slug") != summary.get("account")
+                    or binding.get("package_sha256") != summary.get("package_sha256")
+                    or binding.get("review_sha256") != (summary.get("review_evidence") or {}).get("review_sha256")
+                    or (record.get("published_version") or {}).get("artifact_sha256") != summary.get("video_sha256")
+                    or record.get("package_receipt_ref") != "receipts/video-delivery.json"
+                    or video_delivery.canonical_video_url(platform, record.get("post_url")) != record.get("post_url")):
+                return {**state, "state": "UNBOUND_OR_STALE", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+            # Reuse the same named-person / timestamp / URL validation, without writing.
+            backfill._validate(record | {"artifact_sha256": summary["video_sha256"]},
+                               now=datetime.now(timezone.utc))
+            checked = record.get("readback") or {}
+            if checked.get("status") in {"FAILED", "UNAVAILABLE"}:
+                return {**state, "state": "READBACK_UNCONFIRMED", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+            return {"state": "PUBLISHED_MANUAL_READBACK_RECORDED" if (
+                        record["status"] == backfill.STATUS_VERIFIED and checked.get("status") == "VERIFIED")
+                    else "PUBLISHED_OPERATOR_RECORDED",
+                    "live_verified": False, "content_id": content_id, "account": summary["account"],
+                    "platform": platform, "url": record["post_url"], "published_at": record["published_at"]}
+        if old.is_file():
+            return {**state, "state": "LEGACY_UNBOUND", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+        if dispatch.is_file():
+            attempt = _selection_record(dispatch, "VIDEO_DISPATCH_UNREADABLE")
+            if attempt.get("execute") is True and any(
+                    row.get("platform_id") == platform and row.get("outcome") not in {"REFUSED", "PACKAGE_ONLY"}
+                    for row in attempt.get("results") or [] if isinstance(row, dict)):
+                return {**state, "state": "EXTERNAL_RESULT_UNKNOWN", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+    except (OSError, ValueError, TypeError, AttributeError, backfill.BackfillError,
+            DeliverySelectionError, VideoTransactionError):
+        return {**state, "state": "UNBOUND_OR_STALE", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+    return state
+
+
+def _metric_windows(project: Path, publication: dict, metrics_dir: Path | None) -> dict:
+    """Read the existing same-age local data only when explicitly selected."""
+    unknown = {"state": "UNKNOWN", "windows": {window: "UNKNOWN" for window in ("T+24H", "T+72H", "T+7D")}}
+    if not metrics_dir:
+        # Legacy exports do not bind current package version or cohort.
+        if (project / "receipts/metrics-review.json").is_file():
+            unknown["reason"] = "LEGACY_METRICS_UNBOUND"
+        return unknown
+    import platform_learning_loop as learning
+    try:
+        directory = Path(metrics_dir)
+        learning._local_guard(directory)
+        index = learning._load(directory / "content-index.csv", learning.INDEX_COLUMNS)
+        snapshots = learning._load(directory / "metric-snapshots.csv", learning.SNAPSHOT_COLUMNS)
+        matches = [row for row in index if row["content_id"] == publication["content_id"]
+                   and video_package.canonical_platform(row["platform"]) == publication["platform"]
+                   and row["account_alias"] == publication["account"]
+                   and row["content_format"] == "video"]
+        if (len(matches) != 1 or matches[0]["publish_status"] not in learning.VALID_STATUS
+                or matches[0]["post_url"] != publication["url"]
+                or learning._date(matches[0]["published_at"]) != learning._date(publication["published_at"])):
+            return {**unknown, "reason": "CURRENT_CONTENT_INDEX_REQUIRED"}
+        record = matches[0]
+        now = datetime.now(timezone.utc)
+        published = learning._date(record["published_at"])
+        if published is None:
+            return unknown
+        age = (now - published).total_seconds()/3600
+        windows = {}
+        names = (*learning.METRICS, "likes", "comments", "avg_watch_time", "completion_or_retention")
+        for window, (low, high) in learning.WINDOW_HOURS.items():
+            rows = [row for row in snapshots if row["content_id"] == publication["content_id"]
+                    and video_package.canonical_platform(row["platform"]) == publication["platform"]
+                    and row["account_alias"] == publication["account"]
+                    and row["content_format"] == "video" and row["post_url"] == publication["url"]
+                    and row["window"] == window]
+            if rows:
+                definitions = set()
+                valid = True
+                for row in rows:
+                    observed = learning._date(row["observed_at"])
+                    definition = row["metric_definition_version"]
+                    if (observed is None or observed > now
+                            or not low <= (observed-published).total_seconds()/3600 <= high
+                            or learning._date(row["published_at"]) != published
+                            or row["experiment_id"] != record["experiment_id"]
+                            or row["data_access"] not in {"available", "partial"}
+                            or row["metric_source"] not in {"native_manual", "native_export", "official_api", "api_public"}
+                            or not definition or definition in definitions
+                            or any(row.get(name) and learning._metric(row.get(name)) is None for name in names)
+                            or not any(learning._metric(row.get(name)) is not None for name in names)):
+                        valid = False
+                        break
+                    definitions.add(definition)
+                windows[window] = "OBSERVED" if valid else "RECONCILE"
+            else:
+                windows[window] = "NOT_DUE" if age < low else "DUE_MISSING" if age > high else "DUE"
+        return {"state": "RECONCILE" if "RECONCILE" in windows.values() else
+                "OBSERVED" if any(v == "OBSERVED" for v in windows.values()) else "UNKNOWN",
+                "windows": windows, "inference": "none"}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ImportError):
+        return {**unknown, "reason": "METRICS_INPUT_UNAVAILABLE"}
+
+
+def _inspect_locked(project: Path, args: argparse.Namespace, metrics_dir: Path | None = None) -> dict:
+    """One read-only current verdict for CLI status, the mother index and ops brief."""
+    row = {"schema": "contentops.video-current-status/v1", "project": project.name,
+           "state": "BLOCKED", "local_handoff_ready": False, "video_review": "NOT_RUN"}
+    from contentops.platforms.adaptation import is_video_slot_project, video_slot_context, AdaptationError
+    try:
+        data = _project_yaml(project)
+        account = _account_for(project, data)
+        row["account"] = account.get("slug")
+        targets = _requested_targets(account, getattr(args,"platforms",""), data)
+        row["platform_ids"] = targets
+        if is_video_slot_project(project, data):
+            context = video_slot_context(project, ROOT)
+            if context["brief_evidence_state"] != "READY":
+                return _status_step(row, "PREPARED_EVIDENCE_REQUIRED", "VIDEO_SLOT_EVIDENCE_REQUIRED")
+            from contentops.platforms.adaptation import require_video_slot_inputs
+            try:
+                require_video_slot_inputs(project, ROOT)
+            except AdaptationError as exc:
+                return _status_step(row, "PREPARED", str(exc))
+        video, selection = _production_selection(project)
+        row.update(video_selection=selection, video_sha256=selection["sha256"])
+        review = _apply_review_state(project, {"video_selection": selection})
+        row.update(video_review=review["video_review"], review_evidence=review["review_evidence"])
+        path = project / DELIVERY_DIR / "video-package.json"
+        if path.is_file():
+            raw = _selection_record(path, "STALE_VIDEO_PACKAGE: run pack again")
+            package = _load_or_pack(project, args)
+            stored = None
+            try:
+                stored = _stored_delivery(project, raw)
+            except DeliverySelectionError as exc:
+                if review["video_review"] == "APPROVED_CURRENT_VIDEO":
+                    return _status_step(row, "NEEDS_LOCAL_PACK", str(exc))
+            if stored is not None and raw == package:
+                row.update(stored)
+                row["schema"] = "contentops.video-current-status/v1"
+                row["local_handoff_ready"] = stored["state"] == video_package.STATE_READY
+                if not row["local_handoff_ready"]:
+                    return _status_step(row, "AWAITING_VIDEO_REVIEW" if review["video_review"]!="APPROVED_CURRENT_VIDEO"
+                                        else "PLATFORM_REQUIREMENTS_BLOCKED",
+                                        review["review_evidence"]["reason"] if review["video_review"]!="APPROVED_CURRENT_VIDEO" else "PLATFORM_PACKAGE_BLOCKED")
+                current_targets = []
+                for entry in package["platforms"]:
+                    pub = _publication_status(project, entry["platform_id"], stored)
+                    windows = _metric_windows(project, pub, metrics_dir) if pub["state"].startswith("PUBLISHED_") else {
+                        "state": "UNKNOWN", "windows": {key:"UNKNOWN" for key in ("T+24H","T+72H","T+7D")}}
+                    step = ("METRICS_REVIEW_AVAILABLE" if windows["state"] == "OBSERVED" and pub["state"].startswith("PUBLISHED_")
+                            else "PUBLICATION_RECORDED" if pub["state"].startswith("PUBLISHED_")
+                            else "LOCAL_HANDOFF_READY" if pub["state"] == "NOT_RECORDED"
+                            else "PUBLICATION_RECONCILE")
+                    current_targets.append(_status_step({"platform_id": entry["platform_id"],
+                                            "publication": pub, "metrics": windows,
+                                            "local_handoff_ready": step == "LOCAL_HANDOFF_READY"}, step))
+                row["targets"] = current_targets
+                # One slot has one action. Legacy multi-target packages retain
+                # one next action per target; no aggregate approval of another.
+                if len(current_targets) == 1:
+                    step = current_targets[0]["workflow_stage"]
+                elif any(x["workflow_stage"]=="PUBLICATION_RECONCILE" for x in current_targets):
+                    step = "PUBLICATION_RECONCILE"
+                elif any(x["workflow_stage"]=="LOCAL_HANDOFF_READY" for x in current_targets):
+                    step = "LOCAL_HANDOFF_READY"
+                else:
+                    step = "PUBLICATION_RECORDED"
+                row["local_handoff_ready"] = step == "LOCAL_HANDOFF_READY"
+                if step != "LOCAL_HANDOFF_READY":
+                    row["state"] = step
+                return _status_step(row, step)
+        else:
+            package = pack(project, argparse.Namespace(**{**vars(args), "command": "plan"}))
+        # A local plan/current review is useful, but not a durable current pack.
+        row.update({k:package[k] for k in ("thumbnails","media","video_selection","video_sha256",
+                    "video_review","review_evidence","platforms","caption_source","thumbnail_evidence")
+                    if k in package})
+        if review["video_review"] != "APPROVED_CURRENT_VIDEO":
+            return _status_step(row, "AWAITING_VIDEO_REVIEW", review["review_evidence"]["reason"])
+        if package.get("state") == "BLOCKED":
+            return _status_step(row, "PLATFORM_REQUIREMENTS_BLOCKED", "PLATFORM_PACKAGE_BLOCKED")
+        row["state"] = "PACK_REQUIRED"
+        return _status_step(row, "NEEDS_LOCAL_PACK", "VIDEO_PACK_REQUIRED: write the current reviewed local package")
+    except DeliverySelectionError as exc:
+        reason = str(exc)
+        stage = ("AWAITING_VIDEO_REVIEW" if reason.startswith("VIDEO_REVIEW_REQUIRED")
+                 else "NEEDS_PRODUCTION" if reason.startswith("VIDEO_SELECTION_REQUIRED") else "BLOCKED")
+        return _status_step(row, stage, reason)
+    except (AdaptationError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        return _status_step(row, "BLOCKED", "VIDEO_CURRENT_CONTEXT_INVALID")
+
+
+def inspect_video_status(project: Path, *, platforms: str = "", variant: str | None = None,
+                         tid: str = "", metrics_dir: Path | None = None) -> dict:
+    """Public read-only query. Never builds thumbnails, packages or receipts."""
+    from contentops.workflow.m5_transaction import packaging, VideoTransactionError
+    project = Path(project).resolve()
+    args = argparse.Namespace(command="status", platforms=platforms, variant=variant, tid=tid,
+                              diagnostic_video="", thumbnails=False, horizontal=False)
+    try:
+        with packaging(project, write=False):
+            return _inspect_locked(project, args, metrics_dir)
+    except (OSError, VideoTransactionError) as exc:
+        return _status_step({"project":project.name, "state":"BLOCKED",
+                             "local_handoff_ready":False}, "BLOCKED", str(exc))
 
 
 def dispatch_exit_code(payload: dict[str, Any], execute_requested: bool) -> int:
@@ -1019,39 +1330,64 @@ def check(platform_id: str, account: str, args: argparse.Namespace) -> dict[str,
 
 
 def record(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
-    """Write down a real published URL a person actually saw."""
-    receipt = video_delivery.record_publication(
-        args.platform,
-        args.url,
-        metrics=_read_metrics(args.metrics),
-        checked_at=_stamp(),
-    )
-    if not receipt["accepted"]:
-        _emit(receipt)
-        return receipt
+    """Record a person's exact current native publication using existing backfill.
 
-    receipts = project_dir / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
-    receipt["project"] = project_dir.name
-    receipt["schema"] = "contentops.video-published/v1"
-    path = receipts / f"video-published-{args.platform}.json"
-    path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
-    receipt["receipt_path"] = str(path)
-    _emit(receipt)
-    return receipt
-
-
-def _read_metrics(path: str) -> dict[str, Any]:
-    if not path:
-        return {}
-    target = Path(path)
-    if not target.is_file():
-        return {}
+    Called under the same project lock as pack. It does not check the network,
+    write a raw metrics snapshot, or turn an uploader exit code into a post.
+    """
+    from contentops.publish import backfill
+    from contentops.workflow.m5_transaction import _safe, _dir
+    import platform_learning_loop as learning
+    if (not args.confirm or not str(args.confirmed_by or "").strip()
+            or not learning._date(args.published_at) or not args.artifact_sha256):
+        raise DeliverySelectionError("VIDEO_PUBLICATION_CONFIRMATION_REQUIRED: named person, time, artifact digest and --confirm")
+    if args.metrics:
+        raise DeliverySelectionError("VIDEO_METRICS_SEPARATE: use the existing video_metric_intake or real export workflow")
+    pid = args.platform
+    url = video_delivery.canonical_video_url(pid, args.url)
+    if url is None:
+        raise DeliverySelectionError("VIDEO_WORK_URL_UNVERIFIED: a direct identifiable work URL is required")
+    package_path = _safe(project_dir, f"{DELIVERY_DIR}/video-package.json")
+    raw = _selection_record(package_path, "VIDEO_PACK_REQUIRED: create the reviewed local package first")
+    query = argparse.Namespace(command="status", platforms="", variant=None, tid="",
+                               diagnostic_video="", thumbnails=False, horizontal=False)
+    current = _load_or_pack(project_dir, query)
+    stored = _stored_delivery(project_dir, raw)
+    if current != raw:
+        raise DeliverySelectionError("VIDEO_PACK_REVIEW_CHANGED: pack the exact reviewed edition first")
+    if (pid not in [r["platform_id"] for r in raw["platforms"] if r["state"] == video_package.STATE_READY]
+            or raw.get("video_sha256") != args.artifact_sha256
+            or raw.get("video_review") != "APPROVED_CURRENT_VIDEO"):
+        raise DeliverySelectionError("VIDEO_PUBLICATION_SCOPE_MISMATCH: selected account/platform/edition differs")
+    alias = "xiaohongshu" if pid == "xiaohongshu_video" else pid
+    content_id = stored["content_id"]
+    receipts = _dir(project_dir, Path("receipts/publish_backfill"))
+    target = _safe(project_dir, backfill._receipt_path(receipts, alias, content_id).relative_to(project_dir))
+    if target.is_file():
+        prior = _publication_status(project_dir, pid, stored)
+        if (prior["state"].startswith("PUBLISHED_") and prior["url"] == url
+                and prior["published_at"] == backfill._now(learning._date(args.published_at))
+                and json.loads(target.read_text(encoding="utf-8")).get("confirmed_by") == args.confirmed_by.strip()):
+            return {"accepted": True, "state": "ALREADY_RECORDED", "publication": prior,
+                    "publish_authorized":False, "production_ready":False}
+        raise DeliverySelectionError("VIDEO_PUBLICATION_RECONCILE: existing receipt retained; do not overwrite")
+    payload = {"platform": alias, "content_id": content_id, "post_url": url,
+               "published_at": args.published_at, "confirmed_by": args.confirmed_by,
+               "artifact_sha256": args.artifact_sha256, "package_receipt_ref": "receipts/video-delivery.json",
+               "video_binding": {"account_slug": stored["account"], "platform_id": pid,
+                                 "package_sha256": stored["package_sha256"],
+                                 "review_sha256": stored["review_evidence"]["review_sha256"]}}
+    if args.account_handle:
+        payload["account_handle"] = args.account_handle
     try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+        document = backfill.record_backfill(payload, receipts, project=project_dir)
+    except backfill.BackfillError as exc:
+        raise DeliverySelectionError("VIDEO_PUBLICATION_BACKFILL_REFUSED: " + exc.code) from None
+    return {"accepted": True, "state": "PUBLISHED_OPERATOR_RECORDED",
+            "receipt": document["receipt"].relative_to(project_dir).as_posix(),
+            "live_verified": False, "publish_authorized":False, "production_ready":False}
+
+
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1074,7 +1410,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--platforms", default="", help="comma separated subset")
     parser.add_argument("--platform", default="", help="single platform (login/check/record)")
     parser.add_argument("--url", default="", help="real published URL (record)")
-    parser.add_argument("--metrics", default="", help="JSON file with real metric values (record)")
+    parser.add_argument("--metrics", default="", help="deprecated: use existing metric intake separately")
+    parser.add_argument("--metrics-dir", type=Path, help="explicit authorized local metric index for status")
+    parser.add_argument("--confirmed-by", default="", help="named human who actually published (record)")
+    parser.add_argument("--published-at", default="", help="actual timezone-aware observed publication time (record)")
+    parser.add_argument("--artifact-sha256", default="", help="exact published video digest (record)")
+    parser.add_argument("--account-handle", default="", help="optional actual account handle (record)")
+    parser.add_argument("--confirm", action="store_true", help="operator assertion that publication really occurred")
     parser.add_argument("--account", default="", help="uploader account name (cookie file stem)")
     parser.add_argument("--sau-cmd", default="sau", help="uploader executable name")
     parser.add_argument("--grant", default="", help="operator grant json path")
@@ -1099,20 +1441,35 @@ def main(argv: list[str] | None = None) -> int:
         _emit(payload)
         return 0 if payload.get("status", "").endswith(("RECORDED", "VALID")) else 2
 
-    if args.command == "record":
-        if args.platform not in video_specs.platform_ids():
-            _emit({"status": "BLOCKED", "reason": f"UNKNOWN_PLATFORM: {args.platform!r}"})
-            return 1
-        return 0 if record(project_dir, args)["accepted"] else 2
+    if args.command == "status":
+        if args.diagnostic_video:
+            _emit({"state":"BLOCKED","reason":"DIAGNOSTIC_ONLY: use plan", "publish_authorized":False})
+            return 2
+        payload = inspect_video_status(project_dir, platforms=args.platforms, variant=args.variant,
+                                       tid=args.tid, metrics_dir=args.metrics_dir)
+        _emit(payload)
+        return 0 if payload.get("local_handoff_ready") or payload.get("workflow_stage") in {
+            "PUBLICATION_RECORDED", "METRICS_REVIEW_AVAILABLE"} else 2
 
     from contentops.workflow.m5_transaction import packaging, VideoTransactionError
     try:
         with packaging(project_dir, write=args.command != "plan"):
+            if args.command == "record":
+                if args.platform not in video_specs.platform_ids():
+                    raise DeliverySelectionError("UNKNOWN_PLATFORM")
+                payload = record(project_dir, args)
+                _emit(payload)
+                return 0
             if args.diagnostic_video and args.command != "plan":
                 raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
             package = _load_or_pack(project_dir, args)
-            if args.command == "dispatch" and package.get("video_review") != "APPROVED_CURRENT_VIDEO":
-                raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
+            if args.command == "dispatch":
+                if package.get("video_review") != "APPROVED_CURRENT_VIDEO":
+                    raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
+                current = _stored_delivery(project_dir, package)
+                for item in current["platforms"]:
+                    if _publication_status(project_dir, item["platform_id"], current)["state"] != "NOT_RECORDED":
+                        raise DeliverySelectionError("VIDEO_PUBLICATION_RECONCILE: do not retry a published/unknown result")
             if args.command == "plan":
                 advisory = {
                     "project": package.get("project"),
@@ -1135,7 +1492,7 @@ def main(argv: list[str] | None = None) -> int:
                 }
 
             else:
-                if args.command in ("pack", "status"):
+                if args.command == "pack":
                     summary = _write(project_dir, package)
                     _emit(summary)
                     return 0 if summary["state"] == video_package.STATE_READY else 2

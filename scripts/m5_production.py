@@ -811,9 +811,14 @@ def _complete_video_run(project: Path, slug: str, run_stage, stages: dict, avata
             require_video_slot_inputs(project, ROOT)
         except AdaptationError as exc:
             raise M5Blocked(str(exc)) from None
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    quality = current_quality_evidence(project, identity["target"], identity["video_sha256"])
+    if quality is None:
+        raise M5Blocked("VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED")
     review = run_stage("human_review_package", stage_review, project, slug, qc,
                        bundle=stages.get("bundle"))
     if (review.get("final_identity") != identity
+            or review.get("quality_evidence") != quality
             or review.get("video_sha256") != identity["video_sha256"]
             or not check_final(project, identity, identity["target"])):
         raise M5Blocked("VIDEO_FINAL_REVIEW_IDENTITY_MISMATCH")
@@ -1075,7 +1080,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                 **({"shared_copy_id": reviewed_copy["shared_copy_id"], "copy_sha256": reviewed_copy["copy_sha256"]}
                    if reviewed_copy and reviewed_copy.get("shared_copy_id") else {}),
                 "human_review": "PENDING_FOUNDER_REVIEW" if review else "NOT_RUN",
-                **({"final_identity": identity} if review else {}),
+                **({"final_identity": identity, "quality_evidence": review["quality_evidence"]} if review else {}),
             }
             _write_json(project / "receipts" / "m5-run.json", run)
             return run
