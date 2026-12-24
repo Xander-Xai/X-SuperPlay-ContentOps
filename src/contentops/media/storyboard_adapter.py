@@ -23,6 +23,7 @@ Rules enforced here, all raising :class:`StoryboardContractError`:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Sequence
 
@@ -85,10 +86,43 @@ def _positive_duration(value: Any, shot_id: str) -> float:
     except (TypeError, ValueError):
         raise StoryboardContractError(
             f"shot {shot_id!r} has no numeric duration ({value!r})")
-    if duration <= 0:
+    if not math.isfinite(duration) or duration <= 0:
         raise StoryboardContractError(
             f"shot {shot_id!r} has a non-positive duration ({duration})")
     return round(duration, 3)
+
+
+def validate_visual_order(lines: Sequence[Dict[str, Any]],
+                          visual_shots: Sequence[Dict[str, Any]] | None) -> None:
+    """A visual plan is ordered author content, not a bag of interchangeable clips."""
+    if visual_shots is None:
+        return
+    if not isinstance(visual_shots, (list, tuple)) or not visual_shots:
+        raise StoryboardContractError("VISUAL_PLAN_REQUIRED")
+    ids = [str(line.get("id") or f"segment-{index + 1:03d}")
+           for index, line in enumerate(lines)]
+    order = {cue: index for index, cue in enumerate(ids)}
+    if len(order) != len(ids):
+        raise StoryboardContractError("DUPLICATE_NARRATION_SEGMENT")
+    prior = -1
+    covered = set()
+    for shot in visual_shots:
+        if not isinstance(shot, dict) or str(shot.get("segment_id") or "") not in order:
+            raise StoryboardContractError("VISUAL_SEGMENT_UNKNOWN")
+        cue = str(shot["segment_id"])
+        position = order[cue]
+        if position < prior:
+            raise StoryboardContractError("VISUAL_SEGMENT_ORDER_MISMATCH")
+        covered.add(cue)
+        prior = position
+        try:
+            weight = float(shot.get("duration_weight", 1.0))
+        except (TypeError, ValueError):
+            weight = 0.0
+        if isinstance(shot.get("duration_weight"), bool) or not math.isfinite(weight) or weight <= 0:
+            raise StoryboardContractError("VISUAL_DURATION_WEIGHT_INVALID")
+    if covered != set(ids):
+        raise StoryboardContractError("VISUAL_SEGMENT_MISSING")
 
 
 def build_shots(*,
@@ -110,6 +144,7 @@ def build_shots(*,
             f"{len(lines)} script lines but {len(narration_lines)} measured "
             f"narration timings — the timeline is not aligned")
 
+    validate_visual_order(lines, visual_shots)
     planned_by_segment: Dict[str, List[Dict[str, Any]]] = {}
     for index, row in enumerate(visual_shots or ()):
         if not isinstance(row, dict):

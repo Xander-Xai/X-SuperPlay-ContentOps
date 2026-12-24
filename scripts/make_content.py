@@ -285,8 +285,14 @@ def cmd_run(args) -> int:
             if intent["narration"] == "minimax-clone":
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"
-            else:
+            elif intent["narration"] == "existing":
+                audio, receipt = gates.existing_narration_paths(project)
+                kwargs.update(narration_provider="existing", narration_audio=audio,
+                              narration_receipt=receipt)
+            elif intent["narration"] == "sapi":
                 kwargs["narration_provider"] = "sapi"
+            else:
+                raise gates.GateError("NARRATION_INVALID", "choose an explicit supported narration provider")
             if intent["avatar_intro"] == "yes" or intent["avatar_outro"] == "yes":
                 kwargs["avatar_provider"] = "minimax-h3"
                 kwargs["avatar_quota_budget"] = intent.get("avatar_quota_budget")

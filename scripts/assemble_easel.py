@@ -193,7 +193,7 @@ def _fit(text: str, width_px: int, font_size: int, max_lines: int = 2,
 
 
 def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
-                font: str, font_size: int, margin_v: int, *, strict: bool = False) -> None:
+                font: str, font_size: int, margin_v: int, *, strict: bool = False, single_line: bool = False) -> None:
     """Mirror upstream _srt_to_ass styling (bottom-centre, wrapped at 2 lines)."""
     def ts(ms: int) -> str:
         h_, rem = divmod(ms, 3600000)
@@ -210,20 +210,26 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
         if len(lines) >= 2 and "-->" in lines[1]:
             idx = lines[0]
             start, _, end = lines[1].partition("-->")
+            if single_line and len(lines) != 3:
+                raise ValueError("single-line subtitle must have exactly one physical text line")
             text = " ".join(lines[2:])
-            if strict and ("{" in text or "}" in text or "\\" in text):
+            if (strict or single_line) and ("{" in text or "}" in text or "\\" in text):
                 raise ValueError("subtitle contains unsupported ASS control characters")
-            cues.append((ts(_ms(start.strip())), ts(_ms(end.strip())), text))
+            raw_start, raw_end = _ms(start.strip()), _ms(end.strip())
+            if single_line and (raw_end <= raw_start or (raw_end // 10) <= (raw_start // 10)
+                                or (cues and raw_start < cues[-1][3])):
+                raise ValueError("single-line subtitle timestamps overlap or collapse")
+            cues.append((ts(raw_start), ts(raw_end), text, raw_end))
         elif strict and lines:
             raise ValueError("subtitle contains an invalid cue")
 
-    if strict and (not cues or any(not text.strip() for _, _, text in cues)):
+    if strict and (not cues or any(not text.strip() for _, _, text, _raw_end in cues)):
         raise ValueError("subtitle has no usable text cues")
 
     # edge-tts emits cues that can overlap by a few hundred ms; clamp so two
     # lines never render stacked on top of each other.
     fixed = []
-    for i, (s, e, t) in enumerate(cues):
+    for i, (s, e, t, _raw_end) in enumerate(cues):
         start, end = _ms(s), _ms(e)
         if fixed and start < _ms(fixed[-1][1]):
             start = _ms(fixed[-1][1])
@@ -238,7 +244,13 @@ def _srt_to_ass(srt_path: Path, ass_path: Path, w: int, h: int,
     width_px = int(w * 0.86)
     body = ""
     for s, e, t in fixed:
-        size, text = _fit(t, width_px, font_size, strict=strict)
+        if single_line:
+            from contentops.workflow.m5_subtitles_stage import single_line_fits
+            if not single_line_fits(t, w, font_size):
+                raise ValueError("single-line subtitle exceeds display width; shorten or split cue before rendering")
+            size, text = font_size, t
+        else:
+            size, text = _fit(t, width_px, font_size, strict=strict)
         override = "" if size == font_size else f"{{\\fs{size}}}"
         body += f"Dialogue: 0,{s},{e},D,,0,0,0,,{override}{text}\n"
 
@@ -818,13 +830,16 @@ def _run_impl(project: Path, out_name: str = "easel", *,
 
         ass_path = Path(td) / "sub.ass"
         try:
+            single_line = sb.get("subtitle_policy") == "BILINGUAL_SINGLE_LINE"
+            if single_line and (sub_path.suffix.lower() != ".srt" or not sub_rel):
+                raise ValueError("bilingual single-line requires the current explicit M5 SRT")
             if sub_path.suffix.lower() == ".ass":
                 # Upstream accepts authored ASS directly. Keep its styles and
                 # still use a relative filename for Windows FFmpeg escaping.
                 shutil.copyfile(sub_path, ass_path)
             else:
                 _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
-                            max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True)
+                            max(1, int(min(w, h) * 0.05)), int(h * 0.07), strict=True, single_line=single_line)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
                     "reason": f"subtitle conversion failed: {str(exc)[:300]}", "compose_attempt": run}

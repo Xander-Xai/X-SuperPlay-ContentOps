@@ -138,6 +138,12 @@ def stage_narration(
             f"narration provider {provider!r} is not reachable in this build; "
             f"refusing to fall back to the offline SAPI voice")
 
+    from contentops.workflow.m5_pronunciation import require_review
+    from contentops.workflow.m5_subtitles_stage import validate_timings
+    identified = any(isinstance(line, dict) and any(key in line for key in ("pronunciation", "caption_zh", "caption_en", "caption_exception"))
+                     for line in (script.get("lines") or []))
+    listened = require_review(script, provider, narration_audio, narration_receipt,
+                              sha256=sha256, duration=duration, blocked_error=blocked_error)
     text = "\n".join(line["narration"] for line in script["lines"])
     digest = text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
@@ -340,7 +346,8 @@ def stage_narration(
         except ValueError as exc:
             raise blocked_error(f"narration receipt is not readable JSON: {exc}")
         declared_audio_sha = str(previous.get("sha256") or "").lower()
-        if declared_audio_sha and sha256(audio).lower() != declared_audio_sha:
+        source_sha = sha256(audio).lower()
+        if (identified and not declared_audio_sha) or (declared_audio_sha and source_sha != declared_audio_sha):
             raise blocked_error(
                 "the supplied audio bytes do not match the narration receipt sha256")
         if previous.get("text_sha256") != digest:
@@ -352,8 +359,31 @@ def stage_narration(
             raise blocked_error(
                 "the narration receipt carries no usable per-line timings; subtitles "
                 "cannot be aligned to this audio")
+        measured_duration = round(duration(audio), 3)
+        validate_timings(script, {"lines": lines, "duration_s": measured_duration},
+                         blocked_error=blocked_error, require_ids=identified)
+        if listened is not None:
+            from contentops.workflow.m5_pronunciation import validate_review
+            try:
+                renewed = validate_review(script, previous, actual_audio_sha256=sha256(audio).lower(),
+                                          actual_duration_s=measured_duration)
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                raise blocked_error("PRONUNCIATION_INPUT_CHANGED: " + str(exc)) from None
+            if renewed != listened:
+                raise blocked_error("PRONUNCIATION_INPUT_CHANGED")
         if audio.resolve() != target.resolve():
-            shutil.copyfile(audio, target)
+            import tempfile
+            with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".wav", delete=False) as stream:
+                staged = Path(stream.name)
+            try:
+                shutil.copyfile(audio, staged)
+                if sha256(staged).lower() != source_sha or sha256(audio).lower() != source_sha:
+                    raise blocked_error("LOCAL_NARRATION_SOURCE_CHANGED")
+                os.replace(staged, target)
+            finally:
+                staged.unlink(missing_ok=True)
+        if sha256(target).lower() != source_sha:
+            raise blocked_error("LOCAL_NARRATION_SOURCE_CHANGED")
         payload = {
             "schema": "contentops.m5-narration/v1",
             "engine": previous.get("engine", "existing"),
@@ -367,8 +397,12 @@ def stage_narration(
             "duration_s": round(duration(target), 3),
             "lines": lines,
             "quality_note": "reused narration bound to this script by its receipt",
-            "source_receipt": receipt_path.as_posix(),
+            "source_receipt": ("project://" + receipt_path.resolve().relative_to(project.resolve()).as_posix()
+                               if receipt_path.resolve().is_relative_to(project.resolve())
+                               else "external-local-input"),
         }
+        if listened is not None:
+            payload["pronunciation_review"] = listened
         write_json(project / "receipts" / "narration.json", payload)
         return payload
 
@@ -377,6 +411,10 @@ def stage_narration(
         shutil.rmtree(work)
     wavs = synthesize_windows_fn(script["lines"], work)
     timings = concat_with_pauses_fn(wavs, target, work)
+    if len(timings) != len(script["lines"]):
+        raise blocked_error("NARRATION_CUE_TIMELINE_INVALID: exact cue count required")
+    if identified:
+        timings = [{**timing,"line_id":line["id"]} for timing, line in zip(timings, script["lines"])]
     payload = {
         "schema": "contentops.m5-narration/v1",
         "engine": "windows_sapi",

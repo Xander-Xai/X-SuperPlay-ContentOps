@@ -1081,7 +1081,217 @@ def test_a_second_evidence_beat_never_reuses_the_only_file() -> None:
     print("[ok] a second evidence beat does not reuse the only available file")
 
 
+def _cue_script():
+    return {"lines": [
+        {"id":"l1","narration":"这一行","caption":"这一行 / This row",
+         "caption_zh":"这一行","caption_en":"This row",
+         "pronunciation":[{"anchor":"这一行","reading":"zhè yì háng","reason":"矩阵的行"}]},
+        {"id":"l2","narration":"行走","caption":"行走 / Walking",
+         "caption_zh":"行走","caption_en":"Walking",
+         "pronunciation":[{"anchor":"行走","reading":"xíng zǒu"}]},
+    ]}
+
+
+def _cue_timings():
+    return [{"line_id":"l1","start":0.0,"duration":1.0},
+            {"line_id":"l2","start":1.2,"duration":1.0}]
+
+
+def test_pronunciation_context_and_named_listening_material():
+    """Pure metadata fixture, no audio, no claim of real hearing."""
+    import copy
+    from contentops.workflow import m5_pronunciation as pron
+    script, timings = _cue_script(), _cue_timings()
+    planned = pron.plan(script, require_all=True)
+    assert planned["state"] == "NEEDS_HUMAN_LISTENING"
+    assert planned["cues"][0]["rules"][0]["reading"] != planned["cues"][1]["rules"][0]["reading"]
+    assert script["lines"][0]["caption"] == "这一行 / This row"
+    material = pron.material(script, audio_sha256="a"*64, timings=timings, duration_s=2.2)
+    meta = {"sha256":"a"*64, "text_sha256":pron.text_digest(script), "lines":timings,
+            "pronunciation_review":{**material,"method":"HUMAN_LISTENING","decision":"ACCEPTED",
+                                    "reviewer":"Fixture reviewer (not owner)","reviewed_at":"2026-12-25T00:00:00+08:00"}}
+    verified = pron.validate_review(script, meta, actual_audio_sha256="a"*64, actual_duration_s=2.2)
+    assert verified == meta["pronunciation_review"]
+    for field, value in (("method", "ASR"), ("reviewer", ""), ("reviewed_at", "2026-12-25T00:00:00"),
+                         ("reviewed_at","9999-01-01T00:00:00Z")):
+        invalid = copy.deepcopy(meta); invalid["pronunciation_review"][field] = value
+        _raises(ValueError, pron.validate_review, script, invalid,
+                actual_audio_sha256="a"*64, actual_duration_s=2.2)
+    for change in ("audio","reading","timing","id"):
+        changed, candidate, digest = copy.deepcopy(script), copy.deepcopy(meta), "a"*64
+        if change == "audio": digest = "b"*64
+        elif change == "reading": changed["lines"][0]["pronunciation"][0]["reading"] = "xíng"
+        elif change == "timing": candidate["lines"][0]["duration"] = 0.9
+        else: candidate["lines"][0]["line_id"] = "l2"
+        _raises(ValueError, pron.validate_review, changed, candidate,
+                actual_audio_sha256=digest, actual_duration_s=2.2)
+    bad = copy.deepcopy(script); bad["lines"][0]["narration"] = "这一行这一行"
+    assert "ANCHOR_NOT_UNIQUE" in _raises(ValueError, pron.plan, bad)
+    bad = copy.deepcopy(script)
+    bad["lines"][0]["pronunciation"].append({"anchor":"行","reading":"háng"})
+    assert "OVERLAP" in _raises(ValueError, pron.plan, bad)
+    missing = copy.deepcopy(script); missing["lines"][1].pop("pronunciation")
+    assert "PLAN_REQUIRED" in _raises(ValueError, pron.plan, missing, require_all=True)
+    for row in missing["lines"]: row["pronunciation"] = []
+    assert pron.plan(missing, require_all=True)["state"] == "NO_SPECIAL_READING_DECLARED"
+
+
+def test_new_platform_cues_block_before_provider_or_media():
+    work = _project(); script = _cue_script()
+    config = {"video_slot":{}, "target":{"resolution":"1080x1920"}}
+    for provider in ("minimax", "sapi", "existing"):
+        with mock.patch.object(m5_production, "_synthesize_windows") as sapi, \
+             mock.patch.object(m5_production, "_duration") as probe:
+            msg = _raises(m5_production.M5Blocked, m5_production.check_cue_production_inputs,
+                          work, config, script, provider, None, None)
+            assert "PRONUNCIATION_NEEDS_HUMAN" in msg
+            if provider != "existing":
+                direct = _raises(m5_production.M5Blocked, m5_production.stage_narration,
+                                 work, script, provider=provider)
+                assert "PRONUNCIATION_NEEDS_HUMAN" in direct
+            sapi.assert_not_called()
+            probe.assert_not_called()
+    assert not (work / "assets/voice/narration.wav").exists()
+
+
+def test_bilingual_tracks_and_native_single_line_ass():
+    from contentops.workflow.m5_subtitles_stage import (
+        caption_rows, validate_caption_width, current_caption_authority)
+    script, timings = _cue_script(), _cue_timings()
+    work = _project()
+    narration = {"duration_s":2.2,"lines":timings}
+    result = m5_production.stage_subtitles(work, script, narration)
+    assert result["policy"] == "BILINGUAL_SINGLE_LINE"
+    assert set(result["tracks"]) == {"default","zh","en"}
+    for lane, phrase in (("default","这一行 / This row"),("zh","这一行"),("en","This row")):
+        assert phrase in (work / result["tracks"][lane]["path"]).read_text(encoding="utf-8")
+    # Deliberately non-media bytes solely to test identity; never decoded or
+    # asserted to be speech or an actual recording.
+    audio = _write(work/"assets/voice/narration.wav","metadata fixture only; not audio")
+    from contentops.workflow.m5_pronunciation import text_digest
+    narration.update({"sha256":m5_production._sha256(audio),"text_sha256":text_digest(script)})
+    _write(work / "receipts/narration.json", json.dumps(narration))
+    authority = current_caption_authority(work, script, m5_production._sha256)
+    assert authority["tracks"] == result["tracks"]
+    for w,h in ((1080,1920),(1920,1080)):
+        validate_caption_width(caption_rows(script),w,h)
+        ass = work / f"caption-{w}.ass"
+        assemble_easel._srt_to_ass(work / "assets/captions/default.srt", ass,
+                                  w,h,"Noto Sans CJK SC",54,160,strict=True,single_line=True)
+        lines = [line for line in ass.read_text(encoding="utf-8").splitlines() if line.startswith("Dialogue:")]
+        assert len(lines) == 2
+        assert all("\\N" not in line and "\\fs" not in line for line in lines)
+        assert lines[0].split(",")[2] == "0:00:01.00"
+        assert lines[1].split(",")[1] == "0:00:01.20"
+    _write(work/"assets/captions/en.srt","changed")
+    assert "STALE" in _raises(ValueError,current_caption_authority,work,script,m5_production._sha256)
+    # Even if just the delivery metadata were edited to match wrong text,
+    # the independently reproduced current script/time content is authoritative.
+    result["tracks"]["en"]["sha256"] = m5_production._sha256(work/"assets/captions/en.srt")
+    _write(work/"receipts/subtitles.json",json.dumps(result))
+    assert "STALE" in _raises(ValueError,current_caption_authority,work,script,m5_production._sha256)
+
+
+def test_bad_cues_do_not_overwrite_previous_subtitles():
+    import copy
+    from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width
+    work = _project()
+    script = _cue_script(); timings = _cue_timings()
+    valid = {"duration_s":2.2,"lines":timings}
+    m5_production.stage_subtitles(work,script,valid)
+    path = work/"assets/captions/default.srt"; previous=path.read_bytes()
+    for change in ("missing","wrong_id","no_ids","overlap","outside","nan","centisecond"):
+        candidate=copy.deepcopy(valid)
+        if change == "missing": candidate["lines"].pop()
+        if change == "wrong_id": candidate["lines"][0]["line_id"]="l2"
+        if change == "no_ids":
+            for row in candidate["lines"]: row.pop("line_id")
+        if change == "overlap": candidate["lines"][1]["start"]=0.8
+        if change == "outside": candidate["lines"][1]["duration"]=2
+        if change == "nan": candidate["lines"][0]["start"]=float("nan")
+        if change == "centisecond": candidate["lines"][0]["duration"]=0.001
+        _raises(m5_production.M5Blocked,m5_production.stage_subtitles,work,script,candidate)
+        assert path.read_bytes()==previous
+    long = copy.deepcopy(script)
+    long["lines"][0]["caption_en"] = "Too many words " * 10
+    long["lines"][0]["caption_en"] = long["lines"][0]["caption_en"].strip()
+    long["lines"][0]["caption"] = "这一行 / " + long["lines"][0]["caption_en"]
+    assert "TOO_WIDE" in _raises(ValueError,validate_caption_width,caption_rows(long),1080,1920)
+    _write(work/"overlap.srt","1\n00:00:00,000 --> 00:00:01,500\nFirst\n\n2\n00:00:01,200 --> 00:00:02,200\nSecond\n")
+    _raises(ValueError,assemble_easel._srt_to_ass,work/"overlap.srt",work/"bad.ass",
+            1080,1920,"Noto Sans CJK SC",54,160,strict=True,single_line=True)
+    assert not (work/"bad.ass").exists()
+
+
+def test_current_cue_sources_roll_back_with_previous_film():
+    from contentops.workflow.m5_transaction import production, STATE_DIR
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td)
+        old = {relative:_write(project/relative, "previous metadata fixture")
+               for relative in ("receipts/narration.json","receipts/subtitles.json",
+                                "assets/captions/default.srt","assets/captions/en.srt",
+                                "assets/voice/narration.wav")}
+        try:
+            with production(project, slugs=("old",)):
+                for path in old.values(): path.write_text("new partial metadata", encoding="utf-8")
+                new = _write(project/"assets/captions/zh.srt","new partial language")
+                raise RuntimeError("fixture failed after subtitles")
+        except RuntimeError as exc:
+            assert str(exc) == "fixture failed after subtitles"
+        assert all(p.read_text(encoding="utf-8") == "previous metadata fixture" for p in old.values())
+        assert not new.exists()
+        pointer=json.loads((project/STATE_DIR/"active.json").read_text(encoding="utf-8"))
+        journal=json.loads((project/STATE_DIR/pointer["attempt"]/"journal.json").read_text(encoding="utf-8"))
+        assert journal["state"]=="ROLLED_BACK"
+
+
+def test_cue_visual_order_is_explicit_before_provider():
+    work=_project()
+    script=_cue_script()
+    script["visual_shots"]=[{"segment_id":"l2","asset_id":"a2","duration_weight":1.0},
+                           {"segment_id":"l1","asset_id":"a1","duration_weight":1.0}]
+    msg=_raises(m5_production.M5Blocked,m5_production.check_cue_production_inputs,
+                work,{},script,"sapi",None,None)
+    assert "VISUAL_SEGMENT_ORDER_MISMATCH" in msg
+    shots=[{"segment_id":"l2","duration":1},{"segment_id":"l1","duration":1}]
+    assert "VISUAL_SEGMENT_ORDER_MISMATCH" in _raises(m5_production.M5Blocked,
+          m5_production._align_shots_to_narration,shots,_cue_timings())
+    script["visual_shots"].reverse()
+    from contentops.media.storyboard_adapter import validate_visual_order, StoryboardContractError
+    validate_visual_order(script["lines"],script["visual_shots"])
+    script["visual_shots"][0]["duration_weight"]=float("nan")
+    assert "WEIGHT_INVALID" in _raises(StoryboardContractError,validate_visual_order,
+                                       script["lines"],script["visual_shots"])
+
+
+def test_existing_identified_voice_bytes_cannot_change_during_import():
+    # Mock-only duration and explicitly non-audio fixture bytes; do not create or
+    # play sound, invoke a provider or pretend this is listening evidence.
+    from contentops.workflow.m5_pronunciation import text_digest
+    work=_project()
+    script=_cue_script()
+    for line in script["lines"]: line["pronunciation"]=[]
+    source=_write(work/"assets/voice/reviewed-input.wav","fixture bytes only")
+    target=_write(work/"assets/voice/narration.wav","old fixture")
+    receipt=_write(work/"receipts/reviewed-narration.json",json.dumps({
+        "sha256":m5_production._sha256(source),"text_sha256":text_digest(script),"lines":_cue_timings()}))
+    def changed(src,dst):
+        Path(dst).write_bytes(b"changed fixture")
+    with mock.patch.object(m5_production,"_duration",return_value=2.2), \
+         mock.patch("contentops.workflow.m5_narration_stage.shutil.copyfile",side_effect=changed):
+        assert "LOCAL_NARRATION_SOURCE_CHANGED" in _raises(m5_production.M5Blocked,
+            m5_production.stage_narration,work,script,provider="existing",narration_audio=source,narration_receipt=receipt)
+    assert target.read_text(encoding="utf-8") == "old fixture"
+
+
 TESTS = [
+    test_existing_identified_voice_bytes_cannot_change_during_import,
+    test_cue_visual_order_is_explicit_before_provider,
+    test_current_cue_sources_roll_back_with_previous_film,
+    test_pronunciation_context_and_named_listening_material,
+    test_new_platform_cues_block_before_provider_or_media,
+    test_bilingual_tracks_and_native_single_line_ass,
+    test_bad_cues_do_not_overwrite_previous_subtitles,
     test_workbench_composer_requires_a_verified_overlay,
     test_default_composer_still_resolves_only_the_production_pin,
     test_workbench_resolver_requires_generated_profile_overlay_verification,

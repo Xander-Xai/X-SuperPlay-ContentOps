@@ -201,7 +201,8 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  `SILICONFLOW_API_KEY` for the account-bound ASR backcheck, the Huashu runtime
+  independently authorized ASR detector evidence for account-bound production
+  (currently `ONLINE_ASR_BLOCKED`; a key alone never authorizes audio upload), the Huashu runtime
   and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
@@ -271,11 +272,11 @@ Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
 QC is not publishing permission (ADR-005).
 
-The `asr_backcheck` stage transcribes the narration and compares it with the
-spoken script. With no `SILICONFLOW_API_KEY` it reports `SKIPPED` — that is not a
-pass. A coverage failure blocks human review; a pass never approves anything. See
-[ASR-BACKCHECK.md](ASR-BACKCHECK.md) for the model id, endpoint override and the
-comparison rules.
+The default `asr_backcheck` stage reports `SKIPPED`, with no network request,
+even when a provider key exists. Account-bound production blocks before new
+voice/provider work; the required detector still needs an independently
+accepted local or authorized route. A transcript never approves pronunciation
+or production. See [ASR-BACKCHECK.md](ASR-BACKCHECK.md).
 
 To explicitly import a local folder of images or videos for a preview, pass
 `--assets`:
@@ -928,3 +929,46 @@ maps attention/Transformer text to unrelated LoRA, quantization or VRAM labels;
 it cannot infer an attention matrix or a Q→K→V process from a list of names.
 The current Manim/Remotion clip paths still require real native-landscape
 capability verification before being selected for a Bilibili native slot.
+
+
+### Draft #423: cue preparation and exact listening
+
+For a newly allocated video platform slot or shared-Bundle video, after Grill Me,
+research and copy review, inspect every cue in the existing reviewed
+`script/lines.json` (or the legacy direct `script/script.json`). Record
+`pronunciation: []` if no exception was identified, otherwise e.g.
+`[{"anchor":"这一行","reading":"zhè yì háng","reason":"matrix row"}]`.
+“行走 / xíng” has its own cue, never a global replacement. Anchors must occur
+once in the spoken string and cannot overlap; the narration and written caption
+are not rewritten. Technical names and versions may use the same scoped rule.
+
+For subtitles, record `caption_zh` and `caption_en` in the reviewed beat;
+the bridge builds the single-line combined caption as `中文 / English`.
+A specifically reviewed single-language exception is `caption_exception`
+plus the one available language. Drafts must not be truncated or rendered in
+a tiny font; shorten/split the beat and re-review if the target native layout
+cannot fit. Both supplementary language SRTs use the same measured timeline.
+Every cue has exactly one positive, ordered, nonoverlapping interval, and the
+strict combined ASS burn refuses overlap/collapse/line wraps. No claim of
+translation accuracy or mobile legibility is made by these mechanical checks.
+
+`make_content.py answer --narration existing` selects an explicit local recording
+at `assets/voice/reviewed-input.wav` and related metadata at
+`receipts/reviewed-narration.json` (project-local, do not commit). Its existing
+receipt format requires `sha256`, `text_sha256` and measured `lines` with
+matching `line_id`, `start`, `duration`. For a declared special reading,
+`m5_production.py <project> --check-pronunciation --narration-audio <file> --narration-receipt <file>`
+prints the exact review material (not an approval); a real listener must supply
+`pronunciation_review` containing the returned review material, method
+`HUMAN_LISTENING`, decision `ACCEPTED`, name and timezone-aware `reviewed_at`.
+Never invent reviewer identity, audio or listen time. SAPI/MiniMax have no
+verified cue override in this candidate; declared special readings block both
+providers rather than silently guessing. Changing cue, timing, actual audio
+or current subtitle tracks invalidates the prior applicable proof. This is the
+binding/checking mechanism, not an acoustic correction or approval of a real
+voice.
+
+Until the independently authorized detector path is supplied, account production
+remains blocked even with a valid named listening receipt; these are distinct
+gates. Existing historical scenes without this opt-in remain readable as
+historical evidence, not newly verified work.

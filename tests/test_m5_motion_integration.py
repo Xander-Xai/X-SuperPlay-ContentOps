@@ -2539,7 +2539,9 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
                 mock.patch.object(gates, "_env_has", return_value=True):
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["ok"], readiness
+        assert not readiness["ok"] and any("ONLINE_ASR_BLOCKED" in problem
+                                           for problem in readiness["problems"]), readiness
+        assert not any("Huashu" in problem for problem in readiness["problems"])
 
 
 def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():

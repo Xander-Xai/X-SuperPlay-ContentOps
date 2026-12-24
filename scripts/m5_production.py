@@ -480,6 +480,38 @@ def _text_sha(text: str) -> str:
     return text_sha(text)
 
 
+def check_cue_production_inputs(project: Path, config: Dict[str, Any],
+                                script: Dict[str, Any], provider: str | None,
+                                narration_audio: Optional[Path],
+                                narration_receipt: Optional[Path]) -> None:
+    """Pure cue/width checks and current local listening proof before any media work."""
+    from contentops.platforms.adaptation import is_video_slot_project
+    from contentops.workflow.m5_pronunciation import plan, require_review, source_metadata, text_digest
+    from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
+    from contentops.media.storyboard_adapter import validate_visual_order, StoryboardContractError
+    required = is_video_slot_project(project, config)
+    try:
+        validate_visual_order(script["lines"], script.get("visual_shots"))
+        plan(script, require_all=required)
+        rows = caption_rows(script, require_bilingual=required)
+        if rows is not None:
+            resolution = str((config.get("target") or {}).get("resolution") or "1080x1920")
+            width, height = (int(num) for num in resolution.lower().split("x"))
+            validate_caption_width(rows, width, height)
+        if provider == "existing" and required:
+            meta, actual_sha, actual_duration = source_metadata(narration_audio, narration_receipt,
+                sha256=_sha256, duration=_duration)
+            if meta.get("sha256") != actual_sha or meta.get("text_sha256") != text_digest(script):
+                raise ValueError("LOCAL_NARRATION_SOURCE_STALE")
+            validate_timings(script, {"lines": meta.get("lines"), "duration_s": actual_duration},
+                             blocked_error=ValueError, require_ids=True)
+        require_review(script, provider or "sapi", narration_audio, narration_receipt,
+                       sha256=_sha256, duration=_duration, require_all=required,
+                       blocked_error=M5Blocked)
+    except (StoryboardContractError, ValueError, TypeError, KeyError, OSError) as exc:
+        raise M5Blocked(str(exc)) from None
+
+
 def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "sapi",
                     narration_audio: Optional[Path] = None,
                     narration_receipt: Optional[Path] = None,
@@ -509,11 +541,8 @@ def stage_narration(project: Path, script: Dict[str, Any], *, provider: str = "s
 
 
 def _srt_time(seconds: float) -> str:
-    ms = int(round(seconds * 1000))
-    h, rem = divmod(ms, 3_600_000)
-    m, rem = divmod(rem, 60_000)
-    s, ms = divmod(rem, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+    from contentops.workflow.m5_subtitles_stage import format_srt_time
+    return format_srt_time(seconds)
 
 
 def _declared_account(config: Dict[str, Any]) -> str:
@@ -887,6 +916,17 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             slug = config.get("id") or project.name
             if slug != expected_slug:
                 raise M5Blocked("VIDEO_PRODUCTION_TARGET_CHANGED")
+            narration_defaults = _resolve_narration_defaults(config)
+            provider = (narration_provider
+                        or (config.get("narration") or {}).get("provider")
+                        or narration_defaults.get("provider") or "sapi")
+            if (project / "script/script.json").is_file():
+                check_cue_production_inputs(project, config, _load_script(project), provider,
+                                            narration_audio, narration_receipt)
+                if _declared_account(config) and not skip_compose:
+                    raise M5Blocked("ONLINE_ASR_BLOCKED: required detector unavailable; no automatic voice/provider work")
+            elif is_video_slot_project(project, config):
+                raise M5Blocked("CURRENT_VIDEO_SCRIPT_REQUIRED")
             avatar_profile = _load_digital_presenter_profile(config)
             if avatar_profile and avatar_use_decision is False:
                 # The caller recorded a decision not to use bookends for this run (an
@@ -973,11 +1013,6 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             stages["assets"] = {"count": len(assets)}
             script = run_stage("script", stage_script, project, claims["ledger"], assets)
             stages["script"] = {"lines": script["lines"]}
-            narration_defaults = _resolve_narration_defaults(config)
-            provider = (narration_provider
-                        or (config.get("narration") or {}).get("provider")
-                        or narration_defaults.get("provider")
-                        or "sapi")
             narration_voice = narration_voice or narration_defaults.get("voice")
             narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
             narration = run_stage("narration", stage_narration, project, script["script"],
@@ -1097,6 +1132,8 @@ def main() -> int:
     from contentops.media.checkout_guard import DirtyCheckoutError
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
+    parser.add_argument("--check-pronunciation", action="store_true",
+                        help="read cue plan and optional current audio fingerprints; no synthesis or approval")
     parser.add_argument("--skip-compose", action="store_true")
     parser.add_argument("--narration-provider", default=None,
                         choices=("sapi", "existing", "minimax"),
@@ -1146,6 +1183,26 @@ def main() -> int:
         from contentops.paths import resolve_project
 
         project = resolve_project(args.project)
+    if args.check_pronunciation:
+        from contentops.workflow.m5_pronunciation import plan, material, source_metadata
+        try:
+            script = _load_script(project)
+            from contentops.platforms.adaptation import is_video_slot_project
+            current = plan(script, require_all=is_video_slot_project(project, _read_yaml(project/"project.yaml")))
+            proof = None
+            if current["requires_listening"] and (args.narration_audio or args.narration_receipt):
+                previous, actual_sha, actual_duration = source_metadata(
+                    args.narration_audio, args.narration_receipt, sha256=_sha256, duration=_duration)
+                proof = material(script, audio_sha256=actual_sha,
+                                 timings=previous.get("lines"), duration_s=actual_duration)
+        except (M5Blocked, ValueError, OSError, KeyError, TypeError):
+            print(json.dumps({"state": "PRONUNCIATION_INPUT_BLOCKED",
+                              "production_ready": False, "publish_authorized": False}))
+            return 4
+        print(json.dumps({"state": current["state"], "plan_sha256": current["plan_sha256"],
+                          "cues": current["cues"], "review_material": proof,
+                          "production_ready": False, "publish_authorized": False}, ensure_ascii=False))
+        return 0
     try:
         run = build(project, skip_compose=args.skip_compose,
                     narration_provider=args.narration_provider,

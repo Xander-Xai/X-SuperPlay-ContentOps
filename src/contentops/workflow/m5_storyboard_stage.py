@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -28,15 +29,22 @@ def align_shots_to_narration(
             segment_ids = ordered_segments
         else:
             raise blocked_error("measured narration lines need line_id to align multi-shot segments")
+    if has_segment_ids and len(set(segment_ids)) != len(segment_ids):
+        raise blocked_error("DUPLICATE_NARRATION_SEGMENT")
     if not has_segment_ids and len(shots) != len(narration_lines):
         raise blocked_error("storyboard shots do not match measured narration lines")
 
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     if has_segment_ids:
+        ranks = {key: index for index, key in enumerate(segment_ids)}
+        prior = -1
         for shot in shots:
             segment_id = str(shot.get("segment_id") or "")
             if segment_id not in segment_ids:
                 raise blocked_error(f"storyboard references unknown narration segment {segment_id!r}")
+            if ranks[segment_id] < prior:
+                raise blocked_error("VISUAL_SEGMENT_ORDER_MISMATCH")
+            prior = ranks[segment_id]
             grouped.setdefault(segment_id, []).append(shot)
     for index, line in enumerate(narration_lines):
         segment_id = segment_ids[index]
@@ -49,7 +57,7 @@ def align_shots_to_narration(
         else:
             end = start + float(line.get("duration") or 0.0)
         span = end - start
-        if span <= 0:
+        if not math.isfinite(span) or span <= 0:
             raise blocked_error(f"narration line {index + 1} has a non-positive timeline span")
         weights = []
         for shot in rows:
@@ -57,7 +65,7 @@ def align_shots_to_narration(
                 weight = float(shot.get("duration_weight") or shot.get("duration") or 1.0)
             except (TypeError, ValueError):
                 weight = 0.0
-            if weight <= 0:
+            if not math.isfinite(weight) or weight <= 0:
                 raise blocked_error(f"shot {shot.get('shot_id')!r} has a non-positive timeline weight")
             weights.append(weight)
         cursor = start
@@ -91,6 +99,21 @@ def stage_storyboard(
 ) -> Dict[str, Any]:
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
     from contentops.media.storyboard_adapter import StoryboardContractError, build_shots
+    from contentops.workflow.m5_subtitles_stage import validate_timings, caption_rows, validate_caption_width
+    # Preserve test/legacy diagnostic plans that have no real measured audio total;
+    # production stage_subtitles always verifies it before calling here.
+    if "duration_s" in narration:
+        validate_timings(script, narration, blocked_error=blocked_error,
+                         require_ids=any("pronunciation" in line or "caption_zh" in line or "caption_en" in line
+                                         for line in script["lines"]))
+    try:
+        bilingual_rows = caption_rows(script)
+        if bilingual_rows is not None:
+            width, height = (int(num) for num in str((config.get("target") or {}).get("resolution")
+                                                      or "1080x1920").lower().split("x"))
+            validate_caption_width(bilingual_rows, width, height)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise blocked_error(str(exc)) from None
 
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
@@ -223,6 +246,17 @@ def stage_storyboard(
             "policy": "visual_support_not_claim_evidence" if generated_visual_ids else "real_assets_only",
         },
     }
+
+    if bilingual_rows is not None:
+        if subtitles.get("policy") != "BILINGUAL_SINGLE_LINE":
+            raise blocked_error("BILINGUAL_CAPTION_RECEIPT_REQUIRED")
+        import hashlib
+        from contentops.workflow.m5_subtitles_stage import current_caption_authority
+        try:
+            current_caption_authority(project, script, lambda p: hashlib.sha256(p.read_bytes()).hexdigest())
+        except (ValueError, OSError, TypeError, KeyError, RuntimeError) as exc:
+            raise blocked_error(str(exc)) from None
+        storyboard["subtitle_policy"] = "BILINGUAL_SINGLE_LINE"
 
     # Supplied audio is a support track underneath narration, never a claim source.
     if media_audio:

@@ -66,7 +66,7 @@ GATES = (
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
+NARRATION_CHOICES = ("minimax-clone", "sapi", "existing")
 MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "hyperframes", "none")
 YES_NO = ("yes", "no")
 
@@ -487,13 +487,23 @@ def _graphic_validator_present(root: Path = ROOT) -> bool:
         return False
 
 
+def existing_narration_paths(project: Path) -> tuple[Path, Path]:
+    """Explicit project-local, user-provided recording plus the existing receipt format."""
+    from contentops.workflow.m5_transaction import _safe, VideoTransactionError
+    try:
+        return (_safe(project, "assets/voice/reviewed-input.wav"),
+                _safe(project, "receipts/reviewed-narration.json"))
+    except VideoTransactionError as exc:
+        raise GateError("NARRATION_SOURCE_UNSAFE", str(exc)) from None
+
+
 def runtime_readiness(project: Path, intent: Dict[str, Any],
                       root: Path = ROOT) -> Dict[str, Any]:
     """Can this machine actually execute the capabilities the gates just approved?
 
-    A green decision gate is not an executable run. The 2026-11-12 acceptance run
-    passed all six gates and then spent 89 seconds before M5 blocked on a missing
-    SILICONFLOW_API_KEY. This gate moves those failures forward, before any render.
+    A green decision gate is not an executable run. Account-specific detector
+    evidence is currently unavailable without a legitimate independent audio
+    transfer and cost grant. Credentials alone never enable it.
     """
     problems: List[str] = []
 
@@ -507,9 +517,57 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
-    if intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
-        problems.append("an account-bound run forces the ASR backcheck, which requires "
-                        "SILICONFLOW_API_KEY (not configured)")
+    if intent.get("account_slug"):
+        # A credential is not independent permission to transfer the creator's
+        # voice or spend. Keep the required detector closed until a legitimate
+        # local/authorized evidence path is chosen.
+        problems.append("ONLINE_ASR_BLOCKED: account-bound production needs detector evidence; "
+                        "independent audio transfer and cost authorization is not implemented")
+
+    script = _read_json(project / "script/script.json")
+    if isinstance(script, dict) and isinstance(script.get("lines"), list):
+        import yaml
+        import hashlib
+        from contentops.workflow.m5_pronunciation import plan, require_review
+        from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
+        from contentops.platforms.adaptation import is_video_slot_project
+        try:
+            config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+            required = is_video_slot_project(project, config)
+            from contentops.media.storyboard_adapter import validate_visual_order, StoryboardContractError
+            try:
+                validate_visual_order(script["lines"], script.get("visual_shots"))
+            except StoryboardContractError as exc:
+                raise ValueError(str(exc)) from None
+            plan(script, require_all=required)
+            rows = caption_rows(script, require_bilingual=required)
+            if rows is not None:
+                width, height = (int(part) for part in str((config.get("target") or {}).get("resolution")
+                                                            or "1080x1920").lower().split("x"))
+                validate_caption_width(rows, width, height)
+            provider = {"minimax-clone": "minimax", "sapi": "sapi",
+                        "existing": "existing"}.get(intent.get("narration"))
+            # No provider invocation. Only inspect the exact explicitly named local audio.
+            audio = receipt = None
+            if provider == "existing":
+                audio, receipt = existing_narration_paths(project)
+                import m5_production as m5
+                from contentops.workflow.m5_pronunciation import source_metadata, text_digest
+                meta, actual_sha, actual_duration = source_metadata(
+                    audio, receipt, sha256=m5._sha256, duration=m5._duration)
+                if meta.get("sha256") != actual_sha or meta.get("text_sha256") != text_digest(script):
+                    raise ValueError("LOCAL_NARRATION_SOURCE_STALE")
+                validate_timings(script, {"lines": meta.get("lines"),
+                                          "duration_s": actual_duration}, blocked_error=ValueError, require_ids=required or rows is not None)
+            else:
+                # A declared override refuses unverified provider paths prior to any provider.
+                import m5_production as m5
+            require_review(script, provider, audio, receipt,
+                           sha256=m5._sha256, duration=m5._duration, require_all=required)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+            problems.append("current narration/captions need attention: " + str(exc))
+    elif intent.get("narration") == "existing":
+        problems.append("existing narration requires the current script and reviewed input receipt")
 
     motion_backend = _effective_motion_backend(project, intent, root)
     if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:

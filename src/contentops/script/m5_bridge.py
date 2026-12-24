@@ -331,13 +331,30 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
                     f"{asset_id}: permission {asset.get('permission')!r} is not usable for visual preview")
         claim = claim_by_id.get(str(beat.get("claim_id") or ""))
         claim_id = str(claim.get("claim_id")) if claim else ""
-        m5_lines.append({
+        # Preserve creator-reviewed text-level pronunciation and independently
+        # authored captions through the existing bridge; never translate or
+        # rewrite narration during conversion.
+        line = {
             "id": placement,
             "narration": str(beat.get("text") or ""),
             "caption": str(beat.get("text") or ""),
             "claim": claim_id if claim_id in ledger_ids else None,
             "asset_id": asset_id,
-        })
+        }
+        if "pronunciation" in beat:
+            line["pronunciation"] = beat["pronunciation"]
+        if any(key in beat for key in ("caption_zh", "caption_en", "caption_exception")):
+            for key in ("caption_zh", "caption_en", "caption_exception"):
+                if key in beat:
+                    line[key] = beat[key]
+            zh, en = beat.get("caption_zh"), beat.get("caption_en")
+            if isinstance(zh, str) and isinstance(en, str) and zh.strip() and en.strip():
+                line["caption"] = zh.strip() + " / " + en.strip()
+            elif isinstance(zh, str) and zh.strip() and not en:
+                line["caption"] = zh.strip()
+            elif isinstance(en, str) and en.strip() and not zh:
+                line["caption"] = en.strip()
+        m5_lines.append(line)
 
     if missing_permissions:
         blockers.insert(0, "source permissions are missing for: "
@@ -356,6 +373,13 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             blockers)
 
     script = {"schema": M5_SCRIPT_SCHEMA, "lines": m5_lines}
+    from contentops.workflow.m5_pronunciation import plan
+    from contentops.workflow.m5_subtitles_stage import caption_rows
+    try:
+        plan(script)
+        caption_rows(script)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise BridgeBlocked("SCRIPT_CUE_REVIEW_BLOCKED", str(exc)) from None
     ledger = {"schema": LEDGER_SCHEMA, "claims": ledger_claims}
     return {
         "project": project_rel,

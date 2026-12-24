@@ -76,6 +76,21 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                         "grill_state": grill.get("status"),
                         "grill_sha256": grill.get("grill_sha256"),
                         "grill_receipt_sha256": sha(project / creator_grill.RECEIPT)}
+        script_path = project / "script/script.json"
+        if script_path.is_file():
+            script = json.loads(script_path.read_text(encoding="utf-8"))
+            from contentops.workflow.m5_pronunciation import current_authority
+            from contentops.workflow.m5_subtitles_stage import current_caption_authority
+            lines = script.get("lines") or []
+            pronunciation = (current_authority(project, script, sha)
+                             if any(isinstance(line, dict) and "pronunciation" in line for line in lines) else None)
+            captions = (current_caption_authority(project, script, sha)
+                        if any(isinstance(line, dict) and any(k in line for k in
+                               ("caption_zh", "caption_en", "caption_exception")) for line in lines) else None)
+            if pronunciation is not None:
+                authority["pronunciation_review"] = pronunciation
+            if captions is not None:
+                authority["bilingual_captions"] = captions
         motion = data.get("motion") or {}
         if motion.get("shot_plan") or motion.get("backend") == "hyperframes":
             from contentops.media.hyperframes_import import delivery_authority

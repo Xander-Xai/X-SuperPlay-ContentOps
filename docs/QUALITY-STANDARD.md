@@ -344,3 +344,6 @@ human voice, bilingual subtitle sync and platform acceptance. The existing
 100-point scorecard and publication boundary remain unchanged.
 
 HyperFrames local imported motion: native size, silent real frames, source/claim and shot identity, full decode and measured planned duration are technical prerequisites. The clip is illustrative, not evidence, and still pending human review.
+
+
+**Draft #423 cue policy.** New Bundle/platform-slot projects require an explicit per-cue pronunciation plan and reviewed bilingual combined captions, or a concrete one-language exception. The strict subtitle path rejects dropped/reordered cues, nonfinite/overlapping/out-of-range intervals, centisecond collapse, actual text wrapping and font shrinking. Exact scoped reading overrides require the current local audio, script, timings, and named time-bound listening evidence; no ASR output or provider key can substitute. Default online ASR is stopped. Offline text/SRT results are not human hearing, acoustic correction, mobile legibility or publish approval.

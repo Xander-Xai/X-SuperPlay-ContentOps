@@ -109,9 +109,9 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 阶段会转写旁白并与"实际朗读的脚本"比对。没有 `SILICONFLOW_API_KEY`
-时它报告 `SKIPPED` —— 那不是通过。覆盖率不达标会阻断人工审核；通过也从不构成批准。
-模型、端点覆盖与比对规则见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
+`asr_backcheck` 默认离线返回 `SKIPPED`，即使已配置 key 也不向外发送语音。账号绑定的正式制作
+在新语音/供应商调用前因 `ONLINE_ASR_BLOCKED` 阻断，需独立验收本地或获权检测路径。
+文字转写不能证明读音或成品质量。见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
 
@@ -655,3 +655,34 @@ HyperFrames 本地短镜头接入（#423 候选）：项目明确选择
 MP4。现有素材、事实、技术质检与真人审核仍是同一条主链。导入不执行 HTML、
 不代表运行时获准或作品通过；缺少、改变来源/画幅/镜头计划或实际时长不合时
 明确阻断。真实配音、逐镜人审、平台发布仍未验。
+
+
+### Draft #423：逐句判音、双语字幕与真实听审
+
+新平台槽或共享 Bundle 视频经 Grill Me、研究、文案审核后，在已有
+`script/lines.json`（或历史直接入口 `script/script.json`）逐句填
+`pronunciation: []` 表示未识别特殊读音；或
+`[{"anchor":"这一行","reading":"zhè yì háng","reason":"矩阵的行"}]`。
+“行走 / xíng” 属另一句，不做全局替换。口播文字中的 anchor 必须唯一且不重叠，
+不改原文字幕。技术名词、版本号也按此范围记录。
+
+同一审核稿填 `caption_zh`、`caption_en`，桥接自动拼接 `中文 / English` 单行；
+确需单语，用 `caption_exception` 留具体原因与对应语言，不强制假翻译。
+超目标版式宽度时缩短/拆句并复审，不缩成小字、不截断；中英独立 SRT 共用实测时钟。
+逐句等量、有效正时长、顺序不重叠，严格 ASS 拒绝重叠、舍入归零及换行；
+程序门不代表真人翻译/手机可读性验收。
+
+`make_content.py answer --narration existing` 显式选择项目内
+`assets/voice/reviewed-input.wav` 和 `receipts/reviewed-narration.json`，
+都不入 Git。原回执须提供实际 `sha256`、`text_sha256` 和
+`lines`（`line_id`、`start`、`duration` 对齐实测）。
+有特殊读音时使用只读
+`m5_production.py <project> --check-pronunciation --narration-audio <file> --narration-receipt <file>`
+取得当前 review material；实际听审人将其及
+`method: HUMAN_LISTENING`、`decision: ACCEPTED`、具名 reviewer 与含时区的 reviewed_at
+写入 `pronunciation_review`。不得编造听审人、音源或时间。未验收 SAPI/MiniMax 逐句控制能力，
+此类任务只接受已获权、本地真实听过的音源；变更脚本锚点、读音、时序、音频或字幕轨道，
+相应旧证据立即失效。该机制不是已经实现自动纠音、拟真语音或真人听审。
+
+ASR 检测和真人听审各自独立：即使有具名听审，未获权检测仍阻断账号正式制作；
+历史无声明项目仅保留原有历史语义，不冒充新作品验收。

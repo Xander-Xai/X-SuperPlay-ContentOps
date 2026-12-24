@@ -221,6 +221,33 @@ def test_an_approved_reviewed_draft_converts_to_the_m5_contract():
 
 
 @test
+def test_reviewed_cue_fields_reach_production_without_rewriting_narration():
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp)
+        path = project / "script" / "lines.json"
+        lines = json.loads(path.read_text(encoding="utf-8"))
+        lines["beats"][0].update(pronunciation=[{"anchor":"Checkpointers","reading":"check pointers"}],
+                                 caption_zh="保存状态",caption_en="Save state")
+        lines["beats"][1].update(pronunciation=[],caption_zh="核对来源",caption_en="Check sources")
+        _write(path,lines)
+        try:
+            copy_review.require_if_brief_driven(project)
+        except copy_review.CopyReviewRequired as blocked:
+            assert "STALE" in str(blocked), blocked
+        else:
+            raise AssertionError("changed pronunciation/caption specification retained old review")
+        review_path=project/"receipts"/"script-review.json"
+        review=json.loads(review_path.read_text(encoding="utf-8"))
+        review["copy_sha256"]=copy_review.copy_fingerprint(project)
+        _write(review_path,review)
+        script=build(project,repo_root=root)["script"]["lines"]
+        assert script[0]["narration"] == BEAT_TEXT
+        assert script[0]["caption"] == "保存状态 / Save state"
+        assert script[0]["pronunciation"] == lines["beats"][0]["pronunciation"]
+        assert script[1]["pronunciation"] == []
+
+
+@test
 def test_an_unapproved_brief_is_refused_before_anything_is_written():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False)

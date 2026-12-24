@@ -1,7 +1,9 @@
 # ASR Backcheck
 
-> Last verified: 2026-11-10 with the feature on `main` (`9bb66ce`, PR #150);
-> the gate has not been exercised with a real `SILICONFLOW_API_KEY` since.
+> Last verified: 2026-12-25, Draft #423 (not main). Reuses the offline-default
+> protection of unmerged #332; only injected test transcripts and protocol
+> transports have been exercised in this candidate. Real ASR, voice listening
+> and account publishing have not run.
 
 > A detector, never a judge. It can report a problem; it can never approve a video.
 
@@ -21,19 +23,27 @@ The comparison target is the narration text, never the on-screen subtitle text.
 The pronunciation lexicon rewrites how a token is spoken, so a subtitle-shaped
 expectation would report a false problem on a correct reading.
 
-## Configuration
+## Offline default and authorization
 
-| Variable | Purpose | Default |
-|---|---|---|
-| `SILICONFLOW_API_KEY` | credential. Read from the environment only | none — absent means `SKIPPED` |
-| `SILICONFLOW_ASR_MODEL` | model id | `XingChenAGI/XingChenASR-V3.2` |
-| `SILICONFLOW_ASR_ENDPOINT` | overrides the published endpoint for a staging smoke | `https://api.siliconflow.cn/v1/audio/transcriptions` |
+The public SiliconFlow adapter and the default M5 stage refuse online
+transcription before credential lookup, reading any external endpoint or sending
+audio. A key in the environment, an approved script, a TTS budget and human
+listening are **not** independent permission to transfer the creator's audio
+or incur ASR charges. The gate returns `SKIPPED`, `network_called: false`,
+`manual_listening_required: true`. It does not manufacture a transcript.
+Account-bound production is `ONLINE_ASR_BLOCKED` before any new media/provider
+work. A historical unbound diagnostic can retain its skip evidence without
+claiming a publishable result.
 
-There is no configuration file for these. The key is never written to a receipt, a
-log line, a CLI argument or an exception message; `asr_siliconflow.redact()` exists
-so a caller that must echo an error can do so without leaking it.
+A future actual local detector or per-purpose, processor, exact-audio and
+cost-authorized service needs independent acceptance. `transcriber=` on an
+in-process test is an injection seam, not a user CLI permission. The preserved
+protocol helper is exercised only by a fake opener. No live request or retry is
+authorized by this change. The following historic model and request notes
+describe previous research only; no current capability, price or eligibility
+is implied.
 
-## Model choice
+## Historic model comparison
 
 `XingChenAGI/XingChenASR-V3.2`, on the free tier. The reasoning, and what is still
 unproven:
@@ -58,7 +68,7 @@ comparison, not on this repository's own measurements. The following are therefo
 2. behaviour on a full two-to-three minute narration rather than a 7-second clip;
 3. rate limiting on the free tier.
 
-## Contract of the provider call
+## Historic protocol (not enabled)
 
 `POST /v1/audio/transcriptions`, `multipart/form-data`, fields `file` and `model`,
 `Authorization: Bearer <key>`. Upload ceiling 50 MB and 1 hour, enforced locally
@@ -83,29 +93,19 @@ that path exists for historical samples, not as a way around the gate.
 
 ## Receipt
 
-`projects/<slug>/receipts/asr-backcheck.json`, logical paths only:
+The default M5 stage writes the existing `receipts/asr-backcheck.json` with
+logical audio references; exact audio and expected-text SHA-256, when an
+explicit local recording is inspected; `status: SKIPPED`, `role: DETECTOR_ONLY`,
+`can_approve_quality: false`, `network_called: false`,
+`manual_listening_required: true`, `production_ready: false`,
+`publish_authorized: false`. No coverage number is invented. Account-bound
+projects cannot proceed through the automated review gate on a skip.
+A pure injected transcript can test detector semantics, never a real listening
+result.
 
-```json
-{
-  "schema": "contentops.asr-backcheck/v1",
-  "provider": "siliconflow",
-  "model": "XingChenAGI/XingChenASR-V3.2",
-  "capabilities": {"text": true, "timestamps": false, "language": false},
-  "role": "DETECTOR_ONLY",
-  "can_approve_quality": false,
-  "audio": "project://assets/voice/narration.wav",
-  "audio_sha256": "...",
-  "status": "NO_PROBLEM_DETECTED",
-  "coverage": 0.97,
-  "issues": [],
-  "missing": [],
-  "excess": [],
-  "account_bound": true,
-  "blocks_human_review": false,
-  "production_ready": false,
-  "publish_authorized": false
-}
-```
+The separate cue-level pronunciation plan and exact named listening receipt
+document pronunciation intention and actual reviewer evidence respectively; ASR
+character equality cannot prove that “这一行” was spoken háng instead of xíng.
 
 ## Boundaries
 

@@ -123,7 +123,7 @@ def _safe_slug(value: str) -> str:
     return value
 
 
-def _protected(slugs: Iterable[str]) -> list[str]:
+def _protected_v1(slugs: Iterable[str]) -> list[str]:
     paths = {"receipts/produce-video.json", "receipts/human-review.json",
              "receipts/compose.json", "receipts/m5-run.json",
              "receipts/visual-gate.json", "receipts/visual-qc.json",
@@ -133,6 +133,17 @@ def _protected(slugs: Iterable[str]) -> list[str]:
         paths.update((f"final/{slug}.mp4", f"receipts/qc-report-{slug}.json",
                       f"receipts/qc-report-{slug}.md"))
     return sorted(paths)
+
+
+def _protected(slugs: Iterable[str]) -> list[str]:
+    # These are derived current-version sources for the signed delivery context.
+    # Restore them with the previous film, not a half-produced new soundtrack or
+    # subtitle lane. The external reviewed-input file is never overwritten.
+    return sorted(set(_protected_v1(slugs)) | {
+        "assets/voice/narration.wav", "receipts/narration.json", "receipts/asr-backcheck.json",
+        "assets/captions/default.srt", "assets/captions/zh.srt", "assets/captions/en.srt",
+        "receipts/subtitles.json",
+    })
 
 
 def _current(project: Path) -> tuple[Path, dict] | None:
@@ -148,7 +159,8 @@ def _current(project: Path) -> tuple[Path, dict] | None:
             {"RUNNING", "COMMITTED", "ROLLED_BACK"}
             or not isinstance(journal.get("slugs"), list)
             or not isinstance(journal.get("files"), dict)
-            or set(journal["files"]) != set(_protected(journal["slugs"]))):
+            or set(journal["files"]) not in (set(_protected(journal["slugs"])),
+                                             set(_protected_v1(journal["slugs"])))):
         raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
     if any(value is not None and
            (not isinstance(value, str) or not DIGEST.fullmatch(value))

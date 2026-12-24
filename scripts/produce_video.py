@@ -634,7 +634,8 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             if str(project_config.get("id") or project.name) != project.name:
                 raise m5_production.M5Blocked("VIDEO_PRODUCTION_TARGET_MISMATCH")
             narration_profile = m5_production._resolve_narration_defaults(project_config)
-            narration_provider = narration_provider or narration_profile.get("provider")
+            narration_provider = (narration_provider or (project_config.get("narration") or {}).get("provider")
+                                  or narration_profile.get("provider"))
             narration_voice = narration_voice or narration_profile.get("voice")
             narration_model = narration_profile.get("model") or narration_model
             avatar_profile = m5_production._load_digital_presenter_profile(project_config)
@@ -680,6 +681,13 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 _record_brief_preparation_failure(project, mode, exc,
                                                   prepare_started_at, prepare_started_clock)
                 raise
+            current_script = m5_production._read_json_or_none(project / "script/script.json")
+            if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
+                m5_production.check_cue_production_inputs(
+                    project, project_config, current_script, narration_provider,
+                    narration_audio, narration_receipt)
+            elif slot_required:
+                raise m5_production.M5Blocked("CURRENT_VIDEO_SCRIPT_REQUIRED")
             digest = _input_digest(
                 project, assets_dir=assets_dir,
                 narration_provider=narration_provider,
@@ -715,9 +723,13 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             if (not force and not rerender_shots and mode == "AUTO"
                     and avatar_generation_choice != "no"):
                 prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
-                if prior and slot_required:
+                cue_policy = isinstance(current_script, dict) and any(
+                    isinstance(line, dict) and any(k in line for k in ("pronunciation", "caption_zh", "caption_en"))
+                    for line in current_script.get("lines", []))
+                if prior and (slot_required or cue_policy):
                     from contentops.workflow.m5_review_stage import delivery_context
-                    if prior.get("delivery_context") != delivery_context(project, ROOT):
+                    current = delivery_context(project, ROOT)
+                    if current is None or prior.get("delivery_context") != current:
                         prior = None
                 if prior:
                     reused = {**prior, "state": "QC_PASSED", "reused": True,
@@ -733,6 +745,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                                             encoding="utf-8")
                     return reused
 
+            if (isinstance(current_script, dict) and isinstance(current_script.get("lines"), list)
+                    and m5_production._declared_account(project_config)):
+                raise m5_production.M5Blocked(
+                    "ONLINE_ASR_BLOCKED: required detector unavailable; no automatic voice/provider work")
             run_id, started, start = str(uuid.uuid4()), _now(), time.monotonic()
             avatar_confirmation = None
             avatar_generation_confirmed = False
