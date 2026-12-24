@@ -1,7 +1,7 @@
 # 七平台图文工作流整改 Spec、验收标准与进度台账
 
-> **状态**：ACTIVE（Wave 1 与 Wave 2 全部工程项 `G7-01`~`G7-13` 已落地验证关闭；仅剩 Wave 3 需 Owner 外部操作与决策）
-> **最后更新**：2026-12-24 21:15
+> **状态**：ACTIVE（Wave 1 与 Wave 2 全部 13 项工程项 `G7-01`~`G7-13` 已关闭；Wave 3 战略决策与外部探针已核验，待补齐 `x.com` 浏览器登录与 1024 实账号脱敏回执）
+> **最后更新**：2026-12-24 21:27
 > **所在分支**：`feat/x-articles-wechatsync-draft`（PR #420）
 > **关联契约**：[SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) · [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md) · [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) · [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md)
 
@@ -48,14 +48,14 @@
 
 ---
 
-### Wave 3：需要 Owner 交互与外部实机验收的事项
+### Wave 3：Owner 决策与外部实机验收状态
 
-| 编号 | 事项 | 验收标准（AC） | 责任方 | 当前状态 | 所需交互 |
+| 编号 | 事项 | 验收标准（AC） | 责任方 | 当前状态 | 实测结论 / 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| **G7-14-EXT1** | WeChatSync 桥接 token 轮换（WF-17）与扩展 `2.0.11` 握手确认 | **AC-14A**：在扩展设置轮换 token 后，`python scripts/platform_delivery.py auth` 可识别已登录平台且无 token 泄漏到日志/文档 | **Owner（人工）** | `NEEDS_OWNER` | 请在扩展界面轮换 token 后回复确认 |
-| **G7-14-EXT2** | 掘金独立 profile `.runtime/juejin-browser` 首次登录（WF-15） | **AC-14B**：新 profile 完成掘金账号登录，不与 WeChatSync profile 冲突 | **Owner（人工）** | `NEEDS_OWNER` | 请完成一次掘金登录并回复确认 |
-| **G7-14-EXT3** | 首批授权实账号草稿回读试点（M1-C/D/E） | **AC-14C**：至少完成公众号（API）+ 知乎/CSDN（桥接）+ 1 篇 X Article 的实账号草稿回读与受控重放拒绝，提交脱敏回执后才升级注册表 | **Owner + Coordinator** | `NEEDS_OWNER` | 确认首批试点账号与选题 |
-| **G7-14-ADR** | 渠道矩阵扩张决策（小红书图文 / 百家号 / 知乎回答 / 微头条） | **AC-14D**：Owner 明确二选一：维持“AI 技术品牌 7 平台”，或签署新 ADR 并先修订主 Spec 再排期开发 | **Owner（决策）** | `NEEDS_OWNER_DECISION` | 请确认渠道策略方向 |
+| **G7-14-ADR** | 渠道矩阵扩张决策（小红书图文 / 百家号 / 知乎回答 / 微头条） | **AC-14D**：Owner 明确执行顺序并记录决策 | **Owner（决策）** | `DECIDED` | **Owner 2026-12-24 拍板：先完成方案 A**（收敛并打通当前 AI 技术品牌 7 平台全闭环），确认无误后再启动方案 B（起草 ADR 评估恢复小红书图文与新增百家号）。 |
+| **G7-14-EXT1** | WeChatSync 桥接（扩展 `2.0.11`）连接与平台登录态只读核验 | **AC-14A**：CLI↔扩展握手正常、无 token 泄漏、核验 5 个桥接平台登录态 | **Owner + Coordinator** | `PARTIAL_VERIFIED` | **2026-12-24 只读实测**：扩展 `2.0.11` 握手 `OK`（`offline: false`）；`zhihu`、`csdn`、`toutiao`、`weibo` 均已登录（当前为 `X超玩·未来智能`）；**`x` 返回 `logged_in: false`**，如需实测 X Articles 草稿同步需先在 `.runtime/wechatsync-browser` 登录 `x.com`。 |
+| **G7-14-EXT2** | 掘金独立 profile `.runtime/juejin-browser` 登录核验（WF-15） | **AC-14B**：独立 profile 已登录且不与 WeChatSync profile 冲突 | **Owner + Coordinator** | `VERIFIED` | **2026-12-24 只读实测通过**：`juejin_deliver.py --probe` 返回 `ok: true`（当前登录 `X超玩未来智能`，`has_codemirror: true`）。交付 1024 时需切换账号或使用独立 `--profile`。 |
+| **G7-14-EXT3** | 双账号实账号闭环与脱敏回执沉淀（M1-C/D/E） | **AC-14C**：将未来智能已上线实帖 URL / 脱敏回执与 1024 新批次草稿回读、受控重放证据入库后，再按 Spec 升级注册表 | **Owner + Coordinator** | `IN_PROGRESS` | Owner 确认「未来智能」已完成首轮验收上线、「1024」新批次已完成 7 平台 `DRY_RUN_READY`；**注意**：执行 1024 实盘写草稿前需先把浏览器登录态从「未来智能」切换为「1024」，并补登 `x.com`；同时待把脱敏实账号回执与实帖 URL 登记沉淀后再升级 `config/registry/platforms.json`。 |
 
 ---
 
@@ -82,3 +82,4 @@
 | 2026-12-24 20:55 | Wave 2 启动 | Coordinator → Claude Code & OpenCode | 建立本 Spec 与验收标准文档，提交 Wave 1 基线（`f242680d`、`d4448b98`）并派发 Claude Code（`ctx_d3ef4a671b61`）与 OpenCode（`ctx_29c2c6e75851`）并行实施。 |
 | 2026-12-24 21:03 | Wave 2 Track A | Claude Code (`claude`) | 完成 G7-08/09/10，commit `d061fac4` fast-forward 合并至主分支；`test_graphic_compliance_seo_ops.py` 17/17 OK。 |
 | 2026-12-24 21:14 | Wave 2 Track B & 总验收 | OpenCode (`opencode`) + Coordinator | 完成 G7-11/12/13，cherry-pick 为 `4c26d2e4` 并解决 `.github/workflows/ci.yml` 邻行合并；全量回归（129+ 用例）与 `platform_delivery.py self-test` 29/29 PASS、`health` 7/7 `READY_LOCAL`、`ops_brief.py --json` 7/7 `OK`、`dev_check.py` 11/11 PASS。Wave 1 + Wave 2 全部工程项关闭，进入 Wave 3 Owner 交互收口。 |
+| 2026-12-24 21:27 | Wave 3 核验与收口 | Owner + Coordinator | 记录 Owner 战略决策（先方案 A 后方案 B）；只读实测确认 `.runtime/juejin-browser` 已登录（`X超玩未来智能`，`ok: true`）、WeChatSync `2.0.11` 握手正常且知乎/CSDN/头条/微博均已登录（`X超玩·未来智能`）、`x` 尚未登录（`logged_in: false`）；清理两个已合并临时子 Worktree 并推送 PR #420。 |
