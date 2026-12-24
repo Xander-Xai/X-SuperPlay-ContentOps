@@ -74,3 +74,10 @@ def test_returns_none_when_no_binary_exists(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(browser_runtime, "_candidate_bases", lambda env=None: [tmp_path / "empty"])
     assert browser_runtime.resolve_chromium_executable({}) is None
     assert browser_runtime.ensure_playwright_browsers_path({}) is None
+
+
+def test_wechatsync_launchers_use_shared_browser_runtime() -> None:
+    for rel in ("scripts/wechatsync_browser.py", "src/contentops/platforms/wcs_login.py"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "resolve_chromium_executable" in text, rel
+        assert "ensure_supported_extension" in text, rel

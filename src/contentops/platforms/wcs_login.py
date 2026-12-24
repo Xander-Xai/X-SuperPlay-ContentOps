@@ -61,21 +61,39 @@ def main() -> int:
         print("BLOCKED: Playwright 未安装", file=sys.stderr)
         return 1
 
-    from contentops.platforms.wcs_bridge import EXT_DIR, PROFILE_DIR, extension_id
+    from contentops.graphic import browser_runtime
+    from contentops.platforms.wcs_bridge import (
+        BridgeError,
+        EXT_DIR,
+        PROFILE_DIR,
+        ensure_supported_extension,
+        extension_id,
+    )
+
+    try:
+        ensure_supported_extension(EXT_DIR)
+    except BridgeError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 1
 
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    browser_runtime.ensure_playwright_browsers_path()
+    chromium_exe = browser_runtime.resolve_chromium_executable()
+    launch_kwargs = {
+        "user_data_dir": str(PROFILE_DIR),
+        "headless": False,
+        "args": [
+            f"--disable-extensions-except={EXT_DIR}",
+            f"--load-extension={EXT_DIR}",
+            "--no-first-run",
+            "--no-default-browser-check",
+        ],
+        "viewport": {"width": 1400, "height": 950},
+    }
+    if chromium_exe:
+        launch_kwargs["executable_path"] = chromium_exe
     with sync_playwright() as pw:
-        context = pw.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE_DIR),
-            headless=False,
-            args=[
-                f"--disable-extensions-except={EXT_DIR}",
-                f"--load-extension={EXT_DIR}",
-                "--no-first-run",
-                "--no-default-browser-check",
-            ],
-            viewport={"width": 1400, "height": 950},
-        )
+        context = pw.chromium.launch_persistent_context(**launch_kwargs)
         try:
             try:
                 ext_id = extension_id(context)

@@ -39,6 +39,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+from contentops.graphic import browser_runtime  # noqa: E402
+from contentops.platforms.wcs_bridge import BridgeError, ensure_supported_extension  # noqa: E402
+
 EXT_DIR = ROOT / ".runtime" / "wechatsync-ext"
 PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
 
@@ -69,6 +74,10 @@ def main() -> int:
 
     if not (EXT_DIR / "manifest.json").is_file():
         return _fail(f"扩展未解压到 {EXT_DIR}；先运行安装步骤")
+    try:
+        ext_version = ensure_supported_extension(EXT_DIR)
+    except BridgeError as exc:
+        return _fail(str(exc))
 
     try:
         from playwright.sync_api import sync_playwright
@@ -78,6 +87,8 @@ def main() -> int:
     if args.reset_profile and PROFILE_DIR.exists():
         shutil.rmtree(PROFILE_DIR)
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+    browser_runtime.ensure_playwright_browsers_path()
+    chromium_exe = browser_runtime.resolve_chromium_executable()
 
     args_list = [
         f"--disable-extensions-except={EXT_DIR}",
@@ -87,18 +98,24 @@ def main() -> int:
         f"--remote-debugging-port={args.debug_port}",
     ]
 
-    print(f"extension : {EXT_DIR}", flush=True)
+    print(f"extension : {EXT_DIR} (v{ext_version})", flush=True)
     print(f"profile   : {PROFILE_DIR}", flush=True)
+    if chromium_exe:
+        print(f"chromium  : {chromium_exe}", flush=True)
     print(f"hold      : {args.hold}s", flush=True)
     print("HEADED_ONLY: Chromium 只在有头模式下加载未打包扩展", flush=True)
 
+    launch_kwargs = {
+        "user_data_dir": str(PROFILE_DIR),
+        "headless": False,
+        "args": args_list,
+        "viewport": {"width": 1440, "height": 900},
+    }
+    if chromium_exe:
+        launch_kwargs["executable_path"] = chromium_exe
+
     with sync_playwright() as pw:
-        context = pw.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE_DIR),
-            headless=False,
-            args=args_list,
-            viewport={"width": 1440, "height": 900},
-        )
+        context = pw.chromium.launch_persistent_context(**launch_kwargs)
         # Report the extension's own id so an operator can confirm it really loaded.
         deadline = time.time() + 25
         worker = None
