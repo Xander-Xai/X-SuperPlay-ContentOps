@@ -611,3 +611,5 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+**交接前核对实际时间轴。** `qc_video.py --video <name>.mp4` 与 `video_deliver.py plan/pack/status` 重读真实画帧时刻；`VIDEO_TIMELINE_INCOMPLETE` 需重新渲染而非改容器时长。已声明完整底音的场景若音轨缺失或过早结束，在烧字幕后替换旧成片前阻断；主动静音保持静音。原声混合只取已声明且获权的素材，真实试听/许可另验。

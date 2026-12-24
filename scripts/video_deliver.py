@@ -251,27 +251,51 @@ def _strict_display_geometry(stream: dict[str, Any]) -> tuple[int, int, str]:
 
 def _probe(path: Path) -> dict[str, Any]:
     from qc_video import ffprobe_meta
+    from contentops.media.video_qc import primary_video_stream, video_timeline_check
     try:
         payload = ffprobe_meta(path)
-        stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
+        stream = primary_video_stream(payload)
+        if stream is None:
+            raise ValueError("no display video")
+        timeline = video_timeline_check(path, payload)
+        if not timeline["ok"]:
+            raise DeliverySelectionError("VIDEO_TIMELINE_REQUIRED: " + timeline["code"])
         fmt = payload.get("format") or {}
         try:
             width, height, aspect = _strict_display_geometry(stream)
         except (KeyError, ValueError, TypeError, OverflowError, ZeroDivisionError):
             raise DeliverySelectionError("ASPECT_UNVERIFIED: invalid display geometry or rotation") from None
-        seconds = float(fmt.get("duration") or 0.0)
+        seconds = timeline["media_end_s"] - timeline["media_start_s"]
         if width <= 0 or height <= 0 or not 0 < seconds < float("inf"):
             raise ValueError
         return {
             "path": str(path), "width": width, "height": height,
             "aspect": aspect, "geometry_basis": "ffprobe-display-ratio/v1",
             "duration_s": seconds,
-            "video_duration_s": _stream_duration(stream, seconds),
+            "video_duration_s": timeline["video_end_s"] - timeline["video_start_s"],
+            "video_timeline": timeline,
             "size_bytes": int(fmt.get("size") or path.stat().st_size),
             "sha256": _sha256(path),
         }
     except (OSError, StopIteration, ValueError, TypeError, TimeoutExpired):
         raise DeliverySelectionError("SELECTED_VIDEO_UNREADABLE: ffprobe could not measure the selected file") from None
+
+
+def _selected_probe(project: Path, video: Path) -> dict[str, Any]:
+    """Recheck actual picture/audio even when historic QC predates the new gate."""
+    from assemble_easel import _declared_audio_span, _looped_bgm_span
+    import os
+
+    measured = _probe(video)
+    storyboard = project / "script" / "storyboard.json"
+    if storyboard.is_file():
+        source = _selection_record(storyboard, "VIDEO_STORYBOARD_UNREADABLE: prepare the reviewed storyboard")
+        if _declared_audio_span(source):
+            audio = _looped_bgm_span(video, env=dict(os.environ), picture=measured["video_timeline"])
+            if not audio["ok"]:
+                raise DeliverySelectionError("VIDEO_AUDIO_TIMELINE_REQUIRED: " + audio["code"])
+            measured["audio_timeline"] = audio
+    return measured
 
 
 def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[str, Any],
@@ -610,7 +634,7 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
                 or package.get("video_sha256") != selection["sha256"]
                 or package.get("video") != selection["target"]):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
-        measured = _probe(video)
+        measured = _selected_probe(project_dir, video)
         if measured["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
         stored_media = package.get("media") or {}
@@ -647,6 +671,8 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
             raise DeliverySelectionError("STALE_VIDEO_PLATFORM_COPY: the cached platform text no longer matches")
         # Recompute shaping blockers too; a cached editable state is never authority.
         package.update({k: fresh[k] for k in ("state", "platforms", "blockers")})
+        package["media"].update({key: fresh["media"][key]
+                                 for key in ("video_timeline", "audio_timeline", "duration_s")})
         return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
 
@@ -664,7 +690,7 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
         selection = {"scope": "DIAGNOSTIC_ONLY", "target": f"project://final/{video.name}"}
     else:
         video, selection = _production_selection(project_dir)
-    media = _probe(video)
+    media = _probe(video) if diagnostic else _selected_probe(project_dir, video)
     if not diagnostic and media["sha256"] != selection["sha256"]:
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
     request = getattr(args, "variant", None)
@@ -808,7 +834,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
         if (package.get("video_selection") != selection or package.get("video") != selection["target"]
                 or package.get("video_sha256") != selection["sha256"]):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
-        media = _probe(video)
+        media = _selected_probe(project_dir, video)
         if media["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
         variant = _validate_requested_variant(project_dir, video, selection, media, requested_variant)

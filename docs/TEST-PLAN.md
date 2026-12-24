@@ -210,3 +210,5 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+Native QC regression: `python tests/test_bilibili_native_qc.py` measures silent MP4/MKV with non-zero timestamps, a real short primary picture inside a longer two-track container, and preservation of a previous final when the required audio track is absent. Separate mocked timestamp/sample responses test the audio tail decision; no audible material or provider call is required. They are not proof of real native-bed mixing or listening. Those cases need authorized media and human review.

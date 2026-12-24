@@ -215,3 +215,5 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_shared_copy.py 增加审核后原生文件导出、重放、草稿/素材篡改阻断及 HTML 转义回归；仅合成数据。
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
+
+原生 QC 回归：`python tests/test_bilibili_native_qc.py` 测无声 MP4/MKV 的非零时间戳、多画轨容器中的短主画轨、缺音轨时保护既有成片；另以明确模拟的音帧时刻/采样数量检验音轨尾部判断。不合成声音、不调用供应商，不把数据模拟当成真实原声混合或试听验收；此两项须有授权素材和真人审阅。

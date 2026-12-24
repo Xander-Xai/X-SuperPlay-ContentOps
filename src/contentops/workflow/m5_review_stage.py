@@ -47,7 +47,8 @@ def delivery_context(project: Path, root: Path) -> dict | None:
             bundle = {"id": handoff["bundle_id"], "sha256": handoff["bundle_sha256"]}
         authority = {p: sha(project / p) for p in (
             "00_brief/brief.json", "00_brief/evidence-pack.json", "00_brief/source-permissions.json",
-            "sources/assets.json", "sources/source-refs.json", "script/asset-map.json")}
+            "sources/assets.json", "sources/source-refs.json", "script/asset-map.json",
+            "script/storyboard.json")}
         return {"schema": "contentops.video-selection-context/v1", "account": account,
                 "account_dna_sha256": dna, "project_config_sha256": sha(config), "bundle": bundle,
                 "film_source_sha256": film_fingerprint(project), "source_authority": authority}

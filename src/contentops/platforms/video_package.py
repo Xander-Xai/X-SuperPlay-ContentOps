@@ -321,6 +321,8 @@ def build(
             "height": height,
             "aspect": aspect,
             "geometry_basis": media.get("geometry_basis"),
+            "video_timeline": media.get("video_timeline"),
+            "audio_timeline": media.get("audio_timeline"),
             "size_mb": size_mb,
             "sha256": str(media.get("sha256") or ""),
         },

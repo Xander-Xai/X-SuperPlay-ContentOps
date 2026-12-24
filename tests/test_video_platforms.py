@@ -994,6 +994,49 @@ def test_selection_context_matches_the_episode_and_bundle_authority():
             assert delivery_context(project, ROOT) is None
 
 
+def test_delivery_remeasures_existing_declared_audio_span():
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        source = project / "final/clip.mp4"
+        _test_media(source, "green", 1)
+        storyboard = project / "script/storyboard.json"
+        storyboard.write_text(json.dumps({"shots": []}), encoding="utf-8")
+        _select_media(project, source)
+        _, first = _cli(project, "pack", "--platforms", "douyin")
+        assert first["media"]["video_timeline"]["ok"] and first["media"]["audio_timeline"] is None
+        package = project / "06_delivery/video-package.json"
+        before = package.read_bytes()
+        storyboard.write_text(json.dumps({"shots": [], "bgm": "existing-material-not-in-fixture",
+                                         "bgm_volume": 0.25}), encoding="utf-8")
+        # Emulate an older STRICT receipt that records the current film but has
+        # no new audio-timeline evidence. The real selected MP4 remains silent.
+        _select_media(project, source)
+        for verb in ("plan", "pack", "status", "dispatch"):
+            code, decision = _cli(project, verb, "--platforms", "douyin")
+            reason = ("BGM_AUDIO_STREAM_MISSING" if verb in ("plan", "pack")
+                      else "STALE_VIDEO_PACKAGE")
+            assert code == 2 and reason in decision["reason"], decision
+            assert package.read_bytes() == before
+        # Emulate an old transport-only package with the current binding but
+        # without a real timeline check. Neither resume entry may trust it.
+        cached = json.loads(before)
+        cached["video_selection"] = video_deliver._production_selection(project)[1]
+        package.write_text(json.dumps(cached), encoding="utf-8")
+        older = package.read_bytes()
+        for verb in ("status", "dispatch"):
+            code, refusal = _cli(project, verb, "--platforms", "douyin")
+            assert code == 2 and "BGM_AUDIO_STREAM_MISSING" in refusal["reason"], refusal
+            assert package.read_bytes() == older
+        storyboard.write_text(json.dumps({"shots": [], "bgm": "intentionally-unused",
+                                         "bgm_volume": 0}), encoding="utf-8")
+        _select_media(project, source)
+        _, result = _cli(project, "pack", "--platforms", "douyin")
+        assert result["media"]["video_timeline"]["ok"] and result["media"]["audio_timeline"] is None
+
+
 def test_video_draft_flags_cannot_promote_unverified_accounts():
     for pid in video_specs.platform_ids():
         for requested in (True, False):

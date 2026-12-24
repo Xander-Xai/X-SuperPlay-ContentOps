@@ -155,14 +155,15 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
                     assert target != final and target.parent.parent.samefile(final.parent), (mode, target, final)
                     target.write_bytes(b"burned composition")
                     return SimpleNamespace(returncode=int(mode == "burn"), stderr="", stdout="")
-                assert "-xerror" in argv and "0:v:0" in argv
+                assert "-xerror" in argv and "0:V:0" in argv
                 assert final.read_bytes() == b"previously reviewed", (mode, final)
                 verifier_called.append(mode)
                 return SimpleNamespace(returncode=int(mode == "decode"), stderr="", stdout="")
 
             with patch.object(assembler, "_upstream_assemble", return_value=upstream), (
                 patch.object(assembler, "hidden_run", side_effect=fake_run)
-            ):
+            ), patch("contentops.media.video_qc._probe", return_value={}), patch(
+                    "contentops.media.video_qc.video_timeline_check", return_value={"ok": True}):
                 if mode == "replace":
                     with patch.object(assembler.os, "replace", side_effect=OSError("blocked")):
                         result = assembler._run_impl(project, "approved")

@@ -170,6 +170,127 @@ def test_native_full_decode_detects_mutation():
         assert result["code"] == "MEDIA_CHANGED_DURING_DECODE", result
 
 
+def test_actual_picture_timeline_and_offset_in_both_container_types():
+    from contentops.media.video_qc import video_timeline_check, measure_video
+    from video_deliver import _probe
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp) / "中文 校验"
+        project.mkdir()
+        for ext in ("mp4", "mkv"):
+            for start in (0, 5):
+                path = project / f"offset-{start}.{ext}"
+                proc = qc_video.hidden_run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                     "testsrc2=s=144x96:r=24:d=2", "-an", "-c:v", "libx264", "-threads", "1",
+                     "-output_ts_offset", str(start), str(path)], timeout=30)
+                assert proc.returncode == 0, proc.stderr
+                timeline = video_timeline_check(path, qc_video.ffprobe_meta(path))
+                assert timeline["ok"] and timeline["decoded_frames"] == 48, timeline
+                assert abs(timeline["media_start_s"] - start) <= 0.01
+                measured = measure_video(path)
+                assert measured.video_timeline["ok"] and abs(measured.duration_s - 2) <= 0.01
+                delivery = _probe(path)
+                assert delivery["video_timeline"]["ok"] and abs(delivery["duration_s"] - 2) <= 0.01
+
+
+def test_short_primary_track_not_an_entire_program_and_preserves_reviewed_output():
+    import os
+    from contentops.media.video_qc import video_timeline_check, measure_video
+    from video_deliver import _probe, DeliverySelectionError
+    from assemble_easel import _promote_render
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        bad = folder / "short-picture.mp4"
+        # Silent, two picture tracks. An otherwise-long container is not
+        # evidence that the selected display stream covers the full programme.
+        fixture = qc_video.hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error",
+             "-f", "lavfi", "-i", "testsrc2=s=144x96:r=24:d=0.25",
+             "-f", "lavfi", "-i", "testsrc2=s=144x96:r=24:d=2",
+             "-map", "0:v", "-map", "1:v", "-an", "-c:v", "libx264", "-threads", "1", str(bad)],
+            timeout=30)
+        assert fixture.returncode == 0, fixture.stderr
+        facts = video_timeline_check(bad, qc_video.ffprobe_meta(bad))
+        assert facts["code"] == "VIDEO_TIMELINE_INCOMPLETE", facts
+        assert facts["uncovered_tail_s"] > 1.7, facts
+        assert not measure_video(bad).approved
+        # The same QC entry point used by M5 must record the failing check.
+        final = folder / "final"
+        final.mkdir()
+        import shutil
+        shutil.copyfile(bad, final / "clip.mp4")
+        report = qc_video.qc(folder, "clip.mp4")
+        assert any(row["id"] == "video_timeline_coverage" and not row["ok"]
+                   for row in report["checks"]), report
+        try:
+            _probe(bad)
+        except DeliverySelectionError as exc:
+            assert "VIDEO_TIMELINE_INCOMPLETE" in str(exc)
+        else:
+            raise AssertionError("pack cannot treat container duration as picture duration")
+        approved = folder / "approved.mp4"
+        approved.write_bytes(b"previous reviewed fixture")
+        old = approved.read_bytes()
+        outcome = _promote_render(bad, approved, env=dict(os.environ))
+        assert outcome["reason"] == "VIDEO_TIMELINE_INCOMPLETE", outcome
+        assert approved.read_bytes() == old and bad.is_file()
+
+
+def test_required_audio_span_rejects_absent_actual_track_and_preserves_previous():
+    import os
+    from assemble_easel import _promote_render, _declared_audio_span
+
+    assert not _declared_audio_span({"bgm": "muted", "bgm_volume": 0})
+    assert not _declared_audio_span({"narration": "intentional short voice"})
+    assert _declared_audio_span({"bgm": "requires authorized media"})
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        candidate, approved = root / "silent.mp4", root / "prior.mp4"
+        result = qc_video.hidden_run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+             "testsrc2=s=144x96:r=24:d=1", "-an", "-c:v", "libx264", "-threads", "1", str(candidate)],
+            timeout=30)
+        assert result.returncode == 0, result.stderr
+        original = b"previous reviewed fixture"
+        approved.write_bytes(original)
+        rejected = _promote_render(candidate, approved, env=dict(os.environ), require_audio_span=True)
+        assert rejected["reason"] == "BGM_AUDIO_STREAM_MISSING", rejected
+        assert approved.read_bytes() == original
+        measured = {}
+        assert _promote_render(candidate, approved, env=dict(os.environ), measured=measured) is None
+        assert measured["video_timeline"]["ok"] and approved.read_bytes() != original
+
+
+def test_declared_audio_coverage_decisions_on_mocked_pts_only():
+    # No audio file, sound synthesis, device, or provider participates here.
+    # Test the response to declared timeline metadata versus decoded-frame evidence.
+    from types import SimpleNamespace
+    from assemble_easel import _looped_bgm_span, _needs_native_tail_mix
+
+    metadata = {"streams": [
+        {"index": 0, "codec_type": "video", "start_time": "0", "duration": "8"},
+        {"index": 1, "codec_type": "audio", "start_time": "0", "duration": "8",
+         "time_base": "1/48000", "sample_rate": "48000"}]}
+    selected = {"shots": [{"duration": 8, "audio_mode": "native"}],
+                "narration": "previously provided", "sfx": [{"file": "existing effect"}]}
+    assert _needs_native_tail_mix(selected, True)
+    assert not _needs_native_tail_mix(selected, False)
+    assert not _needs_native_tail_mix({**selected, "sfx": []}, True)
+    for points, expected in ((range(8), "BGM_AUDIO_SPAN_OK"),
+                             (range(5), "BGM_AUDIO_SPAN_INCOMPLETE"),
+                             ([0, 1, 4, 5, 6, 7], "BGM_AUDIO_SPAN_INCOMPLETE")):
+        frames = {"frames": [{"best_effort_timestamp": i * 48000, "nb_samples": 48000}
+                             for i in points]}
+        results = [SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(x))
+                   for x in (metadata, frames)]
+        with mock.patch("assemble_easel.hidden_run", side_effect=results):
+            info = _looped_bgm_span(Path("metadata-fixture-only.mp4"), env={},
+                                    picture={"ok": True, "video_start_s": 0, "video_end_s": 8})
+        assert info["code"] == expected and info["ok"] == (expected == "BGM_AUDIO_SPAN_OK"), info
+
+
 def main() -> int:
     tests = (test_legacy_default_stays_vertical,
              test_horizontal_requires_explicit_native_target_and_storyboard,
@@ -178,7 +299,13 @@ def main() -> int:
              test_native_source_geometry_rejects_unverifiable_shots,
              test_engineering_sample_visuals_are_generated_not_evidence,
              test_native_full_decode_checks_real_bytes,
-             test_native_full_decode_detects_mutation)
+             test_native_full_decode_detects_mutation,
+             test_display_geometry_honours_rotation_and_pixel_aspect,
+             test_native_source_geometry_rejects_rotated_portrait_as_landscape,
+             test_actual_picture_timeline_and_offset_in_both_container_types,
+             test_short_primary_track_not_an_entire_program_and_preserves_reviewed_output,
+             test_required_audio_span_rejects_absent_actual_track_and_preserves_previous,
+             test_declared_audio_coverage_decisions_on_mocked_pts_only)
     for run in tests:
         run()
         print("PASS", run.__name__)

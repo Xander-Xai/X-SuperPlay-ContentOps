@@ -876,3 +876,5 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+**Inspect media coverage before handoff.** `qc_video.py --video <name>.mp4` and `video_deliver.py plan/pack/status` re-read actual picture timestamps; `VIDEO_TIMELINE_INCOMPLETE` requires a new render, not a longer container header. For a declared music/native-bed mix, incomplete or missing timed audio blocks before replacing the existing final, also after subtitle burn. An intentionally mute storyboard remains mute. The native-bed mixer takes existing declared source files only; its listening and permission checks are separate.

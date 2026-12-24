@@ -142,3 +142,5 @@ flowchart TB
 `config/registry/platforms.json` 当前保持 **1 `INTEGRATED` / 8 `PLANNED`**（仅 `x` 为 `INTEGRATED / MANUAL_ONLY`）。`juejin`、`toutiao`、`weibo`、`kuaishou` 为仅交付渠道（`registry_row: false`），不得用于升级注册表状态。真实账号试点与开放项统一以 GitHub Issues/PRs 及 [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) 为准。
 
 **本期和账号不可串用。** STRICT 生产与待审回执都绑定账号 DNA、项目配置、本期创作输入/证据和已声明 Bundle。重包时重新读源；文件和 MP4 不变也不能把 1024 的片直接交给未来智能。旧回执无绑定的，请在正确账号项目下重跑 STRICT，让既有 M5 生成人审模板，打开本期成片和最终平台文案后由本人重新具名审片；不要手填摘要迁移旧签字。改平台摘要不必重渲同一成片，但旧审片决策不再授权这份新平台文案。未来智能的 B 站横版要求也适用于未给画幅选项的默认入口。
+
+**制作链路中的媒体质量门（#375–377 增量）**：合成及烧字幕候选 → 实际主画轨覆盖 → 已声明完整底音的实际音帧覆盖 → 原子晋升 → 同一实际文件的技术 QC → 本期签审及各平台本地包。非零时间戳与 Matroska 时长语义须有可核测依据；故意静音保持静音。这些工程保护不等于音轨内容、真人听觉质量或作品发布。跨平台分版尚需各自成片与审核索引，不能多次导出后只看最后一个平台的回执。
