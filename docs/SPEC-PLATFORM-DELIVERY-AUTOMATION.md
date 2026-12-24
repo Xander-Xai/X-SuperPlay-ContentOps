@@ -4,7 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
-> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile 与 WeChatSync `>= 2.0.11` 校验）
+> 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
 >
 > 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。
 
@@ -34,7 +34,7 @@
 | --- | --- | --- | --- |
 | 图文 `GRAPHIC_TEXT` | `contentops.copy-to-graphic/v1` | `make_content.py` → `graphic_package.py` / `graphic_offline.py` → 交付项目 | 只建草稿或停在人工审阅 |
 | 视频 `VIDEO` | `contentops.copy-to-video/v1` | `m5_production.py` / `run_v1.py`（活跃 Easel v0.3.0；v0.2.1 仅回滚） | 上传器 exit 0 不是实帖 |
-| X 编辑轨道 `X_EDITORIAL` | 帖子 / 长文记录，不用 `brief.json` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | `MANUAL_ONLY` |
+| X 编辑轨道 `X_EDITORIAL` | 短帖用 `posts/<id>.json`；X Articles 用 `longform/<id>.json` 或 `brief.json`+`article.md` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | 短帖 `MANUAL_ONLY`；X Articles 经 `wechatsync:x` 仅建草稿不发布 |
 
 上游项目（路由布局）：`00_preresearch/`、`00_brief/brief.json`、`02_draft/`、`copy_review`、可选 `bundle_draft.py` 与 `graphic_studio.py`。
 
@@ -52,7 +52,7 @@
 | `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:toutiao` | 未来智能、1024 | 草稿 |
 | `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:csdn` | 未来智能、1024 | 草稿 |
 | `weibo` | `python scripts/weibo_deliver.py --project <dir> [--execute]` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 未来智能、1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
-| `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute]`；长文 `python scripts/x_longform.py` | 帖子或长文记录 | 无草稿通道。`wechatsync:x` 的 `draft_only` 为 false，门禁返回 `NO_DRAFT_CHANNEL` | 显式身份，见 §2.4 | 人工包。`--execute` 只写本地包 |
+| `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute] [--sync-article-draft]`；长文 `python scripts/x_longform.py` | 短帖 `posts/<id>.json`；X Articles `longform/<id>.json` 或 `brief.json`+`article.md` | 短帖无草稿通道（人工包 `MANUAL_ONLY`）；X Articles 经 `wechatsync:x` 创建草稿（`draft_only: true`） | 显式身份，见 §2.4 | 短帖停在本地人工包；X Articles 停在草稿回读，不发布 |
 
 账号锁的单一来源是 YAML 的 `allowed_accounts`，计划层（`graphic_daily.py`）与六个写草稿脚本读取同一规则。
 
@@ -66,7 +66,9 @@
 
 **浏览器配置隔离**：WeChatSync 使用 `.runtime/wechatsync-browser`；掘金 Playwright 默认使用 `.runtime/juejin-browser`，避免两个独立工作流并发争用同一 Chromium profile。掘金的 `--profile` 仍允许显式指定另一个目录。WeChatSync 启动前读取扩展 `manifest.json`，拒绝低于官方当前基线 `2.0.11` 的版本。
 
-**门禁**：`delivery_gate.authorize_delivery` 拒绝 `publish_authorized` 声明。对 `x` 返回 `NO_DRAFT_CHANNEL`。校验失败先于门禁返回；门禁与预检都在封面渲染和浏览器启动之前。
+**门禁**：`delivery_gate.authorize_delivery` 拒绝 `publish_authorized` 声明和非 `draft` 模式；七个图文平台（含 X Articles 的 `wechatsync:x`）均仅开放 `DRAFT_ONLY` 草稿边界，X 短帖仍只走人工包而不触发桥接。校验失败先于门禁返回；门禁与预检都在封面渲染和浏览器启动之前。
+
+**规则台账与离线健康检查**：`config/platforms/graphic-platforms.yaml` 为每平台记录 `rules_provenance`（`verified_at` / `review_due_at` / `source_urls`）与 `compliance`（AI 标识、原创声明、外链策略、首发敏感度与日发上限建议）；`python scripts/platform_delivery.py health` 在不启动浏览器、不打印凭据的前提下输出各通道本机就绪状态（`READY_LOCAL` / `MANUAL_FALLBACK`，始终声明 `live_login_verified: false`）与规则时效。
 
 **已关闭的竞争入口**（fail-closed，`DEPRECATED_ENTRY_POINT`，不委托、不写草稿）：
 
@@ -89,7 +91,7 @@
 
 ### 2.5 只读日计划与人工回填
 
-`scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。有效输入可得 14 个 `READY_TO_BUILD`。若配置收紧，仍检查 `ADAPTER_LOCKED_TO_1024` 与 `PLATFORM_NOT_AUTHORIZED`。
+`scripts/graphic_daily.py` 是只读 7 平台日计划。它不写项目、不调子进程。有效输入可得 14 个 `READY_TO_BUILD`。清单支持可选 `distribution` 块（`first_release_platform`、`release_order`、`min_interval_minutes`、`same_copy_same_day_allowed`），多平台同批活跃但未声明首发平台时发出 `FIRST_RELEASE_NOT_DECLARED` 警告；`batch_deliver.py` 按 `release_order` 排定阶段内顺序，并在通道执行失败时附带 `manual_fallback` 人工降级指引。若配置收紧，仍检查 `ADAPTER_LOCKED_TO_1024` 与 `PLATFORM_NOT_AUTHORIZED`。
 
 `scripts/graphic_operations.py` 只读汇总已有的人工发布登记与观察窗指标，运营人员沿用各轨道原入口记录。草稿回执不是发布。`publish_authorized` 保持 false。
 

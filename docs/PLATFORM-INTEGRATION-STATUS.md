@@ -11,7 +11,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses and live-readback honesty remain unchanged.
+> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.
 >
 > Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
@@ -96,7 +96,7 @@ channel is not a platform status:
 | `wechat_article` | yes, `PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `zhihu` | yes, `PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `csdn` | yes, `PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`, `x-superplay-1024` |
-| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | no draft channel; `wechatsync:x` `draft_only: false` | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
+| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | short posts: manual package (`MANUAL_ONLY`); X Articles: `wechatsync:x` (`draft_only: true`, never publishes) | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
 | `juejin` | **no** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `toutiao` | **no** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `weibo` | **no** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`, `x-superplay-1024` |
