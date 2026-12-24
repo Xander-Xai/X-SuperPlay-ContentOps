@@ -398,6 +398,22 @@ def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: P
 
 
 def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -> None:
+    import graphic_daily
+
+    (tmp_path / "scripts").mkdir(parents=True, exist_ok=True)
+    for script_name, _ in graphic_daily.PLATFORMS.values():
+        (tmp_path / "scripts" / script_name).touch()
+    for account in graphic_daily.ACCOUNTS:
+        dna_path = tmp_path / "config" / "accounts" / f"{account}.json"
+        dna_path.parent.mkdir(parents=True, exist_ok=True)
+        dna_path.write_text(json.dumps({
+            "slug": account,
+            "platform_roles": {
+                name.removesuffix("_deliver.py"): {"role": "editorial", "status": "DERIVED"}
+                for name, _ in graphic_daily.PLATFORMS.values()
+            },
+        }), encoding="utf-8")
+
     research_dir = tmp_path / "projects" / "_local" / "b2" / "research"
     target_dir = tmp_path / "projects" / "_local" / "b2" / "targets" / "csdn"
     # Research is complete/valid, NOT separately approved yet.
@@ -406,25 +422,31 @@ def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -
     assert preresearch.can_co_sign_with_copy(res) is True
 
     _seed_target(target_dir, "csdn", "../../research")
+    brief = json.loads((target_dir / "brief.json").read_text(encoding="utf-8"))
+    brief["content_id"] = "20261223-csdn"
+    (target_dir / "brief.json").write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    manifest = graphic_daily.template("2026-12-23")
+    manifest["source"] = {"mode": "USER_TOPIC", "reference": "Three-layer Agent architecture"}
+    manifest["editorial"]["x-superplay-future-intelligence"] = {
+        "topic": "Three-layer Agent architecture",
+        "angle": "Layers",
+        "research_project": "projects/_local/b2/research",
+    }
+    manifest["editorial"]["x-superplay-1024"] = {
+        "topic": "Other topic",
+        "angle": "Other angle",
+        "research_project": "",
+    }
+    for row in manifest["targets"]:
+        if row["platform"] == "csdn" and row["account"] == "x-superplay-future-intelligence":
+            row["project"] = "projects/_local/b2/targets/csdn"
+            row["content_id"] = "20261223-csdn"
+        else:
+            row["skip_reason"] = "fixture_not_under_test"
+
     manifest_path = tmp_path / "projects" / "_local" / "b2" / "daily-manifest.json"
-    manifest_path.write_text(json.dumps({
-        "schema": "contentops.graphic-daily/v1",
-        "required_gates": ["creator_grill"],
-        "day": "2026-12-23",
-        "editorial": {
-            "x-superplay-future-intelligence": {
-                "topic": "Three-layer Agent architecture",
-                "angle": "Layers",
-                "research_project": "projects/_local/b2/research",
-            }
-        },
-        "targets": [{
-            "platform": "csdn",
-            "account": "x-superplay-future-intelligence",
-            "project": "projects/_local/b2/targets/csdn",
-            "content_id": "20261223-csdn",
-        }],
-    }, ensure_ascii=False), encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
     # One single human copy-approval command co-signs BOTH research and batch review.
     with patch.object(copy_review_cli, "ROOT", tmp_path):
@@ -454,6 +476,199 @@ def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -
     (research_dir / "00_preresearch" / "evidence-list.json").write_text('{"items": []}', encoding="utf-8")
     broken = preresearch.check(research_dir)
     assert preresearch.can_co_sign_with_copy(broken) is False
+
+
+def test_local_vs_batch_review_precedence_uses_latest_reviewed_at(tmp_path: Path) -> None:
+    research_dir = tmp_path / "batch" / "research"
+    target_dir = tmp_path / "batch" / "targets" / "csdn"
+    _seed_research(research_dir, approve=True)
+    _seed_target(target_dir, "csdn", "../../research")
+
+    # Earlier local approval...
+    copy_review.decide_delivery(
+        target_dir,
+        status_value="APPROVED",
+        reviewer="LocalReviewer",
+        opinion="Initial pass",
+        reviewed_at="2026-12-23T01:00:00Z",
+    )
+    # ...is overridden by a newer batch CHANGES_REQUESTED (M2).
+    copy_review.decide_batch(
+        tmp_path / "batch",
+        [{"platform": "csdn", "account": "x-superplay-future-intelligence", "project": "batch/targets/csdn"}],
+        status_value="CHANGES_REQUESTED",
+        reviewer="BatchReviewer",
+        opinion="Need tighter lead",
+        reviewed_at="2026-12-23T02:00:00Z",
+        root=tmp_path,
+    )
+    st = copy_review.delivery_review_status(target_dir, root=tmp_path)
+    assert not st["ok"]
+    assert st["state"] == "CHANGES_REQUESTED"
+    assert st["scope"] == "batch"
+
+    # A still-newer local APPROVED overrides the older batch CHANGES_REQUESTED.
+    copy_review.decide_delivery(
+        target_dir,
+        status_value="APPROVED",
+        reviewer="LocalReviewer",
+        opinion="Lead updated and re-checked",
+        reviewed_at="2026-12-23T03:00:00Z",
+    )
+    st2 = copy_review.delivery_review_status(target_dir, root=tmp_path)
+    assert st2["ok"] is True
+    assert st2["scope"] == "delivery"
+
+
+def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tmp_path: Path) -> None:
+    research_dir = tmp_path / "projects" / "_local" / "bx" / "research"
+    target_dir = tmp_path / "projects" / "_local" / "bx" / "targets" / "x"
+    _seed_research(research_dir, approve=True)
+    (target_dir / "posts").mkdir(parents=True, exist_ok=True)
+    (target_dir / "posts" / "20261224-x.json").write_text(json.dumps({
+        "schema": "contentops.x-post/v1",
+        "platform": "x",
+        "content_id": "20261224-x",
+        "account_slug": "x-superplay-future-intelligence",
+        "post_copy": {"parts": ["Concise verified X post."]},
+    }, ensure_ascii=False), encoding="utf-8")
+    (target_dir / "deliveries" / "20261224-x").mkdir(parents=True, exist_ok=True)
+    (target_dir / "deliveries" / "20261224-x" / "x-delivery-receipt.json").write_text(json.dumps({
+        "schema": "contentops.x-deliver/v1",
+        "platform": "x",
+        "content_id": "20261224-x",
+        "account_slug": "x-superplay-future-intelligence",
+        "status": "AWAITING_MANUAL_PUBLISH",
+        "executed": True,
+        "verdict": "READY",
+        "published": False,
+    }), encoding="utf-8")
+    copy_review.decide_batch(
+        tmp_path / "projects" / "_local" / "bx",
+        [{
+            "platform": "x",
+            "account": "x-superplay-future-intelligence",
+            "project": "projects/_local/bx/targets/x",
+            "content_id": "20261224-x",
+        }],
+        status_value="APPROVED",
+        reviewer="Owner",
+        opinion="X post approved in batch",
+        reviewed_at="2026-12-23T02:00:00Z",
+        root=tmp_path,
+    )
+    row = {
+        "platform": "x",
+        "account": "x-superplay-future-intelligence",
+        "project": "projects/_local/bx/targets/x",
+        "content_id": "20261224-x",
+        "status": "READY_TO_BUILD",
+    }
+    wf = graphic_operations.target_workflow(
+        tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
+        research_project="projects/_local/bx/research",
+    )
+    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
+    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+
+
+def test_preview_mode_rejects_image_regeneration_across_all_deliverers(tmp_path: Path) -> None:
+    import pytest
+    import csdn_deliver
+    import juejin_deliver
+    import toutiao_deliver
+    import zhihu_deliver
+
+    cases = [
+        (gzh_deliver, ["--project", str(tmp_path), "--regen-cover"]),
+        (zhihu_deliver, ["--project", str(tmp_path), "--regen-cover"]),
+        (csdn_deliver, ["--project", str(tmp_path), "--regen-images"]),
+        (juejin_deliver, ["--project", str(tmp_path), "--regen-cover"]),
+        (toutiao_deliver, ["--project", str(tmp_path), "--regen-cover"]),
+        (weibo_deliver, ["pack", "--project", str(tmp_path), "--regen-cover"]),
+        (weibo_deliver, ["publish", "--project", str(tmp_path), "--regen-cover"]),
+        (x_deliver, ["--project", str(tmp_path), "--id", "x1", "--regen-image"]),
+    ]
+    for mod, argv in cases:
+        with pytest.raises(SystemExit) as exc:
+            mod.main(argv)
+        assert exc.value.code == 2
+
+
+def test_wechat_store_supersede_authorizes_one_time_retry(tmp_path: Path) -> None:
+    import draft_attempts as cli
+    from contentops.platforms import wechat_draft
+
+    sha = "a" * 64
+    marker = tmp_path / sha
+    marker.mkdir()
+    (marker / "attempt.json").write_text(json.dumps({"status": "reconciliation_required"}), encoding="utf-8")
+    with patch.object(wechat_draft, "ATTEMPT_ROOT", tmp_path):
+        rc = cli.main([
+            "supersede", "--store", "wechat", "--attempt", sha,
+            "--reviewer", "Owner", "--reason", "Verified no draft in WeChat MP", "--confirm-no-draft",
+        ])
+        assert rc == 0
+        claimed = wechat_draft.claim_attempt(marker)
+        assert claimed is not None
+        # Second claim without another supersede must block.
+        assert wechat_draft.claim_attempt(marker) is None
+
+
+def test_shared_assets_project_configured_without_master_article_blocks(tmp_path: Path) -> None:
+    batch = tmp_path / "projects" / "_local" / "b3"
+    shared = batch / "shared-assets"
+    (shared / "assets").mkdir(parents=True)
+    target = batch / "targets" / "csdn"
+    research = batch / "research"
+    _seed_research(research, approve=True)
+    _seed_target(target, "csdn", "../../research")
+    (batch / "daily-manifest.json").write_text(json.dumps({
+        "schema": "contentops.graphic-daily/v1",
+        "shared_assets_project": "projects/_local/b3/shared-assets",
+        "editorial": {"x-superplay-future-intelligence": {"research_project": "projects/_local/b3/research"}},
+        "targets": [{"platform": "csdn", "account": "x-superplay-future-intelligence", "project": "projects/_local/b3/targets/csdn"}],
+    }), encoding="utf-8")
+    brief = json.loads((target / "brief.json").read_text(encoding="utf-8"))
+    state = graphic_brief.upstream_review_state(target, brief, require=True, root=tmp_path)
+    assert not state["ok"]
+    assert "SHARED_MASTER_ARTICLE_MISSING" in state["blockers"]
+
+
+def test_bundle_graphic_handoff_enforces_creator_grill_in_production_gates(tmp_path: Path) -> None:
+    import production_gates
+
+    project = tmp_path / "bundle-graphic"
+    _seed_research(project, approve=True, grill=False)
+    (project / "receipts").mkdir(parents=True, exist_ok=True)
+    (project / "receipts" / "bundle-handoff-graphic_text.json").write_text(json.dumps({
+        "schema": "contentops.bundle-handoff/v1",
+        "content_format": "GRAPHIC_TEXT",
+        "required_gates": ["creator_grill"],
+        "creator_grill_required": True,
+    }), encoding="utf-8")
+    intent = {"account": "X超玩·未来智能", "account_slug": "x-superplay-future-intelligence"}
+    report = production_gates.check_graphic(project, intent, root=ROOT)
+    gates = {g["gate"]: g for g in report["gates"]}
+    assert "creator_grill" in gates
+    assert gates["creator_grill"]["ok"] is False
+
+    # After creator grill confirmation, the creator_grill gate passes.
+    grill_path = project / creator_grill.GRILL_FILE
+    grill_path.write_text(
+        "# Creator POV Grill\n\n"
+        "## Q1 — stance\n- **问题**：哪条判断最反直觉？\n"
+        "- **我的回答**：把边界写死在代码里，比把规则写在提示词里更靠谱。\n\n"
+        "## Q2 — experience\n- **问题**：实际踩过什么坑？\n"
+        "- **我的回答**：我们曾因缺少人工确认闸门，误发过半成品。\n\n"
+        "## Q3 — tradeoff\n- **问题**：什么时候应该劝退？\n"
+        "- **我的回答**：不可回滚的外部写操作，一律先劝退自动执行。\n",
+        encoding="utf-8",
+    )
+    creator_grill.confirm_creator_grill(project, reviewer="Owner", opinion="Confirmed POV")
+    report2 = production_gates.check_graphic(project, intent, root=ROOT)
+    gates2 = {g["gate"]: g for g in report2["gates"]}
+    assert gates2["creator_grill"]["ok"] is True
 
 
 def test_wechat_draft_counts_visible_text_not_inline_css() -> None:

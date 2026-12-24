@@ -410,9 +410,13 @@ class UpstreamReviewTests(unittest.TestCase):
 
 class UpstreamProjectionTests(unittest.TestCase):
     def setUp(self) -> None:
+        import shutil
+
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.upstream = Path(self._tmp.name) / "upstream-project"
+        self.repo = Path(self._tmp.name) / "repo"
+        shutil.copytree(ROOT / "config" / "accounts", self.repo / "config" / "accounts")
+        self.upstream = self.repo / "projects" / "_local" / "20261224" / "research" / "upstream-project"
         (self.upstream / "02_draft").mkdir(parents=True)
         _write(self.upstream / "00_brief" / "brief.json", {
             "schema": "contentops.content-brief/v1",
@@ -440,34 +444,65 @@ class UpstreamProjectionTests(unittest.TestCase):
         _seed_research(self.upstream, topic="上游路由话题")
 
     def test_project_from_upstream_binds_digests_and_detects_staleness(self):
-        brief = graphic_brief.project_from_upstream(self.upstream)
+        brief = graphic_brief.project_from_upstream(self.upstream, root=self.repo)
         self.assertEqual(brief["schema"], graphic_brief.DELIVERY_BRIEF_SCHEMA)
         self.assertEqual(brief["platform"], "wechat_article")
         self.assertEqual(brief["account_slug"], "x-superplay-1024")
         self.assertEqual(brief["title"], "上游图文标题")
         self.assertIn("upstream", brief)
         binding = brief["upstream"]
-        self.assertEqual(binding["source_project"], self.upstream.name)
+        self.assertEqual(
+            binding["source_project"],
+            "projects/_local/20261224/research/upstream-project",
+        )
+        self.assertEqual(binding["source_project_ref_schema"], "repo-relative/v1")
         self.assertIn("route_brief_sha256", binding)
         self.assertIn("research_artifacts_sha256", binding)
         self.assertIn("copy_sha256", binding)
 
-        _write(self.upstream / "brief.json", brief)
-        validation = graphic_brief.validate_delivery_brief(brief, "wechat_article", self.upstream)
+        # Target directory separate from upstream resolves repo-relative binding cleanly.
+        target_dir = self.repo / "projects" / "_local" / "20261224" / "targets" / "wechat_article"
+        target_dir.mkdir(parents=True)
+        _write(target_dir / "brief.json", brief)
+        # Missing writing-context receipt blocks newly built brief (L5).
+        missing_ctx = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
+        self.assertFalse(missing_ctx.ok)
+        self.assertIn("WRITING_CONTEXT_REQUIRED", missing_ctx.blockers)
+
+        graphic_brief.record_writing_context(
+            target_dir, "x-superplay-1024", "wechat_article", root=self.repo,
+        )
+        validation = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
         self.assertTrue(validation.ok, validation.blockers)
 
-        # Editing the upstream router brief makes the binding stale.
+        # Editing the upstream router brief makes the binding stale even from a separate target dir.
         route = json.loads((self.upstream / "00_brief" / "brief.json").read_text(encoding="utf-8"))
         route["candidate"]["thesis"] = "改写后的上游摘要"
         _write(self.upstream / "00_brief" / "brief.json", route)
-        validation = graphic_brief.validate_delivery_brief(brief, "wechat_article", self.upstream)
+        validation = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
         self.assertFalse(validation.ok)
         self.assertIn("UPSTREAM_BINDING_STALE:route_brief_sha256", validation.blockers)
 
+        # Refuses upstream project outside the configured repository root.
+        outside = Path(self._tmp.name) / "outside-upstream"
+        outside.mkdir()
+        _write(outside / "00_brief" / "graphic-brief.json", {
+            "platform": "zhihu", "account_slug": "x-superplay-1024", "title": "Outside",
+        })
+        with self.assertRaises(graphic_brief.BriefBuildError):
+            graphic_brief.project_from_upstream(outside, root=self.repo)
+
     def test_cli_builds_dna_bound_brief_and_refuses_bad_pillar(self):
+        from unittest.mock import patch
         import graphic_brief as cli
 
-        out = Path(self._tmp.name) / "out" / "brief.json"
+        out = self.repo / "out" / "brief.json"
         rc = cli.main([
             "--platform", "zhihu", "--account", "x-superplay-1024",
             "--topic", "统一简报", "--pillar", "AI 新物种",
@@ -479,7 +514,7 @@ class UpstreamProjectionTests(unittest.TestCase):
         self.assertEqual(data["platform"], "zhihu")
         self.assertEqual(data["pillar"], "AI 新物种")
 
-        bad = Path(self._tmp.name) / "bad.json"
+        bad = self.repo / "bad.json"
         rc = cli.main([
             "--platform", "zhihu", "--account", "x-superplay-1024",
             "--topic", "统一简报", "--pillar", "不存在", "--out", str(bad),
@@ -493,12 +528,17 @@ class UpstreamProjectionTests(unittest.TestCase):
         ])
         self.assertEqual(rc, 2)
 
-        projected = Path(self._tmp.name) / "projected.json"
-        rc = cli.main(["--from-upstream", str(self.upstream), "--out", str(projected)])
+        projected = self.repo / "projects" / "_local" / "20261224" / "targets" / "projected" / "brief.json"
+        with patch.object(cli, "ROOT", self.repo):
+            rc = cli.main(["--from-upstream", str(self.upstream), "--out", str(projected)])
         self.assertEqual(rc, 0)
         projected_data = json.loads(projected.read_text(encoding="utf-8"))
         self.assertIn("upstream", projected_data)
         self.assertEqual(projected_data["platform"], "wechat_article")
+        self.assertEqual(
+            projected_data["upstream"]["source_project"],
+            "projects/_local/20261224/research/upstream-project",
+        )
 
     def test_cli_cp1252_stdout_still_emits_parseable_json(self):
         """Windows CI uses charmap/cp1252. Chinese pillar and error text must not crash."""

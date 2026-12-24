@@ -156,6 +156,11 @@ class GraphicOperationsTest(unittest.TestCase):
 
     def test_draft_forged_same_url_and_missing_denominator(self):
         plan = batch()
+        # Template now assigns stable content_ids; clear the one under test to
+        # exercise the missing-ID state the assertion documents.
+        for target in plan["targets"]:
+            if (target["platform"], target["account"]) == ("zhihu", daily.ACCOUNTS[0]):
+                target["content_id"] = ""
         own = post("zhihu", daily.ACCOUNTS[0])
         alias_copy = own | {"account_alias": daily.ACCOUNTS[1]}
         draft = post("zhihu", daily.ACCOUNTS[0], "draft", 991) | {"publish_status": "draft"}

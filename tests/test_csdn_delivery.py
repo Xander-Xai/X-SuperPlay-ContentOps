@@ -201,6 +201,7 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
         "run": csdn_deliver.run_cli,
         "preupload": csdn_deliver.preupload_images,
         "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "ext": csdn_deliver.ensure_supported_extension,
         "token": csdn_deliver.TOKEN_FILE,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
@@ -214,6 +215,7 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
             "failed": [],
         }
         csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.ensure_supported_extension = lambda *_a, **_k: "2.0.11"
         csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -237,6 +239,7 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
         csdn_deliver.run_cli = saved["run"]
         csdn_deliver.preupload_images = saved["preupload"]
         csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.ensure_supported_extension = saved["ext"]
         csdn_deliver.TOKEN_FILE = saved["token"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
@@ -248,6 +251,43 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
     assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
     assert len(calls) == 1, calls
     assert any((tmp_path / "attempts").iterdir())
+
+
+def test_csdn_attach_enforces_extension_version_gate(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+    from contentops.platforms import draft_attempts
+    from contentops.platforms.wcs_bridge import BridgeError
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+
+    saved_ext = csdn_deliver.ensure_supported_extension
+    saved_root = draft_attempts.ATTEMPT_ROOT
+    try:
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+
+        def _too_old(*_a, **_k):
+            raise BridgeError("WeChatSync 扩展版本 2.0.9 过旧；至少需要 2.0.11")
+
+        csdn_deliver.ensure_supported_extension = _too_old
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach"])
+    finally:
+        csdn_deliver.ensure_supported_extension = saved_ext
+        draft_attempts.ATTEMPT_ROOT = saved_root
+
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "extension_version"
+    assert "2.0.11" in receipt["reason"]
 
 
 def test_csdn_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
@@ -386,6 +426,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         "run": csdn_deliver.run_cli,
         "preupload": csdn_deliver.preupload_images,
         "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "ext": csdn_deliver.ensure_supported_extension,
         "token": csdn_deliver.TOKEN_FILE,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
@@ -399,6 +440,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
             "failed": [],
         }
         csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.ensure_supported_extension = lambda *_a, **_k: "2.0.11"
         csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -417,6 +459,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         csdn_deliver.run_cli = saved["run"]
         csdn_deliver.preupload_images = saved["preupload"]
         csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.ensure_supported_extension = saved["ext"]
         csdn_deliver.TOKEN_FILE = saved["token"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
@@ -520,6 +563,7 @@ if __name__ == "__main__":
         ("test_csdn_theme_renders_preview", test_csdn_theme_renders_preview, False),
         ("test_csdn_execute_refuses_when_delivery_gate_denies", test_csdn_execute_refuses_when_delivery_gate_denies, True),
         ("test_csdn_execute_routes_through_draft_attempt_and_blocks_replay", test_csdn_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_csdn_attach_enforces_extension_version_gate", test_csdn_attach_enforces_extension_version_gate, True),
         ("test_csdn_blocks_legacy_x_account_and_publish_claim", test_csdn_blocks_legacy_x_account_and_publish_claim, True),
         ("test_csdn_regen_cover_gate_denied_never_imports_playwright", test_csdn_regen_cover_gate_denied_never_imports_playwright, True),
         ("test_csdn_attach_execute_marks_draft_unverified", test_csdn_attach_execute_marks_draft_unverified, True),

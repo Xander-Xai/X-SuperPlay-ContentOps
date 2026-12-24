@@ -249,11 +249,12 @@ if __name__ == "__main__":
     import tempfile
 
     for name, fn, needs_tmp in [
+        ("test_juejin_uses_an_isolated_browser_profile", test_juejin_uses_an_isolated_browser_profile, False),
         ("test_validate_juejin_package_passes_valid_article", test_validate_juejin_package_passes_valid_article, True),
         ("test_validate_juejin_package_blocks_bare_code_fence_and_cliches", test_validate_juejin_package_blocks_bare_code_fence_and_cliches, True),
         ("test_extract_local_markdown_images_ignores_remote_urls", test_extract_local_markdown_images_ignores_remote_urls, False),
         ("test_find_ai_cliches_detects_templates", test_find_ai_cliches_detects_templates, False),
-        ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
+        ("test_render_preview_html", test_render_preview_html, True),
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
         ("test_juejin_blocks_legacy_x_account_and_publish_claim", test_juejin_blocks_legacy_x_account_and_publish_claim, True),
@@ -264,4 +265,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 8 juejin_delivery tests passed.")
+    print("All 9 juejin_delivery tests passed.")

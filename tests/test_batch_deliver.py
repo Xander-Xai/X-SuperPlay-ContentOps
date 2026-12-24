@@ -209,31 +209,93 @@ def test_batch_deliver_emits_only_batch_json(capsys, tmp_path: Path, monkeypatch
     assert json.loads(captured.out)["status"] == "DRY_RUN_READY"
 
 
-def test_batch_deliver_reads_daily_manifest_for_both_accounts(capsys, tmp_path: Path, monkeypatch) -> None:
+def _seed_planned_manifest(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Path]:
     import graphic_daily
 
     root = tmp_path / "repo"
     batch = root / "projects" / "_local" / "20261224"
     batch.mkdir(parents=True)
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    for script_name, _ in graphic_daily.PLATFORMS.values():
+        (root / "scripts" / script_name).touch()
     manifest = graphic_daily.template("2026-12-24")
+    manifest["source"]["reference"] = "owner-picked topic"
+    for idx, account in enumerate(graphic_daily.ACCOUNTS):
+        dna_path = root / "config" / "accounts" / f"{account}.json"
+        dna_path.parent.mkdir(parents=True, exist_ok=True)
+        dna_path.write_text(json.dumps({
+            "slug": account,
+            "platform_roles": {
+                name.removesuffix("_deliver.py"): {"role": "editorial", "status": "DERIVED"}
+                for name, _ in graphic_daily.PLATFORMS.values()
+            },
+        }), encoding="utf-8")
+        research = batch / "research" / account
+        (research / "00_preresearch").mkdir(parents=True, exist_ok=True)
+        topic = f"Topic {idx}"
+        angle = f"Angle {idx}"
+        manifest["editorial"][account].update({
+            "topic": topic,
+            "angle": angle,
+            "research_project": research.relative_to(root).as_posix(),
+        })
+        (research / "00_preresearch" / "content-intent.json").write_text(
+            json.dumps({"account_id": account, "topic": topic, "route_mode": "USER_TOPIC"}),
+            encoding="utf-8",
+        )
+        (research / "00_preresearch" / "evidence-list.json").write_text(
+            json.dumps({"items": [{"title": "src", "url": "https://example.com/1"}]}),
+            encoding="utf-8",
+        )
     for index, row in enumerate(manifest["targets"]):
         slug = f"projects/_local/20261224/targets/{row['platform']}/{row['account']}"
         row["project"] = slug
         row["platform_account"] = f"{row['platform']}-{index}"
         row["content_id"] = f"20261224-{index:03d}"
-        (root / slug).mkdir(parents=True)
-    manifest["source"]["reference"] = "owner-picked topic"
+        tdir = root / slug
+        (tdir / "assets").mkdir(parents=True, exist_ok=True)
+        (tdir / "assets" / "cover-16x9.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (tdir / "assets" / "fig1.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        meta = {
+            "account_slug": row["account"],
+            "content_id": row["content_id"],
+            "title": f"Title {index}",
+            "post_copy": {"parts": [f"Unique X copy {index} for {row['account']}"]},
+        }
+        if row["platform"] == "weibo":
+            meta["cover"] = "assets/cover-16x9.png"
+            meta["images"] = [{"path": "assets/fig1.png", "alt": "fig"}]
+        meta_path = graphic_daily.target_metadata(tdir, row)
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        (tdir / "article.md").write_text(
+            f"Distinct article body {index} for {row['account']}\n\n![fig](assets/fig1.png)\n",
+            encoding="utf-8",
+        )
     manifest_path = batch / "daily-manifest.json"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     monkeypatch.setattr(batch_deliver, "ROOT", root)
+    monkeypatch.setattr(graphic_daily.preresearch, "check", lambda _p: {
+        "ok": True, "state": "APPROVED", "intent_bound_to_brief": True, "artifacts_sha256": "a" * 64,
+    })
+    monkeypatch.setattr(graphic_daily.creator_grill, "check_creator_grill", lambda *_a, **_k: {
+        "ok": True, "status": "CONFIRMED", "grill_sha256": "b" * 64,
+    })
+    return root, batch, manifest_path
 
-    seen: list[tuple[str, str]] = []
+
+def test_batch_deliver_reads_daily_manifest_for_both_accounts(capsys, tmp_path: Path, monkeypatch) -> None:
+    root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
+
+    seen: list[tuple[str, str, list[str]]] = []
 
     def _stub(pid: str):
         def _main(argv, *, session=None):
-            seen.append((pid, argv[argv.index("--project") + 1]))
+            seen.append((pid, argv[argv.index("--project") + 1], list(argv)))
+            assert "--require-upstream-review" in argv
             if pid == "x":
                 assert argv[argv.index("--id") + 1].startswith("20261224-")
+                assert "--require-ready" in argv
             return 0
         return _main
 
@@ -250,3 +312,70 @@ def test_batch_deliver_reads_daily_manifest_for_both_accounts(capsys, tmp_path: 
     assert len([row for row in seen if row[0] == "x"]) == 2
     assert len({row[1] for row in seen}) == 14
     assert json.loads(capsys.readouterr().out)["succeeded"] == 14
+
+
+def test_batch_deliver_manifest_execute_enforces_single_account_and_handle_confirmation(
+    capsys, tmp_path: Path, monkeypatch
+) -> None:
+    root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
+    monkeypatch.setattr(batch_deliver, "MODULES", {
+        pid: types.SimpleNamespace(main=lambda _argv, *, session=None: 0)
+        for pid in batch_deliver.ALL_PLATFORMS
+    })
+
+    # H1: multi-account execute is refused.
+    rc_multi = batch_deliver.main(["--manifest", str(manifest_path), "--execute"])
+    assert rc_multi == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "MULTIPLE_ACCOUNTS_PER_EXECUTION"
+
+    # H1: single-account execute without matching --confirm-account is refused.
+    rc_mismatch = batch_deliver.main([
+        "--manifest", str(manifest_path),
+        "--account", "x-superplay-1024",
+        "--platforms", "x",
+        "--confirm-account", "x:wrong-handle",
+        "--execute",
+    ])
+    assert rc_mismatch == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "PLATFORM_ACCOUNT_IDENTITY_MISMATCH"
+
+    # H1: exact handle confirmation records operator_attestation with machine_verified=False.
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    x_expected = next(
+        row["platform_account"] for row in manifest["targets"]
+        if row["platform"] == "x" and row["account"] == "x-superplay-1024"
+    )
+    rc_ok = batch_deliver.main([
+        "--manifest", str(manifest_path),
+        "--account", "x-superplay-1024",
+        "--platforms", "x",
+        "--confirm-account", f"x:{x_expected}",
+        "--execute",
+    ])
+    assert rc_ok == 0
+    receipt = json.loads(capsys.readouterr().out)
+    item = receipt["results"][0]
+    assert item["account_confirmed"] is True
+    assert item["account_confirmation"]["expected_handle"] == x_expected
+    assert item["account_confirmation"]["observed_handle"] == x_expected
+    assert item["account_confirmation"]["machine_verified"] is False
+
+
+def test_batch_deliver_preserves_redacted_diagnostics_on_failure(capsys, tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "csdn").mkdir()
+
+    def _failing_main(_argv, *, session=None):
+        print("failed_stage: upstream_review token=super-secret-value")
+        return 2
+
+    monkeypatch.setattr(batch_deliver, "MODULES", {
+        "csdn": types.SimpleNamespace(main=_failing_main),
+    })
+
+    rc = batch_deliver.main(["--root", str(tmp_path), "--platforms", "csdn"])
+    assert rc == 2
+    receipt = json.loads(capsys.readouterr().out)
+    diag = receipt["results"][0]["stage1"]["diagnostics"]
+    assert "upstream_review" in diag["stdout_tail"]
+    assert "super-secret-value" not in diag["stdout_tail"]
+    assert "<redacted>" in diag["stdout_tail"]

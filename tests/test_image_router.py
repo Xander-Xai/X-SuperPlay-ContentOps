@@ -123,8 +123,8 @@ def test_rejected_strategy_is_skipped_and_record_outcome_persists(tmp_path: Path
     cfg = _copy_config(tmp_path)
     out = tmp_path / "cover.png"
 
-    # Reject both codex strategies for cover; router must skip codex entirely -> try minimax.
-    for sid in ("codex-editorial-light-v1", "diagram-design-hybrid"):
+    # Reject the codex cover strategy; router must skip codex entirely -> try minimax.
+    for sid in ("codex-editorial-light-v1",):
         updated = image_router.record_experiment_outcome(
             sid,
             status="TRIED_REJECTED",
@@ -166,6 +166,41 @@ def test_minimax_dimensions_respect_constraints() -> None:
 def test_cli_health_and_strategies() -> None:
     assert graphic_image.main(["health"]) == 0
     assert graphic_image.main(["strategies"]) == 0
+    assert graphic_image.main(["audit-ledger"]) == 0
+
+
+def test_visual_review_binds_to_image_digest_and_invalidates_on_edit(tmp_path: Path) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "cover.png"
+
+    def _ok_html(**kw):
+        _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+        return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "local_zero_cost"}
+
+    image_router.generate_graphic_image(
+        platform="zhihu",
+        asset_kind="cover",
+        prompt="Clean cover",
+        out_path=out,
+        config_path=cfg,
+        mode="html",
+        runners={"html": _ok_html},
+    )
+    before = image_router.visual_review_state(out)
+    assert before is not None and not before["ok"] and before["status"] == "NOT_REVIEWED"
+
+    image_router.record_visual_review(out, reviewer="Owner", opinion="Clean layout", status="APPROVED")
+    approved = image_router.visual_review_state(out)
+    assert approved is not None and approved["ok"] is True
+    assert approved["provider_used"] == "html"
+    assert approved["strategy_id"] == "editorial-light-swiss-html"
+
+    # Mutating image bytes invalidates both generation sidecar and visual review.
+    _write_fake_png(out, (1600, 900))
+    out.write_bytes(out.read_bytes() + b"\x00")
+    stale = image_router.visual_review_state(out)
+    assert stale is not None and not stale["ok"]
+    assert stale["status"] == "GENERATION_RECEIPT_STALE"
 
 
 def test_html_fallback_absorbs_wide_cover_1x1_safe_zone() -> None:

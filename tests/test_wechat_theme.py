@@ -259,7 +259,6 @@ def test_gzh_attempt_precheck_runs_before_probe() -> None:
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
-    test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
     test_gzh_brief_validates_account_pillar()
     test_gzh_execute_refuses_when_delivery_gate_denies()
     test_gzh_publish_claim_and_hard_limits_are_blockers_before_render()
