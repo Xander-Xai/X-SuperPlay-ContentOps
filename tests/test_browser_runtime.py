@@ -81,3 +81,16 @@ def test_wechatsync_launchers_use_shared_browser_runtime() -> None:
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "resolve_chromium_executable" in text, rel
         assert "ensure_supported_extension" in text, rel
+
+
+def test_wechatsync_browser_masks_uuid_tokens_on_stdout() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("wechatsync_browser", ROOT / "scripts" / "wechatsync_browser.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    sample = "Token: 11111111-2222-3333-4444-555555555555"
+    masked = mod._mask_tokens(sample)
+    assert "11111111-2222-3333-4444-555555555555" not in masked
+    assert "1111...5555" in masked

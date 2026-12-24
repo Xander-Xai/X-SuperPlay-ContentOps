@@ -33,10 +33,21 @@ produce a bridge that never connects.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 import time
 from pathlib import Path
+
+UUID_TOKEN_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+
+
+def _mask_tokens(text: str) -> str:
+    """Redact WeChatSync UUID bridge tokens before writing diagnostic stdout."""
+    return UUID_TOKEN_RE.sub(lambda m: f"{m.group(0)[:4]}...{m.group(0)[-4:]}", str(text or ""))
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
@@ -170,13 +181,13 @@ def main() -> int:
                     print(f"PROBE {candidate} chars={len(text)}", flush=True)
                     for line in text.splitlines()[:40]:
                         if line.strip():
-                            print(f"  | {line.strip()[:140]}", flush=True)
+                            print(f"  | {_mask_tokens(line.strip()[:140])}", flush=True)
                     inputs = probe.evaluate(
                         "Array.from(document.querySelectorAll('input,button,select'))"
                         ".map(e=>({tag:e.tagName,type:e.type||'',text:(e.innerText||e.value||'').slice(0,40),ph:e.placeholder||''}))"
                     )
                     for item in inputs[:20]:
-                        print(f"  ctrl {item}", flush=True)
+                        print(f"  ctrl {_mask_tokens(str(item))}", flush=True)
 
                     if args.probe_settings:
                         clicked = probe.evaluate(
@@ -190,7 +201,7 @@ def main() -> int:
                         print(f"SETTINGS_TEXT chars={len(text2)}", flush=True)
                         for line in text2.splitlines()[:50]:
                             if line.strip():
-                                print(f"  S| {line.strip()[:150]}", flush=True)
+                                print(f"  S| {_mask_tokens(line.strip()[:150])}", flush=True)
                         ctrl2 = probe.evaluate(
                             "Array.from(document.querySelectorAll('input,button,select,[role=switch]'))"
                             ".map(e=>({tag:e.tagName,type:e.type||'',role:e.getAttribute('role')||'',"
@@ -198,7 +209,7 @@ def main() -> int:
                             "ph:e.placeholder||'',checked:!!e.checked}))"
                         )
                         for item in ctrl2[:30]:
-                            print(f"  S ctrl {item}", flush=True)
+                            print(f"  S ctrl {_mask_tokens(str(item))}", flush=True)
 
                     if args.enable_bridge:
                         # Locate the switch that sits in the same row as
@@ -251,7 +262,7 @@ def main() -> int:
                             print(f"BRIDGE_STATE {state}", flush=True)
                             for line in after.splitlines():
                                 if any(k in line for k in ("桥接", "MCP", "已登录", "token", "Token")):
-                                    print(f"  B| {line.strip()[:140]}", flush=True)
+                                    print(f"  B| {_mask_tokens(line.strip()[:140])}", flush=True)
 
                     if args.dump_token:
                         token = probe.evaluate(
@@ -265,7 +276,7 @@ def main() -> int:
                                   if (v && v !== 'Token:' && v.length >= 8) return v;
                                 }
                               }
-                              const m = (document.body.innerText||'').match(/Token://s*([A-Za-z0-9_//-]{8,})/);
+                              const m = (document.body.innerText||'').match(/Token:\\s*([A-Za-z0-9_-]{8,})/);
                               return m ? m[1] : '';
                             })()"""
                         ) or ""
