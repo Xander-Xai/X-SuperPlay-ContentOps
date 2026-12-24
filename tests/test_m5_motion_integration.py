@@ -1937,6 +1937,49 @@ def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
         assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
 
 
+def test_auto_plan_attention_names_only_concepts_in_the_current_explanation():
+    # A real compiler execution, no renderer, speech or provider. Prior to
+    # this regression the model whiteboard drew LoRA/quantization for attention.
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        dna = json.loads((ROOT / "config/accounts/x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        line = "Transformer 的 Self-Attention 用 Query 和 Key 做点积，缩放后 Softmax。"
+        result = motion_planner.build_auto_plan(
+            project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
+            script={"lines":[{"id":"P-01","asset_id":"source-01","narration":line}]},
+            narration={"lines":[{"start":0.0,"duration":5.0}]},source_assets={})
+        shot = result["plan"]["shots"][0]
+        spec = json.loads((project/shot["spec"]).read_text(encoding="utf-8"))
+        assert shot["semantic_class"] == "attention"
+        assert spec["grammar"] == "t1_3b1b"
+        labels = [cue.get("text") for cue in spec["cues"] if cue["kind"]=="equation"]
+        assert labels == ["Query","Key","点积","缩放","Softmax"], labels
+        assert all("→" not in value and "LoRA" not in value and "量化" not in value for value in labels)
+        assert "Value" not in labels  # it was not named in this line
+        assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
+
+
+def test_generic_model_grammar_does_not_invent_quantization_or_adapters():
+    for line, expected, forbidden in (
+        ("LoRA 通过低秩适配器微调模型。", {"LoRA","低秩","微调","模型"}, {"量化","显存","预训练"}),
+        ("Transformer 推理处理 token 的表示。", {"Transformer","推理","Token"}, {"LoRA","低秩","量化","预训练"}),
+        ("QLoRA 采用 4-bit 量化。", {"QLoRA","量化"}, {"预训练","显存"}),
+    ):
+        assert motion_planner._topic_kind(line)=="model"
+        labels={label for label,_ in motion_planner._labelled_steps("model",line)}
+        assert expected <= labels and not forbidden & labels, (line,labels)
+    assert motion_planner._topic_kind("RAG 查询检索向量")== "retrieval"
+    assert motion_planner._topic_kind("Self-Attention computes Softmax") == "attention"
+    assert "LoRA" not in {label for label,_ in motion_planner._labelled_steps(
+        "model","低秩矩阵分解的模型参数。")}
+    try:
+        motion_planner._labelled_steps("attention","注意力 Query Key Value 点积 缩放 Softmax 加权求和")
+    except motion_planner.MotionPlanError as exc:
+        assert "TOO_DENSE" in str(exc)
+    else:
+        raise AssertionError("the automatic planner must not silently drop a named operation")
+
+
 def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -2611,6 +2654,8 @@ def main() -> int:
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
+             test_auto_plan_attention_names_only_concepts_in_the_current_explanation,
+             test_generic_model_grammar_does_not_invent_quantization_or_adapters,
              test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold,
              test_1024_auto_plan_requires_and_carries_real_source_stills,
              test_1024_uses_ocr_matched_screenshot_region_for_camera_motion,

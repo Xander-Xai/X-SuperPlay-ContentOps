@@ -153,3 +153,15 @@ flowchart TB
 **生产事务更新**：统一正式 produce/M5/普通合成/打包同项目互斥，既有 work 下可恢复上次规范成片、QC、人审及生产回执。已要求头像而后处理失败绝不再审裸主体；横版原生头像未验证，提前阻断，不擅自取消；技术和视觉报告均要有本次真实输出及相同文件摘要，最终身份从合成→后处理→QC→人审→生产→包贯通。现有[Huashu 官方 film_gate 参数](https://github.com/alchaincyf/huashu-art-motion/blob/c781d1ab5357ff3e9031151f000c1cf9099262e1/scripts/film_gate.py#L756-L768) 支持 vertical auto/yes/no，已按技术 QC 所声明原生画幅选 yes/no，不换 pin 或自动装新工具；本轮仅模拟调用参数，完整 Huashu 真实视觉门未验。独立 QC CLI 已纳入同项目锁，M5 可信进程内调用；外部编辑器不属协作锁。分版当前工程诊断不代表完整真实创作验收。
 
 **发布/复盘边界**：仅本人实际发布后，使用现有 publish_backfill 以目标、账号、成片、包、人审摘要、具名确认和时间登记规范作品 URL。未知或旧回执先对账；不自动投递。不假设视频号/快手一般分享链接就是可验证作品 ID。指标仅引用既有 content-index 和 metric-snapshots 同龄窗口；无实际记录为 UNKNOWN，不创建第二数据账本。
+
+**可见内容能力诊断：** 同一事实源可根据主题采取完全不同的表现法。例如可信数学
+定义与玩具数值用连续的计算对象、热力/权重和逐维贡献表现；真实开发实验用
+实际命令状态、源码或录屏、失败→修复→验证结果表达。不是所有模型题目都用
+LoRA 图，也不强制所有东西做3D。专业制作参考 [原始 Attention 论文 §3.2.1](https://proceedings.neurips.cc/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf#page=4)、
+[3Blue1Brown 的机制可视化](https://www.3blue1brown.com/lessons/attention/)（仅借鉴对象连续性，不复制受限视频/源代码）、
+[Git 官方 merge](https://git-scm.com/docs/git-merge)、
+[HyperFrames 官方指南](https://github.com/heygen-com/hyperframes) 与
+[KaTeX API](https://katex.org/docs/api.html)。内部可按需用固定版本工具验证关键帧、
+可读性与正确公式；只有显式接入现有 motion→素材权利→M5 的实际受审路径，
+才算完成该能力。现状 HyperFrames standalone 视觉诊断与 M5 专属 clip 登记是
+不同层级；不得把临时验证工程、平台规格、截图或静音 MP4 标作真实作品通过。

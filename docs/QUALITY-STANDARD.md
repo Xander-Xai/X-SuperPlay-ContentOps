@@ -329,3 +329,16 @@ A selected primary display stream (never an attached cover) must have decoded fr
 
 
 The current technical report, visual gate, contact sheet, selected postprocessed media and all eight human-review scores are one approval predicate. A named reviewer, a timezone-aware review, total >=80, explicit no hard fail and APPROVED decision/state are required; the pending template is never approved. The exact QC, contact-sheet, current source/Bundle/copy and final video hashes are bound; changes revoke current handoff. Standalone QC is now cooperative and diagnostic grading cannot overwrite canonical evidence. Local package approval is not a public-publishing grant.
+
+
+### Visual-semantic review (same scorecard, no new metric)
+A diagram is judged by whether its motion communicates a true relation, not
+the presence of animation. Verify the actual current decoded frame, including
+math signs and sub/superscripts; a formula renderer can silently omit a radical
+even when its process exits zero. Use repeated native-size/phone-size frames
+at teaching beats and transitions. Check the visible source identities, actual
+contributions and intermediate states, and how long important text remains
+readable. A moving table without a new fact is not quality evidence. Retain
+tool warnings and obtain cold review; silent visual treatments remain outside
+human voice, bilingual subtitle sync and platform acceptance. The existing
+100-point scorecard and publication boundary remain unchanged.

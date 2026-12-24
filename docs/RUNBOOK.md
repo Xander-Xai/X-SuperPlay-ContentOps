@@ -892,4 +892,34 @@ Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspac
 
 For `UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED`, do not reuse the old runtime `outputs/<topic>/final.mp4`: the renderer returned but did not create this attempt's file. Restore only missing declared inputs or rerun normally; the adapter keeps the prior project final and previously existing historical intermediate. For `COMPOSE_INPUT_CHANGED` or `M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED`, reopen the current storyboard/selected material and start a new run; no old review is transferred. `compose.json` includes the successful attempt ID, exact used-input digests and promoted output digest. Only this attempt's temporary intermediates are cleaned.
 
-When VIDEO_PROJECT_BUSY, another cooperating local writer or packer owns this project; do not start duplicates or delete its lock. VIDEO_PRODUCTION_RECOVERY_REQUIRED means an interrupted producer was detected: rerun the original producer after reviewing intended inputs; it restores the previous canonical edition before any new work. Old/advisory receipt versions lacking the final-identity binding require a current complete run. An avatar-native-horizontal refusal requires a separately approved portrait/no-bookend choice or genuinely implemented native landscape bookends, never turning a requested feature silently off. Keep independent/manual QC commands out of active production sessions until their entry points participate in the same transaction.
+When VIDEO_PROJECT_BUSY, another cooperating local writer or packer owns this project; do not start duplicates or delete its lock. VIDEO_PRODUCTION_RECOVERY_REQUIRED means an interrupted producer was detected: rerun the original producer after reviewing intended inputs; it restores the previous canonical edition before any new work. Old/advisory receipt versions lacking the final-identity binding require a current complete run. An avatar-native-horizontal refusal requires a separately approved portrait/no-bookend choice or genuinely implemented native landscape bookends, never turning a requested feature silently off. Independent QC now uses the same project lock; preserve the separate diagnostic/approved-edition boundary.
+
+### Evidence-led visual design (video, before a formal render)
+
+After the existing pre-copy research and creator-Grill Me approval, decide
+what each beat teaches or proves. A concept explanation can use an original
+mathematical diagram with trusted definitions and reproducible values; a tool
+experiment uses its actual source/command output or a rights-cleared recording,
+not an invented UI. Keep the account DNA and the same visual objects across
+related steps. Use a separate native horizontal/vertical layout only where
+declared; never stretch or blur a portrait slide into native landscape.
+
+For an internal visual-treatment diagnostic, an explicitly provisioned pinned
+HyperFrames 0.8.222 can use its own `init --skip-skills --skip-transcribe`,
+local fonts and GSAP, `check` with key times, and `render --format png-sequence`
+with no audio inputs. Encode only those actual frames with `-an` if a silent
+review file is needed. This is an observed standalone visual tool, not yet a
+registered M5 clip backend. The current media-use pin supplies no general video
+execution grant. Do not create an unreviewed competing production path, call
+TTS/music/effects, or run arbitrary downloaded compositions; keep the project
+local and separate from publication. Check actual decoded phone-width frames,
+math glyphs, transitions, evidence overlays and visual dwell time before
+asking a human to judge. A missing installed runtime is BLOCKED.
+
+When `AUTO_MOTION_SEMANTIC_TOO_DENSE` occurs, use the already supported
+`visual_shots` arrangement to give each named operation its own timed beat,
+or an explicitly planned trusted-definition math clip. Auto motion no longer
+maps attention/Transformer text to unrelated LoRA, quantization or VRAM labels;
+it cannot infer an attention matrix or a Q→K→V process from a list of names.
+The current Manim/Remotion clip paths still require real native-landscape
+capability verification before being selected for a Bilibili native slot.
