@@ -255,7 +255,7 @@ class ManualFallbackCardTests(unittest.TestCase):
 class SelfTestGuardsTests(unittest.TestCase):
     def test_rules_fresh_and_compliance_complete(self):
         out = StringIO()
-        with contextlib.redirect_stdout(out):
+        with patch.dict(sys.modules, {"tweepy": None}), contextlib.redirect_stdout(out):
             platform_delivery.cmd_self_test(argparse.Namespace(
                 package=str(platform_delivery.DEFAULT_PACKAGE), output=None))
         payload = json.loads(out.getvalue())
@@ -265,7 +265,8 @@ class SelfTestGuardsTests(unittest.TestCase):
         self.assertIn("stale=[]", by_name["platform_rules_fresh"]["detail"])
         self.assertIn("missing=[]", by_name["platform_compliance_complete"]["detail"])
         blocked = {c["check"] for c in payload["checks"] if c["status"] == "blocked"}
-        self.assertLessEqual(blocked, {"external_cli_installed", "external_cli_help"})
+        self.assertIn("x_api_sdk_available", blocked)
+        self.assertLessEqual(blocked - {"x_api_sdk_available"}, {"external_cli_installed", "external_cli_help"})
 
 
 if __name__ == "__main__":
