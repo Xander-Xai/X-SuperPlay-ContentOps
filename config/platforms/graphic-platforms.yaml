@@ -151,7 +151,8 @@ platforms:
       - id: wechatsync:x
         kind: browser_bridge
         requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
-        draft_only: false  # MANUAL_ONLY, subject to X identity resolution
+        draft_only: true
+        note: X Articles 长文草稿（https://x.com/compose/articles/edit/<id>）；仅建草稿不发布，短推文仍走手工包
     note: 280 是加权字符（CJK 计 2），不是 len()
 
   - platform_id: juejin

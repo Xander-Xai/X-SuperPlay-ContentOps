@@ -62,7 +62,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _stage_of(platform_id: str) -> str:
+def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
+    """Return True when an X target is an X Article eligible for wechatsync:x draft sync."""
+    pdir = Path(platform_dir)
+    if x_id and (pdir / "longform" / f"{x_id}.json").is_file():
+        return True
+    has_post = bool(x_id and (pdir / "posts" / f"{x_id}.json").is_file())
+    return (not has_post) and (pdir / "brief.json").is_file() and (pdir / "article.md").is_file()
+
+
+def _stage_of(platform_id: str, *, x_article_sync: bool = False) -> str:
+    if platform_id == "x" and x_article_sync:
+        return "stage3_shared_wechatsync"
     if platform_id in NO_EXT_PLATFORMS:
         return "stage2_no_extension"
     if platform_id in WECHATSYNC_PLATFORMS:
@@ -106,10 +117,13 @@ def _build_argv(
     x_id: str,
     require_upstream_review: bool,
     require_ready: bool = False,
+    x_article_sync: bool = False,
 ) -> list[str]:
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
+        if x_article_sync:
+            argv.append("--sync-article-draft")
     if require_upstream_review:
         argv.append("--require-upstream-review")
     if platform_id == "x" and require_ready:
@@ -130,6 +144,7 @@ def _invoke_platform(
     session: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     mod = MODULES[platform_id]
+    use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
     argv = _build_argv(
         platform_id,
         platform_dir,
@@ -137,6 +152,7 @@ def _invoke_platform(
         x_id=x_id,
         require_upstream_review=require_upstream_review,
         require_ready=require_ready,
+        x_article_sync=use_x_sync,
     )
     t0 = time.monotonic()
     stdout_buffer, stderr_buffer = StringIO(), StringIO()
@@ -144,7 +160,7 @@ def _invoke_platform(
         # Platform CLIs print full receipts and diagnostics. Keep that chatter
         # inside the sub-run so batch stdout remains one parseable JSON object.
         with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-            if session is not None and platform_id in WECHATSYNC_PLATFORMS:
+            if session is not None and (platform_id in WECHATSYNC_PLATFORMS or use_x_sync):
                 rc = int(mod.main(argv, session=session))
             else:
                 rc = int(mod.main(argv))
@@ -161,7 +177,7 @@ def _invoke_platform(
                 diagnostics["message"] = f"platform returned {rc} without a diagnostic"
         receipt = {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
             "ok": rc == 0,
             "returncode": rc,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -172,7 +188,7 @@ def _invoke_platform(
     except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
         return {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
             "ok": False,
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -388,11 +404,23 @@ def main(argv: list[str] | None = None) -> int:
     bridge_sessions_opened = 0
 
     if args.execute:
-        # Stage 2: non-extension channels (official API / manual card).
+        def _uses_wcs(key: str) -> bool:
+            entry = entry_by_key[key]
+            pid = str(entry["platform_id"])
+            if pid in WECHATSYNC_PLATFORMS:
+                return True
+            if pid == "x":
+                return _x_uses_wechatsync(
+                    Path(entry["project_dir"]),
+                    str(entry.get("x_id") or args.x_id or "").strip(),
+                )
+            return False
+
+        # Stage 2: non-extension channels (official API / manual X short-post card).
         for key in ready:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
-            if pid in NO_EXT_PLATFORMS:
+            if pid in NO_EXT_PLATFORMS and not _uses_wcs(key):
                 exec_results[key] = _invoke_platform(
                     pid, Path(entry["project_dir"]), execute=True,
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
@@ -400,8 +428,8 @@ def main(argv: list[str] | None = None) -> int:
                     require_ready=bool(args.manifest),
                 )
 
-        # Stage 3: single shared WeChatSync Chromium session for up to 4 platforms.
-        wcs_ready = [key for key in ready if entry_by_key[key]["platform_id"] in WECHATSYNC_PLATFORMS]
+        # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
+        wcs_ready = [key for key in ready if _uses_wcs(key)]
         if wcs_ready:
             try:
                 from playwright.sync_api import sync_playwright

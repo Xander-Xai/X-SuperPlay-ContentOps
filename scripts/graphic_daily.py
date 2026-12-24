@@ -193,7 +193,16 @@ def target_metadata(project, row):
     if platform == "x":
         if not row["content_id"]:
             raise ValueError("set the X content ID")
-        return shared_copy.inside(project, f'posts/{row["content_id"]}.json')
+        post_candidate = shared_copy.inside(project, f'posts/{row["content_id"]}.json')
+        if post_candidate.is_file():
+            return post_candidate
+        longform_candidate = shared_copy.inside(project, f'longform/{row["content_id"]}.json')
+        if longform_candidate.is_file():
+            return longform_candidate
+        brief_candidate = shared_copy.inside(project, "brief.json")
+        if brief_candidate.is_file() and (project / "article.md").is_file():
+            return brief_candidate
+        return post_candidate
     if platform == "weibo":
         brief_path = project / "brief.json"
         post_path = project / "weibo-post.json"
@@ -209,10 +218,20 @@ def target_metadata(project, row):
 
 def copy_digest(project, row, metadata):
     if row["platform"] == "x":
-        copy = metadata["post_copy"]["parts"]
-        if not isinstance(copy, list) or not all(isinstance(part, str) for part in copy):
-            raise ValueError("invalid X draft text")
-        text = "\n".join(copy)
+        if isinstance(metadata.get("post_copy"), dict):
+            copy = metadata["post_copy"].get("parts")
+            if not isinstance(copy, list) or not all(isinstance(part, str) for part in copy):
+                raise ValueError("invalid X draft text")
+            text = "\n".join(copy)
+        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
+            parts = [
+                f"{s.get('heading') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
+                for s in metadata["body"]["sections"] if isinstance(s, dict)
+            ]
+            text = "\n\n".join(p for p in parts if p)
+        else:
+            text = shared_copy.read(shared_copy.inside(project, "article.md")).decode("utf-8")
+            text = re.sub(r"(?m)^#{1,6}\s+.*$|!\[[^\]]*\]\([^)]*\)", "", text)
     else:
         if row["platform"] == "weibo":
             metadata = graphic_brief.brief_to_weibo_post(metadata)

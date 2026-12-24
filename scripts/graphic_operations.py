@@ -258,9 +258,18 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     if receipt.get("account_slug") != row["account"]:
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_ACCOUNT_MISMATCH"]}
     if platform == "x":
-        ready = (receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
-                 and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident)
-        handoff_kind = "MANUAL_PACKAGE"
+        x_draft = (
+            receipt.get("delivery_mode") == "wechatsync_article_draft"
+            and receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
+            and receipt.get("published") is False
+            and (receipt.get("readback") or {}).get("ok") is True
+            and receipt.get("content_id") == ident
+        )
+        ready = x_draft or (
+            receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
+            and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident
+        )
+        handoff_kind = "DRAFT_READBACK" if x_draft else "MANUAL_PACKAGE"
     else:
         draft = (receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
                  and (receipt.get("readback") or {}).get("ok") is True)

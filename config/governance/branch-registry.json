@@ -526,7 +526,7 @@
       "pr": 419,
       "created": "2026-12-24",
       "purpose": "close graphic workflow audit gaps (P0-P2, H1-H4, M1-M10, L1-L8), enforce unified gates/account isolation/image visual review, and harden platform delivery and browser launchers",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-23"
     }
   ]

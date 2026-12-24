@@ -31,7 +31,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 import x_post  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
-from contentops.platforms import graphic_brief  # noqa: E402
+from contentops.platforms import graphic_brief, x_article_sync  # noqa: E402
 from contentops.publish import (  # noqa: E402
     build_package,
     load_post,
@@ -232,16 +232,248 @@ def _render_delivery_card(
     return "\n".join(lines)
 
 
+def _resolve_article_cover(project: Path, brief: Dict[str, Any]) -> Optional[Path]:
+    raw = str(brief.get("cover") or "").strip()
+    candidates = [Path(raw)] if raw else [Path("assets/cover-16x9.png"), Path("assets/cover-169.png")]
+    for cand in candidates:
+        p = cand if cand.is_absolute() else (project / cand)
+        if p.is_file():
+            return p.resolve()
+    return None
+
+
+def _deliver_article_draft(
+    project: Path,
+    content_id: str,
+    *,
+    execute: bool,
+    require_upstream_review: bool,
+    research_project: Optional[Path],
+    require_ready: bool,
+    session: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Deliver an X Article draft via ``wechatsync:x`` (from ``longform/<id>.json`` or ``brief.json``+``article.md``)."""
+    longform_file = project / "longform" / f"{content_id}.json"
+    brief_file = project / "brief.json"
+    article_file = project / "article.md"
+    out_dir = project / "deliveries" / content_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    receipt_path = out_dir / "x-delivery-receipt.json"
+
+    if longform_file.is_file():
+        import x_longform as _x_longform
+
+        account = x_post.account_for(project)
+        record = _x_longform._load_exact_longform(longform_file, content_id)
+        if str(record.get("format") or "").strip().lower() != "article":
+            raise x_post.Refusal(
+                "X_ARTICLE_REQUIRED",
+                f"{content_id} is {record.get('format')!r}; wechatsync:x only supports X Articles drafts",
+            )
+        writing_context = graphic_brief.writing_context_state(project, record)
+        if not writing_context.get("ok"):
+            raise x_post.Refusal(
+                "WRITING_CONTEXT_REQUIRED",
+                "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
+            )
+        image_evidence = graphic_brief.image_review_evidence(project, record)
+        if not image_evidence.get("ok"):
+            raise x_post.Refusal(
+                "IMAGE_VISUAL_REVIEW_REQUIRED",
+                "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            )
+        upstream = graphic_brief.upstream_review_state(
+            project, record, require=require_upstream_review, research_project=research_project,
+        )
+        upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+        if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
+            raise x_post.Refusal(
+                "UPSTREAM_REVIEW_BLOCKED",
+                "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            )
+        verdict = _x_longform.longform_verdict(record, account, root=project)
+        delivery = _x_longform.delivery_verdict(record, account, project)
+        if verdict == "BLOCKED":
+            issues = _x_longform.validate_longform(record, account, root=project)
+            raise x_post.Refusal("BLOCKED", "; ".join(str(i) for i in issues) or "Longform record is BLOCKED", issues)
+        if (require_ready or execute) and (verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH"):
+            issues = _x_longform.validate_delivery(record, account, project)
+            raise x_post.Refusal(
+                "REVIEW_MISSING",
+                f"Article {content_id} is {verdict} / {delivery}; review and facts must be current before X Article draft sync",
+                issues,
+            )
+        title = str(record.get("title") or "").strip()
+        account_slug = str(account.get("slug") or record.get("account_slug") or "")
+        md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
+            record, project_dir=project, out_path=out_dir / "x-article-sync.md",
+        )
+        source_kind = "longform_article"
+    elif brief_file.is_file() and article_file.is_file():
+        brief = graphic_brief.load_delivery_brief(project, "x")
+        validation = graphic_brief.validate_delivery_brief(brief, "x", project)
+        if not validation.ok:
+            raise x_post.Refusal("BRIEF_BLOCKED", "; ".join(validation.blockers))
+        writing_context = graphic_brief.writing_context_state(project, {**brief, "platform": "x"})
+        if not writing_context.get("ok"):
+            raise x_post.Refusal(
+                "WRITING_CONTEXT_REQUIRED",
+                "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
+            )
+        image_evidence = graphic_brief.image_review_evidence(project, brief)
+        if not image_evidence.get("ok"):
+            raise x_post.Refusal(
+                "IMAGE_VISUAL_REVIEW_REQUIRED",
+                "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            )
+        upstream = graphic_brief.upstream_review_state(
+            project, brief, require=require_upstream_review, research_project=research_project,
+        )
+        upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+        if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
+            raise x_post.Refusal(
+                "UPSTREAM_REVIEW_BLOCKED",
+                "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            )
+        title = str(brief.get("title") or "").strip()
+        if not title:
+            raise x_post.Refusal("TITLE_MISSING", "X Article draft requires a non-empty brief.title")
+        account_slug = validation.account_slug or str(brief.get("account_slug") or "")
+        cover_path = _resolve_article_cover(project, brief)
+        md_path, local_assets = x_article_sync.prepare_x_article_markdown(
+            title=title,
+            subtitle=str(brief.get("digest") or "").strip(),
+            markdown_text=article_file.read_text(encoding="utf-8"),
+            project_dir=project,
+            out_path=out_dir / "x-article-sync.md",
+        )
+        verdict = "READY" if upstream.get("ok") else "DRAFT"
+        source_kind = "brief_article"
+    else:
+        raise x_post.Refusal(
+            "X_ARTICLE_REQUIRED",
+            "wechatsync:x only supports X Articles drafts (longform/<id>.json or brief.json + article.md); "
+            "short 280-char posts remain manual handoff packages",
+        )
+
+    if not execute:
+        return {
+            "schema": SCHEMA,
+            "platform": "x",
+            "delivery_mode": "wechatsync_article_draft",
+            "source_kind": source_kind,
+            "executed": False,
+            "generated_at": _now(),
+            "project": graphic_brief.relative_ref(project, project),
+            "content_id": content_id,
+            "account_slug": account_slug,
+            "title": title,
+            "sync_markdown": graphic_brief.relative_ref(md_path, project),
+            "cover_path": graphic_brief.relative_ref(cover_path, project) if cover_path else None,
+            "inline_images": [graphic_brief.relative_ref(p, project) for p in local_assets],
+            "image_evidence": image_evidence["images"],
+            "image_review_gate": image_evidence["status"],
+            "writing_context_gate": writing_context["status"],
+            "writing_context_sha256": writing_context.get("context_sha256"),
+            "status": "DRY_RUN_READY",
+            "verdict": verdict,
+            "handoff_ready": verdict == "READY",
+            "draft_only": True,
+            "published": False,
+            "publish_authorized": False,
+            "production_ready": False,
+            "upstream_gate": upstream_gate,
+            "gate": {
+                "platform_id": "x",
+                "outcome": "DRAFT_ONLY",
+                "reasons": [],
+                "channel": "wechatsync:x",
+            },
+        }
+
+    sync_res = x_article_sync.sync_x_article_draft(
+        project_dir=project,
+        account_slug=account_slug,
+        title=title,
+        markdown_path=md_path,
+        cover_path=cover_path,
+        assets=local_assets,
+        session=session,
+        readback_screenshot=out_dir / "x-article-draft-readback.png",
+    )
+    receipt = {
+        "schema": SCHEMA,
+        "platform": "x",
+        "delivery_mode": "wechatsync_article_draft",
+        "source_kind": source_kind,
+        "executed": True,
+        "generated_at": _now(),
+        "project": graphic_brief.relative_ref(project, project),
+        "content_id": content_id,
+        "account_slug": account_slug,
+        "title": title,
+        "sync_markdown": graphic_brief.relative_ref(md_path, project),
+        "cover_path": graphic_brief.relative_ref(cover_path, project) if cover_path else None,
+        "inline_images": [graphic_brief.relative_ref(p, project) for p in local_assets],
+        "image_evidence": image_evidence["images"],
+        "image_review_gate": image_evidence["status"],
+        "writing_context_gate": writing_context["status"],
+        "writing_context_sha256": writing_context.get("context_sha256"),
+        "status": sync_res.get("status"),
+        "verdict": verdict,
+        "handoff_ready": bool(sync_res.get("ok")),
+        "draft_id": sync_res.get("draft_id"),
+        "draft_url": sync_res.get("draft_url"),
+        "readback": sync_res.get("readback"),
+        "failed_stage": sync_res.get("failed_stage"),
+        "reason": sync_res.get("reason"),
+        "draft_only": True,
+        "published": False,
+        "publish_authorized": False,
+        "production_ready": False,
+        "upstream_gate": upstream_gate,
+        "gate": sync_res.get("gate"),
+    }
+    disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
+    receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if not sync_res.get("ok"):
+        raise x_post.Refusal(
+            str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
+            str(sync_res.get("reason") or "wechatsync:x article draft sync failed"),
+        )
+    return disk_receipt
+
+
 def deliver(project: Path, content_id: str, *, execute: bool = False,
             render_preview_png: bool = False,
             require_upstream_review: bool = False,
             research_project: Optional[Path] = None,
             require_ready: bool = False,
             regen_image: bool = False,
-            image_mode: str = "auto") -> Dict[str, Any]:
+            image_mode: str = "auto",
+            sync_article_draft: bool = False,
+            session: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     project = Path(project).resolve()
-    account = x_post.account_for(project)
     post_file = x_post.post_path(project, content_id)
+    auto_article = (
+        not post_file.is_file()
+        and (
+            (project / "longform" / f"{content_id}.json").is_file()
+            or ((project / "brief.json").is_file() and (project / "article.md").is_file())
+        )
+    )
+    if sync_article_draft or auto_article:
+        return _deliver_article_draft(
+            project,
+            content_id,
+            execute=execute,
+            require_upstream_review=require_upstream_review,
+            research_project=research_project,
+            require_ready=require_ready,
+            session=session,
+        )
+
+    account = x_post.account_for(project)
     if not post_file.is_file():
         raise x_post.Refusal("POST_NOT_FOUND", str(post_file))
 
@@ -432,7 +664,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
     return receipt
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: Optional[List[str]] = None, *, session: Optional[Dict[str, Any]] = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -445,6 +677,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--research-project", default="", help="Optional shared research project directory")
     parser.add_argument("--require-ready", action="store_true",
                         help="Fail non-zero unless editorial review is complete (verdict == READY)")
+    parser.add_argument("--sync-article-draft", action="store_true",
+                        help="Sync an X Article (longform/<id>.json or brief.json+article.md) to X Articles draft via wechatsync:x")
     parser.add_argument("--regen-image", action="store_true",
                         help="Regenerate declared 1600x900 image via unified image_router (codex -> minimax -> html)")
     parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
@@ -465,6 +699,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             require_ready=args.require_ready,
             regen_image=args.regen_image,
             image_mode=args.image_mode,
+            sync_article_draft=args.sync_article_draft,
+            session=session,
         )
     except x_post.Refusal as refusal:
         print(json.dumps({

@@ -728,6 +728,9 @@ jobs:
       - name: Run X unified delivery tests
         run: python tests/test_x_deliver.py
 
+      - name: Run X Articles WeChatSync draft tests
+        run: python -m pytest tests/test_x_article_sync.py -q
+
       - run: python tests/test_bundle_draft.py
       - run: python tests/test_graphic_studio.py
       - name: Run X daily-ops regression tests
