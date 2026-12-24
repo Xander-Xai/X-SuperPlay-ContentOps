@@ -82,7 +82,9 @@ class GraphicOperationsTest(unittest.TestCase):
             root = Path(tmp).resolve()
             plan = batch()
             first, second, third = plan["targets"][:3]
-            first.update(content_id="fixture-1", project="projects/_local/published")
+            image_blocker = "IMAGE_VISUAL_REVIEW_REQUIRED:assets/cover.png:NOT_REVIEWED"
+            first.update(content_id="fixture-1", project="projects/_local/published",
+                         status="BLOCKED", blockers=[image_blocker])
             second.update(status="BLOCKED", blockers=["AWAITING_TARGET_COPY"])
             third.update(status="SKIPPED", skip_reason="Not suited to this topic")
             receipt_dir = root / first["project"] / "receipts/publish_backfill"
@@ -99,6 +101,9 @@ class GraphicOperationsTest(unittest.TestCase):
             self.assertEqual(matrix["state"], "OK", matrix)
             self.assertEqual(matrix["total"], 14)
             self.assertEqual(matrix["targets"][0]["publication_status"], "PUBLISHED_RECEIPT_RECORDED")
+            self.assertEqual(matrix["targets"][0]["production_status"], "BLOCKED")
+            self.assertEqual(matrix["targets"][0]["workflow"],
+                             {"stage": "AWAITING_METRICS", "reasons": [image_blocker]})
             self.assertEqual(set(matrix["targets"][0]["metric_windows"]), set(learning.WINDOW_HOURS))
             self.assertEqual(matrix["targets"][1]["workflow"]["stage"], "BLOCKED")
             self.assertEqual(matrix["targets"][2]["workflow"]["stage"], "SKIPPED")
@@ -130,6 +135,31 @@ class GraphicOperationsTest(unittest.TestCase):
             target.update(status="DRAFT_VERIFIED", content_id="draft", media_id="fixture")
         result = operations.report(plan, [], [], [], STAMP)
         self.assertEqual(result["coverage"]["publication"], {"AWAITING_PUBLICATION_RECORD": 14})
+
+    def test_uncertain_draft_requires_reconciliation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            row = next(target for target in batch()["targets"] if target["platform"] == "toutiao")
+            row.update(project="projects/_local/draft", content_id="draft", status="READY_TO_BUILD")
+            project = root / row["project"]
+            project.mkdir(parents=True)
+            path = project / "toutiao-delivery-receipt.json"
+            with (
+                patch.object(operations.graphic_brief, "load_delivery_brief", return_value={}),
+                patch.object(operations.graphic_brief, "upstream_review_state", return_value={
+                    "ok": True, "copy_review": {"copy_sha256": "current"},
+                }),
+            ):
+                for result, expected in (
+                    ({"attempt": {"status": "unknown_outcome"}}, "RECONCILE_DELIVERY"),
+                    ({"failed_stage": "draft_readback"}, "RECONCILE_DELIVERY"),
+                    ({"failed_stage": "image_preupload"}, "AWAITING_DELIVERY"),
+                ):
+                    with self.subTest(result=result):
+                        path.write_text(json.dumps({"account_slug": row["account"], "published": False,
+                                                    "status": "BLOCKED", **result}), encoding="utf-8")
+                        status = operations.target_workflow(root, row, "AWAITING_PUBLICATION_RECORD", {}, None)
+                        self.assertEqual(status["stage"], expected)
 
     def test_full_fourteen_target_cycle(self):
         plan = batch()

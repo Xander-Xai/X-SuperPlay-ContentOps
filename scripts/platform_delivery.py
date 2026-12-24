@@ -35,6 +35,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from process_utils import hidden_run  # noqa: E402
 
+from contentops.platforms import channel_health  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import delivery_gate  # noqa: E402
@@ -263,6 +264,24 @@ def cmd_self_test(args: argparse.Namespace) -> int:
 
     registry_hash_after = hashlib.sha256(PLATFORMS_JSON.read_bytes()).hexdigest()
     record("registry_not_modified", registry_hash_before == registry_hash_after, registry_hash_before[:16])
+
+    freshness = graphic_specs.check_rule_freshness()
+    record("platform_rules_fresh", freshness.get("ok") is True,
+           f"as_of={freshness.get('as_of')} stale={freshness.get('stale')} missing={freshness.get('missing')}")
+    compliance_fields = (
+        "ai_disclosure", "originality_claim", "outbound_link_policy",
+        "channel_fit", "daily_cap_recommended",
+    )
+    compliance_missing: list[str] = []
+    for pid in graphic_specs.platform_ids():
+        comp = graphic_specs.compliance(pid)
+        for field in compliance_fields:
+            value = comp.get(field)
+            if (value is None or (isinstance(value, str) and not value.strip())
+                    or (isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 0)):
+                compliance_missing.append(f"{pid}:{field}")
+    record("platform_compliance_complete", not compliance_missing,
+           f"{len(graphic_specs.platform_ids())} platforms; missing={compliance_missing}")
 
     cli_ok = CLI_ENTRY.is_file()
     record("external_cli_installed", cli_ok, str(CLI_ENTRY) if cli_ok else "missing")
@@ -519,6 +538,26 @@ def cmd_auth(args: argparse.Namespace) -> int:
     return 0 if len(ready) == len(results) else 1
 
 
+def cmd_health(args: argparse.Namespace) -> int:
+    """Run an offline read-only pre-flight health check across graphic channels."""
+    selected = [s.strip() for s in (args.platforms or "").split(",") if s.strip()] or None
+    try:
+        payload = channel_health.inspect_channels(
+            root=ROOT,
+            platforms=selected,
+            as_of=args.as_of or None,
+        )
+    except ValueError as exc:
+        _emit({"schema": channel_health.SCHEMA, "status": "BLOCKED", "reason": str(exc)})
+        return 2
+    if args.output:
+        out = Path(args.output).expanduser().resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _emit(payload)
+    return 0
+
+
 def _tweepy_version() -> str | bool:
     try:
         import tweepy  # noqa: F401
@@ -565,6 +604,15 @@ def main() -> int:
     p_auth.add_argument("--timeout", default="8000")
     p_auth.add_argument("--output")
     p_auth.set_defaults(func=cmd_auth)
+
+    p_health = sub.add_parser(
+        "health",
+        help="Offline read-only pre-flight check for all 7 graphic delivery channels and rule freshness",
+    )
+    p_health.add_argument("--platforms", default="")
+    p_health.add_argument("--as-of", default="")
+    p_health.add_argument("--output")
+    p_health.set_defaults(func=cmd_health)
 
     args = parser.parse_args()
     return args.func(args)

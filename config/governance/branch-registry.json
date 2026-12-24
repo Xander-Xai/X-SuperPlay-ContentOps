@@ -526,6 +526,14 @@
       "pr": 419,
       "created": "2026-12-24",
       "purpose": "close graphic workflow audit gaps (P0-P2, H1-H4, M1-M10, L1-L8), enforce unified gates/account isolation/image visual review, and harden platform delivery and browser launchers",
+      "status": "merged",
+      "expires": "2027-01-23"
+    },
+    {
+      "name": "feat/x-articles-wechatsync-draft",
+      "pr": 420,
+      "created": "2026-12-24",
+      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration",
       "status": "active",
       "expires": "2027-01-23"
     }

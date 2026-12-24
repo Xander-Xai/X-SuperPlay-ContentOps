@@ -745,7 +745,14 @@ def validate_delivery_brief(
             if not _contained(project, cleaned):
                 blockers.append(f"REF_ESCAPES_PROJECT:image:{cleaned}")
         delivery_text, _delivery_account, _delivery_platform = _delivery_copy_for_audit(project, brief)
-        if delivery_text.strip():
+        is_x_article = (
+            platform == "x"
+            and (
+                str(brief.get("format") or "").strip().lower() == "article"
+                or (project / str(brief.get("article_path") or "article.md")).is_file()
+            )
+        )
+        if delivery_text.strip() and not is_x_article:
             shape = graphic_specs.shape(
                 platform, str(brief.get("title") or ""), delivery_text,
                 use_pack_projection=False,
