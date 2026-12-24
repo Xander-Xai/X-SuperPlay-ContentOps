@@ -38,7 +38,7 @@ import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import zhihu_deliver  # noqa: E402
-from contentops.platforms import wcs_bridge  # noqa: E402
+from contentops.platforms import graphic_handoff, wcs_bridge  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -71,17 +71,7 @@ def _stage_of(platform_id: str) -> str:
 
 
 def _receipt_path(platform_id: str, project_dir: Path, x_id: str = "") -> Path:
-    names = {
-        "wechat_article": "gzh-delivery-receipt.json",
-        "zhihu": "zhihu-delivery-receipt.json",
-        "csdn": "csdn-delivery-receipt.json",
-        "juejin": "juejin-delivery-receipt.json",
-        "toutiao": "toutiao-delivery-receipt.json",
-        "weibo": "receipts/weibo-delivery-receipt.json",
-    }
-    if platform_id == "x":
-        return project_dir / "deliveries" / x_id / "x-delivery-receipt.json"
-    return project_dir / names[platform_id]
+    return project_dir / graphic_handoff.receipt_ref(platform_id, x_id)
 
 
 def _safe_diagnostic(raw: str, project_dir: Path) -> str:

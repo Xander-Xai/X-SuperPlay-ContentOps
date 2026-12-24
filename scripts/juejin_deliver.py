@@ -26,6 +26,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.juejin_delivery import (  # noqa: E402
     DEFAULT_PROFILE_DIR,
@@ -387,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(validation.warnings),
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, preview_html_path, cover_path),
                 "title": title,
                 "category": category,
                 "tags": tags,
@@ -478,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         upstream_gate=upstream_gate,
         warnings=brief_warnings + list(validation.warnings),
         extra={
+            **graphic_handoff.binding(project_dir, brief, upstream, preview_html_path, cover_path),
             "user_name": probe_res.get("user_name"),
             "draft_id": push_res.get("draft_id"),
             "draft_url": push_res.get("draft_url"),

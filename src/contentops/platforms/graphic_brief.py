@@ -32,6 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from contentops.graphic_article_images import article_image_refs
+
 from . import graphic_specs, platform_audit
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -563,25 +565,8 @@ def upstream_binding_blockers(
     return blockers
 
 
-def image_review_evidence(
-    project_dir: Path | str,
-    brief: dict[str, Any] | None = None,
-    *,
-    root: Path | str = ROOT,
-) -> dict[str, Any]:
-    """Collect generated-image provenance and enforce its digest-bound visual review."""
-    from contentops.graphic import image_router
-
-    project = Path(project_dir).resolve()
-    doc = brief if isinstance(brief, dict) else (
-        _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
-    )
-    if not doc:
-        posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
-        if len(posts) == 1:
-            doc = _read_json(posts[0]) or {}
-    if not doc:
-        doc = _read_json(project / "receipts" / "graphic-package.json") or {}
+def referenced_graphic_images(project: Path, doc: dict[str, Any]) -> list[str]:
+    """Declared and visibly embedded images, shared by human review and handoff."""
     refs: list[str] = []
     for field in ("cover_art", "cover", "image"):
         value = doc.get(field)
@@ -602,9 +587,31 @@ def image_review_evidence(
     article_path = Path(article_rel) if Path(article_rel).is_absolute() else project / article_rel
     if _contained(project, article_rel) and article_path.is_file():
         article_text = article_path.read_text(encoding="utf-8", errors="replace")
-        refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text))
-        refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I))
+        refs.extend(article_image_refs(article_text))
 
+    return refs
+
+
+def image_review_evidence(
+    project_dir: Path | str,
+    brief: dict[str, Any] | None = None,
+    *,
+    root: Path | str = ROOT,
+) -> dict[str, Any]:
+    """Collect generated-image provenance and enforce its digest-bound visual review."""
+    from contentops.graphic import image_router
+
+    project = Path(project_dir).resolve()
+    doc = brief if isinstance(brief, dict) else (
+        _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
+    )
+    if not doc:
+        posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
+        if len(posts) == 1:
+            doc = _read_json(posts[0]) or {}
+    if not doc:
+        doc = _read_json(project / "receipts" / "graphic-package.json") or {}
+    refs = referenced_graphic_images(project, doc)
     evidence: list[dict[str, Any]] = []
     seen: set[Path] = set()
     for ref in refs:

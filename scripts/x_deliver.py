@@ -31,6 +31,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 import x_post  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import graphic_brief  # noqa: E402
 from contentops.publish import (  # noqa: E402
     build_package,
@@ -427,6 +428,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         "package_receipt": package_receipt,
     }
     if execute:
+        receipt.update(graphic_handoff.binding(project, post, upstream, preview_html_path, delivery_card_path))
         disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
         receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return receipt

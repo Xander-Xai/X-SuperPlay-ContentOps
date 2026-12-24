@@ -528,6 +528,14 @@
       "purpose": "close graphic workflow audit gaps (P0-P2, H1-H4, M1-M10, L1-L8), enforce unified gates/account isolation/image visual review, and harden platform delivery and browser launchers",
       "status": "active",
       "expires": "2027-01-23"
+    },
+    {
+      "name": "fix/graphic-single-handoff-20261224",
+      "pr": 421,
+      "created": "2026-12-24",
+      "purpose": "unify graphic production entry points, check the actual target rendition and local image bytes, and keep offline, platform draft and publication states distinct",
+      "status": "active",
+      "expires": "2027-01-23"
     }
   ]
 }

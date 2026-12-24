@@ -146,7 +146,7 @@
         "tests/test_wechat_draft.py",
         "tests/test_wechat_metrics.py"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. scripts/wechat_draft.py can --execute and stop at a draft. scripts/wechat_metrics.py can --execute and read the data cube into a receipt. Neither mass-sends, sets production_ready, nor declares a GZH skill. The VERIFY_ONLY adapter still only locates and describes. BLOCKED: RIGHTS_UNRESOLVED — bundled workflow rights are not cleared.",
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. Use scripts/gzh_deliver.py for authorized production draft handoff; scripts/wechat_draft.py is only a transport diagnostic, not another public draft writer. scripts/wechat_metrics.py can --execute and read the data cube into a receipt. Neither mass-sends, sets production_ready, nor declares a GZH skill. The VERIFY_ONLY adapter still only locates and describes. BLOCKED: RIGHTS_UNRESOLVED — bundled workflow rights are not cleared.",
       "adapter": {
         "module": "src/contentops/gzh/runtime.py",
         "lock": "runtime/gzh-runtime.lock.json",

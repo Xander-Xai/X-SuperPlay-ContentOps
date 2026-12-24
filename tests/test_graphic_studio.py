@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import shlex
+import subprocess
 import importlib.util
 import io
 import json
@@ -18,6 +21,7 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "tests"):
 
 from contentops.workflow import graphic_studio  # noqa: E402
 from test_bundle_two_formats import _bundle  # noqa: E402
+from contentops.content_kernel.handoff import bundle_digest  # noqa: E402
 
 
 def _write(path: Path, payload: Dict[str, Any]) -> None:
@@ -67,12 +71,32 @@ def test_approved_bundle_moves_to_handoff():
         assert "--format GRAPHIC_TEXT" in action["command"], action
 
 
+def test_repo_scoped_handoff_does_not_require_a_shadow_bundle_and_detects_drift():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        project = _project(tmp)
+        source = root / "source" / "bundle.json"
+        bundle = _bundle()
+        _write(source, bundle)
+        _write(project / graphic_studio.HANDOFF, {
+            "schema": "contentops.bundle-handoff/v1", "bundle_scope": "repo",
+            "bundle_path": "source/bundle.json", "bundle_sha256": bundle_digest(bundle),
+        })
+        assert graphic_studio.status(root, project)["next_action"]["action"] == "prepare_input"
+        _write(project / "bundle.json", bundle)  # stale local copy is not the authority
+        bundle["source"]["topic_thesis"] += " changed"
+        _write(source, bundle)
+        action = graphic_studio.status(root, project)["next_action"]
+        assert action["action"] == "repair_handoff" and "BUNDLE_CHANGED" in action["missing_inputs"]
+
+
 def test_open_workflow_stage_blocks_pack():
     with tempfile.TemporaryDirectory() as tmp:
         project = _project(tmp)
         _write(project / "bundle.json", _bundle())
         _write(project / "receipts" / "bundle-handoff-graphic_text.json",
-               {"schema": "contentops.bundle-handoff/v1"})
+               {"schema": "contentops.bundle-handoff/v1", "bundle_scope": "project",
+                "bundle_path": "bundle.json", "bundle_sha256": bundle_digest(_bundle())})
         (project / "graphic-input.json").write_text("{}", encoding="utf-8")
         _write(project / "receipts" / "script-review.json",
                {"schema": "contentops.copy-review/v1", "status": "APPROVED"})
@@ -96,12 +120,21 @@ def test_pack_is_the_last_engineering_step():
         project = _project(tmp)
         _write(project / "bundle.json", _bundle())
         _write(project / "receipts" / "bundle-handoff-graphic_text.json",
-               {"schema": "contentops.bundle-handoff/v1"})
+               {"schema": "contentops.bundle-handoff/v1", "bundle_scope": "project",
+                "bundle_path": "bundle.json", "bundle_sha256": bundle_digest(_bundle())})
         (project / "graphic-input.json").write_text("{}", encoding="utf-8")
         _write(project / "receipts" / "script-review.json",
                {"schema": "contentops.copy-review/v1", "status": "APPROVED"})
-        _write(project / "receipts" / "graphic-package.json",
-               {"schema": "contentops.graphic-package/v1"})
+        draft = "不同平台需要不同表达。\n"
+        (project / "draft.md").write_text(draft, encoding="utf-8")
+        _write(project / "receipts" / "graphic-package.json", {
+            "schema": "contentops.graphic-package/v1", "platform": {"platform_id": "weibo"},
+            "title": "如何用同一段研究写出不同平台的内容", "bundle_id": "studio-fixture",
+            "account": "thinker", "bundle_sha256": "e" * 64,
+            "draft": {"path": "draft.md", "sha256": hashlib.sha256((project / "draft.md").read_bytes()).hexdigest()},
+            "status": "AWAITING_MANUAL_REVIEW", "human_review": "NOT_STARTED",
+            "publish_authorized": False, "production_ready": False,
+        })
         _write(project / "workflow.json", {
             "schema": "contentops.workflow/v1",
             "account": "thinker",
@@ -113,12 +146,28 @@ def test_pack_is_the_last_engineering_step():
 
         _write(project / "receipts" / "shared-graphic" / "x.json",
                {"schema": "contentops.platform-delivery/v1"})
+        assert graphic_studio.status(project=project)["next_action"]["action"] == "pack"
+        argv = shlex.split(state["next_action"]["command"])
+        assert argv[0:3] == ["python", "scripts/platform_delivery.py", "pack"]
+        assert argv[argv.index("--platforms") + 1] == "weibo"
+        out = Path(argv[argv.index("--out") + 1])
+        assert (project / "receipts") in out.parents
+        result = subprocess.run([sys.executable, *argv[1:]], cwd=ROOT, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, check=False)
+        assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
         after = graphic_studio.status(project=project)
-        assert after["next_action"]["action"] == "human_delivery_review", \
-            after["next_action"]
+        assert after["next_action"]["action"] == "human_delivery_review", after["next_action"]
         from ops_brief import _graphic_stage
         assert _graphic_stage(project / "receipts")[0] == "HUMAN_DELIVERY_REVIEW"
-        assert after["steps"]["packs"] == ["x"]
+        assert after["steps"]["packs"] == ["weibo"]
+        assert not after["publish_authorized"] and not after["production_ready"]
+        draft_path = out / "weibo.draft.json"
+        original = draft_path.read_bytes()
+        draft_path.write_text("{}", encoding="utf-8")
+        assert graphic_studio.status(project=project)["next_action"]["action"] == "pack"
+        draft_path.write_bytes(original)
+        (project / "draft.md").write_text("changed", encoding="utf-8")
+        assert graphic_studio.status(project=project)["next_action"]["action"] == "repair_package"
 
 
 def test_cli_refuses_a_draft_bundle_with_a_named_next_step():

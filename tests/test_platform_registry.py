@@ -218,6 +218,10 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
         "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
     }
+    assert wechat["primary_command"] == "scripts/gzh_deliver.py"
+    assert [(c["effect"], c["role"]) for c in wechat["commands"] if c["script"].endswith("wechat_draft.py")] == [("transport_diagnostics", "support")]
+    assert routes["x"]["primary_command"] == "scripts/x_deliver.py"
+    assert [c["effect"] for c in routes["x"]["commands"] if c.get("role") == "support"] == ["manual_publication_record"]
     bilibili = routes["bilibili"]
     assert [item["effect"] for item in bilibili["commands"]] == ["public_metrics"]
     assert bilibili["publish_mode"] == "NOT_IMPLEMENTED"
@@ -233,13 +237,23 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
     assert [item["script"] for item in routes["csdn"]["commands"]] == [
         "scripts/csdn_deliver.py",
     ]
+    from contentops.platforms import graphic_specs
+    assert {graphic_specs.spec(pid)["production_line"] for pid in graphic_specs.NATIVE_PROJECTS} == {"GRAPHIC_TEXT"}
+    assert {"juejin", "toutiao", "weibo"}.issubset(routes)
+    assert "xiaohongshu_image" not in routes
     for item in routes.values():
         assert item["publish_authorized"] is False
         assert item["production_ready"] is False
         assert item["skill_declared"] is False
+        if not item["registry_row"]:
+            pid = item["platform_id"]
+            assert pid in {"juejin", "toutiao", "weibo"} and pid not in load_platforms(ROOT)
+            assert item["status"] == "DELIVERY_SPEC_ONLY" and item["publish_mode"] == "NOT_VERIFIED"
+            assert item["primary_command"] == f"scripts/{pid}_deliver.py"
+            assert [(c["role"], c["effect"]) for c in item["commands"]] == [("primary", "local_preview")]
+            assert workflow_routes(ROOT, pid) == [item]
+            continue
         for command in item["commands"]:
-            if command["script"] in {"scripts/graphic_deliver.py", "scripts/csdn_deliver.py"}:
-                continue
             assert command["script"] in load_platforms(ROOT)[item["platform_id"]].owner
 
 

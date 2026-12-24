@@ -8,8 +8,8 @@ did not receive.
 
     preflight   Check credential shape. Offline. Never echoes a value.
     plan        Show the exact calls and the shaped payload. Offline.
-    publish     token -> material/add -> draft/add -> draft/get, then a receipt.
-                Requires --execute, an env file and a cover image.
+    publish     Retired CLI; use gzh_deliver.py --project for reviewed delivery.
+                Only that project pipeline dispatches the internal draft writer.
     verify      Re-read an existing draft by media_id and compare it.
 
 What this script will not do
@@ -160,6 +160,15 @@ def _sha256_file(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return _dispatch(argv, project_reviewed=False)
+
+
+def _publish_after_review(argv: list[str]) -> int:
+    """Internal transport call made by gzh_deliver after its project gates."""
+    return _dispatch(["publish", *argv], project_reviewed=True)
+
+
+def _dispatch(argv: list[str] | None, *, project_reviewed: bool) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("preflight", "probe", "plan", "publish", "verify"))
@@ -178,6 +187,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fans-only-comment", action="store_true")
     parser.add_argument("--execute", action="store_true", help="actually call WeChat")
     args = parser.parse_args(argv)
+
+    if args.command == "publish" and not project_reviewed:
+        _emit({"status": "BLOCKED", "reason": "PROJECT_DELIVERY_REQUIRED",
+               "next": "scripts/gzh_deliver.py --project <project>",
+               "note": "先生成项目预览、按项目授权；此命令不读取凭据或创建草稿。"})
+        return 2
 
     env_path = Path(args.env) if args.env else (DEFAULT_WECHAT_ENV if DEFAULT_WECHAT_ENV.is_file() else None)
 
@@ -255,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
             "content_digest": shaped["content_digest"],
             "issues": shaped["issues"],
             "cover_sha256": _sha256_file(cover) if cover else "",
-            "note": "plan 不联网、不写草稿；真正写入需要 --execute 与凭证文件",
+            "note": "plan 不联网、不写草稿；实际草稿投递请从 scripts/gzh_deliver.py --project <project> 进入",
         })
         return 0 if shaped["state"] == "READY_FOR_DRAFT" else 2
 

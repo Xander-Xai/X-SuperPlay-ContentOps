@@ -538,7 +538,7 @@ python scripts\graphic_studio.py --help
   stages shared assets under each target's `assets/shared/`. Use `handoff-review` to preview or
   confirm a receipt/copy-fingerprint record, and `metrics-review --windows-json <json>` to preview
   or confirm the three metrics windows. Both commands write the manifest only with `--confirm`.
-  `graphic_operations.py` records a human publication; a draft receipt is not a publish.
+  Batch copy approval does not sign a later rendition. Review the resulting target receipt: a signed local preview still needs platform handoff; a verified native draft or X manual package still needs human publication. After the human publishes, record X through `x_post.py --mark-published`, other supported platforms through `publish_backfill.py record`. `graphic_operations.py` only reads those records. `metrics-review` uses the same local `--data-dir` as the report; edited observations require a new sign-off.
   `bundle_draft.py` and `graphic_studio.py` do not publish.
 - `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
 - For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;

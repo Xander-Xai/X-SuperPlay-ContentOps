@@ -16,22 +16,15 @@ from collections import Counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
+from contentops.graphic_article_images import article_image_refs  # noqa: E402
+from contentops.platforms import graphic_brief, graphic_handoff, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
 from contentops.workflow import creator_grill, preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 ALIASES = dict(zip(ACCOUNTS, ("1024", "未来智能")))
-PLATFORMS = {
-    "wechat_article": ("gzh_deliver.py", "articles"),
-    "zhihu": ("zhihu_deliver.py", "articles"),
-    "csdn": ("csdn_deliver.py", "articles"),
-    "juejin": ("juejin_deliver.py", "articles"),
-    "toutiao": ("toutiao_deliver.py", "articles"),
-    "weibo": ("weibo_deliver.py", "headline-article+feed"),
-    "x": ("x_deliver.py", "short-form"),
-}
+PLATFORMS = graphic_specs.NATIVE_PROJECTS
 
 CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
@@ -252,8 +245,7 @@ def target_shape(project, row, metadata, *, require_image_review=True,
         body = shared_copy.read(article).decode("utf-8")
         image_refs = [str(item.get("path") or "") for item in metadata.get("images") or []
                       if isinstance(item, dict)]
-        image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
-        image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
+        image_refs.extend(article_image_refs(body))
 
     shaped = graphic_specs.shape(platform, title, body, use_pack_projection=False)
     blockers = list(shaped.get("blockers") or [])
@@ -631,24 +623,13 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
     if not upstream.get("ok"):
         raise ValueError("target copy/upstream gate is not approved: "
                          + "; ".join(upstream.get("blockers") or []))
-    content_id = row["content_id"]
-    receipt_rel = (f"deliveries/{content_id}/x-delivery-receipt.json" if platform == "x" else
-                   f"receipts/{'weibo-' if platform == 'weibo' else ''}delivery-receipt.json"
-                   if platform == "weibo" else
-                   f"{'gzh' if platform == 'wechat_article' else platform}-delivery-receipt.json")
-    receipt_path = shared_copy.inside(project, receipt_rel)
-    if not receipt_path.is_file():
-        raise ValueError(f"delivery receipt is missing: {receipt_rel}")
-    receipt = shared_copy.document(receipt_path)
-    if receipt.get("account_slug") != account or receipt.get("published") is not False:
-        raise ValueError("delivery receipt does not match the target or claims publication")
-    review = upstream.get("copy_review") or {}
-    copy_sha = str(review.get("copy_sha256") or "")
-    if not copy_sha:
-        raise ValueError("current copy review fingerprint is missing")
+    copy_sha = str((upstream.get("copy_review") or {}).get("copy_sha256") or "")
+    evidence = graphic_handoff.inspect(project, row, copy_sha)
+    if evidence["stage"] != "CONFIRM_HANDOFF_VERSION":
+        raise ValueError("cannot confirm this handoff: " + "; ".join(evidence["reasons"]))
     record = {
         "reviewer": str(reviewer).strip(), "copy_sha256": copy_sha,
-        "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
+        "receipt_sha256": evidence["receipt_sha256"], "handoff_kind": evidence["handoff_kind"],
         "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "scope": "target_handoff",
     }
@@ -661,7 +642,7 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
             "handoff_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
 
 
-def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *, confirm=False):
+def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *, confirm=False, data_dir=None):
     manifest_path, manifest, row, _project = _manifest_target(root, manifest_path, platform, account)
     from urllib.parse import urlsplit
 
@@ -676,7 +657,15 @@ def metrics_review(root, manifest_path, platform, account, reviewer, post_url, w
         raise ValueError("windows must contain exactly T+24H, T+72H and T+7D")
     if any(value not in accepted for value in windows.values()):
         raise ValueError("each metrics window must be observed, observation-only or unavailable")
+    import graphic_operations as operations
+    directory = operations.local_data(root, Path(data_dir) if data_dir else Path(root) / ".local/platform-learning")
+    data_path = shared_copy.inside(directory, "metric-snapshots.csv")
+    snapshots = operations.learning._load(data_path, operations.learning.SNAPSHOT_COLUMNS) if data_path.is_file() else []
+    evidence_sha = operations.metric_evidence_sha(row, str(post_url).strip(), snapshots)
+    if not evidence_sha:
+        raise ValueError("no local metrics observations for this target URL; do not certify unavailable data")
     record = {"reviewer": str(reviewer).strip(), "post_url": str(post_url).strip(),
+              "evidence_sha256": evidence_sha,
               "windows": windows,
               "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")}
     if confirm:
@@ -709,6 +698,7 @@ def main():
     metrics_parser.add_argument("--post-url", required=True)
     metrics_parser.add_argument("--windows-json", required=True,
                                 help='JSON object with T+24H/T+72H/T+7D states')
+    metrics_parser.add_argument("--data-dir", type=Path, help="Local observations used by graphic_operations")
     metrics_parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
     try:
@@ -725,7 +715,7 @@ def main():
             result = metrics_review(
                 ROOT, ROOT / args.manifest, args.platform, args.account,
                 args.reviewer, args.post_url, json.loads(args.windows_json),
-                confirm=args.confirm,
+                confirm=args.confirm, data_dir=args.data_dir,
             )
         else:
             manifest = shared_copy.document(private_path(ROOT, args.manifest))

@@ -64,7 +64,7 @@ def _graphic_stage(receipts: Path) -> tuple[str, str]:
     """Check the local output pair, not current rights or production approval."""
     from contentops.graphic.package import PACKAGE_SCHEMA
 
-    if (receipts.parent / "bundle.json").is_file():
+    if (receipts.parent / "bundle.json").is_file() or (receipts / "bundle-handoff-graphic_text.json").is_file():
         from contentops.workflow.graphic_studio import status
         step = status(project=receipts.parent)["next_action"]
         return step["action"].upper(), step["why"]

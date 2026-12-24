@@ -52,7 +52,7 @@ def main() -> int:
     _sub("list", "list platforms")
     _sub("accounts", "list account identities")
     _sub("check", "validate both registries")
-    route = _sub("route", "show the tracked command for a platform, without running it")
+    route = _sub("route", "show a platform’s primary project entry and support operations, without running them")
     route.add_argument("--platform", default="")
     resolve = _sub("resolve", "resolve an account identifier")
     resolve.add_argument("--account", required=True)
@@ -131,9 +131,9 @@ def main() -> int:
             else:
                 for item in payload:
                     mark = "connected" if item["connected"] else "not-connected"
-                    print(f"{item['platform_id']:<22} {mark:<14} {item['publish_mode']}")
+                    print(f"{item['platform_id']:<22} {mark:<14} {item['status']}  {item['publish_mode']}")
                     for command in item["commands"]:
-                        print(f"  {command['script']}  {command['effect']}")
+                        print(f"  {command.get('role', 'operation')}: {command['script']}  {command['effect']}")
                     print("  publish_authorized=false production_ready=false skill_declared=false")
     except RegistryError as exc:
         print(f"BLOCKED {exc.code}: {exc.detail}", file=sys.stderr)

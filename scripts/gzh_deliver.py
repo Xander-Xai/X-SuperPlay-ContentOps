@@ -25,6 +25,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from contentops.graphic import image_router  # noqa: E402
 from contentops.graphic.wechat_theme import render_markdown_to_wechat_html  # noqa: E402
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     delivery_gate,
     graphic_brief,
@@ -105,8 +106,18 @@ def _attempt_root() -> Path:
 
 
 def _run_py(script: Path, args: list[str], *, cwd: Path) -> tuple[int, str]:
+    command = [sys.executable, str(script), *args]
+    if script == WECHAT_DRAFT_CLI and args[:1] == ["publish"]:
+        # The legacy publish CLI is closed. Invoke the private transport only
+        # from the already-reviewed project flow; retain the child deadline.
+        command = [
+            sys.executable, "-c",
+            "import sys; from scripts.wechat_draft import _publish_after_review; "
+            "raise SystemExit(_publish_after_review(sys.argv[1:]))",
+            *args[1:],
+        ]
     proc = hidden_run(
-        [sys.executable, str(script), *args],
+        command,
         cwd=str(cwd),
         capture_output=True,
         text=True,
@@ -463,6 +474,7 @@ def main(argv: list[str] | None = None) -> int:
             upstream_gate=upstream_gate,
             warnings=warnings_out,
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, html_path, cover_path),
                 "html_path": graphic_brief.relative_ref(html_path, project_dir),
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
@@ -592,6 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         upstream_gate=upstream_gate,
         warnings=list(brief_validation.warnings),
         extra={
+            **graphic_handoff.binding(project_dir, brief, upstream, html_path, cover_path),
             "media_id": pub_data.get("media_id"),
             "cover_media_id": (pub_data.get("cover") or {}).get("media_id"),
             "inline_images": pub_data.get("inline_images", []),

@@ -242,6 +242,20 @@ def test_preflight_routes_1024_to_slot_2() -> None:
     assert any("WECHAT_2_APPID" in c["detail"] for c in missing["checks"])
 
 
+def test_publish_cli_stops_before_inputs_credentials_or_transport() -> None:
+    from unittest.mock import patch
+
+    script = wechat_draft_script
+    with patch.object(script, "_emit") as emit, (
+        patch.object(script, "_parse_env", side_effect=AssertionError("credentials must not be read"))
+    ), patch.object(script, "_import_client", side_effect=AssertionError("no network client")), (
+        patch.object(script, "_load_account", side_effect=AssertionError("no raw article accepted"))
+    ):
+        for flags in ([], ["--execute", "--article", "absent.json", "--env", "absent.env"]):
+            assert script.main(["publish", *flags]) == 2
+            assert emit.call_args.args[0]["reason"] == "PROJECT_DELIVERY_REQUIRED"
+
+
 def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> None:
     import json
     import tempfile
@@ -285,19 +299,19 @@ def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> N
                                        material=SimpleNamespace(add=material))
 
             env = {"WECHAT_1_APPID": "synthetic-app", "WECHAT_1_APPSECRET": "synthetic"}
-            args = ["publish", "--article", str(article), "--cover", str(cover), "--env", "fake"]
+            args = ["--article", str(article), "--cover", str(cover), "--env", "fake"]
             with patch.object(script, "_configure_stdio"), patch.object(script, "_parse_env", return_value=env), (
                 patch.object(script, "_load_account", return_value={"account": "synthetic"})
             ), patch.object(script.wechat_draft, "preflight", return_value={"ok": True}), (
                 patch.object(script, "_import_client", return_value=client)
             ), patch.object(script, "ATTEMPT_ROOT", root / "attempts"), patch.object(script, "_emit"):
-                assert script.main(args) == 1 and calls == []
-                assert script.main(args + ["--execute"]) == (0 if fail_at == "success" else 2)
+                assert script._publish_after_review(args) == 1 and calls == []
+                assert script._publish_after_review(args + ["--execute"]) == (0 if fail_at == "success" else 2)
                 prior_calls = list(calls)
                 out = root / "other-receipt.json"
                 env["WECHAT_1_APPSECRET"] = "different-synthetic"
                 with patch.object(script, "_import_client", side_effect=AssertionError("no SDK needed to reconcile")):
-                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                    assert script._publish_after_review(args + ["--execute", "--out", str(out)]) == 2
                 assert calls == prior_calls
                 receipt = json.loads(out.read_text(encoding="utf-8"))
                 if fail_at != "add":
@@ -308,13 +322,13 @@ def test_official_publish_never_replays_after_ambiguous_add_or_failed_get() -> N
                     assert set(json.loads(ids.read_text(encoding="utf-8"))) == {"attempt", "thumb_id", "media_id"}
                     # Corrupted durable ID cannot grant permission for a replay.
                     ids.write_text("{", encoding="utf-8")
-                    assert script.main(args + ["--execute", "--out", str(out)]) == 2
+                    assert script._publish_after_review(args + ["--execute", "--out", str(out)]) == 2
                     assert calls == prior_calls
                     receipt = json.loads(out.read_text(encoding="utf-8"))
                 assert receipt["status"] == "RECONCILIATION_REQUIRED"
                 assert receipt["publish_authorized"] is False
                 env.update(WECHAT_2_APPID="second-app", WECHAT_2_APPSECRET="second-secret")
-                script.main(args + ["--execute", "--account", "x-superplay-1024"])
+                script._publish_after_review(args + ["--execute", "--account", "x-superplay-1024"])
                 assert calls == prior_calls * 2
                 assert credentials[-1] == ("second-app", "second-secret")
 

@@ -551,6 +551,13 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
     if isinstance(image, dict) and image.get("path"):
         assets["image"] = _hash_local_asset(project, image["path"])
 
+    # Do not read URLs or code examples. A body-only figure is part of the
+    # review even if a legacy brief did not repeat it under images[].
+    from contentops.graphic_article_images import article_image_refs
+    for ref in sorted(set(article_image_refs(article_text))):
+        if not ref.startswith(("http://", "https://", "//", "data:", "#")):
+            assets["body:" + ref] = _hash_local_asset(project, ref)
+
     payload = {
         "profile": "delivery-semantic/v1",
         "meta": semantic_meta,
@@ -621,10 +628,8 @@ def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
         if matched is None:
             continue
         entry_status = str(matched.get("status") or doc.get("status"))
-        sha_ok = (
-            (matched.get("semantic_sha256") and matched.get("semantic_sha256") == semantic_sha)
-            or (matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
-        )
+        # Exact copy bytes alone cannot prove the image files are unchanged.
+        sha_ok = bool(matched.get("semantic_sha256")) and matched["semantic_sha256"] == semantic_sha
         if not sha_ok:
             return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
@@ -709,7 +714,7 @@ def delivery_review_status(
     exact_match = record.get("copy_sha256") == fingerprint
     semantic_match = (bool(record.get("semantic_sha256"))
                       and record.get("semantic_sha256") == semantic_sha)
-    if not (exact_match or semantic_match):
+    if not semantic_match:  # Exact document bytes alone omit linked file bytes.
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
                 "reviewed_sha256": record.get("copy_sha256"),
