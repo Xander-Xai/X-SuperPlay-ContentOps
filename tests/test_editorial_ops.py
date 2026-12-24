@@ -114,6 +114,39 @@ class EditorialTests(unittest.TestCase):
         self.assertIn("demo", text)
         self.assertFalse(brief["publish_authorized"])
 
+    def test_ops_brief_video_and_graphic_days_preserve_both_next_steps(self):
+        import ops_brief
+        from unittest.mock import patch
+
+        projects = Path(self.directory) / "projects"
+        old = projects / "_local" / "video-old" / "receipts"
+        old.mkdir(parents=True)
+        (old / "human-review.json").write_text('{"decision":"APPROVED"}', encoding="utf-8")
+        (old / "metrics-review.json").write_text('{}', encoding="utf-8")
+        matrix = {
+            "state": "OK", "day": "2026-12-25", "total": 1,
+            "ready": 0, "blocked": 0, "skipped": 0, "missing_inputs": [],
+            "distribution": {"warnings": ["FIRST_RELEASE_NOT_DECLARED: fixture"]},
+            "targets": [{"platform": "x", "account": "x-superplay-1024",
+                         "workflow": {"stage": "AWAITING_MANUAL_PUBLICATION", "reasons": []}}],
+        }
+        health = {"state": "OK", "summary": {"total": 7, "ready_local": 0,
+                                              "rules_fresh": False},
+                  "live_login_verified": False, "network_called": False}
+        with patch.object(ops_brief, "_graphic_matrix", return_value=matrix), \
+                patch.object(ops_brief, "_channel_health", return_value=health):
+            brief = ops_brief.build(Path(self.directory), projects)
+        self.assertEqual(brief["projects"][0]["stage"], "BLOCKED")
+        self.assertFalse(brief["publish_authorized"])
+        steps = ops_brief._next_steps(brief)
+        self.assertEqual(sum("video-old" in item for item in steps), 1)
+        self.assertTrue(any("AWAITING_MANUAL_PUBLICATION" in item for item in steps))
+        for view in (ops_brief.render_text(brief), ops_brief.render_html(brief)):
+            self.assertIn("video-old", view)
+            self.assertIn("FIRST_RELEASE_NOT_DECLARED", view)
+            self.assertIn("rules_fresh=false", view)
+            self.assertIn("live_login_verified=false", view)
+
     def test_ops_brief_needs_a_readable_graphic_pair_and_handles_cp1252(self):
         from process_utils import hidden_run
 

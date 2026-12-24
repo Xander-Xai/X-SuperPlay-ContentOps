@@ -5,7 +5,7 @@
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
 > 最后验证：2026-12-25。视频链候选 #423（非 main）把共用已批母源落到独立平台制作项目：未来智能 B 站原生 1920×1080，抖音/视频号 1080×1920；1024 声明的小红书独立竖版，缺真实证据仍阻断制作。每槽经原生产链、安全门、独立审片与本地包；索引仅表示准备和阻断，不是实平台验收。
-> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`；知乎区分 `native_format: markdown` 与 `sync_input_format: html`，`platform_audit` 统一拦截内部元数据泄漏与母稿 URL 丢失）
+> 最后验证：2026-12-24（已合入 `main` @ `bf1a62f2` 的 PR #420 `feat/x-articles-wechatsync-draft`；知乎区分 `native_format: markdown` 与 `sync_input_format: html`，X Articles 支持 `wechatsync:x` 仅草稿同步，`graphic-platforms.yaml` 补齐合规与时效台账，`platform_audit` 统一拦截内部元数据泄漏与母稿 URL 丢失）
 >
 > 本文是一页式架构导航，说明 **跨两线共用底座** 与 **图文 7 平台 / 视频 6 平台各自必须定制的差异**，并给出“一鱼多吃”协同适配流程。数值权威来源分别为 [graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)、[video-platforms.yaml](../config/platforms/video-platforms.yaml) 与 [platforms.json](../config/registry/platforms.json)；图文交付契约以 [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) 为准。
 
@@ -25,7 +25,7 @@ flowchart TB
         GC["线内共用<br/>graphic_brief.py · platform_audit.py（含 SHARED_AI_CLICHES）<br/>delivery_gate · draft_attempts · console_io"]
         GP1["长文族：公众号 / 知乎 / CSDN / 掘金"]
         GP2["信息流族：头条 / 微博"]
-        GP3["X 独立轨：x_deliver / x_longform（MANUAL_ONLY）"]
+        GP3["X 独立轨：短帖 MANUAL_ONLY / Articles wechatsync:x 草稿"]
         GC --> GP1 & GP2 & GP3
     end
 
@@ -81,7 +81,7 @@ flowchart TB
 | 掘金 `juejin_deliver.py` | `future-intelligence`、`1024` | `16:9` | `100` / `50` | `≥800`、软 `10000`、硬 `100000`；摘要 `≤100` | 开发者向 MD | `category` 限 8 选 1 枚举 + `tags` 1–5；裸代码块阻断 | `playwright:juejin`（API 回读） |
 | 头条号 `toutiao_deliver.py` | `future-intelligence`、`1024` | `16:9` | `30` / `24` | `≥600`、软 `5000`、硬 `50000`；摘要 `≤100` | 洁净语义 HTML；外链转 `[1]`（无外跳 `<a>`） | ≥2 个 H2/H3；独立 `CLICKBAIT_PATTERNS` 禁标题党；短段化 | `wechatsync:toutiao`（草稿） |
 | 微博 `weibo_deliver.py` | `future-intelligence`、`1024` | `16:9`（宽 `≥1000`） | `32` / `24` | 软 `2500`、硬 `50000`；导语 `60`/`44` | 原生 HTML（离线 pack 投影 text） | `lead` 导语 + `feed_post` 配套短博（`#话题#`，软 `180`/硬 `2000`）+ 证据锁；段落 `≤180` 字；兼容 `weibo-post.json` | `wechatsync:weibo`（草稿） |
-| X `x_deliver.py` / `x_longform.py` | `english` / `1024` / `future-intelligence` 显式隔离 | 非必填（带图 `1600×900` + ALT） | 短帖无标题（Article 有） | 短帖 `280` 加权字符（CJK 计 2） | 独立 JSON 记录；长文含 Article / Longer Post | 原创性 + 人审评分；禁隐式继承 `XanderShi_` handle 与英文栏目 | `MANUAL_ONLY`（本地人工包） |
+| X `x_deliver.py` / `x_longform.py` | `english` / `1024` / `future-intelligence` 显式隔离 | 非必填（带图 `1600×900` + ALT） | 短帖无标题（Article 有） | 短帖 `280` 加权字符（CJK 计 2） | 独立 JSON 记录；X Articles 支持 `longform/<id>.json` 或 `brief.json`+`article.md` | 原创性 + 人审评分；禁隐式继承 `XanderShi_` handle 与英文栏目 | 短帖 `MANUAL_ONLY`（本地人工包）；X Articles `wechatsync:x`（仅草稿） |
 
 排除项：`xiaohongshu_image`（小红书图文）已按既定规则归入视频线。
 

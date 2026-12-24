@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 import sys
 import unicodedata
+from datetime import date
 from functools import lru_cache
 from html import escape, unescape
 from pathlib import Path
@@ -149,6 +150,62 @@ def allowed_accounts(platform_id: str) -> list[str]:
 
 def channels(platform_id: str) -> list[dict[str, Any]]:
     return list(spec(platform_id)["channels"])
+
+
+def compliance(platform_id: str) -> dict[str, Any]:
+    """Return the platform's declared compliance and disclosure rules."""
+    raw = spec(platform_id).get("compliance")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def rules_provenance(platform_id: str) -> dict[str, Any]:
+    """Return provenance metadata (verified_at, review_due_at, source_urls)."""
+    raw = spec(platform_id).get("rules_provenance")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def check_rule_freshness(*, as_of: date | str | None = None) -> dict[str, Any]:
+    """Check whether any graphic platform rule entry is missing dates or past review_due_at."""
+    today = (
+        as_of if isinstance(as_of, date)
+        else date.fromisoformat(str(as_of)) if as_of
+        else date.today()
+    )
+    stale: list[dict[str, Any]] = []
+    missing: list[str] = []
+    entries: list[dict[str, Any]] = []
+    for pid in platform_ids():
+        prov = rules_provenance(pid)
+        verified_at = str(prov.get("verified_at") or "").strip()
+        review_due = str(prov.get("review_due_at") or "").strip()
+        urls = [str(u) for u in (prov.get("source_urls") or []) if str(u).strip()]
+        status = "CURRENT"
+        if not verified_at or not review_due:
+            status = "MISSING_PROVENANCE"
+            missing.append(pid)
+        else:
+            try:
+                due_date = date.fromisoformat(review_due)
+                if today > due_date:
+                    status = "REVIEW_DUE"
+                    stale.append({"platform_id": pid, "verified_at": verified_at, "review_due_at": review_due})
+            except ValueError:
+                status = "INVALID_DATE"
+                missing.append(pid)
+        entries.append({
+            "platform_id": pid,
+            "status": status,
+            "verified_at": verified_at,
+            "review_due_at": review_due,
+            "source_urls": urls,
+        })
+    return {
+        "ok": not stale and not missing,
+        "as_of": today.isoformat(),
+        "stale": stale,
+        "missing": missing,
+        "entries": entries,
+    }
 
 
 def primary_channel(platform_id: str) -> str:
@@ -697,6 +754,8 @@ def capability_matrix() -> list[dict[str, Any]]:
                 "channels": [ch["id"] for ch in channels(pid)],
                 "api_publish_path": can_publish_via_api(pid),
                 "requires": requirements(pid),
+                "compliance": compliance(pid),
+                "rules_provenance": rules_provenance(pid),
                 "note": str(row.get("note") or ""),
             }
         )

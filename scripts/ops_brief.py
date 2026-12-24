@@ -170,6 +170,66 @@ def _latest_hotspots() -> Dict[str, Any]:
             "fetched": last.get("fetched"), "source": last.get("adapter") or last.get("source")}
 
 
+def _channel_health() -> Dict[str, Any]:
+    """Read-only local readiness of all 7 graphic channels (no network, no secrets)."""
+    try:
+        from contentops.platforms import channel_health  # noqa: WPS433
+
+        report = channel_health.inspect_channels(root=ROOT)
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return {"state": "UNAVAILABLE", "detail": str(exc)}
+    return {"state": "OK", **report}
+
+
+def _channel_health_line(brief: Dict[str, Any]) -> str:
+    health = brief.get("channel_health") or {}
+    if health.get("state") != "OK":
+        detail = str(health.get("detail") or "").strip()
+        return f"[通道健康] {health.get('state', 'UNAVAILABLE')}" + (f" · {detail}" if detail else "")
+    summary = health.get("summary") or {}
+    total = summary.get("total", 0)
+    ready = summary.get("ready_local", 0)
+    fresh = "true" if summary.get("rules_fresh") else "false"
+    live = "true" if health.get("live_login_verified") else "false"
+    return (f"[通道健康] ready_local={ready}/{total} · rules_fresh={fresh}"
+            f" · live_login_verified={live}")
+
+
+_GRAPHIC_STAGE_ACTIONS = (
+    ("AWAITING_COPY_REVIEW", "人工审稿：复核并签署 copy_review"),
+    ("CONFIRM_HANDOFF_VERSION", "核对交付回执与 copy_sha256 后确认交接"),
+    ("AWAITING_MANUAL_PUBLICATION", "人工发布并按平台登记链接回执"),
+    ("AWAITING_METRICS_REVIEW", "复核 T+24H/T+72H/T+7D 指标窗口"),
+)
+_GRAPHIC_STAGE_ACTION_MAP = dict(_GRAPHIC_STAGE_ACTIONS)
+
+
+def _graphic_todos(matrix: Any) -> List[str]:
+    """Group pending human steps from distribution warnings and workflow stages."""
+    if not isinstance(matrix, dict) or matrix.get("state") != "OK":
+        return []
+    todos: List[str] = []
+    distribution = matrix.get("distribution") if isinstance(matrix.get("distribution"), dict) else {}
+    warnings = list(distribution.get("warnings") or matrix.get("distribution_warnings") or [])
+    for warning in warnings:
+        todos.append(f"[今日待办] 首发/分发提醒：{warning}")
+    by_stage: Dict[str, List[str]] = {}
+    for row in matrix.get("targets") or []:
+        if not isinstance(row, dict):
+            continue
+        workflow = row.get("workflow") if isinstance(row.get("workflow"), dict) else {}
+        stage = str(workflow.get("stage") or "")
+        if stage in _GRAPHIC_STAGE_ACTION_MAP:
+            by_stage.setdefault(stage, []).append(f"{row.get('platform')}/{row.get('account')}")
+    for stage, action in _GRAPHIC_STAGE_ACTIONS:
+        items = by_stage.get(stage) or []
+        if not items:
+            continue
+        shown = ", ".join(items[:4]) + (f" 等{len(items)}项" if len(items) > 4 else "")
+        todos.append(f"[今日待办] {stage} ×{len(items)}: {shown} — {action}")
+    return todos
+
+
 def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[str, Any]:
     """Read-only summary of the 7-platform x 2-account graphic daily planner."""
     if manifest is None:
@@ -189,6 +249,7 @@ def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[
     except (ValueError, OSError, KeyError, TypeError, ImportError) as exc:
         return {"state": "UNAVAILABLE", "detail": str(exc)}
     ready = sum(1 for row in rows if row.get("status") == "READY_TO_BUILD")
+    distribution = batch.get("distribution") if isinstance(batch.get("distribution"), dict) else {}
     return {
         "state": "OK",
         "total": len(rows),
@@ -200,6 +261,8 @@ def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[
         "workflow_counts": operations["workflow_counts"],
         "batch_complete": operations["batch_complete"],
         "missing_inputs": operations["missing_inputs"],
+        "distribution": distribution,
+        "distribution_warnings": list(distribution.get("warnings") or []),
     }
 
 
@@ -230,6 +293,7 @@ def build(data_dir: Path, projects_root: Path, *, graphic_manifest=None,
         "projects": _projects(projects_root, metrics_dir=video_metrics_dir),
         "platforms": _platforms(),
         "graphic_matrix": _graphic_matrix(graphic_manifest, graphic_metrics_dir, graphic_feedback_dir),
+        "channel_health": _channel_health(),
         "style_samples": _style_samples_summary(),
         "hotspots": _latest_hotspots(),
         "external_action": "none",
@@ -250,6 +314,8 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
         if project.get("kind") == "VIDEO" or project["stage"] in (
                 "AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED"):
             steps.append(f"[{project['stage']}] {project['project']} — {project['next']}")
+    for todo in _graphic_todos(brief.get("graphic_matrix") or {}):
+        steps.append(todo)
     if brief["hotspots"].get("state") != "OK":
         steps.append(f"[HOTSPOTS] {brief['hotspots'].get('state')} — run router_schedule or content_route")
     style = brief.get("style_samples") or {}
@@ -285,6 +351,7 @@ def render_text(brief: Dict[str, Any]) -> str:
     for project in projects[:10]:
         lines.append(f"  - {project['project']:<34} {project['stage']:<16} next: {project['next']}")
     lines.append("[平台] " + " · ".join(f"{k}={v}" for k, v in sorted(brief["platforms"].items())))
+    lines.append(_channel_health_line(brief))
     lines.extend(_graphic_lines(brief["graphic_matrix"]))
     style = brief.get("style_samples") or {}
     if style.get("state") == "OK":
@@ -317,7 +384,7 @@ def _graphic_lines(matrix):
         f"  - {row['platform']} / {row['account']}: {row['workflow']['stage']}"
         + (f" · {', '.join(row['workflow']['reasons'])}" if row["workflow"]["reasons"] else "")
         for row in matrix["targets"]
-    )]
+    ), *_graphic_todos(matrix)]
 
 
 def render_html(brief: Dict[str, Any]) -> str:
@@ -326,6 +393,7 @@ def render_html(brief: Dict[str, Any]) -> str:
         f"<tr><td>{escape(p['project'])}</td><td>{escape(p['stage'])}</td>"
         f"<td>{escape(p['next'])}</td></tr>" for p in brief["projects"])
     steps = "".join(f"<li>{escape(s)}</li>" for s in _next_steps(brief))
+    channel_health = escape(_channel_health_line(brief))
     graphic = escape("\n".join(_graphic_lines(brief["graphic_matrix"])))
     qrows = "".join(
         f"<tr><td>{escape(str(q.get('topic')))}</td><td>{escape(str(q.get('decision')))}</td>"
@@ -340,6 +408,7 @@ td,th{{padding:.55rem;border:1px solid #dde3ea;text-align:left}}th{{background:#
 <p>只读总览：不审批、不发布、不产生付费调用。</p>
 <h2>选题队列</h2><table><tr><th>Topic</th><th>Decision</th><th>Next</th></tr>{qrows}</table>
 <h2>项目阶段</h2><table><tr><th>项目</th><th>阶段</th><th>下一步</th></tr>{rows}</table>
+<h2>通道健康</h2><p>{channel_health}</p>
 <h2>图文目标</h2><pre>{graphic}</pre>
 <h2>下一步</h2><ol>{steps}</ol></html>"""
 

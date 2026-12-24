@@ -15,7 +15,7 @@ import editorial_lifecycle
 import graphic_daily as daily
 import console_io
 import platform_learning_loop as learning
-from contentops.platforms import graphic_brief
+from contentops.platforms import graphic_brief, graphic_specs
 from contentops.publish import backfill, x_account
 from contentops.publish.backfill import URL_RULES
 from contentops.workflow import shared_copy
@@ -124,6 +124,34 @@ def analyze_post(post, observations, stamp, primary, interest):
     return lifecycle, samples
 
 
+def diagnostic_cues(platform, groups, primary, interest):
+    """Build honest, non-prescriptive review cues from comparable metric groups."""
+    if not groups:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "mode": "ADVISORY_ONLY",
+            "cues": ["尚无可比原生观测样本；请先完成人工发布并登记 T+24H/T+72H/T+7D 指标。"],
+        }
+    descriptive = [g for g in groups if g.get("status") == "DESCRIPTIVE_ONLY"]
+    if not descriptive:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "mode": "ADVISORY_ONLY",
+            "cues": ["同口径有效样本少于 5 条（INSUFFICIENT_DATA），仅作单篇观察，不做算法归因。"],
+        }
+    cues = [
+        f"对比过去同口径组的 {primary} 中位数：若曝光/阅读低于账号基线，优先复盘标题、封面与发布时段。",
+        f"对比每千次 {interest} 转化率（interest_per_1000_median）：若流量正常但深度互动偏低，优先复盘开头 200 字、小标题结构、实操清单价值与结尾提问。",
+    ]
+    if graphic_specs.compliance(platform).get("first_release_sensitive"):
+        cues.append("该平台对首发/原创权益敏感：复盘时同步核对首发顺序、原创声明与 AI 标识状态。")
+    return {
+        "status": "DESCRIPTIVE_CUES_AVAILABLE",
+        "mode": "ADVISORY_ONLY",
+        "cues": cues,
+    }
+
+
 def aggregate(samples):
     groups = defaultdict(list)
     for scope, value, rate in samples:
@@ -205,10 +233,7 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
             "stage": "BLOCKED", "reasons": ["SKIP_REASON_MISSING"]}
     if state in {"PUBLICATION_AMBIGUOUS", "PUBLICATION_RECONCILIATION_REQUIRED"}:
         return {"stage": "RECONCILE_PUBLICATION", "reasons": reasons}
-    if row.get("status") == "BLOCKED":
-        return {"stage": "BLOCKED", "reasons": reasons}
-    if row.get("status") == "READY_FOR_COPY_REVIEW":
-        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["RESEARCH_CO_SIGN_WITH_COPY"]}
+    # Current delivery blockers do not stop tracking an existing publication.
     if state in {"PUBLISHED_INDEX_RECORDED", "PUBLISHED_RECEIPT_RECORDED"}:
         if not windows:
             return {"stage": "AWAITING_PUBLISHED_AT", "reasons": reasons}
@@ -221,6 +246,10 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
                     and review.get("windows") == windows)
         return {"stage": ("REVIEWED" if reviewed else "AWAITING_METRICS_REVIEW") if complete else "AWAITING_METRICS",
                 "reasons": reasons}
+    if row.get("status") == "BLOCKED":
+        return {"stage": "BLOCKED", "reasons": reasons}
+    if row.get("status") == "READY_FOR_COPY_REVIEW":
+        return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["RESEARCH_CO_SIGN_WITH_COPY"]}
     ident = row.get("content_id", "")
     if not daily.CONTENT_ID.fullmatch(ident):
         return {"stage": "AWAITING_CONTENT_ID", "reasons": reasons}
@@ -257,10 +286,27 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     receipt = shared_copy.document(delivery)
     if receipt.get("account_slug") != row["account"]:
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_ACCOUNT_MISMATCH"]}
+    attempt = receipt.get("attempt")
+    if isinstance(attempt, dict) and attempt.get("status") in {
+        "unknown_outcome", "reconciliation_required", "manually_reconciled",
+    }:
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_ATTEMPT_REQUIRES_RECONCILIATION"]}
+    if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
+            or receipt.get("status") == "DRAFT_UNVERIFIED"):
+        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
     if platform == "x":
-        ready = (receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
-                 and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident)
-        handoff_kind = "MANUAL_PACKAGE"
+        x_draft = (
+            receipt.get("delivery_mode") == "wechatsync_article_draft"
+            and receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
+            and receipt.get("published") is False
+            and (receipt.get("readback") or {}).get("ok") is True
+            and receipt.get("content_id") == ident
+        )
+        ready = x_draft or (
+            receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
+            and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident
+        )
+        handoff_kind = "DRAFT_READBACK" if x_draft else "MANUAL_PACKAGE"
     else:
         draft = (receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
                  and (receipt.get("readback") or {}).get("ok") is True)
@@ -383,6 +429,7 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             )
         except (ValueError, TypeError, KeyError, OSError):
             workflow = {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_EVIDENCE_UNREADABLE"]}
+        metric_groups = aggregate(samples)
         results.append({
             "platform": key[0], "account": key[1], "platform_account": row.get("platform_account"),
             "allowed_accounts": list(graphic_brief.allowed_accounts(key[0])),
@@ -392,10 +439,12 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             "publication_evidence": evidence.get(key) if key not in conflicts else None,
             "metric_windows": windows,
             "publication_tasks": records,
+            "compliance": graphic_specs.compliance(key[0]),
+            "diagnostics": diagnostic_cues(key[0], metric_groups, primary, interest),
             "feedback_review": {"surface": REVIEW[key[0]], "candidates": feedback_by_target[key],
                                 "status": "REVIEW_CANDIDATES" if feedback_by_target[key] else
                                 "NO_ACTIONABLE_FEEDBACK_SUPPLIED"},
-            "metrics": {"primary": primary, "interest": interest, "groups": aggregate(samples),
+            "metrics": {"primary": primary, "interest": interest, "groups": metric_groups,
                         "status": "OBSERVATIONS_RECORDED" if samples else "NO_COMPARABLE_OBSERVATIONS"},
             "rejected_index_rows": {reason: count for (scope, reason), count in rejected.items() if scope == key},
         })

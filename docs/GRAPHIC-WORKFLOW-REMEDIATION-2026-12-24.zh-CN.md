@@ -23,7 +23,7 @@
 | WF-13 | 新测试未纳入 CI | 批跑、review link、browser runtime、image router、统一 gate、creator-grill、WeChatSync 版本和防重重试测试纳入 CI | 已修复 |
 | WF-14 | 知乎配置把手工原生稿格式和桥接上传格式混为一谈 | `native_format: markdown` 表示离线/人工稿；新增 `sync_input_format: html` 表示脚本实际交给 WeChatSync 的 HTML；测试锁定两者语义 | 已修复 |
 | WF-15 | 掘金和 WeChatSync 共用 Chromium profile，不能并发 | 掘金默认改用 `.runtime/juejin-browser`，WeChatSync 保留自己的 profile；首次使用新 profile 需要在掘金账号重新登录 | 代码已修复；新 profile 尚未实机验收 |
-| WF-16 | WeChatSync 本地扩展可能落后于公开版 | 启动前校验 `manifest.json`，低于 `2.0.11` 或版本无法识别即拒绝启动；当前本地 manifest 是 `2.0.9`，需从官方渠道更新后才可使用桥接交付 | 防静默漂移已修复；本机扩展更新待执行 |
+| WF-16 | WeChatSync 本地扩展可能落后于公开版 | 启动前校验 `manifest.json`，低于 `2.0.11` 或版本无法识别即拒绝启动；本机 `.runtime/wechatsync-ext/manifest.json` 已升级至 `2.0.11`（实账号登录与桥接握手仍待外部实测） | 防静默漂移已修复；本机扩展已到 `2.0.11` |
 | WF-17 | 曾有桥接 token 截图暴露风险 | 本次没有读取、复制或记录 token。需要在 WeChatSync 设置中轮换 token，并更新本地 CLI/扩展连接 | 外部凭据操作待完成 |
 
 ## 验收复核补充修复（2026-12-24）
@@ -42,5 +42,5 @@
 
 ## 尚需外部完成的两项
 
-1. 将本机 WeChatSync 扩展从 `2.0.9` 更新到官方商店当前版（当前公开基线 `2.0.11`）；在此之前交付脚本会 fail-closed。
-2. 在扩展设置中轮换桥接 token，再验证 CLI 与扩展连接。不要把 token 粘贴到日志、文档或聊天中。
+1. 在 WeChatSync 扩展设置中轮换桥接 token，并验证 CLI 与扩展（已升级至 `2.0.11`）连接及各平台登录态；不要把 token 粘贴到日志、文档或聊天中。
+2. 首次使用独立 profile `.runtime/juejin-browser` 登录掘金账号，并按 Spec §3/§4 完成授权实账号试点回读验收。

@@ -225,6 +225,7 @@ class GraphicDailyTests(unittest.TestCase):
         self.assertTrue((batch / "targets" / "zhihu" / "x-superplay-1024" / "brief.json").is_file())
         self.assertTrue((batch / "targets" / "zhihu" / "x-superplay-1024" / "assets" / "shared" / "logo.png").is_file())
         self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "posts" / "20261224-x-1024.json").is_file())
+        self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "project.yaml").is_file())
 
 
 if __name__ == "__main__":

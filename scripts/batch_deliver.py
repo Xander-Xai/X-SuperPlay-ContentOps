@@ -38,7 +38,7 @@ import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import zhihu_deliver  # noqa: E402
-from contentops.platforms import wcs_bridge  # noqa: E402
+from contentops.platforms import graphic_specs, wcs_bridge  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -62,7 +62,130 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _stage_of(platform_id: str) -> str:
+def _manual_fallback_hint(platform_id: str, project_dir: Path | None, x_id: str = "") -> dict[str, Any]:
+    """Return a safe, logical-path manual handoff fallback when automated sync fails."""
+    files: list[str] = []
+    if project_dir is not None:
+        if platform_id == "x":
+            for rel in (
+                f"deliveries/{x_id}/x-article-sync.md" if x_id else "",
+                f"deliveries/{x_id}/x-delivery-card.md" if x_id else "",
+                f"deliveries/{x_id}/preview-x.html" if x_id else "",
+                "article.md",
+            ):
+                if rel and (project_dir / rel).is_file():
+                    files.append(f"project://{rel}")
+        else:
+            for rel in ("preview.html", "article.md", "brief.json", "weibo-post.json"):
+                if (project_dir / rel).is_file():
+                    files.append(f"project://{rel}")
+    comp = graphic_specs.compliance(platform_id)
+    return {
+        "mode": "MANUAL_FALLBACK",
+        "platform_id": platform_id,
+        "files": files,
+        "checklist": {
+            "ai_disclosure": comp.get("ai_disclosure", ""),
+            "originality_claim": comp.get("originality_claim", ""),
+            "outbound_link_policy": comp.get("outbound_link_policy", ""),
+        },
+        "note": "通道失败时使用本地审定产物手工粘贴到平台编辑器，核对声明与预览后再发布，切勿静默重试未知草稿。",
+    }
+
+
+def _clean_card_error(error: str, project_dir: Path) -> str:
+    text = _safe_diagnostic(str(error or ""), project_dir)
+    text = re.sub(r"(?i)[a-z]:[\\/][^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
+    text = re.sub(r"(?i)/(?:Users|home|tmp|var|mnt)[^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    return first[:200] if first else "UNKNOWN_ERROR"
+
+
+def _backfill_command(platform_id: str, x_id: str = "") -> str:
+    if platform_id == "x":
+        content_id = x_id if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", x_id, re.I) else "<content_id>"
+        return (
+            "python scripts/x_post.py <project> --mark-published "
+            f"--id {content_id} --url https://x.com/<handle>/status/<id> "
+            '--reviewer "<name>"'
+        )
+    return (
+        "python scripts/publish_backfill.py --record --project <project> "
+        f"--platform {platform_id} --id <content_id> "
+        '--url "<real_url>" --published-at "<ISO-8601>" '
+        '--confirmed-by "<name>" --artifact-sha256 <64 hex> '
+        "--package-receipt <receipt>"
+    )
+
+
+def _manual_fallback_card(
+    platform_id: str,
+    project_dir: Path,
+    *,
+    error: str = "",
+    account: str = "",
+    x_id: str = "",
+    fallback: dict[str, Any] | None = None,
+) -> Path:
+    """Write a logical-path-only manual handoff card for one failed target."""
+    fb = fallback if isinstance(fallback, dict) else _manual_fallback_hint(platform_id, project_dir, x_id)
+    comp = graphic_specs.compliance(platform_id)
+    checklist = fb.get("checklist") if isinstance(fb.get("checklist"), dict) else {}
+    rel = f"receipts/manual-fallback-{platform_id}.md"
+    lines = [
+        f"# 人工降级交付卡片 — {platform_id}",
+        "",
+        "- 状态: MANUAL_FALLBACK（未投递 / publish_authorized: false / production_ready: false）",
+        f"- 平台: {platform_id}",
+        f"- 账号: {account or '未指定'}",
+        f"- 失败代码: `{_clean_card_error(error, project_dir)}`",
+        f"- 卡片位置: `project://{rel}`",
+        "",
+        "## 本地审定产物（仅 project:// 逻辑路径）",
+    ]
+    files = [str(item) for item in (fb.get("files") or []) if str(item).startswith("project://")]
+    if files:
+        lines.extend(f"- {item}" for item in files)
+    else:
+        lines.append("- 无可用本地文件；请先从审定项目复制稿件与素材")
+    lines.extend(["", "## 合规清单（按平台规则核对）"])
+    for key in ("ai_disclosure", "originality_claim", "outbound_link_policy"):
+        value = str(comp.get(key) or checklist.get(key) or "见项目规则").strip()
+        lines.append(f"- {key}: {value}")
+    if platform_id == "toutiao":
+        lines.extend([
+            "",
+            "## 头条交付专项核查（TOUTIAO-1024-DELIVERY.md）",
+            "- 正文外链一律转为文末 [1] 编号参考资料，禁止可点击站外 `<a>` 跳转。",
+            "- 标题禁用标题党词（震惊/惊爆/吓死/传疯了/99%的人不知道/不看后悔/全网疯传/彻底沸腾）。",
+            "- 封面须为 16:9 实图且宽度 >= 800；内文图片宽度 >= 600。",
+            "- 单图封面需手工确认，避免误设封面类型导致读回失败。",
+        ])
+    lines.extend([
+        "",
+        "## 人工发布后回填命令（仅由本人执行）",
+        f"- `{_backfill_command(platform_id, x_id)}`",
+        "",
+        "> 本卡片不自动投递、不重试未知草稿、不写入 published_url；仅记录人工降级交接。",
+    ])
+    target = project_dir / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
+
+
+def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
+    """Return True when an X target is an X Article eligible for wechatsync:x draft sync."""
+    pdir = Path(platform_dir)
+    if x_id and (pdir / "longform" / f"{x_id}.json").is_file():
+        return True
+    has_post = bool(x_id and (pdir / "posts" / f"{x_id}.json").is_file())
+    return (not has_post) and (pdir / "brief.json").is_file() and (pdir / "article.md").is_file()
+
+
+def _stage_of(platform_id: str, *, x_article_sync: bool = False) -> str:
+    if platform_id == "x" and x_article_sync:
+        return "stage3_shared_wechatsync"
     if platform_id in NO_EXT_PLATFORMS:
         return "stage2_no_extension"
     if platform_id in WECHATSYNC_PLATFORMS:
@@ -106,10 +229,13 @@ def _build_argv(
     x_id: str,
     require_upstream_review: bool,
     require_ready: bool = False,
+    x_article_sync: bool = False,
 ) -> list[str]:
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
+        if x_article_sync:
+            argv.append("--sync-article-draft")
     if require_upstream_review:
         argv.append("--require-upstream-review")
     if platform_id == "x" and require_ready:
@@ -130,6 +256,7 @@ def _invoke_platform(
     session: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     mod = MODULES[platform_id]
+    use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
     argv = _build_argv(
         platform_id,
         platform_dir,
@@ -137,6 +264,7 @@ def _invoke_platform(
         x_id=x_id,
         require_upstream_review=require_upstream_review,
         require_ready=require_ready,
+        x_article_sync=use_x_sync,
     )
     t0 = time.monotonic()
     stdout_buffer, stderr_buffer = StringIO(), StringIO()
@@ -144,7 +272,7 @@ def _invoke_platform(
         # Platform CLIs print full receipts and diagnostics. Keep that chatter
         # inside the sub-run so batch stdout remains one parseable JSON object.
         with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-            if session is not None and platform_id in WECHATSYNC_PLATFORMS:
+            if session is not None and (platform_id in WECHATSYNC_PLATFORMS or use_x_sync):
                 rc = int(mod.main(argv, session=session))
             else:
                 rc = int(mod.main(argv))
@@ -161,7 +289,7 @@ def _invoke_platform(
                 diagnostics["message"] = f"platform returned {rc} without a diagnostic"
         receipt = {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
             "ok": rc == 0,
             "returncode": rc,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -172,7 +300,7 @@ def _invoke_platform(
     except Exception as exc:  # noqa: BLE001 - isolate platform errors within a batch
         return {
             "platform_id": platform_id,
-            "stage": _stage_of(platform_id),
+            "stage": _stage_of(platform_id, x_article_sync=use_x_sync),
             "ok": False,
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
@@ -223,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     target_entries: list[dict[str, Any]] = []
+    distribution_plan: dict[str, Any] | None = None
     if args.manifest:
         manifest_path = Path(args.manifest).expanduser().resolve()
         try:
@@ -249,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             (str(item.get("platform") or ""), str(item.get("account") or "")): item
             for item in planned.get("targets") or []
         }
+        distribution_plan = planned.get("distribution") if isinstance(planned.get("distribution"), dict) else None
         selected_accounts = set(args.account)
         for row in rows:
             pid = str(row["platform"])
@@ -388,11 +518,30 @@ def main(argv: list[str] | None = None) -> int:
     bridge_sessions_opened = 0
 
     if args.execute:
-        # Stage 2: non-extension channels (official API / manual card).
-        for key in ready:
+        def _release_rank(key: str) -> int:
+            pid = str(entry_by_key[key]["platform_id"])
+            order = (distribution_plan or {}).get("effective_release_order") or list(ALL_PLATFORMS)
+            return order.index(pid) if pid in order else len(order)
+
+        ordered_ready = sorted(ready, key=_release_rank)
+
+        def _uses_wcs(key: str) -> bool:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
-            if pid in NO_EXT_PLATFORMS:
+            if pid in WECHATSYNC_PLATFORMS:
+                return True
+            if pid == "x":
+                return _x_uses_wechatsync(
+                    Path(entry["project_dir"]),
+                    str(entry.get("x_id") or args.x_id or "").strip(),
+                )
+            return False
+
+        # Stage 2: non-extension channels (official API / manual X short-post card).
+        for key in ordered_ready:
+            entry = entry_by_key[key]
+            pid = str(entry["platform_id"])
+            if pid in NO_EXT_PLATFORMS and not _uses_wcs(key):
                 exec_results[key] = _invoke_platform(
                     pid, Path(entry["project_dir"]), execute=True,
                     x_id=str(entry.get("x_id") or args.x_id or "").strip(),
@@ -400,8 +549,8 @@ def main(argv: list[str] | None = None) -> int:
                     require_ready=bool(args.manifest),
                 )
 
-        # Stage 3: single shared WeChatSync Chromium session for up to 4 platforms.
-        wcs_ready = [key for key in ready if entry_by_key[key]["platform_id"] in WECHATSYNC_PLATFORMS]
+        # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
+        wcs_ready = [key for key in ordered_ready if _uses_wcs(key)]
         if wcs_ready:
             try:
                 from playwright.sync_api import sync_playwright
@@ -436,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
                         }
 
         # Stage 4: direct Playwright channel (profile lock already released by Stage 3).
-        for key in ready:
+        for key in ordered_ready:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in DIRECT_PW_PLATFORMS:
@@ -451,27 +600,57 @@ def main(argv: list[str] | None = None) -> int:
     for key in selected:
         s1 = stage1_results[key]
         ex = exec_results.get(key)
+        entry = entry_by_key[key]
+        is_ok = bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped"))
+        is_skipped = bool(s1.get("skipped") or entry.get("skip_reason"))
+        fallback = (
+            _manual_fallback_hint(
+                str(entry["platform_id"]),
+                Path(entry["project_dir"]) if entry.get("project_dir") else None,
+                str(entry.get("x_id") or args.x_id or "").strip(),
+            )
+            if (args.execute and ex is not None and not ex.get("ok") and not is_skipped)
+            else None
+        )
+        if fallback is not None and entry.get("project_dir"):
+            project_dir = Path(entry["project_dir"])
+            if project_dir.is_dir():
+                try:
+                    _manual_fallback_card(
+                        str(entry["platform_id"]),
+                        project_dir,
+                        error=str((ex or {}).get("error") or ""),
+                        account=str(entry.get("account") or entry.get("platform_account") or ""),
+                        x_id=str(entry.get("x_id") or args.x_id or "").strip(),
+                        fallback=fallback,
+                    )
+                    fallback["fallback_card"] = (
+                        f"project://receipts/manual-fallback-{entry['platform_id']}.md"
+                    )
+                except OSError:
+                    pass
         final_results.append({
             "target": key,
-            "platform_id": entry_by_key[key]["platform_id"],
-            "project": str(entry_by_key[key].get("project_dir") or ""),
-            "account": entry_by_key[key].get("account", ""),
-            "platform_account": entry_by_key[key].get("platform_account", ""),
+            "platform_id": entry["platform_id"],
+            "project": str(entry.get("project_dir") or ""),
+            "account": entry.get("account", ""),
+            "platform_account": entry.get("platform_account", ""),
             "account_confirmation": ({
-                "expected_handle": entry_by_key[key].get("platform_account") or "",
-                "observed_handle": observed_by_platform.get(str(entry_by_key[key]["platform_id"])),
+                "expected_handle": entry.get("platform_account") or "",
+                "observed_handle": observed_by_platform.get(str(entry["platform_id"])),
                 "method": "operator_attestation",
                 "machine_verified": False,
             } if args.execute and args.manifest else None),
             "account_confirmed": bool(
                 args.execute and args.manifest
-                and observed_by_platform.get(str(entry_by_key[key]["platform_id"]), "").casefold()
-                == str(entry_by_key[key].get("platform_account") or "").casefold()
+                and observed_by_platform.get(str(entry["platform_id"]), "").casefold()
+                == str(entry.get("platform_account") or "").casefold()
             ),
             "stage1": s1,
             "execute": ex,
-            "ok": bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped")),
-            "skipped": bool(s1.get("skipped") or entry_by_key[key].get("skip_reason")),
+            "manual_fallback": fallback,
+            "ok": is_ok,
+            "skipped": is_skipped,
         })
 
     non_skipped = [r for r in final_results if not r["skipped"]]
@@ -484,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
         "root": str(root_dir),
         "mode": "execute" if args.execute else "dry_run",
         "required_gates": {"upstream_review": require_upstream_review, "x_ready": bool(args.manifest)},
+        "distribution": distribution_plan,
         "selected": selected,
         "ready_after_stage1": ready,
         "bridge_sessions_opened": bridge_sessions_opened,
