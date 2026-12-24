@@ -734,6 +734,9 @@ jobs:
       - name: Run 7-platform graphic audit fix regression tests
         run: python tests/test_graphic_audit_fixes.py
 
+      - name: Run 7-platform compliance, SEO readiness and ops brief tests
+        run: python tests/test_graphic_compliance_seo_ops.py
+
       - run: python tests/test_bundle_draft.py
       - run: python tests/test_graphic_studio.py
       - name: Run X daily-ops regression tests

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,7 +81,38 @@ def _read_style_audit(
     from contentops.platforms import platform_audit
 
     text = ""
+    title = ""
+    brief_metadata: Optional[Dict[str, Any]] = None
+    target_keywords: Optional[list[str]] = None
+    longform_data: Optional[Dict[str, Any]] = None
     if track == "graphic":
+        brief_file = project / "brief.json"
+        if brief_file.is_file():
+            try:
+                parsed_brief = json.loads(brief_file.read_text(encoding="utf-8"))
+                if isinstance(parsed_brief, dict):
+                    nested_meta = parsed_brief.get("metadata") if isinstance(parsed_brief.get("metadata"), dict) else {}
+                    brief_metadata = {**nested_meta, **parsed_brief}
+                    title = str(parsed_brief.get("title") or "").strip()
+                    if not platform:
+                        platform = str(parsed_brief.get("platform") or "").strip()
+                    raw_keywords = parsed_brief.get("target_keywords")
+                    if raw_keywords is None:
+                        raw_keywords = nested_meta.get("target_keywords")
+                    if raw_keywords is None:
+                        raw_keywords = parsed_brief.get("keywords")
+                    if raw_keywords is None:
+                        raw_keywords = nested_meta.get("keywords")
+                    if isinstance(raw_keywords, str) and raw_keywords.strip():
+                        target_keywords = [
+                            part.strip()
+                            for part in re.split(r"[,，、;；\s]+", raw_keywords)
+                            if part.strip()
+                        ]
+                    elif isinstance(raw_keywords, list):
+                        target_keywords = [str(part).strip() for part in raw_keywords if str(part).strip()]
+            except (OSError, ValueError):
+                pass
         article = project / "article.md"
         if article.is_file():
             text = article.read_text(encoding="utf-8", errors="replace")
@@ -97,6 +129,11 @@ def _read_style_audit(
                     data = json.loads(posts[-1].read_text(encoding="utf-8"))
                     if isinstance(data, dict):
                         account_slug = account_slug or str(data.get("account_slug") or "")
+                        title = title or str(data.get("title") or "").strip()
+                        if target_keywords is None:
+                            raw_kw = data.get("target_keywords") or data.get("keywords")
+                            if isinstance(raw_kw, list):
+                                target_keywords = [str(k).strip() for k in raw_kw if str(k).strip()]
                     parts = (data.get("post_copy") or {}).get("parts") if isinstance(data, dict) else None
                     text = "\n".join(str(part) for part in parts) if isinstance(parts, list) else str(
                         (data.get("text") or data.get("body") or "") if isinstance(data, dict) else "")
@@ -111,7 +148,13 @@ def _read_style_audit(
                     try:
                         data = json.loads(longforms[-1].read_text(encoding="utf-8"))
                         if isinstance(data, dict):
+                            longform_data = data
                             account_slug = account_slug or str(data.get("account_slug") or "")
+                            title = title or str(data.get("title") or "").strip()
+                            if target_keywords is None:
+                                raw_kw = data.get("target_keywords") or data.get("keywords")
+                                if isinstance(raw_kw, list):
+                                    target_keywords = [str(k).strip() for k in raw_kw if str(k).strip()]
                             title_line = str(data.get("title") or "").strip()
                             sections = ((data.get("body") or {}).get("sections") or [])
                             blocks = [title_line] if title_line else []
@@ -124,6 +167,11 @@ def _read_style_audit(
                         pass
                 elif text:
                     copy_format = "article"
+        if not title and text:
+            for line in text.splitlines():
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
     else:
         script_json = project / "script" / "script.json"
         master_md = project / "script" / "master.md"
@@ -140,6 +188,14 @@ def _read_style_audit(
 
     audit = platform_audit.audit_copy_style(text, account_slug=account_slug, copy_format=copy_format, root=ROOT)
     audit["track"] = track
+    if track == "graphic":
+        compliance_metadata = brief_metadata if brief_metadata is not None else longform_data
+        audit["platform_compliance"] = platform_audit.audit_platform_compliance(
+            platform, title, text, metadata=compliance_metadata,
+        )
+        audit["search_readiness"] = platform_audit.audit_search_readiness(
+            platform, title, text, keywords=target_keywords,
+        )
     if track == "graphic" and platform != "x":
         if master_article and master_article.is_file():
             parity = platform_audit.audit_reference_link_parity(
@@ -156,6 +212,12 @@ def _read_style_audit(
                 "state": "NOT_CONFIGURED", "ok": True, "missing_urls": [],
             }
     gate_blockers = list(audit.get("internal_leak_blockers") or [])
+    compliance = audit.get("platform_compliance")
+    if isinstance(compliance, dict):
+        for blocker in compliance.get("blockers") or []:
+            if blocker in {"TOUTIAO_AI_ORIGINAL_CONFLICT", "OUTBOUND_CONTACT_SOLICITATION"}:
+                if blocker not in gate_blockers:
+                    gate_blockers.append(blocker)
     parity = audit.get("reference_link_parity")
     if isinstance(parity, dict) and parity.get("state") == "MISSING":
         gate_blockers.append("SHARED_MASTER_ARTICLE_MISSING")

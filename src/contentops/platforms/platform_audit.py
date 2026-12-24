@@ -408,3 +408,295 @@ def audit_copy_style(
         "internal_leak_warnings": leaks["warnings"],
         "production_ready": False,
     }
+
+
+# ---------------------------------------------------------------------------
+# Pre-publish platform compliance audit (AC-08)
+# ---------------------------------------------------------------------------
+
+#: Superlative / absolutist marketing wording that gets flagged as an
+#: advisory warning (platform rules call these out as 盯导流/标题党 risk).
+EXTREME_MARKETING_TERMS: tuple[str, ...] = (
+    "全网第一",
+    "绝对不能错过",
+    "史上最强",
+    "100%有效",
+    "稳赚",
+)
+
+#: Outbound contact / QR / hard-redirect solicitation patterns. These are
+#: blockers: platforms penalise or reject articles carrying contact funnels.
+CONTACT_SOLICITATION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("wechat_add", re.compile(r"加(?:我)?微信")),
+    ("qr_group", re.compile(r"扫码(?:加|进)群")),
+    ("wechat_id", re.compile(r"微信号\s*[:：]")),
+    ("wx_handle", re.compile(r"(?<![A-Za-z])(?:WX|VX|wx|vx)\s*[:：]", re.IGNORECASE)),
+)
+
+#: Markdown image with empty alt text: ``![](path)``.
+EMPTY_ALT_IMAGE = re.compile(r"!\[[ \t]*\]\([^)]*\)")
+
+#: Platforms whose compliance rules require outbound links to be converted
+#: into numbered footnotes rather than clickable links in the body.
+FOOTNOTE_LINK_PLATFORMS: tuple[str, ...] = ("wechat_article", "toutiao")
+
+#: Platforms whose article structure expects at least two section headings.
+LONGFORM_STRUCTURE_PLATFORMS: tuple[str, ...] = (
+    "wechat_article",
+    "zhihu",
+    "csdn",
+    "juejin",
+    "toutiao",
+)
+
+#: Markdown level-2/level-3 headings (``##`` and ``###``).
+MARKDOWN_HEADING = re.compile(r"^#{2,3}\s+\S", re.M)
+
+
+def _declared_truthy(value: Any) -> bool:
+    """Interpret a metadata declaration value deterministically.
+
+    Strings such as ``"no"`` / ``"false"`` / ``"否"`` are negative; explicit
+    affirmative values and other non-empty descriptions are positive.
+    """
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if not text:
+        return False
+    return text not in {"no", "false", "0", "n", "none", "null", "否", "无", "没有", "不"}
+
+
+def _declares_ai(metadata: dict[str, Any]) -> bool:
+    """True when metadata declares AI generation or AI assistance."""
+    if _declared_truthy(metadata.get("ai_generated")):
+        return True
+    if _declared_truthy(metadata.get("ai_assisted")):
+        return True
+    if "ai_assistance" in metadata:
+        raw = metadata.get("ai_assistance")
+        if isinstance(raw, bool):
+            return raw
+        text = str(raw or "").strip().lower()
+        return text in {
+            "yes", "y", "true", "1", "ai", "assisted", "ai_assisted", "ai-assisted", "是", "有",
+        }
+    return False
+
+
+def _declares_originality(metadata: dict[str, Any]) -> bool:
+    """True when metadata claims originality or original-first publishing."""
+    for key in ("originality_claim", "claim_original", "original_claim"):
+        if key in metadata and _declared_truthy(metadata.get(key)):
+            return True
+    return False
+
+
+def _has_explicit_ai_assistance(metadata: dict[str, Any]) -> bool:
+    raw = metadata.get("ai_assistance")
+    if raw is None:
+        return False
+    if isinstance(raw, bool):
+        return True
+    return bool(str(raw).strip())
+
+
+def audit_platform_compliance(
+    platform_id: str,
+    title: str,
+    body: str,
+    *,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Offline, deterministic pre-publish compliance audit (AC-08).
+
+    Loads the platform's declared compliance checklist from
+    ``graphic_specs.compliance()`` and checks the deterministic issues that can
+    be decided without a network or a model:
+
+    * **Blockers**
+      - ``TOUTIAO_AI_ORIGINAL_CONFLICT``: Toutiao declares both AI assistance
+        / generation and an originality claim (platform rules forbid an AI
+        article from claiming originality).
+      - ``OUTBOUND_CONTACT_SOLICITATION``: body carries contact / QR / private
+        account solicitation.
+    * **Warnings**
+      - ``EXTREME_MARKETING_WORDING:<term>``: absolutist marketing wording.
+      - ``IMAGE_ALT_MISSING:<count>``: Markdown images with empty alt text.
+      - ``ZHIHU_AI_ASSISTANCE_MISSING``: Zhihu brief metadata omits
+        ``ai_assistance``.
+      - ``OUTBOUND_LINKS_NEED_FOOTNOTE:<count>``: raw clickable URLs in a
+        WeChat / Toutiao body that should become numbered footnotes.
+
+    Returns ``{"platform_id", "ok", "blockers", "warnings", "checklist"}``.
+    Never rewrites copy and never approves delivery.
+    """
+    try:
+        from contentops.platforms import graphic_specs
+
+        checklist = graphic_specs.compliance(platform_id)
+        known = True
+    except KeyError:
+        checklist = {}
+        known = False
+
+    body_text = body or ""
+    meta = metadata if isinstance(metadata, dict) else {}
+    blockers: list[str] = []
+    warnings: list[str] = []
+
+    if not known:
+        warnings.append(f"UNKNOWN_PLATFORM:{platform_id}")
+
+    if platform_id == "toutiao" and _declares_ai(meta) and _declares_originality(meta):
+        blockers.append("TOUTIAO_AI_ORIGINAL_CONFLICT")
+
+    if any(pattern.search(body_text) for _label, pattern in CONTACT_SOLICITATION_PATTERNS):
+        blockers.append("OUTBOUND_CONTACT_SOLICITATION")
+
+    for term in EXTREME_MARKETING_TERMS:
+        if term in (title or "") or term in body_text:
+            warnings.append(f"EXTREME_MARKETING_WORDING:{term}")
+
+    empty_alt = len(EMPTY_ALT_IMAGE.findall(body_text))
+    if empty_alt:
+        warnings.append(f"IMAGE_ALT_MISSING:{empty_alt}")
+
+    if (
+        platform_id == "zhihu"
+        and metadata is not None
+        and not _has_explicit_ai_assistance(meta)
+    ):
+        warnings.append("ZHIHU_AI_ASSISTANCE_MISSING")
+
+    if platform_id in FOOTNOTE_LINK_PLATFORMS:
+        raw_urls = len(_extract_urls(body_text))
+        if raw_urls:
+            warnings.append(f"OUTBOUND_LINKS_NEED_FOOTNOTE:{raw_urls}")
+
+    return {
+        "platform_id": platform_id,
+        "ok": not blockers,
+        "blockers": blockers,
+        "warnings": warnings,
+        "checklist": checklist,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Search / keyword SEO readiness check (AC-09)
+# ---------------------------------------------------------------------------
+
+def _normalise_keywords(keywords: Iterable[str] | str | None) -> list[str]:
+    if keywords is None:
+        return []
+    if isinstance(keywords, str):
+        raw_terms: Iterable[Any] = re.split(r"[,，、;；\s]+", keywords)
+    else:
+        raw_terms = keywords
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_terms:
+        term = str(raw).strip()
+        if not term:
+            continue
+        key = term.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(term)
+    return out
+
+
+def audit_search_readiness(
+    platform_id: str,
+    title: str,
+    body: str,
+    *,
+    keywords: Iterable[str] | str | None = None,
+) -> dict[str, Any]:
+    """Offline search / keyword SEO readiness check (AC-09).
+
+    Advisory only: returns measured fields plus warnings, never blockers. When
+    ``keywords`` is omitted, the top 3-5 candidate terms are derived from the
+    title and body via :func:`keyword_scores` / :func:`suggest_tags`.
+
+    Measured fields:
+    * ``title_front_loaded``: primary keyword appears in the first 20 chars of
+      the title.
+    * ``lead_200_covered``: primary keyword appears naturally in the first 200
+      visible chars of the body.
+    * ``heading_count`` / ``structure_ok``: count of ``##`` / ``###`` headings;
+      long-form platforms need at least 2 headings.
+    * ``missing_keywords``: target keywords absent from the body.
+    """
+    title_text = title or ""
+    body_text = body or ""
+    supplied = _normalise_keywords(keywords)
+    if supplied:
+        effective = supplied
+        source = "supplied"
+    else:
+        effective = suggest_tags(title_text, body_text, 5)
+        if not effective:
+            # Fall back to title terms if the body has no repeated candidates.
+            effective = list(keyword_scores(title_text))[:5]
+        source = "derived"
+
+    primary = effective[0] if effective else ""
+    primary_lower = primary.lower()
+
+    title_front_loaded = bool(primary_lower) and primary_lower in title_text[:20].lower()
+    visible_lead = " ".join(_strip_markup(body_text).split())[:200]
+    lead_200_covered = bool(primary_lower) and primary_lower in visible_lead.lower()
+
+    heading_count = len(MARKDOWN_HEADING.findall(body_text))
+    longform = platform_id in LONGFORM_STRUCTURE_PLATFORMS
+    structure_ok = heading_count >= 2 if longform else True
+
+    body_lower = body_text.lower()
+    missing_keywords = [kw for kw in effective if kw.lower() not in body_lower]
+
+    warnings: list[str] = []
+    if not effective:
+        warnings.append("NO_KEYWORD_CANDIDATES")
+    else:
+        if not title_front_loaded:
+            warnings.append(f"PRIMARY_KEYWORD_NOT_IN_TITLE_FRONT:{primary}")
+        if not lead_200_covered:
+            warnings.append(f"PRIMARY_KEYWORD_NOT_IN_LEAD_200:{primary}")
+    if longform and not structure_ok:
+        warnings.append(f"HEADING_STRUCTURE_BELOW_MIN:{heading_count}<2")
+    for kw in missing_keywords:
+        warnings.append(f"TARGET_KEYWORD_MISSING:{kw}")
+
+    score = 0
+    if title_front_loaded:
+        score += 30
+    if lead_200_covered:
+        score += 30
+    if structure_ok:
+        score += 20
+    if effective:
+        covered = len(effective) - len(missing_keywords)
+        score += round(20 * covered / len(effective))
+
+    return {
+        "platform_id": platform_id,
+        "advisory_only": True,
+        "blockers": [],
+        "keywords_source": source,
+        "target_keywords": effective,
+        "primary_keyword": primary or None,
+        "title_front_loaded": title_front_loaded,
+        "lead_200_covered": lead_200_covered,
+        "heading_count": heading_count,
+        "structure_ok": structure_ok,
+        "missing_keywords": missing_keywords,
+        "search_coverage_score": score,
+        "warnings": warnings,
+    }
