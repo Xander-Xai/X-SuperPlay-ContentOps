@@ -1,7 +1,7 @@
 # 七平台图文工作流整改 Spec、验收标准与进度台账
 
-> **状态**：ACTIVE（Wave 1 已落地验证；Wave 2 派发中；Wave 3 等待 Owner 外部实测与决策）
-> **最后更新**：2026-12-24
+> **状态**：ACTIVE（Wave 1 与 Wave 2 全部工程项 `G7-01`~`G7-13` 已落地验证关闭；仅剩 Wave 3 需 Owner 外部操作与决策）
+> **最后更新**：2026-12-24 21:15
 > **所在分支**：`feat/x-articles-wechatsync-draft`（PR #420）
 > **关联契约**：[SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) · [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md) · [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) · [PLAN-AI-CONTENT-OPS.md](PLAN-AI-CONTENT-OPS.md)
 
@@ -35,16 +35,16 @@
 
 ---
 
-### Wave 2：自媒体一线运营护栏、图文实验与通道韧性增强（派发 Claude Code + OpenCode 并行实施）
+### Wave 2：自媒体一线运营护栏、图文实验与通道韧性增强（Claude Code + OpenCode 并行完成，已合并验收）
 
-| 编号 | 问题与 Spec 要求 | 验收标准（AC） | 负责 Agent | 允许修改范围（避免冲突） | 当前状态 |
+| 编号 | 问题与 Spec 要求 | 验收标准（AC） | 负责 Agent | 证据 / 提交 | 当前状态 |
 | --- | --- | --- | --- | --- | --- |
-| **G7-08** | **发布前合规前置审计**：将极限词/震惊党、站外导流/联系方式、AI 声明冲突（如头条 AI 稿不得声明原创）、图片 ALT 缺失固化为确定性审计 | **AC-08**：`platform_audit.audit_platform_compliance()` 离线返回结构化 `blockers`/`warnings`/`checklist`；接入 `copy_review.py`（单稿与 `--batch`）且不破坏既有单测 | **Claude Code (`claude`)** | `src/contentops/platforms/platform_audit.py`、`scripts/copy_review.py` | `IN_PROGRESS` |
-| **G7-09** | **搜索/关键词 SEO 就绪检查**：补齐“标题前 12–20 字核心词 + 首段 200 字关键词自然出现 + H2/H3 结构密度”的离线检查 | **AC-09**：`platform_audit.audit_search_readiness()` 支持自动提取与可选 `target_keywords`，输出可读性/搜索覆盖评分与缺失词提示，并接入 `copy_review.py` 审稿报告 | **Claude Code (`claude`)** | `src/contentops/platforms/platform_audit.py`、`scripts/copy_review.py` | `IN_PROGRESS` |
-| **G7-10** | **`ops_brief.py` 一屏运营控制台整合**：汇总 7 通道离线健康态、规则时效、首发声明提醒与按阶段归类的今日待办队列 | **AC-10**：`ops_brief.py` 的 JSON/Text/HTML 输出包含 `channel_health` 摘要与待办清单；零网络、零浏览器、零密钥打印；新增 `tests/test_graphic_compliance_seo_ops.py` 接入 CI 并全绿 | **Claude Code (`claude`)** | `scripts/ops_brief.py`、`tests/test_graphic_compliance_seo_ops.py`、`.github/workflows/ci.yml` | `IN_PROGRESS` |
-| **G7-11** | **图文标题/封面有界 A/B 实验**：扩展 `editorial_experiments.py` 覆盖 7 个图文平台与 `title`/`cover`/`hook`/`cta`/`posting_time` 变量 | **AC-11**：支持 `format="graphic"` 与 7 图文平台；保持 DNA 不可变、`minimum_valid_per_arm: 5`、`publish_authorized: false`；原有视频实验测试 `test_editorial_experiments.py` 100% 通过 | **OpenCode (`opencode`)** | `scripts/editorial_experiments.py` | `IN_PROGRESS` |
-| **G7-12** | **失败自动落盘人工降级卡片 + 头条交付回归固化**：批交付单平台失败时在目标项目下写出 `receipts/manual-fallback-<platform>.md`，并固化 `TOUTIAO-1024-DELIVERY.md` 关键坑点回归 | **AC-12**：`batch_deliver.py` 执行失败时自动写出只含 `project://` 逻辑路径与合规清单的降级 Markdown 卡片；回归测试覆盖头条外链编号、标题党阻断与单图封面校验 | **OpenCode (`opencode`)** | `scripts/batch_deliver.py`、`tests/test_graphic_experiments_fallback.py` | `IN_PROGRESS` |
-| **G7-13** | **平台规则台账 CI 自检守护**：将 `rules_provenance` 时效与 `compliance` 完整性纳入 `platform_delivery.py self-test` | **AC-13**：`platform_delivery.py self-test` 新增 `platform_rules_fresh` 与 `platform_compliance_complete` 检查并全部通过；新增 `tests/test_graphic_experiments_fallback.py` 接入 CI 并全绿 | **OpenCode (`opencode`)** | `scripts/platform_delivery.py`、`tests/test_graphic_experiments_fallback.py`、`.github/workflows/ci.yml` | `IN_PROGRESS` |
+| **G7-08** | **发布前合规前置审计**：将极限词/震惊党、站外导流/联系方式、AI 声明冲突（如头条 AI 稿不得声明原创）、图片 ALT 缺失固化为确定性审计 | **AC-08**：`platform_audit.audit_platform_compliance()` 离线返回结构化 `blockers`/`warnings`/`checklist`；接入 `copy_review.py`（单稿与 `--batch`）且不破坏既有单测 | **Claude Code (`claude`)** | `d061fac4` (`platform_audit.py`、`copy_review.py`、`test_graphic_compliance_seo_ops.py`) | `DONE` |
+| **G7-09** | **搜索/关键词 SEO 就绪检查**：补齐“标题前 12–20 字核心词 + 首段 200 字关键词自然出现 + H2/H3 结构密度”的离线检查 | **AC-09**：`platform_audit.audit_search_readiness()` 支持自动提取与可选 `target_keywords`，输出可读性/搜索覆盖评分与缺失词提示，并接入 `copy_review.py` 审稿报告 | **Claude Code (`claude`)** | `d061fac4` (`platform_audit.py`、`copy_review.py`、`test_graphic_compliance_seo_ops.py`) | `DONE` |
+| **G7-10** | **`ops_brief.py` 一屏运营控制台整合**：汇总 7 通道离线健康态、规则时效、首发声明提醒与按阶段归类的今日待办队列 | **AC-10**：`ops_brief.py` 的 JSON/Text/HTML 输出包含 `channel_health` 摘要与待办清单；零网络、零浏览器、零密钥打印；新增 `tests/test_graphic_compliance_seo_ops.py` 接入 CI 并全绿 | **Claude Code (`claude`)** | `d061fac4` (`ops_brief.py`、`test_graphic_compliance_seo_ops.py`、`ci.yml`) | `DONE` |
+| **G7-11** | **图文标题/封面有界 A/B 实验**：扩展 `editorial_experiments.py` 覆盖 7 个图文平台与 `title`/`cover`/`hook`/`cta`/`posting_time` 变量 | **AC-11**：支持 `format="graphic"` 与 7 图文平台；保持 DNA 不可变、`minimum_valid_per_arm: 5`、`publish_authorized: false`；原有视频实验测试 `test_editorial_experiments.py` 100% 通过 | **OpenCode (`opencode`)** | `4c26d2e4` (`editorial_experiments.py`、`test_graphic_experiments_fallback.py`) | `DONE` |
+| **G7-12** | **失败自动落盘人工降级卡片 + 头条交付回归固化**：批交付单平台失败时在目标项目下写出 `receipts/manual-fallback-<platform>.md`，并固化 `TOUTIAO-1024-DELIVERY.md` 关键坑点回归 | **AC-12**：`batch_deliver.py` 执行失败时自动写出只含 `project://` 逻辑路径与合规清单的降级 Markdown 卡片；回归测试覆盖头条外链编号、标题党阻断与单图封面校验 | **OpenCode (`opencode`)** | `4c26d2e4` (`batch_deliver.py`、`test_graphic_experiments_fallback.py`) | `DONE` |
+| **G7-13** | **平台规则台账 CI 自检守护**：将 `rules_provenance` 时效与 `compliance` 完整性纳入 `platform_delivery.py self-test` | **AC-13**：`platform_delivery.py self-test` 新增 `platform_rules_fresh` 与 `platform_compliance_complete` 检查并全部通过；新增 `tests/test_graphic_experiments_fallback.py` 接入 CI 并全绿 | **OpenCode (`opencode`)** | `4c26d2e4` (`platform_delivery.py`、`test_graphic_experiments_fallback.py`、`ci.yml`) | `DONE` |
 
 ---
 
@@ -79,4 +79,6 @@
 | 时间 | 阶段 | 执行方 | 进展与验证摘要 |
 | --- | --- | --- | --- |
 | 2026-12-24 18:36 | Wave 1 | Coordinator | 完成 G7-01 ~ G7-07 修复、文档同步与 `test_graphic_audit_fixes.py`；`dev_check.py` 11/11 PASS，`self-test` 27/27 PASS，`health` 7/7 `READY_LOCAL`。 |
-| 2026-12-24 20:55 | Wave 2 启动 | Coordinator → Claude Code & OpenCode | 建立本 Spec 与验收标准文档，准备提交 Wave 1 基线并派发 Claude Code（G7-08~10）与 OpenCode（G7-11~13）并行实施。 |
+| 2026-12-24 20:55 | Wave 2 启动 | Coordinator → Claude Code & OpenCode | 建立本 Spec 与验收标准文档，提交 Wave 1 基线（`f242680d`、`d4448b98`）并派发 Claude Code（`ctx_d3ef4a671b61`）与 OpenCode（`ctx_29c2c6e75851`）并行实施。 |
+| 2026-12-24 21:03 | Wave 2 Track A | Claude Code (`claude`) | 完成 G7-08/09/10，commit `d061fac4` fast-forward 合并至主分支；`test_graphic_compliance_seo_ops.py` 17/17 OK。 |
+| 2026-12-24 21:14 | Wave 2 Track B & 总验收 | OpenCode (`opencode`) + Coordinator | 完成 G7-11/12/13，cherry-pick 为 `4c26d2e4` 并解决 `.github/workflows/ci.yml` 邻行合并；全量回归（129+ 用例）与 `platform_delivery.py self-test` 29/29 PASS、`health` 7/7 `READY_LOCAL`、`ops_brief.py --json` 7/7 `OK`、`dev_check.py` 11/11 PASS。Wave 1 + Wave 2 全部工程项关闭，进入 Wave 3 Owner 交互收口。 |
