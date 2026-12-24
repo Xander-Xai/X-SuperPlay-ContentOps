@@ -189,6 +189,26 @@ def shape_metadata(
     return shaped
 
 
+def _measured_aspect(media: dict[str, Any]) -> tuple[int, int, str]:
+    from fractions import Fraction
+
+    try:
+        width, height = media["width"], media["height"]
+        if (isinstance(width, bool) or isinstance(height, bool)
+                or int(width) != float(width) or int(height) != float(height)
+                or min(int(width), int(height)) <= 0):
+            raise ValueError
+        width, height = int(width), int(height)
+        exact = media.get("aspect")
+        ratio = (Fraction(str(exact).replace(":", "/")) if exact is not None
+                 else Fraction(width, height))
+        if ratio <= 0:
+            raise ValueError
+        return width, height, f"{ratio.numerator}:{ratio.denominator}"
+    except (KeyError, ValueError, TypeError, OverflowError, ZeroDivisionError):
+        return 0, 0, "UNKNOWN"
+
+
 def build(
     *,
     project_id: str,
@@ -197,6 +217,8 @@ def build(
     thumbnails: dict[str, str] | None = None,
     supplied_args: dict[str, str] | None = None,
     platforms: list[str] | None = None,
+    project_copy: dict[str, Any] | None = None,
+    native_bilibili_horizontal: bool = False,
     hook_s: float | None = None,
 ) -> dict[str, Any]:
     """Assemble the full per-platform package from a probe + DNA.
@@ -221,19 +243,33 @@ def build(
         }
 
     duration = float(media.get("duration_s") or 0.0)
-    width = int(media.get("width") or 0)
-    height = int(media.get("height") or 0)
+    width, height, aspect = _measured_aspect(media)
     size_mb = round(int(media.get("size_bytes") or 0) / (1024 * 1024), 2)
-    aspect = ""
-    if width and height:
-        aspect = "9:16" if height > width else ("16:9" if width > height else "1:1")
 
     entries: list[dict[str, Any]] = []
     blockers: list[str] = []
 
     for pid in chosen:
-        shaped = shape_metadata(pid, dna, hook_s=hook_s)
+        # DNA defines audience and constraints, never the subject of this episode.
+        item = (project_copy or {}).get(pid)
+        fields = ("title", "description")
+        valid = (isinstance(item, dict)
+                 and all(isinstance(item.get(f), str) and item[f].strip() for f in fields)
+                 and isinstance(item.get("hashtags"), list)
+                 and all(isinstance(tag, str) and tag.strip() for tag in item["hashtags"]))
+        item = item if valid else {"title": "", "description": "", "hashtags": []}
+        # Even a CTA is public copy. Do not append a generic, unsigned account CTA.
+        draft = {**dna, **{f: item[f] for f in (*fields, "hashtags")}, "platform_roles": {}}
+        shaped = shape_metadata(pid, draft, hook_s=hook_s)
         issues = list(shaped["issues"])
+        if not valid:
+            issues.append({"code": "PROJECT_PLATFORM_COPY_REQUIRED", "field": "metadata",
+                           "severity": video_specs.ISSUE_BLOCKER,
+                           "detail": "请准备并签审本项目此平台的标题、简介和标签，不使用账号示例文案。"})
+        if not 0 < duration < float("inf") or not int(media.get("size_bytes") or 0) > 0:
+            issues.append({"code": "MEDIA_MEASUREMENTS_REQUIRED", "field": "media",
+                           "severity": video_specs.ISSUE_BLOCKER,
+                           "detail": "未取得成片的有效时长或文件长度。"})
         issues.extend(video_specs.check(
             pid,
             title=shaped["title"],
@@ -242,6 +278,7 @@ def build(
             duration_s=duration,
             size_mb=size_mb,
             aspect=aspect,
+            native_bilibili_horizontal=native_bilibili_horizontal,
             hook_s=hook_s,
             present_thumbnails=present_thumbs,
             supplied_args=supplied_args,
@@ -277,6 +314,7 @@ def build(
             "width": width,
             "height": height,
             "aspect": aspect,
+            "geometry_basis": media.get("geometry_basis"),
             "size_mb": size_mb,
             "sha256": str(media.get("sha256") or ""),
         },

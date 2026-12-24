@@ -133,7 +133,8 @@ def main() -> int:
                     mark = "connected" if item["connected"] else "not-connected"
                     print(f"{item['platform_id']:<22} {mark:<14} {item['publish_mode']}")
                     for command in item["commands"]:
-                        print(f"  {command['script']}  {command['effect']}")
+                        argv = " ".join([command["script"], *command.get("args", [])])
+                        print(f"  {argv}  {command['effect']}")
                     print("  publish_authorized=false production_ready=false skill_declared=false")
     except RegistryError as exc:
         print(f"BLOCKED {exc.code}: {exc.detail}", file=sys.stderr)

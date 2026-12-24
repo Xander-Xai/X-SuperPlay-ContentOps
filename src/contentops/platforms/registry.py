@@ -396,7 +396,9 @@ _SCRIPT_EFFECTS = {
     "gzh_deliver.py": "draft",
     "zhihu_deliver.py": "draft",
     "csdn_deliver.py": "draft",
-    "video_deliver.py": "upload-video",
+    "platform_adapt.py": "platform_plan",
+    "produce_video.py": "video_production",
+    "video_deliver.py": "offline_video_package",
 }
 
 
@@ -422,6 +424,14 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             if not (Path(root) / script).is_file():
                 continue
             effect = _SCRIPT_EFFECTS.get(Path(script).name, "describe")
+            if entry.pipeline == "VIDEO" and effect in ("platform_plan", "video_production", "offline_video_package"):
+                arguments = {"platform_plan": ["plan", "--project", "<project>", "--platform", name, "--no-write"],
+                             "video_production": ["--project", "<project>", "--mode", "STRICT"],
+                             "offline_video_package": ["plan", "--project", "<project>", "--platforms", name]}
+                commands.append({"script": script, "effect": effect, "args": arguments[effect],
+                                 "role": "primary" if effect == "video_production" else "support",
+                                 "requires_execute": effect == "video_production"})
+                continue
             commands.append({
                 "script": script,
                 "effect": effect,
@@ -454,6 +464,8 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
             "publish_mode": entry.publish_mode,
             "metrics": entry.metrics,
             "commands": commands,
+            **({"primary_command": next((c["script"] for c in commands if c.get("role") == "primary"), None)}
+               if entry.pipeline == "VIDEO" else {}),
             "connected": bool(commands),
             "publish_authorized": False,
             "production_ready": False,

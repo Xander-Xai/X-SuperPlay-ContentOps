@@ -24,6 +24,8 @@ Exit codes: 0 = verified/plan printed, 4 = BLOCKED.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import sys
 from pathlib import Path
@@ -31,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.platforms.registry import workflow_routes  # noqa: E402
+from contentops.platforms.registry import load_platforms, workflow_routes  # noqa: E402
 
 _ROUTE = {"gzh": "wechat_article", "x": "x"}
 
@@ -57,16 +59,19 @@ def main(argv=None) -> int:
     parser.add_argument("--account", default=None, help="x only: account JSON path")
     parser.add_argument("--project", default=None, help="project directory for x, or the finished film for video handoff")
     parser.add_argument("--handoff", action="store_true",
-                        help="video only: pack the finished film and build the Xiaohongshu argv. Does not run the uploader.")
+                        help="video only: delegate reviewed local packaging, never an uploader or draft.")
+    parser.add_argument("--platform", action="append", default=[], help="video handoff: select a target (repeatable)")
+    parser.add_argument("--tid", default="", help="video handoff: chosen Bilibili category")
+    parser.add_argument("--thumbnails", action="store_true", help="video handoff: mechanical frame previews")
+    parser.add_argument("--variant", choices=("horizontal", "vertical"), help="video handoff: require exact orientation")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     if args.workflow == "video":
+        known = load_platforms(ROOT)
         routes = [
             item for item in workflow_routes(ROOT)
-            if item["platform_id"] in {
-                "douyin", "bilibili", "xiaohongshu_video", "shipinhao", "youtube",
-            }
+            if item["platform_id"] in known and known[item["platform_id"]].pipeline == "VIDEO"
         ]
         result = {
             "schema": "contentops.video-workflow-status/v1",
@@ -80,7 +85,7 @@ def main(argv=None) -> int:
             if not args.project:
                 result["state"] = "BLOCKED"
                 result["code"] = "PROJECT_REQUIRED"
-                result["detail"] = "小红书投递需要已完成的项目目录"
+                result["detail"] = "视频本地交接需要现有项目目录"
                 print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else result)
                 return 4
             import importlib.util
@@ -88,24 +93,24 @@ def main(argv=None) -> int:
                 "video_deliver", ROOT / "scripts" / "video_deliver.py")
             deliver = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(deliver)
-            video_ids = [
-                item["platform_id"] for item in routes
-                if any(command["script"] == "scripts/video_deliver.py" for command in item["commands"])
-            ]
-            joined = ",".join(video_ids)
-            pack_code = deliver.main(["pack", "--project", args.project, "--platforms", joined])
-            dispatch_code = deliver.main([
-                "dispatch", "--project", args.project, "--platforms", joined,
-            ])
-            result["handoff"] = {
-                "platform_ids": video_ids,
-                "pack_exit": pack_code,
-                "dispatch_exit": dispatch_code,
-                "execute": False,
-                "publish_authorized": False,
-                "production_ready": False,
-            }
-            result["state"] = "HANDOFF_READY" if pack_code == 0 else "BLOCKED"
+            # Legacy entry delegates to one packer. No registry-wide fan-out, no
+            # uploader argv and no second attempt if the packer blocks.
+            options = ["pack", "--project", args.project]
+            if args.platform:
+                options.extend(["--platforms", ",".join(args.platform)])
+            if args.tid:
+                options.extend(["--tid", args.tid])
+            if args.variant:
+                options.extend(["--variant", args.variant])
+            if args.thumbnails:
+                options.append("--thumbnails")
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                pack_code = deliver.main(options)
+            packet = json.loads(output.getvalue())
+            result["handoff"] = {"platform_ids": [row["platform_id"] for row in packet.get("platforms", [])],
+                                 "package": packet, "pack_exit": pack_code, "execute": False,
+                                 "publish_authorized": False, "production_ready": False}
+            result["state"] = "LOCAL_HANDOFF_READY" if pack_code == 0 else "BLOCKED"
         print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else result)
         return 0 if result["state"] != "BLOCKED" else 4
 

@@ -1059,8 +1059,13 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
             build_options.append(options)
             local_assets.import_local_assets(options["assets_dir"], target, repo_root=root)
             (target / "final").mkdir(parents=True, exist_ok=True)
-            (target / "final" / "demo-project.mp4").write_bytes(b"rendered bytes")
-            report = {"overall": "PASS", "graded_target": "project://final/demo-project.mp4"}
+            video = target / "final" / "demo-project.mp4"
+            video.write_bytes(b"rendered bytes")
+            report = {
+                "overall": "PASS",
+                "graded_target": "project://final/demo-project.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            }
             (target / "receipts").mkdir(exist_ok=True)
             (target / "receipts" / "qc-report-demo-project.json").write_text(
                 json.dumps(report), encoding="utf-8")
@@ -1137,6 +1142,7 @@ def test_producer_review_mode_renders_local_draft_for_review():
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(json.dumps({
                 "graded_target": f"project://final/{target.name}.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                 "overall": "PASS"}), encoding="utf-8")
             return {"stages": {"visual_qc": {"state": "PASS"}},
                     "stage_timings_seconds": {"motion": 1.0},

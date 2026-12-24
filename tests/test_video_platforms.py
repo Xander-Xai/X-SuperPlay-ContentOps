@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for the VIDEO delivery line and the graphic delivery gate.
 
-Nothing here touches the network, ffmpeg, a browser or an uploader. The point is
+Nothing here touches the network, a browser or an uploader. Completion tests\nuse FFmpeg offline on synthetic fixtures. The point is
 that shaping rules, blockers and authorization answers are decisions made in
 code, so they can be asserted instead of eyeballed in a browser form.
 
@@ -10,7 +10,9 @@ Run: python tests/test_video_platforms.py
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -177,6 +179,7 @@ def test_package_state_is_blocked_when_any_platform_blocks() -> None:
     package = video_package.build(
         project_id="p", account=DNA_1024, media=MEDIA,
         platforms=["douyin", "bilibili"],
+        project_copy={p: {"title": "本期样例", "description": "本期内容", "hashtags": []} for p in ("douyin", "bilibili")},
         supplied_args={"category": "231"},
     )
     states = {e["platform_id"]: e["state"] for e in package["platforms"]}
@@ -190,6 +193,7 @@ def test_package_state_is_blocked_when_any_platform_blocks() -> None:
 def test_package_never_claims_authorization_even_when_clean() -> None:
     package = video_package.build(
         project_id="p", account=DNA_1024, media=MEDIA,
+        project_copy={"xiaohongshu_video": {"title": "本期样例", "description": "本期内容", "hashtags": []}},
         platforms=["xiaohongshu_video"], thumbnails={"3:4": "x.png"},
     )
     assert package["state"] == video_package.STATE_READY, package["blockers"]
@@ -285,7 +289,8 @@ def test_douyin_needs_a_policy_acknowledgement_on_top_of_the_grant() -> None:
         "douyin", package_state="READY_FOR_HANDOFF", execute_requested=True,
         grant=grant, cookie_ready=True,
     )
-    assert allowed.outcome == video_delivery.ELIGIBLE, allowed.reasons
+    assert allowed.outcome == video_delivery.REFUSED, allowed.reasons
+    assert any("DRAFT_ONLY_BOUNDARY" in r for r in allowed.reasons)
 
 
 def test_missing_login_is_refused_with_the_expected_path() -> None:
@@ -396,7 +401,8 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
         package = {
             "project": "p",
             "account": "acct",
-            "video": "v.mp4",
+            "path_contract": "project-relative/v1",
+            "video": "project://final/v.mp4",
             "platforms": [{
                 "platform_id": "bilibili",
                 "state": video_package.STATE_READY,
@@ -404,9 +410,11 @@ def test_a_refused_dispatch_never_runs_the_uploader() -> None:
             }],
         }
         args = argparse.Namespace(
-            grant="", platforms="", account="", variant="vertical", tid="",
+            grant="", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=True, sau_cmd="sau", timeout=5,
         )
+        (project / "final").mkdir(exist_ok=True)
+        (project / "final/v.mp4").touch()
         ran: List[str] = []
 
         def _forbidden(*_a: object, **_k: object) -> object:
@@ -441,7 +449,8 @@ def _dispatch_with_grant(grant, *, execute=True):
         package = {
             "project": "p",
             "account": "acct",
-            "video": "v.mp4",
+            "path_contract": "project-relative/v1",
+            "video": "project://final/v.mp4",
             "video_sha256": "sha-abc",
             "platforms": [{
                 "platform_id": "bilibili",
@@ -450,9 +459,11 @@ def _dispatch_with_grant(grant, *, execute=True):
             }],
         }
         args = argparse.Namespace(
-            grant="grant.json", platforms="", account="", variant="vertical", tid="",
+            grant="grant.json", platforms="", account="", variant=None, tid="",
             draft=False, headed=False, execute=execute, sau_cmd="sau", timeout=5,
         )
+        (project / "final").mkdir(exist_ok=True)
+        (project / "final/v.mp4").touch()
         ran: List[object] = []
 
         class _Done:
@@ -491,7 +502,7 @@ def test_forged_expired_or_unbound_grant_cannot_run_the_uploader() -> None:
         assert payload["results"][0]["outcome"] == video_delivery.REFUSED, payload
 
 
-def test_a_bound_unexpired_grant_is_accepted() -> None:
+def test_a_bound_unexpired_grant_does_not_authorize_a_public_post() -> None:
     grant = {
         "issuer": "founder",
         "expires_at": "2099-01-01T00:00:00Z",
@@ -500,9 +511,9 @@ def test_a_bound_unexpired_grant_is_accepted() -> None:
         "platforms": {"bilibili": {"execute": True}},
     }
     payload, ran = _dispatch_with_grant(grant)
-    assert len(ran) == 1, ran
+    assert ran == [], ran
     assert payload["grant_verified"] is True, payload
-    assert payload["results"][0]["outcome"] == "UPLOADER_EXIT_0", payload
+    assert payload["results"][0]["outcome"] == video_delivery.REFUSED, payload
 
 
 def test_authorization_rejects_expired_and_wider_scope() -> None:
@@ -523,6 +534,422 @@ def test_authorization_rejects_expired_and_wider_scope() -> None:
     assert not ok and "AUTHORIZATION_EXPIRED" in errors, errors
     ok, errors = verify(dict(base, scope="publish"), draft)
     assert not ok and "AUTHORIZATION_SCOPE_NOT_DRAFT" in errors, errors
+
+
+def _test_media(path: Path, color: str, duration: int, size: str = "144x256") -> None:
+    from process_utils import hidden_run
+
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
+         f"color=c={color}:s={size}:r=12:d={duration}", "-c:v", "libx264",
+         "-threads", "1", "-pix_fmt", "yuv420p", str(path)],
+        timeout=30,
+    )
+    assert result.returncode == 0
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(path),
+         "-f", "null", "-"], timeout=30,
+    )
+    assert result.returncode == 0
+
+
+def _select_media(project: Path, video: Path) -> str:
+    target = f"project://final/{video.name}"
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    qc = f"qc-report-{video.stem}.json"
+    receipts = project / "receipts"
+    receipts.mkdir(exist_ok=True)
+    (receipts / qc).write_text(json.dumps({
+        "schema": "contentops.qc-canonical/v1", "currency": "CURRENT", "overall": "PASS",
+        "graded_target": target, "graded_video_sha256": digest,
+    }), encoding="utf-8")
+    (receipts / "produce-video.json").write_text(json.dumps({
+        "schema": "contentops.produce-video/v1", "state": "QC_PASSED", "mode": "STRICT",
+        "video": target, "video_sha256": digest, "qc_receipt": qc,
+    }), encoding="utf-8")
+    return digest
+
+
+def _cli(project: Path, verb: str, *options: str) -> tuple[int, dict]:
+    from process_utils import hidden_run
+
+    run = hidden_run(
+        [sys.executable, str(ROOT / "scripts/video_deliver.py"), verb, "--project",
+         str(project), *options], capture_output=True, text=True, encoding="utf-8",
+        timeout=60,
+    )
+    return run.returncode, json.loads(run.stdout)
+
+
+def test_video_cli_binds_real_media_and_refuses_stale_selection() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        approved = final / "z-reviewed.mp4"
+        backup = final / "a-backup.mp4"
+        _test_media(backup, "red", 2)
+        _test_media(approved, "blue", 1)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("VIDEO_SELECTION_REQUIRED"), info
+        code, info = _cli(project, "plan", "--diagnostic-video", backup.name)
+        assert code == 0 and info["state"] == "DIAGNOSTIC_ONLY", info
+        assert not (project / "06_delivery").exists()
+        digest = _select_media(project, approved)
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["sha256"] == digest
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["media"]["duration_s"] == 1.0
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review = project / "receipts" / "human-review.json"
+        approve = {"decision": "APPROVE", "reviewer": "synthetic fixture",
+                   "reviewed_at": "2026-12-19T00:00:00Z", "video_target": info["video_selection"]["target"]}
+        review.write_text(json.dumps(approve), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "AWAITING_VIDEO_REVIEW"
+        review.write_text(json.dumps({**approve, "video_sha256": digest}), encoding="utf-8")
+        assert _cli(project, "status")[1]["video_review"] == "APPROVED_CURRENT_VIDEO"
+        # Reverse filename and creation order. The recorded output still wins.
+        selected_bytes, backup_bytes = approved.read_bytes(), backup.read_bytes()
+        approved.unlink()
+        backup.unlink()
+        approved, backup = final / "a-reviewed.mp4", final / "z-backup.mp4"
+        approved.write_bytes(selected_bytes)
+        backup.write_bytes(backup_bytes)
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert _select_media(project, approved) == digest
+        code, info = _cli(project, "status")
+        assert code == 2 and info["reason"].startswith("STALE_VIDEO_PACKAGE"), info
+        _, info = _cli(project, "pack")
+        assert info["video_selection"]["target"].endswith(approved.name)
+        assert info["video_sha256"] == digest
+        assert info["video_review"] == "AWAITING_VIDEO_REVIEW"
+        code, info = _cli(project, "plan", "--variant", "horizontal")
+        assert code == 2 and info["reason"].startswith("VARIANT_SELECTION_REQUIRED"), info
+        shutil.copyfile(backup, approved)
+        for verb in ("plan", "pack", "status"):
+            code, info = _cli(project, verb)
+            assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_CHANGED"), info
+            assert not info["production_ready"] and not info["publish_authorized"]
+        approved.unlink()
+        code, info = _cli(project, "plan")
+        assert code == 2 and info["reason"].startswith("SELECTED_VIDEO_MISSING"), info
+        assert backup.is_file()
+
+
+def test_explicit_orientation_uses_one_current_approved_native_mp4() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        config = project / "project.yaml"
+        config.write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        portrait = project / "final/portrait.mp4"
+        landscape = project / "final/landscape.mp4"
+        _test_media(portrait, "green", 1)
+        _test_media(landscape, "blue", 1, size="1920x1080")
+        _select_media(project, portrait)
+        for verb in ("plan", "pack", "status", "dispatch"):
+            code, refusal = _cli(project, verb, "--variant", "horizontal")
+            assert code == 2 and refusal["reason"].startswith("VARIANT_SELECTION_REQUIRED"), refusal
+            assert "platforms" not in refusal and "results" not in refusal
+        _, diag = _cli(project, "plan", "--diagnostic-video", landscape.name, "--variant", "horizontal")
+        assert diag["state"] == "DIAGNOSTIC_ONLY" and diag["variant_selection"]["actual"] == "horizontal"
+
+        digest = _select_media(project, landscape)
+        config.write_text("account_slug: x-superplay-1024\ntarget:\n  platform: bilibili\n"
+                          "  resolution: 1920x1080\n  native_relayout: true\n", encoding="utf-8")
+        (project / "script/storyboard.json").write_text('{"size":"1920x1080"}', encoding="utf-8")
+        qc = project / "receipts/qc-report-landscape.json"
+        loaded = json.loads(qc.read_text(encoding="utf-8"))
+        _, info = _cli(project, "plan", "--variant", "horizontal")
+        assert info["reason"].startswith("VARIANT_NATIVE_QC_REQUIRED"), info
+        loaded["checks"] = [{"id": "native_storyboard_source_geometry", "ok": True}]
+        qc.write_text(json.dumps(loaded), encoding="utf-8")
+        _, info = _cli(project, "plan", "--variant", "horizontal")
+        assert info["reason"].startswith("VIDEO_REVIEW_REQUIRED"), info
+        approval = project / "receipts/human-review.json"
+        approval.write_text(json.dumps({
+            "decision": "APPROVE", "reviewer": "synthetic fixture", "reviewed_at": "2026-12-19T00:00:00Z",
+            "video_target": "project://final/landscape.mp4", "video_sha256": digest,
+        }), encoding="utf-8")
+        code, info = _cli(project, "plan", "--variant", "horizontal")
+        assert code == 0 and info["variant_selection"]["width"] == 1920, info
+        assert info["video_selection"]["sha256"] == digest
+        bili = next(row for row in info["platforms"] if row["platform_id"] == "bilibili")
+        assert "ASPECT_MISMATCH" not in bili["issues"]
+        assert _cli(project, "plan", "--variant", "vertical")[1]["reason"].startswith("VARIANT_SELECTION_REQUIRED")
+        landscape.write_bytes(b"unreadable synthetic MP4")
+        _, invalid = _cli(project, "plan", "--diagnostic-video", landscape.name, "--variant", "horizontal")
+        assert invalid["reason"].startswith("SELECTED_VIDEO_UNREADABLE")
+        assert _cli(project, "plan", "--variant", "horizontal")[1]["reason"].startswith("SELECTED_VIDEO_CHANGED")
+
+
+def test_explicit_orientation_measures_sar_before_rotation() -> None:
+    from process_utils import hidden_run
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        final = project / "final"
+        final.mkdir()
+        coded = final / "anamorphic.mp4"
+        rotated = final / "rotate90.mp4"
+        result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i",
+                             "color=green:s=160x96:d=1", "-vf", "setsar=2/1",
+                             "-c:v", "mpeg4", str(coded)], timeout=30)
+        assert result.returncode == 0, result.stderr
+        result = hidden_run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-display_rotation:v:0",
+                             "90", "-i", str(coded), "-c", "copy", str(rotated)], timeout=30)
+        if result.returncode != 0 and "Unrecognized option" in result.stderr:
+            print("SKIP media display-matrix mux: FFmpeg lacks -display_rotation")
+            return
+        assert result.returncode == 0, result.stderr
+        code, diagnostic = _cli(project, "plan", "--diagnostic-video", rotated.name,
+                                "--variant", "vertical")
+        assert code == 0 and diagnostic["variant_selection"] == {
+            "requested": "vertical", "actual": "vertical", "width": 96, "height": 320,
+        }, diagnostic
+
+
+def test_current_cover_does_not_reuse_older_video_or_seek_past_end() -> None:
+    from PIL import Image
+    from unittest.mock import patch
+    import os
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp) / "项目 cover"
+        project.mkdir()
+        (project / "final").mkdir()
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        video = project / "final/easel.mp4"
+        cue = project / "assets/captions/default.srt"
+        cue.parent.mkdir(parents=True)
+
+        def anchor(end):
+            cue.write_text(f"1\n00:00:00,000 --> 00:00:{end}\nHook\n", encoding="utf-8")
+
+        def pngs(info, fingerprint, expected):
+            assert info["thumbnail_evidence"]["state"] == "CURRENT", info
+            assert info["thumbnail_evidence"]["video_sha256"] == fingerprint
+            assert set(info["thumbnails"]) == {"3:4", "4:3", "16:9"}
+            for ratio, url in info["thumbnails"].items():
+                photo = project / url.removeprefix("project://")
+                assert fingerprint in photo.parts
+                trace = info["thumbnail_evidence"]["images"][ratio]
+                assert hashlib.sha256(photo.read_bytes()).hexdigest() == trace["sha256"]
+                with Image.open(photo) as image:
+                    assert image.size == (trace["width"], trace["height"])
+                    r, _, b = image.convert("RGB").getpixel((image.width // 2, image.height // 2))
+                    assert (b > 200 and r < 30) if expected == "blue" else (r > 200 and b < 30)
+            return {project / url.removeprefix("project://"): (project / url.removeprefix("project://")).read_bytes()
+                    for url in info["thumbnails"].values()}
+
+        with patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+            _test_media(video, "blue", 2)
+            previous_sha = _select_media(project, video)
+            anchor("01,700")
+            _, previous = _cli(project, "pack", "--thumbnails")
+            previous_bytes = pngs(previous, previous_sha, "blue")
+
+            video.unlink()
+            _test_media(video, "red", 1)
+            current_sha = _select_media(project, video)
+            _, refused = _cli(project, "pack", "--thumbnails")
+            assert refused["thumbnails"] == {}
+            assert refused["thumbnail_evidence"]["reason"] == "FRAME_OUTSIDE_VIDEO"
+            assert refused["thumbnail_evidence"]["video_sha256"] == current_sha
+            assert {item: item.read_bytes() for item in previous_bytes} == previous_bytes
+
+            anchor("00,400")
+            _, current = _cli(project, "pack", "--thumbnails")
+            current_bytes = pngs(current, current_sha, "red")
+            assert current_bytes.keys().isdisjoint(previous_bytes)
+            _, status = _cli(project, "status")
+            assert set(status["thumbnails"]) == set(current["thumbnails"])
+            # An unchanged video with a revised anchor cannot reuse stills.
+            anchor("00,990")
+            code, stale_time = _cli(project, "status")
+            assert code == 2 and "STALE_VIDEO_CAPTION_SOURCE" in stale_time["reason"]
+            _, no_frame = _cli(project, "pack", "--thumbnails")
+            assert no_frame["thumbnails"] == {}, no_frame
+            assert no_frame["thumbnail_evidence"]["reason"] == "NO_CURRENT_FRAME", no_frame
+            anchor("00,400")
+            _, packed = _cli(project, "pack", "--thumbnails")
+            assert packed["thumbnails"] == current["thumbnails"]
+            thumbnail = next(iter(current_bytes))
+            thumbnail.write_bytes(next(iter(previous_bytes.values())))
+            for verb in ("status", "dispatch"):
+                code, stale = _cli(project, verb)
+                assert code == 2 and stale["reason"].startswith("STALE_VIDEO_THUMBNAILS"), stale
+                assert "results" not in stale
+
+
+def test_video_package_moves_with_selected_file_and_thumbnails():
+    import os
+    import argparse
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+        home = Path(tmp).resolve()
+        former, moved = home / "旧 项目", home / "新 位置"
+        (former / "final").mkdir(parents=True)
+        (former / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        video = former / "final/clip.mp4"
+        _test_media(video, "blue", 1)
+        digest = _select_media(former, video)
+        review = former / "receipts/human-review.json"
+        review.write_text(json.dumps({"decision": "APPROVE", "reviewer": "fixture",
+            "reviewed_at": "2026-12-19T00:00:00Z", "video_target": "project://final/clip.mp4",
+            "video_sha256": digest}), encoding="utf-8")
+        caption = former / "assets/captions/default.srt"
+        caption.parent.mkdir(parents=True)
+        subtitle_text = "1\n00:00:00,000 --> 00:00:00,400\nFixture\n"
+        caption.write_text(subtitle_text, encoding="utf-8")
+        _, initial = _cli(former, "pack", "--thumbnails")
+        assert initial["thumbnails"] and initial["path_contract"] == "project-relative/v1"
+        shutil.copytree(former, moved)
+        (former / "final/clip.mp4").write_bytes(b"old root now unrelated")
+        caption.write_text("old root caption changed", encoding="utf-8")
+        file = moved / "06_delivery/video-package.json"
+        package = json.loads(file.read_text(encoding="utf-8"))
+        assert former.as_posix() not in json.dumps(package, ensure_ascii=False).replace("\\\\", "/")
+        assert package["video"] == "project://final/clip.mp4"
+        assert all(ref.startswith("project://06_delivery/") for ref in initial["thumbnails"].values())
+        _, status = _cli(moved, "status")
+        assert status["video_review"] == "APPROVED_CURRENT_VIDEO" and status["video_sha256"] == digest
+        assert status["caption_source"]["path"] == "project://assets/captions/default.srt"
+        moved_caption = moved / "assets/captions/default.srt"
+        moved_caption.write_text(subtitle_text.replace("Fixture", "Changed"), encoding="utf-8")
+        assert "STALE_VIDEO_CAPTION_SOURCE" in _cli(moved, "status")[1]["reason"]
+        moved_caption.write_text(subtitle_text, encoding="utf-8")
+        _, plan = _cli(moved, "plan")
+        assert plan["media"]["path"] == "project://final/clip.mp4"
+        args = argparse.Namespace(grant="", platforms="bilibili", account="", variant=None,
+            tid="", draft=False, headed=False, execute=False, sau_cmd="sau", timeout=5)
+        with patch.object(video_delivery, "cookie_present", return_value=(False, "fixture.json")), \
+             patch.object(video_deliver, "_resolve_uploader", return_value=("sau", "on_path")), \
+             patch.object(video_delivery, "build_command", wraps=video_delivery.build_command) as build:
+            outbound = video_deliver.dispatch(moved, package, args)
+            assert not outbound["execute"]
+            assert build.call_args.kwargs["video"] == str(moved / "final/clip.mp4")
+            assert all(Path(value).is_relative_to(moved) for value
+                       in build.call_args.kwargs["thumbnails"].values())
+        legacy = {**package, "video": str(former / "final/clip.mp4")}
+        legacy.pop("path_contract")
+        file.write_text(json.dumps(legacy), encoding="utf-8")
+        assert "VIDEO_PACKAGE_REPACK_REQUIRED" in _cli(moved, "status")[1]["reason"]
+        file.write_text(json.dumps(package), encoding="utf-8")
+        video = moved / "final/clip.mp4"
+        video.write_bytes(b"changed synthetic file")
+        assert "SELECTED_VIDEO_CHANGED" in _cli(moved, "status")[1]["reason"]
+        video.unlink()
+        assert "SELECTED_VIDEO_MISSING" in _cli(moved, "status")[1]["reason"]
+
+
+def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
+    import os
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+        project = Path(tmp) / "画幅 test"
+        final = project / "final"
+        final.mkdir(parents=True)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        for size, aspect in (("144x192", "3:4"), ("144x256", "9:16"),
+                             ("144x144", "1:1"), ("256x144", "16:9")):
+            path = final / f"{size}.mp4"
+            _test_media(path, "green", 1, size=size)
+            _select_media(project, path)
+            code, plan = _cli(project, "plan")
+            assert code == 0 and plan["media"]["aspect"] == aspect, plan
+            portrait_mismatches = [row for row in plan["platforms"]
+                                   if "ASPECT_MISMATCH" in row["issues"]]
+            if aspect == "3:4":
+                assert portrait_mismatches, plan
+
+    for stream in ({"width": 1080, "height": 0},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "0:1"},
+                   {"width": 100, "height": 100, "sample_aspect_ratio": "x"},
+                   {"width": 100, "height": 100, "side_data_list": [{"rotation": 45}]}):
+        try:
+            video_deliver._strict_display_geometry(stream)
+        except (ValueError, ZeroDivisionError):
+            pass
+        else:
+            raise AssertionError(f"{stream} must not claim known geometry")
+    assert video_deliver._strict_display_geometry({"width": 144, "height": 192,
+            "sample_aspect_ratio": "2:3", "side_data_list": [{"rotation": 90}]}) == (192, 96, "2:1")
+    package = video_package.build(project_id="unknown", account={}, platforms=["bilibili"],
+                                  media={"width": 1080, "height": 0, "duration_s": 1})
+    assert package["media"]["aspect"] == "UNKNOWN"
+    assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
+
+
+def test_topic_specific_four_platform_handoff_and_stale_copy():
+    from contentops.workflow import copy_review
+    pids = ["douyin", "bilibili", "shipinhao", "xiaohongshu_video"]
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        path = project / "final/timing-test.mp4"
+        _test_media(path, "blue", 1)
+        digest = _select_media(project, path)
+        (project / "receipts/human-review.json").write_text(json.dumps({
+            "decision": "APPROVE", "reviewer": "test fixture, not a human acceptance",
+            "reviewed_at": "2026-12-24T00:00:00Z", "video_target": "project://final/timing-test.mp4",
+            "video_sha256": digest}), encoding="utf-8")
+        textfile = project / "script/platform-copy.json"
+        docs = {p: {"title": "Git " + p[:8], "description": "Fixture: two parent commits.", "hashtags": ["git"]} for p in pids}
+        textfile.write_text(json.dumps(docs), encoding="utf-8")
+        # A signed video alone cannot substitute for this episode's signed platform texts.
+        _, missing = _cli(project, "plan", "--platforms", "bilibili", "--tid", "231")
+        assert "PROJECT_PLATFORM_COPY_REQUIRED" in missing["platforms"][0]["issues"]
+        copy_review.decide(project, status_value="APPROVED", reviewer="fixture reviewer", opinion="synthetic only",
+                           reviewed_at="2026-12-24T00:00:00Z")
+        for pid in pids:
+            code, plan = _cli(project, "plan", "--platforms", pid, "--thumbnails")
+            assert code == 0 and [r["platform_id"] for r in plan["platforms"]] == [pid]
+            code, packed = _cli(project, "pack", "--platforms", pid, "--thumbnails", "--tid", "231")
+            assert code == 0, packed
+            rows = json.loads((project / "06_delivery/video-package.json").read_text(encoding="utf-8"))["platforms"]
+            assert len(rows) == 1 and rows[0]["metadata"]["title"] == "Git " + pid[:8]
+            assert not packed["publish_authorized"] and not packed["production_ready"]
+        # Compatibility entry must call the same packer, not a global platform list or uploader.
+        from process_utils import hidden_run
+        run = hidden_run([sys.executable, str(ROOT / "scripts/graphic_workflow.py"), "status",
+                          "--workflow", "video", "--handoff", "--project", str(project),
+                          "--platform", "bilibili", "--tid", "231", "--json"],
+                         capture_output=True, text=True, encoding="utf-8", timeout=60)
+        packet = json.loads(run.stdout)
+        assert run.returncode == 0 and packet["state"] == "LOCAL_HANDOFF_READY", packet
+        assert packet["handoff"]["platform_ids"] == ["bilibili"] and not packet["handoff"]["execute"]
+        assert not (project / "06_delivery/dispatch-plan.json").exists()
+        docs["bilibili"]["title"] = "Attention: a different episode"
+        textfile.write_text(json.dumps(docs), encoding="utf-8")
+        code, stale = _cli(project, "status")
+        assert code == 2 and "STALE_VIDEO_PLATFORM_COPY" in stale["reason"]
+        _, stale_copy = _cli(project, "plan", "--platforms", "bilibili")
+        assert "PROJECT_PLATFORM_COPY_REQUIRED" in stale_copy["platforms"][0]["issues"]
+        copy_review.decide(project, status_value="APPROVED", reviewer="fixture", opinion="second topic fixture",
+                           reviewed_at="2026-12-24T00:10:00Z")
+        _, ready = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
+        row = json.loads((project / "06_delivery/bilibili.json").read_text(encoding="utf-8"))
+        assert row["metadata"]["title"] == docs["bilibili"]["title"] and ready["video_sha256"] == digest
+        (project / "project.yaml").write_text("account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
+        code, refused = _cli(project, "plan", "--platforms", "xhs")
+        assert code == 2 and "VIDEO_PLATFORM_NOT_DECLARED" in refused["reason"]
+
+
+def test_video_draft_flags_cannot_promote_unverified_accounts():
+    for pid in video_specs.platform_ids():
+        for requested in (True, False):
+            result = video_delivery.authorize(pid, package_state="READY_FOR_HANDOFF", execute_requested=True,
+                draft_requested=requested, grant={"scope":"draft_only", "platforms": {
+                    pid: {"execute": True, "douyin_policy_ack": True}}}, cookie_ready=True)
+            assert not result.executable and any("PLATFORM_DRAFT_NOT_VERIFIED" in r for r in result.reasons)
 
 
 TESTS: List[Tuple[str, Callable[[], None]]] = [

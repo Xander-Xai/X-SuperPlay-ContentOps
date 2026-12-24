@@ -59,7 +59,7 @@ ASSET_MAP = Path("script") / "assets.json"
 #: ``*-output.txt``) are deliberately absent: they do not change the copy, and
 #: hashing them would expire a review over an unrelated edit.
 SOURCE_FILES = ("master.md", "lines.json", "script.json", "claims.json",
-                "claim-map.json", "assets.json", "cut-plan.json")
+                "claim-map.json", "assets.json", "cut-plan.json", "platform-copy.json")
 
 #: Committed inputs outside ``script/``. ``motion/timeline.json`` carries shot
 #: order and segment durations, so a hand edit to it changes the film without

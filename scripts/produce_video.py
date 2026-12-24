@@ -804,7 +804,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         if not video.is_file() or not report_path.is_file():
             raise m5_production.M5Blocked("M5 returned without a final video and QC receipt")
         report = json.loads(report_path.read_text(encoding="utf-8"))
+        from contentops.media.qc_canonical import matches_graded_video
         from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
+        if not matches_graded_video(report, video):
+            raise m5_production.M5Blocked("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
         graded_target = f"project://final/{project.name}.mp4"
         decision = judge_technical_qc(
             report, has_audio=m5_production._has_audio(video),

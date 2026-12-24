@@ -225,9 +225,10 @@ platforms:
     publish_semantics: immediate
     note: >-
       The account DNA wants a longer horizontal cut (1920x1080) for B站. The
-      render layer currently refuses anything but 1080x1920x30
-      (scripts/huashu_motion_adapter.py), so only the vertical cut is packaged.
-      The horizontal cut is recorded as BLOCKED, never silently substituted.
+      vertical delivery convention does not describe that second product. A
+      native 1920x1080 cut must be selected explicitly, with the project native
+      relayout contract, its storyboard geometry QC and review of the same
+      decoded file. A blurred-pad carrier does not satisfy this gate.
 
   - platform_id: kuaishou
     display_name: 快手

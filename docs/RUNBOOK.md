@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-25. Use platforms.py route, project adaptation, STRICT production, then video_deliver.py plan/pack for just the selected platform. Supply this episode’s signed script/platform-copy.json. See [the platform matrix §4](DUAL-LINE-PLATFORM-MATRIX.md). Local packaging is not account access.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
 > Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.

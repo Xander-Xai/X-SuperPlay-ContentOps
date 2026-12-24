@@ -34,7 +34,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 from contentops.accounts import account_kind, load_account
 from contentops.paths import trusted_project_root
-from contentops.platforms import video_specs
+from contentops.platforms import video_specs, video_package
 
 __all__ = [
     "BLOCKED",
@@ -310,7 +310,16 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
 
     named = _platforms_for(dna)
     requested = [str(item).strip() for item in (platforms or named) if str(item).strip()]
-    undeclared = [item for item in requested if item not in named]
+    # The registry names the delivery surface; account DNA can use a natural alias.
+    # A role-only video platform is not an assignment to make content there.
+    if platforms:
+        authoring = set(video_package.targets(dna))
+        aliases = {video_package.canonical_platform(n): n for n in named
+                   if video_package.canonical_platform(n) in authoring}
+        requested = [aliases.get(video_package.canonical_platform(n), n) for n in requested]
+    undeclared = [item for item in requested if item not in named or
+                  (platforms and video_package.canonical_platform(item) is not None
+                   and video_package.canonical_platform(item) not in authoring)]
     if undeclared:
         base.update(reason_code="PLATFORM_NOT_DECLARED",
                     reason=f"这些平台不在账号 {slug} 的声明里：{undeclared}")

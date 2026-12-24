@@ -29,7 +29,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -56,12 +56,12 @@
       "manual_review": true,
       "metrics": "API",
       "status": "PLANNED",
-      "owner": "scripts/bilibili_metrics.py",
+      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py, scripts/bilibili_metrics.py",
       "evidence": [
         "scripts/bilibili_metrics.py",
         "tests/test_bilibili_metrics.py"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. scripts/bilibili_metrics.py can --execute and read public counters into a receipt. It does not upload, mass-send, set production_ready, or declare a bilibili skill. BLOCKED: PUBLISH_NOT_IMPLEMENTED — video publication code is absent."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. scripts/bilibili_metrics.py can --execute and read public counters into a receipt. It does not upload, mass-send, set production_ready, or declare a bilibili skill. BLOCKED: PUBLISH_NOT_IMPLEMENTED — local production and an offline handoff are not a verified platform draft or publishing channel."
     },
     {
       "platform_id": "xiaohongshu_video",
@@ -83,7 +83,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -110,7 +110,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
@@ -268,7 +268,7 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
