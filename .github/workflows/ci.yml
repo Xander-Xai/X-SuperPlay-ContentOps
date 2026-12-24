@@ -60,7 +60,7 @@ jobs:
         # real draft from a fixture project, so the library has to be present at
         # exactly this version: the draft format is the contract, and the module
         # refuses any other version instead of writing a draft nobody can open.
-        run: python -m pip install --quiet --upgrade pip Pillow PyYAML pyJianYingDraft==0.3.1
+        run: python -m pip install --quiet --upgrade pip Pillow PyYAML pyJianYingDraft==0.3.1 pytest
 
       # ffmpeg was absent on both runners, and the M4 H3 suite plus the M4.5
       # transform tests need it. Installing it here is what turns those skips into
