@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `src/contentops/graphic/image_router.py`, `src/contentops/graphic/browser_runtime.py`, `src/contentops/workflow/creator_grill.py`, `scripts/batch_deliver.py`, and `scripts/draft_attempts.py`; isolates Juejin profile from WeChatSync and keeps legacy bulk/dispatch fail-closed.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy bulk and dispatch paths preserve gate refusals and block allowed drafts before transport. `graphic_specs` reads `pack_projection` separately from `native_format` and exposes `allowed_accounts`.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). Added `src/contentops/graphic/wechat_theme.py`, `scripts/gzh_brief.py`, `scripts/gzh_deliver.py`, and `scripts/codex_imagegen.py` (over `process_utils.hidden_run(..., input=...)`); `wechat_draft.py` adds inline image CDN rewrite, readback normalization, and dual credential slots. Boundaries and `DRAFT_ONLY` policy unchanged.

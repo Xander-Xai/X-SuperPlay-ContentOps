@@ -4,7 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
-> 最后验证：2026-12-22
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile 与 WeChatSync `>= 2.0.11` 校验）
 >
 > 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。
 

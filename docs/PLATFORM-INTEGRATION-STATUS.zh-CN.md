@@ -17,6 +17,7 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态与实账号未回读边界不变。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。
 >
 > 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。

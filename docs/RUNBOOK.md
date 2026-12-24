@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py` is read-only.
 >
 > Last verified: 2026-12-21 (PR #387, `wechat_article` slice). New WeChat entries: `scripts/gzh_brief.py`, `scripts/gzh_deliver.py` (stops at draft, never mass-sends), and `scripts/codex_imagegen.py` (uses `process_utils.hidden_run`); `wechat_draft.py` now routes dual credential slots (`WECHAT_1_*` / `WECHAT_2_*`).

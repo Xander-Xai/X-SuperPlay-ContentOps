@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。WF-01..WF-17 整改与验收结论见 [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md)；剩余外部操作为扩展升级（`>= 2.0.11`）、桥接 token 轮换与掘金新 profile 登录/实盘回读。
 > 最后验证：2026-12-22，`main` @ `dc1620d5`。七平台的账号白名单与交付入口以[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)为准。开放任务以 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 为准。
 >
 > 历次核验记录见 [2026-12-22 开发计划冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/DEVELOPMENT-PLAN.zh-CN.md)。

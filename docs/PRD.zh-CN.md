@@ -7,6 +7,7 @@ translation_status: synced
 # PRD — X-SuperPlay ContentOps 运行时
 
 
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新图文 brief 与日计划强制启用 `creator-grill` 与上游审查（支持与稿件同批 co-sign）；历史已签字项目保留原门禁集合。`DRAFT_ONLY` 与人工发布边界不变。
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 图文交接仅走各平台专属入口。X 必须人工发布，列入 `allowed_accounts` 的账号仍需授权。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。需求未变；合入公众号统一草稿/主题流水线与双账号凭据槽位，保持 `DRAFT_ONLY`。

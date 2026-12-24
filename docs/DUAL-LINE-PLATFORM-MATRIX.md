@@ -4,7 +4,7 @@
 
 > 核对基线：`main` @ `9d482a94`（2026-12-22）。
 >
-> 最后验证：2026-12-22
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`；知乎区分 `native_format: markdown` 与 `sync_input_format: html`，`platform_audit` 统一拦截内部元数据泄漏与母稿 URL 丢失）
 >
 > 本文是一页式架构导航，说明 **跨两线共用底座** 与 **图文 7 平台 / 视频 6 平台各自必须定制的差异**，并给出“一鱼多吃”协同适配流程。数值权威来源分别为 [graphic-platforms.yaml](../config/platforms/graphic-platforms.yaml)、[video-platforms.yaml](../config/platforms/video-platforms.yaml) 与 [platforms.json](../config/registry/platforms.json)；图文交付契约以 [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) 为准。
 
