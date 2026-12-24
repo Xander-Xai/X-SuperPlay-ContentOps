@@ -258,6 +258,70 @@ def title_terms_missing_from_body(title: str, body: str, limit: int = 3) -> list
     return missing
 
 
+#: Machine-readable governance fields / enums that belong strictly in JSON
+#: receipts and internal gates — never in reader-facing article prose.
+INTERNAL_METADATA_BLOCKER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("production_ready", re.compile(r"\bproduction_ready\s*[:=]\s*(?:true|false)\b", re.IGNORECASE)),
+    ("publish_authorized", re.compile(r"\bpublish_authorized\s*[:=]\s*(?:true|false)\b", re.IGNORECASE)),
+    ("contentops_schema", re.compile(r"\bcontentops\.[a-z0-9._-]+/v\d+\b", re.IGNORECASE)),
+    ("internal_gate_enum", re.compile(r"\b(?:DRAFT_ONLY|MANUAL_ONLY|STATIC_VERIFIED|BODY_OVER_HARD_LIMIT)\b")),
+    ("host_windows_path", re.compile(r"(?<!\w)[A-Za-z]:\\(?:Projects|Users|Caches|Toolchains)\\")),
+)
+
+#: Legal/audit disclaimer phrasing that hurts reader experience in technical
+#: learning articles. Surface as warnings so writers replace or drop them.
+INTERNAL_DISCLAIMER_WARNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("static_verification_note", re.compile(r"源码静态核验编写")),
+    ("no_production_claim", re.compile(r"未宣称真实生产环境")),
+    ("online_sla_disclaimer", re.compile(r"线上\s*SLA", re.IGNORECASE)),
+    ("no_external_call_note", re.compile(r"未触发真实外部模型调用")),
+    ("local_only_reference", re.compile(r"(?:我本地的|本地.{0,20}(?:源码|仓库|项目))")),
+)
+
+_URL_RE = re.compile(r"https?://[^\s)\]>\"'`]+")
+
+
+def _extract_urls(text: str) -> list[str]:
+    seen: list[str] = []
+    for raw in _URL_RE.findall(text or ""):
+        cleaned = raw.rstrip(".,;:。，；：")
+        if cleaned and cleaned not in seen:
+            seen.append(cleaned)
+    return seen
+
+
+def audit_reference_link_parity(master_text: str, target_text: str) -> dict[str, Any]:
+    """Check that authoritative URLs present in the master article are kept in adaptations.
+
+    Prevents platform rewrites from silently dropping source links readers rely on.
+    """
+    master_urls = _extract_urls(master_text)
+    target_urls = set(_extract_urls(target_text))
+    missing = [u for u in master_urls if u not in target_urls]
+    return {
+        "master_urls": master_urls,
+        "missing_urls": missing,
+        "ok": not missing,
+    }
+
+
+def find_internal_metadata_leaks(text: str) -> dict[str, list[str]]:
+    """Detect internal governance fields or legal disclaimers leaked into copy.
+
+    Returns ``{"blockers": [...], "warnings": [...]}`` with stable codes.
+    """
+    src = text or ""
+    blockers: list[str] = []
+    warnings: list[str] = []
+    for label, pattern in INTERNAL_METADATA_BLOCKER_PATTERNS:
+        if pattern.search(src):
+            blockers.append(f"INTERNAL_METADATA_LEAK:{label}")
+    for label, pattern in INTERNAL_DISCLAIMER_WARNING_PATTERNS:
+        if pattern.search(src):
+            warnings.append(f"INTERNAL_DISCLAIMER_TONE:{label}")
+    return {"blockers": blockers, "warnings": warnings}
+
+
 def audit(platform_id: str, title: str, body: str, *, rules: dict[str, Any]) -> dict[str, Any]:
     """Run every per-platform content check and return findings.
 
@@ -292,6 +356,10 @@ def audit(platform_id: str, title: str, body: str, *, rules: dict[str, Any]) -> 
     if platform_id == "juejin" and len(tags) < 1:
         blockers.append("CATEGORY_AND_TAG_REQUIRED")
 
+    leaks = find_internal_metadata_leaks(body)
+    blockers.extend(leaks["blockers"])
+    warnings.extend(leaks["warnings"])
+
     return {
         "platform_id": platform_id,
         "suggested_tags": tags,
@@ -313,8 +381,9 @@ def audit_copy_style(
     """Unified copy-style & de-AI diagnostic across all 7 graphic platforms.
 
     Combines ``SHARED_AI_CLICHES``, account-level ``banned_tones`` from
-    ``style_samples``, and ``copy_quality.diagnose(format=copy_format)``.
-    Read-only advisory output; never rewrites user copy or approves delivery.
+    ``style_samples``, ``copy_quality.diagnose(format=copy_format)``, and
+    ``find_internal_metadata_leaks``. Read-only advisory output; never rewrites
+    user copy or approves delivery.
     """
     from contentops.workflow import copy_quality
     from contentops.workflow.style_samples import banned_phrases
@@ -328,11 +397,14 @@ def audit_copy_style(
     cliche_hits = find_ai_cliches(text, phrases)
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
     cq = copy_quality.diagnose(lines, format=copy_format) if lines else {"score": 0, "findings": []}
+    leaks = find_internal_metadata_leaks(text)
     return {
         "schema": "contentops.copy-style-audit/v1",
         "account_slug": account_slug or None,
         "copy_quality_score": cq.get("score", 0),
         "cliche_hits": cliche_hits,
         "findings": cq.get("findings", []),
+        "internal_leak_blockers": leaks["blockers"],
+        "internal_leak_warnings": leaks["warnings"],
         "production_ready": False,
     }

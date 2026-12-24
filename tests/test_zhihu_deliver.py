@@ -16,10 +16,10 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 from contentops.graphic.zhihu_theme import (  # noqa: E402
     lint_zhihu_article,
     normalize_zhihu_markdown,
-    render_zhihu_cover_html,
     render_zhihu_preview_html,
 )
 import zhihu_deliver  # noqa: E402
+from contentops.platforms import graphic_specs  # noqa: E402
 
 
 def _make_png(path: Path, size: tuple[int, int] = (1600, 900)) -> None:
@@ -36,6 +36,12 @@ def _valid_brief() -> dict:
         "ai_assistance": "yes",
         "pillar": "AI 工程实测 · 1024",
     }
+
+
+def test_platform_spec_distinguishes_manual_markdown_from_sync_html() -> None:
+    spec = graphic_specs.spec("zhihu")
+    assert spec["native_format"] == "markdown"
+    assert spec["sync_input_format"] == "html"
 
 
 def _valid_markdown() -> str:
@@ -58,7 +64,7 @@ def test_lint_blocks_short_or_ai_cliche_articles(tmp_path: Path) -> None:
     res = lint_zhihu_article(brief, bad_md, project_dir=tmp_path)
     assert not res.ok
     assert any("600" in e for e in res.errors)
-    assert any("AI 套话" in e for e in res.errors)
+    assert any("AI 套话" in w for w in res.warnings)
 
 
 def test_lint_requires_ai_assistance_and_alt(tmp_path: Path) -> None:
@@ -80,10 +86,7 @@ def test_normalize_strips_duplicate_h1_and_resolves_images(tmp_path: Path) -> No
     assert img.resolve().as_posix() in out
 
 
-def test_render_cover_and_preview_html(tmp_path: Path) -> None:
-    cover_html = render_zhihu_cover_html(title="实测标题", subtitle="副标题")
-    assert "safe-zone" in cover_html
-    assert "实测标题" in cover_html
+def test_render_preview_html(tmp_path: Path) -> None:
     preview = render_zhihu_preview_html(
         brief=_valid_brief(),
         md_text=_valid_markdown(),
@@ -180,6 +183,7 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         "launch": zhihu_deliver._launch_playwright_browser,
         "bridge": zhihu_deliver.bridge_session,
         "run": zhihu_deliver.run_cli,
+        "preupload": zhihu_deliver.preupload_images,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
     try:
@@ -188,6 +192,11 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         zhihu_deliver._launch_playwright_browser = lambda _pw: _Browser()
         zhihu_deliver.bridge_session = _fake_bridge
         zhihu_deliver.run_cli = _fake_run_cli
+        zhihu_deliver.preupload_images = lambda paths, **_kw: {
+            "ok": True,
+            "uploads": {str(Path(p).resolve()): f"https://pic1.zhimg.com/{Path(p).name}" for p in paths},
+            "failed": [],
+        }
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
             first_rc = zhihu_deliver.main(["--project", str(tmp_path), "--execute"])
@@ -206,6 +215,7 @@ def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         zhihu_deliver._launch_playwright_browser = saved["launch"]
         zhihu_deliver.bridge_session = saved["bridge"]
         zhihu_deliver.run_cli = saved["run"]
+        zhihu_deliver.preupload_images = saved["preupload"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
     assert first_rc == 2, first_rc
@@ -294,7 +304,7 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
             "bridge_connected": True,
         }
 
-    def _fake_readback(_context, _url, _path):
+    def _fake_readback(_context, _url, _path, cover_path=None):
         return {
             "url": "https://zhuanlan.zhihu.com/p/123",
             "page_title": "完全不相关的标题",
@@ -310,6 +320,7 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
         "launch": zhihu_deliver._launch_playwright_browser,
         "bridge": zhihu_deliver.bridge_session,
         "run": zhihu_deliver.run_cli,
+        "preupload": zhihu_deliver.preupload_images,
         "readback": zhihu_deliver._readback_zhihu_draft,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
@@ -319,6 +330,11 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
         zhihu_deliver._launch_playwright_browser = lambda _pw: _Browser()
         zhihu_deliver.bridge_session = _fake_bridge
         zhihu_deliver.run_cli = _fake_run_cli
+        zhihu_deliver.preupload_images = lambda paths, **_kw: {
+            "ok": True,
+            "uploads": {str(Path(p).resolve()): f"https://pic1.zhimg.com/{Path(p).name}" for p in paths},
+            "failed": [],
+        }
         zhihu_deliver._readback_zhihu_draft = _fake_readback
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -335,6 +351,7 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
         zhihu_deliver._launch_playwright_browser = saved["launch"]
         zhihu_deliver.bridge_session = saved["bridge"]
         zhihu_deliver.run_cli = saved["run"]
+        zhihu_deliver.preupload_images = saved["preupload"]
         zhihu_deliver._readback_zhihu_draft = saved["readback"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
@@ -346,6 +363,53 @@ def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> Non
     assert receipt["readback_check"]["ok"] is False
 
 
+def test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check(tmp_path: Path) -> None:
+    from contentops.graphic.zhihu_theme import render_zhihu_sync_html
+
+    _make_png(tmp_path / "assets" / "fig1.png")
+    md = (
+        "# 标题\n\n"
+        "![图1](assets/fig1.png)\n\n"
+        "| 维度 | A | B |\n"
+        "| --- | --- | --- |\n"
+        "| 控制权 | 高 | 中 |\n"
+    )
+    out = render_zhihu_sync_html(title="标题", md_text=md, project_dir=tmp_path)
+    assert "<table" not in out
+    assert "维度：控制权" in out
+    assert "<strong>A：</strong>高" in out and "<strong>B：</strong>中" in out
+    assert "| --- |" not in out
+    assert (tmp_path / "assets" / "fig1.png").resolve().as_posix() in out
+    assert zhihu_deliver._count_markdown_tables(md) == 1
+
+    rb_bad = {
+        "draft_title": "测试标题够长十二个字以上测试",
+        "body_chars": 500,
+        "broken_imgs": [],
+        "table_count": 0,
+        "has_raw_pipe_table": True,
+    }
+    chk_bad = zhihu_deliver._verify_zhihu_readback(rb_bad, "测试标题够长十二个字以上测试", expected_tables=1)
+    assert chk_bad["tables_ok"] is False and chk_bad["ok"] is False
+
+    rb_ok = {**rb_bad, "table_count": 0, "has_raw_pipe_table": False, "cover_ok": True, "cover_src": "https://pic4.zhimg.com/cover.jpg"}
+    chk_ok = zhihu_deliver._verify_zhihu_readback(rb_ok, "测试标题够长十二个字以上测试", expected_tables=1)
+    assert chk_ok["tables_ok"] is True and chk_ok["cover_ok"] is True and chk_ok["ok"] is True
+
+    missing_image = {**rb_ok, "zhimg_count": 1}
+    assert not zhihu_deliver._verify_zhihu_readback(
+        missing_image, "测试标题够长十二个字以上测试", expected_images=2
+    )["images_ok"]
+    enough_images = {**rb_ok, "zhimg_count": 2}
+    assert zhihu_deliver._verify_zhihu_readback(
+        enough_images, "测试标题够长十二个字以上测试", expected_images=2
+    )["images_ok"]
+
+    rb_nocover = {**rb_ok, "cover_ok": False, "cover_src": ""}
+    chk_nocover = zhihu_deliver._verify_zhihu_readback(rb_nocover, "测试标题够长十二个字以上测试", expected_tables=1)
+    assert chk_nocover["cover_ok"] is False and chk_nocover["ok"] is False
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -353,14 +417,15 @@ if __name__ == "__main__":
         ("test_lint_blocks_short_or_ai_cliche_articles", test_lint_blocks_short_or_ai_cliche_articles),
         ("test_lint_requires_ai_assistance_and_alt", test_lint_requires_ai_assistance_and_alt),
         ("test_normalize_strips_duplicate_h1_and_resolves_images", test_normalize_strips_duplicate_h1_and_resolves_images),
-        ("test_render_cover_and_preview_html", test_render_cover_and_preview_html),
+        ("test_render_preview_html", test_render_preview_html),
         ("test_zhihu_deliver_dry_run_end_to_end", test_zhihu_deliver_dry_run_end_to_end),
         ("test_zhihu_execute_refuses_when_delivery_gate_denies", test_zhihu_execute_refuses_when_delivery_gate_denies),
         ("test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay", test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay),
         ("test_zhihu_blocks_legacy_x_account_and_publish_claim", test_zhihu_blocks_legacy_x_account_and_publish_claim),
         ("test_zhihu_readback_title_mismatch_fails_verification", test_zhihu_readback_title_mismatch_fails_verification),
+        ("test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check", test_zhihu_sync_html_linearizes_gfm_table_for_mobile_and_readback_check),
     ]:
         with tempfile.TemporaryDirectory() as td:
             fn(Path(td))
         print(f"[ OK ] {name}")
-    print("All 9 zhihu_deliver tests passed.")
+    print("All 10 zhihu_deliver tests passed.")

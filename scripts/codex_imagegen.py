@@ -92,8 +92,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     elif args.style == "cover-235":
         full_prompt = (
-            "Use your image_generation tool to create a wide horizontal 16:9 dark editorial cover "
-            "with generous top/bottom #0F1117 negative space ready for a 2.35:1 center crop. "
+            "Use your image_generation tool to create a bright, airy wide horizontal 16:9 editorial cover "
+            "with generous top/bottom #FFFFFF / #F8FAFC negative space ready for a 2.35:1 center crop. "
+            "NO dark tech glow, NO blue-purple gradients, NO neon cyberpunk particles. "
             f"{args.prompt} "
             "Do NOT run shell commands; simply reply with the exact generated PNG file path."
         )

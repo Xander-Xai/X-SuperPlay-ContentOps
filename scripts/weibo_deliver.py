@@ -21,6 +21,7 @@ as ``AMBIGUOUS_PROJECT_INPUT``.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import sys
 import time
@@ -33,6 +34,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     delivery_gate,
     draft_attempts,
@@ -60,6 +62,59 @@ def _now() -> str:
 
 def _emit(payload: Dict[str, Any]) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
+
+
+def _collect_weibo_assets(post: Dict[str, Any], project: Path) -> list[Path]:
+    """Collect unique local inline images from both brief metadata and Markdown body."""
+    seen: set[Path] = set()
+    assets: list[Path] = []
+
+    def _add(ref: str) -> None:
+        cleaned = ref.strip()
+        if not cleaned or cleaned.startswith(("http://", "https://", "data:")):
+            return
+        asset = Path(cleaned) if Path(cleaned).is_absolute() else (project / cleaned)
+        resolved = asset.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            assets.append(resolved)
+
+    for item in post.get("images") or []:
+        if isinstance(item, dict):
+            _add(str(item.get("path") or ""))
+    in_fence = False
+    for raw in str(post.get("_article_markdown") or "").splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = weibo_draft.IMG_MD_RE.match(stripped)
+        if match:
+            _add(match.group(2))
+    return assets
+
+
+def _replace_uploaded_inline_image_urls(
+    article_html: str,
+    image_paths: list[Path],
+    uploads: dict[str, str],
+) -> str:
+    """Replace only known local image sources with verified upload URLs."""
+    rewritten = article_html
+    for image_path in image_paths:
+        resolved = Path(image_path).resolve()
+        upload_url = str(uploads.get(str(resolved)) or "").strip()
+        if not upload_url:
+            continue
+        escaped_url = html.escape(upload_url, quote=True)
+        for source in (str(resolved), resolved.as_posix(), resolved.as_uri()):
+            rewritten = rewritten.replace(
+                f'src="{html.escape(source, quote=True)}"',
+                f'src="{escaped_url}"',
+            )
+    return rewritten
 
 
 def _receipt_file(project: Path) -> Path:
@@ -144,11 +199,61 @@ def _render_delivery_card(
     ])
 
 
-def _launch_browser_readback(context, url: str, screenshot_path: Path) -> Dict[str, Any]:
+def _probe_weibo_cover(page) -> Dict[str, Any]:
+    """Strictly inspect Weibo v5 headline article cover slot (ignore body imgs)."""
+    return page.evaluate("""() => {
+      const emptyEl = document.querySelector('.cover-empty');
+      const coverImgs = [...document.querySelectorAll('[class*="cover"] img, [class*="Cover"] img')]
+        .filter(i => !i.closest('[contenteditable="true"], .ProseMirror, .ql-editor'));
+      const valid = coverImgs.find(i => i.complete && Number(i.naturalWidth || 0) > 0 && (i.getAttribute('src') || '').length > 0);
+      return {
+        has_cover: !emptyEl && Boolean(valid),
+        cover_empty: Boolean(emptyEl),
+        cover_src: valid ? (valid.getAttribute('src') || '') : '',
+      };
+    }""")
+
+
+def _attach_weibo_cover(page, cover_path: Path) -> Dict[str, Any]:
+    """Attach a cover via Weibo v5 editor's ``.cover-empty`` slot and save draft."""
+    cur = _probe_weibo_cover(page)
+    if cur.get("has_cover"):
+        return {**cur, "attached": False}
+    try:
+        with page.expect_file_chooser(timeout=8_000) as fc_info:
+            page.locator(".cover-empty").first.click(timeout=8_000)
+        fc_info.value.set_files(str(cover_path.resolve()))
+    except Exception as exc:  # noqa: BLE001
+        return {"has_cover": False, "cover_src": "", "attached": False, "error": str(exc)}
+
+    for _ in range(12):
+        page.wait_for_timeout(600)
+        page.evaluate("""() => {
+          const modal = document.querySelector('.n-modal, .n-dialog, [role="dialog"]');
+          if (!modal) return false;
+          const b = [...modal.querySelectorAll('button')].find(e => /^(确定|确认|完成|保存)$/.test((e.innerText || '').trim()));
+          if (b && !b.disabled) { b.click(); return true; }
+          return false;
+        }""")
+        cur = _probe_weibo_cover(page)
+        if cur.get("has_cover"):
+            page.evaluate("""() => {
+              const b = [...document.querySelectorAll('button,span')].find(e => (e.innerText || '').trim() === '保存草稿');
+              if (b) b.click();
+            }""")
+            page.wait_for_timeout(2000)
+            return {**cur, "attached": True}
+    return {**_probe_weibo_cover(page), "attached": False}
+
+
+def _launch_browser_readback(context, url: str, screenshot_path: Path, cover_path: Optional[Path] = None) -> Dict[str, Any]:
     page = context.new_page()
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=30_000)
         page.wait_for_timeout(4500)
+        cover_info: Dict[str, Any] = {}
+        if cover_path is not None and cover_path.is_file():
+            cover_info = _attach_weibo_cover(page, cover_path)
         state = page.evaluate("""() => {
           const url = location.href;
           const bodyText = document.body ? document.body.innerText : '';
@@ -162,9 +267,17 @@ def _launch_browser_readback(context, url: str, screenshot_path: Path) -> Dict[s
             bodyLen = (editor.innerText || '').trim().length;
             imgCount = editor.querySelectorAll('img').length;
           }
-          const hasCover = Boolean(document.querySelector('[class*="cover"] img, .cover-preview img, img[src*="sinaimg"]'));
-          return {url, is_login_page: isLogin, title: observedTitle, body_len: bodyLen, img_count: imgCount, has_cover: hasCover};
+          const emptyEl = document.querySelector('.cover-empty');
+          const coverImgs = [...document.querySelectorAll('[class*="cover"] img, [class*="Cover"] img')]
+            .filter(i => !i.closest('[contenteditable="true"], .ProseMirror, .ql-editor'));
+          const validCover = coverImgs.find(i => i.complete && Number(i.naturalWidth || 0) > 0 && (i.getAttribute('src') || '').length > 0);
+          const hasCover = !emptyEl && Boolean(validCover);
+          const coverSrc = validCover ? (validCover.getAttribute('src') || '') : '';
+          return {url, is_login_page: isLogin, title: observedTitle, body_len: bodyLen, img_count: imgCount, has_cover: hasCover, cover_src: coverSrc};
         }""")
+        if cover_info and cover_info.get("has_cover"):
+            state["has_cover"] = True
+            state["cover_src"] = str(cover_info.get("cover_src") or state.get("cover_src") or "")
         screenshot_path.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(screenshot_path), full_page=False)
         return state
@@ -203,16 +316,19 @@ def _validate_project(
     account_slug = str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG).strip()
     result["account_slug"] = account_slug or weibo_draft.DEFAULT_ACCOUNT_SLUG
     brief_validation = graphic_brief.validate_delivery_brief(post, PLATFORM, project)
+    image_evidence = graphic_brief.image_review_evidence(project, post)
     upstream = graphic_brief.upstream_review_state(
         project, post, require=require_upstream_review)
     validation = weibo_draft.validate_weibo_post(post, project)
     result["brief_validation"] = brief_validation
+    result["image_evidence"] = image_evidence
     result["upstream"] = upstream
     result["validation"] = validation
     blockers = list(brief_validation.blockers)
+    blockers.extend(image_evidence.get("blockers") or [])
     blockers.extend(b.code for b in validation.blockers)
     result["blockers"] = list(dict.fromkeys(blockers))
-    result["ok"] = (not brief_validation.blockers and validation.ok
+    result["ok"] = (not blockers and validation.ok
                     and bool(upstream.get("ok")))
     return result
 
@@ -302,12 +418,7 @@ def _render_preview_png(paths: Dict[str, Path]) -> None:
     preview_html_path = paths["preview_html"]
     preview_png_path = paths["out_dir"] / "preview-weibo-desktop.png"
     with sync_playwright() as pw:
-        wcs_bridge.ensure_playwright_browsers_path(pw)
-        exe = wcs_bridge._resolve_chromium_executable()
-        launch_opts: Dict[str, Any] = {"headless": True}
-        if exe:
-            launch_opts["executable_path"] = exe
-        browser = pw.chromium.launch(**launch_opts)
+        browser = browser_runtime.launch_chromium(pw, headless=True)
         try:
             page = browser.new_page(viewport={"width": 1060, "height": 1200})
             page.goto(preview_html_path.resolve().as_uri(), wait_until="load")
@@ -317,7 +428,52 @@ def _render_preview_png(paths: Dict[str, Path]) -> None:
     paths["preview_png"] = preview_png_path
 
 
-def cmd_pack(project: Path, *, render_preview_png: bool, require_upstream_review: bool = False) -> int:
+def _ensure_weibo_assets(
+    project: Path,
+    *,
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+) -> None:
+    """Auto-generate missing/requested Weibo cover and inline images via image_router."""
+    try:
+        post = weibo_draft.load_weibo_project(project)
+    except (ValueError, OSError, graphic_brief.BriefError):
+        return
+    cover_rel = str(post.get("cover") or "").strip()
+    if cover_rel:
+        cover_path = Path(cover_rel) if Path(cover_rel).is_absolute() else (project / cover_rel)
+        if regen_cover:
+            image_router.ensure_cover(
+                PLATFORM,
+                project_dir=project,
+                brief=post,
+                cover_path=cover_path,
+                regen=regen_cover,
+                mode=image_mode,
+            )
+    if regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project,
+            brief=post,
+            md_text=str(post.get("_article_markdown") or ""),
+            regen=True,
+            mode=image_mode,
+        )
+
+
+def cmd_pack(
+    project: Path,
+    *,
+    render_preview_png: bool,
+    require_upstream_review: bool = False,
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+) -> int:
+    if regen_cover or regen_images:
+        _ensure_weibo_assets(project, regen_cover=regen_cover, regen_images=regen_images, image_mode=image_mode)
     checked = _validate_project(project, require_upstream_review=require_upstream_review)
     if not checked["ok"]:
         upstream_gate = str(checked["upstream"].get("status") or "NOT_CONFIGURED")
@@ -349,12 +505,15 @@ def cmd_pack(project: Path, *, render_preview_png: bool, require_upstream_review
         return 2
 
     post, validation, paths = run_pack(project, render_preview_png=render_preview_png)
+    claim = bool(post.get("publish_authorized"))
+    pack_gate = delivery_gate.authorize_delivery(
+        PLATFORM, blockers=[], publish_authorized_claim=claim, mode="draft")
     payload = graphic_brief.receipt_envelope(
         PLATFORM,
         schema=weibo_draft.SCHEMA,
         status="DRY_RUN_READY",
         account_slug=str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG),
-        gate=None,
+        gate=pack_gate.to_dict(),
         upstream_gate=str(checked["upstream"].get("status") or "NOT_CONFIGURED"),
         warnings=[w.as_dict() for w in validation.warnings],
         extra={
@@ -377,7 +536,13 @@ def cmd_publish(
     execute: bool,
     render_preview_png: bool,
     require_upstream_review: bool = False,
+    regen_cover: bool = False,
+    regen_images: bool = False,
+    image_mode: str = "auto",
+    session: Optional[Dict[str, Any]] = None,
 ) -> int:
+    if regen_cover or regen_images:
+        _ensure_weibo_assets(project, regen_cover=regen_cover, regen_images=regen_images, image_mode=image_mode)
     checked = _validate_project(project, require_upstream_review=require_upstream_review)
     upstream_gate = str(checked["upstream"].get("status") or "NOT_CONFIGURED")
     account_slug = str(checked.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG)
@@ -449,15 +614,7 @@ def cmd_publish(
 
     title = str(post["title"]).strip()
     cover_path = (project / str(post["cover"])).resolve()
-    weibo_assets = []
-    for item in post.get("images") or []:
-        if not isinstance(item, dict):
-            continue
-        ref = str(item.get("path") or "").strip()
-        if not ref or ref.startswith(("http://", "https://", "data:")):
-            continue
-        asset = Path(ref) if Path(ref).is_absolute() else (project / ref)
-        weibo_assets.append(asset.resolve())
+    weibo_assets = _collect_weibo_assets(post, project)
 
     if execute:
         # Gate + precheck run before run_pack writes files or imports Playwright.
@@ -512,76 +669,144 @@ def cmd_publish(
         _emit(payload)
         return 0
 
-    from playwright.sync_api import sync_playwright
+    import contextlib
+
+    def _run_with_session(active_session: Dict[str, Any]):
+        auth_res = wcs_bridge.run_cli(["auth", "weibo"], timeout_ms=20_000, token=active_session["token"])
+        auth_info = wcs_bridge.parse_auth_result(auth_res["stdout"])
+        if not auth_info["logged_in"] or not auth_res["bridge_connected"]:
+            payload = _blocked_payload(
+                project, reason="WEIBO_NOT_LOGGED_IN", command="publish",
+                account_slug=account_slug, validation=validation,
+                gate=gate_dict, upstream_gate=upstream_gate,
+                failed_stage="auth_probe",
+                extra={
+                    "hint": "Run: python scripts/weibo_deliver.py login",
+                    "stdout": auth_res["stdout"].strip(),
+                },
+            )
+            _write_receipt(project, payload)
+            _emit(payload)
+            return 2, None, None, None
+
+        cover_arg = str(cover_path)
+        if cover_path.is_file():
+            up = wcs_bridge.preupload_images(
+                [cover_path],
+                platform=PLATFORM,
+                token=active_session["token"],
+                retries=3,
+                expected_host_substrings=("sinaimg.cn",),
+            )
+            if not up.get("ok"):
+                payload = _blocked_payload(
+                    project, reason="COVER_PREUPLOAD_FAILED", command="publish",
+                    account_slug=account_slug, validation=validation,
+                    gate=gate_dict, upstream_gate=upstream_gate,
+                    failed_stage="cover_preupload",
+                    extra={"upload": up},
+                )
+                _write_receipt(project, payload)
+                _emit(payload)
+                return 2, None, None, None
+            cover_arg = up["uploads"].get(str(cover_path.resolve()), str(cover_path))
+
+        upload_article_path = paths["article_html"]
+        if weibo_assets:
+            image_upload = wcs_bridge.preupload_images(
+                weibo_assets,
+                platform=PLATFORM,
+                token=active_session["token"],
+                retries=3,
+                expected_host_substrings=("sinaimg.cn",),
+            )
+            if not image_upload.get("ok"):
+                payload = _blocked_payload(
+                    project, reason="INLINE_IMAGE_PREUPLOAD_FAILED", command="publish",
+                    account_slug=account_slug, validation=validation,
+                    gate=gate_dict, upstream_gate=upstream_gate,
+                    failed_stage="inline_image_preupload",
+                    extra={"upload": image_upload},
+                )
+                _write_receipt(project, payload)
+                _emit(payload)
+                return 2, None, None, None
+            rewritten_html = _replace_uploaded_inline_image_urls(
+                paths["article_html"].read_text(encoding="utf-8"),
+                weibo_assets,
+                image_upload.get("uploads") or {},
+            )
+            upload_article_path = paths["out_dir"] / "weibo-article.upload.html"
+            upload_article_path.write_text(rewritten_html, encoding="utf-8", newline="\n")
+
+        sync_args = [
+            "sync",
+            str(upload_article_path),
+            "--platforms", "weibo",
+            "--title", title,
+            "--cover", cover_arg,
+        ]
+
+        def _send_weibo() -> Dict[str, Any]:
+            return wcs_bridge.run_cli(sync_args, timeout_ms=60_000, token=active_session["token"])
+
+        submitted = draft_attempts.submit_platform_draft_once(
+            platform=PLATFORM,
+            account=account_slug,
+            article=paths["article_html"],
+            title=title,
+            cover=cover_path,
+            assets=weibo_assets,
+            send=_send_weibo,
+        )
+        if isinstance(submitted, dict) and "attempt_id" in submitted:
+            payload = _blocked_payload(
+                project, reason="DRAFT_ATTEMPT_BLOCKED", command="publish",
+                account_slug=account_slug, validation=validation,
+                gate=gate_dict, upstream_gate=upstream_gate,
+                attempt=submitted, failed_stage="draft_attempt",
+            )
+            _write_receipt(project, payload)
+            _emit(payload)
+            return 2, None, None, None
+        sync_res = submitted
+        parsed = wcs_bridge.parse_sync_result(sync_res["stdout"])
+        if not parsed["ok"] or not parsed["url"]:
+            payload = _blocked_payload(
+                project,
+                reason=parsed["reason"] or "WECHATSYNC_WEIBO_FAILED",
+                command="publish",
+                account_slug=account_slug, validation=validation,
+                gate=gate_dict, upstream_gate=upstream_gate,
+                failed_stage="sync_push",
+                extra={"sync": parsed, "stdout": sync_res["stdout"], "stderr": sync_res["stderr"]},
+            )
+            _write_receipt(project, payload)
+            _emit(payload)
+            return 2, None, None, None
+
+        readback_png = paths["out_dir"] / "weibo-backend-readback.png"
+        editor_state = _launch_browser_readback(
+            active_session["context"],
+            parsed["url"],
+            readback_png,
+            cover_path=cover_path,
+        )
+        readback = weibo_draft.readback_check(title, editor_state)
+        return None, parsed, readback, readback_png
 
     try:
-        with sync_playwright() as pw:
-            with wcs_bridge.bridge_session(pw, open_url="https://card.weibo.com/article/v5/editor") as session:
-                auth_res = wcs_bridge.run_cli(["auth", "weibo"], timeout_ms=20_000, token=session["token"])
-                if "未登录" in auth_res["stdout"] or not auth_res["bridge_connected"]:
-                    payload = _blocked_payload(
-                        project, reason="WEIBO_NOT_LOGGED_IN", command="publish",
-                        account_slug=account_slug, validation=validation,
-                        gate=gate_dict, upstream_gate=upstream_gate,
-                        failed_stage="auth_probe",
-                        extra={
-                            "hint": "Run: python scripts/weibo_deliver.py login",
-                            "stdout": auth_res["stdout"].strip(),
-                        },
-                    )
-                    _write_receipt(project, payload)
-                    _emit(payload)
-                    return 2
+        if session is not None:
+            with contextlib.nullcontext(session) as active_session:
+                early_rc, parsed, readback, readback_png = _run_with_session(active_session)
+        else:
+            from playwright.sync_api import sync_playwright
 
-                sync_args = [
-                    "sync",
-                    str(paths["article_html"]),
-                    "--platforms", "weibo",
-                    "--title", title,
-                    "--cover", str(cover_path),
-                ]
-
-                def _send_weibo() -> Dict[str, Any]:
-                    return wcs_bridge.run_cli(sync_args, timeout_ms=60_000, token=session["token"])
-
-                submitted = draft_attempts.submit_platform_draft_once(
-                    platform=PLATFORM,
-                    account=account_slug,
-                    article=paths["article_html"],
-                    title=title,
-                    cover=cover_path,
-                    assets=weibo_assets,
-                    send=_send_weibo,
-                )
-                if isinstance(submitted, dict) and "attempt_id" in submitted:
-                    payload = _blocked_payload(
-                        project, reason="DRAFT_ATTEMPT_BLOCKED", command="publish",
-                        account_slug=account_slug, validation=validation,
-                        gate=gate_dict, upstream_gate=upstream_gate,
-                        attempt=submitted, failed_stage="draft_attempt",
-                    )
-                    _write_receipt(project, payload)
-                    _emit(payload)
-                    return 2
-                sync_res = submitted
-                parsed = wcs_bridge.parse_sync_result(sync_res["stdout"])
-                if not parsed["ok"] or not parsed["url"]:
-                    payload = _blocked_payload(
-                        project,
-                        reason=parsed["reason"] or "WECHATSYNC_WEIBO_FAILED",
-                        command="publish",
-                        account_slug=account_slug, validation=validation,
-                        gate=gate_dict, upstream_gate=upstream_gate,
-                        failed_stage="sync_push",
-                        extra={"sync": parsed, "stdout": sync_res["stdout"], "stderr": sync_res["stderr"]},
-                    )
-                    _write_receipt(project, payload)
-                    _emit(payload)
-                    return 2
-
-                readback_png = paths["out_dir"] / "weibo-backend-readback.png"
-                editor_state = _launch_browser_readback(session["context"], parsed["url"], readback_png)
-                readback = weibo_draft.readback_check(title, editor_state)
+            with sync_playwright() as pw:
+                with wcs_bridge.bridge_session(pw, open_url="https://card.weibo.com/article/v5/editor") as active_session:
+                    early_rc, parsed, readback, readback_png = _run_with_session(active_session)
+        if early_rc is not None:
+            return early_rc
     except wcs_bridge.BridgeError as exc:
         payload = _blocked_payload(
             project, reason="BRIDGE_ERROR", command="publish",
@@ -666,7 +891,7 @@ def cmd_verify(project: Path, url: Optional[str]) -> int:
     return 0 if readback["ok"] else 1
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: Optional[list[str]] = None, *, session: Optional[Dict[str, Any]] = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", default=None, help="Project directory (top-level alias for publish/pack)")
@@ -674,6 +899,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--render-preview-png", action="store_true", help="Top-level preview screenshot flag")
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Require approved pre-copy research + delivery copy review")
+    parser.add_argument("--regen-cover", action="store_true",
+                        help="Regenerate 16:9 cover via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--regen-images", action="store_true",
+                        help="Regenerate inline Markdown images via unified image_router")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation routing mode")
     sub = parser.add_subparsers(dest="cmd", required=False)
 
     p_pre = sub.add_parser("preflight")
@@ -686,18 +917,28 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_pack.add_argument("--project", required=True, type=Path)
     p_pack.add_argument("--render-preview-png", action="store_true")
     p_pack.add_argument("--require-upstream-review", action="store_true")
+    p_pack.add_argument("--regen-cover", action="store_true")
+    p_pack.add_argument("--regen-images", action="store_true")
+    p_pack.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto")
 
     p_pub = sub.add_parser("publish")
     p_pub.add_argument("--project", required=True, type=Path)
     p_pub.add_argument("--execute", action="store_true")
     p_pub.add_argument("--render-preview-png", action="store_true")
     p_pub.add_argument("--require-upstream-review", action="store_true")
+    p_pub.add_argument("--regen-cover", action="store_true")
+    p_pub.add_argument("--regen-images", action="store_true")
+    p_pub.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto")
 
     p_ver = sub.add_parser("verify")
     p_ver.add_argument("--project", required=True, type=Path)
     p_ver.add_argument("--url", default=None)
 
     args = parser.parse_args(argv)
+    if (getattr(args, "regen_cover", False) or getattr(args, "regen_images", False)) and not (
+        bool(getattr(args, "execute", False)) and getattr(args, "cmd", None) != "pack"
+    ):
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
     if args.cmd is None:
         if not args.project:
             parser.error("--project is required (or use a subcommand)")
@@ -708,11 +949,18 @@ def main(argv: Optional[list[str]] = None) -> int:
                 execute=True,
                 render_preview_png=args.render_preview_png,
                 require_upstream_review=args.require_upstream_review,
+                regen_cover=args.regen_cover,
+                regen_images=args.regen_images,
+                image_mode=args.image_mode,
+                session=session,
             )
         return cmd_pack(
             project,
             render_preview_png=args.render_preview_png,
             require_upstream_review=args.require_upstream_review,
+            regen_cover=args.regen_cover,
+            regen_images=args.regen_images,
+            image_mode=args.image_mode,
         )
     if args.cmd == "preflight":
         return cmd_preflight(args.project.resolve())
@@ -723,6 +971,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.project.resolve(),
             render_preview_png=args.render_preview_png,
             require_upstream_review=getattr(args, "require_upstream_review", False),
+            regen_cover=getattr(args, "regen_cover", False),
+            regen_images=getattr(args, "regen_images", False),
+            image_mode=getattr(args, "image_mode", "auto"),
         )
     if args.cmd == "publish":
         return cmd_publish(
@@ -730,6 +981,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             execute=args.execute,
             render_preview_png=args.render_preview_png,
             require_upstream_review=getattr(args, "require_upstream_review", False),
+            regen_cover=getattr(args, "regen_cover", False),
+            regen_images=getattr(args, "regen_images", False),
+            image_mode=getattr(args, "image_mode", "auto"),
+            session=session,
         )
     if args.cmd == "verify":
         return cmd_verify(args.project.resolve(), args.url)

@@ -49,6 +49,7 @@
 ## Active delivery and acceptance
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 active contract for the seven graphic delivery entries, brief/receipt/account locks, and rule-based GitHub governance
+- [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md) — full graphic workflow review findings and closure status
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — One-page architecture guide separating shared core vs per-platform customization across graphic (7) and video (6) lines
 - [REAL-DELIVERY-ACCEPTANCE.md](REAL-DELIVERY-ACCEPTANCE.md) — Dual-account video acceptance procedure and required evidence for #199
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md) ([EN](PRD-RECORDING-TO-PLATFORM.en.md)) — recording-first delivery: manual screen recording as evidence, two-account forking, platform variants, publishing tiers — **R1 landed, R2–R4 open**

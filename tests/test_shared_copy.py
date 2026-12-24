@@ -10,7 +10,7 @@ from pathlib import Path, PureWindowsPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
-from contentops.workflow import shared_copy, preresearch, copy_review
+from contentops.workflow import shared_copy, preresearch, copy_review, creator_grill
 from contentops.content_kernel.handoff import build_handoff, write_handoff, VIDEO, GRAPHIC_TEXT
 from contentops.graphic import build_package, write_package, GraphicPackageError
 from contentops.platforms.multichannel import MultiChannelAdapter, AdapterError
@@ -49,6 +49,19 @@ class SharedCopyTests(unittest.TestCase):
             {"id": "S3", "kind": "official", "title": "Fixture three", "url": "https://example.org/c"}]})
         (folder / "boundary.md").write_text("# Boundary\n\nThis phase does not render or publish.\n- `production_ready: false`\n- `publish_authorized: false`\n- Research approval is not copy approval.\n", encoding="utf-8")
         preresearch.approve(self.source, reviewer="Fixture", opinion="synthetic research")
+        grill_path = self.source / creator_grill.GRILL_FILE
+        grill_path.parent.mkdir(parents=True, exist_ok=True)
+        grill_path.write_text(
+            "# Creator POV Grill\n\n"
+            "## Q1 — stance\n- **问题**：哪条判断最反直觉？\n"
+            "- **我的回答**：可复算的来源边界比多堆自动化工具更重要。\n\n"
+            "## Q2 — experience\n- **问题**：实际踩过什么坑？\n"
+            "- **我的回答**：一次缺少回滚记录的改动，让我们多花一小时定位。\n\n"
+            "## Q3 — tradeoff\n- **问题**：什么时候应该劝退？\n"
+            "- **我的回答**：涉及不可回滚写入时，我会先用可验证的确定性步骤。\n",
+            encoding="utf-8")
+        creator_grill.confirm_creator_grill(
+            self.source, reviewer="Fixture", opinion="synthetic creator answers")
         self.text = self.fixture_text
         self.evidence = self.source / "script" / "evidence.txt"
         self.evidence.parent.mkdir(exist_ok=True)

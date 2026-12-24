@@ -79,6 +79,28 @@ class StyleSamplesTests(unittest.TestCase):
             self.assertFalse(report["production_ready"])
             self.assertIsInstance(report["copy_quality_score"], int)
 
+    def test_track_separated_prompt_block_and_graphic_context(self) -> None:
+        from contentops.platforms import graphic_brief
+
+        g_block = style_samples.render_prompt_block(
+            "x-superplay-future-intelligence", track="graphic", max_per_category=3, root=ROOT
+        )
+        v_block = style_samples.render_prompt_block(
+            "x-superplay-future-intelligence", track="video", max_per_category=3, root=ROOT
+        )
+        self.assertIn("图文精炼轨", g_block)
+        self.assertNotIn("视频口语轨", g_block)
+        self.assertIn("视频口语轨", v_block)
+        self.assertNotIn("图文精炼轨", v_block)
+
+        ctx = graphic_brief.render_writing_brief_context(
+            "x-superplay-future-intelligence", "juejin", root=ROOT
+        )
+        self.assertIn("图文母稿写作 Prompt", ctx)
+        self.assertIn("`juejin`", ctx)
+        self.assertIn("图文精炼轨", ctx)
+        self.assertNotIn("easel.yaml", ctx)
+
 
 if __name__ == "__main__":
     unittest.main()

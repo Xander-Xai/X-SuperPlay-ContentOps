@@ -905,14 +905,14 @@ def _check_media(record: Mapping[str, Any], root: Optional[Path],
                                 f"media {identifier or index!r} points at {path}, which "
                                 "does not exist"))
             continue
-        # Local files only. Main's X image door is scripts/codex_imagegen.py.
+        # Local files only. Main's X image door is contentops.graphic.image_router (CLI: scripts/graphic_image.py).
         # An image_task binding would require the second dispatcher this graft
         # refuses to install, so it is rejected rather than silently trusted.
         if entry.get("image_task") is not None:
             issues.append(Issue(
                 "MEDIA_TASK_INVALID",
                 f"{identifier}: image_task bindings are not accepted on this "
-                "chain; place a local raster in the project (codex_imagegen.py "
+                "chain; place a local raster in the project (graphic_image.py "
                 "writes the X card) and lock its sha256"))
             continue
         if path.suffix.lower() == ".svg":

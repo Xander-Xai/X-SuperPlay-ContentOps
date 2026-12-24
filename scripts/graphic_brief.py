@@ -97,7 +97,8 @@ def main(argv: list[str] | None = None) -> int:
                 root=ROOT,
             )
         validation = graphic_brief.validate_delivery_brief(
-            brief, platform, project_dir=Path(args.out).expanduser().resolve().parent, root=ROOT)
+            brief, platform, project_dir=Path(args.out).expanduser().resolve().parent,
+            root=ROOT, check_writing_context=False)
         if not validation.ok:
             raise graphic_brief.BriefBuildError("BLOCKED: " + "; ".join(validation.blockers))
     except graphic_brief.BriefBuildError as exc:

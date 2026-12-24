@@ -1,0 +1,169 @@
+# Unified graphic image generation strategies, fallback chain, and experiment ledger.
+#
+# Single machine-readable source of truth consumed by:
+#   - src/contentops/graphic/image_router.py
+#   - scripts/graphic_image.py
+#
+# Human-readable narrative & upstream provenance:
+#   docs/IMAGE-STRATEGY-AND-EXPERIMENT-LEDGER.zh-CN.md
+
+schema: contentops.image-strategies/v1
+
+# Global default provider priority requested by operator (2026-12-23):
+#   1. Codex CLI subscription image_generation (zero marginal cash cost)
+#   2. MiniMax M Plan image-01 (strictly BillingGuard included-plan-only)
+#   3. Local Playwright HTML/CSS Editorial x Swiss fallback (deterministic, exact text)
+default_provider_order:
+  - codex
+  - minimax
+  - html
+
+# Smart routing by asset_kind.
+# Text-dense diagrams / tables / code cards default to HTML directly so AI models
+# never misspell code identifiers or tiny Chinese labels.
+asset_routing:
+  illustration:
+    order: [codex, minimax, html]
+    default_skill: article-illustrator-rules
+    note: 概念插画、比喻场景、留白叙事图
+  scene:
+    order: [codex, minimax, html]
+    default_skill: article-illustrator-rules
+    note: 真实物件 + 留白场景图
+  cover_art:
+    order: [codex, minimax, html]
+    default_skill: editorial-light-cover
+    note: 无字封面底图（后续可由 HTML 叠加精确中文标题）
+  cover:
+    order: [codex, minimax, html]
+    default_skill: editorial-light-cover
+    note: 封面图；纯 AI 失败或不可用时自动回退明亮瑞士风 HTML 封面
+  diagram:
+    order: [html]
+    default_skill: tech-diagram-card
+    note: 含精确代码标识符/节点关系的架构图，默认直接走确定性 HTML 渲染
+  table:
+    order: [html]
+    default_skill: tech-diagram-card
+    note: 对比表/选型清单卡，默认直接走确定性 HTML 渲染
+  code_card:
+    order: [html]
+    default_skill: tech-diagram-card
+    note: 真实代码片段卡片，默认直接走确定性 HTML 渲染
+
+# Visual defaults (replaces heavy dark #0F1117 default after EXP-20261223-01 rejection)
+visual_defaults:
+  theme: editorial-light-swiss
+  background: "#FFFFFF"
+  surface: "#F8FAFC"
+  ink: "#0F172A"
+  muted: "#475569"
+  accent: "#0284C7"
+  accent_secondary: "#0D9488"
+  warning: "#D97706"
+  danger: "#DC2626"
+  forbidden_styles:
+    - dark_glow_gradient
+    - neon_cyberpunk_particles
+    - plastic_ai_stock
+    - blue_purple_gradient
+    - overcrowded_text_wall
+
+# Per-platform deterministic canvas specs
+platforms:
+  wechat_article:
+    cover_size: [1800, 766]
+    cover_ratio: "2.35:1"
+    inline_size: [1600, 900]
+    min_inline_images: 1
+    recommended_inline_images: 3
+  zhihu:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 1
+    recommended_inline_images: 2
+  csdn:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 0
+    recommended_inline_images: 2
+  juejin:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 0
+    recommended_inline_images: 2
+  toutiao:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 1
+    recommended_inline_images: 3
+  weibo:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 1
+    recommended_inline_images: 2
+  x:
+    cover_size: [1600, 900]
+    cover_ratio: "16:9"
+    inline_size: [1600, 900]
+    min_inline_images: 0
+    recommended_inline_images: 1
+
+# Local adapted skill cards (original distilled rules citing upstream inspiration)
+skills:
+  editorial-light-cover:
+    path: config/graphic/skills/editorial-light-cover.md
+    inspired_by:
+      - op7418/guizang-social-card-skill
+      - JimLiu/baoyu-skills/baoyu-cover-image
+    status: ADOPTED
+  article-illustrator-rules:
+    path: config/graphic/skills/article-illustrator-rules.md
+    inspired_by:
+      - JimLiu/baoyu-skills/baoyu-article-illustrator
+      - vssinghh/article-illustrations
+    status: ADOPTED
+  tech-diagram-card:
+    path: config/graphic/skills/tech-diagram-card.md
+    inspired_by:
+      - cathrynlavery/diagram-design
+      - coleam00/excalidraw-diagram-skill
+    status: ADOPTED
+
+# Machine-checked experiment ledger.
+# Any strategy marked TRIED_REJECTED is skipped automatically by image_router.py
+# so rejected approaches are never silently retried.
+strategies:
+  dark-editorial-v1:
+    provider: html
+    skill: ""
+    asset_kinds: [cover, cover_art]
+    status: TRIED_REJECTED
+    reason: "2026-12-23 用户反馈沉重暗黑 #0F1117 + 蓝光渐变 AI 味重且知乎误用旧图 cover-169.png"
+    updated_at: "2026-12-23"
+  editorial-light-swiss-html:
+    provider: html
+    skill: tech-diagram-card
+    asset_kinds: [cover, diagram, table, code_card, illustration, scene, cover_art]
+    status: ADOPTED
+    reason: "白底 #FFFFFF/#F8FAFC + #0284C7 点缀，明媚清爽、文字精确零乱码，作为确定性兜底与图表默认"
+    updated_at: "2026-12-23"
+  codex-editorial-light-v1:
+    provider: codex
+    skill: editorial-light-cover
+    asset_kinds: [cover, cover_art, illustration, scene]
+    status: CANDIDATE
+    reason: "已接入第一顺位订阅生图，待真实主题目视验收后升级 ADOPTED 或标记 TRIED_REJECTED"
+    updated_at: "2026-12-23"
+  minimax-mplan-image01-v1:
+    provider: minimax
+    skill: article-illustrator-rules
+    asset_kinds: [cover, cover_art, illustration, scene]
+    status: CANDIDATE
+    reason: "已接入第二顺位套餐内生图（BillingGuard 强锁仅套餐额度），待真实出图目视验收"
+    updated_at: "2026-12-23"

@@ -23,13 +23,14 @@ this extension.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 ROOT = Path(__file__).resolve().parents[3]
 _scripts = str(ROOT / "scripts")
@@ -40,11 +41,13 @@ from process_utils import hidden_run  # noqa: E402
 EXT_DIR = ROOT / ".runtime" / "wechatsync-ext"
 PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
 TOKEN_FILE = ROOT / ".runtime" / "wechatsync-token.txt"
+CONFIG_DIR = ROOT / ".runtime" / "wechatsync-config"
 CLI_DIR = ROOT / ".runtime" / "multichannel-tools"
 CLI_ENTRY = CLI_DIR / "node_modules" / "@wechatsync" / "cli" / "dist" / "index.js"
 OUT_DIR = CLI_DIR / "out"
 
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+MINIMUM_EXTENSION_VERSION = (2, 0, 11)
 
 SETTINGS_JS = """(() => {
   const b=[...document.querySelectorAll('button')].find(e=>/设置|Settings/.test(e.innerText||''));
@@ -78,6 +81,21 @@ SWITCH_JS_CLICK = """(() => {
 
 class BridgeError(RuntimeError):
     """The bridge could not be brought up."""
+
+
+def ensure_supported_extension(extension_dir: Path = EXT_DIR) -> str:
+    """Refuse known-old or unreadable extension builds before opening a browser."""
+    manifest_path = Path(extension_dir) / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        version = str(manifest.get("version") or "") if isinstance(manifest, dict) else ""
+        parts = tuple(int(part) for part in version.split("."))
+    except (OSError, ValueError, TypeError):
+        raise BridgeError("WeChatSync 扩展版本无法识别；请安装官方商店当前版本") from None
+    if not parts or parts < MINIMUM_EXTENSION_VERSION:
+        minimum = ".".join(str(part) for part in MINIMUM_EXTENSION_VERSION)
+        raise BridgeError(f"WeChatSync 扩展版本 {version or 'unknown'} 过旧；至少需要 {minimum}")
+    return version
 
 
 def _log(message: str) -> None:
@@ -201,11 +219,120 @@ def ensure_playwright_browsers_path(pw: Any = None) -> None:
             return
 
 
+def load_cached_token() -> str:
+    """Return a previously paired bridge token without touching the extension UI."""
+    env_token = (os.environ.get("WECHATSYNC_TOKEN") or "").strip()
+    if env_token:
+        return env_token
+    if TOKEN_FILE.is_file():
+        token = TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if token:
+            return token
+    for cfg_path in (CONFIG_DIR / "config.json", Path.home() / ".wechatsync" / "config.json"):
+        if not cfg_path.is_file():
+            continue
+        try:
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        token = str(data.get("token") or "").strip() if isinstance(data, dict) else ""
+        if token:
+            return token
+    return ""
+
+
+def refresh_token_from_popup(context, ext_id: str) -> str:
+    """Open the extension popup tab, ensure the bridge switch is on, read token, and close."""
+    panel = context.new_page()
+    try:
+        panel.goto(f"chrome-extension://{ext_id}/src/popup/index.html", timeout=20_000)
+        return read_token(panel)
+    finally:
+        panel.close()
+
+
+def _try_parse_json(text: str) -> dict[str, Any] | None:
+    """Parse CLI JSON stdout even if stray non-JSON lines precede it."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return None
+    try:
+        parsed = json.loads(stripped)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        pass
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            parsed = json.loads(stripped[start : end + 1])
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+    return None
+
+
+def _detect_bridge_connected(stdout: str, stderr: str) -> bool:
+    """Determine whether the extension bridge connected from JSON or legacy output."""
+    data = _try_parse_json(stdout)
+    if data is not None:
+        detail = data.get("errorDetail")
+        if isinstance(detail, dict) and detail.get("code") == "EXTENSION_OFFLINE":
+            return False
+        if data.get("success") is True:
+            return True
+        if isinstance(data.get("results"), list):
+            return True
+        if "isAuthenticated" in data or "authenticated" in data:
+            return True
+    return "Chrome Extension 已连接" in (stderr or "") + (stdout or "")
+
+
+def parse_auth_result(stdout: str) -> dict[str, Any]:
+    """Parse ``wechatsync auth <platform>`` output (JSON first, legacy text fallback)."""
+    data = _try_parse_json(stdout)
+    if data is not None:
+        if "isAuthenticated" in data:
+            return {
+                "logged_in": bool(data.get("isAuthenticated")),
+                "username": str(data.get("username") or ""),
+                "error": str(data.get("error") or ""),
+                "offline": False,
+            }
+        detail = data.get("errorDetail")
+        offline = isinstance(detail, dict) and detail.get("code") == "EXTENSION_OFFLINE"
+        return {
+            "logged_in": False,
+            "username": "",
+            "error": str(data.get("error") or ""),
+            "offline": offline,
+        }
+    text = stdout or ""
+    return {
+        "logged_in": "已登录" in text and "未登录" not in text,
+        "username": "",
+        "error": text.strip() if "未登录" in text else "",
+        "offline": False,
+    }
+
+
 @contextlib.contextmanager
-def bridge_session(pw, *, open_url: str = "about:blank", viewport=(1440, 900)) -> Iterator[dict]:
-    """Boot a browser with the extension, yield ``{"token", "ext_id", "context"}``."""
+def bridge_session(
+    pw,
+    *,
+    open_url: str = "about:blank",
+    viewport=(1440, 900),
+    refresh_token: bool = False,
+) -> Iterator[dict]:
+    """Boot a browser with the extension, yield ``{"token", "ext_id", "context"}``.
+
+    Reuses a cached bridge token when available to avoid opening the extension
+    popup and scraping its Chinese DOM on every run. Pass ``refresh_token=True``
+    to force re-reading the popup UI and ensuring the bridge switch is enabled.
+    """
     if not (EXT_DIR / "manifest.json").is_file():
         raise BridgeError(f"扩展未解压到 {EXT_DIR}")
+    ensure_supported_extension(EXT_DIR)
     if not CLI_ENTRY.is_file():
         raise BridgeError(f"CLI 未安装：{CLI_ENTRY}")
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
@@ -239,31 +366,140 @@ def bridge_session(pw, *, open_url: str = "about:blank", viewport=(1440, 900)) -
                 _log(f"OPENED {open_url}")
             except Exception as exc:  # noqa: BLE001 - the page is only a convenience
                 _log(f"OPEN_FAILED {type(exc).__name__}")
-        panel = context.new_page()
-        panel.goto(f"chrome-extension://{ext_id}/src/popup/index.html", timeout=20_000)
-        token = read_token(panel)
+        token = "" if refresh_token else load_cached_token()
+        if token:
+            _log(f"TOKEN from cache {token[:4]}...{token[-4:]} (popup skipped)")
+        else:
+            token = refresh_token_from_popup(context, ext_id)
         yield {"token": token, "ext_id": ext_id, "context": context}
     finally:
         context.close()
 
 
-def run_cli(args: list[str], *, timeout_ms: int = 45_000, token: str = "") -> dict:
-    """Invoke the CLI with the bridge token in its environment."""
+def preupload_images(
+    image_paths: list[Path],
+    *,
+    platform: str,
+    token: str = "",
+    retries: int = 3,
+    timeout_ms: int = 45_000,
+    expected_host_substrings: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Fail-closed image pre-uploader using the WeChatSync extension bridge.
+
+    Returns ``{"ok": bool, "uploads": {abs_path_str: cdn_url}, "failed": [...]}``.
+    Retries transient failures per image and rejects any response missing a
+    valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
+    """
+    unique_paths: list[Path] = []
+    seen: set[str] = set()
+    for p in image_paths:
+        resolved = Path(p).resolve()
+        key = str(resolved)
+        if key not in seen:
+            seen.add(key)
+            unique_paths.append(resolved)
+    if not unique_paths:
+        return {"ok": True, "uploads": {}, "failed": []}
+
+    helper = ROOT / "scripts" / "wcs_upload_images.cjs"
+    if not helper.is_file():
+        return {"ok": False, "uploads": {}, "failed": [{"file": str(helper), "error": "HELPER_MISSING"}]}
+
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
-    cmd = ["node", str(CLI_ENTRY), "--timeout", str(timeout_ms), *args]
+    cmd = [
+        "node",
+        str(helper),
+        "--platform",
+        platform,
+        "--retries",
+        str(retries),
+        "--timeout",
+        str(timeout_ms),
+        *(str(p) for p in unique_paths),
+    ]
+    try:
+        proc = hidden_run(
+            cmd,
+            cwd=str(CLI_DIR),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=(timeout_ms / 1000) * max(1, retries) * len(unique_paths) + 30,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "PREUPLOAD_TIMEOUT"}]}
+
+    data = _try_parse_json(proc.stdout or "")
+    if data is None:
+        return {
+            "ok": False,
+            "uploads": {},
+            "failed": [{"file": "*", "error": f"INVALID_JSON_EXIT_{proc.returncode}"}],
+            "stdout_tail": (proc.stdout or "")[-500:],
+            "stderr_tail": (proc.stderr or "")[-500:],
+        }
+
+    uploads = dict(data.get("uploads") or {})
+    failed = list(data.get("failed") or [])
+    if expected_host_substrings:
+        for k, url in list(uploads.items()):
+            low = str(url).lower()
+            if not any(h.lower() in low for h in expected_host_substrings):
+                uploads.pop(k)
+                failed.append({"file": k, "error": f"UNEXPECTED_CDN_HOST:{url}"})
+
+    # Verify every requested file succeeded.
+    for p in unique_paths:
+        if str(p) not in uploads and not any(str(f.get("file") or "") == str(p) for f in failed):
+            failed.append({"file": str(p), "error": "MISSING_UPLOAD_RESULT"})
+
+    return {
+        "ok": proc.returncode == 0 and not failed and len(uploads) == len(unique_paths),
+        "uploads": uploads,
+        "failed": failed,
+    }
+
+
+def run_cli(
+    args: list[str],
+    *,
+    timeout_ms: int = 45_000,
+    token: str = "",
+    json_output: bool | None = None,
+) -> dict:
+    """Invoke the CLI with the bridge token in its environment.
+
+    Automatically appends ``--json`` for ``sync`` and ``auth`` commands unless
+    ``json_output=False`` or ``--json`` is already present.
+    """
+    env = dict(os.environ)
+    if token:
+        env["WECHATSYNC_TOKEN"] = token
+    cli_args = list(args)
+    wants_json = json_output if json_output is not None else (
+        bool(cli_args) and cli_args[0] in {"sync", "auth"}
+    )
+    if wants_json and "--json" not in cli_args:
+        cli_args.append("--json")
+    cmd = ["node", str(CLI_ENTRY), "--timeout", str(timeout_ms), *cli_args]
     try:
         proc = hidden_run(
             cmd, cwd=str(CLI_DIR), capture_output=True, text=True,
             encoding="utf-8", errors="replace", env=env, input="N\n",
             timeout=timeout_ms / 1000 + 40,
         )
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
         return {
             "returncode": proc.returncode,
-            "stdout": proc.stdout or "",
-            "stderr": proc.stderr or "",
-            "bridge_connected": "Chrome Extension 已连接" in (proc.stderr or "") + (proc.stdout or ""),
+            "stdout": stdout,
+            "stderr": stderr,
+            "bridge_connected": _detect_bridge_connected(stdout, stderr),
         }
     except subprocess.TimeoutExpired:
         return {"returncode": 124, "stdout": "", "stderr": "CLI_TIMEOUT", "bridge_connected": False}
@@ -272,9 +508,44 @@ def run_cli(args: list[str], *, timeout_ms: int = 45_000, token: str = "") -> di
 def parse_sync_result(stdout: str) -> dict:
     """Extract per-platform outcome from ``wechatsync sync`` output.
 
-    Deliberately conservative: a URL is only reported when the line carries one,
-    and success is only reported when the CLI itself printed ✓ for that platform.
+    Supports structured ``--json`` output first and falls back to legacy
+    human-readable stdout parsing for backward compatibility.
     """
+    data = _try_parse_json(stdout)
+    if data is not None:
+        results = data.get("results")
+        if isinstance(results, list) and results:
+            chosen = next((r for r in results if isinstance(r, dict) and r.get("success")), results[0])
+            if isinstance(chosen, dict):
+                ok = bool(chosen.get("success"))
+                url = str(chosen.get("postUrl") or chosen.get("url") or "").strip()
+                platform = str(chosen.get("platform") or "").strip()
+                err = str(chosen.get("error") or data.get("error") or "").strip()
+                detail = chosen.get("errorDetail") or data.get("errorDetail") or {}
+                recoverable = detail.get("recoverable") if isinstance(detail, dict) else None
+                succ = int(data.get("successCount") or (1 if ok else 0))
+                fail = int(data.get("failedCount") or (0 if ok else 1))
+                return {
+                    "ok": ok,
+                    "url": url,
+                    "platform_line": f"{'✓' if ok else '✗'} {platform}".strip(),
+                    "reason": "" if ok else err,
+                    "summary": f"同步完成: {succ} 成功, {fail} 失败",
+                    "error_detail": detail if isinstance(detail, dict) else {},
+                    "recoverable": recoverable,
+                }
+        detail = data.get("errorDetail") or {}
+        recoverable = detail.get("recoverable") if isinstance(detail, dict) else None
+        return {
+            "ok": False,
+            "url": "",
+            "platform_line": "",
+            "reason": str(data.get("error") or "").strip(),
+            "summary": "",
+            "error_detail": detail if isinstance(detail, dict) else {},
+            "recoverable": recoverable,
+        }
+
     result = {"ok": False, "url": "", "platform_line": "", "reason": "", "summary": ""}
     for line in stdout.splitlines():
         stripped = line.strip()

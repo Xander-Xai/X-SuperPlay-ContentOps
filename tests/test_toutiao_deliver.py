@@ -73,7 +73,7 @@ def test_audit_blocks_clickbait_and_ai_slop(tmp_path: Path) -> None:
     )
     assert not res["ok"]
     assert any(b.startswith("TITLE_CLICKBAIT") for b in res["blockers"])
-    assert any(b.startswith("AI_CLICHE_EXCESS") for b in res["blockers"])
+    assert any(w.startswith("AI_CLICHE_EXCESS") for w in res["warnings"])
     assert "INLINE_IMAGES_ABSENT" in res["blockers"]
 
 

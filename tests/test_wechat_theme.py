@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.graphic.wechat_theme import render_markdown_to_wechat_html, render_wechat_cover_html
+from contentops.graphic.wechat_theme import render_markdown_to_wechat_html
 
 
 def test_external_links_become_numbered_footnotes() -> None:
@@ -32,20 +32,6 @@ def test_callout_and_table_header_have_valid_leaf_spans() -> None:
     assert '<span leaf="">层级</span>' in out
     assert '\\"\\"' not in out
     assert "<div" not in out
-
-
-def test_editorial_cover_has_1x1_safe_zone_and_multiply_art() -> None:
-    html = render_wechat_cover_html(
-        title="别把 Prompt\n当流水线",
-        kicker="AI 工程拆解 · NO.01",
-        subtitle="Muse 多平台自媒体 4 层门禁实录",
-        art_uri="data:image/png;base64,AAA",
-    )
-    assert "width:1800px;height:766px" in html
-    assert "width:766px;height:766px" in html
-    assert "#F5F4F0" in html
-    assert "mix-blend-mode:multiply" in html
-    assert "data:image/png;base64,AAA" in html
 
 
 def test_gzh_brief_validates_account_pillar() -> None:
@@ -144,6 +130,8 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
 
         claiming = {**base_brief, "title": "声明发布授权必须被拒绝", "publish_authorized": True}
         (project / "brief.json").write_text(json.dumps(claiming, ensure_ascii=False), encoding="utf-8")
+        from workflow_fixtures import approve_delivery_copy, prepare_research_and_grill
+        prepare_research_and_grill(project, "x-superplay-future-intelligence")
         old_run = gzh_deliver._run_py
         gzh_deliver._run_py = _never
         try:
@@ -155,6 +143,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
 
             long_title = {**base_brief, "title": "超" * 65}
             (project / "brief.json").write_text(json.dumps(long_title, ensure_ascii=False), encoding="utf-8")
+            approve_delivery_copy(project)
             rc = gzh_deliver.main(["--project", str(project), "--execute"])
             assert rc == 2
             receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
@@ -164,6 +153,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
             long_body = {**base_brief, "title": "正常标题"}
             (project / "brief.json").write_text(json.dumps(long_body, ensure_ascii=False), encoding="utf-8")
             (project / "article.md").write_text("长" * 20001, encoding="utf-8")
+            approve_delivery_copy(project)
             rc = gzh_deliver.main(["--project", str(project), "--execute"])
             assert rc == 2
             receipt = json.loads((project / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
@@ -202,6 +192,9 @@ def test_gzh_attempt_precheck_runs_before_probe() -> None:
             "digest": digest,
             "article_path": "article.md",
         }, ensure_ascii=False), encoding="utf-8")
+        from workflow_fixtures import approve_delivery_copy, prepare_research_and_grill
+        prepare_research_and_grill(project, account)
+        approve_delivery_copy(project)
         cover = project / "cover.png"
         cover.write_bytes(b"\x89PNG\r\n\x1a\n")
         env = project / "wechat.env"
@@ -266,7 +259,6 @@ def test_gzh_attempt_precheck_runs_before_probe() -> None:
 if __name__ == "__main__":
     test_external_links_become_numbered_footnotes()
     test_callout_and_table_header_have_valid_leaf_spans()
-    test_editorial_cover_has_1x1_safe_zone_and_multiply_art()
     test_gzh_brief_validates_account_pillar()
     test_gzh_execute_refuses_when_delivery_gate_denies()
     test_gzh_publish_claim_and_hard_limits_are_blockers_before_render()

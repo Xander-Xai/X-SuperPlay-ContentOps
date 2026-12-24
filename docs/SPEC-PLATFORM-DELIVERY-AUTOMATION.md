@@ -4,7 +4,7 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
-> 最后验证：2026-12-22
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile 与 WeChatSync `>= 2.0.11` 校验）
 >
 > 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。
 
@@ -62,7 +62,9 @@
 
 **回执信封**（各平台保留自己的 `contentops.<platform>-deliver/v1` schema，字段对齐）：`status`、`published: false`、`publish_authorized: false`、`production_ready: false`、`gate`、`attempt`、`upstream_gate`，以及逻辑路径（`project://` / `repo://`）。不得写入密钥、账号 ID、原始回执或本机绝对路径。
 
-**防重**：`draft_attempts` 在任何 Playwright 或网络探测之前做持久预留与预检。未知结果不自动重试。六个写草稿脚本都走这条路径（`#399`、`#402`、`#406`）。公众号传输层的预留在 `wechat_draft.py`，由 `gzh_deliver.py` 在探测前调用。
+**防重**：`draft_attempts` 在任何 Playwright 或网络探测之前做持久预留与预检。未知结果不自动重试。六个写草稿脚本都走这条路径（`#399`、`#402`、`#406`）。公众号传输层的预留在 `wechat_draft.py`，由 `gzh_deliver.py` 在探测前调用。人工确认平台没有草稿后，可用 `python scripts/draft_attempts.py supersede --attempt <sha256> --reviewer <name> --reason "..." --confirm-no-draft` 授权一次重试；旧记录保留，授权和新预留追加在原记录下。
+
+**浏览器配置隔离**：WeChatSync 使用 `.runtime/wechatsync-browser`；掘金 Playwright 默认使用 `.runtime/juejin-browser`，避免两个独立工作流并发争用同一 Chromium profile。掘金的 `--profile` 仍允许显式指定另一个目录。WeChatSync 启动前读取扩展 `manifest.json`，拒绝低于官方当前基线 `2.0.11` 的版本。
 
 **门禁**：`delivery_gate.authorize_delivery` 拒绝 `publish_authorized` 声明。对 `x` 返回 `NO_DRAFT_CHANNEL`。校验失败先于门禁返回；门禁与预检都在封面渲染和浏览器启动之前。
 

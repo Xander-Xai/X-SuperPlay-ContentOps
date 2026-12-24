@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from contentops.graphic.csdn_theme import render_csdn_cover_html, render_csdn_preview_html  # noqa: E402
+from contentops.graphic.csdn_theme import render_csdn_preview_html  # noqa: E402
 from contentops.platforms.csdn_delivery import (  # noqa: E402
     prepare_csdn_sync_markdown,
     validate_csdn_package,
@@ -84,15 +84,16 @@ def test_unlabelled_fence_and_slop_and_missing_img_are_blocked(tmp_path: Path) -
         cover_path=cover,
     )
     assert not res.ok
-    joined = " | ".join(res.blockers)
-    assert "CODE_FENCE_WITHOUT_LANGUAGE" in joined
-    assert "AI_SLOP_DETECTED" in joined
-    assert "INLINE_IMAGE_MISSING" in joined
-    assert "EXTERNAL_HOTLINK_FORBIDDEN" in joined
-    assert "COVER_TOO_SMALL" in joined
-    assert "COVER_NOT_16_9" in joined
-    assert "BODY_TOO_SHORT" in joined
-    assert "INSUFFICIENT_H2_STRUCTURE" in joined
+    joined_blockers = " | ".join(res.blockers)
+    joined_warnings = " | ".join(res.warnings)
+    assert "CODE_FENCE_WITHOUT_LANGUAGE" in joined_warnings
+    assert "AI_SLOP_DETECTED" in joined_warnings
+    assert "INLINE_IMAGE_MISSING" in joined_blockers
+    assert "EXTERNAL_HOTLINK_FORBIDDEN" in joined_blockers
+    assert "COVER_TOO_SMALL" in joined_blockers
+    assert "COVER_NOT_16_9" in joined_blockers
+    assert "BODY_TOO_SHORT" in joined_blockers
+    assert "INSUFFICIENT_H2_STRUCTURE" in joined_blockers
 
 
 def test_prepare_csdn_sync_markdown_strips_duplicate_h1(tmp_path: Path) -> None:
@@ -108,13 +109,23 @@ def test_prepare_csdn_sync_markdown_strips_duplicate_h1(tmp_path: Path) -> None:
     assert "## 问题现象与定位" in content
 
 
-def test_csdn_theme_renders_cover_and_preview() -> None:
-    cover_html = render_csdn_cover_html(
-        title="CSDN 主链路实测",
-        kicker="X·超玩 1024",
-        subtitle="副标题",
+def test_prepare_csdn_sync_markdown_linearizes_tables_for_mobile(tmp_path: Path) -> None:
+    out = prepare_csdn_sync_markdown(
+        project_dir=tmp_path,
+        title="兼容表格",
+        md_text=(
+            "# 兼容表格\n\n"
+            "| 维度 | A | B |\n| --- | --- | --- |\n| 控制权 | 高 | 中 |"
+        ),
     )
-    assert "1600px" in cover_html and "CSDN 主链路实测" in cover_html
+    content = out.read_text(encoding="utf-8")
+
+    assert "| --- |" not in content
+    assert "维度：控制权" in content
+    assert "A：高" in content and "B：中" in content
+
+
+def test_csdn_theme_renders_preview() -> None:
     preview_html = render_csdn_preview_html(
         title="CSDN 主链路实测",
         digest="摘要内容",
@@ -188,7 +199,9 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
         "api": sys.modules.get("playwright.sync_api"),
         "mod": sys.modules.get("playwright"),
         "run": csdn_deliver.run_cli,
+        "preupload": csdn_deliver.preupload_images,
         "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "ext": csdn_deliver.ensure_supported_extension,
         "token": csdn_deliver.TOKEN_FILE,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
@@ -196,7 +209,13 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
         sys.modules["playwright"] = types.ModuleType("playwright")
         sys.modules["playwright.sync_api"] = fake_api
         csdn_deliver.run_cli = _fake_run_cli
+        csdn_deliver.preupload_images = lambda paths, **_kw: {
+            "ok": True,
+            "uploads": {str(Path(p).resolve()): f"https://img-blog.csdnimg.cn/{Path(p).name}" for p in paths},
+            "failed": [],
+        }
         csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.ensure_supported_extension = lambda *_a, **_k: "2.0.11"
         csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -218,7 +237,9 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
         else:
             sys.modules["playwright"] = saved["mod"]
         csdn_deliver.run_cli = saved["run"]
+        csdn_deliver.preupload_images = saved["preupload"]
         csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.ensure_supported_extension = saved["ext"]
         csdn_deliver.TOKEN_FILE = saved["token"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
@@ -230,6 +251,43 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
     assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
     assert len(calls) == 1, calls
     assert any((tmp_path / "attempts").iterdir())
+
+
+def test_csdn_attach_enforces_extension_version_gate(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+    from contentops.platforms import draft_attempts
+    from contentops.platforms.wcs_bridge import BridgeError
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+
+    saved_ext = csdn_deliver.ensure_supported_extension
+    saved_root = draft_attempts.ATTEMPT_ROOT
+    try:
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+
+        def _too_old(*_a, **_k):
+            raise BridgeError("WeChatSync 扩展版本 2.0.9 过旧；至少需要 2.0.11")
+
+        csdn_deliver.ensure_supported_extension = _too_old
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = csdn_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute", "--attach"])
+    finally:
+        csdn_deliver.ensure_supported_extension = saved_ext
+        draft_attempts.ATTEMPT_ROOT = saved_root
+
+    assert rc == 2
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "extension_version"
+    assert "2.0.11" in receipt["reason"]
 
 
 def test_csdn_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None:
@@ -366,7 +424,9 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         "api": sys.modules.get("playwright.sync_api"),
         "mod": sys.modules.get("playwright"),
         "run": csdn_deliver.run_cli,
+        "preupload": csdn_deliver.preupload_images,
         "pw_path": csdn_deliver.ensure_playwright_browsers_path,
+        "ext": csdn_deliver.ensure_supported_extension,
         "token": csdn_deliver.TOKEN_FILE,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
@@ -374,7 +434,13 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         sys.modules["playwright"] = types.ModuleType("playwright")
         sys.modules["playwright.sync_api"] = fake_api
         csdn_deliver.run_cli = _fake_run_cli
+        csdn_deliver.preupload_images = lambda paths, **_kw: {
+            "ok": True,
+            "uploads": {str(Path(p).resolve()): f"https://img-blog.csdnimg.cn/{Path(p).name}" for p in paths},
+            "failed": [],
+        }
         csdn_deliver.ensure_playwright_browsers_path = lambda *_a, **_k: None
+        csdn_deliver.ensure_supported_extension = lambda *_a, **_k: "2.0.11"
         csdn_deliver.TOKEN_FILE = tmp_path / "missing-token"
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
@@ -391,7 +457,9 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
         else:
             sys.modules["playwright"] = saved["mod"]
         csdn_deliver.run_cli = saved["run"]
+        csdn_deliver.preupload_images = saved["preupload"]
         csdn_deliver.ensure_playwright_browsers_path = saved["pw_path"]
+        csdn_deliver.ensure_supported_extension = saved["ext"]
         csdn_deliver.TOKEN_FILE = saved["token"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
@@ -407,6 +475,82 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
     assert receipt["platform"] == "csdn"
 
 
+def test_csdn_image_preupload_blocks_before_sync(tmp_path: Path) -> None:
+    import contextlib
+    import io
+    import json
+    import types
+    from contentops.platforms import draft_attempts
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import csdn_deliver
+
+    cover = _make_png(tmp_path / "assets" / "cover-16x9.png")
+    _make_png(tmp_path / "assets" / "fig1.png")
+    (tmp_path / "brief.json").write_text(json.dumps(_valid_brief(), ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "article.md").write_text(_valid_body(), encoding="utf-8")
+
+    cli_called = False
+
+    def _must_not_run(*_a, **_k):
+        nonlocal cli_called
+        cli_called = True
+        raise AssertionError("sync must not run when image preupload fails")
+
+    fake_session = {"token": "tok", "ext_id": "ext", "context": None}
+    saved = {
+        "run": csdn_deliver.run_cli,
+        "preupload": csdn_deliver.preupload_images,
+        "root": draft_attempts.ATTEMPT_ROOT,
+    }
+    try:
+        csdn_deliver.run_cli = _must_not_run
+        csdn_deliver.preupload_images = lambda paths, **_kw: {
+            "ok": False,
+            "uploads": {},
+            "failed": [{"file": str(paths[0]), "error": "TIMEOUT"}],
+        }
+        draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = csdn_deliver.main(
+                ["--project", str(tmp_path), "--cover", str(cover), "--execute"],
+                session=fake_session,
+            )
+    finally:
+        csdn_deliver.run_cli = saved["run"]
+        csdn_deliver.preupload_images = saved["preupload"]
+        draft_attempts.ATTEMPT_ROOT = saved["root"]
+
+    assert rc == 2
+    assert cli_called is False
+    assert not (tmp_path / "attempts").exists()
+    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["failed_stage"] == "image_preupload"
+
+
+def test_prepare_csdn_sync_markdown_preserves_pipes_in_code_fence(tmp_path: Path) -> None:
+    from contentops.platforms.csdn_delivery import prepare_csdn_sync_markdown
+
+    md = (
+        "# 标题\n\n"
+        "| 维度 | 值 |\n"
+        "| --- | --- |\n"
+        "| 模式 | 列表 |\n\n"
+        "```text\n"
+        "| raw_col_a | raw_col_b |\n"
+        "| --- | --- |\n"
+        "| keep_me | intact |\n"
+        "```\n"
+    )
+    out_path = prepare_csdn_sync_markdown(project_dir=tmp_path, title="标题", md_text=md)
+    out = out_path.read_text(encoding="utf-8")
+    assert "**维度：模式**" in out
+    assert "- 值：列表" in out
+    assert "| raw_col_a | raw_col_b |" in out
+    assert "| keep_me | intact |" in out
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -414,12 +558,16 @@ if __name__ == "__main__":
         ("test_valid_csdn_package_passes", test_valid_csdn_package_passes, True),
         ("test_unlabelled_fence_and_slop_and_missing_img_are_blocked", test_unlabelled_fence_and_slop_and_missing_img_are_blocked, True),
         ("test_prepare_csdn_sync_markdown_strips_duplicate_h1", test_prepare_csdn_sync_markdown_strips_duplicate_h1, True),
-        ("test_csdn_theme_renders_cover_and_preview", test_csdn_theme_renders_cover_and_preview, False),
+        ("test_prepare_csdn_sync_markdown_linearizes_tables_for_mobile", test_prepare_csdn_sync_markdown_linearizes_tables_for_mobile, True),
+        ("test_prepare_csdn_sync_markdown_preserves_pipes_in_code_fence", test_prepare_csdn_sync_markdown_preserves_pipes_in_code_fence, True),
+        ("test_csdn_theme_renders_preview", test_csdn_theme_renders_preview, False),
         ("test_csdn_execute_refuses_when_delivery_gate_denies", test_csdn_execute_refuses_when_delivery_gate_denies, True),
         ("test_csdn_execute_routes_through_draft_attempt_and_blocks_replay", test_csdn_execute_routes_through_draft_attempt_and_blocks_replay, True),
+        ("test_csdn_attach_enforces_extension_version_gate", test_csdn_attach_enforces_extension_version_gate, True),
         ("test_csdn_blocks_legacy_x_account_and_publish_claim", test_csdn_blocks_legacy_x_account_and_publish_claim, True),
         ("test_csdn_regen_cover_gate_denied_never_imports_playwright", test_csdn_regen_cover_gate_denied_never_imports_playwright, True),
         ("test_csdn_attach_execute_marks_draft_unverified", test_csdn_attach_execute_marks_draft_unverified, True),
+        ("test_csdn_image_preupload_blocks_before_sync", test_csdn_image_preupload_blocks_before_sync, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -427,4 +575,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 9 csdn_delivery tests passed.")
+    print("All 10 csdn_delivery tests passed.")

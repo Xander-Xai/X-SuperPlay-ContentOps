@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `src/contentops/graphic/image_router.py`、`src/contentops/graphic/browser_runtime.py`、`src/contentops/workflow/creator_grill.py`、`scripts/batch_deliver.py` 与 `scripts/draft_attempts.py`；掘金 profile 与 WeChatSync 隔离，旧批量/dispatch 保持失败即关闭。
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。
 >
 > 最后验证：2026-12-21（PR #387，`wechat_article` 切片）。新增 `src/contentops/graphic/wechat_theme.py`、`scripts/gzh_brief.py`、`scripts/gzh_deliver.py` 与走 `process_utils.hidden_run(..., input=...)` 的 `scripts/codex_imagegen.py`；`wechat_draft.py` 新增正文图 CDN 改写、回读归一化与双账号凭据槽位。边界与 `DRAFT_ONLY` 策略未变。

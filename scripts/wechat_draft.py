@@ -55,6 +55,7 @@ ATTEMPT_ROOT = ROOT / ".runtime" / "wechat-official-draft-attempts"
 IP_NOT_WHITELISTED = "40164"
 #: Wrong or missing credential.
 BAD_CREDENTIALS = "40001"
+DEFAULT_WECHAT_ENV = ROOT / ".private" / "wechat.env"
 
 
 def _configure_stdio() -> None:
@@ -166,7 +167,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--html", default="", help="optional HTML body file (overrides/supplies content)")
     parser.add_argument("--account", default="", help="account DNA slug (default from article)")
     parser.add_argument("--cover", default="", help="cover image path (permanent material)")
-    parser.add_argument("--env", default="", help="credential file (KEY=VALUE), out of repo")
+    parser.add_argument(
+        "--env",
+        default="",
+        help="credential file (KEY=VALUE); defaults to .private/wechat.env when present",
+    )
     parser.add_argument("--media-id", default="", help="existing draft media_id (verify)")
     parser.add_argument("--out", default="", help="receipt path (publish)")
     parser.add_argument("--open-comment", action="store_true")
@@ -174,15 +179,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--execute", action="store_true", help="actually call WeChat")
     args = parser.parse_args(argv)
 
+    env_path = Path(args.env) if args.env else (DEFAULT_WECHAT_ENV if DEFAULT_WECHAT_ENV.is_file() else None)
+
     if args.command == "preflight":
-        env = _parse_env(Path(args.env)) if args.env else {}
+        env = _parse_env(env_path) if env_path else {}
         result = wechat_draft.preflight(env, account_slug=args.account)
         _emit({"schema": "contentops.wechat-preflight/v1", **result,
                "endpoints": wechat_draft.DRAFT_ENDPOINTS})
         return 0 if result["ok"] else 2
 
     if args.command == "probe":
-        env = _parse_env(Path(args.env)) if args.env else {}
+        env = _parse_env(env_path) if env_path else {}
         preflight = wechat_draft.preflight(env, account_slug=args.account)
         if not preflight["ok"]:
             _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
@@ -252,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         })
         return 0 if shaped["state"] == "READY_FOR_DRAFT" else 2
 
-    env = _parse_env(Path(args.env)) if args.env else {}
+    env = _parse_env(env_path) if env_path else {}
     preflight = wechat_draft.preflight(env, account_slug=account_slug)
     if not preflight["ok"]:
         _emit({"status": "BLOCKED", "reason": "PREFLIGHT_FAILED", "preflight": preflight})
@@ -324,7 +331,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     def report_prior_attempt(marker: Path) -> int:
-        prior = wechat_draft.load_attempt(marker)
+        receipt["attempt_sha256"] = marker.name
+        active_marker = marker
+        try:
+            authorization = json.loads(
+                (marker / wechat_draft.RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
+            if retry_marker.is_dir() and not retry_marker.is_symlink():
+                active_marker = retry_marker
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        prior = wechat_draft.load_attempt(active_marker)
         if prior is None:
             receipt.update(status="RECONCILIATION_REQUIRED",
                            reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
@@ -368,15 +385,14 @@ def main(argv: list[str] | None = None) -> int:
                 identity["inline_sha256"] = [_sha256_file(path) for _, path in resolved_inline]
             marker = wechat_draft.attempt_path(ATTEMPT_ROOT, appid, identity, _sha256_file(cover))
             receipt["attempt_id"] = marker.name[:16]
+            receipt["attempt_sha256"] = marker.name
             marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if marker.exists() or marker.is_symlink():
+            attempt_marker = wechat_draft.claim_attempt(marker)
+            if attempt_marker is None:
                 return report_prior_attempt(marker)
-            WeChatClient = _import_client()
-            try:
-                marker.mkdir(mode=0o700)
-            except FileExistsError:
-                return report_prior_attempt(marker)
+            marker = attempt_marker
             claimed = True
+            WeChatClient = _import_client()
             client = WeChatClient(appid, env[secret_key].strip())
             if resolved_inline:
                 url_map: dict[str, str] = {}

@@ -23,7 +23,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.graphic.wechat_theme import render_markdown_to_wechat_html, render_wechat_cover_html  # noqa: E402
+from contentops.graphic import image_router  # noqa: E402
+from contentops.graphic.wechat_theme import render_markdown_to_wechat_html  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     delivery_gate,
     graphic_brief,
@@ -35,6 +36,7 @@ from process_utils import hidden_run  # noqa: E402
 SCHEMA = "contentops.gzh-deliver/v1"
 PLATFORM = "wechat_article"
 WECHAT_DRAFT_CLI = ROOT / "scripts" / "wechat_draft.py"
+DEFAULT_WECHAT_ENV = ROOT / ".private" / "wechat.env"
 #: Tests may patch this to a temporary directory; when left None the module
 #: constant from ``contentops.platforms.wechat_draft`` is used.
 ATTEMPT_ROOT: Path | None = None
@@ -51,10 +53,17 @@ def _easel_gzh_scripts() -> Path:
         return resolve_skill_dir(base, "gzh-design", layout=engine.layout) / "scripts"
     except Exception:  # noqa: BLE001 - registry/tree may be absent on a host
         try:
-            return resolve_skill_dir(pins.active_root(ROOT, fallback=True), "gzh-design") / "scripts"
+            candidate = resolve_skill_dir(pins.active_root(ROOT, fallback=True), "gzh-design") / "scripts"
+            if (candidate / "validate_gzh_html.py").is_file():
+                return candidate
         except Exception:  # noqa: BLE001
-            return (ROOT / ".runtime" / "easel-v030" / "skills" / "builtin"
-                    / "gzh-design" / "scripts")
+            pass
+    local_skill_scripts = (
+        ROOT / ".runtime" / "workflows" / "gzh_未来智能" / "skills" / "gzh-design-skill" / "scripts"
+    )
+    if (local_skill_scripts / "validate_gzh_html.py").is_file():
+        return local_skill_scripts
+    return ROOT / ".runtime" / "easel-v030" / "skills" / "builtin" / "gzh-design" / "scripts"
 
 
 _EASEL_GZH_SCRIPTS = _easel_gzh_scripts()
@@ -155,12 +164,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory containing brief.json & article.md")
     parser.add_argument("--cover", default="", help="Cover image path (defaults to assets/cover-235.png in project)")
-    parser.add_argument("--regen-cover", action="store_true", help="Render 1800x766 (2.35:1 + 1:1 safe zone) cover from brief.json")
-    parser.add_argument("--env", default="", help="Out-of-repo wechat.env credential path")
+    parser.add_argument("--regen-cover", action="store_true", help="Regenerate 1800x766 cover via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation mode for image_router")
+    parser.add_argument(
+        "--env",
+        default="",
+        help="WeChat credential env path (defaults to .private/wechat.env when present)",
+    )
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
+
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
@@ -187,17 +206,16 @@ def main(argv: list[str] | None = None) -> int:
 
     rules = graphic_specs.rules(PLATFORM)
     md_text = md_path.read_text(encoding="utf-8")
-    limit_blockers: list[str] = []
-    if title and rules["title_max_hard"] and len(title) > rules["title_max_hard"]:
-        limit_blockers.append(
-            f"TITLE_OVER_HARD:{len(title)}>{rules['title_max_hard']}")
-    if rules["body_max_hard"] and len(md_text) > rules["body_max_hard"]:
-        limit_blockers.append(
-            f"BODY_OVER_HARD:{len(md_text)}>{rules['body_max_hard']}")
+    shared_shape = graphic_specs.shape(PLATFORM, title, md_text)
+    limit_blockers = list(shared_shape.get("blockers") or [])
 
     # Shared brief/account/gate validation runs before any render, cover
     # Playwright or network probe.
-    early_blockers = list(brief_validation.blockers) + list(upstream.get("blockers") or []) + limit_blockers
+    limit_set = set(limit_blockers)
+    non_limit_brief_blockers = [b for b in brief_validation.blockers if b not in limit_set]
+    early_blockers = list(dict.fromkeys(
+        list(non_limit_brief_blockers) + list(upstream.get("blockers") or []) + limit_blockers
+    ))
     gate = delivery_gate.authorize_delivery(
         PLATFORM,
         blockers=early_blockers,
@@ -206,12 +224,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     gate_dict = gate.to_dict()
 
-    if brief_validation.blockers:
+    if non_limit_brief_blockers:
         return _fail(
             "brief_check",
-            "; ".join(brief_validation.blockers),
+            "; ".join(non_limit_brief_blockers),
             project_dir,
-            {"blockers": brief_validation.blockers,
+            {"blockers": non_limit_brief_blockers,
              "schema_state": brief_validation.schema_state},
             account_slug=account_slug,
             gate=gate_dict,
@@ -272,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
     html_path = project_dir / "article.html"
     html_path.write_text(html_text, encoding="utf-8")
 
+    if args.regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            md_text=md_text,
+            regen=True,
+            mode=args.image_mode,
+        )
+
     # Pre-check all inline local images exist before calling validator or API
     inline_refs = wechat_draft_mod.extract_local_image_refs(html_text)
     missing_imgs: list[str] = []
@@ -292,34 +320,15 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     cover_path = Path(args.cover).expanduser().resolve() if args.cover else (project_dir / "assets" / "cover-235.png")
-    if args.regen_cover or (not args.cover and not cover_path.is_file()):
-        cover_path.parent.mkdir(parents=True, exist_ok=True)
-        art_uri = ""
-        art_ref = str(brief.get("cover_art") or (inline_refs[0] if inline_refs else "")).strip()
-        if art_ref:
-            art_file = Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)
-            if art_file.is_file():
-                import base64
-                art_uri = "data:image/png;base64," + base64.b64encode(art_file.read_bytes()).decode("ascii")
-        cover_html = render_wechat_cover_html(
-            title=str(brief.get("cover_title") or title),
-            kicker=str(brief.get("cover_kicker") or brief.get("pillar") or "AI 工程拆解 · NO.01"),
-            subtitle=str(brief.get("cover_subtitle") or ""),
-            account_slug=account_slug,
-            art_uri=art_uri,
+    if args.regen_cover:
+        image_router.ensure_cover(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            cover_path=cover_path,
+            regen=bool(args.regen_cover),
+            mode=args.image_mode,
         )
-        import os
-        from playwright.sync_api import sync_playwright
-        if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
-            default_pw = Path.home() / "AppData" / "Local" / "ms-playwright"
-            if default_pw.is_dir():
-                os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(default_pw)
-        with sync_playwright() as p:
-            b = p.chromium.launch()
-            page = b.new_page(viewport={"width": 1800, "height": 766}, device_scale_factor=1)
-            page.set_content(cover_html)
-            page.screenshot(path=str(cover_path))
-            b.close()
     if not cover_path.is_file():
         return _fail(
             "cover_check",
@@ -332,26 +341,57 @@ def main(argv: list[str] | None = None) -> int:
             warnings=list(brief_validation.warnings),
         )
 
-    # Validate HTML against WeChat editor rules
-    if not VALIDATOR.is_file():
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=list(brief_validation.warnings),
+        )
+
+    # Validate HTML against WeChat editor rules.
+    # Missing validator MUST still block --execute external draft creation,
+    # while dry-run emits a self-contained warning preview so a human can review
+    # content without being blocked by an optional local runtime tree.
+    validator_missing = not VALIDATOR.is_file()
+    if validator_missing and args.execute:
         return _fail("html_validate", f"缺少校验脚本: {VALIDATOR}", project_dir,
                      account_slug=account_slug, gate=gate_dict, upstream_gate=upstream_gate)
-    rc, val_out = _run_py(VALIDATOR, [str(html_path)], cwd=ROOT)
-    if rc != 0:
-        return _fail(
-            "html_validate",
-            "article.html 未通过微信合规校验",
-            project_dir,
-            {"validator_output": val_out},
-            account_slug=account_slug,
-            gate=gate_dict,
-            upstream_gate=upstream_gate,
-            warnings=list(brief_validation.warnings),
-        )
+    if not validator_missing:
+        rc, val_out = _run_py(VALIDATOR, [str(html_path)], cwd=ROOT)
+        if rc != 0:
+            return _fail(
+                "html_validate",
+                "article.html 未通过微信合规校验",
+                project_dir,
+                {"validator_output": val_out},
+                account_slug=account_slug,
+                gate=gate_dict,
+                upstream_gate=upstream_gate,
+                warnings=list(brief_validation.warnings),
+            )
 
     preview_path = project_dir / "preview.html"
     if WRAP_PREVIEW.is_file():
         _run_py(WRAP_PREVIEW, [str(html_path), str(preview_path)], cwd=ROOT)
+    elif validator_missing:
+        from html import escape as _esc
+        banner = (
+            "<div style='background:#FEF2F2;border:1px solid #DC2626;color:#991B1B;"
+            "padding:12px 16px;margin:16px auto;max-width:677px;font-family:sans-serif;"
+            "font-size:13px;border-radius:6px;'>"
+            "<strong>PREVIEW_ONLY · HTML_VALIDATOR_MISSING:</strong> "
+            f"未找到校验脚本 ({_esc(VALIDATOR.name)})，仅用于人工内容预览，--execute 外推已阻断。"
+            "</div>"
+        )
+        preview_path.write_text(
+            "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'/>"
+            f"<title>{_esc(title)} · 公众号预览</title></head>"
+            "<body style='margin:0;padding:16px;background:#F5F5F5;'>"
+            f"{banner}<div style='max-width:677px;margin:0 auto;background:#FFF;"
+            f"padding:24px;border-radius:8px;'>{html_text}</div></body></html>\n",
+            encoding="utf-8",
+        )
 
     # Shape once with the same placeholder media id the transport uses, so
     # hard title/body limits are blockers and the attempt key is identical.
@@ -409,17 +449,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         from contentops.platforms import platform_audit
 
+        warnings_out = list(brief_validation.warnings) + [
+            issue.get("code") for issue in shaped.get("issues", []) if issue.get("severity") == "warning"
+        ]
+        if validator_missing:
+            warnings_out.append("HTML_VALIDATOR_MISSING")
         result = graphic_brief.receipt_envelope(
             PLATFORM,
             schema=SCHEMA,
-            status="DRY_RUN_READY",
+            status="PREVIEW_ONLY" if validator_missing else "DRY_RUN_READY",
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
-            warnings=list(brief_validation.warnings) + [issue.get("code") for issue in shaped.get("issues", []) if issue.get("severity") == "warning"],
+            warnings=warnings_out,
             extra={
                 "html_path": graphic_brief.relative_ref(html_path, project_dir),
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
+                "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
+                "validator_status": "MISSING" if validator_missing else "PASSED",
+                "execute_allowed": not validator_missing,
                 "schema_state": brief_validation.schema_state,
                 "issues": shaped.get("issues", []),
                 "copy_style": platform_audit.audit_copy_style(md_text, account_slug=account_slug),
@@ -433,17 +481,18 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
-    if not args.env:
+    env_raw = args.env or (str(DEFAULT_WECHAT_ENV) if DEFAULT_WECHAT_ENV.is_file() else "")
+    if not env_raw:
         return _fail(
             "probe",
-            "--execute 需要提供 --env <wechat.env>",
+            f"--execute 需要提供 --env <wechat.env>（或将凭证放到默认路径 {DEFAULT_WECHAT_ENV.relative_to(ROOT)}）",
             project_dir,
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
         )
 
-    env_path = Path(args.env).expanduser().resolve()
+    env_path = Path(env_raw).expanduser().resolve()
     appid_key, _ = wechat_draft_mod.credential_keys_for(account_slug)
     appid = _read_env_value(env_path, appid_key)
     if appid:

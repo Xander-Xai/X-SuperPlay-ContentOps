@@ -1,9 +1,8 @@
-"""CSDN editorial theme & 16:9 cover renderer.
+"""CSDN local preview theme renderer.
 
-Uses the selected account palette (#0F1117 base, #38BDF8 accent,
-#FFFFFF surface, #18232B ink, github-light code blocks) and produces:
-1. A 1600x900 (16:9) Editorial x Swiss cover HTML for Playwright capture.
-2. A local desktop preview HTML for pre-sync layout & code-block inspection.
+Cover and inline images are produced by ``contentops.graphic.image_router``;
+this module only builds the local desktop preview HTML for pre-sync layout
+and code-block inspection.
 """
 
 from __future__ import annotations
@@ -19,109 +18,6 @@ _IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 _LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
-
-
-def render_csdn_cover_html(
-    *,
-    title: str,
-    account_slug: str = "x-superplay-1024",
-    kicker: str = "",
-    subtitle: str = "",
-    art_uri: str = "",
-) -> str:
-    """Render a 1600x900 (16:9) dark Editorial x Swiss cover for CSDN."""
-    theme = THEMES.get(account_slug, THEMES["x-superplay-1024"])
-    kicker = kicker or theme["brand_name"] + " · 工程实测"
-    esc_title = html.escape(title)
-    esc_kicker = html.escape(kicker)
-    esc_sub = html.escape(subtitle)
-    art_block = (
-        f'<div class="art-panel"><img src="{art_uri}" alt="cover art" /></div>'
-        if art_uri
-        else '<div class="art-panel art-grid"></div>'
-    )
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  html, body {{
-    width: 1600px; height: 900px; overflow: hidden;
-    background: #0F1117; color: #F5F7FA;
-    font-family: "PingFang SC", "Microsoft YaHei", "Inter", system-ui, sans-serif;
-  }}
-  .canvas {{
-    position: relative; width: 1600px; height: 900px;
-    padding: 76px 84px; display: flex; gap: 56px; align-items: stretch;
-    background:
-      radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.14), transparent 42%),
-      linear-gradient(180deg, #0F1117 0%, #121722 100%);
-  }}
-  .left {{
-    flex: 1.25; display: flex; flex-direction: column; justify-content: space-between;
-    z-index: 2;
-  }}
-  .kicker {{
-    display: inline-flex; align-items: center; gap: 12px;
-    font-size: 22px; font-weight: 600; letter-spacing: 0.08em;
-    color: {theme["accent"]}; text-transform: uppercase;
-  }}
-  .kicker::before {{
-    content: ""; width: 28px; height: 3px; background: {theme["accent"]}; display: inline-block;
-  }}
-  .title {{
-    font-size: 62px; line-height: 1.22; font-weight: 800;
-    color: #FFFFFF; letter-spacing: -0.02em; margin-top: 28px;
-    word-break: break-word;
-  }}
-  .subtitle {{
-    font-size: 28px; line-height: 1.5; color: #9BA6B8;
-    margin-top: 24px; max-width: 760px;
-  }}
-  .footer {{
-    display: flex; align-items: center; justify-content: space-between;
-    border-top: 1px solid rgba(255,255,255,0.12); padding-top: 24px;
-    font-size: 20px; color: #8B95A5;
-  }}
-  .brand {{ color: #F5F7FA; font-weight: 700; letter-spacing: 0.04em; }}
-  .art-panel {{
-    flex: 0.92; border-radius: 16px; overflow: hidden;
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    background: #FFFFFF; padding: 16px;
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  }}
-  .art-panel img {{
-    width: 100%; height: 100%; object-fit: contain; display: block;
-  }}
-  .art-grid {{
-    background:
-      linear-gradient(rgba(56, 189, 248, 0.08) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
-      #161A22;
-    background-size: 40px 40px;
-  }}
-</style>
-</head>
-<body>
-  <div class="canvas">
-    <div class="left">
-      <div>
-        <div class="kicker">{esc_kicker}</div>
-        <h1 class="title">{esc_title}</h1>
-        {"<p class='subtitle'>" + esc_sub + "</p>" if esc_sub else ""}
-      </div>
-      <div class="footer">
-        <span class="brand">{theme["brand_name"]}</span>
-        <span>把未知，玩成结果 · CSDN 技术专栏</span>
-      </div>
-    </div>
-    {art_block}
-  </div>
-</body>
-</html>
-"""
 
 
 def _inline_md(text: str) -> str:

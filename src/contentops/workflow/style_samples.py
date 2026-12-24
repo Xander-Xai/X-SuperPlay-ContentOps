@@ -18,6 +18,21 @@ from typing import Any, Dict, Iterable, List, Optional
 
 SCHEMA = "contentops.style-samples/v1"
 CATEGORIES = ("openings", "pitfalls", "verdicts", "banned_tones")
+TRACKS = ("both", "graphic", "video")
+_TRACK_PREFERRED_STATUSES = {
+    "graphic": ("VERIFIED_OWNER", "WECHAT_REF_VERBATIM", "V1_SEED_FROM_USER_REFS"),
+    "video": ("VERIFIED_OWNER", "VIDEO_REF_SPOKEN", "V1_SEED_FROM_USER_REFS"),
+}
+_TRACK_REGISTER_HINTS = {
+    "graphic": (
+        "图文精炼轨：面向眼睛扫读而非耳朵听；少口水词、高信息密度，"
+        "用清晰小标题/对比表/代码块/加粗短句建立扫描节奏，严禁内部回执字段和免责尾注。"
+    ),
+    "video": (
+        "视频口语轨：面向耳朵听而非扫读；允许自然口语和少量语气词（“说白了”“你看”“其实吧”），"
+        "按 220 字/分钟短句断句，留出停顿，前 3 秒直接抛反常识或痛点钩子。"
+    ),
+}
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -134,15 +149,38 @@ def banned_phrases(account_slug: str, root: Path = ROOT) -> tuple[str, ...]:
     )
 
 
+def _select_rows_for_track(rows: List[Dict[str, Any]], track: str, limit: int) -> List[Dict[str, Any]]:
+    non_empty = [r for r in rows if str(r.get("text") or "").strip()]
+    if track == "both":
+        return non_empty[-limit:]
+    preferred = set(_TRACK_PREFERRED_STATUSES.get(track, ()))
+    matched = [r for r in non_empty if str(r.get("status") or "") in preferred]
+    if not matched:
+        return non_empty[-limit:]
+    # Preserve original ordering while prioritizing the requested register track.
+    chosen = matched[-limit:]
+    if len(chosen) < limit:
+        extras = [r for r in non_empty if r not in chosen]
+        chosen = (extras + chosen)[-limit:]
+    return chosen
+
+
 def render_prompt_block(
     account_slug: str,
     *,
     max_per_category: int = 6,
+    track: str = "both",
     root: Path = ROOT,
 ) -> str:
-    """Render a compact Few-Shot style block ready to inject before drafting."""
+    """Render a compact track-aware Few-Shot style block ready to inject before drafting."""
+    if track not in TRACKS:
+        raise StyleSampleError(f"track must be one of {TRACKS}, got {track!r}")
     doc = load_style_samples(account_slug, root)
-    lines: List[str] = [f"## 个人表达风格参考（{account_slug}）"]
+    title_suffix = f" · {track}" if track != "both" else ""
+    lines: List[str] = [f"## 个人表达风格参考（{account_slug}{title_suffix}）"]
+    if track in _TRACK_REGISTER_HINTS:
+        lines.append("### 语体轨道")
+        lines.append(f"- {_TRACK_REGISTER_HINTS[track]}")
     if doc["cadence_rules"]:
         lines.append("### 句式节奏")
         for rule in doc["cadence_rules"]:
@@ -154,10 +192,14 @@ def render_prompt_block(
         ("banned_tones", "绝对禁用的 AI 腔调/词汇"),
     )
     for cat, title in labels:
-        rows = [r for r in doc["samples"][cat] if str(r.get("text") or "").strip()]
-        if not rows:
+        selected = (
+            [r for r in doc["samples"][cat] if str(r.get("text") or "").strip()][-max_per_category:]
+            if cat == "banned_tones"
+            else _select_rows_for_track(doc["samples"][cat], track, max_per_category)
+        )
+        if not selected:
             continue
         lines.append(f"### {title}")
-        for row in rows[-max_per_category:]:
+        for row in selected:
             lines.append(f"- {row['text']}")
     return "\n".join(lines) + "\n"

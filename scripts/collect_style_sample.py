@@ -22,6 +22,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 import console_io  # noqa: E402
 from contentops.workflow.style_samples import (  # noqa: E402
     CATEGORIES,
+    TRACKS,
     StyleSampleError,
     add_sample,
     load_style_samples,
@@ -48,6 +49,12 @@ def main() -> int:
     p_block = sub.add_parser("prompt-block", help="Render Few-Shot prompt injection block")
     p_block.add_argument("--account", required=True)
     p_block.add_argument("--max-per-category", type=int, default=6)
+    p_block.add_argument("--track", choices=TRACKS, default="both",
+                         help="Separate graphic (article) vs video (spoken narration) register")
+    p_block.add_argument("--platform", default="",
+                         help="For --track graphic, compose full prompt + platform adaptation + Few-Shot")
+    p_block.add_argument("--project", default="",
+                         help="For --track graphic, save the exact prompt-source fingerprint under the target project")
 
     args = parser.parse_args()
     try:
@@ -68,7 +75,22 @@ def main() -> int:
             print(json.dumps(load_style_samples(args.account, root=ROOT),
                              ensure_ascii=False, indent=2))
             return 0
-        print(render_prompt_block(args.account, max_per_category=args.max_per_category, root=ROOT))
+        if args.track == "graphic" and args.platform:
+            from contentops.platforms import graphic_brief
+
+            context = graphic_brief.render_writing_brief_context(
+                args.account, args.platform, root=ROOT, max_per_category=args.max_per_category
+            )
+            if args.project:
+                receipt = graphic_brief.record_writing_context(
+                    args.project, args.account, args.platform, root=ROOT,
+                )
+                print(json.dumps({"writing_context": receipt}, ensure_ascii=False), file=sys.stderr)
+            print(context)
+            return 0
+        if args.project:
+            raise StyleSampleError("--project requires --track graphic and --platform")
+        print(render_prompt_block(args.account, max_per_category=args.max_per_category, track=args.track, root=ROOT))
         return 0
     except StyleSampleError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))

@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-22T16:18:00+08:00",
+  "verified_at": "2026-12-24T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -518,8 +518,16 @@
       "pr": 418,
       "created": "2026-12-22",
       "purpose": "connect the daily manifest, local publication receipts and target workflow reconciliation",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-21"
+    },
+    {
+      "name": "fix/graphic-workflow-remediation-20261224",
+      "pr": 419,
+      "created": "2026-12-24",
+      "purpose": "close graphic workflow audit gaps (P0-P2, H1-H4, M1-M10, L1-L8), enforce unified gates/account isolation/image visual review, and harden platform delivery and browser launchers",
+      "status": "active",
+      "expires": "2027-01-23"
     }
   ]
 }

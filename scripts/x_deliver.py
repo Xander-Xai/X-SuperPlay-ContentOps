@@ -30,6 +30,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 import x_post  # noqa: E402
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
+from contentops.platforms import graphic_brief  # noqa: E402
 from contentops.publish import (  # noqa: E402
     build_package,
     load_post,
@@ -231,7 +233,12 @@ def _render_delivery_card(
 
 
 def deliver(project: Path, content_id: str, *, execute: bool = False,
-            render_preview_png: bool = False) -> Dict[str, Any]:
+            render_preview_png: bool = False,
+            require_upstream_review: bool = False,
+            research_project: Optional[Path] = None,
+            require_ready: bool = False,
+            regen_image: bool = False,
+            image_mode: str = "auto") -> Dict[str, Any]:
     project = Path(project).resolve()
     account = x_post.account_for(project)
     post_file = x_post.post_path(project, content_id)
@@ -239,6 +246,30 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         raise x_post.Refusal("POST_NOT_FOUND", str(post_file))
 
     post = load_post(post_file)
+    writing_context = graphic_brief.writing_context_state(project, post)
+    if not writing_context.get("ok"):
+        raise x_post.Refusal(
+            "WRITING_CONTEXT_REQUIRED",
+            "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
+        )
+    image_evidence = graphic_brief.image_review_evidence(project, post)
+    if not image_evidence.get("ok"):
+        raise x_post.Refusal(
+            "IMAGE_VISUAL_REVIEW_REQUIRED",
+            "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+        )
+    upstream = graphic_brief.upstream_review_state(
+        project,
+        post,
+        require=require_upstream_review,
+        research_project=research_project,
+    )
+    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+    if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
+        raise x_post.Refusal(
+            "UPSTREAM_REVIEW_BLOCKED",
+            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+        )
     allowed_langs = account.get("allowed_languages")
     post_lang = str(post.get("language") or "").strip()
     if isinstance(allowed_langs, list) and allowed_langs and post_lang not in allowed_langs:
@@ -246,6 +277,31 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             "LANGUAGE_MISMATCH",
             f"Account {account.get('slug')!r} only allows languages {allowed_langs}, got {post_lang!r}",
         )
+    post_format = post_format_for(post, account)
+    img_declared = str((post.get("image") or {}).get("path") or "").strip() if isinstance(post.get("image"), dict) else ""
+    if post_format == "image" and img_declared:
+        img_target = Path(img_declared) if Path(img_declared).is_absolute() else (project / img_declared)
+        has_brief = bool(str(post.get("image_brief") or "").strip() or str(post.get("alt_text") or "").strip())
+        if regen_image or (execute and not img_target.is_file() and has_brief):
+            image_router.ensure_cover(
+                "x",
+                project_dir=project,
+                brief={
+                    **post,
+                    "cover_title": str(post.get("topic") or "").strip(),
+                    "image_brief": str(post.get("image_brief") or post.get("alt_text") or "").strip(),
+                },
+                cover_path=img_target,
+                regen=regen_image,
+                mode=image_mode,
+            )
+            image_evidence = graphic_brief.image_review_evidence(project, post)
+            if not image_evidence.get("ok"):
+                raise x_post.Refusal(
+                    "IMAGE_VISUAL_REVIEW_REQUIRED",
+                    "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+                )
+
     issues = validate_post(post, account, root=project)
     verdict = post_verdict(post, account, root=project)
     if verdict in ("BLOCKED", "IMAGE_MISSING"):
@@ -254,11 +310,16 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             "; ".join(str(i) for i in issues) or f"Post {content_id} is {verdict}",
             issues,
         )
+    if require_ready and verdict != "READY":
+        raise x_post.Refusal(
+            "REVIEW_MISSING",
+            f"Post {content_id} is {verdict}; human editorial review is required before handoff",
+            issues,
+        )
 
     parts = copy_parts(post)
     lengths = x_text.parts_lengths(parts)
     budget = int((account.get("editorial") or {}).get("max_chars_per_post") or 280)
-    post_format = post_format_for(post, account)
 
     image_info: Optional[Dict[str, Any]] = None
     if post_format == "image":
@@ -311,7 +372,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
 
                 png_target = out_dir / "preview-x-desktop.png"
                 with sync_playwright() as p:
-                    browser = p.chromium.launch()
+                    browser = browser_runtime.launch_chromium(p, headless=True)
                     page = browser.new_page(viewport={"width": 820, "height": 1100})
                     page.goto(preview_html_path.resolve().as_uri())
                     page.screenshot(path=str(png_target), full_page=True)
@@ -320,19 +381,45 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             except Exception as exc:  # pragma: no cover
                 preview_png_path = f"SKIPPED: {exc}"
 
+    status = "AWAITING_HUMAN_REVIEW" if verdict == "DRAFT" else verdict
     receipt = {
         "schema": SCHEMA,
+        "platform": "x",
         "executed": execute,
         "generated_at": _now(),
-        "project": str(project),
+        "project": graphic_brief.relative_ref(project, project),
         "content_id": content_id,
         "account_slug": account.get("slug"),
+        "image_evidence": image_evidence["images"],
+        "image_review_gate": image_evidence["status"],
+        "writing_context_gate": writing_context["status"],
+        "writing_context_sha256": writing_context.get("context_sha256"),
+        "status": status,
         "verdict": verdict,
+        "handoff_ready": verdict == "READY",
+        "published": False,
+        "publish_authorized": False,
+        "production_ready": False,
+        "upstream_gate": upstream_gate,
+        "gate": {
+            "platform_id": "x",
+            "outcome": "MANUAL_ONLY",
+            "reasons": ["MANUAL_ONLY: X has no automated draft channel; human posts manually"],
+            "required_conditions": ["human_review_approved"] if verdict != "READY" else [],
+            "channel": "manual",
+        },
         "post_format": post_format,
         "parts_count": len(parts),
         "weighted_lengths": lengths,
         "budget": budget,
-        "image": image_info,
+        "image": (
+            {
+                **image_info,
+                "abs_path": graphic_brief.relative_ref(image_info["abs_path"], project),
+                "preview_src": graphic_brief.relative_ref(image_info["abs_path"], project),
+            }
+            if image_info else None
+        ),
         "issues": [i.as_dict() for i in issues],
         "preview_html": str(preview_html_path) if execute else None,
         "preview_png": preview_png_path,
@@ -340,7 +427,8 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         "package_receipt": package_receipt,
     }
     if execute:
-        receipt_path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
+        receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return receipt
 
 
@@ -352,7 +440,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--id", required=True, dest="content_id", help="Post content_id")
     parser.add_argument("--execute", action="store_true", help="Write preview, delivery card, and receipt")
     parser.add_argument("--render-preview-png", action="store_true", help="Capture Playwright desktop preview PNG")
+    parser.add_argument("--require-upstream-review", action="store_true",
+                        help="Require approved upstream pre-copy research before packaging")
+    parser.add_argument("--research-project", default="", help="Optional shared research project directory")
+    parser.add_argument("--require-ready", action="store_true",
+                        help="Fail non-zero unless editorial review is complete (verdict == READY)")
+    parser.add_argument("--regen-image", action="store_true",
+                        help="Regenerate declared 1600x900 image via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation routing mode")
     args = parser.parse_args(argv)
+
+    if args.regen_image and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
     try:
         receipt = deliver(
@@ -360,6 +460,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.content_id,
             execute=args.execute,
             render_preview_png=args.render_preview_png,
+            require_upstream_review=args.require_upstream_review,
+            research_project=Path(args.research_project) if args.research_project else None,
+            require_ready=args.require_ready,
+            regen_image=args.regen_image,
+            image_mode=args.image_mode,
         )
     except x_post.Refusal as refusal:
         print(json.dumps({

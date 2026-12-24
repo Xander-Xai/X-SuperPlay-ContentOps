@@ -14,7 +14,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.platforms import graphic_brief  # noqa: E402
-from contentops.workflow import copy_review, preresearch  # noqa: E402
+from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
 
 
 def _write(path: Path, payload) -> None:
@@ -34,6 +34,7 @@ def _valid_brief(platform: str = "zhihu", account: str = "x-superplay-1024") -> 
         "digest": "记录统一简报契约、账号锁与门禁顺序的工程取舍。",
         "pillar": "AI 新物种",
         "article_path": "article.md",
+        "creator_grill_required": True,
     }
     if platform == "weibo":
         brief.update({
@@ -135,18 +136,13 @@ class DeliveryBriefValidationTests(unittest.TestCase):
             )
 
     def test_account_brands_and_replay_keys(self):
-        from contentops.graphic.csdn_theme import render_csdn_cover_html
-        from contentops.graphic.zhihu_theme import render_zhihu_cover_html
         from contentops.graphic.wechat_theme import THEMES
-        from contentops.platforms.juejin_delivery import render_juejin_cover_html
         from contentops.platforms import draft_attempts
 
         keys = set()
         for slug in ("x-superplay-1024", "x-superplay-future-intelligence"):
-            for render in (render_csdn_cover_html, render_zhihu_cover_html, render_juejin_cover_html):
-                cover = render(title="Test", account_slug=slug)
-                self.assertIn(THEMES[slug]["brand_name"], cover)
-                self.assertIn(THEMES[slug]["accent"], cover)
+            self.assertTrue(THEMES[slug]["brand_name"])
+            self.assertTrue(THEMES[slug]["accent"])
             for platform in ("zhihu", "juejin", "toutiao", "csdn", "weibo"):
                 keys.add(draft_attempts._attempt_key(platform=platform, account=slug, title="Test",
                                                      article=None, article_bytes=b"same", cover=None))
@@ -282,10 +278,11 @@ class UpstreamReviewTests(unittest.TestCase):
         _write(self.project / "brief.json", _valid_brief())
         _write(self.project / "article.md", "已经审核的交付正文。" * 20)
 
-    def test_not_configured_when_no_upstream_artifacts(self):
+    def test_current_delivery_brief_requires_upstream_without_cli_flag(self):
         state = graphic_brief.upstream_review_state(self.project, _valid_brief())
-        self.assertEqual(state["status"], "NOT_CONFIGURED")
-        self.assertTrue(state["ok"])
+        self.assertEqual(state["status"], "BLOCKED")
+        self.assertFalse(state["ok"])
+        self.assertIn("PRECOPY_RESEARCH_REQUIRED", " | ".join(state["blockers"]))
 
     def test_require_flag_blocks_without_research_and_copy_review(self):
         state = graphic_brief.upstream_review_state(self.project, _valid_brief(), require=True)
@@ -295,8 +292,90 @@ class UpstreamReviewTests(unittest.TestCase):
         self.assertIn("PRECOPY_RESEARCH_REQUIRED", joined)
         self.assertIn("COPY_REVIEW_REQUIRED", joined)
 
+    def test_creator_grill_is_a_required_upstream_gate(self):
+        _seed_research(self.project)
+        state = graphic_brief.upstream_review_state(self.project, _valid_brief())
+        self.assertIn("CREATOR_GRILL_REQUIRED:MISSING", state["blockers"])
+
+    def test_legacy_brief_without_grill_marker_keeps_historical_gate_set(self):
+        _seed_research(self.project)
+        legacy_brief = _valid_brief()
+        legacy_brief.pop("creator_grill_required")
+        _write(self.project / "brief.json", legacy_brief)
+        copy_review.decide_delivery(
+            self.project, status_value="APPROVED", reviewer="Fixture Reviewer",
+            opinion="Existing review retained", reviewed_at="2026-12-22T10:00:00Z")
+        state = graphic_brief.upstream_review_state(self.project, legacy_brief)
+        self.assertTrue(state["ok"], state)
+        self.assertIsNone(state["creator_grill"])
+
+    def test_daily_manifest_links_target_to_account_research(self):
+        repo = self.project / "repo"
+        batch = repo / "projects" / "_local" / "20261224"
+        target = batch / "targets" / "zhihu"
+        research = batch / "research" / "1024"
+        target.mkdir(parents=True)
+        research.mkdir(parents=True)
+        manifest = {
+            "schema": "contentops.graphic-daily/v1",
+            "editorial": {
+                "x-superplay-1024": {"research_project": "projects/_local/20261224/research/1024"},
+                "x-superplay-future-intelligence": {"research_project": "projects/_local/20261224/research/future"},
+            },
+            "targets": [{
+                "platform": "zhihu", "account": "x-superplay-1024",
+                "project": "projects/_local/20261224/targets/zhihu",
+            }],
+        }
+        _write(batch / "daily-manifest.json", manifest)
+
+        resolved = graphic_brief.resolve_research_project(target, _valid_brief(), root=repo)
+
+        self.assertEqual(resolved, research.resolve())
+
+    def test_shared_master_reference_parity_is_a_delivery_blocker(self):
+        repo = self.project / "repo"
+        batch = repo / "projects" / "_local" / "20261224"
+        target = batch / "targets" / "zhihu"
+        target.mkdir(parents=True)
+        _write(batch / "shared" / "master-article.md", "来源：https://example.com/primary-source")
+        _write(target / "brief.json", _valid_brief())
+        _write(target / "article.md", "适配稿没有保留来源链接。" * 20)
+        _write(batch / "daily-manifest.json", {
+            "schema": "contentops.graphic-daily/v1",
+            "editorial": {"x-superplay-1024": {"research_project": ""}},
+            "targets": [{
+                "platform": "zhihu", "account": "x-superplay-1024",
+                "project": "projects/_local/20261224/targets/zhihu",
+            }],
+        })
+
+        state = graphic_brief.upstream_review_state(target, _valid_brief(), root=repo)
+
+        self.assertIn("REFERENCE_LINKS_MISSING:1", state["blockers"])
+        self.assertFalse(state["reference_link_parity"]["ok"])
+
+    def test_internal_metadata_leak_is_a_delivery_blocker(self):
+        _write(self.project / "article.md", "production_ready: false\n" + "正文。" * 100)
+
+        state = graphic_brief.upstream_review_state(self.project, _valid_brief())
+
+        self.assertTrue(any(item.startswith("INTERNAL_METADATA_LEAK:") for item in state["blockers"]))
+
     def test_auto_enabled_by_research_and_copy_review_approval_then_stale(self):
         _seed_research(self.project)
+        grill = self.project / creator_grill.GRILL_FILE
+        grill.parent.mkdir(parents=True, exist_ok=True)
+        grill.write_text(
+            "# Creator POV Grill\n\n"
+            "## Q1 — stance\n- **问题**：什么判断最反直觉？\n- **我的回答**：我踩过这个坑，明确的失败边界比堆更多自动化重要得多。\n\n"
+            "## Q2 — experience\n- **问题**：具体踩过什么坑？\n- **我的回答**：我们之前因为没有留下回滚点，连续排查了两个小时才恢复。\n\n"
+            "## Q3 — tradeoff\n- **问题**：什么时候应该劝退？\n- **我的回答**：低延迟和不可回滚场景我会劝退，直接用确定性流程更稳。\n",
+            encoding="utf-8",
+        )
+        creator_grill.confirm_creator_grill(
+            self.project, reviewer="Fixture Reviewer", opinion="Creator answers reviewed"
+        )
         state = graphic_brief.upstream_review_state(self.project, _valid_brief())
         self.assertEqual(state["status"], "BLOCKED")
         self.assertTrue(any(b.startswith("COPY_REVIEW_REQUIRED") for b in state["blockers"]))
@@ -331,9 +410,13 @@ class UpstreamReviewTests(unittest.TestCase):
 
 class UpstreamProjectionTests(unittest.TestCase):
     def setUp(self) -> None:
+        import shutil
+
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.upstream = Path(self._tmp.name) / "upstream-project"
+        self.repo = Path(self._tmp.name) / "repo"
+        shutil.copytree(ROOT / "config" / "accounts", self.repo / "config" / "accounts")
+        self.upstream = self.repo / "projects" / "_local" / "20261224" / "research" / "upstream-project"
         (self.upstream / "02_draft").mkdir(parents=True)
         _write(self.upstream / "00_brief" / "brief.json", {
             "schema": "contentops.content-brief/v1",
@@ -361,34 +444,65 @@ class UpstreamProjectionTests(unittest.TestCase):
         _seed_research(self.upstream, topic="上游路由话题")
 
     def test_project_from_upstream_binds_digests_and_detects_staleness(self):
-        brief = graphic_brief.project_from_upstream(self.upstream)
+        brief = graphic_brief.project_from_upstream(self.upstream, root=self.repo)
         self.assertEqual(brief["schema"], graphic_brief.DELIVERY_BRIEF_SCHEMA)
         self.assertEqual(brief["platform"], "wechat_article")
         self.assertEqual(brief["account_slug"], "x-superplay-1024")
         self.assertEqual(brief["title"], "上游图文标题")
         self.assertIn("upstream", brief)
         binding = brief["upstream"]
-        self.assertEqual(binding["source_project"], self.upstream.name)
+        self.assertEqual(
+            binding["source_project"],
+            "projects/_local/20261224/research/upstream-project",
+        )
+        self.assertEqual(binding["source_project_ref_schema"], "repo-relative/v1")
         self.assertIn("route_brief_sha256", binding)
         self.assertIn("research_artifacts_sha256", binding)
         self.assertIn("copy_sha256", binding)
 
-        _write(self.upstream / "brief.json", brief)
-        validation = graphic_brief.validate_delivery_brief(brief, "wechat_article", self.upstream)
+        # Target directory separate from upstream resolves repo-relative binding cleanly.
+        target_dir = self.repo / "projects" / "_local" / "20261224" / "targets" / "wechat_article"
+        target_dir.mkdir(parents=True)
+        _write(target_dir / "brief.json", brief)
+        # Missing writing-context receipt blocks newly built brief (L5).
+        missing_ctx = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
+        self.assertFalse(missing_ctx.ok)
+        self.assertIn("WRITING_CONTEXT_REQUIRED", missing_ctx.blockers)
+
+        graphic_brief.record_writing_context(
+            target_dir, "x-superplay-1024", "wechat_article", root=self.repo,
+        )
+        validation = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
         self.assertTrue(validation.ok, validation.blockers)
 
-        # Editing the upstream router brief makes the binding stale.
+        # Editing the upstream router brief makes the binding stale even from a separate target dir.
         route = json.loads((self.upstream / "00_brief" / "brief.json").read_text(encoding="utf-8"))
         route["candidate"]["thesis"] = "改写后的上游摘要"
         _write(self.upstream / "00_brief" / "brief.json", route)
-        validation = graphic_brief.validate_delivery_brief(brief, "wechat_article", self.upstream)
+        validation = graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        )
         self.assertFalse(validation.ok)
         self.assertIn("UPSTREAM_BINDING_STALE:route_brief_sha256", validation.blockers)
 
+        # Refuses upstream project outside the configured repository root.
+        outside = Path(self._tmp.name) / "outside-upstream"
+        outside.mkdir()
+        _write(outside / "00_brief" / "graphic-brief.json", {
+            "platform": "zhihu", "account_slug": "x-superplay-1024", "title": "Outside",
+        })
+        with self.assertRaises(graphic_brief.BriefBuildError):
+            graphic_brief.project_from_upstream(outside, root=self.repo)
+
     def test_cli_builds_dna_bound_brief_and_refuses_bad_pillar(self):
+        from unittest.mock import patch
         import graphic_brief as cli
 
-        out = Path(self._tmp.name) / "out" / "brief.json"
+        out = self.repo / "out" / "brief.json"
         rc = cli.main([
             "--platform", "zhihu", "--account", "x-superplay-1024",
             "--topic", "统一简报", "--pillar", "AI 新物种",
@@ -400,7 +514,7 @@ class UpstreamProjectionTests(unittest.TestCase):
         self.assertEqual(data["platform"], "zhihu")
         self.assertEqual(data["pillar"], "AI 新物种")
 
-        bad = Path(self._tmp.name) / "bad.json"
+        bad = self.repo / "bad.json"
         rc = cli.main([
             "--platform", "zhihu", "--account", "x-superplay-1024",
             "--topic", "统一简报", "--pillar", "不存在", "--out", str(bad),
@@ -414,12 +528,17 @@ class UpstreamProjectionTests(unittest.TestCase):
         ])
         self.assertEqual(rc, 2)
 
-        projected = Path(self._tmp.name) / "projected.json"
-        rc = cli.main(["--from-upstream", str(self.upstream), "--out", str(projected)])
+        projected = self.repo / "projects" / "_local" / "20261224" / "targets" / "projected" / "brief.json"
+        with patch.object(cli, "ROOT", self.repo):
+            rc = cli.main(["--from-upstream", str(self.upstream), "--out", str(projected)])
         self.assertEqual(rc, 0)
         projected_data = json.loads(projected.read_text(encoding="utf-8"))
         self.assertIn("upstream", projected_data)
         self.assertEqual(projected_data["platform"], "wechat_article")
+        self.assertEqual(
+            projected_data["upstream"]["source_project"],
+            "projects/_local/20261224/research/upstream-project",
+        )
 
     def test_cli_cp1252_stdout_still_emits_parseable_json(self):
         """Windows CI uses charmap/cp1252. Chinese pillar and error text must not crash."""

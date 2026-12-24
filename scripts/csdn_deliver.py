@@ -30,7 +30,8 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from contentops.graphic.csdn_theme import render_csdn_cover_html, render_csdn_preview_html  # noqa: E402
+from contentops.graphic import browser_runtime, image_router  # noqa: E402
+from contentops.graphic.csdn_theme import render_csdn_preview_html  # noqa: E402
 from contentops.platforms.csdn_delivery import (  # noqa: E402
     prepare_csdn_sync_markdown,
     validate_csdn_package,
@@ -42,7 +43,9 @@ from contentops.platforms.wcs_bridge import (  # noqa: E402
     TOKEN_FILE,
     bridge_session,
     ensure_playwright_browsers_path,
+    ensure_supported_extension,
     parse_sync_result,
+    preupload_images,
     run_cli,
 )
 
@@ -103,42 +106,28 @@ def _render_cover_if_needed(
     cover_path: Path,
     inline_refs: list[str],
     regen: bool,
+    mode: str = "auto",
 ) -> None:
-    if not regen and cover_path.is_file():
-        return
-    cover_path.parent.mkdir(parents=True, exist_ok=True)
-    art_uri = ""
-    art_ref = str(brief.get("cover_art") or (inline_refs[0] if inline_refs else "")).strip()
-    if art_ref:
-        art_file = Path(art_ref) if Path(art_ref).is_absolute() else (project_dir / art_ref)
-        if art_file.is_file():
-            art_uri = "data:image/png;base64," + base64.b64encode(art_file.read_bytes()).decode("ascii")
-    cover_html = render_csdn_cover_html(
-        account_slug=brief["account_slug"],
-        title=str(brief.get("cover_title") or brief.get("title") or ""),
-        kicker=str(brief.get("cover_kicker") or brief.get("pillar") or ""),
-        subtitle=str(brief.get("cover_subtitle") or brief.get("digest") or ""),
-        art_uri=art_uri,
+    del inline_refs  # kept in signature for backwards compatibility with tests
+    image_router.ensure_cover(
+        PLATFORM,
+        project_dir=project_dir,
+        brief=brief,
+        cover_path=cover_path,
+        regen=regen,
+        mode=mode,
     )
-    from playwright.sync_api import sync_playwright
-
-    ensure_playwright_browsers_path()
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1600, "height": 900}, device_scale_factor=1)
-            page.set_content(cover_html)
-            page.screenshot(path=str(cover_path))
-        finally:
-            browser.close()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="Project directory with brief.json & article.md")
     parser.add_argument("--cover", default="", help="Optional 16:9 cover PNG path (defaults to assets/cover-16x9.png)")
-    parser.add_argument("--regen-cover", action="store_true", help="Render 1600x900 16:9 cover from brief.json")
+    parser.add_argument("--regen-cover", action="store_true", help="Regenerate 1600x900 cover via unified image_router (codex -> minimax -> html)")
+    parser.add_argument("--regen-images", action="store_true", help="Regenerate inline Markdown images via unified image_router")
+    parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
+                        help="Image generation mode for image_router")
     parser.add_argument("--render-preview", action="store_true", help="Capture preview-csdn-desktop.png via Playwright")
     parser.add_argument("--execute", action="store_true", help="Push draft via wechatsync and run backend readback")
     parser.add_argument("--attach", action="store_true", help="Reuse already running wechatsync browser bridge")
@@ -147,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Require approved pre-copy research + delivery copy review")
     args = parser.parse_args(argv)
+
+    if (args.regen_cover or args.regen_images) and not args.execute:
+        parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
     project_dir = Path(args.project).expanduser().resolve()
     brief_path = project_dir / "brief.json"
@@ -234,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Content gates run before any cover render / Playwright. Cover checks are
     # deferred until after the cover exists (or was supplied).
-    cover_will_render = args.regen_cover or (not args.cover and not cover_path.is_file())
+    cover_will_render = bool(args.regen_cover)
     pre_check = validate_csdn_package(
         project_dir=project_dir,
         brief=brief,
@@ -324,13 +316,33 @@ def main(argv: list[str] | None = None) -> int:
             return blocked
         prechecked = True
 
-    _render_cover_if_needed(
-        project_dir=project_dir,
-        brief=brief,
-        cover_path=cover_path,
-        inline_refs=inline_refs,
-        regen=args.regen_cover,
-    )
+    if args.regen_images:
+        image_router.ensure_inline_images(
+            PLATFORM,
+            project_dir=project_dir,
+            brief=brief,
+            md_text=md_text,
+            regen=True,
+            mode=args.image_mode,
+        )
+
+    if args.regen_cover:
+        _render_cover_if_needed(
+            project_dir=project_dir,
+            brief=brief,
+            cover_path=cover_path,
+            inline_refs=inline_refs,
+            regen=args.regen_cover,
+            mode=args.image_mode,
+        )
+
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    if not image_evidence.get("ok"):
+        return _fail(
+            "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
+            project_dir, {"image_evidence": image_evidence}, account_slug=account_slug,
+            gate=gate_dict, upstream_gate=upstream_gate, warnings=brief_warnings,
+        )
 
     check = validate_csdn_package(
         project_dir=project_dir,
@@ -387,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         preview_png_path = deliveries_dir / "preview-csdn-desktop.png"
         ensure_playwright_browsers_path()
         with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+            browser = browser_runtime.launch_chromium(pw, headless=True)
             try:
                 page = browser.new_page(viewport={"width": 1080, "height": 1440})
                 page.goto(preview_html_path.resolve().as_uri())
@@ -428,37 +440,76 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
         return 0
 
-    try:
-        from playwright.sync_api import sync_playwright
-    except ModuleNotFoundError:
-        return _fail(
-            "playwright", "Playwright 未安装", project_dir,
-            account_slug=account_slug, gate=gate_dict, upstream_gate=upstream_gate)
-
     import contextlib as _ctx
 
+    if args.attach:
+        try:
+            ensure_supported_extension()
+        except BridgeError as exc:
+            return _fail(
+                "extension_version", str(exc), project_dir,
+                account_slug=account_slug, gate=gate_dict,
+                upstream_gate=upstream_gate, warnings=brief_warnings,
+            )
+
     @_ctx.contextmanager
-    def _session(pw):
-        if args.attach:
+    def _session():
+        if session is not None:
+            yield session
+        elif args.attach:
             cached = TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.is_file() else ""
             yield {"token": cached, "ext_id": "", "context": None}
         else:
+            try:
+                from playwright.sync_api import sync_playwright
+            except ModuleNotFoundError as exc:
+                raise RuntimeError("PLAYWRIGHT_MISSING") from exc
+            ensure_playwright_browsers_path()
             open_url = "https://passport.csdn.net/login" if args.login_hold else "about:blank"
-            with bridge_session(pw, open_url=open_url) as session:
-                yield session
+            with sync_playwright() as pw:
+                with bridge_session(pw, open_url=open_url) as active:
+                    yield active
 
     try:
-        ensure_playwright_browsers_path()
-        with sync_playwright() as pw:
-            with _session(pw) as session:
+        with _session() as active_session:
                 if args.login_hold:
                     print(f"HOLDING {args.login_hold}s — 请在打开的浏览器窗口中登录目标 CSDN 账号", flush=True)
                     time.sleep(args.login_hold)
 
-                token = session["token"]
+                token = active_session["token"]
+                upload_md_path = sync_md_path
+                if csdn_assets:
+                    up = preupload_images(
+                        csdn_assets,
+                        platform=PLATFORM,
+                        token=token,
+                        retries=3,
+                        expected_host_substrings=("csdnimg.cn", "csdn.net"),
+                    )
+                    if not up.get("ok"):
+                        return _fail(
+                            "image_preupload",
+                            "CSDN 正文图片预上传失败；已阻止推送避免裂图",
+                            project_dir,
+                            {"upload": up},
+                            account_slug=account_slug, gate=gate_dict,
+                            upstream_gate=upstream_gate, warnings=brief_warnings,
+                        )
+                    sync_md_text = sync_md_path.read_text(encoding="utf-8")
+                    uploaded_md = sync_md_text
+                    for ref in check.images:
+                        if ref.startswith(("http://", "https://", "data:")):
+                            continue
+                        abs_key = str((Path(ref) if Path(ref).is_absolute() else (project_dir / ref)).resolve())
+                        cdn_url = up["uploads"].get(abs_key, "")
+                        if cdn_url:
+                            uploaded_md = uploaded_md.replace(f"]({ref})", f"]({cdn_url})")
+                    upload_md_path = project_dir / "csdn-sync.upload.md"
+                    upload_md_path.write_text(uploaded_md, encoding="utf-8")
+
                 argv_cli = [
                     "sync",
-                    str(sync_md_path.resolve()),
+                    str(upload_md_path.resolve()),
                     "-p",
                     "csdn",
                     "--title",
@@ -508,14 +559,15 @@ def main(argv: list[str] | None = None) -> int:
                     )
 
                 readback: dict[str, Any] = {"ok": False, "skipped": True}
-                if session.get("context") is not None:
+                if active_session.get("context") is not None:
                     local_img_count = sum(1 for r in check.images if not r.startswith("http"))
                     readback = verify_csdn_draft_readback(
-                        session["context"],
+                        active_session["context"],
                         draft_url=parsed["url"],
                         expected_title=title,
                         screenshot_path=deliveries_dir / "csdn-draft-readback.png",
                         expected_min_images=local_img_count,
+                        cover_path=cover_path,
                     )
                     if not readback.get("ok"):
                         return _fail(
@@ -561,6 +613,12 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(json.dumps(receipt, ensure_ascii=False, indent=2), flush=True)
                 return 0 if verified else 2
+    except RuntimeError as exc:
+        if str(exc) == "PLAYWRIGHT_MISSING":
+            return _fail(
+                "playwright", "Playwright 未安装", project_dir,
+                account_slug=account_slug, gate=gate_dict, upstream_gate=upstream_gate)
+        raise
     except BridgeError as exc:
         return _fail(
             "bridge", str(exc), project_dir,

@@ -8,12 +8,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.platforms.juejin_delivery import (
+    DEFAULT_PROFILE_DIR,
     extract_local_markdown_images,
     find_ai_cliches,
-    render_juejin_cover_html,
     render_juejin_preview_html,
     validate_juejin_package,
 )
+from contentops.platforms.wcs_bridge import PROFILE_DIR as WECHATSYNC_PROFILE_DIR
+
+
+def test_juejin_uses_an_isolated_browser_profile() -> None:
+    assert DEFAULT_PROFILE_DIR != WECHATSYNC_PROFILE_DIR
+    assert DEFAULT_PROFILE_DIR.name == "juejin-browser"
 
 
 def _good_body() -> str:
@@ -49,12 +55,13 @@ def test_validate_juejin_package_blocks_bare_code_fence_and_cliches(tmp_path: Pa
         project_dir=tmp_path,
     )
     assert not res.ok
-    joined = "|".join(res.blockers)
-    assert "INVALID_CATEGORY" in joined
-    assert "TAGS_REQUIRED" in joined
-    assert "DIGEST_REQUIRED" in joined
-    assert "CODE_FENCE_WITHOUT_LANGUAGE" in joined
-    assert "AI_CLICHES_DETECTED" in joined
+    joined_blockers = "|".join(res.blockers)
+    joined_warnings = "|".join(res.warnings)
+    assert "INVALID_CATEGORY" in joined_blockers
+    assert "TAGS_REQUIRED" in joined_blockers
+    assert "DIGEST_REQUIRED" in joined_blockers
+    assert "CODE_FENCE_WITHOUT_LANGUAGE" in joined_warnings
+    assert "AI_CLICHES_DETECTED" in joined_warnings
 
 
 def test_extract_local_markdown_images_ignores_remote_urls() -> None:
@@ -72,11 +79,7 @@ def test_find_ai_cliches_detects_templates() -> None:
     assert "赋能" in find_ai_cliches("总而言之，我们需要赋能团队。")
 
 
-def test_render_cover_and_preview_html(tmp_path: Path) -> None:
-    cover_html = render_juejin_cover_html(title="真实工程拆解", subtitle="副标题测试")
-    assert "1600px" in cover_html
-    assert "真实工程拆解" in cover_html
-
+def test_render_preview_html(tmp_path: Path) -> None:
     preview = render_juejin_preview_html(
         title="真实工程拆解",
         body_md=_good_body(),
@@ -246,11 +249,12 @@ if __name__ == "__main__":
     import tempfile
 
     for name, fn, needs_tmp in [
+        ("test_juejin_uses_an_isolated_browser_profile", test_juejin_uses_an_isolated_browser_profile, False),
         ("test_validate_juejin_package_passes_valid_article", test_validate_juejin_package_passes_valid_article, True),
         ("test_validate_juejin_package_blocks_bare_code_fence_and_cliches", test_validate_juejin_package_blocks_bare_code_fence_and_cliches, True),
         ("test_extract_local_markdown_images_ignores_remote_urls", test_extract_local_markdown_images_ignores_remote_urls, False),
         ("test_find_ai_cliches_detects_templates", test_find_ai_cliches_detects_templates, False),
-        ("test_render_cover_and_preview_html", test_render_cover_and_preview_html, True),
+        ("test_render_preview_html", test_render_preview_html, True),
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
         ("test_juejin_blocks_legacy_x_account_and_publish_claim", test_juejin_blocks_legacy_x_account_and_publish_claim, True),
@@ -261,4 +265,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 8 juejin_delivery tests passed.")
+    print("All 9 juejin_delivery tests passed.")
