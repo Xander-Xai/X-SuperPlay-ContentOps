@@ -102,6 +102,28 @@ def _read_style_audit(
                         (data.get("text") or data.get("body") or "") if isinstance(data, dict) else "")
                 except (OSError, ValueError):
                     pass
+            else:
+                lf_preferred = project / "longform" / f"{content_id}.json" if content_id else None
+                longforms = [lf_preferred] if lf_preferred is not None and lf_preferred.is_file() else []
+                if not longforms:
+                    longforms = sorted((project / "longform").glob("*.json")) if (project / "longform").is_dir() else []
+                if longforms:
+                    try:
+                        data = json.loads(longforms[-1].read_text(encoding="utf-8"))
+                        if isinstance(data, dict):
+                            account_slug = account_slug or str(data.get("account_slug") or "")
+                            title_line = str(data.get("title") or "").strip()
+                            sections = ((data.get("body") or {}).get("sections") or [])
+                            blocks = [title_line] if title_line else []
+                            for sec in sections:
+                                if isinstance(sec, dict):
+                                    blocks.append(f"{sec.get('heading') or ''}\n{sec.get('body') or sec.get('text') or ''}".strip())
+                            text = "\n\n".join(b for b in blocks if b)
+                            copy_format = "article"
+                    except (OSError, ValueError):
+                        pass
+                elif text:
+                    copy_format = "article"
     else:
         script_json = project / "script" / "script.json"
         master_md = project / "script" / "master.md"

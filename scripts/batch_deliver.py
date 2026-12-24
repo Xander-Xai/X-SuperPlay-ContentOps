@@ -38,7 +38,7 @@ import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import zhihu_deliver  # noqa: E402
-from contentops.platforms import wcs_bridge  # noqa: E402
+from contentops.platforms import graphic_specs, wcs_bridge  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -60,6 +60,37 @@ MODULES = {
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _manual_fallback_hint(platform_id: str, project_dir: Path | None, x_id: str = "") -> dict[str, Any]:
+    """Return a safe, logical-path manual handoff fallback when automated sync fails."""
+    files: list[str] = []
+    if project_dir is not None:
+        if platform_id == "x":
+            for rel in (
+                f"deliveries/{x_id}/x-article-sync.md" if x_id else "",
+                f"deliveries/{x_id}/x-delivery-card.md" if x_id else "",
+                f"deliveries/{x_id}/preview-x.html" if x_id else "",
+                "article.md",
+            ):
+                if rel and (project_dir / rel).is_file():
+                    files.append(f"project://{rel}")
+        else:
+            for rel in ("preview.html", "article.md", "brief.json", "weibo-post.json"):
+                if (project_dir / rel).is_file():
+                    files.append(f"project://{rel}")
+    comp = graphic_specs.compliance(platform_id)
+    return {
+        "mode": "MANUAL_FALLBACK",
+        "platform_id": platform_id,
+        "files": files,
+        "checklist": {
+            "ai_disclosure": comp.get("ai_disclosure", ""),
+            "originality_claim": comp.get("originality_claim", ""),
+            "outbound_link_policy": comp.get("outbound_link_policy", ""),
+        },
+        "note": "通道失败时使用本地审定产物手工粘贴到平台编辑器，核对声明与预览后再发布，切勿静默重试未知草稿。",
+    }
 
 
 def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
@@ -239,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     target_entries: list[dict[str, Any]] = []
+    distribution_plan: dict[str, Any] | None = None
     if args.manifest:
         manifest_path = Path(args.manifest).expanduser().resolve()
         try:
@@ -265,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
             (str(item.get("platform") or ""), str(item.get("account") or "")): item
             for item in planned.get("targets") or []
         }
+        distribution_plan = planned.get("distribution") if isinstance(planned.get("distribution"), dict) else None
         selected_accounts = set(args.account)
         for row in rows:
             pid = str(row["platform"])
@@ -404,6 +437,13 @@ def main(argv: list[str] | None = None) -> int:
     bridge_sessions_opened = 0
 
     if args.execute:
+        def _release_rank(key: str) -> int:
+            pid = str(entry_by_key[key]["platform_id"])
+            order = (distribution_plan or {}).get("effective_release_order") or list(ALL_PLATFORMS)
+            return order.index(pid) if pid in order else len(order)
+
+        ordered_ready = sorted(ready, key=_release_rank)
+
         def _uses_wcs(key: str) -> bool:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
@@ -417,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
             return False
 
         # Stage 2: non-extension channels (official API / manual X short-post card).
-        for key in ready:
+        for key in ordered_ready:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in NO_EXT_PLATFORMS and not _uses_wcs(key):
@@ -429,7 +469,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
         # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
-        wcs_ready = [key for key in ready if _uses_wcs(key)]
+        wcs_ready = [key for key in ordered_ready if _uses_wcs(key)]
         if wcs_ready:
             try:
                 from playwright.sync_api import sync_playwright
@@ -464,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
                         }
 
         # Stage 4: direct Playwright channel (profile lock already released by Stage 3).
-        for key in ready:
+        for key in ordered_ready:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in DIRECT_PW_PLATFORMS:
@@ -479,27 +519,40 @@ def main(argv: list[str] | None = None) -> int:
     for key in selected:
         s1 = stage1_results[key]
         ex = exec_results.get(key)
+        entry = entry_by_key[key]
+        is_ok = bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped"))
+        is_skipped = bool(s1.get("skipped") or entry.get("skip_reason"))
+        fallback = (
+            _manual_fallback_hint(
+                str(entry["platform_id"]),
+                Path(entry["project_dir"]) if entry.get("project_dir") else None,
+                str(entry.get("x_id") or args.x_id or "").strip(),
+            )
+            if (args.execute and ex is not None and not ex.get("ok") and not is_skipped)
+            else None
+        )
         final_results.append({
             "target": key,
-            "platform_id": entry_by_key[key]["platform_id"],
-            "project": str(entry_by_key[key].get("project_dir") or ""),
-            "account": entry_by_key[key].get("account", ""),
-            "platform_account": entry_by_key[key].get("platform_account", ""),
+            "platform_id": entry["platform_id"],
+            "project": str(entry.get("project_dir") or ""),
+            "account": entry.get("account", ""),
+            "platform_account": entry.get("platform_account", ""),
             "account_confirmation": ({
-                "expected_handle": entry_by_key[key].get("platform_account") or "",
-                "observed_handle": observed_by_platform.get(str(entry_by_key[key]["platform_id"])),
+                "expected_handle": entry.get("platform_account") or "",
+                "observed_handle": observed_by_platform.get(str(entry["platform_id"])),
                 "method": "operator_attestation",
                 "machine_verified": False,
             } if args.execute and args.manifest else None),
             "account_confirmed": bool(
                 args.execute and args.manifest
-                and observed_by_platform.get(str(entry_by_key[key]["platform_id"]), "").casefold()
-                == str(entry_by_key[key].get("platform_account") or "").casefold()
+                and observed_by_platform.get(str(entry["platform_id"]), "").casefold()
+                == str(entry.get("platform_account") or "").casefold()
             ),
             "stage1": s1,
             "execute": ex,
-            "ok": bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped")),
-            "skipped": bool(s1.get("skipped") or entry_by_key[key].get("skip_reason")),
+            "manual_fallback": fallback,
+            "ok": is_ok,
+            "skipped": is_skipped,
         })
 
     non_skipped = [r for r in final_results if not r["skipped"]]
@@ -512,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
         "root": str(root_dir),
         "mode": "execute" if args.execute else "dry_run",
         "required_gates": {"upstream_review": require_upstream_review, "x_ready": bool(args.manifest)},
+        "distribution": distribution_plan,
         "selected": selected,
         "ready_after_stage1": ready,
         "bridge_sessions_opened": bridge_sessions_opened,

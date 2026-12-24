@@ -55,11 +55,25 @@ platforms:
     title_max_soft_basis: project
     body_max_hard: 20000
     body_max_hard_basis: third_party
-    body_max_soft: 20000
+    body_max_soft: 5000
+    body_max_soft_basis: project
     summary_max: 120
     needs_cover: true
     cover_ratio: "2.35:1"
     recommended_tags: 0
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://developers.weixin.qq.com/doc/offiaccount/Draft_Box/Add_draft.html"
+        - "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm"
+    compliance:
+      ai_disclosure: "按平台来源/AI 辅助标识要求核对声明，由人工在发布页确认"
+      originality_claim: "仅实测与原创判断可声明原创；转载或纯摘要不得声明原创"
+      outbound_link_policy: "正文外链转文末脚注 [1]，不使用可点击外部跳转链接"
+      first_release_sensitive: true
+      daily_cap_recommended: 1
+      channel_fit: "私域沉淀 + 深度长文母阵地 + 搜一搜长尾"
     channels:
       - id: wechatpy:draft
         kind: api
@@ -91,6 +105,19 @@ platforms:
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://www.zhihu.com/knowledge-plan/manual"
+        - "https://event.zhihu.com/tech-creator-guide/"
+    compliance:
+      ai_disclosure: "brief 必填 ai_assistance (yes|no)，发布页按实际创作方式勾选 AI 声明"
+      originality_claim: "独立分析与实证文章可保留原创署名，引用须给明确出处"
+      outbound_link_policy: "允许权威开源/文档参考链接，禁止营销导流与联系方式"
+      first_release_sensitive: false
+      daily_cap_recommended: 2
+      channel_fit: "专业信任背书 + 专栏/搜索长尾（回答形态后续独立验收）"
     channels:
       - id: wechatsync:zhihu
         kind: browser_bridge
@@ -117,6 +144,18 @@ platforms:
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 6
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://blog.csdn.net/blogdevteam/article/details/172163178"
+    compliance:
+      ai_disclosure: "AI 辅助部分须由人工复核代码与命令输出，遵循平台生成内容标识规范"
+      originality_claim: "原创技术长文须附环境版本、可复现步骤与 evidence 列表"
+      outbound_link_policy: "禁止外链热链图；保留权威仓库与官方文档链接"
+      first_release_sensitive: false
+      daily_cap_recommended: 2
+      channel_fit: "开发者实战教程 + 排障搜索长尾"
     channels:
       - id: wechatsync:csdn
         kind: browser_bridge
@@ -142,6 +181,18 @@ platforms:
     needs_cover: false
     cover_ratio: "16:9"
     recommended_tags: 0
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://business.x.com/content/dam/business-twitter/resources/x-downloadable-guides/build-your-presence-on-x-one-sheet.pdf"
+    compliance:
+      ai_disclosure: "坚持作者第一手观点与原创实测；不代写个人经历"
+      originality_claim: "短帖手工发布、X Articles 仅建草稿；账号 handle 严格隔离不继承"
+      outbound_link_policy: "允许公开仓库与权威资料链接，避免垃圾外链堆砌"
+      first_release_sensitive: false
+      daily_cap_recommended: 3
+      channel_fit: "海外/双语核心观点、实测结论与 X Articles 深度长文"
     channels:
       - id: tweepy:api-v2
         kind: api
@@ -174,6 +225,18 @@ platforms:
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://juejin.cn/post/7434698783642583059"
+    compliance:
+      ai_disclosure: "聚焦可复现工程方案，按平台与法规要求标注 AI 辅助"
+      originality_claim: "跨平台复用前须核对目标征文活动是否要求掘金首发"
+      outbound_link_policy: "保留公开代码仓库与技术文档来源，禁止导流二维码"
+      first_release_sensitive: true
+      daily_cap_recommended: 2
+      channel_fit: "前端/后端/AI 开发者社区实战与源码拆解"
     channels:
       - id: playwright:juejin
         kind: browser_bridge
@@ -201,6 +264,19 @@ platforms:
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 5
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://baike.toutiao.com/detail/242/243/0"
+        - "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm"
+    compliance:
+      ai_disclosure: "官方规则明确 AI 创作内容不可声明原创；发布页须如实勾选 AI 声明"
+      originality_claim: "首发权益与原创声明互斥/受限，发布前须确认首发顺序与原创资格"
+      outbound_link_policy: "外链转文末参考编号 [1]，不使用站外跳转链接，禁用标题党"
+      first_release_sensitive: true
+      daily_cap_recommended: 2
+      channel_fit: "算法冷启动泛资讯流 + 搜索增量"
     channels:
       - id: wechatsync:toutiao
         kind: browser_bridge
@@ -228,6 +304,19 @@ platforms:
     needs_cover: true
     cover_ratio: "16:9"
     recommended_tags: 2
+    rules_provenance:
+      verified_at: "2026-12-24"
+      review_due_at: "2027-03-24"
+      source_urls:
+        - "https://service.account.weibo.com/h5/roles/gongyue"
+        - "https://weibo.com/2/detail/5338014710762639"
+    compliance:
+      ai_disclosure: "涉及 AI 生成图/文须遵循微博标识治理规范主动标注"
+      originality_claim: "头条文章配导语 + 配套短博，明确事实边界与素材出处"
+      outbound_link_policy: "优先保留站内话题与公开参考出处，避免营销硬导流"
+      first_release_sensitive: false
+      daily_cap_recommended: 3
+      channel_fit: "热点社交传播 + 观点讨论 + 头条文章"
     channels:
       - id: wechatsync:weibo
         kind: browser_bridge

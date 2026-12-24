@@ -35,6 +35,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from process_utils import hidden_run  # noqa: E402
 
+from contentops.platforms import channel_health  # noqa: E402
 from contentops.platforms import multichannel as mc  # noqa: E402
 from contentops.platforms import graphic_specs  # noqa: E402
 from contentops.platforms import delivery_gate  # noqa: E402
@@ -519,6 +520,26 @@ def cmd_auth(args: argparse.Namespace) -> int:
     return 0 if len(ready) == len(results) else 1
 
 
+def cmd_health(args: argparse.Namespace) -> int:
+    """Run an offline read-only pre-flight health check across graphic channels."""
+    selected = [s.strip() for s in (args.platforms or "").split(",") if s.strip()] or None
+    try:
+        payload = channel_health.inspect_channels(
+            root=ROOT,
+            platforms=selected,
+            as_of=args.as_of or None,
+        )
+    except ValueError as exc:
+        _emit({"schema": channel_health.SCHEMA, "status": "BLOCKED", "reason": str(exc)})
+        return 2
+    if args.output:
+        out = Path(args.output).expanduser().resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _emit(payload)
+    return 0
+
+
 def _tweepy_version() -> str | bool:
     try:
         import tweepy  # noqa: F401
@@ -565,6 +586,15 @@ def main() -> int:
     p_auth.add_argument("--timeout", default="8000")
     p_auth.add_argument("--output")
     p_auth.set_defaults(func=cmd_auth)
+
+    p_health = sub.add_parser(
+        "health",
+        help="Offline read-only pre-flight check for all 7 graphic delivery channels and rule freshness",
+    )
+    p_health.add_argument("--platforms", default="")
+    p_health.add_argument("--as-of", default="")
+    p_health.add_argument("--output")
+    p_health.set_defaults(func=cmd_health)
 
     args = parser.parse_args()
     return args.func(args)

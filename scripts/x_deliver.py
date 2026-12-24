@@ -31,7 +31,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 import x_post  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
-from contentops.platforms import graphic_brief, x_article_sync  # noqa: E402
+from contentops.platforms import delivery_gate, graphic_brief, x_article_sync  # noqa: E402
 from contentops.publish import (  # noqa: E402
     build_package,
     load_post,
@@ -309,6 +309,7 @@ def _deliver_article_draft(
             record, project_dir=project, out_path=out_dir / "x-article-sync.md",
         )
         source_kind = "longform_article"
+        publish_claim = bool(record.get("publish_authorized"))
     elif brief_file.is_file() and article_file.is_file():
         brief = graphic_brief.load_delivery_brief(project, "x")
         validation = graphic_brief.validate_delivery_brief(brief, "x", project)
@@ -349,12 +350,21 @@ def _deliver_article_draft(
         )
         verdict = "READY" if upstream.get("ok") else "DRAFT"
         source_kind = "brief_article"
+        publish_claim = bool(brief.get("publish_authorized"))
     else:
         raise x_post.Refusal(
             "X_ARTICLE_REQUIRED",
             "wechatsync:x only supports X Articles drafts (longform/<id>.json or brief.json + article.md); "
             "short 280-char posts remain manual handoff packages",
         )
+
+    gate_decision = delivery_gate.authorize_delivery(
+        "x",
+        mode="draft",
+        publish_authorized_claim=publish_claim,
+    )
+    if not gate_decision.allowed:
+        raise x_post.Refusal("DELIVERY_GATE_REFUSED", "; ".join(gate_decision.reasons))
 
     if not execute:
         return {
@@ -383,12 +393,7 @@ def _deliver_article_draft(
             "publish_authorized": False,
             "production_ready": False,
             "upstream_gate": upstream_gate,
-            "gate": {
-                "platform_id": "x",
-                "outcome": "DRAFT_ONLY",
-                "reasons": [],
-                "channel": "wechatsync:x",
-            },
+            "gate": gate_decision.to_dict(),
         }
 
     sync_res = x_article_sync.sync_x_article_draft(

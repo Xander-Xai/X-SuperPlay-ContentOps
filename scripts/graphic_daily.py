@@ -42,12 +42,58 @@ def template(day):
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
         "required_gates": ["creator_grill"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
+        "distribution": {
+            "first_release_platform": "",
+            "release_order": list(PLATFORMS),
+            "min_interval_minutes": 120,
+            "same_copy_same_day_allowed": False,
+        },
         "editorial": {account: {"topic": "", "angle": "", "research_project": ""} for account in ACCOUNTS},
         "targets": [
             {"platform": platform, "account": account, "platform_account": ALIASES[account], "project": "",
              "content_id": f"{day_id}-{platform}-{'1024' if account == ACCOUNTS[0] else 'future'}"}
             for platform in PLATFORMS for account in ACCOUNTS
         ],
+    }
+
+
+def normalize_distribution(manifest):
+    """Validate and normalize optional first-release and pacing rules."""
+    raw = manifest.get("distribution")
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError("distribution must be an object when present")
+    first = str(raw.get("first_release_platform") or "").strip()
+    if first and first not in PLATFORMS:
+        raise ValueError(f"invalid distribution.first_release_platform: {first}")
+    order_raw = raw.get("release_order")
+    if order_raw is None:
+        order = list(PLATFORMS)
+    else:
+        if (not isinstance(order_raw, list)
+                or any(not isinstance(item, str) or item not in PLATFORMS for item in order_raw)
+                or len(set(order_raw)) != len(order_raw)):
+            raise ValueError("distribution.release_order must be a list of unique valid graphic platform IDs")
+        order = list(order_raw)
+    effective_order = []
+    if first:
+        effective_order.append(first)
+    for pid in (*order, *PLATFORMS):
+        if pid not in effective_order:
+            effective_order.append(pid)
+    interval = raw.get("min_interval_minutes", 120)
+    if isinstance(interval, bool) or not isinstance(interval, int) or interval < 0:
+        raise ValueError("distribution.min_interval_minutes must be a non-negative integer")
+    same_copy = raw.get("same_copy_same_day_allowed", False)
+    if not isinstance(same_copy, bool):
+        raise ValueError("distribution.same_copy_same_day_allowed must be a boolean")
+    return {
+        "first_release_platform": first,
+        "release_order": order,
+        "effective_release_order": effective_order,
+        "min_interval_minutes": interval,
+        "same_copy_same_day_allowed": same_copy,
     }
 
 
@@ -87,6 +133,7 @@ def validate(root, manifest):
     shared = manifest.get("shared_assets_project", "")
     if not isinstance(shared, str) or (shared and not (private_path(root, shared) / "assets").is_dir()):
         raise ValueError("shared_assets_project must identify a local project with an assets directory")
+    normalize_distribution(manifest)
     editorial = manifest.get("editorial")
     if not isinstance(editorial, dict) or set(editorial) != set(ACCOUNTS):
         raise ValueError("the manifest needs both editorial accounts")
@@ -259,12 +306,35 @@ def target_shape(project, row, metadata, *, require_image_review=True,
                  require_writing_context=False, require_assets=True, root=ROOT):
     """Apply the shared title/body and asset-count contract during planning."""
     platform = row["platform"]
+    is_x_article = False
     if platform == "x":
-        parts = (metadata.get("post_copy") or {}).get("parts") or []
-        title = ""
-        body = "\n".join(str(part) for part in parts)
-        image = metadata.get("image")
-        image_refs = [str(image.get("path") or "")] if isinstance(image, dict) else []
+        if isinstance(metadata.get("post_copy"), dict):
+            parts = (metadata.get("post_copy") or {}).get("parts") or []
+            title = ""
+            body = "\n".join(str(part) for part in parts)
+            image = metadata.get("image")
+            image_refs = [str(image.get("path") or "")] if isinstance(image, dict) else []
+        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
+            is_x_article = True
+            title = str(metadata.get("title") or "").strip()
+            section_blocks = [
+                f"{s.get('heading') or s.get('title') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
+                for s in metadata["body"]["sections"] if isinstance(s, dict)
+            ]
+            body = "\n\n".join(block for block in section_blocks if block)
+            image_refs = [
+                str(item.get("path") or "") for item in metadata.get("media") or []
+                if isinstance(item, dict) and str(item.get("role") or "").strip().lower() != "cover"
+            ]
+        else:
+            is_x_article = True
+            title = str(metadata.get("title") or "").strip()
+            article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
+            body = shared_copy.read(article).decode("utf-8") if article.is_file() else ""
+            image_refs = [str(item.get("path") or "") for item in metadata.get("images") or []
+                          if isinstance(item, dict)]
+            image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
+            image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
     else:
         title = str(metadata.get("title") or "")
         article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
@@ -274,9 +344,18 @@ def target_shape(project, row, metadata, *, require_image_review=True,
         image_refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", body))
         image_refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", body, flags=re.I))
 
-    shaped = graphic_specs.shape(platform, title, body, use_pack_projection=False)
-    blockers = list(shaped.get("blockers") or [])
-    warnings = list(shaped.get("warnings") or [])
+    if is_x_article:
+        blockers = []
+        warnings = []
+        if not title:
+            blockers.append("TITLE_MISSING")
+        if not body.strip():
+            blockers.append("BODY_EMPTY")
+        shaped = {"title_len": len(title), "body_len": len(body.strip()), "blockers": blockers, "warnings": warnings}
+    else:
+        shaped = graphic_specs.shape(platform, title, body, use_pack_projection=False)
+        blockers = list(shaped.get("blockers") or [])
+        warnings = list(shaped.get("warnings") or [])
 
     spec = graphic_specs.spec(platform)
     if require_assets and spec.get("needs_cover"):
@@ -446,7 +525,25 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
         if row["status"] != "SKIPPED" and duplicate[row["platform"], row["copy_sha256"]] > 1:
             row["blockers"].append("DUPLICATE_ACCOUNT_COPY")
             row["status"] = "BLOCKED"
+    distribution = normalize_distribution(manifest)
+    active_by_account: dict[str, set[str]] = {}
+    for row in planned:
+        if row["status"] != "SKIPPED":
+            active_by_account.setdefault(row["account"], set()).add(row["platform"])
+    sensitive_active = sorted({
+        row["platform"] for row in planned
+        if row["status"] != "SKIPPED"
+        and graphic_specs.compliance(row["platform"]).get("first_release_sensitive")
+    })
+    dist_warnings: list[str] = []
+    if any(len(plats) >= 2 for plats in active_by_account.values()) and not distribution["first_release_platform"]:
+        dist_warnings.append(
+            "FIRST_RELEASE_NOT_DECLARED: 多个平台同批活跃但未声明首发平台，可能影响头条/掘金/公众号首发或原创权益"
+        )
+    distribution["first_release_sensitive_active"] = sensitive_active
+    distribution["warnings"] = dist_warnings
     return {"schema": SCHEMA, "day": manifest["day"], "source": manifest["source"], "editorial": editorial,
+            "distribution": distribution,
             "targets": planned, "counts": dict(Counter(row["status"] for row in planned)),
             "external_action": "none", "production_ready": False, "publish_authorized": False}
 
