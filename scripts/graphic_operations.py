@@ -15,7 +15,7 @@ import editorial_lifecycle
 import graphic_daily as daily
 import console_io
 import platform_learning_loop as learning
-from contentops.platforms import graphic_brief
+from contentops.platforms import graphic_brief, graphic_handoff
 from contentops.publish import backfill, x_account
 from contentops.publish.backfill import URL_RULES
 from contentops.workflow import shared_copy
@@ -124,6 +124,17 @@ def analyze_post(post, observations, stamp, primary, interest):
     return lifecycle, samples
 
 
+def metric_evidence_sha(row, url, snapshots):
+    """Bind only the current content's local observations, independent of CSV row order."""
+    scope = (row["platform"], row["account"], row["content_id"], url)
+    selected = []
+    for item in snapshots:
+        platform = "wechat_article" if item["platform"] == "gzh" else item["platform"]
+        if (platform, item["account_alias"], item["content_id"], item["post_url"]) == scope:
+            selected.append(shared_copy.encode({k: item.get(k, "") for k in learning.SNAPSHOT_COLUMNS}))
+    return shared_copy.digest(b"\n".join(sorted(selected))) if selected else ""
+
+
 def aggregate(samples):
     groups = defaultdict(list)
     for scope, value, rate in samples:
@@ -197,7 +208,7 @@ def publication_evidence(root, row, stamp):
             else "reported_published"}
 
 
-def target_workflow(root, row, state, windows, post_url, *, research_project=None):
+def target_workflow(root, row, state, windows, post_url, *, research_project=None, metrics_sha=None):
     reasons = list(row.get("blockers") or [])
     if row.get("status") == "SKIPPED":
         reason = str(row.get("skip_reason") or "").strip()
@@ -218,7 +229,8 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
         )
         review = row.get("metrics_review") or {}
         reviewed = (review.get("post_url") == post_url and bool(review.get("reviewer"))
-                    and review.get("windows") == windows)
+                    and review.get("windows") == windows and bool(metrics_sha)
+                    and review.get("evidence_sha256") == metrics_sha)
         return {"stage": ("REVIEWED" if reviewed else "AWAITING_METRICS_REVIEW") if complete else "AWAITING_METRICS",
                 "reasons": reasons}
     ident = row.get("content_id", "")
@@ -227,18 +239,8 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     if root is None or not row.get("project"):
         return {"stage": "AWAITING_TARGET", "reasons": reasons}
     project = daily.private_path(root, row["project"])
-    platform = row["platform"]
-    review_info = None
-    review_brief = None
-    if platform == "x":
-        path = f"deliveries/{ident}/x-delivery-receipt.json"
-        review_brief = shared_copy.document(daily.target_metadata(project, row))
-    else:
-        prefix = "gzh" if platform == "wechat_article" else platform
-        path = f"{prefix}-delivery-receipt.json"
-        if platform == "weibo":
-            path = f"receipts/{path}"
-        review_brief = graphic_brief.load_delivery_brief(project, platform)
+    review_brief = (shared_copy.document(daily.target_metadata(project, row)) if row["platform"] == "x"
+                    else graphic_brief.load_delivery_brief(project, row["platform"]))
     review_info = graphic_brief.upstream_review_state(
         project,
         review_brief,
@@ -251,40 +253,18 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     version = str((review_info.get("copy_review") or {}).get("copy_sha256") or "")
     if not version:
         return {"stage": "AWAITING_COPY_REVIEW", "reasons": ["COPY_REVIEW_FINGERPRINT_MISSING"]}
-    delivery = shared_copy.inside(project, path)
-    if not delivery.is_file():
-        return {"stage": "AWAITING_DELIVERY", "reasons": reasons}
-    receipt = shared_copy.document(delivery)
-    if receipt.get("account_slug") != row["account"]:
-        return {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_ACCOUNT_MISMATCH"]}
-    if platform == "x":
-        ready = (receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
-                 and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident)
-        handoff_kind = "MANUAL_PACKAGE"
-    else:
-        draft = (receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
-                 and (receipt.get("readback") or {}).get("ok") is True)
-        handoff_kind = "DRAFT_READBACK" if draft else "LOCAL_PREVIEW"
-        ready = (receipt.get("platform") == platform and receipt.get("published") is False
-                 and (draft or receipt.get("status") in {"DRY_RUN_READY", "PREVIEW_ONLY"}))
+    evidence = graphic_handoff.inspect(project, row, version)
+    if evidence["stage"] != "CONFIRM_HANDOFF_VERSION":
+        return evidence
     handoff = row.get("handoff_review") or {}
-    receipt_digest = shared_copy.digest(shared_copy.read(delivery))
-    batch_approved = (
-        isinstance(review_info, dict)
-        and isinstance(review_info.get("copy_review"), dict)
-        and review_info["copy_review"].get("ok") is True
-        and review_info["copy_review"].get("scope") == "batch"
-    )
-    confirmed = batch_approved or (
-        handoff.get("receipt_sha256") == receipt_digest
-        and bool(version) and handoff.get("copy_sha256") == version
-        and bool(handoff.get("reviewer"))
-    )
-    return {"stage": ("AWAITING_MANUAL_PUBLICATION" if confirmed else "CONFIRM_HANDOFF_VERSION")
-            if ready else "AWAITING_DELIVERY",
-            "reasons": reasons, "copy_sha256": version, "receipt_sha256": receipt_digest,
-            "handoff_kind": handoff_kind if ready else None,
-            "handoff_source": "BATCH_REVIEW" if (ready and batch_approved) else ("HANDOFF_REVIEW" if (ready and confirmed) else None)}
+    confirmed = (handoff.get("scope") == "target_handoff" and bool(handoff.get("reviewer"))
+                 and handoff.get("copy_sha256") == version
+                 and handoff.get("receipt_sha256") == evidence["receipt_sha256"]
+                 and handoff.get("handoff_kind") == evidence["handoff_kind"])
+    if confirmed:
+        evidence["stage"] = ("AWAITING_PLATFORM_HANDOFF" if evidence["handoff_kind"] == "LOCAL_PREVIEW"
+                             else "AWAITING_MANUAL_PUBLICATION")
+    return {**evidence, "handoff_source": "HANDOFF_REVIEW" if confirmed else None}
 
 
 def report(batch, index, snapshots, feedback, as_of, *, root=None):
@@ -380,6 +360,8 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
                 root, row, state, windows,
                 current[0]["post_url"] if len(current) == 1 else None,
                 research_project=rp,
+                metrics_sha=(metric_evidence_sha(row, current[0]["post_url"], observations[post_key])
+                             if len(current) == 1 and windows else None),
             )
         except (ValueError, TypeError, KeyError, OSError):
             workflow = {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_EVIDENCE_UNREADABLE"]}

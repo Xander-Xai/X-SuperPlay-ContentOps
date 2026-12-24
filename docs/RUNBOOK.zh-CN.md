@@ -347,7 +347,7 @@ python scripts\graphic_studio.py --help
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
   它不会覆盖现有文件，会把共享素材复制到各目标的 `assets/shared/`。交付后用 `handoff-review` 预览/确认回执与稿件摘要，
   指标复盘用 `metrics-review --windows-json '{"T+24H":"ORGANIC_OBSERVATION_RECORDED",...}'`；两条记录命令都需 `--confirm` 才写 manifest。
-  `graphic_operations.py` 登记人工发布；草稿回执不是发布。
+  批量审稿不能签署后来生成的成品。逐目标确认回执；本地预览仍须平台交接，已回读草稿或 X 手动包仍须本人发布。本人发布后，X 用 `x_post.py --mark-published`、其他已支持平台用 `publish_backfill.py record` 登记；`graphic_operations.py` 只读这些记录。`metrics-review` 和运营视图使用同一 `--data-dir`，观察值修改后需重新复盘签字。
   `bundle_draft.py` 与 `graphic_studio.py` 不发布。
 - `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
 - 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行

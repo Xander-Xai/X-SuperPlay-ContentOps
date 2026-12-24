@@ -35,6 +35,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import (  # noqa: E402
     delivery_gate,
     draft_attempts,
@@ -517,6 +518,7 @@ def cmd_pack(
         upstream_gate=str(checked["upstream"].get("status") or "NOT_CONFIGURED"),
         warnings=[w.as_dict() for w in validation.warnings],
         extra={
+            **graphic_handoff.binding(project, post, checked["upstream"], paths["article_html"], paths["preview_html"]),
             "command": "pack",
             "ok": True,
             "project": project.name,
@@ -653,6 +655,7 @@ def cmd_publish(
             upstream_gate=upstream_gate,
             warnings=[w.as_dict() for w in validation.warnings],
             extra={
+                **graphic_handoff.binding(project, post, checked["upstream"], paths["article_html"], paths["preview_html"]),
                 "command": "publish",
                 "ok": True,
                 "dry_run": True,
@@ -850,6 +853,7 @@ def cmd_publish(
         upstream_gate=upstream_gate,
         warnings=[w.as_dict() for w in validation.warnings],
         extra={
+            **graphic_handoff.binding(project, post, checked["upstream"], paths["article_html"], paths["preview_html"]),
             "command": "publish",
             "ok": True,
             "content_id": post.get("content_id"),

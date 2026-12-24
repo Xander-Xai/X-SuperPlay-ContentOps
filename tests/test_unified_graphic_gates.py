@@ -355,7 +355,7 @@ def test_copy_review_cli_accepts_nested_delivery_path() -> None:
             assert resolved == sample.resolve()
 
 
-def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: Path) -> None:
+def test_graphic_operations_does_not_promote_unbound_local_receipt(tmp_path: Path) -> None:
     research_dir = tmp_path / "projects" / "_local" / "b1" / "research"
     target_dir = tmp_path / "projects" / "_local" / "b1" / "targets" / "csdn"
     _seed_research(research_dir, approve=True)
@@ -393,8 +393,8 @@ def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: P
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/b1/research",
     )
-    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["stage"] == "RECONCILE_DELIVERY", wf
+    assert not wf.get("handoff_source"), wf
 
 
 def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -> None:
@@ -568,8 +568,8 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/bx/research",
     )
-    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["stage"] == "RECONCILE_DELIVERY", wf
+    assert not wf.get("handoff_source"), wf
 
 
 def test_preview_mode_rejects_image_regeneration_across_all_deliverers(tmp_path: Path) -> None:
@@ -696,3 +696,26 @@ def test_wechat_draft_counts_visible_text_not_inline_css() -> None:
     )
     assert shaped_long["state"] == "BLOCKED"
     assert any(i["code"] == "BODY_OVER_HARD_LIMIT" for i in shaped_long["issues"])
+
+
+def test_body_image_bytes_invalidate_single_and_batch_copy_reviews(tmp_path):
+    _seed_target(tmp_path / "projects" / "_local" / "b" / "targets" / "csdn", "csdn", "../../research")
+    target = tmp_path / "projects" / "_local" / "b" / "targets" / "csdn"
+    inline = target / "assets" / "fig1.png"
+    article = target / "article.md"
+    article.write_text(article.read_text(encoding="utf-8") + "\n![Only on page](assets/fig1.png)\n", encoding="utf-8")
+    original = inline.read_bytes()
+    batch = target.parents[1]
+    scope = [{"platform": "csdn", "account": "x-superplay-future-intelligence",
+              "project": target.relative_to(tmp_path).as_posix()}]
+    kwargs = dict(status_value="APPROVED", reviewer="FixtureOwner", opinion="Fixture only",
+                  reviewed_at="2026-12-23T01:00:00Z")
+    copy_review.decide_batch(batch, scope, root=tmp_path, **kwargs)
+    assert copy_review.delivery_review_status(target, root=tmp_path)["ok"]
+    inline.write_bytes(original + b"changed")
+    assert not copy_review.delivery_review_status(target, root=tmp_path)["ok"]
+    inline.write_bytes(original)
+    copy_review.decide_delivery(target, **{**kwargs, "reviewed_at": "2026-12-24T01:00:00Z"})
+    assert copy_review.delivery_review_status(target, root=tmp_path)["ok"]
+    inline.write_bytes(original + b"changed")
+    assert not copy_review.delivery_review_status(target, root=tmp_path)["ok"]

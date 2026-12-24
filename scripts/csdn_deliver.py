@@ -37,6 +37,7 @@ from contentops.platforms.csdn_delivery import (  # noqa: E402
     validate_csdn_package,
     verify_csdn_draft_readback,
 )
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
@@ -419,6 +420,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(check.warnings),
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, sync_md_path, preview_html_path, cover_path),
                 "title": title,
                 "category": category,
                 "tags": tags,
@@ -590,6 +592,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     upstream_gate=upstream_gate,
                     warnings=brief_warnings + list(check.warnings),
                     extra={
+                        **graphic_handoff.binding(project_dir, brief, upstream, sync_md_path, preview_html_path, cover_path),
                         "title": title,
                         "category": category,
                         "tags": tags,

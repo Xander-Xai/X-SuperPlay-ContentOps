@@ -939,14 +939,13 @@ def ensure_inline_images(
     write_receipt: bool = True,
 ) -> List[Dict[str, Any]]:
     """Ensure local Markdown inline images exist via the unified fallback pipeline."""
-    import re
+    from contentops.graphic_article_images import markdown_image_items
 
     project = Path(project_dir).resolve()
     receipts: List[Dict[str, Any]] = []
     seen: set[Path] = set()
-    for match in re.finditer(r"!\[([^\]]*)\]\(([^)]+)\)", md_text or ""):
-        alt = match.group(1).strip()
-        ref = match.group(2).strip()
+    for alt, ref in markdown_image_items(md_text or ""):
+        alt, ref = alt.strip(), ref.strip()
         if not ref or ref.startswith(("http://", "https://", "data:")):
             continue
         target = (Path(ref) if Path(ref).is_absolute() else (project / ref)).resolve()

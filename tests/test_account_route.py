@@ -200,7 +200,7 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
 
 
 @test
-def test_a_wechat_workspace_routes_to_the_vendored_workflow():
+def test_a_legacy_wechat_workspace_points_at_the_current_graphic_workflow():
     """The 公众号 track has no account DNA; its registry is what identifies it."""
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
@@ -210,15 +210,18 @@ def test_a_wechat_workspace_routes_to_the_vendored_workflow():
     assert route["platform"] == "wechat_article", route
     assert route["evidence_mode"] == "WECHAT_ARTICLE", route
     assert [step["step"] for step in route["pipeline"]] == [
-        "workspace", "init", "gate", "audit"], route["pipeline"]
+        "plan", "brief", "delivery"], route["pipeline"]
     for step in route["pipeline"]:
         words = step["command"].split()
         assert words[0] == "python", step["command"]
-        assert (ROOT / words[1]).is_file() or Path(words[1]).name.endswith(".py"), \
+        assert (ROOT / words[1]).is_file() and words[1].startswith("scripts/"), \
             f"route names a script that does not exist: {words[1]}"
-    assert any("GZH_ARTIFACT_ROOT" in warning for warning in route["warnings"]), \
-        route["warnings"]
-    print("[ok] 10. a 公众号 workspace routes to the vendored workflow")
+    assert route["account_slug"] is None
+    assert route["status"] == "NEEDS_INPUT" and "GRAPHIC_ACCOUNT" in route["missing_inputs"]
+    assert "graphic_daily.py template --day " in route["pipeline"][0]["command"]
+    assert all(step["command"].endswith(" --help") for step in route["pipeline"][1:])
+    assert "gzh_deliver.py" in route["pipeline"][-1]["command"]
+    print("[ok] 10. archived WeChat workspace cannot invent an account or start a second producer")
 
 
 @test

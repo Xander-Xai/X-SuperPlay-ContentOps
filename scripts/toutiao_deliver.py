@@ -36,6 +36,7 @@ from contentops.graphic.toutiao_theme import (  # noqa: E402
     render_markdown_to_toutiao_html,
     render_toutiao_preview_html,
 )
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     bridge_session,
@@ -523,6 +524,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(audit.get("warnings") or []),
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, html_path, cover_path),
                 "title": title,
                 "digest": audit["digest"],
                 "tags": audit["tags"],
@@ -684,6 +686,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 upstream_gate=upstream_gate,
                 warnings=brief_warnings + list(audit.get("warnings") or []),
                 extra={
+                    **graphic_handoff.binding(project_dir, brief, upstream, html_path, cover_path),
                     "auth": auth,
                     "title": title,
                     "digest": audit["digest"],

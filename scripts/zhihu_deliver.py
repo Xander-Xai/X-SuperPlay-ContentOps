@@ -35,6 +35,7 @@ from contentops.graphic.zhihu_theme import (  # noqa: E402
     render_zhihu_preview_html,
     render_zhihu_sync_html,
 )
+from contentops.platforms import graphic_handoff  # noqa: E402
 from contentops.platforms import delivery_gate, draft_attempts, graphic_brief  # noqa: E402
 from contentops.platforms.wcs_bridge import (  # noqa: E402
     BridgeError,
@@ -609,6 +610,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, zhihu_md_path, preview_html_path, cover_path),
                 "title": title,
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "cover_size": cover_detail,
@@ -748,6 +750,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             upstream_gate=upstream_gate,
             warnings=brief_warnings + list(lint.warnings),
             extra={
+                **graphic_handoff.binding(project_dir, brief, upstream, zhihu_md_path, preview_html_path, cover_path),
                 "title": title,
                 "draft_url": parsed["url"],
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
