@@ -81,6 +81,10 @@ def main() -> int:
                         help="idempotent: only flips the bridge switch when it reads 未启用")
     parser.add_argument("--dump-token", action="store_true",
                         help="write the bridge token to .runtime/wechatsync-token.txt (masked on stdout)")
+    parser.add_argument("--rotate-token", action="store_true",
+                        help="clear mcpToken in extension storage, re-enable CLI/MCP bridge, and save the new token (masked on stdout)")
+    parser.add_argument("--probe-accounts", action="store_true",
+                        help="open the extension's 账号 tab and report logged-in platform accounts")
     args = parser.parse_args()
 
     if not (EXT_DIR / "manifest.json").is_file():
@@ -166,28 +170,77 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 - the page is only a boot hook
             print(f"OPEN_FAILED {type(exc).__name__}: {exc}", flush=True)
 
-        if args.probe_ui and worker:
+        if (args.probe_ui or args.rotate_token or args.probe_accounts) and worker:
             # MV3 popups cannot be opened as a normal tab via chrome-extension://
             # in every build, but the options/popup pages are ordinary extension
-            # pages and can be loaded for inspection. This only reads the UI; it
-            # does not click anything and does not store any credential.
+            # pages and can be loaded for inspection.
             ext_id = worker.url.split("/")[2]
-            for candidate in ("src/popup/index.html", "popup.html", "options.html", "index.html"):
+            candidates = ("src/popup/index.html",) if not args.probe_ui else (
+                "src/popup/index.html", "popup.html", "options.html", "index.html",
+            )
+            for candidate in candidates:
                 probe = context.new_page()
                 try:
                     probe.goto(f"chrome-extension://{ext_id}/{candidate}", timeout=15_000)
                     probe.wait_for_timeout(2500)
-                    text = (probe.evaluate("document.body ? document.body.innerText : ''") or "").strip()
-                    print(f"PROBE {candidate} chars={len(text)}", flush=True)
-                    for line in text.splitlines()[:40]:
-                        if line.strip():
-                            print(f"  | {_mask_tokens(line.strip()[:140])}", flush=True)
-                    inputs = probe.evaluate(
-                        "Array.from(document.querySelectorAll('input,button,select'))"
-                        ".map(e=>({tag:e.tagName,type:e.type||'',text:(e.innerText||e.value||'').slice(0,40),ph:e.placeholder||''}))"
-                    )
-                    for item in inputs[:20]:
-                        print(f"  ctrl {_mask_tokens(str(item))}", flush=True)
+                    if args.probe_ui:
+                        text = (probe.evaluate("document.body ? document.body.innerText : ''") or "").strip()
+                        print(f"PROBE {candidate} chars={len(text)}", flush=True)
+                        for line in text.splitlines()[:40]:
+                            if line.strip():
+                                print(f"  | {_mask_tokens(line.strip()[:140])}", flush=True)
+                        inputs = probe.evaluate(
+                            "Array.from(document.querySelectorAll('input,button,select'))"
+                            ".map(e=>({tag:e.tagName,type:e.type||'',text:(e.innerText||e.value||'').slice(0,40),ph:e.placeholder||''}))"
+                        )
+                        for item in inputs[:20]:
+                            print(f"  ctrl {_mask_tokens(str(item))}", flush=True)
+
+                    if args.rotate_token:
+                        rot = probe.evaluate(
+                            """async () => {
+                              const before = await chrome.storage.local.get(['mcpToken', 'mcpEnabled']);
+                              await chrome.runtime.sendMessage({ type: 'MCP_DISABLE' });
+                              await chrome.storage.local.remove('mcpToken');
+                              const res = await chrome.runtime.sendMessage({ type: 'MCP_ENABLE' });
+                              const after = await chrome.storage.local.get(['mcpToken', 'mcpEnabled']);
+                              return {
+                                before_token: before.mcpToken || '',
+                                after_token: after.mcpToken || '',
+                                enabled: Boolean(after.mcpEnabled),
+                                enable_ok: Boolean(res && res.success),
+                              };
+                            }"""
+                        )
+                        old_t = str((rot or {}).get("before_token") or "").strip()
+                        new_t = str((rot or {}).get("after_token") or "").strip()
+                        if new_t and new_t != old_t:
+                            out = ROOT / ".runtime" / "wechatsync-token.txt"
+                            out.parent.mkdir(parents=True, exist_ok=True)
+                            out.write_text(new_t + "\n", encoding="utf-8")
+                            print(
+                                f"TOKEN_ROTATED changed=True enabled={bool(rot.get('enabled'))} "
+                                f"old={_mask_tokens(old_t)} new={_mask_tokens(new_t)} "
+                                "saved=.runtime/wechatsync-token.txt",
+                                flush=True,
+                            )
+                        else:
+                            print("TOKEN_ROTATE_FAILED: 扩展未生成新的 mcpToken", flush=True)
+
+                    if args.probe_accounts:
+                        probe.evaluate(
+                            """() => {
+                              const b = [...document.querySelectorAll('button')]
+                                .find(e => (e.innerText || '').trim() === '账号');
+                              if (b) b.click();
+                            }"""
+                        )
+                        probe.wait_for_timeout(5000)
+                        acct_text = (probe.evaluate("document.body ? document.body.innerText : ''") or "").strip()
+                        print(f"ACCOUNTS_TEXT chars={len(acct_text)}", flush=True)
+                        for line in acct_text.splitlines()[:80]:
+                            if line.strip():
+                                print(f"  A| {_mask_tokens(line.strip()[:140])}", flush=True)
 
                     if args.probe_settings:
                         clicked = probe.evaluate(

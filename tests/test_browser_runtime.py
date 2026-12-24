@@ -94,3 +94,7 @@ def test_wechatsync_browser_masks_uuid_tokens_on_stdout() -> None:
     masked = mod._mask_tokens(sample)
     assert "11111111-2222-3333-4444-555555555555" not in masked
     assert "1111...5555" in masked
+    src = (ROOT / "scripts" / "wechatsync_browser.py").read_text(encoding="utf-8")
+    assert "--rotate-token" in src and "--probe-accounts" in src
+    juejin_src = (ROOT / "scripts" / "juejin_deliver.py").read_text(encoding="utf-8")
+    assert "--login" in juejin_src
