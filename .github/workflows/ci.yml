@@ -737,6 +737,9 @@ jobs:
       - name: Run 7-platform compliance, SEO readiness and ops brief tests
         run: python tests/test_graphic_compliance_seo_ops.py
 
+      - name: Run graphic experiments and manual fallback regression tests
+        run: python tests/test_graphic_experiments_fallback.py
+
       - run: python tests/test_bundle_draft.py
       - run: python tests/test_graphic_studio.py
       - name: Run X daily-ops regression tests

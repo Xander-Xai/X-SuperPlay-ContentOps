@@ -93,6 +93,87 @@ def _manual_fallback_hint(platform_id: str, project_dir: Path | None, x_id: str 
     }
 
 
+def _clean_card_error(error: str, project_dir: Path) -> str:
+    text = _safe_diagnostic(str(error or ""), project_dir)
+    text = re.sub(r"(?i)[a-z]:[\\/][^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
+    text = re.sub(r"(?i)/(?:Users|home|tmp|var|mnt)[^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    return first[:200] if first else "UNKNOWN_ERROR"
+
+
+def _backfill_command(platform_id: str, x_id: str = "") -> str:
+    if platform_id == "x":
+        content_id = x_id if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", x_id, re.I) else "<content_id>"
+        return (
+            "python scripts/x_post.py <project> --mark-published "
+            f"--id {content_id} --url https://x.com/<handle>/status/<id> "
+            '--reviewer "<name>"'
+        )
+    return (
+        "python scripts/publish_backfill.py --record --project <project> "
+        f"--platform {platform_id} --id <content_id> "
+        '--url "<real_url>" --published-at "<ISO-8601>" '
+        '--confirmed-by "<name>" --artifact-sha256 <64 hex> '
+        "--package-receipt <receipt>"
+    )
+
+
+def _manual_fallback_card(
+    platform_id: str,
+    project_dir: Path,
+    *,
+    error: str = "",
+    account: str = "",
+    x_id: str = "",
+    fallback: dict[str, Any] | None = None,
+) -> Path:
+    """Write a logical-path-only manual handoff card for one failed target."""
+    fb = fallback if isinstance(fallback, dict) else _manual_fallback_hint(platform_id, project_dir, x_id)
+    comp = graphic_specs.compliance(platform_id)
+    checklist = fb.get("checklist") if isinstance(fb.get("checklist"), dict) else {}
+    rel = f"receipts/manual-fallback-{platform_id}.md"
+    lines = [
+        f"# 人工降级交付卡片 — {platform_id}",
+        "",
+        "- 状态: MANUAL_FALLBACK（未投递 / publish_authorized: false / production_ready: false）",
+        f"- 平台: {platform_id}",
+        f"- 账号: {account or '未指定'}",
+        f"- 失败代码: `{_clean_card_error(error, project_dir)}`",
+        f"- 卡片位置: `project://{rel}`",
+        "",
+        "## 本地审定产物（仅 project:// 逻辑路径）",
+    ]
+    files = [str(item) for item in (fb.get("files") or []) if str(item).startswith("project://")]
+    if files:
+        lines.extend(f"- {item}" for item in files)
+    else:
+        lines.append("- 无可用本地文件；请先从审定项目复制稿件与素材")
+    lines.extend(["", "## 合规清单（按平台规则核对）"])
+    for key in ("ai_disclosure", "originality_claim", "outbound_link_policy"):
+        value = str(comp.get(key) or checklist.get(key) or "见项目规则").strip()
+        lines.append(f"- {key}: {value}")
+    if platform_id == "toutiao":
+        lines.extend([
+            "",
+            "## 头条交付专项核查（TOUTIAO-1024-DELIVERY.md）",
+            "- 正文外链一律转为文末 [1] 编号参考资料，禁止可点击站外 `<a>` 跳转。",
+            "- 标题禁用标题党词（震惊/惊爆/吓死/传疯了/99%的人不知道/不看后悔/全网疯传/彻底沸腾）。",
+            "- 封面须为 16:9 实图且宽度 >= 800；内文图片宽度 >= 600。",
+            "- 单图封面需手工确认，避免误设封面类型导致读回失败。",
+        ])
+    lines.extend([
+        "",
+        "## 人工发布后回填命令（仅由本人执行）",
+        f"- `{_backfill_command(platform_id, x_id)}`",
+        "",
+        "> 本卡片不自动投递、不重试未知草稿、不写入 published_url；仅记录人工降级交接。",
+    ])
+    target = project_dir / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return target
+
+
 def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
     """Return True when an X target is an X Article eligible for wechatsync:x draft sync."""
     pdir = Path(platform_dir)
@@ -531,6 +612,23 @@ def main(argv: list[str] | None = None) -> int:
             if (args.execute and ex is not None and not ex.get("ok") and not is_skipped)
             else None
         )
+        if fallback is not None and entry.get("project_dir"):
+            project_dir = Path(entry["project_dir"])
+            if project_dir.is_dir():
+                try:
+                    _manual_fallback_card(
+                        str(entry["platform_id"]),
+                        project_dir,
+                        error=str((ex or {}).get("error") or ""),
+                        account=str(entry.get("account") or entry.get("platform_account") or ""),
+                        x_id=str(entry.get("x_id") or args.x_id or "").strip(),
+                        fallback=fallback,
+                    )
+                    fallback["fallback_card"] = (
+                        f"project://receipts/manual-fallback-{entry['platform_id']}.md"
+                    )
+                except OSError:
+                    pass
         final_results.append({
             "target": key,
             "platform_id": entry["platform_id"],
