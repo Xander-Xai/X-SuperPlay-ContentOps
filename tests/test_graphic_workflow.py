@@ -1060,6 +1060,53 @@ def test_shared_ai_cliches_compose_across_graphic_platforms():
     ]
 
 
+def test_internal_metadata_leak_detection():
+    """Governance fields and legal disclaimers must never leak into reader copy."""
+    from contentops.platforms import platform_audit
+
+    clean = "这里只拆 Gaobao-Advisor 的源码结构，不做线上压测。"
+    assert platform_audit.find_internal_metadata_leaks(clean) == {
+        "blockers": [],
+        "warnings": [],
+    }
+
+    leaked = (
+        "> 说明：本文依据公开官方文档与本地源码静态核验编写，"
+        "未宣称真实生产环境录取概率或线上 SLA；`production_ready: false`，"
+        "`publish_authorized: false`。"
+    )
+    res = platform_audit.find_internal_metadata_leaks(leaked)
+    assert "INTERNAL_METADATA_LEAK:production_ready" in res["blockers"]
+    assert "INTERNAL_METADATA_LEAK:publish_authorized" in res["blockers"]
+    assert "INTERNAL_DISCLAIMER_TONE:no_production_claim" in res["warnings"]
+    assert "INTERNAL_DISCLAIMER_TONE:online_sla_disclaimer" in res["warnings"]
+
+    audited = platform_audit.audit(
+        "juejin", "三层架构", leaked, rules={"recommended_tags": 3, "summary_max": 100}
+    )
+    assert "INTERNAL_METADATA_LEAK:production_ready" in audited["blockers"]
+
+    style = platform_audit.audit_copy_style(leaked)
+    assert "INTERNAL_METADATA_LEAK:production_ready" in style["internal_leak_blockers"]
+    assert "INTERNAL_DISCLAIMER_TONE:online_sla_disclaimer" in style["internal_leak_warnings"]
+
+    # Local-only wording and host absolute paths must also be caught.
+    local_ref = r"在我本地的源码仓库 D:\Projects\demo 里可以看到。"
+    local_res = platform_audit.find_internal_metadata_leaks(local_ref)
+    assert "INTERNAL_METADATA_LEAK:host_windows_path" in local_res["blockers"]
+    assert "INTERNAL_DISCLAIMER_TONE:local_only_reference" in local_res["warnings"]
+
+    # Reference link parity ensures adaptations do not silently drop master URLs.
+    master = "参考：https://docs.langchain.com/a 与 https://github.com/org/repo"
+    dropped = "参考：https://docs.langchain.com/a"
+    parity_fail = platform_audit.audit_reference_link_parity(master, dropped)
+    assert parity_fail["ok"] is False
+    assert parity_fail["missing_urls"] == ["https://github.com/org/repo"]
+    parity_ok = platform_audit.audit_reference_link_parity(master, master)
+    assert parity_ok["ok"] is True
+    assert parity_ok["missing_urls"] == []
+
+
 TESTS = [value for name, value in sorted(globals().items())
          if name.startswith("test_") and callable(value)]
 

@@ -328,6 +328,30 @@ jobs:
       - name: Run copy-review integrity tests
         run: python tests/test_copy_review_integrity.py
 
+      - name: Run creator POV grill gate tests
+        run: python tests/test_creator_grill.py
+
+      - name: Run daily batch delivery tests
+        run: python -m pytest tests/test_batch_deliver.py -q
+
+      - name: Run workflow review-link tests
+        run: python -m pytest tests/test_workflow_review_links.py -q
+
+      - name: Run browser runtime tests
+        run: python -m pytest tests/test_browser_runtime.py -q
+
+      - name: Run WeChatSync bridge version tests
+        run: python -m pytest tests/test_wcs_bridge_version.py -q
+
+      - name: Run draft attempt retry tests
+        run: python -m pytest tests/test_draft_attempts_retry.py -q
+
+      - name: Run image router tests
+        run: python -m pytest tests/test_image_router.py -q
+
+      - name: Run unified graphic gate tests
+        run: python -m pytest tests/test_unified_graphic_gates.py -q
+
       # The copy gate must precede audio, and a named provider must never be
       # replaced by edge-tts.
       - name: Run V1 narration-source tests

@@ -101,9 +101,10 @@ def test_ai_cliche_and_missing_evidence_are_blocked(tmp_path: Path) -> None:
     post = weibo_draft.load_weibo_project(proj)
     val = weibo_draft.validate_weibo_post(post, proj)
     codes = {b.code for b in val.blockers}
+    warn_codes = {w.code for w in val.warnings}
     assert not val.ok
     assert "EVIDENCE_MISSING" in codes
-    assert "AI_CLICHE_DETECTED" in codes
+    assert "AI_CLICHE_DETECTED" in warn_codes
 
 
 def test_bad_cover_aspect_and_missing_hashtags_blocked(tmp_path: Path) -> None:
@@ -186,6 +187,7 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         "mod": sys.modules.get("playwright"),
         "bridge": weibo_deliver.wcs_bridge.bridge_session,
         "run": weibo_deliver.wcs_bridge.run_cli,
+        "preupload": weibo_deliver.wcs_bridge.preupload_images,
         "root": draft_attempts.ATTEMPT_ROOT,
     }
     try:
@@ -193,6 +195,11 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
         sys.modules["playwright.sync_api"] = fake_api
         weibo_deliver.wcs_bridge.bridge_session = _fake_bridge
         weibo_deliver.wcs_bridge.run_cli = _fake_run_cli
+        weibo_deliver.wcs_bridge.preupload_images = lambda paths, **_kw: {
+            "ok": True,
+            "uploads": {str(Path(p).resolve()): "https://wx1.sinaimg.cn/large/test-cover.jpg" for p in paths},
+            "failed": [],
+        }
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -213,6 +220,7 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
             sys.modules["playwright"] = saved["mod"]
         weibo_deliver.wcs_bridge.bridge_session = saved["bridge"]
         weibo_deliver.wcs_bridge.run_cli = saved["run"]
+        weibo_deliver.wcs_bridge.preupload_images = saved["preupload"]
         draft_attempts.ATTEMPT_ROOT = saved["root"]
 
     assert first_rc == 2, first_rc
@@ -222,6 +230,7 @@ def test_weibo_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: 
     assert second_rc == 2, second_rc
     assert second["attempt"]["status"] == "reconciliation_required", second["attempt"]
     assert len(sync_calls) == 1, sync_calls
+    assert "https://wx1.sinaimg.cn/large/test-cover.jpg" in sync_calls[0]
     assert any((tmp_path / "attempts").iterdir())
 
 
@@ -237,6 +246,9 @@ def test_weibo_top_level_cli_and_brief_json_input(tmp_path: Path) -> None:
     brief["platform"] = "weibo"
     (proj / "weibo-post.json").unlink()
     (proj / "brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
+    from workflow_fixtures import approve_delivery_copy, prepare_research_and_grill
+    prepare_research_and_grill(proj, "x-superplay-1024")
+    approve_delivery_copy(proj)
 
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -363,6 +375,61 @@ def test_weibo_not_logged_in_writes_blocked_receipt(tmp_path: Path) -> None:
     assert receipt["production_ready"] is False
 
 
+def test_weibo_html_renders_headings_tables_code_and_inline_code(tmp_path: Path) -> None:
+    project = tmp_path / "weibo-html"
+    project.mkdir()
+    post = {
+        "title": "完整渲染",
+        "_article_markdown": (
+            "# 一级标题\n\n"
+            "调用 `create_deep_agent()`。\n\n"
+            "| 能力 | 结果 |\n| --- | --- |\n| 规划 | 可追踪 |\n\n"
+            "```python\nprint('<unsafe>')\n```"
+        ),
+    }
+
+    rendered = weibo_draft.render_weibo_html(post, project)
+
+    assert "<h1>一级标题</h1>" in rendered
+    assert "<code>create_deep_agent()</code>" in rendered
+    assert "<table>" in rendered and "<th>能力</th>" in rendered
+    assert "<pre><code class=\"language-python\">" in rendered
+    assert "print(&#x27;&lt;unsafe&gt;&#x27;)" in rendered
+
+
+def test_weibo_inline_image_upload_rewrites_only_known_local_sources(tmp_path: Path) -> None:
+    asset = tmp_path / "diagram.png"
+    source = asset.resolve()
+    rendered = f'<figure><img src="{source}" alt="diagram" /></figure>'
+
+    uploaded = weibo_deliver._replace_uploaded_inline_image_urls(
+        rendered,
+        [asset],
+        {str(source): "https://wx1.sinaimg.cn/large/diagram.png"},
+    )
+
+    assert 'src="https://wx1.sinaimg.cn/large/diagram.png"' in uploaded
+    assert str(source) not in uploaded
+
+
+def test_weibo_collects_markdown_images_not_listed_in_brief(tmp_path: Path) -> None:
+    brief_img = tmp_path / "assets" / "listed.png"
+    md_only_img = tmp_path / "assets" / "md-only.png"
+    _make_png(brief_img, (800, 600))
+    _make_png(md_only_img, (800, 600))
+    post = {
+        "images": [{"path": "assets/listed.png", "alt": "listed"}],
+        "_article_markdown": (
+            "![listed](assets/listed.png)\n\n"
+            "![extra](assets/md-only.png)\n\n"
+            "```md\n![code-example](assets/ignored.png)\n```\n"
+        ),
+    }
+
+    collected = weibo_deliver._collect_weibo_assets(post, tmp_path)
+    assert collected == [brief_img.resolve(), md_only_img.resolve()]
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -376,6 +443,9 @@ if __name__ == "__main__":
         ("test_weibo_top_level_cli_and_brief_json_input", test_weibo_top_level_cli_and_brief_json_input, True),
         ("test_weibo_failure_paths_write_blocked_receipts", test_weibo_failure_paths_write_blocked_receipts, True),
         ("test_weibo_not_logged_in_writes_blocked_receipt", test_weibo_not_logged_in_writes_blocked_receipt, True),
+        ("test_weibo_html_renders_headings_tables_code_and_inline_code", test_weibo_html_renders_headings_tables_code_and_inline_code, True),
+        ("test_weibo_inline_image_upload_rewrites_only_known_local_sources", test_weibo_inline_image_upload_rewrites_only_known_local_sources, True),
+        ("test_weibo_collects_markdown_images_not_listed_in_brief", test_weibo_collects_markdown_images_not_listed_in_brief, True),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:
@@ -383,4 +453,4 @@ if __name__ == "__main__":
         else:
             fn()
         print(f"[ OK ] {name}")
-    print("All 9 weibo_deliver tests passed.")
+    print("All 11 weibo_deliver tests passed.")

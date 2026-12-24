@@ -17,6 +17,7 @@ If not → don't do it now.
 2. **Real evidence > generated visuals.** Screenshots, recordings, real data. AI visuals are auxiliary.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
+   - **Single canonical WeChat credential path (gitignored):** `.private/wechat.env` (slots: `WECHAT_1_APPID` / `WECHAT_1_APPSECRET` for `x-superplay-future-intelligence`; `WECHAT_2_APPID` / `WECHAT_2_APPSECRET` for `x-superplay-1024`). Both `scripts/gzh_deliver.py` and `scripts/wechat_draft.py` default to `.private/wechat.env` when `--env` is omitted; never scatter or hunt across multiple archive paths, and never print secret values.
 5. **No upstream modification.** Easel is pinned at v0.3.0 / commit `bb3c8ff` and **frozen**
    (Founder decision, 2026-11-16). See `runtime/easel-pins.json`; `runtime/easel.lock.json` is
    its projection.
@@ -36,6 +37,10 @@ If not → don't do it now.
     [docs/DOC-SYNC.md](docs/DOC-SYNC.md).
 11. **Each change carries risk-appropriate verification.** Use the L0–L3 policy in `docs/TEST-PLAN.md`; do not run unrelated checks. `doctor.py` is for environment/runtime/install/deployment changes, and `qc_video.py` is for actual video artifacts or video-QC behavior. Run `python scripts/dev_check.py` once as the complete local gate when preparing a PR, not after every small edit. `--quick` only skips the repository policy check; it is not a targeted test mode.
 12. **Research before copy.** Every content piece must pass the signed pre-copy research gate (`contentops.precopy-research/v1`) before `script/master.md`, `02_draft/draft.md` or any copy approval: bind the router's `ContentIntent`, read the relevant project files, verify authoritative sources, write an outline, an evidence list and a boundary statement, then have a named human sign with `--confirm`. The gate is fail-closed, has no `--force`, and any edit to the research artifacts makes the approval `STALE`. Because the intent is one of the fingerprinted artifacts and must match `00_brief/brief.json`, an approval can never be carried over to a re-routed topic. Procedure: [docs/PRECOPY-RESEARCH.md](docs/PRECOPY-RESEARCH.md).
+13. **Creator POV grill before copy (VIDEO & GRAPHIC_TEXT).** For projects entering the current router, graphic-brief or daily-manifest workflow, right after `precopy-research` (so questions challenge real researched findings, not generic fluff) and **before** authoring `canonical-copy.json`, `master-article.md`, `script/master.md` or any platform draft, run one focused creator-grill round (`contentops.creator-grill/v1`, **mandatory on both VIDEO and GRAPHIC_TEXT**). New graphic briefs carry `creator_grill_required: true`; new daily manifests carry `required_gates: [creator_grill]`. Keep previously signed packages without these markers on their historical gate set unless they are re-routed into a current workflow:
+    - Ask **3–6 sharp, research-grounded questions** spanning `stance` (反直觉立场), `experience` (真实经历/踩坑细节，未亲测如实标注), `tradeoff` (取舍与劝退边界), `emotion_or_hook` (一句大白话记忆点) and `boundary` (明确不吹/不碰的边界). Keep it to 1 focused round so it deepens thinking without interrogation fatigue.
+    - Record the creator's **verbatim** answers in `00_preresearch/creator-grill.md` via `python scripts/creator_grill.py init --project <dir>`, validate with `check`, and have the creator explicitly sign with `confirm --reviewer "<name>" --confirm`. **Never** fabricate or substitute AI-authored opinions, feelings or lived experiences.
+    - This companion gate keeps `precopy-research/v1`'s historical SHA-256 fingerprint untouched (no existing approved package turns `STALE`). Editing `creator-grill.md` or changing the bound `research_sha256` turns the confirmation `STALE` and requires re-confirmation before drafting or revising copy.
 
 ## X interaction entry (2026-12-10)
 
@@ -86,6 +91,12 @@ Current state: no fork. `assemble_easel.py` is an ADAPTER (orchestration workaro
 - "I tested X" (unless actually tested this session)
 - "Y is stable" (without data)
 - Fabricated cases / data / metrics
+
+### Reader-facing copy vs internal receipts
+
+- **Internal receipts (`receipts/*.json`, `brief.json`, audit outputs)** carry machine-readable governance state (`production_ready`, `publish_authorized`, gate enums, fallback reasons). Keep these strict.
+- **Reader-facing copy (articles, digests, social posts, captions)** is technical learning content for humans — **never** append internal fields (`production_ready: false`, `publish_authorized: false`, `contentops.*/v*`, `DRAFT_ONLY`, `MANUAL_ONLY`) or corporate/legal disclaimer tails (`源码静态核验编写`, `未宣称真实生产环境`, `线上 SLA`). Express real scope limits in plain human language inside the body when relevant.
+- Enforced automatically by `platform_audit.find_internal_metadata_leaks()` in `src/contentops/platforms/platform_audit.py`.
 
 ## 4. Fallback Honesty
 
@@ -228,3 +239,17 @@ To keep unfinished work visible in one place without creating a competing Git le
 ## Outcome-driven topic intake
 When the operator brings a learning/building result, follow [Editorial Ops: public learning/building outcome intake](docs/EDITORIAL-OPS.md). Use the existing USER_TOPIC route, evidence/Bundle and signed pre-copy research gates; never infer consent from a source task completion, expose private material, create another router or publish automatically. A suggested candidate is not an execution receipt.
 A copied sharing instruction is not approval: distinguish candidate selection, public-scope confirmation, named pre-copy research signature, production grants, and human publication. When selection/scope is missing, give a clear choose/skip action; after selection, follow the existing topic/research gates, not an unreviewed final draft.
+
+### Explicit account selection rule (no silent guessing)
+- **Account + topic both named** → proceed directly into the existing route; do not ask the operator to confirm the account again.
+- **Topic named without an account** → **pause and ask the operator to choose** before creating a project, brief, or draft (never infer silently; aligns with `ACCOUNT_REQUIRED` in `src/contentops/routing/router.py`):
+  - `x-superplay-future-intelligence`（未来智能）：怎么跑起来、为什么这么设计（源码/架构/工程取舍）
+  - `x-superplay-1024`（1024）：值不值得用、划不划算（实测/翻车/成本/商业机会）
+  - 双号同源派生（One Source, Two Native Cuts）
+- Once chosen, lock `account_id` in `content-intent.json` and `daily-manifest.json`.
+- For both graphic and video copywriting, load the shared narrative cards in `config/accounts/copy-skills/` and positive Few-Shot samples in `config/accounts/style-samples/`.
+- **Mandatory pre-draft brief & reader-link contract (graphic)**:
+  1. Before drafting or rewriting any graphic article, run `python scripts/collect_style_sample.py prompt-block --account <account> --track graphic --platform <platform>` (never skip the style samples and write a dry spec sheet).
+  2. **Content balance**: lead with the domain concept, evolution, contrasts, and transferable engineering lessons (≥60%); use a single repo only as grounded evidence, never as a bare filename walkthrough.
+  3. **Public URLs over local paths**: if a repo is public on GitHub, cite its public URL — never write `我本地的…` / `本地源码` / host paths (`D:\Projects\...`).
+  4. **Reference-link parity**: keep every authoritative URL from `shared/master-article.md` inside every Chinese platform adaptation (checked automatically by `platform_audit.audit_reference_link_parity()` inside `scripts/copy_review.py --batch --check`).

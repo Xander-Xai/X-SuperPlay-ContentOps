@@ -45,6 +45,22 @@ class GraphicDailyTests(unittest.TestCase):
         })
         verifier.start()
         self.addCleanup(verifier.stop)
+        for record in self.manifest["editorial"].values():
+            research = self.root / record["research_project"]
+            grill_path = research / daily.creator_grill.GRILL_FILE
+            grill_path.parent.mkdir(parents=True, exist_ok=True)
+            grill_path.write_text(
+                "# Creator POV Grill\n\n"
+                "## Q1 — stance\n- **问题**：哪条判断最反直觉？\n"
+                "- **我的回答**：先把边界写清楚，比堆叠更多自动化更可靠。\n\n"
+                "## Q2 — experience\n- **问题**：实际踩过什么坑？\n"
+                "- **我的回答**：我们之前因为缺少回滚记录，排查部署问题花了很久。\n\n"
+                "## Q3 — tradeoff\n- **问题**：什么时候应该劝退？\n"
+                "- **我的回答**：步骤固定或写操作不可回滚时，我会先选确定性代码。\n",
+                encoding="utf-8",
+            )
+            daily.creator_grill.confirm_creator_grill(
+                research, reviewer="FixtureReviewer", opinion="Answers confirmed")
 
     @staticmethod
     def write(path, payload):

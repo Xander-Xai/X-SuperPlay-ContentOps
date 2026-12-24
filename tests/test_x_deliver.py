@@ -29,6 +29,10 @@ def _write_project(root: Path, post_payload: dict, account_slug: str = "x-superp
         json.dumps(post_payload, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
+    from workflow_fixtures import approve_delivery_copy, prepare_research_and_grill
+    if not (root / "00_preresearch" / "content-intent.json").is_file():
+        prepare_research_and_grill(root, account_slug)
+    approve_delivery_copy(root)
     return root
 
 
