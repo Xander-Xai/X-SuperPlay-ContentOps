@@ -17,14 +17,18 @@ Usage:
 import argparse
 import hashlib
 import json
+import os
 import sys
 import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from process_utils import hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
 SAMPLE_FRACTIONS = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
 THUMB_W = 320
@@ -37,6 +41,7 @@ THUMB_H = 569  # 9:16
 TECHNICAL_CHECK_IDS = (
     "file_size",
     "ffprobe_parse",
+    "video_timeline_coverage",
     "resolution",
     "aspect_ratio_9_16",
     "video_codec_h264",
@@ -69,9 +74,14 @@ def technical_state(canonical_qc: dict) -> str:
     by_id = {row.get("id"): row for row in rows if isinstance(row, dict)}
     if not by_id:
         return "TECHNICAL_PENDING"
-    failed = [cid for cid in TECHNICAL_CHECK_IDS
+    required = list(TECHNICAL_CHECK_IDS)
+    if "aspect_ratio_16_9" in by_id:
+        if "aspect_ratio_9_16" in by_id:
+            return "TECHNICAL_FAIL"
+        required[required.index("aspect_ratio_9_16")] = "aspect_ratio_16_9"
+    failed = [cid for cid in required
               if cid in by_id and by_id[cid].get("ok") is not True]
-    missing = [cid for cid in TECHNICAL_CHECK_IDS if cid not in by_id]
+    missing = [cid for cid in required if cid not in by_id]
     if failed:
         return "TECHNICAL_FAIL"
     if missing:
@@ -79,7 +89,7 @@ def technical_state(canonical_qc: dict) -> str:
     return "TECHNICAL_PASS"
 
 
-def human_review_states(project: Path) -> tuple[str, str]:
+def human_review_states(project: Path, video: Path | None = None) -> tuple[str, str]:
     """CONTENT/PUBLICATION layers come only from a real, complete human review.
 
     An absent, unsigned, unscored or non-approving human-review.json can never
@@ -96,8 +106,25 @@ def human_review_states(project: Path) -> tuple[str, str]:
         and review.get("production_ready") is True
         and bool(review.get("reviewer"))
         and bool(review.get("reviewed_at"))
-        and review.get("scores") is not None
+        and isinstance(review.get("scores"), dict)
+        and bool(review["scores"])
+        and video is not None
     )
+    if approved:
+        from contentops.workflow.m5_transaction import check_final
+        from contentops.workflow.m5_review_stage import delivery_context, platform_text_digest
+        target = f"project://final/{video.name}"
+        context = delivery_context(project, ROOT)
+        approved = (
+            bool(context)
+            and review.get("delivery_context") == context
+            and review.get("video_target") == target
+            and review.get("video_sha256") == file_sha256(video)
+            and check_final(project, review.get("final_identity"), target)
+            and review.get("platform_text_sha256") == platform_text_digest(project)
+            and review.get("bundle_id") == (context.get("bundle") or {}).get("id")
+            and review.get("bundle_sha256") == (context.get("bundle") or {}).get("sha256")
+        )
     if not approved:
         return "CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"
     return "CONTENT_REVIEWED", "PUBLISH_APPROVED"
@@ -114,11 +141,18 @@ def ffprobe_duration(path: Path) -> float:
         return 0.0
 
 
-def extract_frame(video: Path, timestamp: float, out_png: Path) -> bool:
+def extract_frame(video: Path, timestamp: float, out_png: Path,
+                  thumb_size: tuple[int, int] = (THUMB_W, THUMB_H)) -> bool:
+    if out_png.exists():
+        return False
+    width, height = thumb_size
+    # Keep the source proportions. A native 16:9 cut must never be shown
+    # stretched into a portrait tile during human review.
+    resize = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+              f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
     r = hidden_run(
-        ["ffmpeg", "-y", "-ss", f"{timestamp:.2f}", "-i", str(video),
-         "-frames:v", "1", "-vf", f"scale={THUMB_W}:{THUMB_H}",
-         str(out_png)],
+        ["ffmpeg", "-n", "-ss", f"{timestamp:.2f}", "-i", str(video),
+         "-frames:v", "1", "-vf", resize, str(out_png)],
         timeout=60,
     )
     return r.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0
@@ -331,7 +365,7 @@ def _shot_reuse_issues(rows: list[dict]) -> list[dict]:
 
 
 def _shot_contact(project: Path, video: Path, storyboard_path: Path,
-                  receipts: Path) -> dict:
+                  receipts: Path, thumb_size: tuple[int, int] = (THUMB_W, THUMB_H)) -> dict:
     """Sample one frame per storyboard placement and diagnose adjacent reuse."""
     try:
         storyboard = json.loads(storyboard_path.read_text(encoding="utf-8"))
@@ -344,7 +378,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
     frames = []
     cursor = 0.0
     receipts.mkdir(parents=True, exist_ok=True)
-    anchors = source_asset_ids(receipts)
+    anchors = source_asset_ids(project / "receipts")
     previous_frame: Path | None = None
     with tempfile.TemporaryDirectory() as temp:
         temp_path = Path(temp)
@@ -367,7 +401,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 end = start + duration
             sample_at = start + max(0.01, end - start) / 2
             frame = temp_path / f"shot-{index:03d}.png"
-            extracted = extract_frame(video, sample_at, frame)
+            extracted = extract_frame(video, sample_at, frame, thumb_size)
             source_ref = str(shot.get("source") or shot.get("image") or shot.get("video") or "")
             if source_ref.startswith("project://"):
                 source_path = project / source_ref[len("project://"):]
@@ -412,26 +446,51 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
     missing_metadata = [row for row in rows if not row.get("visual_role")
                         or (row.get("visual_role") == "proof" and not row.get("evidence_ref"))]
     contact = receipts / "visual-shot-contact-sheet.png"
-    sheet_written = build_contact_sheet(frames, contact) if frames else False
+    sheet_written = build_contact_sheet(frames, contact, thumb_size) if frames else False
+    complete = sheet_written and len(frames) == len(shots) == len(rows)
     return {
-        "state": "VISUAL_FAIL" if unresolved or missing_metadata else "VISUAL_PASS",
+        "state": "VISUAL_FAIL" if unresolved or missing_metadata or not complete else "VISUAL_PASS",
         "shot_count": len(rows),
         "sampled_frames": len(frames),
         "contact_sheet": contact.relative_to(project).as_posix() if sheet_written else None,
+        "contact_sheet_sha256": file_sha256(contact) if sheet_written else None,
         "issues": issues,
         "missing_role_or_evidence_metadata": [row["shot_id"] for row in missing_metadata],
         "shots": rows,
     }
 
 
-def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
+def build_contact_sheet(frames: list[Path], out_png: Path,
+                        thumb_size: tuple[int, int] = (THUMB_W, THUMB_H)) -> bool:
+    """Build only from current extracted frames; an exit-0/empty write is not a sheet."""
+    if not frames:
+        return False
+    with tempfile.TemporaryDirectory(prefix=".contact-", dir=out_png.parent) as temporary:
+        candidate = Path(temporary) / "current.png"
+        if not _build_contact_sheet(frames, candidate, thumb_size):
+            return False
+        if not candidate.is_file() or candidate.stat().st_size <= 8:
+            return False
+        with candidate.open("rb") as source:
+            if source.read(8) != b"\x89PNG\r\n\x1a\n":
+                return False
+        checked = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i",
+                              str(candidate), "-frames:v", "1", "-f", "null", "-"], timeout=30)
+        if checked.returncode != 0:
+            return False
+        os.replace(candidate, out_png)
+        return True
+
+
+def _build_contact_sheet(frames: list[Path], out_png: Path, thumb_size: tuple[int, int]) -> bool:
     """Arrange frames into a grid contact sheet using ffmpeg."""
     if not frames:
         return False
+    thumb_w, thumb_h = thumb_size
     cols = min(5, len(frames))
     rows = (len(frames) + cols - 1) // cols
-    sheet_w = THUMB_W * cols
-    sheet_h = THUMB_H * rows
+    sheet_w = thumb_w * cols
+    sheet_h = thumb_h * rows
 
     # Build using ffmpeg xstack filter
     inputs = []
@@ -443,9 +502,9 @@ def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
     for i in range(n):
         col = i % cols
         row = i // cols
-        x = col * THUMB_W
-        y = row * THUMB_H
-        labels.append(f"[{i}:v]scale={THUMB_W}:{THUMB_H}[v{i}]")
+        x = col * thumb_w
+        y = row * thumb_h
+        labels.append(f"[{i}:v]scale={thumb_w}:{thumb_h}[v{i}]")
         layout_parts.append(f"v{i}={x}_{y}")
     filter_chain = ";".join(labels) + f";xstack=inputs={'|'.join(f'v{i}' for i in range(n))}:layout={':'.join(layout_parts)}[v]"
     r = hidden_run(
@@ -464,9 +523,9 @@ def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
         sheet = Image.new("RGB", (sheet_w, sheet_h), (15, 17, 23))
         for index, frame in enumerate(frames):
             with Image.open(frame) as source:
-                thumb = source.convert("RGB").resize((THUMB_W, THUMB_H))
-            sheet.paste(thumb, ((index % cols) * THUMB_W,
-                                (index // cols) * THUMB_H))
+                thumb = source.convert("RGB").resize((thumb_w, thumb_h))
+            sheet.paste(thumb, ((index % cols) * thumb_w,
+                                (index // cols) * thumb_h))
         sheet.save(out_png, format="PNG", optimize=True)
         return out_png.is_file() and out_png.stat().st_size > 0
     except (OSError, ImportError):
@@ -474,16 +533,17 @@ def build_contact_sheet(frames: list[Path], out_png: Path) -> bool:
 
 
 def qc_visual(project: Path, target: str = "") -> dict:
-    project = project.resolve()
-    if target:
-        video = project / "final" / target
-    else:
-        easel = project / "final" / "easel.mp4"
-        video = easel if easel.exists() else project / "final" / "final.mp4"
+    """Share the producer's project lock, without granting a standalone approval."""
+    from contentops.workflow.m5_transaction import quality, VideoTransactionError
+    try:
+        with quality(project, target) as (video, receipts, diagnostic):
+            return _qc_visual(project.resolve(), video, receipts, diagnostic)
+    except (VideoTransactionError, OSError) as exc:
+        return {"status": "BLOCKED", "reason": str(exc),
+                "production_ready": False, "publish_authorized": False}
 
-    receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
 
+def _qc_visual(project: Path, video: Path, receipts: Path, diagnostic: bool) -> dict:
     result = {
         "project": str(project),
         "video": str(video),
@@ -492,29 +552,41 @@ def qc_visual(project: Path, target: str = "") -> dict:
         "frames": [],
     }
 
+    if diagnostic:
+        result.update({"diagnostic_only": True, "production_ready": False,
+                       "publish_authorized": False,
+                       "receipt_scope": "project://" + receipts.relative_to(project).as_posix()})
+
     if not video.exists():
         result["status"] = "FAIL"
         result["reason"] = f"video not found: {video}"
-        print(json.dumps(result, indent=2))
         return result
 
+    from qc_video import _expected_canvas
+    try:
+        width, height, _ = _expected_canvas(project)
+    except ValueError as exc:
+        result.update(status="BLOCKED", reason=str(exc))
+        return result
+    thumb_size = (568, 320) if width > height else (THUMB_W, THUMB_H)
+    result["sample_tile_size"] = list(thumb_size)
     duration = ffprobe_duration(video)
     result["duration_sec"] = round(duration, 2)
 
     if duration < 1:
         result["status"] = "FAIL"
         result["reason"] = "video too short to sample"
-        print(json.dumps(result, indent=2))
         return result
 
     frames_data = []
     extracted = []
+    sheet_ok = False
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
         for i, frac in enumerate(SAMPLE_FRACTIONS):
             ts = duration * frac
             frame_png = td_path / f"frame_{i:02d}.png"
-            ok = extract_frame(video, ts, frame_png)
+            ok = extract_frame(video, ts, frame_png, thumb_size)
             if ok:
                 extracted.append(frame_png)
                 black = check_black_frame(frame_png)
@@ -538,7 +610,7 @@ def qc_visual(project: Path, target: str = "") -> dict:
         # Build contact sheet
         sheet_path = receipts / "visual-contact-sheet.png"
         if extracted:
-            sheet_ok = build_contact_sheet(extracted, sheet_path)
+            sheet_ok = build_contact_sheet(extracted, sheet_path, thumb_size)
             result["contact_sheet"] = str(sheet_path) if sheet_ok else None
             result["contact_sheet_sha256"] = file_sha256(sheet_path) if sheet_ok else None
 
@@ -553,24 +625,38 @@ def qc_visual(project: Path, target: str = "") -> dict:
     }
 
     storyboard_path = project / "script" / "storyboard.json"
-    shot_content = (_shot_contact(project, video, storyboard_path, receipts)
-                    if storyboard_path.is_file()
-                    else {"state": "UNAVAILABLE", "reason": "storyboard not found"})
+    if storyboard_path.is_file():
+        # Keep each attempt's optional per-shot images: the old reviewed
+        # storyboard contact sheet must remain intact even on a failed attempt.
+        from contentops.workflow.m5_transaction import _dir, STATE_DIR
+        shot_dir = _dir(project, STATE_DIR / "visual-shots" / uuid.uuid4().hex)
+        shot_content = _shot_contact(project, video, storyboard_path, shot_dir, thumb_size)
+    else:
+        shot_content = {"state": "UNAVAILABLE", "reason": "storyboard not found"}
     result["shot_content_qc"] = shot_content
-    if black_count > 2 or extract_fail > 3:
-        result["status"] = "WARN"
+    if not sheet_ok:
+        result.update(status="BLOCKED", reason="no current contact sheet")
     elif shot_content.get("state") == "VISUAL_FAIL":
         result["status"] = "FAIL"
+    elif black_count > 2 or extract_fail > 3:
+        result["status"] = "WARN"
     else:
         result["status"] = "PASS"
 
-    canonical_qc = receipts / f"qc-report-{project.name}.json"
+    canonical_qc = project / "receipts" / f"qc-report-{video.stem}.json"
     try:
         canonical = json.loads(canonical_qc.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         canonical = {}
+    if (canonical.get("graded_video_sha256") != result["video_sha256"]
+            or canonical.get("graded_target") != f"project://final/{video.name}"):
+        canonical = {}
     technical = technical_state(canonical)
-    content, publication = human_review_states(project)
+    content, publication = human_review_states(project, video)
+    # A changed input or a retained report is never a fresh sampling result.
+    if result["video_sha256"] != file_sha256(video):
+        result.update({"status": "BLOCKED", "reason": "visual QC input changed"})
+        content, publication = "CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"
     result["quality_states"] = {
         "technical": technical,
         "visual": shot_content.get("state", "VISUAL_PENDING"),
@@ -578,9 +664,12 @@ def qc_visual(project: Path, target: str = "") -> dict:
         "publication": publication,
     }
     result["quality_state_basis"] = {
-        "technical_check_ids": list(TECHNICAL_CHECK_IDS),
+        "technical_check_ids": [
+            ("aspect_ratio_16_9" if check == "aspect_ratio_9_16"
+             and any(c.get("id") == "aspect_ratio_16_9" for c in canonical.get("checks", []))
+             else check) for check in TECHNICAL_CHECK_IDS],
         "technical_source": "canonical qc-report checks (media decodability only; not overall)",
-        "publication_source": "receipts/human-review.json (real reviewer, timestamp, scores and APPROVED required)",
+        "publication_source": "current target, file, Bundle, storyboard and named scored human review; never an upload grant",
         "canonical_qc_overall": canonical.get("overall"),
     }
 
@@ -588,7 +677,6 @@ def qc_visual(project: Path, target: str = "") -> dict:
     out_json = receipts / "visual-qc.json"
     out_json.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(json.dumps(result, indent=2, ensure_ascii=False))
     return result
 
 
@@ -603,6 +691,7 @@ def main():
     if not project.is_absolute():
         project = (ROOT / args.project).resolve()
     result = qc_visual(project, target=args.video)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result.get("status") in ("PASS", "WARN") else 1
 
 

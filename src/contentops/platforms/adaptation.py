@@ -44,6 +44,9 @@ __all__ = [
     "AdaptationError",
     "plan",
     "write_receipt",
+    "prepare_video_slots",
+    "video_slot_context",
+    "is_video_slot_project",
 ]
 
 SCHEMA = "contentops.platform-adaptation/v1"
@@ -66,7 +69,7 @@ PLATFORM_ALIASES = {
 #: Platforms whose delivery is a written piece, not a video. They appear in the plan as
 #: `requires_variant` with a text reason, so nobody packs a nine-by-sixteen film for a
 #: platform that wants an article.
-TEXT_PLATFORMS = {"gzh", "zhihu", "csdn", "x"}
+TEXT_PLATFORMS = {"gzh", "zhihu", "csdn", "juejin", "toutiao", "weibo", "x"}
 
 
 class AdaptationError(ValueError):
@@ -195,6 +198,9 @@ def _row(platform_id: str, *, dna: Mapping[str, Any], master: Mapping[str, Any],
     reason = ""
     if derivative:
         requires_variant = True
+        if spec_id == "bilibili" and derivative["orientation"] == "horizontal":
+            # A blurred-pad carrier is diagnostic, not a native Bilibili cut.
+            derivative = {**derivative, "mode": "native_relayout"}
         reason = (f"账号声明该平台用 {derivative['width']}×{derivative['height']} "
                   f"{derivative['orientation']} 派生版（{derivative['mode'] or 'reshaped'}）；"
                   f"主成片 {master_aspect} 不是这一版。")
@@ -214,7 +220,9 @@ def _row(platform_id: str, *, dna: Mapping[str, Any], master: Mapping[str, Any],
         "canvas": derivative or dict(master),
         "requirements": requirements,
         "limits": {
-            "aspect_required": required_aspect,
+            "aspect_required": (_aspect(derivative["width"], derivative["height"])
+                                if derivative and derivative.get("mode") == "native_relayout" else required_aspect),
+            "platform_baseline_aspect": required_aspect,
             "max_duration_s": rules.get("max_duration_s"),
             "max_file_mb": rules.get("max_file_mb"),
             "title_max_hard": rules.get("title_max_hard"),
@@ -339,11 +347,17 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
         row = _row(platform_id, dna=dna, master=master,
                    declared=platform_id in (dna.get("platforms") or []),
                    role=role, role_status=status)
+        if row["kind"] == "VIDEO":
+            row["account_video_assignment"] = (
+                "DECLARED" if row.get("spec_id") in video_package.targets(dna)
+                else "ROLE_ONLY_NOT_ASSIGNED"
+            )
         if row.get("blocked"):
             blocked.append(f"{platform_id}: {row['blocked']}")
         rows.append(row)
 
     base["platforms"] = rows
+    base["video_slots"] = _existing_video_slots(project, root, dna)
     if blocked:
         base.update(reason_code="PLATFORM_UNSUPPORTED", reason="；".join(blocked),
                     status=BLOCKED)
@@ -356,9 +370,345 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
 
 def write_receipt(project_dir: Path, payload: Mapping[str, Any]) -> Path:
     """Write the plan where a reviewer will look for it. Overwrites the previous plan."""
-    project = Path(project_dir)
-    target = project / RECEIPT
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(dict(payload), ensure_ascii=False, indent=2) + "\n",
-                      encoding="utf-8")
+    project = Path(project_dir).resolve(strict=True)
+    from contentops.workflow.m5_transaction import _atomic_json, _dir, _safe
+    _dir(project, RECEIPT.parent)
+    target = _safe(project, RECEIPT)
+    _atomic_json(target, dict(payload))
     return target
+
+
+# Only the four already registered, core video targets here. A slot is a normal
+# project, not a second renderer or a declaration of platform API support.
+CORE_VIDEO = {"douyin", "bilibili", "shipinhao", "xiaohongshu_video"}
+SLOT_SCHEMA = "contentops.video-platform-slot/v1"
+
+
+def _yaml(project: Path) -> dict:
+    import yaml
+    from contentops.easel.path_safety import is_linklike
+    path = project / "project.yaml"
+    if is_linklike(project) or is_linklike(path):
+        raise AdaptationError("VIDEO_SLOT_UNSAFE_PROJECT")
+    try:
+        result = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, yaml.YAMLError):
+        raise AdaptationError("VIDEO_SLOT_PROJECT_CONFIG_REQUIRED") from None
+    if not isinstance(result, dict):
+        raise AdaptationError("VIDEO_SLOT_PROJECT_CONFIG_REQUIRED")
+    return result
+
+
+def _file(project: Path, relative: str) -> Path:
+    """Refuse symlink/junction components of slot-local authorities."""
+    from contentops.easel.path_safety import is_linklike
+
+    path = Path(relative)
+    if path.is_absolute() or not path.parts or ".." in path.parts:
+        raise AdaptationError("VIDEO_SLOT_UNSAFE_SOURCE")
+    result = project
+    for part in path.parts:
+        result = result / part
+        if is_linklike(result):
+            raise AdaptationError("VIDEO_SLOT_UNSAFE_SOURCE")
+    if not result.is_file():
+        raise AdaptationError("VIDEO_SLOT_SOURCE_REQUIRED")
+    return result
+
+
+def _source_authority(project: Path, root: Path, config: dict) -> tuple[dict, dict]:
+    """Read the same approved router brief and neutral Strategy Bundle gates."""
+    import hashlib
+    from contentops.routing import handoff as brief_handoff, brief as brief_module
+    from contentops.content_kernel.handoff import (
+        HandoffError, VIDEO, build_handoff, load_bundle_for_handoff,
+    )
+
+    if is_video_slot_project(project, config):
+        raise AdaptationError("VIDEO_SLOT_SOURCE_MUST_BE_MOTHER")
+    if str(config.get("id") or project.name) != project.name:
+        raise AdaptationError("VIDEO_SLOT_MOTHER_ID_CHANGED")
+    brief_file = _file(project, "00_brief/brief.json")
+    try:
+        brief = json.loads(brief_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise AdaptationError("VIDEO_SLOT_APPROVED_BRIEF_REQUIRED") from None
+    if brief_module.validate_brief_package(brief):
+        raise AdaptationError("VIDEO_SLOT_APPROVED_BRIEF_REQUIRED")
+    verdict = brief_handoff.check(brief)
+    if ((not verdict.get("ok") and verdict.get("reason") != "EVIDENCE_REQUIRED")
+            or (brief.get("intent") or {}).get("account_id") != config.get("account_slug")):
+        raise AdaptationError("VIDEO_SLOT_APPROVED_BRIEF_REQUIRED")
+    # The existing handoff validates the actual named/digest-bound approval
+    # before returning EVIDENCE_REQUIRED. Scaffolding may preserve that
+    # pending capture state; production below will still refuse it.
+    declared = config.get("content_bundle")
+    if (not isinstance(declared, dict) or not declared.get("path")
+            or declared.get("platform") or not isinstance(declared.get("source_map"), dict)
+            or declared.get("host_capability", "UNVERIFIED") != "UNVERIFIED"):
+        # Never erase a blocked formal platform handoff to create a local slot.
+        raise AdaptationError("VIDEO_SLOT_NEUTRAL_APPROVED_BUNDLE_REQUIRED")
+    raw = Path(str(declared["path"]))
+    if raw.is_absolute():
+        raise AdaptationError("VIDEO_SLOT_PORTABLE_BUNDLE_REQUIRED")
+    from contentops.easel.path_safety import is_linklike
+    local = project / raw
+    bundle_file = (_file(project, str(raw)) if local.exists() or is_linklike(local)
+                   else _file(root, str(raw)))
+    try:
+        bundle = load_bundle_for_handoff(bundle_file)
+        authority = build_handoff(
+            bundle, declared.get("account"), VIDEO, project_slug=project.name,
+            source_map=declared["source_map"], bundle_path=bundle_file,
+            repo_root=root, project_dir=project,
+            host_capability=declared.get("host_capability", "UNVERIFIED"),
+        )
+    except HandoffError as err:
+        raise AdaptationError("VIDEO_SLOT_BUNDLE_" + err.code) from None
+    if authority["blockers"]:
+        raise AdaptationError("VIDEO_SLOT_BUNDLE_BLOCKED")
+    return {"account": config.get("account_slug"), "source_project": project.name,
+            "brief_sha256": hashlib.sha256(brief_file.read_bytes()).hexdigest(),
+            "brief_evidence_state": "READY" if verdict.get("ok") else "EVIDENCE_REQUIRED",
+            "bundle_id": authority["bundle_id"], "bundle_sha256": authority["bundle_sha256"],
+            "bundle_account": authority["account"], "source_map": authority["source_map"]}, bundle
+
+
+def _slot_spec(dna: dict, platform: str) -> dict:
+    allowed = set(video_package.targets(dna))
+    if platform not in CORE_VIDEO or platform not in allowed:
+        raise AdaptationError("VIDEO_SLOT_PLATFORM_NOT_DECLARED")
+    row = _row(platform, dna=dna, master=_canvas(dna), declared=True,
+               role=None, role_status="")
+    canvas = row.get("canvas") or {}
+    width, height = canvas.get("width"), canvas.get("height")
+    orientation = canvas.get("orientation")
+    if platform == "bilibili" and (width, height, orientation) == (1920, 1080, "horizontal"):
+        native = True
+    elif (width, height, orientation) == (1080, 1920, "vertical"):
+        native = False
+    else:
+        raise AdaptationError("VIDEO_SLOT_CANVAS_NOT_SUPPORTED")
+    return {"platform": platform, "orientation": orientation,
+            "resolution": f"{width}x{height}", "aspect_ratio": _aspect(width, height),
+            "native_relayout": native}
+
+
+def _slot_name(source: str, spec: dict) -> str:
+    from new_project import SLUG_RE
+    slug = f"{source}-{spec['platform'].replace('_', '-')}-{spec['orientation']}"
+    if not SLUG_RE.fullmatch(source) or not SLUG_RE.fullmatch(slug):
+        raise AdaptationError("VIDEO_SLOT_SLUG_INVALID")
+    return slug
+
+
+def is_video_slot_project(project: Path, config: dict) -> bool:
+    """Recognize an allocated slot even if its local marker was removed.
+
+    The deterministic existing adaptation index and reserved Bundle snapshot
+    are independent allocation evidence, not substitutes for the required
+    current marker. Unrelated legacy projects remain on their old gates.
+    """
+    if "video_slot" in config:
+        return True
+    declaration = config.get("content_bundle") or {}
+    if ((project / "00_brief/shared-content-bundle.json").exists()
+            or (isinstance(declaration, dict)
+                and declaration.get("path") == "00_brief/shared-content-bundle.json")):
+        return True
+    from contentops.easel.path_safety import is_linklike
+    for pid in CORE_VIDEO:
+        for orientation in ("vertical", "horizontal"):
+            suffix = f"-{pid.replace('_', '-')}-{orientation}"
+            if not project.name.endswith(suffix):
+                continue
+            source_name = project.name[:-len(suffix)]
+            if not source_name:
+                continue
+            source = project.parent / source_name
+            if is_linklike(source):
+                continue
+            try:
+                data = json.loads(_file(source, RECEIPT.as_posix()).read_text(encoding="utf-8"))
+                row = (data.get("video_slots") or {}).get(pid) or {}
+                if row.get("project_slug") == project.name:
+                    return True
+            except (AdaptationError, OSError, ValueError, TypeError, AttributeError):
+                continue
+    return False
+
+
+def video_slot_context(project: Path, root: Path) -> Optional[dict]:
+    """The current same-account/episode/Bundle authority of a normal child.
+
+    Missing or changed mother/child input blocks production and handoff;
+    a previously signed final never makes the slot authoritative.
+    """
+    import hashlib
+    from contentops.easel.path_safety import is_linklike
+    from contentops.content_kernel.handoff import bundle_digest, load_bundle_for_handoff, HandoffError
+
+    config = _yaml(project)
+    marker = config.get("video_slot")
+    if marker is None:
+        if is_video_slot_project(project, config):
+            raise AdaptationError("VIDEO_SLOT_MARKER_REQUIRED")
+        return None
+    from new_project import SLUG_RE
+    source_name = marker.get("source_project") if isinstance(marker, dict) else None
+    if not isinstance(source_name, str) or not SLUG_RE.fullmatch(source_name) or source_name == project.name:
+        raise AdaptationError("VIDEO_SLOT_MOTHER_INVALID")
+    source = project.parent / source_name
+    if (is_linklike(source) or not source.is_dir()
+            or trusted_project_root(source, root) is None
+            or trusted_project_root(project, root) is None):
+        raise AdaptationError("VIDEO_SLOT_MOTHER_REQUIRED")
+    mother = _yaml(source)
+    authority, _ = _source_authority(source, root, mother)
+    account = authority["account"]
+    if not isinstance(account, str) or not SLUG_RE.fullmatch(account):
+        raise AdaptationError("VIDEO_SLOT_ACCOUNT_INVALID")
+    dna = load_account(root / "config/accounts" / (account + ".json"))
+    spec = _slot_spec(dna, marker.get("platform"))
+    expected = {"schema": SLOT_SCHEMA, **authority, **spec}
+    if (marker != expected or config.get("account_slug") != account
+            or config.get("id") != project.name or project.name != _slot_name(source_name, spec)
+            or (config.get("target") or {}).get("platform_primary") != spec["platform"]
+            or any((config.get("target") or {}).get(key) != value for key, value in spec.items()
+                   if key != "orientation")):
+        raise AdaptationError("VIDEO_SLOT_CONTEXT_CHANGED")
+    if hashlib.sha256(_file(project, "00_brief/brief.json").read_bytes()).hexdigest() != authority["brief_sha256"]:
+        raise AdaptationError("VIDEO_SLOT_BRIEF_CHANGED")
+    declaration = config.get("content_bundle")
+    expected_declaration = {"path": "00_brief/shared-content-bundle.json",
+                            "account": authority["bundle_account"], "source_map": authority["source_map"]}
+    if declaration != expected_declaration:
+        raise AdaptationError("VIDEO_SLOT_BUNDLE_DECLARATION_CHANGED")
+    try:
+        local_bundle = load_bundle_for_handoff(_file(project, expected_declaration["path"]))
+    except HandoffError:
+        raise AdaptationError("VIDEO_SLOT_BUNDLE_INVALID") from None
+    if bundle_digest(local_bundle) != authority["bundle_sha256"]:
+        raise AdaptationError("VIDEO_SLOT_BUNDLE_CHANGED")
+    return expected
+
+
+def _existing_video_slots(project: Path, root: Path, dna: dict) -> dict:
+    from contentops.easel.path_safety import is_linklike
+    slots = {}
+    for platform in video_package.targets(dna):
+        try:
+            spec = _slot_spec(dna, platform)
+            slug = _slot_name(project.name, spec)
+        except AdaptationError:
+            continue
+        child = project.parent / slug
+        if not child.exists() and not is_linklike(child):
+            continue
+        entry = {"project_slug": slug, "platform": platform, **spec,
+                 "state": "PREPARED", "production_ready": False, "publish_authorized": False,
+                 "next": "verify research and creator POV, produce and review this exact slot",
+                 "delivery_receipt": "receipts/video-delivery.json"}
+        try:
+            context = video_slot_context(child, root)
+            if context is None:
+                raise AdaptationError("VIDEO_SLOT_UNBOUND")
+            if context["brief_evidence_state"] != "READY":
+                entry.update(state="PREPARED_EVIDENCE_REQUIRED",
+                             next="obtain the required real capture or narrow and reapprove the source brief")
+        except (AdaptationError, OSError, ValueError, TypeError):
+            entry.update(state="BLOCKED", next="inspect the existing slot or prepare a new mother version")
+        slots[platform] = entry
+    return slots
+
+
+def prepare_video_slots(project: Path, *, root: Path, platforms: Optional[Sequence[str]] = None) -> dict:
+    """Scaffold one independent native cutting project per selected video target.
+
+    The approved brief and approved neutral Bundle are the shared input, not
+    a platform/film approval. No rights, copy, render, provider, QC or human
+    review receipt is copied. Existing slot projects are never overwritten.
+    """
+    import tempfile
+    import yaml
+    from new_project import create_project
+    from contentops.easel.path_safety import is_linklike
+    from contentops.workflow.m5_transaction import packaging
+    from contentops.media.checkout_guard import ensure_writable_checkout
+
+    project = Path(project).resolve(strict=True)
+    root = Path(root).resolve()
+    if trusted_project_root(project, root) is None:
+        raise AdaptationError("VIDEO_SLOT_UNTRUSTED_PROJECT")
+    ensure_writable_checkout(project, repo_root=root)
+    with packaging(project, write=True):
+        config = _yaml(project)
+        authority, bundle = _source_authority(project, root, config)
+        account = authority["account"]
+        from new_project import SLUG_RE
+        if not isinstance(account, str) or not SLUG_RE.fullmatch(account):
+            raise AdaptationError("VIDEO_SLOT_ACCOUNT_INVALID")
+        dna = load_account(root / "config/accounts" / (account + ".json"))
+        requested = list(dict.fromkeys(video_package.canonical_platform(p) for p in platforms)) if platforms else [
+            p for p in video_package.targets(dna) if p in CORE_VIDEO]
+        if not requested:
+            raise AdaptationError("VIDEO_SLOT_NO_CORE_TARGETS")
+        # Validate the entire requested group before writing any new slot.
+        specifications = []
+        for platform in requested:
+            spec = _slot_spec(dna, platform)
+            child = project.parent / _slot_name(project.name, spec)
+            marker = {"schema": SLOT_SCHEMA, **authority, **spec}
+            if is_linklike(child):
+                raise AdaptationError("VIDEO_SLOT_EXISTING_PROJECT_UNSAFE")
+            if child.exists() and video_slot_context(child, root) != marker:
+                raise AdaptationError("VIDEO_SLOT_EXISTING_PROJECT_CONFLICT")
+            specifications.append((child, marker, spec))
+
+        for child, marker, spec in specifications:
+            if child.exists():
+                continue
+            (project / "work").mkdir(exist_ok=True)
+            # Publish the completed scaffolding as a directory, rather than
+            # expose the legacy default target to a concurrent producer.
+            with tempfile.TemporaryDirectory(prefix="slot-", dir=project / "work") as temporary:
+                staged = create_project(root, child.name, title=str(config.get("title") or project.name),
+                                        account_slug=account, projects_dir=Path(temporary))
+                cfg = _yaml(staged)
+                cfg["target"] = {**cfg["target"], **{k: v for k, v in spec.items() if k != "orientation"},
+                                 "platform_primary": spec["platform"]}
+                cfg["video_slot"] = marker
+                cfg["content_bundle"] = {
+                    "path": "00_brief/shared-content-bundle.json",
+                    "account": authority["bundle_account"], "source_map": authority["source_map"]}
+                (staged / "project.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),
+                                                      encoding="utf-8")
+                brief_dir = staged / "00_brief"
+                brief_dir.mkdir()
+                (brief_dir / "brief.json").write_bytes(_file(project, "00_brief/brief.json").read_bytes())
+                (brief_dir / "shared-content-bundle.json").write_text(
+                    json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+                if _source_authority(project, root, _yaml(project))[0] != authority:
+                    raise AdaptationError("VIDEO_SLOT_MOTHER_CHANGED_DURING_PREPARATION")
+                if child.exists() or is_linklike(child):
+                    raise AdaptationError("VIDEO_SLOT_EXISTING_PROJECT_CONFLICT")
+                staged.rename(child)
+        result = plan(project, repo_root=root)
+        write_receipt(project, result)
+        return result
+
+
+def require_video_slot_inputs(project: Path, root: Path) -> Optional[dict]:
+    """New slot projects must not silently enter the historical ungated path."""
+    marker = video_slot_context(project, root)
+    if marker is None:
+        return None
+    if marker["brief_evidence_state"] != "READY":
+        raise AdaptationError("VIDEO_SLOT_EVIDENCE_REQUIRED")
+    from contentops.workflow import creator_grill, preresearch
+    try:
+        preresearch.require(project)
+        creator_grill.require_creator_grill(project, research_project=project)
+    except (preresearch.PreresearchError, creator_grill.CreatorGrillError):
+        raise AdaptationError("VIDEO_SLOT_RESEARCH_AND_CREATOR_GRILL_REQUIRED") from None
+    return marker

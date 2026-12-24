@@ -182,12 +182,18 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
             candidate = (ROOT / str(ref["path"])).resolve()
             if _relative_to_root(candidate) is not None:
                 candidates.append(candidate)
+    if (project / "00_brief/shared-content-bundle.json").is_file():
+        candidates.append(project / "00_brief/shared-content-bundle.json")
     digest = hashlib.sha256()
     for path in sorted(set(candidates), key=lambda p: p.as_posix()):
         root_relative = _relative_to_root(path.resolve())
         if root_relative is None:
-            continue
-        relative = root_relative.as_posix()
+            try:
+                relative = "project://" + path.resolve().relative_to(project.resolve()).as_posix()
+            except ValueError:
+                continue
+        else:
+            relative = root_relative.as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         if path.is_file():
@@ -596,8 +602,12 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         project = ROOT / project
     project = project.resolve()
     project_relative = _relative_to_root(project)
+    if project_relative is None:
+        from contentops.paths import trusted_project_root, relative_label
+        if trusted_project_root(project, ROOT) is not None:
+            project_relative = Path(relative_label(project, ROOT))
     if not project.is_dir() or project_relative is None:
-        raise ValueError("--project must be an existing project inside this repository")
+        raise ValueError("--project must be an existing project inside the repository or configured workspace")
     # Stop before the first receipt is written. A dirty main checkout is the
     # reason earlier receipts were overwritten by the next experiment.
     _guard_checkout(project)
@@ -608,6 +618,14 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 project_config = m5_production._read_yaml(project / "project.yaml")
             except Exception:
                 project_config = {}
+            from contentops.platforms.adaptation import is_video_slot_project
+            slot_required = is_video_slot_project(project, project_config)
+            if slot_required:
+                from contentops.platforms.adaptation import require_video_slot_inputs, AdaptationError
+                try:
+                    require_video_slot_inputs(project, ROOT)
+                except AdaptationError as exc:
+                    raise m5_production.M5Blocked(str(exc)) from None
             if str(project_config.get("id") or project.name) != project.name:
                 raise m5_production.M5Blocked("VIDEO_PRODUCTION_TARGET_MISMATCH")
             narration_profile = m5_production._resolve_narration_defaults(project_config)
@@ -692,6 +710,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             if (not force and not rerender_shots and mode == "AUTO"
                     and avatar_generation_choice != "no"):
                 prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
+                if prior and slot_required:
+                    from contentops.workflow.m5_review_stage import delivery_context
+                    if prior.get("delivery_context") != delivery_context(project, ROOT):
+                        prior = None
                 if prior:
                     reused = {**prior, "state": "QC_PASSED", "reused": True,
                               "resumed_from_run_id": prior.get("run_id"),
@@ -836,9 +858,12 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
                 state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
                 from contentops.workflow.m5_review_stage import delivery_context
+                context = delivery_context(project, ROOT)
+                if slot_required and not context:
+                    raise m5_production.M5Blocked("VIDEO_SLOT_CONTEXT_CHANGED")
                 receipt.update({"state": state, "video": graded_target,
                                 "final_identity": identity,
-                                "delivery_context": delivery_context(project, ROOT),
+                                "delivery_context": context,
                                 "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
                                 "rendered": True, "technical_qc": technical_qc,
                                 "historical_qc_exception": decision["historical_exception"],

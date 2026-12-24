@@ -18,13 +18,30 @@
 |---|---|
 | File exists | final.mp4 present, > 100KB |
 | ffprobe parses | valid container |
-| Resolution | 1080×1920 |
-| Aspect ratio | 9:16 |
+| Resolution | 1080×1920 default; 1920×1080 for an explicitly declared native Bilibili landscape cut |
+| Aspect ratio | actual 9:16 or the explicitly selected native 16:9 target; an arbitrary crop or blurred carrier is not native |
 | Duration | 30–120 seconds by default; Future Intelligence 30–300 seconds (hard ceiling) |
 | Video codec | H.264 |
 | Audio codec | AAC |
 | Audio present | non-silent (volumedetect) |
 | Subtitles | burned in or subtitle stream |
+
+The video-chain candidate (#423) uses one project-level OS lock for
+production and both QC entry points. M5 grades the current output in-process
+and compares the returned verdict with its freshly written receipt. A
+standalone regrade on a project holding production or human-review receipts
+writes separate diagnostic evidence under `work/video-transactions/quality/`
+and cannot silently replace those receipts. Concurrent runs refuse, and an
+interrupted production must recover before either QC CLI can write again.
+
+Contact sheets are built from newly extracted frames and decoded before
+replacement, preserving the selected canvas proportions. Individual shot
+images are kept per attempt rather than overwriting older review materials.
+Missing shot samples or a missing current sheet do not constitute a visual pass.
+A fresh diagnostic FAIL is reported as FAIL, not as an old PASS. Actual
+narration, audio balance, visual quality and platform display still require the
+corresponding real media and human acceptance; synthetic silent diagnostics
+do not satisfy those gates.
 
 ## Content (automated + human)
 

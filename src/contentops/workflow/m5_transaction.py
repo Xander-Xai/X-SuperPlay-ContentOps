@@ -237,7 +237,8 @@ def production(project: Path, *, slugs: Iterable[str]):
     names = sorted(set(_safe_slug(str(slug)) for slug in slugs))
     nested = _ACTIVE.get()
     if nested is not None:
-        if nested["project"] != project or not set(names) <= set(nested["slugs"]):
+        if (nested["pid"] != os.getpid() or nested["project"] != project
+                or not set(names) <= set(nested["slugs"])):
             raise VideoTransactionError("VIDEO_TRANSACTION_NESTED_TARGET_MISMATCH")
         yield nested
         return
@@ -258,7 +259,8 @@ def production(project: Path, *, slugs: Iterable[str]):
         journal = {"attempt": token, "slugs": names, "files": files, "state": "RUNNING"}
         _atomic_json(_safe(project, relative_slot / "journal.json"), journal)
         _atomic_json(_safe(project, STATE_DIR / "active.json"), {"attempt": token})
-        handle = {"project": project, "slugs": names, "attempt": token, "failed": False}
+        handle = {"project": project, "slugs": names, "attempt": token,
+                  "pid": os.getpid(), "failed": False}
         context = _ACTIVE.set(handle)
         try:
             yield handle
@@ -283,6 +285,61 @@ def packaging(project: Path, *, write: bool):
         if prior is not None and prior[1]["state"] == "RUNNING":
             raise VideoTransactionError("VIDEO_PRODUCTION_RECOVERY_REQUIRED: rerun the producer before packaging")
         yield
+
+
+@contextmanager
+def quality(project: Path, target: str):
+    """Select one local MP4 and a QC output scope under the producer lock.
+
+    The existing ContextVar is set only by the in-process production scope;
+    neither CLI flags nor environment variables can impersonate a child stage.
+    Historic unreviewed projects keep their existing receipt filenames. For a
+    formal project, standalone regrading is useful evidence but cannot replace
+    the producer's signed-edition QC, visual sheets or review.
+    """
+    project = Path(project).resolve(strict=True)
+    if target:
+        if target in {"easel", "fallback"}:
+            target += ".mp4"
+        else:
+            _safe_slug(target)
+            if not target.lower().endswith(".mp4") or len(target) <= 4:
+                raise VideoTransactionError("QC_TARGET_INVALID: use an engine name or MP4 basename")
+
+    def select(*, managed: bool):
+        chosen = target
+        if not chosen:
+            names = (project.name + ".mp4", "easel.mp4", "final.mp4")
+            chosen = next((name for name in names
+                           if _safe(project, Path("final") / name).is_file()), names[-1])
+        video = _safe(project, Path("final") / chosen)
+        name = _safe_slug(Path(chosen).stem)
+        if managed:
+            current = _ACTIVE.get()
+            if (current["pid"] != os.getpid() or current["project"] != project
+                    or name not in current["slugs"]):
+                raise VideoTransactionError("VIDEO_TRANSACTION_NESTED_TARGET_MISMATCH")
+        protected = not managed and any(
+            _safe(project, relative).is_file() for relative in
+            ("receipts/produce-video.json", "receipts/human-review.json")
+        )
+        destination = (STATE_DIR / "quality" / uuid.uuid4().hex if protected
+                       else Path("receipts"))
+        receipts = _dir(project, destination)
+        for relative in (f"qc-report-{name}.json", f"qc-report-{name}.md",
+                         "visual-qc.json", "visual-contact-sheet.png",
+                         "visual-shot-contact-sheet.png"):
+            _safe(project, destination / relative)
+        # Existing files could be junctions or links even in a safe directory.
+        for path in receipts.glob("shot-contact-*.png"):
+            _safe(project, path.relative_to(project))
+        return video, receipts, protected
+
+    if _ACTIVE.get() is not None:
+        yield select(managed=True)
+    else:
+        with packaging(project, write=True):
+            yield select(managed=False)
 
 
 def final_identity(project: Path, slug: str, compose: dict, avatar: dict | None = None) -> dict:

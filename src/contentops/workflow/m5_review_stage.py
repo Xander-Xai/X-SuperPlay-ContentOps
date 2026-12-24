@@ -49,7 +49,13 @@ def delivery_context(project: Path, root: Path) -> dict | None:
             "00_brief/brief.json", "00_brief/evidence-pack.json", "00_brief/source-permissions.json",
             "sources/assets.json", "sources/source-refs.json", "script/asset-map.json",
             "script/storyboard.json")}
+        slot = None
+        from contentops.platforms.adaptation import is_video_slot_project
+        if is_video_slot_project(project, data):
+            from contentops.platforms.adaptation import video_slot_context
+            slot = video_slot_context(project, root)
         return {"schema": "contentops.video-selection-context/v1", "account": account,
+                **({"video_slot": slot} if slot is not None else {}),
                 "account_dna_sha256": dna, "project_config_sha256": sha(config), "bundle": bundle,
                 "film_source_sha256": film_fingerprint(project), "source_authority": authority}
     except (OSError, ValueError, TypeError, AttributeError, KeyError, yaml.YAMLError):

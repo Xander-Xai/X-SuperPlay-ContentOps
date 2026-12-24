@@ -615,8 +615,13 @@ def _project_platform_copy(project: Path) -> tuple[dict[str, Any], dict[str, str
     return doc, proof
 
 
-def _requested_targets(account: dict[str, Any], raw: str) -> list[str]:
+def _requested_targets(account: dict[str, Any], raw: str, project_data: dict | None = None) -> list[str]:
     declared = video_package.targets(account)
+    slot = (project_data or {}).get("video_slot")
+    if slot is not None:
+        if not isinstance(slot, dict) or slot.get("platform") not in declared:
+            raise DeliverySelectionError("VIDEO_SLOT_PLATFORM_NOT_DECLARED")
+        declared = [slot["platform"]]
     if not raw:
         return declared
     chosen = []
@@ -656,14 +661,15 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
             package.pop("variant_selection", None)
         _verify_package_captions(project_dir, package)
         _verify_thumbnails(project_dir, package)
-        current_account = _account_for(project_dir, _project_yaml(project_dir))
+        current_project = _project_yaml(project_dir)
+        current_account = _account_for(project_dir, current_project)
         rows = package.get("platforms") or []
         recorded = [r["platform_id"] for r in rows]
-        allowed = video_package.targets(current_account)
+        allowed = _requested_targets(current_account, "", current_project)
         if (package.get("account") != current_account.get("slug") or not set(recorded) <= set(allowed)):
             raise DeliverySelectionError("STALE_VIDEO_PLATFORM_SCOPE: account or eligible platforms changed")
         if args.command == "status" and getattr(args, "platforms", "") and (
-                _requested_targets(current_account, args.platforms) != recorded):
+                _requested_targets(current_account, args.platforms, current_project) != recorded):
             raise DeliverySelectionError("VIDEO_PACKAGE_SCOPE_CHANGED: run pack for the requested subset")
         copy, proof = _project_platform_copy(project_dir)
         if proof != package.get("platform_copy_review"):
@@ -686,7 +692,14 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
 def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     data = _project_yaml(project_dir)
     account = _account_for(project_dir, data)
-    targets = _requested_targets(account, getattr(args, "platforms", ""))
+    from contentops.platforms.adaptation import is_video_slot_project
+    if is_video_slot_project(project_dir, data):
+        from contentops.platforms.adaptation import video_slot_context, AdaptationError
+        try:
+            video_slot_context(project_dir, ROOT)
+        except (AdaptationError, OSError, ValueError, TypeError):
+            raise DeliverySelectionError("VIDEO_SLOT_CONTEXT_CHANGED: recheck the current shared source") from None
+    targets = _requested_targets(account, getattr(args, "platforms", ""), data)
     project_copy, copy_proof = _project_platform_copy(project_dir)
     diagnostic = getattr(args, "diagnostic_video", "")
     if diagnostic:

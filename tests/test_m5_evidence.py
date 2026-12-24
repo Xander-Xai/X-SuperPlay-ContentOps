@@ -650,16 +650,17 @@ def _run_visual_qc_stage(project: Path, *, extraction_failures: int, horizontal:
     gate_script.parent.mkdir(parents=True, exist_ok=True)
     gate_script.write_text("# fixture", encoding="utf-8")
 
+    def grade(*args, **kwargs):
+        import hashlib
+        payload = {"status": "PASS", "video": str(video),
+            "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            "contact_sheet": str(contact_sheet),
+            "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
+            "summary": {"extraction_failures": extraction_failures}}
+        (receipts / "visual-qc.json").write_text(json.dumps(payload), encoding="utf-8")
+        return {} if stale else payload
+
     def hidden_run(command, **_kwargs):
-        if any(str(part).endswith("qc_visual.py") for part in command):
-            import hashlib
-            raw = json.dumps({"status": "PASS", "video": str(video),
-                "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-                "contact_sheet": str(contact_sheet),
-                "contact_sheet_sha256": hashlib.sha256(contact_sheet.read_bytes()).hexdigest(),
-                "summary": {"extraction_failures": extraction_failures}})
-            (receipts / "visual-qc.json").write_text(raw, encoding="utf-8")
-            return type("R", (), {"returncode": 0, "stdout": "" if stale else raw, "stderr": ""})()
         assert command[command.index("--vertical") + 1] == ("no" if horizontal else "yes"), command
         return type("R", (), {
             "returncode": 0,
@@ -667,10 +668,12 @@ def _run_visual_qc_stage(project: Path, *, extraction_failures: int, horizontal:
             "stderr": "",
         })()
 
+    import qc_visual
     import contentops.media.huashu_runtime as huashu_runtime
     with mock.patch.object(huashu_runtime, "find_runtime", return_value=runtime):
-        with mock.patch.object(m5_production, "hidden_run", side_effect=hidden_run):
-            return m5_production.stage_visual_qc(project, "sample")
+        with mock.patch.object(qc_visual, "qc_visual", side_effect=grade):
+            with mock.patch.object(m5_production, "hidden_run", side_effect=hidden_run):
+                return m5_production.stage_visual_qc(project, "sample")
 
 
 def test_stage_visual_qc_binds_pass_to_video_and_keeps_review_pending() -> None:

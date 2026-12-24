@@ -14,6 +14,7 @@ def stage_visual_qc(
     repo_root: Path,
     python_executable: Callable[[], str],
     hidden_run: Callable[..., Any],
+    run_qc: Callable[..., Dict[str, Any]],
     file_sha256: Callable[[Path], str],
     read_json_or_none: Callable[[Path], Optional[Dict[str, Any]]],
     write_json: Callable[[Path, Dict[str, Any]], None],
@@ -32,16 +33,10 @@ def stage_visual_qc(
     contact_sheet = receipts / "visual-contact-sheet.png"
     visual_qc_path = receipts / "visual-qc.json"
 
-    sample = hidden_run(
-        [python_executable(), str(repo_root / "scripts" / "qc_visual.py"), str(project),
-         "--video", f"{slug}.mp4"], cwd=str(repo_root), timeout=300,
-    )
+    emitted = run_qc(project, target=f"{slug}.mp4")
     visual_qc = read_json_or_none(visual_qc_path)
-    try:
-        emitted = json.loads(sample.stdout or "{}")
-    except (ValueError, TypeError):
-        emitted = {}
-    if visual_qc != emitted:
+    if (not isinstance(emitted, dict) or emitted.get("diagnostic_only")
+            or emitted.get("status") not in {"PASS", "WARN"} or visual_qc != emitted):
         visual_qc = None
     if visual_qc is not None:
         recorded_video = visual_qc.get("video")
@@ -62,8 +57,7 @@ def stage_visual_qc(
         write_json(visual_qc_path, visual_qc)
     frame_summary = (visual_qc or {}).get("summary") or {}
     frame_sampling_valid = (
-        sample.returncode == 0
-        and visual_qc is not None
+        visual_qc is not None
         and visual_qc.get("status") in {"PASS", "WARN"}
         and contact_sheet.is_file()
         and frame_summary.get("extraction_failures", 10) <= 3

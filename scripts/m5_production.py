@@ -273,6 +273,13 @@ def stage_bundle(project: Path, config: Dict[str, Any]) -> Dict[str, Any]:
     When configured, an invalid Bundle or source mapping blocks the run rather
     than producing media that cannot be traced back to the Bundle.
     """
+    from contentops.platforms.adaptation import is_video_slot_project
+    if is_video_slot_project(project, config):
+        from contentops.platforms.adaptation import video_slot_context, AdaptationError
+        try:
+            video_slot_context(project, ROOT)
+        except AdaptationError as exc:
+            raise M5Blocked(str(exc)) from None
     declared = config.get("content_bundle")
     if declared is None:
         return {"state": "NOT_CONFIGURED"}
@@ -683,10 +690,11 @@ def _compose_partial_avatar_preview(project: Path, slug: str, avatar: Dict[str, 
 def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
     """Compatibility facade for the extracted M5 technical QC stage."""
     from contentops.workflow import m5_qc_stage
+    from qc_video import qc
 
     return m5_qc_stage.stage_qc(
-        project, slug, repo_root=ROOT, python_executable=python_executable,
-        hidden_run=hidden_run, has_audio=_has_audio,
+        project, slug, repo_root=ROOT, run_qc=qc,
+        has_audio=_has_audio,
         write_json=_write_json, blocked_error=M5Blocked,
     )
 
@@ -694,10 +702,11 @@ def stage_qc(project: Path, slug: str) -> Dict[str, Any]:
 def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
     """Compatibility facade for the extracted M5 automated visual-QC stage."""
     from contentops.workflow import m5_visual_qc_stage
+    from qc_visual import qc_visual
 
     return m5_visual_qc_stage.stage_visual_qc(
         project, slug, repo_root=ROOT, python_executable=python_executable,
-        hidden_run=hidden_run, file_sha256=_file_sha256,
+        hidden_run=hidden_run, run_qc=qc_visual, file_sha256=_file_sha256,
         read_json_or_none=_read_json_or_none, write_json=_write_json,
         blocked_error=M5Blocked,
     )
@@ -795,6 +804,13 @@ def _complete_video_run(project: Path, slug: str, run_stage, stages: dict, avata
         "receipt": "receipts/visual-gate.json",
         "contact_sheet": visual.get("contact_sheet"),
     }
+    from contentops.platforms.adaptation import is_video_slot_project
+    if (project / "project.yaml").is_file() and is_video_slot_project(project, _read_yaml(project / "project.yaml")):
+        from contentops.platforms.adaptation import require_video_slot_inputs, AdaptationError
+        try:
+            require_video_slot_inputs(project, ROOT)
+        except AdaptationError as exc:
+            raise M5Blocked(str(exc)) from None
     review = run_stage("human_review_package", stage_review, project, slug, qc,
                        bundle=stages.get("bundle"))
     if (review.get("final_identity") != identity
@@ -856,6 +872,13 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                 }
 
             config = _read_yaml(project / "project.yaml")
+            from contentops.platforms.adaptation import is_video_slot_project
+            if is_video_slot_project(project, config):
+                from contentops.platforms.adaptation import require_video_slot_inputs, AdaptationError
+                try:
+                    require_video_slot_inputs(project, ROOT)
+                except AdaptationError as exc:
+                    raise M5Blocked(str(exc)) from None
             slug = config.get("id") or project.name
             if slug != expected_slug:
                 raise M5Blocked("VIDEO_PRODUCTION_TARGET_CHANGED")

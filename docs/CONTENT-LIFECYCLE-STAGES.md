@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-25 (video-chain candidate #423, not merged). The existing VIDEO producer gains separately prepared platform-cut projects bound to the same approved source; M5 and standalone QC share the project lock. The stage order and the human-only publication boundary do not change.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds the `creator_grill` companion gate after `precopy-research` for new briefs/manifests, unified `image_router`, `batch_deliver.py --manifest`, and audited `draft_attempts.py supersede`; stage order and `DRAFT_ONLY` terminal state unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. `PLATFORM_PACKAGING` uses seven `scripts/*_deliver.py` entries, `contentops.graphic-delivery-brief/v1`, and `draft_attempts`. Legacy `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed.
 >
@@ -58,6 +59,14 @@ DISCOVERY → RESEARCH → PRECOPY_RESEARCH → BRIEF → CONTENT_BUNDLE → PRO
 ```
 
 `PRODUCTION` splits into two lines, which diverge before the render step:
+
+A selected VIDEO episode may use `platform_adapt.py prepare` to create native
+platform-cut projects from its current approved Brief and Bundle. The existing
+adaptation receipt indexes each target; an independently reviewed local
+delivery is made through the same producer and `video_deliver.py`, not through
+another video workflow. Brief/evidence gaps stay blocked; each project retains
+its separate script, assets, render, QC, human approval and delivery receipts.
+These prepared slots are not provider or publishing grants.
 
 - **VIDEO**: `script → audio → storyboard → assets → compose → quality`
   (`contentops.copy-to-video/v1`)

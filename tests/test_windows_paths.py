@@ -308,7 +308,17 @@ def test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit
         prior_produce = project / "receipts/produce-video.json"
         for path in (review, qc, prior_produce):
             path.write_text(json.dumps({"fixture": "prior approved edition", "digest": original_sha}))
-        prior_records = {path: path.read_bytes() for path in (review, qc, prior_produce)}
+        visual = project / "receipts/visual-qc.json"
+        visual.write_text('{"fixture":"old reviewed visual"}', encoding="utf-8")
+        sheet = project / "receipts/visual-contact-sheet.png"
+        sheet.write_bytes(b"prior contact sheet bytes")
+        prior_records = {path: path.read_bytes() for path in (review, qc, prior_produce, visual, sheet)}
+
+        def external_grade(script, target="film.mp4"):
+            proc = hidden_run([PYTHON, str(ROOT / "scripts" / script), str(project),
+                               "--video", target], timeout=120)
+            return proc.returncode, json.loads(proc.stdout)
+
         with packaging(project, write=False):
             assert not (project / STATE_DIR).exists(), "a first-use plan wrote state"
 
@@ -346,6 +356,12 @@ def test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit
                     assert "VIDEO_PROJECT_BUSY" in str(exc), exc
                 assert prior_produce.read_bytes() == before
                 assert (project / STATE_DIR / "active.json").read_bytes() == active
+            # Actual separate CLI processes, not patches around the lock.
+            partial = {path: path.read_bytes() for path in prior_records}
+            for script in ("qc_video.py", "qc_visual.py"):
+                rc, refusal = external_grade(script)
+                assert rc != 0 and "VIDEO_PROJECT_BUSY" in refusal["reason"], refusal
+                assert all(path.read_bytes() == value for path, value in partial.items())
         finally:
             exit_signal.write_text("exit")
             stdout, stderr = process.communicate(timeout=25)
@@ -357,6 +373,9 @@ def test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit
                 raise AssertionError("reader accepted an interrupted transaction")
         except VideoTransactionError as exc:
             assert "VIDEO_PRODUCTION_RECOVERY_REQUIRED" in str(exc)
+        for script in ("qc_video.py", "qc_visual.py"):
+            rc, refusal = external_grade(script)
+            assert rc != 0 and "VIDEO_PRODUCTION_RECOVERY_REQUIRED" in refusal["reason"], refusal
         # Next writer recovers first, before any new work; nested stages own
         # the same lock and no second attempt. The kernel released the crashed lock.
         with production(project, slugs=("film",)) as outer:
@@ -379,6 +398,74 @@ def test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit
         with packaging(project, write=False):
             pass
 
+        # Outside production, even fresh grades cannot overwrite the prior
+        # reviewed edition. Use the same grading code but separate, usable evidence.
+        scopes = []
+        for script, filename in (("qc_video.py", "qc-report-film.json"),
+                                 ("qc_visual.py", "visual-qc.json")):
+            rc, result = external_grade(script)
+            assert result.get("diagnostic_only") is True, result
+            assert "VIDEO_PROJECT_BUSY" not in result.get("reason", "")
+            ref = result["receipt_scope"]
+            assert ref.startswith("project://work/video-transactions/quality/"), result
+            path = project / ref[len("project://"):] / filename
+            assert path.is_file() and json.loads(path.read_text(encoding="utf-8")) == result, result
+            scopes.append(ref)
+            assert all(path.read_bytes() == value for path, value in prior_records.items())
+            rc, invalid = external_grade(script, "../candidate.mp4")
+            assert rc != 0 and "VIDEO_TRANSACTION_INVALID_TARGET" in invalid["reason"], invalid
+        assert scopes[0] != scopes[1]
+
+        # M5 does not spawn a second owner just to grade: the actual in-process
+        # grader runs in the caller's trusted scope. Silent media is not an
+        # acceptance PASS; exercise rollback after the diagnostic.
+        import qc_video
+        import qc_visual
+        try:
+            with production(project, slugs=("film",)):
+                grade = qc_video.qc(project, "film.mp4")
+                assert not grade.get("diagnostic_only") and grade.get("overall") in {"WARN", "FAIL"}, grade
+                sampled = qc_visual.qc_visual(project, "film.mp4")
+                assert not sampled.get("diagnostic_only") and sampled.get("status") != "BLOCKED", sampled
+                assert sampled["video_sha256"] == original_sha
+                raise ValueError("discard engineering test attempt")
+        except ValueError:
+            pass
+        assert all(path.read_bytes() == value for path, value in prior_records.items())
+
+
+def test_native_horizontal_visual_contact_keeps_landscape_proportions():
+    """Actual silent native-shaped diagnostic, not a content acceptance sample."""
+    import qc_visual
+    import struct
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp).resolve()
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        video = project / "final" / "wide.mp4"
+        (project / "project.yaml").write_text(
+            'target:\n  platform: bilibili\n  resolution: 1920x1080\n  native_relayout: true\n',
+            encoding="utf-8")
+        (project / "script/storyboard.json").write_text(json.dumps(
+            {"size": "1920x1080", "shots": [{"shot_id": "one", "duration_s": 2,
+                "visual_role": "explanation", "source": "project://final/wide.mp4"}]}),
+            encoding="utf-8")
+        proc = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                           "testsrc2=s=192x108:r=12:d=2", "-an", "-c:v", "libx264",
+                           "-threads", "1", str(video)], timeout=30)
+        assert proc.returncode == 0, proc.stderr
+        result = qc_visual.qc_visual(project, "wide.mp4")
+        assert result["sample_tile_size"] == [568, 320], result
+        sheet = Path(result["contact_sheet"])
+        # PNG IHDR width/height; no Pillow requirement for this assertion.
+        width, height = struct.unpack(">II", sheet.read_bytes()[16:24])
+        assert width == 5 * 568 and height in {320, 640}, (width, height)
+        shot = result["shot_content_qc"]
+        assert shot["sampled_frames"] == 1 and shot["state"] == "VISUAL_PASS", shot
+        assert shot["contact_sheet"].startswith("work/video-transactions/visual-shots/")
+        assert (project / shot["contact_sheet"]).is_file()
+        assert not (project / "receipts/visual-shot-contact-sheet.png").exists()
+
 
 if __name__ == "__main__":
     failures = []
@@ -390,6 +477,7 @@ if __name__ == "__main__":
         test_compose_preserves_final_on_failed_burn_or_decode,
         test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs,
         test_video_production_lock_blocks_concurrent_and_recovers_after_process_exit,
+        test_native_horizontal_visual_contact_keeps_landscape_proportions,
         test_parse_yaml_chinese_title,
         test_dev_check_no_traceback,
     ):

@@ -2,6 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-25 (video-chain candidate #423, not merged). Native video slots now reuse the approved mother Brief and neutral Bundle; each has a distinct project, target and local review/delivery. Recording, account rights and public publication boundaries remain unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). 本分支仅补充图文风格样本读取（`style_samples`），未改动录屏证据、账号权限、语言约束或人工发布要求。
 > Last verified: 2026-12-22 (PR #405). 两个账号各自声明 `x_editorial` 栏目。中文账号 `x-superplay-1024` 使用 `ai_exploration`，英文账号 `x-superplay-future-intelligence` 使用 `engineering_breakdown`。两者的发布用户名均为 `null`（`UNKNOWN`），可在本地起草。登记发布链接前，须将对应账号的用户名确认为 `CONFIRMED`。录屏证据、授权和人工发布要求保持不变。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
@@ -182,6 +183,26 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 | FR-ADP-02 | 变体计划必须标出「哪些平台需要二次成片」（如 B 站 16:9 加长），而不是假装一个文件通吃 | 计划含 `requires_variant: true/false` 与理由 | L2 | R2 ✅ |
 | FR-ADP-03 | 未知平台 / 账号未声明的平台 → `BLOCKED`，不静默跳过 | 单测覆盖 | L2 | R2 ✅ |
 | FR-ADP-04 | 变体计划只做计划，不改成片、不发布；`publish_authorized` 恒 false | 回执 schema | L1 | R2 ✅ |
+
+**实际操作（视频链候选 #423）**：图文和视频共用账号/选题、经人批准的母 Brief、
+Strategy Bundle 及来源/原创/权利门，分发端分别使用平台原生形态。视频另有导演与分镜、
+旁白读音、音画字幕、合成和技术/视觉/人工验收，不应把一个成片拉伸后交给所有平台。
+在已批准母 Brief、有中立 approved Bundle（未指定正式投递平台）的项目上：
+
+1. `python scripts/platform_adapt.py prepare --project <mother> --json`（可重复
+   `--platform` 缩小范围）复用现有脚手架创建独立 sibling 项目，并将实际项目 slug
+   放入现有 `receipts/platform-adaptation.json` 的 `video_slots`。未来智能 B 站
+   目标为原生 1920×1080；抖音/视频号 1080×1920，小红书仅账号明确声明时创建。
+   不把角色表中仅作为建议的目标当成账号已经运营的平台注册。
+2. 共享批准的母 Brief 与 Bundle 内容（只在本地），不复制后续研究、立场、素材、
+   文案、成片或平台批准。每个项目用现有 research / creator grill、素材权利、文案
+   审核、`make_content.py run --project <slot> --mode STRICT` 生产门，随后必须
+   具名审核该槽实际文件，使用 `video_deliver.py pack --project <slot>`。
+   已存在槽幂等复用，母稿/账号/画幅改变拒绝承接旧审批，不覆盖已有目录。
+3. 仅准备了目录时为 `PREPARED`；已有真实录屏/证据缺口时为
+   `PREPARED_EVIDENCE_REQUIRED`，仍拒绝正式制作。当前同源分版实现不等于
+   完成原生作品；未完成平台实测仍为 PLANNED / NOT_IMPLEMENTED，交付、登录、
+   发布、付费权限都未由该命令赋予。同一份已审源不能自动派生已审成品。
 
 ### 6.4 PUB — 发布四档
 

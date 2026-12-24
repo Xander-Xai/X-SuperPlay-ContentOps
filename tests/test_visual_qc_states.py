@@ -169,6 +169,17 @@ class TechnicalStateTests(unittest.TestCase):
         self.assertEqual(qc_visual.technical_state({"overall": "PASS"}),
                          "TECHNICAL_PENDING")
 
+    def test_horizontal_and_actual_timeline_coverage_are_technical(self):
+        canonical = _canonical(overall="PASS")
+        for check in canonical["checks"]:
+            if check["id"] == "aspect_ratio_9_16":
+                check["id"] = "aspect_ratio_16_9"
+        self.assertEqual(qc_visual.technical_state(canonical), "TECHNICAL_PASS")
+        for check in canonical["checks"]:
+            if check["id"] == "video_timeline_coverage":
+                check["ok"] = False
+        self.assertEqual(qc_visual.technical_state(canonical), "TECHNICAL_FAIL")
+
     def test_technical_layer_ignores_overall_entirely(self):
         passing = _canonical(overall="WARN")
         failing = _canonical(overall="PASS", technical_fail="audio_present")
@@ -220,7 +231,7 @@ class HumanReviewStateTests(unittest.TestCase):
                         qc_visual.human_review_states(project),
                         ("CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"))
 
-    def test_complete_real_review_is_the_only_publish_approval(self):
+    def test_unbound_review_never_approves_a_current_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             _write_review(project, {
@@ -230,7 +241,7 @@ class HumanReviewStateTests(unittest.TestCase):
             })
             self.assertEqual(
                 qc_visual.human_review_states(project),
-                ("CONTENT_REVIEWED", "PUBLISH_APPROVED"))
+                ("CONTENT_REVIEW_PENDING", "PENDING_HUMAN_APPROVAL"))
 
     def test_technical_and_visual_pass_never_approve_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -328,6 +339,36 @@ class ShotReuseEvidenceTests(unittest.TestCase):
         shot = {"shot_id": "huashu-P-02__002", "asset_id": "huashu-P-02"}
         self.assertEqual(qc_visual.source_asset_for(shot, shot["shot_id"], anchors),
                          "source-anchor-01")
+
+
+class ContactEvidenceTests(unittest.TestCase):
+    def test_empty_success_cannot_reuse_a_previous_sheet(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            prior = project / "prior-contact.png"
+            prior.write_bytes(b"old actual reviewed sheet placeholder")
+            frame = project / "frame.png"
+            frame.write_bytes(b"current frame placeholder")
+            # An apparently successful renderer which leaves no current PNG
+            # cannot replace or claim the old sheet.
+            with patch.object(qc_visual, "_build_contact_sheet", return_value=True):
+                self.assertFalse(qc_visual.build_contact_sheet([frame], prior))
+            self.assertEqual(prior.read_bytes(), b"old actual reviewed sheet placeholder")
+
+    def test_no_extracted_shot_is_not_a_visual_pass(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            storyboard = project / "storyboard.json"
+            storyboard.write_text(json.dumps({"shots": [{"shot_id": "s1",
+                "duration_s": 1, "visual_role": "explanation"}]}), encoding="utf-8")
+            with patch.object(qc_visual, "extract_frame", return_value=False):
+                result = qc_visual._shot_contact(project, project / "sample.mp4",
+                                                storyboard, project / "shot-output")
+            self.assertEqual(result["sampled_frames"], 0)
+            self.assertEqual(result["state"], "VISUAL_FAIL")
+            self.assertIsNone(result["contact_sheet"])
 
 
 if __name__ == "__main__":

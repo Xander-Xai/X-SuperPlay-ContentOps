@@ -471,29 +471,27 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
 
 
 def qc(project: Path, target: str = "") -> dict:
-    project = project.resolve()
-    # --video selects which render to grade: an engine name ("easel",
-    # "fallback") or an explicit .mp4 filename. A bare slug used to resolve to
-    # a non-existent path and then overwrite a CURRENT PASS receipt with a
-    # two-check FAIL. Refuse the ambiguous target instead of writing anything.
-    if target and not (target in {"easel", "fallback"}
-                       or target.lower().endswith(".mp4")):
-        return {"state": "BLOCKED", "overall": "FAIL",
-                "reason": (f"QC_TARGET_INVALID: {target!r} is neither an engine name "
-                           "nor an .mp4 filename; no receipt was written")}
+    """Use the same grading core in M5 and in the standalone diagnostic CLI."""
+    from contentops.workflow.m5_transaction import quality, VideoTransactionError
+
+    try:
+        with quality(project, target) as (video, receipts, diagnostic):
+            return _qc(project.resolve(), video, receipts, diagnostic)
+    except (VideoTransactionError, OSError) as exc:
+        return {"state": "BLOCKED", "overall": "FAIL", "reason": str(exc),
+                "production_ready": False, "publish_authorized": False}
+
+
+def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     try:
         expected_w, expected_h, expected_aspect = _expected_canvas(project)
     except ValueError as exc:
         return {"state": "BLOCKED", "overall": "FAIL", "reason": str(exc)}
-    if target:
-        filename = target if target.lower().endswith(".mp4") else f"{target}.mp4"
-        final = project / "final" / filename
-    else:
-        easel_vid = project / "final" / "easel.mp4"
-        final = easel_vid if easel_vid.exists() else project / "final" / "final.mp4"
-    target_name = Path(target).stem if target else final.stem
-    receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
+    target_name = final.stem
+
+    def emit(checks, *, graded_video_sha256=None):
+        return _emit(project, checks, target_name, receipts=receipts,
+                     diagnostic=diagnostic, graded_video_sha256=graded_video_sha256)
 
     checks = [{"id": "_video", "ok": True, "severity": "INFO", "path": str(final)}]
 
@@ -518,7 +516,7 @@ def qc(project: Path, target: str = "") -> dict:
             "severity": "FAIL",
             "msg": f"final.mp4 not found at {final}",
         })
-        return _emit(project, checks, target_name)
+        return emit(checks)
 
     # 2) file size
     try:
@@ -526,7 +524,7 @@ def qc(project: Path, target: str = "") -> dict:
         size = final.stat().st_size
     except OSError:
         checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL"})
-        return _emit(project, checks, target_name)
+        return emit(checks)
     checks.append({
         "id": "file_size", "ok": size >= MIN_FILE_BYTES,
         "severity": "FAIL" if size < MIN_FILE_BYTES else "PASS",
@@ -542,7 +540,7 @@ def qc(project: Path, target: str = "") -> dict:
         "severity": "FAIL" if not parse_ok else "PASS",
     })
     if not parse_ok:
-        return _emit(project, checks, target_name)
+        return emit(checks)
 
     streams = meta.get("streams", [])
     video = primary_video_stream(meta) or {}
@@ -550,7 +548,7 @@ def qc(project: Path, target: str = "") -> dict:
     coverage = video_timeline_check(final, meta)
     checks.append(coverage)
     if not coverage["ok"]:
-        return _emit(project, checks, target_name)
+        return emit(checks)
 
     width = video.get("width", 0)
     height = video.get("height", 0)
@@ -783,12 +781,11 @@ def qc(project: Path, target: str = "") -> dict:
     if not current:
         checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL",
                        "code": "MEDIA_CHANGED_DURING_QC"})
-    return _emit(project, checks, target_name,
-                 graded_video_sha256=input_sha if current else None)
+    return emit(checks, graded_video_sha256=input_sha if current else None)
 
 
 def _emit(project: Path, checks: list[dict], target_name: str = "", *,
-          graded_video_sha256: str | None = None) -> dict:
+          receipts: Path, diagnostic: bool, graded_video_sha256: str | None = None) -> dict:
     severity_rank = {"FAIL": 3, "WARN": 2, "INFO": 1, "PASS": 0}
     overall = "PASS"
     for c in checks:
@@ -832,9 +829,13 @@ def _emit(project: Path, checks: list[dict], target_name: str = "", *,
                          else relative_label(project))
     out = canonical
 
+    if diagnostic:
+        out.update({"diagnostic_only": True, "production_ready": False,
+                    "publish_authorized": False,
+                    "receipt_scope": "project://" + receipts.relative_to(project).as_posix()})
     suffix = f"-{target_name}" if target_name else ""
-    json_path = project / "receipts" / f"qc-report{suffix}.json"
-    md_path = project / "receipts" / f"qc-report{suffix}.md"
+    json_path = receipts / f"qc-report{suffix}.json"
+    md_path = receipts / f"qc-report{suffix}.md"
     json_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
 
     lines = [f"# QC Report — {project.name}", "", f"**Video**: `{target_name}`", "", f"**Overall**: `{overall}`", ""]
@@ -852,7 +853,6 @@ def _emit(project: Path, checks: list[dict], target_name: str = "", *,
         lines.append(f"| {c['id']} | {status} | {sev} | {detail} |")
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    print(json.dumps(out, indent=2, ensure_ascii=False))
     return out
 
 
@@ -886,6 +886,7 @@ def main() -> int:
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
     return 1 if result.get("state") == "BLOCKED" or result.get("overall") == "FAIL" else 0
 
 
