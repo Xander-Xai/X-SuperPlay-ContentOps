@@ -604,6 +604,13 @@ def scaffold(root, manifest_path, *, confirm=False):
                 "notes": "Scaffold only. Fill and review every field before packaging.",
             }
             payload = (json.dumps(post, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            project_yaml = project / "project.yaml"
+            if not project_yaml.exists():
+                creations.append((
+                    project_yaml,
+                    f"schema: contentops.project/v1\naccount_slug: {account}\n".encode("utf-8"),
+                    "X project identity",
+                ))
         else:
             destination = project / "brief.json"
             try:
