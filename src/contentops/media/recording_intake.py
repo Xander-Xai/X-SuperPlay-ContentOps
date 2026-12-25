@@ -36,6 +36,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import os
+import shutil
+import tempfile
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -137,14 +141,20 @@ def _load_json(path: Path) -> Optional[Dict[str, Any]]:
 
 
 def _project_yaml_scalar(project: Path, key: str) -> str:
-    path = project / "project.yaml"
-    if not path.is_file():
+    import yaml
+    from contentops.workflow.m5_transaction import _safe
+    try:
+        text = _safe(project,"project.yaml").read_text(encoding="utf-8")
+        node = yaml.compose(text,Loader=yaml.SafeLoader)
+        if not isinstance(node,yaml.MappingNode):
+            return ""
+        if sum(getattr(k,"value",None)==key for k,_ in node.value)!=1:
+            return ""
+        data = yaml.safe_load(text)
+        value = data.get(key)
+        return value if isinstance(value,str) else ""
+    except (OSError, ValueError, TypeError, RuntimeError, yaml.YAMLError):
         return ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        stripped = line.strip()
-        if stripped.startswith(f"{key}:"):
-            return stripped.split(":", 1)[1].strip().strip("'\"")
-    return ""
 
 
 def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[str, Any]:
@@ -156,12 +166,16 @@ def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[s
     project = Path(project)
     slug = _project_yaml_scalar(project, "account_slug")
     root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[3]
-    if not slug:
+    if not slug or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
         return {"declared": False, "slug": "", "manual_recording": "",
                 "evidence_mode": "", "reason": "project.yaml 未声明 account_slug"}
-    dna_path = root / "config" / "accounts" / f"{slug}.json"
-    dna = _load_json(dna_path)
-    if dna is None:
+    from contentops.media.media_paths import checked_asset_path
+    try:
+        dna_path = checked_asset_path(f"config/accounts/{slug}.json",repo_root=root)
+        dna = _load_json(dna_path)
+    except (OSError,ValueError):
+        dna = None
+    if dna is None or dna.get("slug") != slug:
         return {"declared": False, "slug": slug, "manual_recording": "",
                 "evidence_mode": "", "reason": f"账号 DNA 不可读: config/accounts/{slug}.json"}
     evidence = dna.get("evidence") if isinstance(dna.get("evidence"), dict) else {}
@@ -171,13 +185,27 @@ def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[s
         "manual_recording": str(evidence.get("manual_recording") or ""),
         "evidence_mode": str(evidence.get("mode") or ""),
         "reason": "",
+        "dna_sha256": _sha(dna_path),
     }
+
+
+def local_video_input_args(path: Path) -> tuple[str, ...]:
+    """Restrict the supplied local recording to a video-container demuxer.
+
+    Do not let a file renamed to .mp4 be interpreted as a remote playlist.
+    """
+    suffix = path.suffix.lower()
+    if suffix in {".mp4",".mov",".m4v"}:
+        return ("-protocol_whitelist","file,pipe","-f","mov","-enable_drefs","0")
+    if suffix in {".mkv",".webm"}:
+        return ("-protocol_whitelist","file,pipe","-f","matroska")
+    raise RecordingIntakeError("RECORDING_FILE_UNSUPPORTED")
 
 
 def _default_probe(path: Path) -> Dict[str, Any]:
     from contentops.media.transport import ffprobe_json
 
-    return ffprobe_json(path)
+    return ffprobe_json(path,input_args=local_video_input_args(path))
 
 
 def _measure(probe: Mapping[str, Any]) -> Dict[str, Any]:
@@ -188,17 +216,23 @@ def _measure(probe: Mapping[str, Any]) -> Dict[str, Any]:
     except (TypeError, ValueError):
         duration = 0.0
     video: Dict[str, Any] = {}
-    for stream in probe.get("streams") or []:
-        if isinstance(stream, dict) and stream.get("codec_type") == "video":
-            video = stream
-            break
+    from contentops.media.video_qc import primary_video_stream
+    video = primary_video_stream(dict(probe)) or {}
+    try:
+        picture_duration = float(video.get("duration") or 0)
+        if math.isfinite(picture_duration) and picture_duration > 0:
+            duration = picture_duration
+    except (TypeError, ValueError):
+        pass
     width = int(video.get("width") or 0)
     height = int(video.get("height") or 0)
-    if duration <= 0:
+    if not math.isfinite(duration) or duration <= 0:
         try:
             duration = float(video.get("duration") or 0)
         except (TypeError, ValueError):
             duration = 0.0
+    if not math.isfinite(duration) or width <= 0 or height <= 0:
+        raise RecordingIntakeError("录像主画轨或真实尺寸不可测")
     return {"duration_s": round(duration, 3), "width": width, "height": height,
             "codec": str(video.get("codec_name") or "unknown")}
 
@@ -214,6 +248,8 @@ def _crop_verdict(crop: Optional[Mapping[str, Any]], width: int, height: int) ->
         if value < 0:
             return "CROP_INVALID"
     if crop["width"] <= 0 or crop["height"] <= 0:
+        return "CROP_INVALID"
+    if width <= 0 or height <= 0:
         return "CROP_INVALID"
     if width and height:
         if crop["x"] + crop["width"] > width or crop["y"] + crop["height"] > height:
@@ -239,7 +275,8 @@ def _known_claims(project: Path) -> Optional[Set[str]]:
 
 
 def _read_manifest(project: Path) -> Dict[str, Any]:
-    path = project / MANIFEST
+    from contentops.workflow.m5_transaction import _safe
+    path = _safe(project, MANIFEST)
     if not path.is_file():
         return {
             "schema": MANIFEST_SCHEMA,
@@ -295,13 +332,14 @@ def _receipt(project: Path, request: RecordingRequest, policy: Mapping[str, Any]
 
 def _write_receipt(project: Path, payload: Dict[str, Any]) -> Path:
     target = project / RECEIPT
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                      encoding="utf-8")
+    from contentops.workflow.m5_transaction import _safe, _dir, _atomic_json
+    target = _safe(project, RECEIPT)
+    _dir(project, RECEIPT.parent)
+    _atomic_json(target, payload)
     return target
 
 
-def intake(project: Path, request: RecordingRequest, *,
+def _intake(project: Path, request: RecordingRequest, *,
            repo_root: Optional[Path] = None,
            probe: Optional[Callable[[Path], Mapping[str, Any]]] = None,
            apply: bool = True,
@@ -353,8 +391,9 @@ def intake(project: Path, request: RecordingRequest, *,
 
     # 2. The file itself.
     source = Path(request.path).expanduser()
-    if not source.is_file():
-        return block("FILE_MISSING", f"找不到录屏文件：{source}")
+    from contentops.easel.path_safety import is_linklike
+    if not source.is_file() or is_linklike(source):
+        return block("FILE_MISSING", "找不到安全的本地录屏文件")
     if source.suffix.casefold() not in VIDEO_SUFFIXES:
         return block("FILE_UNSUPPORTED",
                      f"只接受 {sorted(VIDEO_SUFFIXES)} 的视频文件，收到 {source.suffix!r}")
@@ -362,7 +401,7 @@ def intake(project: Path, request: RecordingRequest, *,
     try:
         summary = _measure(measure(source))
     except Exception as exc:  # noqa: BLE001 - any probe failure is "cannot measure"
-        return block("PROBE_FAILED", f"无法测量录屏：{exc}。无法测量即无法证明，故不放行。")
+        return block("PROBE_FAILED", "无法测量录屏主画轨。无法测量即无法证明，故不放行。")
     if summary["duration_s"] < MIN_DURATION_S:
         return block("DURATION_INVALID",
                      f"录屏时长 {summary['duration_s']}s 低于可用下限 {MIN_DURATION_S}s")
@@ -372,7 +411,8 @@ def intake(project: Path, request: RecordingRequest, *,
         start = request.in_ms if request.in_ms is not None else 0
         end = request.out_ms if request.out_ms is not None \
             else int(summary["duration_s"] * 1000)
-        if start < 0 or end <= start or end > int(summary["duration_s"] * 1000) + 1:
+        if (type(start) is not int or type(end) is not int or start < 0 or end <= start
+                or end > int(summary["duration_s"] * 1000) + 1):
             return block("TRIM_OUT_OF_RANGE",
                          f"trim [{start}, {end}]ms 不在 0–{int(summary['duration_s'] * 1000)}ms 内")
 
@@ -413,6 +453,21 @@ def intake(project: Path, request: RecordingRequest, *,
     files: List[Dict[str, Any]] = []
     idempotent = existing is not None
     if existing is not None:
+        # The raw source id belongs to immutable bytes, not to the latest
+        # crop/claim declaration. A different window must be a derivative.
+        from contentops.media.media_paths import checked_asset_path
+        expected_trim = ([request.in_ms, request.out_ms]
+                         if request.in_ms is not None or request.out_ms is not None else None)
+        if (existing.get("crop") != request.crop or existing.get("trim_ms") != expected_trim
+                or existing.get("claim_ids") != claims or existing.get("source_ref") != request.source_ref):
+            return block("RECORDING_INTAKE_SCOPE_CHANGED",
+                         "原件已登记。使用派生入口选取不同的裁切/时间窗；不会重写原件或声称更新了其证据。")
+        try:
+            copied = checked_asset_path(existing["repo_path"], repo_root=root, project_root=project)
+            if existing.get("sha256") != digest or _sha(copied) != digest:
+                raise ValueError("recording changed")
+        except (OSError, KeyError, ValueError):
+            return block("RECORDING_SOURCE_CHANGED", "现存原件已改变或缺失")
         files.append({"asset_id": asset_id, "sha256": digest,
                       "repo_path": existing.get("repo_path"),
                       "source_name": source.name, "idempotent": True,
@@ -422,7 +477,7 @@ def intake(project: Path, request: RecordingRequest, *,
                       "trim_ms": [request.in_ms, request.out_ms]})
     elif not apply:
         planned = project / ASSET_DIR / \
-            f"{digest[:12]}-{_safe_name(source.name)}{source.suffix.casefold()}"
+            f"{digest[:24]}{source.suffix.casefold()}"
         reference = serialize_media_path(planned, repo_root=root, project_root=project)
         files.append({"asset_id": asset_id, "sha256": digest, "repo_path": reference,
                       "source_name": source.name, "idempotent": False, "planned": True,
@@ -431,19 +486,27 @@ def intake(project: Path, request: RecordingRequest, *,
                       "codec": summary["codec"], "crop": request.crop,
                       "trim_ms": [request.in_ms, request.out_ms]})
     else:
-        target_dir = project / ASSET_DIR
-        target_dir.mkdir(parents=True, exist_ok=True)
-        target = target_dir / f"{digest[:12]}-{_safe_name(source.name)}{source.suffix.casefold()}"
-        try:
-            target.resolve().relative_to(project)
-        except ValueError:
-            raise RecordingIntakeError("recording destination resolves outside the project")
-        if target.is_symlink():
-            raise RecordingIntakeError(f"refusing symlinked destination {target.name}")
-        target.write_bytes(source.read_bytes())
+        from contentops.workflow.m5_transaction import _safe, _dir, _atomic_json
+        target_dir = _dir(project, ASSET_DIR)
+        target = _safe(project, ASSET_DIR / f"{digest[:24]}{source.suffix.casefold()}")
+        if target.exists():
+            if _sha(target) != digest:
+                return block("RECORDING_SOURCE_CHANGED", "不会覆盖不同内容的原件")
+        else:
+            with tempfile.NamedTemporaryFile(prefix=".recording-", dir=target_dir, delete=False) as staged:
+                tmp = Path(staged.name)
+            try:
+                shutil.copyfile(source, tmp)
+                if _sha(tmp) != digest or _sha(source) != digest:
+                    return block("RECORDING_SOURCE_CHANGED", "复制期间源录屏改变")
+                _safe(project, target.relative_to(project))
+                if target.exists():
+                    return block("RECORDING_SOURCE_CHANGED", "原件路径被其他操作占用")
+                os.replace(tmp, target)
+            finally:
+                tmp.unlink(missing_ok=True)
         reference = serialize_media_path(target, repo_root=root, project_root=project)
         if reference is None:
-            target.unlink(missing_ok=True)
             return block("PATH_SERIALIZATION_FAILED",
                          "录屏落在仓库与项目根之外，无法生成可移植引用")
         row = {
@@ -468,10 +531,9 @@ def intake(project: Path, request: RecordingRequest, *,
             "notes": request.notes,
         }
         manifest["assets"].append(row)
-        manifest_path = project / MANIFEST
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-                                 encoding="utf-8")
+        manifest_path = _safe(project, MANIFEST)
+        _dir(project, MANIFEST.parent)
+        _atomic_json(manifest_path, manifest)
         files.append({"asset_id": asset_id, "sha256": digest, "repo_path": reference,
                       "source_name": source.name, "idempotent": False,
                       "duration_s": summary["duration_s"],
@@ -492,3 +554,17 @@ def intake(project: Path, request: RecordingRequest, *,
     if write:
         _write_receipt(project, payload)
     return payload
+
+
+def intake(project: Path, request: RecordingRequest, *,
+           repo_root: Optional[Path] = None,
+           probe: Optional[Callable[[Path], Mapping[str, Any]]] = None,
+           apply: bool = True, write: bool = True) -> Dict[str, Any]:
+    from contentops.workflow.m5_transaction import motion_import, packaging
+    project = Path(project).expanduser().resolve()
+    root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[3]
+    if trusted_project_root(project, root) is None:
+        raise RecordingIntakeError("project outside authorized roots")
+    scope = motion_import(project) if apply or write else packaging(project, write=False)
+    with scope:
+        return _intake(project, request, repo_root=root, probe=probe, apply=apply, write=write)

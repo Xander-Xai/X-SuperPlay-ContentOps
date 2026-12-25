@@ -45,6 +45,7 @@ from typing import List, Optional, Tuple, Union
 __all__ = [
     "PROJECT_SCHEME",
     "REPO_SCHEME",
+    "checked_asset_path",
     "is_logical_path",
     "logical_prefix_map",
     "resolve_media_path",
@@ -170,6 +171,39 @@ def resolve_media_path(
         f"carry an absolute path; use {REPO_SCHEME}<path> or {PROJECT_SCHEME}<path>."
     )
 
+
+
+def checked_asset_path(reference: str, *, repo_root: PathLike,
+                       project_root: Optional[PathLike] = None) -> Path:
+    """Resolve canonical asset labels without following links or parent traversal.
+
+    Old repository-relative labels keep their meaning. New project-local
+    media can move with an authorized project without exposing a host path.
+    """
+    from pathlib import PureWindowsPath
+    from contentops.easel.path_safety import is_linklike
+    if not isinstance(reference, str) or not reference or "\x00" in reference:
+        raise ValueError("invalid asset reference")
+    if reference.startswith(PROJECT_SCHEME):
+        if project_root is None:
+            raise ValueError("project-relative asset requires its project root")
+        base, relative = Path(project_root).resolve(), reference[len(PROJECT_SCHEME):]
+    elif reference.startswith(REPO_SCHEME):
+        base, relative = Path(repo_root).resolve(), reference[len(REPO_SCHEME):]
+    else:
+        base, relative = Path(repo_root).resolve(), reference
+    raw = Path(relative.replace("\\", "/"))
+    if (not raw.parts or raw.is_absolute() or PureWindowsPath(relative).drive
+            or ".." in raw.parts or ":" in relative):
+        raise ValueError("unsafe asset reference")
+    target = base
+    for part in raw.parts:
+        target = target / part
+        if is_linklike(target):
+            raise ValueError("linked asset reference")
+    if not target.is_file() or not target.resolve().is_relative_to(base):
+        raise ValueError("asset file missing or outside its root")
+    return target
 
 def logical_prefix_map(
     *, repo_root: PathLike, project_root: Optional[PathLike] = None

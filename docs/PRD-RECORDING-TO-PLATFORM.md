@@ -2,7 +2,7 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
-> Last verified: 2026-12-25 (video-chain candidate #423, not merged). Native video slots now reuse the approved mother Brief and neutral Bundle; each has a distinct project, target and local review/delivery. Recording, account rights and public publication boundaries remain unchanged.
+> Last verified: 2026-12-25 (video-chain candidate #423, not merged). Native video slots now reuse the approved mother Brief and neutral Bundle; each has a distinct project, target and local review/delivery. AB05 now connects physical silent cropped/trimmed/redacted recording derivatives after exact owner visual-rights review; originals remain private; account restrictions and manual publishing unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). 本分支仅补充图文风格样本读取（`style_samples`），未改动录屏证据、账号权限、语言约束或人工发布要求。
 > Last verified: 2026-12-22 (PR #405). 两个账号各自声明 `x_editorial` 栏目。中文账号 `x-superplay-1024` 使用 `ai_exploration`，英文账号 `x-superplay-future-intelligence` 使用 `engineering_breakdown`。两者的发布用户名均为 `null`（`UNKNOWN`），可在本地起草。登记发布链接前，须将对应账号的用户名确认为 `CONFIRMED`。录屏证据、授权和人工发布要求保持不变。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.
@@ -160,7 +160,7 @@ sources/assets.json  (kind=recording, evidence_capable=true, 边界声明)
 | ID | 需求 | 验收信号 | 风险 | 里程碑 |
 |---|---|---|---|---|
 | FR-REC-01 | 新增录屏入场门：读 `project.yaml` 的 `account_slug` → 读账号 DNA 的 `evidence.manual_recording` → `FORBIDDEN` 直接 `REFUSED`，`ALLOWED_CROPPED` 缺裁切矩形即 `BLOCKED`，未声明账号即 `BLOCKED` | `python scripts/ingest_recording.py --project <p> --file <f> --claim <id>` 四种路径各有明确 verdict | L2 | R1 ✅ |
-| FR-REC-02 | 入场即登记为**可作证据**：`type=recording`、`origin=SELF_CAPTURED`、`evidence_capable=true`、`distribution_authorized=false`、`requires_human_review=true`；不得改动既有行的语义 | `sources/assets.json` 新增行字段齐全；`cut_qc` 的 70% 门可被真实录屏满足 | L2 | R1 ✅ |
+| FR-REC-02 | 入场即登记为**可作证据**：`type=recording`、`origin=SELF_CAPTURED`、`evidence_capable=true`、`distribution_authorized=false`、`requires_human_review=true`；不得改动既有行的语义 | `sources/assets.json` 新增原件行仅供私有溯源；实际经过派生和具名审查的录屏才可满足时长比例门（Draft #423 AB05） | L2 | R1 ✅ |
 | FR-REC-03 | 每条录屏必须绑定 `claim_id`（口播声称的那条事实）；绑定不存在的 claim → `BLOCKED` | 回执 `bindings[]` 与 `script/claim-map.json` 一致 | L2 | R1 ✅ |
 | FR-REC-04 | 裁切矩形必须在源画面内，且必须在回执里留档，供人审「桌面/弹窗/凭据是否被裁掉」 | 越界矩形 → `BLOCKED CROP_OUT_OF_BOUNDS`；回执含 `crop` 与 `frame_size` | L2 | R1 ✅ |
 | FR-REC-05 | 回执 `receipts/recording-intake.json` 恒含 `production_ready:false`、`publish_authorized:false` | schema 校验 + 单测 | L1 | R1 ✅ |

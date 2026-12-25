@@ -318,11 +318,24 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             missing_assets.append(f"{placement}: asset {asset_id!r} is not registered")
             return ""
         repo_path = str(asset.get("repo_path") or "")
-        target = resolve_label(repo_path, root) if repo_path else None
-        if target is None or not target.is_file():
-            missing_assets.append(f"{asset_id}: file missing: {repo_path}")
-        elif not asset.get("sha256") or _sha256(target) != str(asset.get("sha256")):
-            missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
+        from contentops.media.media_paths import checked_asset_path
+        from contentops.media.recording_derivative import (recording_path, derivative_recording,
+                                                           verify_registered, raw_source_digests)
+        try:
+            target = checked_asset_path(repo_path,repo_root=root,project_root=project)
+            if derivative_recording(asset):
+                verify_registered(project,root,asset)
+            elif recording_path(target,project):
+                raise ValueError("RECORDING_DERIVATIVE_REVIEW_REQUIRED")
+        except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
+            target = None
+            missing_assets.append(f"{asset_id}: missing/unsafe visual or unreviewed recording ({str(exc).split(':')[0]})")
+        if target is not None:
+            actual_sha = _sha256(target)
+            if actual_sha in raw_source_digests(assets.values()):
+                missing_assets.append(f"{asset_id}: RECORDING_RAW_ALIAS_FORBIDDEN")
+            if not asset.get("sha256") or actual_sha != str(asset.get("sha256")):
+                missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
         local_preview = is_valid_local_preview_asset(asset, project, root)
         if (asset.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED"}
                 and not local_preview):

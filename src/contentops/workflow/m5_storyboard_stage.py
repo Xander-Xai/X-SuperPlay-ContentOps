@@ -234,7 +234,7 @@ def stage_storyboard(
     try:
         shots = build_shots(lines=storyboard_lines,
                             narration_lines=narration["lines"],
-                            assets=assets, repo_root=repo_root,
+                            assets=assets, repo_root=repo_root, project_root=project,
                             visual_shots=storyboard_visuals)
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
@@ -242,10 +242,14 @@ def stage_storyboard(
     if explicit_roll:
         from contentops.media.storyboard_adapter import check_roll_media_window
         try:
+            from contentops.media.recording_derivative import verify_selected_shot
             for shot in shots:
                 shot["source_window"] = check_roll_media_window(shot, assets[shot["asset_id"]],
-                                                                 repo_root, inspect=True)
-        except (StoryboardContractError, OSError, ValueError, TypeError, KeyError) as exc:
+                                                                 repo_root, inspect=True,project=project)
+                recording = verify_selected_shot(project,repo_root,shot)
+                if recording is not None:
+                    shot["recording_review"] = recording
+        except (StoryboardContractError, OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
             raise blocked_error(str(exc)) from None
     if set(imported_clips) - {str(shot.get("shot_id") or "") for shot in shots}:
         raise blocked_error("HyperFrames motion receipt is not used by the current storyboard")

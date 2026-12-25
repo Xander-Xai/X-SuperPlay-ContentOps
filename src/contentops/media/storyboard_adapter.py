@@ -204,6 +204,10 @@ def validate_visual_asset(row: Dict[str, Any], line: Dict[str, Any],
         raise StoryboardContractError("RECORDING_DERIVATIVE_REVIEW_REQUIRED: the raw intake crop/time is not a rendered and reviewed derivative")
     if scope == "CLAIM_VERIFICATION_ONLY" or asset.get("media_use_authorized") is False:
         raise StoryboardContractError("VISUAL_MATERIAL_EVIDENCE_ONLY: review the actual visual-use rights")
+    from contentops.media.recording_derivative import derivative_recording
+    if derivative_recording(asset) and (
+            not strict or row.get("motion_mode") != "SOURCE" or line.get("claim") not in asset.get("claim_ids",[])):
+        raise StoryboardContractError("RECORDING_REVIEWED_CLAIM_SOURCE_REQUIRED")
     declared_roles = asset.get("visual_role_allowlist")
     if declared_roles is not None and (not isinstance(declared_roles, (list, tuple))
                                       or role not in declared_roles):
@@ -274,6 +278,7 @@ def build_shots(*,
                 narration_lines: Sequence[Dict[str, Any]],
                 assets: Dict[str, Any],
                 repo_root: Path,
+                project_root: Path | None = None,
                 require_video_exists: bool = True,
                 visual_shots: Sequence[Dict[str, Any]] | None = None) -> List[Dict[str, Any]]:
     """Map semantic narration to one or more visual placements.
@@ -388,9 +393,12 @@ def build_shots(*,
             source_type = str(asset.get("type", "")).lower()
             duration = _positive_duration(timing.get("duration"), segment_id)
             video = is_video(reference, source_type)
-            if video and require_video_exists and not (repo_root / reference).is_file():
-                raise StoryboardContractError(
-                    f"asset {asset_id!r} is declared as a clip but missing on disk: {reference}")
+            if video and require_video_exists:
+                from contentops.media.media_paths import checked_asset_path
+                try:
+                    checked_asset_path(reference,repo_root=repo_root,project_root=project_root)
+                except (OSError,ValueError):
+                    raise StoryboardContractError(f"asset {asset_id!r} is declared as a clip but missing or unsafe on disk") from None
             shot_id = str(row.get("shot_id") or f"{asset_id}__{index + 1:03d}-{sub_index + 1:02d}")
             if shot_id in used_shot_ids:
                 raise StoryboardContractError(f"duplicate shot_id {shot_id!r}")
@@ -430,19 +438,12 @@ def build_shots(*,
     return shots
 
 
-def _roll_media_file(repo_root: Path, reference: str) -> Path:
-    from contentops.easel.path_safety import is_linklike
-    raw = Path(reference)
-    if raw.is_absolute() or ".." in raw.parts or not raw.parts:
-        raise StoryboardContractError("AB_ROLL_MEDIA_PATH_INVALID")
-    path = repo_root
-    for part in raw.parts:
-        path = path / part
-        if is_linklike(path):
-            raise StoryboardContractError("AB_ROLL_MEDIA_PATH_INVALID")
-    if not path.is_file() or not path.resolve().is_relative_to(repo_root.resolve()):
-        raise StoryboardContractError("AB_ROLL_MEDIA_MISSING")
-    return path
+def _roll_media_file(repo_root: Path, reference: str, project: Path | None = None) -> Path:
+    from contentops.media.media_paths import checked_asset_path
+    try:
+        return checked_asset_path(reference,repo_root=repo_root,project_root=project)
+    except (OSError, ValueError):
+        raise StoryboardContractError("AB_ROLL_MEDIA_PATH_INVALID_OR_MISSING") from None
 
 
 def _media_sha(path: Path) -> str:
@@ -454,7 +455,7 @@ def _media_sha(path: Path) -> str:
 
 
 def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_root: Path,
-                            *, inspect: bool) -> Dict[str, Any]:
+                            *, inspect: bool, project: Path | None = None) -> Dict[str, Any]:
     """Actual source coverage cannot be inferred from a timeline or file name.
 
     The first cut window starts at 0 in an already-normalized clip. Explicit
@@ -462,7 +463,7 @@ def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_ro
     loop/freeze a short demonstration to satisfy a longer narrative interval.
     """
     reference = str(asset.get("repo_path") or "")
-    path = _roll_media_file(repo_root, reference)
+    path = _roll_media_file(repo_root, reference, project)
     if (shot.get("source") != reference or (shot.get("video") or shot.get("image")) != reference
             or not isinstance(asset.get("sha256"), str)
             or _media_sha(path) != asset["sha256"]):
@@ -536,16 +537,20 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
                 or (shot.get("video") and shot.get("audio_mode") != "dub")
                 or shot.get("asset_id") != selected or selected not in assets):
             raise StoryboardContractError("AB_ROLL_STORYBOARD_STALE")
-        measured = check_roll_media_window(shot, assets[selected], repo_root, inspect=False)
+        measured = check_roll_media_window(shot, assets[selected], repo_root, inspect=False,project=project)
         if shot.get("source_window") != measured:
             raise StoryboardContractError("AB_ROLL_MEDIA_WINDOW_STALE")
         # Include the *planned* source used by an animation as well as its
         # selected generated output. Neither may become stale at delivery.
         source = assets[plan["asset_id"]]
-        source_sha = _media_sha(_roll_media_file(repo_root, str(source.get("repo_path") or "")))
+        source_sha = _media_sha(_roll_media_file(repo_root, str(source.get("repo_path") or ""),project))
         if source_sha != source.get("sha256"):
             raise StoryboardContractError("AB_ROLL_MEDIA_IDENTITY_CHANGED")
         output[shot_id] = {"selected": selected, "planned_source_sha256": source_sha, "window": measured}
+        from contentops.media.recording_derivative import verify_selected_shot
+        recording = verify_selected_shot(project,repo_root,shot)
+        if recording is not None:
+            output[shot_id]["recording_review"] = recording
     return output
 
 

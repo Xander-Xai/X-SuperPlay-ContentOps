@@ -673,6 +673,24 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             {k: v for k, v in shot.items() if k != "caption"}
             for shot in no_sub.get("shots", [])
         ]
+        # Only a reviewed physical recording derivative may enter the pinned
+        # composer. Project-local logical paths become host paths in the
+        # ephemeral execution plan, never in the authored storyboard/receipt.
+        from contentops.media.recording_derivative import verify_selected_shot
+        from contentops.media.media_paths import checked_asset_path, is_logical_path
+        try:
+            for authored,rendered in zip(json.loads(source_bytes.decode("utf-8")).get("shots",[]),no_sub["shots"]):
+                verify_selected_shot(project,ROOT,authored)
+                key = "video" if rendered.get("video") else "image"
+                value = rendered.get(key)
+                if isinstance(value,str) and is_logical_path(value):
+                    actual = checked_asset_path(value,repo_root=ROOT,project_root=project)
+                    rendered[key] = str(actual)
+                    if key == "video" and rendered.get("image") == value:
+                        rendered["image"] = str(actual)
+        except (ValueError,OSError,RuntimeError,KeyError,TypeError):
+            return {"status":"BLOCKED","stage":"recording_derivative",
+                    "reason":"RECORDING_SELECTED_DERIVATIVE_UNVERIFIED","compose_attempt":run}
         if candidate_dir is None:
             env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
         else:
@@ -1072,7 +1090,9 @@ def _candidate_inputs(project: Path) -> tuple[dict, list[dict], str]:
                          "rights_basis": "LOCAL_PREVIEW" if preview else rights.get("license_id")})
         return str(path)
 
+    from contentops.media.recording_derivative import verify_selected_shot
     for shot in shots:
+        verify_selected_shot(project,ROOT,shot)
         # Upstream prefers video when both fields are present.
         media_key = "video" if shot.get("video") else "image"
         shot[media_key] = resolve_media(shot.get(media_key), "visual")

@@ -700,5 +700,27 @@ segment_id 对应口播；`roll: A_ROLL | B_ROLL`；`visual_role: proof | demo |
 原始录屏中的 crop/trim 声明不是实际脱敏，不能通过手改权限入镜。
 SOURCE 保留原选材，ANIMATE 仅处理明确的镜头；使用本次实际选中素材，按解码画轨测可用窗口，
 短片不能循环/冻帧冒充长证明。显式镜头跟随已审旁白（dub），不得误混入原声。
-当前选片、时间窗及素材绑定改变须重新验收。首批仍是工程证据，真实裁切录屏审核、图库实际许可、
-真人完整音画及平台验收在后续任务和本人授权范围，不宣称已完成。
+当前选片、时间窗及素材绑定改变须重新验收。录屏实体派生已接入本 Draft 的程序主链；真实录屏和完整的本人脱敏、权利审查、图库实际许可、
+真人完整音画及平台验收仍然独立，不宣称已完成。
+
+#### AB05 录屏 → 实体派生 → 可用画面（Draft #423）
+
+使用实际目标平台的本地私有项目。1024 允许裁切录屏，未来智能仍禁止手动录屏。
+先登记本人提供的真实原件，绑定经核实的事实和录屏展示来源；再选取真实空间/时间范围：
+
+```sh
+python scripts/ingest_recording.py --project <本地项目> --file <本人录屏> --claim C-01 --source-ref <录屏来源> --crop 32,24,64,48 --in-ms 500 --out-ms 2500
+python scripts/ingest_recording.py --project <本地项目> --derive-from <原件ID> --in-ms 1000 --out-ms 2500 --redact 16,12,16,16
+```
+
+裁切、遮挡使用偶数像素，遮挡是裁切后的坐标；目前仅支持已明确归一化、零起点、正方像素、无旋转、
+恒定帧率录屏。未知或变帧时钟阻断，不自动补帧。派生只有静音画轨，旁白仍走独立已审音源。
+完整观看准确的派生片后，由本人填写输出中的 `unapproved_review_template`（建议本地权利记录路径）：
+具名、时间、实际媒体许可，完整审片、隐私清除、事实语境保留和画面使用权；不可代签或自动填 true。
+
+```sh
+python scripts/ingest_recording.py --project <本地项目> --register-cut <派生ID> --review-evidence receipts/recording-derivatives/<派生ID>.review.json
+```
+
+已登记派生 ID 才能填入原 asset-map 与同一事实的 SOURCE 镜头，原件、旁路别名、原件音轨不能入镜。
+源/事实/审核/转换参数与真实派生改变即失效。真实本人录屏和完整审核仍必需，不授权发布。

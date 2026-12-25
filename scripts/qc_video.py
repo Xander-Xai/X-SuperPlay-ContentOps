@@ -733,10 +733,21 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
                 if str(asset.get("type") or "").lower() not in REAL_SOURCE_TYPES:
                     continue
                 rel = asset.get("repo_path")
-                target = (ROOT / rel) if rel else (project / str(asset.get("path") or ""))
-                if rel or asset.get("path"):
-                    if target.is_file():
+                from contentops.media.recording_derivative import (raw_recording, recording_path,
+                                                                   derivative_recording, verify_registered)
+                from contentops.media.media_paths import checked_asset_path
+                if raw_recording(asset):
+                    continue
+                try:
+                    target = checked_asset_path(rel,repo_root=ROOT,project_root=project) if rel else project / str(asset.get("path") or "")
+                    if derivative_recording(asset):
+                        verify_registered(project,ROOT,asset,require_ledger=True)
+                    elif recording_path(target,project):
+                        continue
+                    if (rel or asset.get("path")) and target.is_file():
                         declared += 1
+                except (OSError,ValueError,RuntimeError,KeyError,TypeError):
+                    continue
         except (OSError, ValueError):
             declared = 0
     checks.append({

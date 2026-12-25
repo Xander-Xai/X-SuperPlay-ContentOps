@@ -83,6 +83,7 @@
       "doc": "docs/PRD-RECORDING-TO-PLATFORM.md",
       "code": [
         "src/contentops/media/recording_intake.py",
+        "src/contentops/media/recording_derivative.py",
         "scripts/ingest_recording.py",
         "config/accounts/",
         "config/platforms/video-platforms.yaml",
@@ -163,7 +164,17 @@
         "src/contentops/workflow/m5_motion_stage.py",
         "src/contentops/workflow/m5_storyboard_stage.py",
         "src/contentops/media/recording_intake.py",
-        "src/contentops/media/stock_media.py"
+        "src/contentops/media/stock_media.py",
+        "src/contentops/media/recording_derivative.py",
+        "src/contentops/media/media_paths.py",
+        "src/contentops/workflow/m5_asset_stage.py",
+        "src/contentops/workflow/m5_script_stage.py",
+        "scripts/ingest_recording.py",
+        "scripts/assemble_easel.py",
+        "scripts/qc_video.py",
+        "src/contentops/media/real_source_duration.py",
+        "src/contentops/media/video_qc.py",
+        "src/contentops/media/transport.py"
       ]
     }
   ],

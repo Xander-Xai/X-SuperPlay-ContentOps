@@ -2,7 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> Last verified: 2026-12-22. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
+> Last verified: 2026-12-25. Both `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` and `docs/SPEC-VIDEO-AROLL-BROLL.md` are tracked non-Tier-1 contracts; their code paths are registered in `config/docs/doc-freshness.json` and both appear in the documentation index. The A/B-roll entry includes the existing recording, derivative, M5 and stock-media paths. A code move under their globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not
 > aspirational: a tracked doc carries the date it was verified against, and CI

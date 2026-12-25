@@ -1,6 +1,6 @@
-# 视频 A-roll / B-roll 制作专项（Spark / Spec）
+# 视频 A-roll / B-roll 制作专项（SPEC）
 
-> Last verified: 2026-12-25. Draft #423, not main. 以 main `bf1a62f2` 与专项启动时的 Draft `9ffa7cf6` 为基线。此文件是可执行契约及验收计划，不是已实现/真实运营报告。
+> Last verified: 2026-12-25. Draft #423, not main. 以 main `bf1a62f2` 与专项启动时的 Draft `9ffa7cf6` 为基线。此文件是可执行契约及验收计划，不是已实现/真实运营报告。AB01–05 的下述程序证据仅属 Draft #423，不是已合入主线。
 
 关联任务：[VNext #251](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/251) · [分镜与字幕 #290](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290) · [唯一视频候选 #423](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/423)。图文/视频仍仅两条生产主线；不再造素材库、渲染器或发布系统。
 
@@ -16,7 +16,7 @@
 
 **复用已有数据**：`visual_shots` 继续用 `shot_id`、`segment_id`、`asset_id`、`visual_role`（proof/demo/explain/context/transition）、`evidence_ref`、`duration_weight`、`variation`、`visual_focus`。专项显式声明每个镜头的 `roll: A_ROLL | B_ROLL`、`motion_mode: SOURCE | ANIMATE`；`visual_focus` 简洁写出这一镜头要让观众看到什么。一个 cue 可多镜，权重依据真实时间窗、绝不重排或覆盖时钟。同一素材重复要有不同有效用途。视频源必须为已准备的本地有效画轨；首批只支持从源首帧开始的真实时间窗，不允许猜任意源内起点、片长不足时循环或冻帧冒充证据，额外裁剪应先产真实派生文件。未声明的历史项目继续历史兼容，不计专项验收。
 
-素材以原签批的 `script/asset-map.json` placement→asset 映射及现有清单为唯一身份；作者在 bridge 的 `lines.json` `visual_shots` 中指定 shot_id/segment_id，并以 asset-map 为准，声明 asset_id 如存在必须相同。素材修改、图像/裁切/时间及实际选片改变须重新核证。SOURCE 不准被默认动效替换。当前显式 A/B-roll 视频以既有具名审过的实测旁白作唯一声轨，镜头原声默认 dub；需原生口播现场音的 A-roll 将来必须保留单独获权原声入口，先真实验证同步，不擅自混入素材音轨。ANIMATE 只生成/导入明确选择的解释镜头，不可将标为 proof 的真实素材偷换生成图；缺指定动画或可用运行时就阻断。直接 M5 入口与桥接使用同一字段容许集，拒绝未实现的 source_time_range/crop/trim/native audio 等声明不生效；暂仅消费经独立准备的已剪素材。显式计划的首尾必须覆盖实测时钟，只有常规时间舍入可容许，不能把未规划的静音/空镜尾巴偷塞入导出。新平台槽须先明确 A/B 规划，不将无声明旧样例判新项通过。
+素材以原签批的 `script/asset-map.json` placement→asset 映射及现有清单为唯一身份；作者在 bridge 的 `lines.json` `visual_shots` 中指定 shot_id/segment_id，并以 asset-map 为准，声明 asset_id 如存在必须相同。素材修改、图像/裁切/时间及实际选片改变须重新核证。SOURCE 不准被默认动效替换。当前显式 A/B-roll 视频以既有具名审过的实测旁白作唯一声轨，镜头原声默认 dub；需原生口播现场音的 A-roll 将来必须保留单独获权原声入口，先真实验证同步，不擅自混入素材音轨。ANIMATE 只生成/导入明确选择的解释镜头，不可将标为 proof 的真实素材偷换生成图；缺指定动画或可用运行时就阻断。直接 M5 入口与桥接使用同一字段容许集，拒绝未实现的 source_time_range/crop/trim/native audio 等声明不生效；仅消费经独立准备并审核的已剪素材；录屏通过下述唯一派生入口生成。显式计划的首尾必须覆盖实测时钟，只有常规时间舍入可容许，不能把未规划的静音/空镜尾巴偷塞入导出。新平台槽须先明确 A/B 规划，不将无声明旧样例判新项通过。
 
 ## 3. 实证与验收标准
 
@@ -33,7 +33,7 @@
 | AB09 | 四平台分发与运营 | 已审成品/平台原生包不等于草稿；合法的原生草稿能力、账号权利与回读逐个平台真实验，无则人工编发；链接/留存/有效观看、费用和 24h/72h/7d 反馈 |
 | AB10 | 回归/持续迭代 | 正反例同SHA、旧图文/视频不退、独立复验、三CI、缺运行时/本人授权标BLOCKED/NEEDS_OWNER_ACTION；首批工程就绪后实际作品而非无限架构 |
 
-分批闭环：优先 AB01–AB04 既有主链语义与证明/素材的安全断点；再做实际录屏派生与授权素材 AB05–AB06；AB07 真实本地审片、AB08 旧入口对齐、AB09 本人实际运营，AB10 贯穿。每批更新 #423/#251/#290 的精确 SHA/测试和未验项。没有实际授权声音、真实账户、本人审批或运行条件不伪造。
+分批闭环：AB01–AB04 已有离线程序证据；AB05 已有实体派生与主链程序证据（下述），仍须本人真实录屏及审片；下一批 AB06 授权素材；AB07 真实本地审片、AB08 旧入口对齐、AB09 本人实际运营，AB10 贯穿。每批更新 #423/#251/#290 的精确 SHA/测试和未验项。没有实际授权声音、真实账户、本人审批或运行条件不伪造。
 
 ## 4. 已核验的方案选择（不是集成宣称）
 
@@ -42,3 +42,13 @@
 - [FFmpeg trim/crop/setpts](https://ffmpeg.org/ffmpeg-filters.html) 和 [OBS Studio](https://github.com/obsproject/obs-studio)：保留当前手动录屏入口，优先实际处理既有获权片源，真实帧校验而非 crop 元数据；OBS 可让本人窗口采集，不能自动操作其私有屏幕。
 - [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo)：素材检索与按需本地素材结合可借鉴，仓已有 stock_media 通过四种渠道、预览、权利桥接及缓存。不得照搬仅关键词自动素材/自动上传/付费TTS；先修自身既有能力，库存只作补镜。
 - [B站科普创作者实作](https://www.bilibili.com/opus/1159151449166315544)：文案核实、逐句口语、分镜素材、动效曲线、封面/评论及反馈，作为专业流程参考而非抄用成片。[TikTok Creative Codes](https://ads.tiktok.com/business/en/creative-codes) 广告指南的 hook/body/close、竖屏和安全区可作视觉审查假设（不是抖音官方硬规则、不宣称其效果），B站知识内容不机械套相同节奏。
+
+
+## 5. AB05 实体录屏派生与接线（Draft #423，本地工程证据）
+
+本人的原始录屏只入场并保留（原件 SHA、独立账号、crop/最宽时间窗、来源及 claim）；原件登记的 SELF_CAPTURED 权限不是视觉使用许可。重复导入不能用新参数换掉旧权利；同原件的不同合法范围/claim 子集产生独立、内容寻址派生 ID。
+原有 `scripts/ingest_recording.py` 接续三个动作：`--file` → `--derive-from <raw-id>`（可在原入场范围内缩窄 crop/trim/claim，`--redact x,y,width,height` 可重复）→ 本人完整观看成品后，以返回的未批准 rights review 模板填写真实许可及录屏确认字段 → `--register-cut <derived-id> --review-evidence <项目相对路径>`。未审派生不加入可用资产清单；原件保留、不可选择；已审派生 ID 用原 asset-map 和显式 SOURCE 镜头，同期 claim 与正式 ClaimLedger 核验。真实文件位于项目本地，不外传或自动发布。
+
+物理 FFmpeg 裁切/时间窗重置/静态全不透明遮挡，使用无损 H.264 静音派生，剥除音频/字幕/数据流和源元数据。矩形以源显示像素为准；保守限定偶数坐标/边长、正方像素、无旋转、单可测主画轨、零起点和已实测恒定帧时钟；不接受未验证的VFR/旋转、宽范围越界或整个桌面冒充裁切。时间窗不自动补帧；比较实际PTS、帧数、时长、编码宽高、输出与同一滤镜计算的每个源帧SHA-256，实际每帧遮挡检查亮度和色度。核验原件/账号DNA/项目/claim/派生参数和输出的精确身份；使用现有 media-transform 及 rights review 记录（不是新台账）。人工审查必须绑定准确的派生/原件/变换回执/claim摘要和具名时间，确认完整观看、清除私密信息、语境保留并拥有画面使用权。仍需审查没有被定义遮挡框捕获的其他隐私和版权；技术检查不代替人审。注册或源/权利变动，主链重新核验。剪辑本身不授权发布。
+
+**离线程序证据**：自制三色连续画面 128×96、3秒、12fps；实体裁为64×48、[1,2.5)s、18帧/1.5秒；三帧像素证明边缘裁对、遮挡黑，全18帧遮挡及源滤镜/输出帧摘要验明。另同原件不同窗独立、旧原件不变、未审核/错 claim/错账号/别名原件/不符变换均拒。现有桥接→M5 source-only→storyboard→实际素材比例(75%)→当前交付/独立审签绑定实测；既有 CLI→合成包装器以明确上游替身实测实际输入与失败保旧片（非固定 Easel 真全片、非真实工作录屏）。真实1024录屏、本人完整审片、正常口播及账号原生平台验收仍 NOT_RUN/NEEDS_OWNER_ACTION；不得以本夹具算真实运营。合法真实原声不在本静音派生阶段支持。

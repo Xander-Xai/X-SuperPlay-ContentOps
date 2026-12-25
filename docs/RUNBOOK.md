@@ -974,7 +974,7 @@ gates. Existing historical scenes without this opt-in remain readable as
 historical evidence, not newly verified work.
 
 
-### Draft #423 A/B-roll placement contract (Spark)
+### Draft #423 A/B-roll placement contract (SPEC)
 
 See [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md). The reviewed
 `script/lines.json` may carry an ordered `visual_shots` alongside narration
@@ -995,6 +995,40 @@ video source windows are checked from decoded frames before assembly; a
 short clip must not be padded as a longer demonstration. Explicit visual
 clips use the reviewed narration spine (dub), not accidental source audio.
 An asset, current source window or reviewed shot change invalidates handoff.
-This is a local engineering contract. Authentic screened/cropped recording
-intake, real B-roll download rights, actual voiced works and platform acceptance
-still require the next planned steps and owner permission.
+This is a local engineering contract. Physical silent recording derivatives
+are now connected in this Draft; authentic recordings, actual rights and
+human review, stock downloads, voiced works and platform acceptance remain
+separate owner-controlled checks.
+
+#### AB05 recording → reviewed visual (Draft #423)
+
+Use the existing private/local project for the target platform. The 1024
+account permits cropped recordings; Future Intelligence still forbids manual
+recordings. First admit the actual owner-supplied recording, with a verified
+current claim and what it shows; next materialize the selected crop and
+range, e.g.:
+
+```sh
+python scripts/ingest_recording.py --project <local-project> --file <owner-recording> --claim C-01 --source-ref <recorded-source> --crop 32,24,64,48 --in-ms 500 --out-ms 2500
+python scripts/ingest_recording.py --project <local-project> --derive-from <raw-id> --in-ms 1000 --out-ms 2500 --redact 16,12,16,16
+```
+
+Coordinates are even pixels (redactions relative to the cropped frame).
+Use an explicitly prepared non-rotated, square-pixel, zero-origin CFR
+recording; unknown/variable timing is blocked in this contract. The
+derivative is silent; the project narration remains the separate spine.
+Preview the exact complete clip and inspect the returned `unapproved_review_template`;
+the creator fills the existing rights-review record at the suggested local path:
+real reviewer/date, actual media license and complete privacy, semantic
+context and inclusion-rights confirmations. Never auto-fill true. Then:
+
+```sh
+python scripts/ingest_recording.py --project <local-project> --register-cut <derived-id> --review-evidence receipts/recording-derivatives/<derived-id>.review.json
+```
+
+Use the admitted derived ID in the existing asset map and a SOURCE
+placement for its reviewed claim. No raw image, no original recording audio,
+no alternate filename pretending to be reviewed. Changed source/claim,
+privacy review, recipe or rendered bytes invalidates the existing authority.
+Real footage and complete author review are still required; this does not
+authorize publishing.

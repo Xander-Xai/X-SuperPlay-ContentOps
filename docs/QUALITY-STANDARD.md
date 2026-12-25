@@ -350,3 +350,11 @@ HyperFrames local imported motion: native size, silent real frames, source/claim
 
 
 **Explicit A/B-roll (Draft #423).** The same reviewed semantic cue and visual plan must survive the bridge, asset-role/claim binding, SOURCE/ANIMATE selection, actual decoded source coverage, storyboard and current handoff. Only actual evidence may be a proof shot; unrelated stock stays supplementary. The native silent fixture demonstrates selection/order/timeline only, not auditory quality, native source audio or a published work.
+
+**Recording derivatives (AB05, Draft #423).** A raw intake is retained for
+private provenance only. A selected recording must be the actual reviewed
+silent physical crop/time/redaction of its immutable source (exact
+frame composition measured and verified), with current account and claim,
+and a separate named full-clip privacy and rights confirmation. Unregistered
+raw aliases, stale review or mismatched frame/timing evidence fail closed.
+No automatic publishing or actual creator-approval claim from fixtures.
