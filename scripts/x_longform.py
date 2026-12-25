@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from x_post import Refusal, account_for, valid_status_url  # noqa: E402
 
-from contentops.platforms import graphic_brief, x_article_sync  # noqa: E402
+from contentops.platforms import x_article_sync  # noqa: E402
 from contentops.publish import x_formats  # noqa: E402
 from contentops.publish import x_posts_table  # noqa: E402
 from contentops.publish.x_paths import (  # noqa: E402
@@ -111,6 +111,7 @@ def action_new(project: Path, account: Dict[str, Any], content_id: str,
         raise Refusal("GRAPHIC_BUNDLE_BLOCKED", str(exc)) from None
     record: Dict[str, Any] = {
         "schema": SCHEMA,
+        "platform": "x",
         "account_slug": account.get("slug"),
         "content_id": content_id,
         "format": fmt,
@@ -137,6 +138,7 @@ def action_new(project: Path, account: Dict[str, Any], content_id: str,
         },
         "numbers": [],
         "media": [],
+        "visual_evidence_required": True,
         "deliverables": 0,
         "audience_job": "",
         "proof_grade": "",
@@ -195,6 +197,10 @@ def action_package(project: Path, account: Dict[str, Any], content_id: str) -> D
             "from a record whose research, facts and review are all current, not "
             "from an intention",
             issues)
+    try:
+        x_article_sync.check_manual_handoff_history(project, content_id)
+    except ValueError as exc:
+        raise Refusal(str(exc), "Preserve and reconcile the historical X bridge receipt before a new handoff.") from None
     package = write_package(Path(project), record, account)
     return {"action": "package", "content_id": content_id, "verdict": verdict,
             "delivery_verdict": delivery,
@@ -210,72 +216,13 @@ def action_sync_draft(
     *,
     session: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Sync a validated X Article record to X Articles draft via ``wechatsync:x``."""
-    project = Path(project).resolve()
-    record = _load_exact_longform(record_path(project, content_id), content_id)
-    if str(record.get("format") or "").strip().lower() != x_formats.ARTICLE:
-        raise Refusal(
-            "X_ARTICLE_FORMAT_REQUIRED",
-            f"{content_id} has format {record.get('format')!r}; wechatsync:x only syncs "
-            "X Articles drafts (format='article'). Use --package for Longer Posts.",
-        )
-    verdict = longform_verdict(record, account, root=project)
-    delivery = delivery_verdict(record, account, project)
-    if verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH":
-        issues = validate_delivery(record, account, project)
-        raise Refusal(
-            "SYNC_DRAFT_REFUSED",
-            f"{content_id} is {verdict} / {delivery}; all longform and delivery gates "
-            "must pass before syncing a draft to X Articles",
-            issues,
-        )
-    out_dir = project / "deliveries" / content_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
-        record, project_dir=project, out_path=out_dir / "x-article-sync.md",
-    )
-    screenshot_path = out_dir / "x-article-draft-readback.png"
-    sync_res = x_article_sync.sync_x_article_draft(
-        project_dir=project,
-        account_slug=str(account.get("slug") or record.get("account_slug") or ""),
-        title=str(record.get("title") or "").strip(),
-        markdown_path=md_path,
-        cover_path=cover_path,
-        assets=local_assets,
-        session=session,
-        readback_screenshot=screenshot_path,
-    )
-    receipt_path = out_dir / "x-article-draft-receipt.json"
-    disk_receipt = graphic_brief.sanitize_receipt({
-        **sync_res,
-        "content_id": content_id,
-        "format": x_formats.ARTICLE,
-        "sync_markdown": graphic_brief.relative_ref(md_path, project),
-    }, project)
-    receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if not sync_res.get("ok"):
-        raise Refusal(
-            str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
-            str(sync_res.get("reason") or "wechatsync:x draft sync failed"),
-        )
-    return {
-        "action": "sync-draft",
-        "content_id": content_id,
-        "format": x_formats.ARTICLE,
-        "status": sync_res.get("status"),
-        "draft_id": sync_res.get("draft_id"),
-        "draft_url": sync_res.get("draft_url"),
-        "readback": sync_res.get("readback"),
-        "receipt": receipt_path.relative_to(project).as_posix(),
-        "draft_only": True,
-        "published": False,
-        "publish_authorized": False,
-        "production_ready": False,
-    }
+    """Historical bridge entry: refused before any local state or transport."""
+    from contentops.platforms.delivery_gate import X_NON_API_AUTOMATION_BLOCKED, X_POLICY_REFUSAL
+    raise Refusal(X_NON_API_AUTOMATION_BLOCKED, X_POLICY_REFUSAL + " Use --package for a local manual handoff.")
 
 
 def action_mark_published(project: Path, account: Dict[str, Any], content_id: str,
-                          url: str) -> Dict[str, Any]:
+                          url: str, *, reviewer=None, manifest_path=None, artifact_sha256=None) -> Dict[str, Any]:
     path = record_path(project, content_id)
     record = _load_exact_longform(path, content_id)
     verdict = longform_verdict(record, account, root=Path(project))
@@ -309,6 +256,25 @@ def action_mark_published(project: Path, account: Dict[str, Any], content_id: st
                       "post is not evidence that this one went out")
 
     recorded_handle = handle
+    from contentops.graphic import visual_evidence
+    if not repeated_report:
+        import graphic_daily as daily
+        try:
+            manifest_path = manifest_path or daily.containing_manifest(ROOT, project)
+            if manifest_path:
+                handoff = daily.publication_handoff(ROOT, manifest_path, project, "x", content_id,
+                                                    handle, reviewer, artifact_sha256)
+                record["graphic_handoff"] = handoff
+                record["publication_confirmed_by"] = reviewer
+                record["published_version"] = {"artifact_sha256": handoff["artifact_sha256"]}
+            elif visual_evidence.required(record):
+                native = visual_evidence.native_x_publication_binding(
+                    project, record, account, reviewer, artifact_sha256, root=ROOT)
+                record["native_publication_binding"] = native
+                record["publication_confirmed_by"] = reviewer
+                record["published_version"] = {"artifact_sha256": native["artifact_sha256"]}
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            raise Refusal("GRAPHIC_PUBLICATION_HANDOFF_REQUIRED", str(exc)) from None
     record["status"] = PENDING_STATUS
     record["publication_evidence"] = "USER_REPORTED_UNVERIFIED"
     record["status_url"] = url.strip()
@@ -349,7 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_argument("--package", action="store_true",
                          help="write the manual package receipt")
     actions.add_argument("--sync-draft", action="store_true",
-                         help="sync an X Article record to X Articles draft via wechatsync:x (draft only)")
+                         help="historical X bridge entry; refused by platform policy; use --package for manual handoff")
     actions.add_argument("--mark-published", action="store_true",
                          help="record a real status URL a person supplied")
     parser.add_argument("--id", dest="content_id", help="content id, e.g. 20261212-001")
@@ -365,6 +331,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--topic", default="", help="the subject, for --new")
     parser.add_argument("--declared-by", default="", help="the person declaring the input")
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
+    parser.add_argument("--reviewer", help="named human who actually published")
+    parser.add_argument("--manifest", help="Current graphic daily-manifest")
+    parser.add_argument("--artifact-sha256", help="Reviewed rendition SHA-256 of the actual manual post")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
@@ -409,7 +378,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not args.url:
                 print("[x_longform] --mark-published needs --url", file=sys.stderr)
                 return 2
-            result = action_mark_published(project, account, args.content_id, args.url)
+            result = action_mark_published(project, account, args.content_id, args.url,
+                                           reviewer=args.reviewer, manifest_path=args.manifest, artifact_sha256=args.artifact_sha256)
     except Refusal as refusal:
         print(f"[x_longform] REFUSED {refusal.code}: {refusal.detail}", file=sys.stderr)
         for issue in refusal.issues:

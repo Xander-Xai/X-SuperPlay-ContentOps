@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from contentops.platforms.wcs_bridge import parse_sync_result
+from contentops.platforms.delivery_gate import X_POLICY_REFUSAL, x_policy_applies
 
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "graphic-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.draft-attempt-retry/v1"
@@ -154,6 +155,9 @@ def existing_attempt_outcome(*, platform, account, article=None, title, cover=No
 
 def submit_draft_once(*, state_root: Path, platform: str, article: Path,
                        title: str, cover: Path | None, send, account="", assets=(), locator=None) -> dict:
+    # Refuse before reading any content, reserving or consuming a retry marker.
+    if x_policy_applies(platform):
+        return {"ok": False, "status": "platform_policy_refused", "reason": X_POLICY_REFUSAL}
     try:
         key = _attempt_key(platform=platform, account=account, article=article,
                            title=title, cover=cover, assets=assets)
@@ -218,8 +222,24 @@ def submit_draft_once(*, state_root: Path, platform: str, article: Path,
 def submit_platform_draft_once(*, platform, account, article, title, send, cover=None,
                                assets=(), locator=None, state_root=None):
     """Call send once on reviewed inputs. Return its original result only on confirmation."""
+    if x_policy_applies(platform):
+        return {"ok": False, "status": "platform_policy_refused", "reason": X_POLICY_REFUSAL}
     if not account.strip():
         raise ValueError("An account is required")
+    # The production wrapper cannot be used to reserve a marker or execute
+    # a provider outside the current reviewed batch authority. The generic
+    # low-level attempt primitive remains independently testable with a
+    # caller-supplied synthetic send callback.
+    from contentops.platforms import delivery_gate
+    scope = delivery_gate.require_formal_draft(platform)
+    if scope.stamp.get("account") != account:
+        raise delivery_gate.DraftAuthorityError("FORMAL_DRAFT_ACCOUNT_NOT_CURRENT")
+    delivery_gate.require_transport_file(platform, article, source=platform == "juejin")
+    delivery_gate.require_transport_title(platform, title)
+    if cover is not None:
+        delivery_gate.require_cover_file(platform, cover)
+    for asset in assets:
+        delivery_gate.require_transport_file(platform, asset, visual=True)
 
     def capture():
         nonlocal result

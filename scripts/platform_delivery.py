@@ -290,11 +290,12 @@ def cmd_self_test(args: argparse.Namespace) -> int:
                                    text=True, encoding="utf-8", errors="replace", timeout=30)
         record("external_cli_help", help_proc.returncode == 0 and "sync" in help_proc.stdout,
                help_proc.stdout.splitlines()[0] if help_proc.stdout else "empty")
-    try:
-        import tweepy  # noqa: F401
-        record("x_api_sdk_available", True, f"tweepy {tweepy.__version__}")
-    except ImportError as exc:
-        record("x_api_sdk_available", False, str(exc))
+    from contentops.platforms import delivery_gate
+    x_gate = delivery_gate.authorize_delivery("x", mode="draft")
+    record("x_policy_manual_only",
+           not x_gate.allowed and any("X_NON_API_AUTOMATION_BLOCKED" in r for r in x_gate.reasons)
+           and graphic_specs.primary_channel("x") == "manual_native_editor",
+           "X is a manual package; optional official API SDK is not a readiness requirement")
 
     blocked = [c for c in checks if c["status"] == "blocked"]
     payload = {
@@ -482,6 +483,10 @@ def cmd_auth(args: argparse.Namespace) -> int:
         or list(mc.delivery_platform_ids())
     results: list[dict[str, Any]] = []
     for pid in ids:
+        if pid == "x":
+            results.append({"platform_id": pid, "bridge_adapter": "", "state": "POLICY_MANUAL_ONLY",
+                            "reason": "X_NON_API_AUTOMATION_BLOCKED"})
+            continue
         adapter_id = _bridge_adapter(pid)
         if not adapter_id:
             results.append({"platform_id": pid, "bridge_adapter": "", "state": "NO_BRIDGE_CHANNEL"})
@@ -517,16 +522,19 @@ def cmd_auth(args: argparse.Namespace) -> int:
         })
 
     ready = [r for r in results if r["state"] == "LOGGED_IN"]
+    manual = [r for r in results if r["state"] == "POLICY_MANUAL_ONLY"]
     payload = {
         "schema": "contentops.bridge-auth/v1",
         "network_called": False,
         "published": False,
         "probed": len(results),
         "logged_in": len(ready),
+        "policy_manual_only": len(manual),
         "results": results,
         "conclusion": (
-            "全部平台登录态就绪" if len(ready) == len(results)
-            else "登录态未就绪：这是唯一挡在真实投递前的门，且必须由账号持有者本人完成"
+            "X 人工通道无需桥接器登录探测，不代表账号已验证" if results and len(manual) == len(results)
+            else "可探测通道登录态就绪；仍需平台授权、项目审核及交付门禁" if len(ready) + len(manual) == len(results)
+            else "部分可探测通道登录态未就绪；登录态和真实投递授权及审核不是同一回事"
         ),
         "generated_at": _stamp(),
     }
@@ -535,7 +543,7 @@ def cmd_auth(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     _emit(payload)
-    return 0 if len(ready) == len(results) else 1
+    return 0 if len(ready) + len(manual) == len(results) else 1
 
 
 def cmd_health(args: argparse.Namespace) -> int:

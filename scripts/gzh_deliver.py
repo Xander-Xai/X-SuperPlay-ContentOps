@@ -105,6 +105,18 @@ def _attempt_root() -> Path:
 
 
 def _run_py(script: Path, args: list[str], *, cwd: Path) -> tuple[int, str]:
+    if script == WECHAT_DRAFT_CLI and args[:1] == ["publish"]:
+        # The current authority is held by this process. A child command or
+        # private Boolean could lose/bypass that scope. SDK requests retain
+        # upstream per-request timeouts; never kill/retry an ambiguous draft.
+        import contextlib
+        import io
+        import wechat_draft as transport
+        project = Path(args[args.index("--article") + 1]).parent.resolve()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = transport._publish_after_review(args[1:], project=project)
+        return rc, "\n".join(part for part in (out.getvalue().strip(), err.getvalue().strip()) if part)
     proc = hidden_run(
         [sys.executable, str(script), *args],
         cwd=str(cwd),
@@ -177,6 +189,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Actually probe & create WeChat draft (never mass-sends)")
     args = parser.parse_args(argv)
+
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
 
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
@@ -341,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
             warnings=list(brief_validation.warnings),
         )
 
-    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief, actual_cover=cover_path)
     if not image_evidence.get("ok"):
         return _fail(
             "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
@@ -463,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
             upstream_gate=upstream_gate,
             warnings=warnings_out,
             extra={
+                "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
                 "html_path": graphic_brief.relative_ref(html_path, project_dir),
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
@@ -523,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     # Probe credentials + IP whitelist before uploading assets
     rc, probe_out = _run_py(
         WECHAT_DRAFT_CLI,
-        ["probe", "--account", account_slug, "--env", str(env_path)],
+        ["probe", "--account", account_slug, "--env", str(env_path), "--execute"],
         cwd=ROOT,
     )
     if rc != 0:
@@ -538,6 +556,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     receipt_out = project_dir / "publish-receipt.json"
+    previous_transport_sha = _sha256_file(receipt_out) if receipt_out.is_file() else None
     rc, pub_out = _run_py(
         WECHAT_DRAFT_CLI,
         [
@@ -552,14 +571,14 @@ def main(argv: list[str] | None = None) -> int:
         cwd=ROOT,
     )
     pub_data: dict[str, Any] | None = None
-    if receipt_out.is_file():
+    if receipt_out.is_file() and _sha256_file(receipt_out) != previous_transport_sha:
         try:
             loaded = json.loads(receipt_out.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 pub_data = loaded
         except (OSError, ValueError):
             pub_data = None
-    if rc != 0:
+    if rc != 0 or not pub_data:
         extra: dict[str, Any] = {"publish_output": pub_out}
         stage = "publish"
         if pub_data:
@@ -596,7 +615,9 @@ def main(argv: list[str] | None = None) -> int:
             "cover_media_id": (pub_data.get("cover") or {}).get("media_id"),
             "inline_images": pub_data.get("inline_images", []),
             "readback": pub_data.get("readback"),
+            "article_json_path": graphic_brief.relative_ref(article_json_path, project_dir),
             "html_path": graphic_brief.relative_ref(html_path, project_dir),
+            "preview_html": graphic_brief.relative_ref(preview_path, project_dir) if preview_path.is_file() else None,
             "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
             "publish_receipt": graphic_brief.relative_ref(receipt_out, project_dir),
             "schema_state": brief_validation.schema_state,

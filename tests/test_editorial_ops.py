@@ -135,30 +135,131 @@ class EditorialTests(unittest.TestCase):
             projects = json.loads(brief("--json"))["projects"]
             return next(p["stage"] for p in projects if p["project"] == project.name)
 
-        self.assertEqual(stage(), "AWAITING_REVIEW")
+        # The historical fixture has no canonical bound handoff. A matching
+        # title and a status flag are not proof of a current preview.
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
         self.assertIn("今日运营简报", brief())
         preview = project / "receipts/graphic-preview.md"
         original = preview.read_text(encoding="utf-8")
         preview.write_text("# 另一个项目\n" + original, encoding="utf-8")
-        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
         preview.unlink()
-        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
-        self.assertIn("inspect or rebuild", brief())
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
+        self.assertIn("recover the source binding", brief())
         package = project / "receipts/graphic-package.json"
         package.write_text("{", encoding="utf-8")
         preview.write_text(original, encoding="utf-8")
-        self.assertEqual(stage(), "GRAPHIC_REVIEW_INCOMPLETE")
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
         package.unlink()
         (project / "receipts/m5-run.json").write_text('{"mode": "STRICT"}', encoding="utf-8")
-        self.assertEqual(stage(), "IN_PRODUCTION")
-        # The briefing is not video QC: an MP4-shaped artifact only points to QC.
-        final = project / "final"
-        final.mkdir(exist_ok=True)
-        (final / "review.mp4").touch()
-        self.assertEqual(stage(), "RENDERED")
+        # Stale video and metrics markers cannot override an explicit graphic
+        # workflow. A separate pure-video project keeps its existing behavior.
         package.write_text("{", encoding="utf-8")
-        self.assertEqual(stage(), "RENDERED")
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
+        video = project.parent / "video-fixture"
+        (video / "receipts").mkdir(parents=True)
+        (video / "receipts/m5-run.json").write_text('{"mode": "STRICT"}', encoding="utf-8")
+        def video_stage():
+            return next(p["stage"] for p in json.loads(brief("--json"))["projects"]
+                        if p["project"] == video.name)
+        self.assertEqual(video_stage(), "IN_PRODUCTION")
+        (video / "final").mkdir()
+        (video / "final/review.mp4").touch()
+        self.assertEqual(video_stage(), "RENDERED")
+        (project / "receipts/metrics-review.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(stage(), "REPAIR_HANDOFF")
+        self.assertEqual(video_stage(), "RENDERED")
 
+
+
+    def test_ops_brief_and_studio_share_selected_target_and_read_only_state(self):
+        import hashlib
+        import os
+        from process_utils import hidden_run
+        from test_bundle_two_formats import _bundle
+        from contentops.content_kernel import GRAPHIC_TEXT, build_handoff, write_handoff
+        from contentops.workflow import graphic_studio
+
+        root = Path(__file__).resolve().parents[1]
+        data = Path(self.directory)
+        projects = data / "projects"
+        projects.mkdir()
+        (data / "editorial-plan.json").write_text('{"queue": []}', encoding="utf-8")
+
+        def write(path, record):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(record), encoding="utf-8")
+
+        def snapshots():
+            return {p.relative_to(projects).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in projects.rglob("*") if p.is_file()}
+
+        def run(script, *args):
+            proc = hidden_run([sys.executable, str(root / "scripts" / script), *args, "--json"],
+                              capture_output=True, check=False, timeout=60,
+                              env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+            self.assertIn(proc.returncode, {0, 1})
+            return json.loads(proc.stdout)
+
+        def same_stage(project, expected):
+            before = snapshots()
+            studio = run("graphic_studio.py", "status", "--root", str(root), "--project", str(project))
+            brief = run("ops_brief.py", "--data-dir", str(data), "--projects", str(projects))
+            stage = next(p for p in brief["projects"] if p["project"] == project.name)
+            self.assertEqual(studio["next_action"]["action"], expected)
+            self.assertEqual(stage["stage"], expected.upper())
+            self.assertEqual(stage["next"], studio["next_action"]["why"])
+            self.assertEqual(stage["production_line"], "GRAPHIC_TEXT")
+            self.assertFalse(studio["publish_authorized"])
+            self.assertFalse(studio["production_ready"])
+            self.assertFalse(brief["publish_authorized"])
+            self.assertEqual(snapshots(), before)
+            return studio, brief
+
+        # Standalone X without receipts, even a single draft: no inferred ID
+        # and no default Bundle. Existing files may later include other drafts.
+        x = projects / "x-native"
+        (x / "posts").mkdir(parents=True)
+        (x / "project.yaml").write_text("account_slug: x-superplay-english\n", encoding="utf-8")
+        write(x / "posts" / "private-fixture-01.json", {"status": "published"})
+        native, brief = same_stage(x, "native_select_content")
+        self.assertIn("CURRENT_X_CONTENT_ID", native["next_action"]["missing_inputs"])
+        self.assertIsNone(native["next_action"]["command"])
+        self.assertNotIn("private-fixture-01", json.dumps(brief))
+        write(x / "longform" / "private-fixture-02.json", {"status": "published"})
+        write(x / "receipts" / "metrics-review.json", {"fake": True})
+        same_stage(x, "native_select_content")
+        self.assertFalse((x / "bundle.json").exists())
+        # Standalone native brief, not a second Bundle or unpublished video.
+        native_target = projects / "native-target"
+        write(native_target / "brief.json", {"schema": "contentops.graphic-delivery-brief/v1",
+              "platform": "csdn", "account_slug": "x-superplay-future-intelligence", "title": "Fixture"})
+        (native_target / "article.md").write_text("A fixture draft.", encoding="utf-8")
+        (native_target / "posts").mkdir()
+        state, _ = same_stage(native_target, "native_review")
+        self.assertEqual(state["steps"]["native"]["platform"], "csdn")
+        # Real Bundle bound to a non-default source name: no project/bundle.json.
+        # A stale native brief and X record cannot take over that formal target.
+        formal = projects / "graphic-formal"
+        source = formal / "source" / "approved.json"
+        bundle = _bundle()
+        write(source, bundle)
+        handoff = build_handoff(bundle, "thinktank", GRAPHIC_TEXT, project_slug=formal.name,
+                                source_map={bundle["source"]["source_id"]: "fixture"},
+                                bundle_path=source, project_dir=formal, platform_id="csdn", registry_root=root)
+        write_handoff(formal, handoff)
+        write(formal / "brief.json", {"platform": "x"})
+        (formal / "longform").mkdir()
+        write(formal / "receipts" / "human-review.json", {"decision": "APPROVED"})
+        state, _ = same_stage(formal, "prepare_input")
+        self.assertTrue(state["steps"]["handoff"])
+        self.assertIsNone(state["steps"]["native"])
+        bundle["source"]["topic_thesis"] += " revised"
+        write(source, bundle)
+        same_stage(formal, "repair_handoff")
+        invalid = projects / "x-no-account"
+        (invalid / "posts").mkdir(parents=True)
+        same_stage(invalid, "repair_native_brief")
 
     def test_no_evidence(self):
         self.add("topics.csv", self.topic)

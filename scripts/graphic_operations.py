@@ -16,6 +16,7 @@ import graphic_daily as daily
 import console_io
 import platform_learning_loop as learning
 from contentops.platforms import graphic_brief, graphic_specs
+from contentops.graphic import visual_evidence
 from contentops.publish import backfill, x_account
 from contentops.publish.backfill import URL_RULES
 from contentops.workflow import shared_copy
@@ -29,7 +30,7 @@ KPI = {
     "csdn": ("views_or_reads", "saves"),
     "juejin": ("views_or_reads", "saves"),
     "toutiao": ("impressions", "comments"),
-    "weibo": ("impressions", "shares"),
+    "weibo": ("views_or_reads", "shares"),
     "x": ("impressions", "comments"),
 }
 REVIEW = {
@@ -57,8 +58,10 @@ def daily_rows(batch):
         raise ValueError("expected a graphic daily plan or build receipt")
     rows = batch["targets"]
     keys = [(row["platform"], row["account"]) for row in rows]
-    if set(keys) != POSITIONS or len(keys) != len(POSITIONS):
-        raise ValueError("daily operations needs fourteen distinct accounts and platforms")
+    explicit = batch.get("selection_mode") == "EXPLICIT"
+    if (not keys or len(set(keys)) != len(keys) or not set(keys).issubset(POSITIONS)
+            or (not explicit and set(keys) != POSITIONS)):
+        raise ValueError("daily operations needs unique selected targets (historical matrix: all fourteen)")
     if batch.get("publish_authorized") is not False or batch.get("external_action") != "none":
         raise ValueError("daily input must be a local plan or build receipt")
     return rows
@@ -141,7 +144,7 @@ def diagnostic_cues(platform, groups, primary, interest):
         }
     cues = [
         f"对比过去同口径组的 {primary} 中位数：若曝光/阅读低于账号基线，优先复盘标题、封面与发布时段。",
-        f"对比每千次 {interest} 转化率（interest_per_1000_median）：若流量正常但深度互动偏低，优先复盘开头 200 字、小标题结构、实操清单价值与结尾提问。",
+        f"对比每千次 {interest} 观测互动率（非商业成交）（interest_per_1000_median）：若流量正常但深度互动偏低，优先复盘开头 200 字、小标题结构、实操清单价值与结尾提问。",
     ]
     if graphic_specs.compliance(platform).get("first_release_sensitive"):
         cues.append("该平台对首发/原创权益敏感：复盘时同步核对首发顺序、原创声明与 AI 标识状态。")
@@ -168,30 +171,82 @@ def aggregate(samples):
     return output
 
 
+def current_publication_contract(root, row):
+    if not row.get("project") or not daily.CONTENT_ID.fullmatch(str(row.get("content_id") or "")):
+        return False
+    project = daily.private_path(root, row["project"])
+    path = daily.target_metadata(project, row)
+    return bool((row.get("handoff_review") or {}).get("visual_binding")) or (
+        path.is_file() and visual_evidence.required(shared_copy.document(path)))
+
+
+def _publication_version(row, reported, required):
+    binding = reported.get("graphic_handoff")
+    if not binding and not required:
+        return {"version_scope": "HISTORICAL_UNBOUND"}
+    signed = row.get("handoff_review") or {}
+    version = reported.get("published_version") or {}
+    sha = version.get("artifact_sha256") if isinstance(version, dict) else None
+    if (not isinstance(binding, dict) or not daily.handoff_matches(signed, binding)
+            or not daily.is_named_human(binding.get("confirmed_by"))
+            or binding.get("platform_verification") != "HUMAN_REPORTED_ONLY"
+            or binding.get("reviewer") != signed.get("reviewer")
+            or binding.get("reviewed_at") != signed.get("reviewed_at")
+            or binding.get("artifact_sha256") != sha or not sha
+            or sha not in (signed.get("visual_binding") or {}).get("rendition_sha256", {}).values()):
+        raise ValueError("publication has no matching reviewed target version; reconcile historical records")
+    return {"version_scope": "HUMAN_REPORTED_REVIEWED_RENDITION", "artifact_sha256": sha,
+            "handoff_receipt_sha256": signed["receipt_sha256"]}
+
+
 def publication_evidence(root, row, stamp):
     """Read only publication records belonging to this target project."""
     platform, ident = row["platform"], row.get("content_id", "")
     if not row.get("project") or not daily.CONTENT_ID.fullmatch(ident):
         return None
     project = daily.private_path(root, row["project"])
+    required = current_publication_contract(root, row)
     if platform == "x":
+        short = shared_copy.inside(project, f"posts/{ident}.json")
+        long = shared_copy.inside(project, f"longform/{ident}.json")
         path = shared_copy.inside(project, f"receipts/x-publish-{ident}.json")
-        if path.is_file():
-            receipt = shared_copy.document(path)
-            post = shared_copy.document(shared_copy.inside(project, f"posts/{ident}.json"))
+        if short.is_file() and long.is_file():
+            raise ValueError("ambiguous X native content ID")
+        if path.is_file() or long.is_file():
             identity = x_account.account_for(project, root=root)
             handle = (identity.get("publication") or {}).get("handle")
-            url = receipt.get("status_url", "")
+            if path.is_file():
+                receipt = shared_copy.document(path)
+                post = shared_copy.document(short)
+                url = receipt.get("status_url", "")
+                recorded = learning._date(receipt.get("recorded_at"))
+                if (receipt.get("schema") != "contentops.x-post-gate/v1"
+                        or receipt.get("action") != "mark-published" or receipt.get("content_id") != ident
+                        or post.get("status") != "published" or post.get("status_url") != url):
+                    raise ValueError("X publication receipt does not match target")
+            else:
+                post = shared_copy.document(long)
+                if not post.get("status_url"):
+                    return None
+                if (post.get("schema") != "contentops.x-longform/v1" or post.get("content_id") != ident
+                        or post.get("publication_evidence") != "USER_REPORTED_UNVERIFIED"
+                        or post.get("status") not in {"reported_published_url_pending", "published", "reported_published"}):
+                    raise ValueError("X long-form publication report does not match target")
+                receipt = post
+                url = post.get("status_url", "")
+                recorded = learning._date(post.get("publication_reported_at"))
             match = URL_RULES["x"].fullmatch(url)
-            recorded = learning._date(receipt.get("recorded_at"))
-            if (receipt.get("schema") != "contentops.x-post-gate/v1"
-                    or receipt.get("action") != "mark-published" or receipt.get("content_id") != ident
-                    or identity.get("slug") != row["account"] or post.get("status") != "published"
-                    or post.get("status_url") != url or not handle or not match
-                    or match[1].casefold() != handle.casefold() or not recorded or recorded > stamp):
-                raise ValueError("X publication receipt does not match target")
-            # X records the observation time separately from the actual time of publication.
-            return {"post_url": url, "published_at": None, "publish_status": "reported_published"}
+            expected = str(row.get("platform_account") or "").lstrip("@").casefold()
+            if (identity.get("slug") != row["account"] or not handle or not match
+                    or match[1].casefold() != handle.casefold() or not recorded or recorded > stamp
+                    or (required and expected != handle.casefold())):
+                raise ValueError("X publication account or observation time does not match target")
+            return {"post_url": url, "published_at": None, "publish_status": "reported_published",
+                    **_publication_version(row, receipt, required),
+                    "receipt_sha256": shared_copy.digest(shared_copy.read(path if path.is_file() else long)),
+                    "observed_at": recorded.isoformat(),
+                    "content_format": post.get("format") or post.get("post_format")}
+        return None
 
     path = shared_copy.inside(project, f"receipts/publish_backfill/backfill-{platform}-{ident}.json")
     if platform == "wechat_article":
@@ -205,6 +260,8 @@ def publication_evidence(root, row, stamp):
         return None
     receipt = shared_copy.document(path)
     published = learning._date(receipt.get("published_at"))
+    recorded = learning._date(receipt.get("recorded_at"))
+    confirmed = learning._date(receipt.get("confirmed_at"))
     url = receipt.get("post_url", "")
     handle = str(receipt.get("account_handle") or "").lstrip("@").casefold()
     expected = str(row.get("platform_account") or "").lstrip("@").casefold()
@@ -212,20 +269,58 @@ def publication_evidence(root, row, stamp):
     if (receipt.get("schema") != backfill.SCHEMA
             or receipt.get("platform") not in {platform, "gzh" if platform == "wechat_article" else platform}
             or receipt.get("content_id") != ident or not expected or handle != expected
-            or not receipt.get("confirmed_by") or not match or not published or published > stamp
+            or not daily.is_named_human(receipt.get("confirmed_by")) or not match or not published or published > stamp
+            or (required and (not recorded or recorded > stamp or not confirmed or confirmed > stamp))
             or (platform in backfill.HANDLE_BINDING and match[1].casefold() != handle)
             or receipt.get("status") not in {backfill.STATUS_RECORDED, backfill.STATUS_VERIFIED}):
         raise ValueError("publication receipt does not match target")
-    readback_state = (receipt.get("readback") or {}).get("status")
+    readback_doc = receipt.get("readback") or {}
+    readback_state = readback_doc.get("status")
+    if required and readback_state and (not learning._date(readback_doc.get("checked_at"))
+                                        or learning._date(readback_doc.get("checked_at")) > stamp):
+        raise ValueError("publication readback is not known at this cutoff")
     if (readback_state in {"FAILED", "UNAVAILABLE"}
             or (receipt["status"] == backfill.STATUS_VERIFIED and readback_state != "VERIFIED")):
         raise ValueError("publication readback requires reconciliation")
     return {"post_url": url, "published_at": receipt["published_at"],
             "publish_status": "verified_published" if receipt["status"] == backfill.STATUS_VERIFIED
-            else "reported_published"}
+            else "reported_published", **_publication_version(row, receipt, required),
+            "receipt_sha256": shared_copy.digest(shared_copy.read(path))}
 
 
-def target_workflow(root, row, state, windows, post_url, *, research_project=None):
+def windows_complete(windows):
+    return (isinstance(windows, dict) and set(windows) == set(learning.WINDOW_HOURS)
+            and all(value in {"ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE"}
+                    for value in windows.values()))
+
+
+def metric_review_evidence(post, observations, windows, row, publication=None):
+    """Hash actual current native observations, not just their status names."""
+    if not windows_complete(windows):
+        return None
+    matched = [{key: obs.get(key, "") for key in learning.SNAPSHOT_COLUMNS}
+               for obs in observations if obs.get("window") in learning.WINDOW_HOURS]
+    if len(matched) != len(learning.WINDOW_HOURS):
+        return None
+    # Even a syntactically available metric may be unknown; unavailable rows
+    # must identify why, not silently replace missing data with zero.
+    if any(obs.get("data_access") not in {"available", "partial"} and
+           not str(obs.get("missing_reason") or "").strip() for obs in matched):
+        return None
+    if any(obs.get("metric_source") not in ACCEPTED_SOURCES or
+           not str(obs.get("metric_definition_version") or "").strip() for obs in matched):
+        return None
+    raw = {"publication_index": {key: post.get(key, "") for key in learning.INDEX_COLUMNS},
+           "observations": sorted(matched, key=lambda obs: (obs["window"], obs["observed_at"])),
+           "publication_receipt": publication, "windows": windows}
+    return {"platform": row["platform"], "account": row["account"],
+            "platform_account": str(row.get("platform_account") or "").strip(),
+            "content_id": row["content_id"], "post_url": post["post_url"],
+            "windows": windows, "observations_sha256": shared_copy.digest(
+                json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))}
+
+
+def target_workflow(root, row, state, windows, post_url, *, research_project=None, metric_evidence=None):
     reasons = list(row.get("blockers") or [])
     if row.get("status") == "SKIPPED":
         reason = str(row.get("skip_reason") or "").strip()
@@ -237,14 +332,13 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     if state in {"PUBLISHED_INDEX_RECORDED", "PUBLISHED_RECEIPT_RECORDED"}:
         if not windows:
             return {"stage": "AWAITING_PUBLISHED_AT", "reasons": reasons}
-        complete = set(windows) == set(learning.WINDOW_HOURS) and all(
-            value in {"ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE"}
-            for value in windows.values()
-        )
+        complete = windows_complete(windows)
         review = row.get("metrics_review") or {}
-        reviewed = (review.get("post_url") == post_url and bool(review.get("reviewer"))
-                    and review.get("windows") == windows)
-        return {"stage": ("REVIEWED" if reviewed else "AWAITING_METRICS_REVIEW") if complete else "AWAITING_METRICS",
+        reviewed = (complete and metric_evidence and daily.is_named_human(review.get("reviewer"))
+                    and review.get("scope") == "target_metrics"
+                    and all(review.get(field) == expected for field, expected in metric_evidence.items()))
+        return {"stage": ("REVIEWED" if reviewed else "AWAITING_METRICS_REVIEW" if metric_evidence
+                          else "METRIC_EVIDENCE_RECONCILIATION_REQUIRED") if complete else "AWAITING_METRICS",
                 "reasons": reasons}
     if row.get("status") == "BLOCKED":
         return {"stage": "BLOCKED", "reasons": reasons}
@@ -294,43 +388,22 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
     if (receipt.get("failed_stage") in {"draft_readback", "readback_verify"}
             or receipt.get("status") == "DRAFT_UNVERIFIED"):
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
-    if platform == "x":
-        x_draft = (
-            receipt.get("delivery_mode") == "wechatsync_article_draft"
-            and receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
-            and receipt.get("published") is False
-            and (receipt.get("readback") or {}).get("ok") is True
-            and receipt.get("content_id") == ident
-        )
-        ready = x_draft or (
-            receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
-            and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident
-        )
-        handoff_kind = "DRAFT_READBACK" if x_draft else "MANUAL_PACKAGE"
-    else:
-        draft = (receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
-                 and (receipt.get("readback") or {}).get("ok") is True)
-        handoff_kind = "DRAFT_READBACK" if draft else "LOCAL_PREVIEW"
-        ready = (receipt.get("platform") == platform and receipt.get("published") is False
-                 and (draft or receipt.get("status") in {"DRY_RUN_READY", "PREVIEW_ONLY"}))
-    handoff = row.get("handoff_review") or {}
-    receipt_digest = shared_copy.digest(shared_copy.read(delivery))
-    batch_approved = (
-        isinstance(review_info, dict)
-        and isinstance(review_info.get("copy_review"), dict)
-        and review_info["copy_review"].get("ok") is True
-        and review_info["copy_review"].get("scope") == "batch"
-    )
-    confirmed = batch_approved or (
-        handoff.get("receipt_sha256") == receipt_digest
-        and bool(version) and handoff.get("copy_sha256") == version
-        and bool(handoff.get("reviewer"))
-    )
-    return {"stage": ("AWAITING_MANUAL_PUBLICATION" if confirmed else "CONFIRM_HANDOFF_VERSION")
-            if ready else "AWAITING_DELIVERY",
-            "reasons": reasons, "copy_sha256": version, "receipt_sha256": receipt_digest,
-            "handoff_kind": handoff_kind if ready else None,
-            "handoff_source": "BATCH_REVIEW" if (ready and batch_approved) else ("HANDOFF_REVIEW" if (ready and confirmed) else None)}
+    if receipt.get("status") == "BLOCKED":
+        return {"stage": "AWAITING_DELIVERY", "reasons": ["DELIVERY_BLOCKED"]}
+    try:
+        expected = daily.handoff_record(project, row, review_brief, review_info, receipt,
+                                       delivery, "pending human reviewer")
+    except ValueError:
+        return {"stage": "RECONCILE_DELIVERY",
+                "reasons": ["X_NON_API_AUTOMATION_BLOCKED" if platform == "x" and
+                            (receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url"))
+                            else "VISUAL_RENDITION_MISSING_OR_STALE"]}
+    confirmed = daily.handoff_matches(row.get("handoff_review") or {}, expected)
+    kind = expected["handoff_kind"]
+    next_stage = "AWAITING_PLATFORM_HANDOFF" if kind == "LOCAL_PREVIEW" else "AWAITING_MANUAL_PUBLICATION"
+    return {"stage": next_stage if confirmed else "CONFIRM_HANDOFF_VERSION", "reasons": reasons,
+            "copy_sha256": version, "receipt_sha256": expected["receipt_sha256"], "handoff_kind": kind,
+            "handoff_source": "HANDOFF_REVIEW" if confirmed else None}
 
 
 def report(batch, index, snapshots, feedback, as_of, *, root=None):
@@ -354,13 +427,21 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
     if root is not None:
         for row in rows:
             key = row["platform"], row["account"]
+            if row.get("status") == "SKIPPED":
+                continue
             try:
                 item = publication_evidence(root, row, stamp)
+                current_contract = current_publication_contract(root, row) or batch.get("selection_mode") == "EXPLICIT"
             except (ValueError, TypeError, KeyError, OSError, backfill.BackfillError, x_account.Refusal):
                 conflicts.add(key)
                 continue
-            if item:
+            if item and current_contract and item.get("version_scope") == "HISTORICAL_UNBOUND":
+                conflicts.add(key)
+            elif item:
                 evidence[key] = item
+            elif current_contract and any(
+                    p["content_id"] == row.get("content_id") for p in posts[key]):
+                conflicts.add(key)
         owners = defaultdict(set)
         for row in index:
             if row["publish_status"] in learning.VALID_STATUS:
@@ -384,10 +465,13 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             if (len(owners[key[0], item["post_url"]]) != 1 or len(claimed) != len(candidates)
                     or len(candidates) > 1 or any(p["post_url"] != item["post_url"]
                     or (item["published_at"] and learning._date(p["published_at"]) != learning._date(item["published_at"]))
+                    or (item.get("observed_at") and learning._date(p["published_at"]) > learning._date(item["observed_at"]))
                     for p in candidates)):
                 conflicts.add(key)
                 conflicts.update((key[0], account) for account, _ in owners[key[0], item["post_url"]])
                 continue
+            if candidates and item.get("version_scope") == "HUMAN_REPORTED_REVIEWED_RENDITION":
+                candidates[0]["publish_status"] = item["publish_status"]
             if not candidates and item["published_at"]:
                 editorial = batch.get("editorial", {}).get(key[1], {})
                 posts[key].append({**dict.fromkeys(learning.INDEX_COLUMNS, ""), **item,
@@ -398,7 +482,10 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
         key = row["platform"], row["account"]
         primary, interest = KPI[key[0]]
         records, samples = [], []
-        for post in posts[key]:
+        target_posts = [] if row.get("status") == "SKIPPED" else posts[key]
+        for post in target_posts:
+            if key in conflicts and post["content_id"] == row.get("content_id"):
+                continue
             age = (stamp - learning._date(post["published_at"])).total_seconds() / 3600
             if age > max(limit for _, limit in learning.WINDOW_HOURS.values()):
                 continue
@@ -406,30 +493,38 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             lifecycle, observed = analyze_post(post, observations[post_key], stamp, primary, interest)
             records.append({"content_id": post["content_id"], **lifecycle})
             samples.extend(observed)
-        current = [post for post in posts[key] if post["content_id"] == row.get("content_id")]
+        current = [post for post in target_posts if post["content_id"] == row.get("content_id")]
         state = ("PUBLISHED_INDEX_RECORDED" if len(current) == 1 else
                  "PUBLICATION_AMBIGUOUS" if current else
                  "AWAITING_PUBLICATION_RECORD" if row.get("content_id") else "AWAITING_CONTENT_ID")
-        if key in conflicts:
+        if row.get("status") == "SKIPPED":
+            state = "SKIPPED"
+        elif key in conflicts:
             state = "PUBLICATION_RECONCILIATION_REQUIRED"
         elif key in evidence and (*key, row.get("content_id")) not in indexed:
             state = "PUBLISHED_RECEIPT_RECORDED"
         windows = {}
+        metric_evidence = None
         if len(current) == 1 and state in {"PUBLISHED_INDEX_RECORDED", "PUBLISHED_RECEIPT_RECORDED"}:
             post = current[0]
             post_key = (*key, post["content_id"], post["post_url"])
             windows = analyze_post(post, observations[post_key], stamp, primary, interest)[0]["windows"]
+            if (evidence.get(key) or {}).get("version_scope") == "HUMAN_REPORTED_REVIEWED_RENDITION":
+                metric_evidence = metric_review_evidence(post, observations[post_key], windows, row, evidence[key])
         editorial_cfg = (batch.get("editorial") or {}).get(key[1]) or {}
         rp = editorial_cfg.get("research_project") or None
         try:
             workflow = target_workflow(
                 root, row, state, windows,
                 current[0]["post_url"] if len(current) == 1 else None,
-                research_project=rp,
+                research_project=rp, metric_evidence=metric_evidence,
             )
         except (ValueError, TypeError, KeyError, OSError):
             workflow = {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_EVIDENCE_UNREADABLE"]}
         metric_groups = aggregate(samples)
+        feedback_candidates = [] if row.get("status") == "SKIPPED" else [
+            {**item, "source_scope": "LINKED_PUBLICATION" if item["source_url"] in {p["post_url"] for p in posts[key]} else "UNLINKED_CANDIDATE"}
+            for item in feedback_by_target[key]]
         results.append({
             "platform": key[0], "account": key[1], "platform_account": row.get("platform_account"),
             "allowed_accounts": list(graphic_brief.allowed_accounts(key[0])),
@@ -437,20 +532,25 @@ def report(batch, index, snapshots, feedback, as_of, *, root=None):
             "production_status": row.get("status"), "publication_status": state,
             "content_id": row.get("content_id"), "workflow": workflow,
             "publication_evidence": evidence.get(key) if key not in conflicts else None,
-            "metric_windows": windows,
+            "metric_windows": windows, "metrics_review_evidence": metric_evidence,
             "publication_tasks": records,
             "compliance": graphic_specs.compliance(key[0]),
             "diagnostics": diagnostic_cues(key[0], metric_groups, primary, interest),
-            "feedback_review": {"surface": REVIEW[key[0]], "candidates": feedback_by_target[key],
-                                "status": "REVIEW_CANDIDATES" if feedback_by_target[key] else
+            "feedback_review": {"surface": REVIEW[key[0]], "candidates": feedback_candidates,
+                                "attribution": "ADVISORY_UNVERIFIED; not conversions",
+                                "status": "REVIEW_CANDIDATES" if feedback_candidates else
                                 "NO_ACTIONABLE_FEEDBACK_SUPPLIED"},
             "metrics": {"primary": primary, "interest": interest, "groups": metric_groups,
                         "status": "OBSERVATIONS_RECORDED" if samples else "NO_COMPARABLE_OBSERVATIONS"},
             "rejected_index_rows": {reason: count for (scope, reason), count in rejected.items() if scope == key},
         })
     return {"schema": SCHEMA, "day": batch.get("day"), "as_of": stamp.isoformat(), "targets": results,
+            "selection_mode": batch.get("selection_mode", "LEGACY_MATRIX"),
+            "not_selected_targets": [{"platform": p, "account": a, "status": "NOT_SELECTED"}
+                                     for p, a in sorted(POSITIONS - {(r["platform"],r["account"]) for r in rows})],
             "workflow_counts": dict(Counter(row["workflow"]["stage"] for row in results)),
-            "batch_complete": all(row["workflow"]["stage"] in {"REVIEWED", "SKIPPED"} for row in results),
+            "batch_complete": bool(results) and any(row["workflow"]["stage"] != "SKIPPED" for row in results) and all(
+                row["workflow"]["stage"] in {"REVIEWED", "SKIPPED"} for row in results),
             "coverage": {"production": dict(Counter(row["production_status"] or "UNKNOWN" for row in results)),
                          "publication": dict(Counter(row["publication_status"] for row in results)),
                          "metrics": dict(Counter(row["metrics"]["status"] for row in results)),

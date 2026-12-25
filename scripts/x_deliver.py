@@ -106,6 +106,7 @@ def _render_preview_html(
 <html lang="{html.escape(lang)}">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>X Delivery Preview · {html.escape(str(post.get('content_id', '')))}</title>
 <style>
   body {{
@@ -114,7 +115,7 @@ def _render_preview_html(
   }}
   .container {{ max-width: 720px; margin: 0 auto; }}
   .header {{
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
     padding-bottom: 16px; border-bottom: 1px solid #262C38; margin-bottom: 24px;
   }}
   .title {{ font-size: 18px; font-weight: 700; color: #F5F7FA; }}
@@ -129,7 +130,7 @@ def _render_preview_html(
     padding: 20px; margin-bottom: 16px;
   }}
   .tweet-meta {{
-    display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px;
   }}
   .handle {{ font-weight: 700; color: #F5F7FA; }}
   .part-tag {{ color: #8B95A5; }}
@@ -138,7 +139,7 @@ def _render_preview_html(
     border-radius: 999px; border: 1px solid;
   }}
   .tweet-body {{
-    font-size: 16px; line-height: 1.55; white-space: pre-wrap; color: #F5F7FA;
+    font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: #F5F7FA;
   }}
   .media-wrap {{ margin-top: 14px; border-radius: 12px; overflow: hidden; border: 1px solid #262C38; }}
   .media-wrap img {{ display: block; width: 100%; height: auto; }}
@@ -154,6 +155,12 @@ def _render_preview_html(
   .panel ul {{ margin: 0; padding-left: 18px; }}
   .panel li {{ margin-bottom: 8px; color: #F5F7FA; }}
   .panel .sub {{ color: #8B95A5; margin-top: 2px; }}
+  @media (max-width: 540px) {{
+    body {{ padding: 12px; }}
+    .tweet-card, .panel {{ padding: 16px; }}
+    .header {{ margin-bottom: 16px; }}
+    .alt-badge, .panel {{ overflow-wrap: anywhere; }}
+  }}
 </style>
 </head>
 <body>
@@ -233,12 +240,17 @@ def _render_delivery_card(
 
 
 def _resolve_article_cover(project: Path, brief: Dict[str, Any]) -> Optional[Path]:
-    raw = str(brief.get("cover") or "").strip()
-    candidates = [Path(raw)] if raw else [Path("assets/cover-16x9.png"), Path("assets/cover-169.png")]
+    raw = brief.get("cover")
+    if isinstance(raw, dict):
+        raw = raw.get("path")
+    if not raw and isinstance(brief.get("cover_evidence"), dict):
+        raw = brief["cover_evidence"].get("path")
+    # Current brief contracts confirm the same cover file and its rights.
+    candidates = [Path(str(raw))] if raw else [Path("assets/cover-16x9.png"), Path("assets/cover-169.png")]
     for cand in candidates:
-        p = cand if cand.is_absolute() else (project / cand)
-        if p.is_file():
-            return p.resolve()
+        path = (project / cand).resolve()
+        if project in path.parents and path.is_file():
+            return path
     return None
 
 
@@ -251,46 +263,53 @@ def _deliver_article_draft(
     research_project: Optional[Path],
     require_ready: bool,
     session: Optional[Dict[str, Any]],
+    request_external: bool = False,
 ) -> Dict[str, Any]:
-    """Deliver an X Article draft via ``wechatsync:x`` (from ``longform/<id>.json`` or ``brief.json``+``article.md``)."""
+    """Prepare a local native Article/Longer Post, never a real platform draft.
+
+    The explicit historical sync flag remains usable as a local dry-run for
+    migration; its requesting an external write is always refused.
+    """
+    if request_external and execute:
+        raise x_post.Refusal(delivery_gate.X_NON_API_AUTOMATION_BLOCKED,
+                           delivery_gate.X_POLICY_REFUSAL + " Run --execute without --sync-article-draft for the local manual package.")
     longform_file = project / "longform" / f"{content_id}.json"
     brief_file = project / "brief.json"
     article_file = project / "article.md"
-    out_dir = project / "deliveries" / content_id
-    out_dir.mkdir(parents=True, exist_ok=True)
+    from contentops.publish.x_paths import resolve_inside
+    out_dir = resolve_inside(project, f"deliveries/{content_id}")
+    if out_dir is None:
+        raise x_post.Refusal("LOCAL_DELIVERY_PATH_INVALID", "Delivery paths must remain in the project.")
     receipt_path = out_dir / "x-delivery-receipt.json"
+    if receipt_path.is_symlink():
+        raise x_post.Refusal("LOCAL_DELIVERY_PATH_INVALID", "Delivery paths must remain in the project.")
 
+    native_record = None
+    native_account = None
+    manual_mode = "manual_article"
     if longform_file.is_file():
         import x_longform as _x_longform
+        from contentops.publish import x_formats
 
         account = x_post.account_for(project)
         record = _x_longform._load_exact_longform(longform_file, content_id)
-        if str(record.get("format") or "").strip().lower() != "article":
-            raise x_post.Refusal(
-                "X_ARTICLE_REQUIRED",
-                f"{content_id} is {record.get('format')!r}; wechatsync:x only supports X Articles drafts",
-            )
+        fmt = str(record.get("format") or "").strip().lower()
+        if request_external and fmt != x_formats.ARTICLE:
+            raise x_post.Refusal("X_ARTICLE_REQUIRED", "Use the ordinary manual pipeline for a Longer Post.")
+        if fmt not in {x_formats.ARTICLE, x_formats.LONGER_POST}:
+            raise x_post.Refusal("X_LONGFORM_FORMAT_REQUIRED", "Use the native short-post or longform entry.")
         writing_context = graphic_brief.writing_context_state(project, record)
         if not writing_context.get("ok"):
-            raise x_post.Refusal(
-                "WRITING_CONTEXT_REQUIRED",
-                "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
-            )
+            raise x_post.Refusal("WRITING_CONTEXT_REQUIRED", "; ".join(writing_context.get("blockers") or ["WRITING_CONTEXT_REQUIRED"]))
         image_evidence = graphic_brief.image_review_evidence(project, record)
         if not image_evidence.get("ok"):
-            raise x_post.Refusal(
-                "IMAGE_VISUAL_REVIEW_REQUIRED",
-                "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
-            )
+            raise x_post.Refusal("IMAGE_VISUAL_REVIEW_REQUIRED", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]))
         upstream = graphic_brief.upstream_review_state(
             project, record, require=require_upstream_review, research_project=research_project,
         )
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
-            raise x_post.Refusal(
-                "UPSTREAM_REVIEW_BLOCKED",
-                "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
-            )
+            raise x_post.Refusal("UPSTREAM_REVIEW_BLOCKED", "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]))
         verdict = _x_longform.longform_verdict(record, account, root=project)
         delivery = _x_longform.delivery_verdict(record, account, project)
         if verdict == "BLOCKED":
@@ -298,155 +317,128 @@ def _deliver_article_draft(
             raise x_post.Refusal("BLOCKED", "; ".join(str(i) for i in issues) or "Longform record is BLOCKED", issues)
         if (require_ready or execute) and (verdict not in ("READY", "PUBLISHED") or delivery != "AWAITING_MANUAL_PUBLISH"):
             issues = _x_longform.validate_delivery(record, account, project)
-            raise x_post.Refusal(
-                "REVIEW_MISSING",
-                f"Article {content_id} is {verdict} / {delivery}; review and facts must be current before X Article draft sync",
-                issues,
-            )
-        title = str(record.get("title") or "").strip()
+            raise x_post.Refusal("REVIEW_MISSING", f"Longform {content_id} is {verdict} / {delivery}; current review and facts are required.", issues)
+        title = str(record.get("title") or record.get("topic") or "").strip()
         account_slug = str(account.get("slug") or record.get("account_slug") or "")
-        md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
-            record, project_dir=project, out_path=out_dir / "x-article-sync.md",
-        )
-        source_kind = "longform_article"
+        native_record, native_account = record, account
+        source_kind = "longform_article" if fmt == x_formats.ARTICLE else "longer_post"
+        if fmt == x_formats.LONGER_POST:
+            manual_mode = "manual_longer_post"
         publish_claim = bool(record.get("publish_authorized"))
     elif brief_file.is_file() and article_file.is_file():
         brief = graphic_brief.load_delivery_brief(project, "x")
+        if brief.get("content_id") and brief["content_id"] != content_id:
+            raise x_post.Refusal("CONTENT_ID_MISMATCH", "Delivery must use the brief's actual content identity.")
         validation = graphic_brief.validate_delivery_brief(brief, "x", project)
         if not validation.ok:
             raise x_post.Refusal("BRIEF_BLOCKED", "; ".join(validation.blockers))
         writing_context = graphic_brief.writing_context_state(project, {**brief, "platform": "x"})
         if not writing_context.get("ok"):
-            raise x_post.Refusal(
-                "WRITING_CONTEXT_REQUIRED",
-                "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
-            )
-        image_evidence = graphic_brief.image_review_evidence(project, brief)
+            raise x_post.Refusal("WRITING_CONTEXT_REQUIRED", "; ".join(writing_context.get("blockers") or ["WRITING_CONTEXT_REQUIRED"]))
+        cover_path = _resolve_article_cover(project, brief)
+        image_evidence = graphic_brief.image_review_evidence(project, brief, actual_cover=cover_path)
         if not image_evidence.get("ok"):
-            raise x_post.Refusal(
-                "IMAGE_VISUAL_REVIEW_REQUIRED",
-                "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
-            )
+            raise x_post.Refusal("IMAGE_VISUAL_REVIEW_REQUIRED", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]))
         upstream = graphic_brief.upstream_review_state(
             project, brief, require=require_upstream_review, research_project=research_project,
         )
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
-            raise x_post.Refusal(
-                "UPSTREAM_REVIEW_BLOCKED",
-                "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
-            )
+            raise x_post.Refusal("UPSTREAM_REVIEW_BLOCKED", "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]))
         title = str(brief.get("title") or "").strip()
         if not title:
             raise x_post.Refusal("TITLE_MISSING", "X Article draft requires a non-empty brief.title")
         account_slug = validation.account_slug or str(brief.get("account_slug") or "")
-        cover_path = _resolve_article_cover(project, brief)
-        md_path, local_assets = x_article_sync.prepare_x_article_markdown(
-            title=title,
-            subtitle=str(brief.get("digest") or "").strip(),
-            markdown_text=article_file.read_text(encoding="utf-8"),
-            project_dir=project,
-            out_path=out_dir / "x-article-sync.md",
-        )
-        verdict = "READY" if upstream.get("ok") else "DRAFT"
+        verdict = "READY" if upstream_gate == "APPROVED" else "DRAFT"
+        if (require_ready or execute) and verdict != "READY":
+            raise x_post.Refusal("REVIEW_MISSING", "A named current copy and research review is required.")
         source_kind = "brief_article"
         publish_claim = bool(brief.get("publish_authorized"))
     else:
-        raise x_post.Refusal(
-            "X_ARTICLE_REQUIRED",
-            "wechatsync:x only supports X Articles drafts (longform/<id>.json or brief.json + article.md); "
-            "short 280-char posts remain manual handoff packages",
-        )
+        raise x_post.Refusal("X_ARTICLE_REQUIRED", "Select an existing native X Article or Longer Post; short posts remain manual cards.")
 
-    gate_decision = delivery_gate.authorize_delivery(
-        "x",
-        mode="draft",
-        publish_authorized_claim=publish_claim,
-    )
-    if not gate_decision.allowed:
+    gate_decision = delivery_gate.authorize_delivery("x", mode="draft", publish_authorized_claim=publish_claim)
+    # The external gate is expected to refuse only because X is manual-only.
+    # Other refusals are real blockers, and cannot be hidden by local preparation.
+    if not gate_decision.allowed and gate_decision.reasons != (delivery_gate.X_POLICY_REFUSAL,):
         raise x_post.Refusal("DELIVERY_GATE_REFUSED", "; ".join(gate_decision.reasons))
 
-    if not execute:
-        return {
-            "schema": SCHEMA,
-            "platform": "x",
-            "delivery_mode": "wechatsync_article_draft",
-            "source_kind": source_kind,
-            "executed": False,
-            "generated_at": _now(),
-            "project": graphic_brief.relative_ref(project, project),
-            "content_id": content_id,
-            "account_slug": account_slug,
-            "title": title,
-            "sync_markdown": graphic_brief.relative_ref(md_path, project),
-            "cover_path": graphic_brief.relative_ref(cover_path, project) if cover_path else None,
-            "inline_images": [graphic_brief.relative_ref(p, project) for p in local_assets],
-            "image_evidence": image_evidence["images"],
-            "image_review_gate": image_evidence["status"],
-            "writing_context_gate": writing_context["status"],
-            "writing_context_sha256": writing_context.get("context_sha256"),
-            "status": "DRY_RUN_READY",
-            "verdict": verdict,
-            "handoff_ready": verdict == "READY",
-            "draft_only": True,
-            "published": False,
-            "publish_authorized": False,
-            "production_ready": False,
-            "upstream_gate": upstream_gate,
-            "gate": gate_decision.to_dict(),
-        }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Do not overwrite an old browser-draft receipt or its source. An unknown
+    # external result must be reconciled by a human before a new handoff.
+    if execute:
+        try:
+            x_article_sync.check_manual_handoff_history(project, content_id)
+        except ValueError as exc:
+            raise x_post.Refusal(str(exc), "Preserve the old delivery receipt and verify the prior draft manually; do not resend.") from None
 
-    sync_res = x_article_sync.sync_x_article_draft(
-        project_dir=project,
-        account_slug=account_slug,
-        title=title,
-        markdown_path=md_path,
-        cover_path=cover_path,
-        assets=local_assets,
-        session=session,
-        readback_screenshot=out_dir / "x-article-draft-readback.png",
-    )
+    package = None
+    if native_record is not None:
+        if manual_mode == "manual_article":
+            md_path, local_assets, cover_path = x_article_sync.render_longform_article_markdown(
+                native_record, project_dir=project, out_path=out_dir / "x-article-manual.md",
+            )
+        else:
+            from contentops.publish.x_paths import resolve_inside
+            md_path = out_dir / "x-longer-post-manual.txt"
+            if md_path.is_symlink():
+                raise x_post.Refusal("LOCAL_DELIVERY_PATH_INVALID", "Local copy cannot be a symlink.")
+            md_path.write_text("\n\n".join(str(p) for p in (native_record.get("body") or {}).get("parts", [])) + "\n", encoding="utf-8")
+            cover_path = None
+            local_assets = [resolve_inside(project, str(item.get("path") or "")) for item in native_record.get("media") or []]
+            if any(path is None or not path.is_file() for path in local_assets):
+                raise x_post.Refusal("IMAGE_MISSING", "A prepared longform asset is not available.")
+        if execute:
+            import x_longform as _x_longform
+            package = _x_longform.action_package(project, native_account, content_id)
+    else:
+        md_path, local_assets = x_article_sync.prepare_x_article_markdown(
+            title=title, subtitle=str(brief.get("digest") or "").strip(),
+            markdown_text=article_file.read_text(encoding="utf-8"),
+            project_dir=project, out_path=out_dir / "x-article-manual.md",
+        )
+
+    card_path = out_dir / "x-delivery-card.md"
+    if card_path.is_symlink():
+        raise x_post.Refusal("LOCAL_DELIVERY_PATH_INVALID", "Local card cannot be a symlink.")
+    if execute:
+        lines = ["# X manual editorial handoff", "", f"Title: {title}", f"Content: {content_id}", "",
+                 f"Open the local copy: {md_path.relative_to(project).as_posix()}",
+                 "Use the native Articles editor or normal post composer, as the format requires.",
+                 "If an earlier draft exists, inspect it manually before creating another.",
+                 "Verify actual title, image placement, ALT, cover and mobile preview; only the owner publishes.",
+                 "No platform draft, API call or publication was performed by this tool."]
+        if cover_path:
+            lines.extend(["", "Cover: " + cover_path.relative_to(project).as_posix()])
+        lines.extend("- " + p.relative_to(project).as_posix() for p in local_assets)
+        card_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ready = execute and verdict == "READY"
     receipt = {
-        "schema": SCHEMA,
-        "platform": "x",
-        "delivery_mode": "wechatsync_article_draft",
-        "source_kind": source_kind,
-        "executed": True,
-        "generated_at": _now(),
-        "project": graphic_brief.relative_ref(project, project),
-        "content_id": content_id,
-        "account_slug": account_slug,
-        "title": title,
-        "sync_markdown": graphic_brief.relative_ref(md_path, project),
+        "schema": SCHEMA, "platform": "x", "delivery_mode": manual_mode,
+        "source_kind": source_kind, "executed": execute, "generated_at": _now(),
+        "project": graphic_brief.relative_ref(project, project), "content_id": content_id,
+        "account_slug": account_slug, "title": title,
+        "manual_copy": graphic_brief.relative_ref(md_path, project),
+        "delivery_card": graphic_brief.relative_ref(card_path, project) if execute else None,
         "cover_path": graphic_brief.relative_ref(cover_path, project) if cover_path else None,
         "inline_images": [graphic_brief.relative_ref(p, project) for p in local_assets],
-        "image_evidence": image_evidence["images"],
-        "image_review_gate": image_evidence["status"],
-        "writing_context_gate": writing_context["status"],
-        "writing_context_sha256": writing_context.get("context_sha256"),
-        "status": sync_res.get("status"),
-        "verdict": verdict,
-        "handoff_ready": bool(sync_res.get("ok")),
-        "draft_id": sync_res.get("draft_id"),
-        "draft_url": sync_res.get("draft_url"),
-        "readback": sync_res.get("readback"),
-        "failed_stage": sync_res.get("failed_stage"),
-        "reason": sync_res.get("reason"),
-        "draft_only": True,
-        "published": False,
-        "publish_authorized": False,
-        "production_ready": False,
-        "upstream_gate": upstream_gate,
-        "gate": sync_res.get("gate"),
+        "image_evidence": image_evidence["images"], "image_review_gate": image_evidence["status"],
+        "writing_context_gate": writing_context["status"], "writing_context_sha256": writing_context.get("context_sha256"),
+        "status": "READY" if ready else "AWAITING_HUMAN_REVIEW" if execute else "DRY_RUN_READY",
+        "verdict": verdict, "handoff_ready": ready,
+        "external_action": "none", "real_platform_draft": False,
+        "published": False, "publish_authorized": False, "production_ready": False, "upstream_gate": upstream_gate,
+        "gate": {"platform_id": "x", "outcome": "MANUAL_ONLY", "channel": "manual_native_editor",
+                 "reasons": [delivery_gate.X_POLICY_REFUSAL], "required_conditions": ["native_editor_manually"]},
+        "external_gate": gate_decision.to_dict(),
     }
-    disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
-    receipt_path.write_text(json.dumps(disk_receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if not sync_res.get("ok"):
-        raise x_post.Refusal(
-            str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
-            str(sync_res.get("reason") or "wechatsync:x article draft sync failed"),
-        )
-    return disk_receipt
+    if package:
+        receipt["portable_path"] = "project://" + package["portable_path"]
+        receipt["package_receipt"] = "project://" + package["receipt"]
+    result = graphic_brief.sanitize_receipt(receipt, project)
+    if execute:
+        receipt_path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
 
 
 def deliver(project: Path, content_id: str, *, execute: bool = False,
@@ -459,7 +451,18 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             sync_article_draft: bool = False,
             session: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     project = Path(project).resolve()
-    post_file = x_post.post_path(project, content_id)
+    from contentops.publish.x_paths import validate_content_id, resolve_inside, content_record_path, verify_record_id, ContentRecordPathError
+    try:
+        content_id = validate_content_id(content_id)
+        post_file = resolve_inside(project, f"posts/{content_id}.json")
+        longform_file = resolve_inside(project, f"longform/{content_id}.json")
+        if post_file is None or longform_file is None:
+            raise ContentRecordPathError("CONTENT_RECORD_PATH_INVALID", "Use an unambiguous project-local record")
+        # Existing namespace/case checks also reject duplicate or differently
+        # spelled content IDs. Empty native metadata may still use a brief.
+        content_record_path(project, content_id, kind="longform" if longform_file.is_file() else "short")
+    except ContentRecordPathError as exc:
+        raise x_post.Refusal(exc.code, exc.detail) from None
     auto_article = (
         not post_file.is_file()
         and (
@@ -476,6 +479,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             research_project=research_project,
             require_ready=require_ready,
             session=session,
+            request_external=sync_article_draft,
         )
 
     account = x_post.account_for(project)
@@ -483,6 +487,10 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         raise x_post.Refusal("POST_NOT_FOUND", str(post_file))
 
     post = load_post(post_file)
+    try:
+        verify_record_id(post, content_id)
+    except ContentRecordPathError as exc:
+        raise x_post.Refusal(exc.code, exc.detail) from None
     writing_context = graphic_brief.writing_context_state(project, post)
     if not writing_context.get("ok"):
         raise x_post.Refusal(
@@ -594,6 +602,10 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
     preview_png_path: Optional[str] = None
 
     if execute:
+        try:
+            x_article_sync.check_manual_handoff_history(project, content_id)
+        except ValueError as exc:
+            raise x_post.Refusal(str(exc), "Preserve and manually reconcile a previous X draft attempt.") from None
         preview_html_path.write_text(preview_html, encoding="utf-8")
         delivery_card_path.write_text(delivery_card, encoding="utf-8")
         if verdict == "READY":
@@ -683,7 +695,7 @@ def main(argv: Optional[List[str]] = None, *, session: Optional[Dict[str, Any]] 
     parser.add_argument("--require-ready", action="store_true",
                         help="Fail non-zero unless editorial review is complete (verdict == READY)")
     parser.add_argument("--sync-article-draft", action="store_true",
-                        help="Sync an X Article (longform/<id>.json or brief.json+article.md) to X Articles draft via wechatsync:x")
+                        help="Historical X bridge flag: local dry-run only; external execution is policy-blocked. Use ordinary --execute for the manual package.")
     parser.add_argument("--regen-image", action="store_true",
                         help="Regenerate declared 1600x900 image via unified image_router (codex -> minimax -> html)")
     parser.add_argument("--image-mode", choices=("auto", "pure-ai", "html"), default="auto",
@@ -716,6 +728,14 @@ def main(argv: Optional[List[str]] = None, *, session: Optional[Dict[str, Any]] 
             "issues": [i.as_dict() for i in refusal.issues],
         }, indent=2, ensure_ascii=False))
         return 1
+    except (ValueError, OSError) as exc:
+        import re
+        code = str(exc).split(":", 1)[0]
+        code = code if re.fullmatch(r"[A-Z][A-Z0-9_]{2,80}", code) else "LOCAL_PREPARATION_BLOCKED"
+        print(json.dumps({"schema": SCHEMA, "ok": False, "code": code,
+                          "detail": "Local preparation is blocked. Inspect the current project's source and approved assets."},
+                         indent=2, ensure_ascii=False))
+        return 2
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     return 0
 

@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-25 Graphic V2.0 G001–G100 remains the acceptance baseline: candidate closes selected visual-material/copy/review and native rendition gaps. Real platforms, actual samples and operations remain pending. Xiaohongshu remains video-only for this scope.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). New graphic briefs and daily manifests require `creator-grill` alongside `precopy-research` (co-signable with copy approval); historical signed packages keep prior gate sets. `DRAFT_ONLY` and manual publication boundaries unchanged.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >
@@ -53,8 +54,8 @@ evidence and review machinery, then diverge into their own production flow**:
 
 | Line | Produces | Targets |
 |---|---|---|
-| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站 |
-| **Graphic** | Markdown / HTML, image set, preview | X, 小红书, 公众号, 知乎 |
+| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站, 小红书 (video only); 快手/YouTube remain separately scoped candidates |
+| **Graphic** | Markdown / HTML, native posts/threads/articles, image set as needed, preview | X, 公众号, 知乎, CSDN, 掘金, 今日头条, 微博 |
 
 Both lines share: account positioning, topic selection, `SourceArtifact` evidence,
 `ClaimLedger` claims, the rights check, and the same review principles. They diverge
@@ -62,12 +63,9 @@ earlier than the render step — a video script and a graphic outline are alread
 objects, and a video needs voice, storyboard and composition while a post does not.
 Review principles are shared; **each line's artifact is approved separately**.
 
-Content form and delivery target are separate axes. 小红书 and X can carry video; B站 can
-carry graphic posts. Lines are split by **content form** for the first phase; platform
-adapters stay reusable across forms. Do not split the repository by platform.
+Content form and delivery target are separate axes; native platform rules remain distinct. Xiaohongshu is video-only in this scope. X graphic work is inside the graphic line, not another production line. Select the actual account/platform targets; historical fourteen-position planning is not proof of live accounts.
 
-**Every platform delivery is manual.** The system stops at a reviewable delivery package
-and a receipt; a human publishes and a human records the URL. See §6.
+**Every public publication is manual.** A local preview or a permission-gated draft is not a publication. The named human reports the real URL and exact reviewed version; later native observations and their actual data are reviewed independently. See §6.
 
 ## 6. Non-goals (current phase)
 

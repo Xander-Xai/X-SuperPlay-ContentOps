@@ -1385,6 +1385,87 @@ def test_a_recovered_state_that_contradicts_the_route_is_refused():
         _expect("INVALID_STATE", lambda: router.resume(ACCOUNT_EXPLORE, run.run_id))
 
 
+
+def test_explicit_graphic_topic_uses_existing_production_format_and_reopens():
+    from production_gates import delivery_format
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _sandbox(tmp)
+        router = _router(root, adapters=_fixture_adapter())
+        for account in (ACCOUNT_EXPLORE, ACCOUNT_BUILD):
+            topic = "AI 新工具实测" if account == ACCOUNT_EXPLORE else "LangGraph 的状态管理怎么设计"
+            run = router.start(account, "USER_TOPIC", UserTopicInput(topic=topic, pipeline="GRAPHIC_TEXT"))
+            assert run.state == AWAITING_HUMAN_APPROVAL
+            assert delivery_format(run.detail["intent"]["target_pipeline"]) == "GRAPHIC_TEXT"
+            assert run.detail["intent"]["route_context"]["detail"]["input"]["pipeline"] == "GRAPHIC_TEXT"
+            reopened = _router(root, adapters=_fixture_adapter())
+            assert reopened.resume(account, run.run_id).state == AWAITING_HUMAN_APPROVAL
+            assert reopened.status(account, run.run_id).detail["plan"]["target_pipeline"] == "TEXT_ARTICLE"
+            reopened.approve(account, run.run_id, reviewer="Fixture Human", confirmed=True)
+            assert reopened.verify_approval(run.run_id)["ok"]
+            assert reopened.read_brief(run.run_id)["intent"]["target_pipeline"] == "TEXT_ARTICLE"
+            for explicit in (None, "VIDEO"):
+                original = reopened.start(account, "USER_TOPIC", UserTopicInput(topic=topic, pipeline=explicit))
+                assert original.detail["intent"]["target_pipeline"] == "VIDEO"
+
+
+def test_explicit_graphic_waiting_run_preserves_direction_and_refuses_legacy_ambiguity():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _sandbox(tmp)
+        router = _router(root, adapters=_fixture_adapter())
+        pending = router.start(ACCOUNT_EXPLORE, "USER_TOPIC",
+            UserTopicInput(topic="今天的菜价", pipeline="GRAPHIC_TEXT"))
+        assert pending.state == OUT_OF_PROFILE_REVIEW_REQUIRED
+        resumed = _router(root, adapters=_fixture_adapter()).resume(ACCOUNT_EXPLORE, pending.run_id,
+            accept_off_profile=True, override_note="Fixture exception")
+        assert resumed.detail["intent"]["target_pipeline"] == "TEXT_ARTICLE"
+        old = router.start(ACCOUNT_EXPLORE, "USER_TOPIC", UserTopicInput(topic="今天的菜价"))
+        with sqlite3.connect(router.store.db_path) as db:
+            db.execute("UPDATE runs SET plan_json=? WHERE run_id=?", (json.dumps({"input":{"topic":"今天的菜价"}}), old.run_id))
+        _expect("MEDIA_DIRECTION_RECONFIRM_REQUIRED", lambda: router.resume(ACCOUNT_EXPLORE, old.run_id,
+                accept_off_profile=True, override_note="Fixture exception"))
+        assert router.store.get_run(old.run_id)["state"] == OUT_OF_PROFILE_REVIEW_REQUIRED
+
+
+def test_explicit_graphic_account_shape_and_hotspot_selection_fail_closed():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _sandbox(tmp)
+        router = _router(root, adapters=_fixture_adapter())
+        run = router.start(ACCOUNT_EXPLORE, "HOTSPOT_DISCOVERY", pipeline="GRAPHIC_TEXT")
+        assert run.state == CANDIDATES_READY
+        reopened = _router(root, adapters=_fixture_adapter())
+        selected = reopened.select(ACCOUNT_EXPLORE, run.run_id, run.detail["candidates"][0]["candidate_id"], selected_by="Fixture Human")
+        assert selected.detail["intent"]["target_pipeline"] == "TEXT_ARTICLE"
+        _expect("MEDIA_DIRECTION_REQUIRED", lambda: router.start(ACCOUNT_EXPLORE,"USER_TOPIC",UserTopicInput(topic="AI 新工具实测",pipeline="AUDIO")))
+        _expect("MEDIA_DIRECTION_CONFLICT", lambda: router.start(ACCOUNT_EXPLORE,"USER_TOPIC",UserTopicInput(topic="AI 新工具实测",pipeline="VIDEO"),pipeline="GRAPHIC_TEXT"))
+        path = root / "config/accounts" / f"{ACCOUNT_EXPLORE}.json"
+        dna = json.loads(path.read_text(encoding="utf-8"))
+        dna["platform_roles"] = {"xiaohongshu":{"status":"ACTIVE"}}
+        dna["derived_platforms"] = []
+        dna["text_platforms"] = {}
+        path.write_text(json.dumps(dna),encoding="utf-8")
+        _expect("MEDIA_DIRECTION_NOT_AVAILABLE", lambda: router.start(ACCOUNT_EXPLORE,"USER_TOPIC",UserTopicInput(topic="AI 新工具实测",pipeline="GRAPHIC_TEXT")))
+        # Existing video capability and default are not changed by graphic ACL.
+        assert router.start(ACCOUNT_EXPLORE,"USER_TOPIC",UserTopicInput(topic="AI 新工具实测",pipeline="VIDEO")).detail["intent"]["target_pipeline"] == "VIDEO"
+
+
+def test_explicit_graphic_real_cli_topic_and_plan_only():
+    import os
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "CONTENTOPS_ROUTER_HOME": str(Path(tmp)/"router")}
+        def cli(*args):
+            result = subprocess.run([sys.executable, "-B", str(ROOT/"scripts/content_route.py"), *args],
+                                    cwd=ROOT, env=env, text=True, encoding="utf-8", capture_output=True,
+                                    timeout=20)
+            assert result.returncode == 0, result.stdout + result.stderr
+            return json.loads(result.stdout)
+        data = cli("start", "--account", ACCOUNT_BUILD, "--mode", "topic", "--topic", "LangGraph 的状态管理怎么设计", "--pipeline", "GRAPHIC_TEXT", "--json")
+        assert data["intent"]["target_pipeline"] == "TEXT_ARTICLE"
+        status = cli("status", "--run", data["run_id"], "--json")
+        assert status["plan"]["target_pipeline"] == "TEXT_ARTICLE"
+        plan = cli("start", "--account", ACCOUNT_EXPLORE, "--mode", "hotspot", "--pipeline", "GRAPHIC_TEXT", "--plan-only", "--json")
+        assert plan["state"] == "SEARCH_PLAN_READY" and plan["plan"]["target_pipeline"] == "TEXT_ARTICLE"
+
 def main() -> int:
     tests = tuple(value for name, value in sorted(globals().items())
                   if name.startswith("test_") and callable(value))

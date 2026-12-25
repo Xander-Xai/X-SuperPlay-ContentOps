@@ -91,6 +91,21 @@ class GraphicAuditFixesTests(unittest.TestCase):
                 lf_shape,
             )
 
+            # Real native records carry paragraphs / parts, not body/text strings.
+            longform_meta["body"] = {"sections": [{"heading": "Part 1", "paragraphs": [long_prose]}]}
+            longform_meta["media"] = []
+            valid = graphic_daily.target_shape(lf_proj, row, longform_meta,
+                                               require_image_review=False, require_assets=False, root=Path(tmp))
+            self.assertGreater(valid["body_length"], 280)
+            digest_before = graphic_daily.copy_digest(lf_proj, row, longform_meta)
+            longform_meta["body"]["sections"][0]["paragraphs"][0] += "changed"
+            self.assertNotEqual(digest_before, graphic_daily.copy_digest(lf_proj, row, longform_meta))
+            longform_meta.update(format="longer_post", title="", body={"parts": [long_prose]})
+            longer = graphic_daily.target_shape(lf_proj, row, longform_meta,
+                                                require_image_review=False, require_assets=False, root=Path(tmp))
+            self.assertGreater(longer["body_length"], 280)
+            self.assertNotIn("TITLE_MISSING", longer["blockers"])
+
     def test_copy_review_style_audit_inspects_x_longform_articles(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "x-lf"
@@ -122,15 +137,17 @@ class GraphicAuditFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "x"
             proj.mkdir()
-            _make_png(proj / "assets" / "cover-16x9.png")
+            from test_graphic_visual_evidence import signed_asset, raster
+            cover = raster(proj, "cover-16x9.png", "navy")
             brief = graphic_brief.build_delivery_brief(
                 platform="x",
                 account_slug="x-superplay-future-intelligence",
                 topic="Gate check",
                 title="Gate Check Article",
                 digest="Verify real gate call in dry-run.",
-                extra={"content_id": "20261224-gate"},
+                extra={"content_id": "20261224-gate", "cover": "assets/cover-16x9.png"},
             )
+            brief["cover_evidence"] = signed_asset(proj, cover, role="cover", origin="deterministic_raster", alt="Fixture cover", synthetic=True)
             (proj / "brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
             (proj / "receipts").mkdir(parents=True, exist_ok=True)
             wc = graphic_brief.writing_context_payload("x-superplay-future-intelligence", "x")
@@ -184,7 +201,7 @@ class GraphicAuditFixesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "first_release_platform"):
             graphic_daily.normalize_distribution(manifest)
 
-        # batch_deliver emits manual_fallback when execution fails
+        # Legacy root cannot execute; retain the approved manual fallback formatting contract.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             csdn_dir = root / "csdn"
@@ -212,8 +229,8 @@ class GraphicAuditFixesTests(unittest.TestCase):
                     patch.dict(sys.modules, {"playwright.sync_api": fake_pw_mod}):
                 rc = batch_deliver.main(["--root", str(root), "--platforms", "csdn", "--execute"])
             self.assertEqual(rc, 2)
-            receipt = json.loads((root / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
-            fb = receipt["results"][0]["manual_fallback"]
+            self.assertFalse((root / "batch-delivery-receipt.json").exists())
+            fb = batch_deliver._manual_fallback_hint("csdn", csdn_dir)
             self.assertIsNotNone(fb)
             self.assertEqual(fb["mode"], "MANUAL_FALLBACK")
             self.assertIn("project://article.md", fb["files"])

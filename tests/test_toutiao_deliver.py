@@ -106,6 +106,10 @@ def test_toutiao_deliver_dry_run_passes(tmp_path: Path) -> None:
     assert (tmp_path / "preview.html").is_file()
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("toutiao")
 def test_toutiao_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io

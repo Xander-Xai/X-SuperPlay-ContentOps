@@ -5,7 +5,7 @@
 
 ## North Star
 
-> Real Business Source → Traceable Content → Platform-ready deliverable (video / graphic / X) → Quality, rights & human gates → Founder-authorized publication
+> Real Business Source → Traceable Content → Platform-ready deliverable (video or graphic, including native X) → Quality, rights & human gates → Founder-authorized publication
 
 Any work must answer: does this help produce a truthful, gate-passing deliverable on one of the tracks faster and more reliably?
 
@@ -13,7 +13,7 @@ If not → don't do it now.
 
 ## 1. Core Rules (by priority)
 
-1. **Production output > pretty architecture.** A working, gate-passing deliverable on any track (video, graphic deck, X package) beats ten design docs.
+1. **Production output > pretty architecture.** A working, gate-passing deliverable on either line (video or graphic, including X package) beats ten design docs.
 2. **Real evidence > generated visuals.** Screenshots, recordings, real data. AI visuals are auxiliary.
 3. **Evidence before Claim.** LLM drafts, evidence verifies. Never: LLM says it → therefore true.
 4. **No secrets in Git.** API keys, cookies, tokens, `.env` — never committed. `.verify-tmp/` and `docs/ai-provider-selection.md` stay gitignored.
@@ -44,7 +44,7 @@ If not → don't do it now.
 
 ## X interaction entry (2026-12-10)
 
-For an X reply request or manual interaction planning, read [the existing Growth Operator](skills/x-organic-growth-operator/SKILL.md), [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) and [Interaction V1 reference](skills/x-organic-growth-operator/references/interaction-v1.md). A safe pasted-text reply can be an advisory draft, not a published or verified item; triage REPLY_DRAFT / OBSERVE / SKIP, default one natural same-language draft, preserve owner review and all production-package/pre-copy gates. No automated X actions; no actual Skill invocation or runtime acceptance is implied by this entry. Creator-case learning is supplemental, not a competing routing policy. Follow the existing private project and metric records; no new schemas.
+For an X reply request or manual interaction planning, read [the existing Growth Operator](skills/x-organic-growth-operator/SKILL.md), [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) and [Interaction V1 reference](skills/x-organic-growth-operator/references/interaction-v1.md). A safe pasted-text reply can be an advisory draft, not a published or verified item; triage REPLY_DRAFT / OBSERVE / SKIP, default one natural same-language draft, preserve owner review and all production-package/pre-copy gates. No automated X actions; no actual Skill invocation or runtime acceptance is implied by this entry. All native X content (short posts, Threads, Longer Posts and Articles) uses a local manual package; never automate X via a website bridge. The historical #420 transport is policy-held at the actual external gate, CLI, image upload and durable attempt. A local owner confirmation is not platform authorization; preserve unknown prior results, use the ordinary native editor manually. Creator-case learning is supplemental, not a competing routing policy. Follow the existing private project and metric records; no new schemas.
 
 **Natural-language routing (2026-12-12):** When the user supplies an X post, screenshot, link context, search-result excerpt, candidate batch, or replies/notifications they received, and asks to judge, screen, rank, reply, review, learn from or continue, treat it as an interaction request and load the Growth Operator Skill (`x-organic-growth-operator`) plus Interaction V1 automatically; use its intent routing (single post, screenshot/batch screening, received-reply triage, explicit copywriting, topic/learning extraction, periodic review, relationship judgment) and `REPLY_DRAFT` / `OBSERVE` / `SKIP` output. Own-post comments, author/third-party replies, later turns and follow/like/mention notifications use Interaction V1 §C; a follow or like notice is not a comment. Natural-language requests also route without the user naming a rule: “从这些交流中帮我提取原创选题” and “这些讨论有哪些值得学习的观点、表达或真实用户需求” use Interaction V1 §C6/§C7 plus the existing Editorial Ops/USER_TOPIC route and return candidate topics or questions, not a complete rewards main post; “帮我复盘最近七天的互动效果” uses the existing private records and the descriptive 7-day review in docs/X-LOCAL-LEARNING-LOOP.md §6 plus §C7 (§D only for the controlled single-variable experiment), with missing data marked `unknown` or `INSUFFICIENT_DATA` and a controlled §D review reporting `INCONCLUSIVE`; “这段对话还有必要继续吗” uses §C4; “帮我判断哪些用户值得长期交流” uses §C6 and creates no CRM, user-profile database or relationship ledger. An ordinary comment request stays concise and is not forced to emit learning or relationship analysis. The same applies in Claude Code, Codex and OpenCode by exact Skill name, or by reading the Skill file when the host does not auto-discover repository Skills. Unrelated requests must not load this route. The adapter Skill Registry (`runtime/skill-registry.json`) is not the invocation mechanism for these host Skills; do not register or duplicate them there. A supplied URL is a reference only — do not open X, fetch, scrape or act on it. A draft is never a publication, and no automated posting, liking, following or DM is authorized.
 
@@ -52,17 +52,18 @@ For an X reply request or manual interaction planning, read [the existing Growth
 
 **X experience and metrics routing:** Follow [the local learning manual §7](docs/X-LOCAL-LEARNING-LOOP.md#7-自然语言互动入口2026-12-13). Explicit save/reuse requests use the Copywriter and [the private experience contract](skills/x-high-engagement-copywriter/references/learning-dimensions.md); reviewing recent post data uses `scripts/x_learning_loop.py` on authorized private CSVs. “Why did this post do well?” stays Growth Operator/Interaction V1 analysis; only a request to keep the lesson starts persistence. Interaction and learning decisions are independent. Ordinary reply requests still stay short and do not load the ledger. Use one next experimental variable; no route authorizes X access, publication, sending a reply or writing unapproved private data.
 
-## 1a. Track boundaries (all tracks are first-class; gates do not trade off)
+## 1a. Production-line boundaries (both lines are first-class; gates do not trade off)
 
-The repository serves three production tracks. A change on one track must never lower another track's safety or quality gate.
+The repository has two production lines, VIDEO and GRAPHIC_TEXT (including X). X is a native editorial specialization within GRAPHIC_TEXT, not a third production line. A change on one line must never lower the other line's safety or quality gate.
 
 | Track | Owns | Non-negotiable gates |
 |---|---|---|
 | VIDEO | Evidence chain, narration, storyboard, pinned-Easel composition, QC, delivery packs | Real media and per-shot provenance; signed pre-copy research; QC; human review before any `production_ready` claim |
-| GRAPHIC_TEXT | Draft-first copy, cards/article rendering, offline packs and platform drafts | Source/rights review; image rights and AIGC labelling; human review; drafts never become `PUBLISHED` |
-| X (manual editorial) | Editorial gate, manual post/thread package, URL recording, offline metric analysis | Own original content; `MANUAL_ONLY`; a real URL supplied by a person; no API posting or automatic metric collection |
+| GRAPHIC_TEXT | Draft-first copy, cards/article rendering, platform-native formats and local packs; X native post/thread/long-form and operator feedback remain first-class | Source/rights and actual rendition review, image/ALT/AIGC as applicable, no automatic publication; X remains `MANUAL_ONLY`, own original content, native real URL, offline metrics |
 
 Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
+
+**Graphic draft execution (2026-12-25).** Non-X native adapters offer local preview only when directly invoked. The sole supported external draft entry is the current batch manifest with execute, one actual account, named operator handle/channel-permission confirmation, current research/Creator Grill/copy/writing context and actual visual rights, and independently named graphic_daily handoff-review of the exact local preview receipt and rendition. The in-process scope and checkout mutex bind native and transport calls; standalone native execute, low-level WeChat publish and Node upload refuse before writes. Never interpret login, draft or exit status as permission or publication. Unknown results remain reconcile-only. Local previews and native manual editing remain available; no automatic publication. New graphic daily work explicitly selects actual enabled targets (repeat `template --target platform:account`); historical full matrices are preserved. A copy approval is not an artifact approval. Record an actual human-published URL with the reviewed target version and named signer; native X standalone uses its existing current manual package, not a fabricated daily manifest. Review actual private same-age observations (including explicit UNKNOWN/unavailable reasons) before confirming metrics; status labels alone are insufficient.
 
 ## 2. Extension Policy
 

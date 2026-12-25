@@ -612,10 +612,36 @@ def profile_video_capable(profile: AccountProfile) -> bool:
     return bool(profile.platforms)
 
 
-def target_pipeline_for(profile: AccountProfile) -> str:
-    """The pipeline this account may use.
+def graphic_platforms_for(profile: AccountProfile) -> Tuple[str, ...]:
+    """Only declared graphic surfaces within the existing platform account ACL."""
+    from ..platforms import graphic_brief, graphic_specs
 
-    A text-only account is not silently pushed into the video generator: it is
-    given ``TEXT_ARTICLE`` and the video route is refused for it.
+    dna = profile.dna
+    text = dna.get("text_platforms") or {}
+    roles = dna.get("platform_roles") or {}
+    declared = set(profile.platforms) | set(_strings(dna.get("derived_platforms")))
+    declared.update(_strings(text.get("platforms") if isinstance(text, dict) else text))
+    if isinstance(roles, dict):
+        declared.update(pid for pid, role in roles.items() if isinstance(role, dict)
+                        and role.get("status") in {"ACTIVE", "DERIVED", "EXPERIMENT"})
+    declared = {"wechat_article" if pid == "gzh" else pid for pid in declared}
+    return tuple(pid for pid in graphic_specs.platform_ids() if pid in declared
+                 and profile.account_id in graphic_brief.allowed_accounts(pid))
+
+
+def target_pipeline_for(profile: AccountProfile, requested: Optional[str] = None) -> str:
+    """Resolve a deliberate media choice; keep the old default for old callers.
+
+    GRAPHIC_TEXT is the production/user-facing name; TEXT_ARTICLE remains the
+    existing serialized intent value accepted by the actual production gates.
+    Choosing a production line does not authorize any platform account or upload.
     """
-    return "VIDEO" if profile.platforms else "TEXT_ARTICLE"
+    if requested is None:
+        return "VIDEO" if profile.platforms else "TEXT_ARTICLE"
+    if requested == "VIDEO" and profile_video_capable(profile):
+        return "VIDEO"
+    if requested == "GRAPHIC_TEXT" and graphic_platforms_for(profile):
+        return "TEXT_ARTICLE"
+    if requested not in {"VIDEO", "GRAPHIC_TEXT"}:
+        raise RoutingError("MEDIA_DIRECTION_REQUIRED", "Choose VIDEO or GRAPHIC_TEXT explicitly.")
+    raise RoutingError("MEDIA_DIRECTION_NOT_AVAILABLE", f"{profile.account_id} declares no allowed {requested} surface")

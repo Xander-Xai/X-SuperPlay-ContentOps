@@ -83,8 +83,40 @@ def _cmd_record(args: argparse.Namespace) -> int:
     }
     payload = {key: value for key, value in payload.items() if value is not None}
     project = Path(args.project).resolve()
-    document = record_backfill(
-        payload, _receipts_dir(project), project=project)
+    # For current native graphics the existing named handoff is the authority.
+    # Legacy generic backfill (including video) keeps its historical contract.
+    if args.platform in {"wechat_article", "gzh", "zhihu", "csdn", "juejin", "toutiao", "weibo"}:
+        from contentops.platforms import graphic_brief
+        from contentops.graphic import visual_evidence
+        import graphic_daily as daily
+        platform = "wechat_article" if args.platform == "gzh" else args.platform
+        native = project / ("weibo-post.json" if platform == "weibo" and not (project / "brief.json").is_file() else "brief.json")
+        manifest_path = args.manifest or daily.containing_manifest(ROOT, project)
+        if manifest_path or (native.is_file() and visual_evidence.required(graphic_brief.load_delivery_brief(project, platform))):
+            if args.platform != platform:
+                raise BackfillError("CURRENT_PLATFORM_ID_REQUIRED", "Use wechat_article for current graphics.")
+            from contentops.platforms import delivery_gate
+            from datetime import datetime
+            try:
+                if datetime.fromisoformat(str(args.published_at).replace("Z", "+00:00")).utcoffset() is None:
+                    raise ValueError("PUBLICATION_TIMEZONE_REQUIRED")
+                with delivery_gate.graphic_batch_lock(ROOT):
+                    handoff = daily.publication_handoff(ROOT, manifest_path, project, platform, args.content_id,
+                        args.account_handle, args.confirmed_by, args.artifact_sha256)
+                    payload["graphic_handoff"] = handoff
+                    selected = {"platform": platform, "content_id": args.content_id}
+                    ref = daily.delivery_receipt_path(project, selected).relative_to(project).as_posix()
+                    if args.package_receipt and args.package_receipt != ref:
+                        raise BackfillError("GRAPHIC_PACKAGE_RECEIPT_MISMATCH", "Use the current reviewed receipt.")
+                    payload["package_receipt_ref"] = ref
+                    return _emit_record(payload, project)
+            except (ValueError, OSError, KeyError, TypeError, delivery_gate.DraftAuthorityError) as exc:
+                raise BackfillError("GRAPHIC_PUBLICATION_HANDOFF_REQUIRED", str(exc)) from None
+    return _emit_record(payload, project)
+
+
+def _emit_record(payload, project):
+    document = record_backfill(payload, _receipts_dir(project), project=project)
     path = document.pop("receipt")
     print(json.dumps({"recorded": str(path), "receipt": document},
                      indent=2, ensure_ascii=False))
@@ -153,6 +185,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                          help="record a readback that could not confirm the post")
     actions.add_argument("--list", action="store_true",
                          help="list recorded publications")
+    parser.add_argument("--manifest", help="Current named graphic daily-manifest (required for current native graphics)")
     parser.add_argument("--project", default=".",
                         help="project directory holding receipts/ (default: cwd)")
     parser.add_argument("--platform", help="platform ID, e.g. wechat_article, zhihu, csdn, juejin, toutiao, weibo, x")
@@ -193,6 +226,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _cmd_list(args)
     except BackfillError as exc:
         return _fail(exc)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return _fail(BackfillError("LOCAL_PUBLICATION_EVIDENCE_INVALID", str(exc)))
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from contentops.graphic.browser_runtime import ensure_playwright_browsers_path, resolve_chromium_executable
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text, markdown_image_items
 from contentops.platforms import graphic_specs, platform_audit
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -46,7 +47,6 @@ JUEJIN_EXTRA_AI_CLICHES: tuple[str, ...] = (
 )
 AI_CLICHE_PATTERNS: tuple[str, ...] = platform_audit.compose_ai_cliches(JUEJIN_EXTRA_AI_CLICHES)
 
-_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _DRAFT_ID_RE = re.compile(r"/editor/drafts/(\d+)")
 
 
@@ -70,10 +70,8 @@ class JuejinValidation:
 
 def extract_local_markdown_images(md_text: str) -> list[str]:
     """Return distinct local image references from Markdown ``![alt](path)``."""
-    stripped = re.sub(r"^```[^\n]*\n[\s\S]*?^```\s*$", "", md_text or "", flags=re.MULTILINE)
-    stripped = re.sub(r"`[^`\n]+`", "", stripped)
     refs: list[str] = []
-    for _alt, target in _MD_IMAGE_RE.findall(stripped):
+    for _alt, target in markdown_image_items(md_text or ""):
         if target.startswith(("http://", "https://", "data:")):
             continue
         if target not in refs:
@@ -157,12 +155,27 @@ def validate_juejin_package(
     )
 
 
+_INLINE_PREVIEW_RE = re.compile(
+    r"`([^`\n]+)`|\*\*([^*\n]+)\*\*|(?<!!)\[([^\]\n]+)\]\((https?://[^)\s]+)\)"
+)
+
+
 def _render_inline_md(text: str) -> str:
-    """Escape HTML and render basic inline Markdown (**bold** and `code`)."""
-    escaped = html.escape(text)
-    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
-    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
-    return escaped
+    """Render ordinary HTTP(S) source links without turning code into links."""
+    parts: list[str] = []
+    pos = 0
+    for match in _INLINE_PREVIEW_RE.finditer(text):
+        parts.append(html.escape(text[pos:match.start()]))
+        if match.group(1) is not None:
+            parts.append(f"<code>{html.escape(match.group(1))}</code>")
+        elif match.group(2) is not None:
+            parts.append(f"<strong>{html.escape(match.group(2))}</strong>")
+        else:
+            label, href = html.escape(match.group(3)), html.escape(match.group(4))
+            parts.append(f'<a href="{href}" target="_blank" rel="noopener">{label}</a>')
+        pos = match.end()
+    parts.append(html.escape(text[pos:]))
+    return "".join(parts)
 
 
 def render_juejin_preview_html(
@@ -197,16 +210,16 @@ def render_juejin_preview_html(
         if in_code:
             code_buf.append(raw_line)
             continue
-        m_img = _MD_IMAGE_RE.fullmatch(raw_line.strip())
+        m_img = MARKDOWN_IMAGE.fullmatch(raw_line.strip())
         if m_img:
-            alt, ref = m_img.group(1), m_img.group(2)
+            alt, ref = markdown_alt_text(m_img.group(1)), m_img.group(2)
             src = ref
             if not ref.startswith(("http://", "https://", "data:")):
                 img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
                 if img_file.is_file():
                     src = "data:image/png;base64," + base64.b64encode(img_file.read_bytes()).decode("ascii")
             body_lines.append(
-                f'<figure><img src="{src}" alt="{html.escape(alt)}"/><figcaption>{html.escape(alt)}</figcaption></figure>'
+                f'<figure><img src="{html.escape(src)}" alt="{html.escape(alt)}"/><figcaption>{html.escape(alt)}</figcaption></figure>'
             )
             continue
         if raw_line.startswith("### "):
@@ -225,16 +238,17 @@ def render_juejin_preview_html(
     cover_html = ""
     if cover_path and cover_path.is_file():
         c_uri = "data:image/png;base64," + base64.b64encode(cover_path.read_bytes()).decode("ascii")
-        cover_html = f'<img class="cover" src="{c_uri}" alt="cover"/>'
+        cover_html = f'<img class="cover" src="{c_uri}" alt="{html.escape("封面：" + title)}"/>'
 
     tags_html = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in tags)
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>{html.escape(title)} - 掘金预览</title>
 <style>
-  body {{ background: #F4F5F5; color: #252933; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; margin: 0; padding: 32px 16px; }}
+  body {{ background: #F4F5F5; color: #252933; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; margin: 0; padding: 32px 16px; overflow-wrap: anywhere; }}
   .article {{ max-width: 820px; margin: 0 auto; background: #FFF; border-radius: 8px; padding: 36px 40px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }}
   .cover {{ width: 100%; border-radius: 6px; margin-bottom: 24px; }}
   h1.title {{ font-size: 32px; line-height: 1.35; margin: 0 0 14px; color: #1D2129; }}
@@ -249,8 +263,16 @@ def render_juejin_preview_html(
   pre {{ background: #F6F8FA; border: 1px solid #E5E6EB; border-radius: 6px; padding: 14px 16px; overflow-x: auto; font-size: 13.5px; line-height: 1.55; }}
   .code-lang {{ font-size: 11px; color: #86909C; text-transform: uppercase; margin-bottom: 6px; }}
   figure {{ margin: 22px 0; text-align: center; }}
-  figure img {{ max-width: 100%; border-radius: 6px; border: 1px solid #E5E6EB; }}
-  figcaption {{ font-size: 13px; color: #86909C; margin-top: 6px; }}
+  figure img {{ box-sizing: border-box; max-width: 100%; border-radius: 6px; border: 1px solid #E5E6EB; }}
+  figcaption {{ font-size: 13px; color: #596577; margin-top: 6px; }}
+  a {{ color: #1265BB; text-decoration: underline; }}
+  @media (max-width: 600px) {{
+    body {{ padding: 0; }}
+    .article {{ padding: 24px 16px 40px; border-radius: 0; }}
+    h1.title {{ font-size: 25px; }}
+    .cover {{ margin-bottom: 18px; }}
+    pre {{ white-space: pre; overflow-wrap: normal; font-size: 13px; }}
+  }}
 </style>
 </head>
 <body>
@@ -286,8 +308,7 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
             page = ctx.new_page()
             page.goto("https://juejin.cn/", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(1200)
-            page.goto("https://juejin.cn/editor/drafts/new", wait_until="networkidle", timeout=30000)
-            page.wait_for_timeout(1500)
+            # Login probe must not create a new native draft.
             user_resp = page.evaluate(
                 """async () => {
                     const r = await fetch('https://api.juejin.cn/user_api/v1/user/get', {credentials: 'include'});
@@ -295,14 +316,14 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
                 }"""
             )
             data = (user_resp or {}).get("data") or {}
-            has_cm = bool(page.evaluate("() => Boolean(document.querySelector('.CodeMirror'))"))
-            ok = bool(data.get("user_id")) and has_cm and "/editor/drafts/" in page.url
+            ok = bool(data.get("user_id"))
             return {
                 "ok": ok,
                 "user_id": data.get("user_id"),
                 "user_name": data.get("user_name"),
-                "editor_url": page.url,
-                "has_codemirror": has_cm,
+                "editor_url": None,
+                "has_codemirror": None,
+                "editor_verified": False,
             }
         finally:
             ctx.close()
@@ -310,6 +331,8 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
 
 def _upload_editor_inline_image(page, img_path: Path) -> str:
     """Upload a local image via ByteMD's '图片' toolbar icon and return CDN URL."""
+    from contentops.platforms import delivery_gate
+    delivery_gate.require_transport_file("juejin", img_path, visual=True)
     before_val = page.evaluate(
         "() => { const cm = document.querySelector('.CodeMirror'); return cm && cm.CodeMirror ? cm.CodeMirror.getValue() : ''; }"
     )
@@ -338,7 +361,13 @@ def _upload_editor_inline_image(page, img_path: Path) -> str:
         if after_val != before_val:
             urls = re.findall(r"https?://[^\s)\"'>]+", after_val)
             for url in reversed(urls):
-                if url not in before_val and ("byteimg.com" in url or "juejin" in url):
+                from urllib.parse import urlsplit
+                parsed = urlsplit(url)
+                host = (parsed.hostname or "").casefold()
+                if (url not in before_val and parsed.scheme == "https" and not parsed.username and not parsed.password
+                        and any(host == domain or host.endswith("." + domain)
+                                for domain in ("byteimg.com", "juejin.cn"))):
+                    delivery_gate.register_uploaded_url("juejin", img_path, url)
                     return url
     raise RuntimeError(f"JUEJIN_INLINE_IMAGE_UPLOAD_TIMEOUT:{img_path.name}")
 
@@ -359,6 +388,16 @@ def push_juejin_draft(
 
     Never clicks the final publish confirmation button ("确定并发布").
     """
+    from contentops.platforms import delivery_gate, graphic_brief
+    delivery_gate.require_formal_draft("juejin", project_dir)
+    brief = graphic_brief.load_delivery_brief(project_dir, "juejin")
+    source = delivery_gate.require_transport_file("juejin", Path(project_dir) / str(brief.get("article_path") or "article.md"), source=True)
+    delivery_gate.require_cover_file("juejin", cover_path)
+    if (source.read_text(encoding="utf-8") != body_md or str(brief.get("title") or "").strip() != title
+            or str(brief.get("category") or "").strip() != category
+            or [str(tag).strip() for tag in brief.get("tags", []) if str(tag).strip()] != tags
+            or str(brief.get("digest") or brief.get("summary") or "").strip() != digest):
+        raise delivery_gate.DraftAuthorityError("FORMAL_DRAFT_NATIVE_ARGUMENTS_CHANGED")
     ensure_playwright_browsers_path()
     from playwright.sync_api import sync_playwright
 

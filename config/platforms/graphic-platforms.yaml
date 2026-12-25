@@ -91,7 +91,7 @@ platforms:
     registry_row: true
     strategy_platform: zhihu
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     sync_input_format: html
     title_max_hard: 100
@@ -131,7 +131,7 @@ platforms:
     registry_row: true
     strategy_platform: csdn
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -169,7 +169,7 @@ platforms:
     registry_row: true
     strategy_platform: x
     pipeline: X_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: text
     title_max_hard: 0
     title_max_hard_basis: official
@@ -186,24 +186,34 @@ platforms:
       review_due_at: "2027-03-24"
       source_urls:
         - "https://business.x.com/content/dam/business-twitter/resources/x-downloadable-guides/build-your-presence-on-x-one-sheet.pdf"
+        - "https://help.x.com/en/rules-and-policies/x-automation"
+        - "https://docs.x.com/xdks/typescript/reference/clients/articles"
     compliance:
       ai_disclosure: "坚持作者第一手观点与原创实测；不代写个人经历"
-      originality_claim: "短帖手工发布、X Articles 仅建草稿；账号 handle 严格隔离不继承"
+      originality_claim: "短帖、Thread、长帖、Articles 均走人工原生编辑器；账号 handle 严格隔离不继承"
       outbound_link_policy: "允许公开仓库与权威资料链接，避免垃圾外链堆砌"
       first_release_sensitive: false
       daily_cap_recommended: 3
       channel_fit: "海外/双语核心观点、实测结论与 X Articles 深度长文"
     channels:
+      - id: manual_native_editor
+        kind: manual
+        requires: []
+        draft_only: false
+        execution_status: MANUAL_ONLY
+        note: 本地审查后由本人在 X 原生编辑器排版并发布；不自动建立平台草稿
       - id: tweepy:api-v2
         kind: api
         requires: [X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET]
         draft_only: false
-        note: 无草稿态；publish_mode 仍为 MANUAL_ONLY，API 分支需另行授权
+        execution_status: UNVERIFIED_CANDIDATE
+        note: 历史官方 API 候选；官方 Articles 草稿接口权限、费用及实现尚未验，publish_mode 仍为 MANUAL_ONLY
       - id: wechatsync:x
         kind: browser_bridge
         requires: [chrome_extension, WECHATSYNC_TOKEN, platform_login]
-        draft_only: true
-        note: X Articles 长文草稿（https://x.com/compose/articles/edit/<id>）；仅建草稿不发布，短推文仍走手工包
+        draft_only: false
+        execution_status: POLICY_HOLD
+        note: 保留历史 #420 适配作为溯源，X 官方规则禁止非 API 网页自动化；不得执行草稿、上传或自动回读
     note: 280 是加权字符（CJK 计 2），不是 len()
 
   - platform_id: juejin
@@ -212,7 +222,7 @@ platforms:
     registry_row: false
     strategy_platform: juejin
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -251,7 +261,7 @@ platforms:
     registry_row: false
     strategy_platform: toutiao
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: html
     title_max_hard: 30
     title_max_hard_basis: third_party
@@ -269,8 +279,10 @@ platforms:
       review_due_at: "2027-03-24"
       source_urls:
         - "https://baike.toutiao.com/detail/242/243/0"
+        - "https://baike.toutiao.com/detail/204/205/0?enter_from=left_navigation"
         - "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm"
     compliance:
+      account_registration: "官方账号注册规则（2026-04-14）：同一身份证最多1个个人头条号，营业执照/事业单位法人证书最多2个机构主体头条号；两品牌DNA仅候选，不代表已有两个实名个人号，由本人选择实际合规账号主体。"
       ai_disclosure: "官方规则明确 AI 创作内容不可声明原创；发布页须如实勾选 AI 声明"
       originality_claim: "首发权益与原创声明互斥/受限，发布前须确认首发顺序与原创资格"
       outbound_link_policy: "外链转文末参考编号 [1]，不使用站外跳转链接，禁用标题党"

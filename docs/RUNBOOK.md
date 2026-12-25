@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-25 New graphic briefs record role/rights/ALT/AIGC/current bytes in existing images and cover_evidence; use `graphic_image review`; `graphic_daily` handoff review targets the current receipt. A moved or stale offline batch is not a current release approval.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
 > Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
@@ -526,25 +527,21 @@ python scripts\graphic_studio.py --help
   and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
   Execute one account per batch and provide `--confirm-account platform:actual_handle` for
   every selected platform after checking the actual platform login. The observed handle must match
-  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`.
+  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`. For non-X formal draft batches, use `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <name> --confirm-account platform:actual_handle --execute` after verifying real channel permission and current copy, creator-grill, writing context and actual image/rights approvals. Prepare and open the local rendition, then independently confirm its exact target using `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --confirm`. Execute consumes that reviewed preview rather than replacing it. Legacy root/native execute, standalone WeChat publish and Node upload refuse; omit execute for preview. Named operator attestation is not machine-verified platform eligibility. Preview and execution share the checkout mutex; reconcile prior or uncertain drafts without resending.
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
-  regeneration flags. An explicit regen flag during execute may create an image, after which the
-  image review gate blocks draft creation until that image is reviewed. Do not use
+  regeneration flags. Formal execute refuses regeneration; separately generate and review the new assets and actual local rendition. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
-- `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before
-  adding `--confirm`; it creates only missing target files, never overwrites existing work, and
-  stages shared assets under each target's `assets/shared/`. Use `handoff-review` to preview or
-  confirm a receipt/copy-fingerprint record, and `metrics-review --windows-json <json>` to preview
-  or confirm the three metrics windows. Both commands write the manifest only with `--confirm`.
-  `graphic_operations.py` records a human publication; a draft receipt is not a publish.
-  `bundle_draft.py` and `graphic_studio.py` do not publish.
+- Select actual targets with `graphic_daily.py template --day <date> --target <platform>:<account>` (repeatable); fill the real platform handle. Fourteen candidate slots are not mandatory. Historical full matrices are retained, skipped targets are not read or built, and a batch refuses an unselected requested platform. The plan is read-only; `scaffold --manifest <path>` with explicit confirm creates only selected missing files.
+  Open the actual rendition and independently sign `handoff-review` for its exact target, handle, copy and receipt/rendition digests. Old unbound receipts are historical; a batch copy approval is not rendition approval. After actual human publication, non-X uses `publish_backfill.py --record --manifest <path> --project <target> --platform <id> --id <content-id> --account-handle <actual> --url <actual-url> --published-at <observed-time> --confirmed-by <name> --artifact-sha256 <reviewed-rendition-sha>`. Native X uses `x_post.py` or `x_longform.py --mark-published`; a daily target binds its reviewed rendition, while a standalone native X workspace uses its actual current manual package, not a fabricated manifest. A human report is not live proof or draft receipt.
+  Use the existing private `.local/platform-learning` CSVs, read-only `graphic_operations.py`, and `graphic_daily.py metrics-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --post-url <url> --data-dir <metrics-dir> --windows-json <actual-states-json> [--confirm]`. Verify actual same-age observations, definition, source and missing reasons; the digest changes after any observation edit, even if availability states are unchanged. Missing is not zero and feedback candidates do not imply purchases.
+  `bundle_draft.py` and `graphic_studio.py` do not publish. Studio returns one next action based on current source, named workflow review and current selected-platform artifacts; it never executes that action.
 - `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
 - For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
   after confirming no draft exists in the official backend, use
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <name> --reason <text> --confirm-no-draft`.
-- X Articles long-form drafts can sync via `wechatsync:x` to `https://x.com/compose/articles/edit/<id>` (draft-only, never publishes; requires an X Articles-enabled account signed in inside `.runtime/wechatsync-browser`): use `python scripts/x_longform.py <project> --id <id> --sync-draft` or `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`. `batch_deliver.py` automatically schedules X Article targets in Stage 3 (`stage3_shared_wechatsync`); 280-char short posts and threads remain manual handoff cards.
+- X uses `python scripts/x_deliver.py --project <dir> --id <id> --execute` to write a real local manual package for short posts/Threads/Longer Posts/Articles; the native `x_longform.py --package` entry remains compatible. The historical `--sync-article-draft --execute` and `--sync-draft` explicitly refuse with `X_NON_API_AUTOMATION_BLOCKED`; the batch uses Stage 2 only. Existing uncertain or real bridge receipts stay intact and require manual reconciliation. Open the native editor yourself, inspect the exact local artifact, then manually publish. The [official X Automation Rules](https://help.x.com/en/rules-and-policies/x-automation) do not permit non-API website automation.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 

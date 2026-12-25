@@ -1161,7 +1161,8 @@ def review_digest(record: Mapping[str, Any]) -> str:
     # originality evidence, not only the image bytes. Recording publication
     # later is not an edit to what the reviewer actually read.
     mutable = {"review", "status", "status_url", "published_recorded_at",
-               "publication_reported_at", "status_url_handle", "publication_evidence"}
+               "publication_reported_at", "status_url_handle", "publication_evidence",
+               "graphic_handoff", "native_publication_binding", "publication_confirmed_by", "published_version"}
     payload = {key: value for key, value in record.items() if key not in mutable}
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
                            separators=(",", ":"))
@@ -1315,6 +1316,11 @@ def validate_delivery(record: Dict[str, Any], account: Dict[str, Any],
     """Everything standing between this record and a person's hands."""
     issues = validate_longform(record, account, root=Path(project))
     issues.extend(_check_delivery(record, Path(project)))
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(record):
+        from contentops.platforms import graphic_brief
+        visuals = graphic_brief.image_review_evidence(project, record)
+        issues.extend(Issue(code, "current visual evidence requires review") for code in visuals["blockers"])
     return issues
 
 

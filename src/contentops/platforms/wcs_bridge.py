@@ -2,8 +2,8 @@
 
 This module starts one local bridge session (CLI WebSocket plus extension).
 It is a helper for callers that already decided to write a draft. It is not
-the seven-platform deliverer. Production entrypoints are the per-platform
-``scripts/*_deliver.py`` commands.
+the seven-platform deliverer. External draft execution is scoped by the current reviewed batch. Native
+``scripts/*_deliver.py`` commands provide offline previews and internal adapters.
 
 The bridge is a two-sided thing and both sides must be alive at the same time:
 
@@ -31,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 _scripts = str(ROOT / "scripts")
@@ -38,6 +39,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 
 from process_utils import hidden_run  # noqa: E402
+from contentops.platforms.delivery_gate import X_POLICY_REFUSAL, x_policy_applies  # noqa: E402
 EXT_DIR = ROOT / ".runtime" / "wechatsync-ext"
 PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
 TOKEN_FILE = ROOT / ".runtime" / "wechatsync-token.txt"
@@ -81,6 +83,55 @@ SWITCH_JS_CLICK = """(() => {
 
 class BridgeError(RuntimeError):
     """The bridge could not be brought up."""
+
+
+# Repository-owned native draft callers currently use exactly one of these
+# explicit adapters. Never pass implicit/all, an unrecognized option or a
+# different target through to the external CLI (including its built-in X).
+_BRIDGE_DRAFT_ADAPTERS = frozenset({"zhihu", "csdn", "toutiao", "weibo"})
+_BRIDGE_AUTH_ADAPTERS = _BRIDGE_DRAFT_ADAPTERS | {"juejin", "weixin"}
+
+
+def require_bridge_url(open_url: str) -> None:
+    host = (urlsplit(open_url).hostname or "").casefold().rstrip(".")
+    if any(host == item or host.endswith("." + item) for item in ("x.com", "twitter.com")):
+        raise BridgeError(X_POLICY_REFUSAL)
+
+
+def require_bridge_command(args: list[str]) -> str | None:
+    """Fail before browser/credential access on an unscoped or forbidden action."""
+    if not args:
+        raise BridgeError("BRIDGE_EXPLICIT_COMMAND_REQUIRED")
+    cmd = args[0]
+    if cmd in {"platforms", "--help", "--version"} and all(item == "--json" for item in args[1:]):
+        return
+    if cmd == "auth":
+        if len(args) not in {2, 3} or (len(args) == 3 and args[2] != "--json"):
+            raise BridgeError("BRIDGE_EXPLICIT_PLATFORM_REQUIRED")
+        platform = str(args[1]).strip().casefold()
+        if x_policy_applies(platform):
+            raise BridgeError(X_POLICY_REFUSAL)
+        if platform in _BRIDGE_AUTH_ADAPTERS:
+            return
+        raise BridgeError("BRIDGE_PLATFORM_NOT_SUPPORTED")
+    if cmd != "sync" or len(args) < 4 or str(args[1]).startswith("-"):
+        raise BridgeError("BRIDGE_EXPLICIT_SCOPED_COMMAND_REQUIRED")
+    options, targets = iter(args[2:]), []
+    for flag in options:
+        if flag == "--json":
+            continue
+        if flag not in {"-p", "--platform", "--platforms", "--title", "--cover"}:
+            raise BridgeError("BRIDGE_OPTION_NOT_SUPPORTED")
+        value = next(options, "")
+        if not value or value.startswith("-"):
+            raise BridgeError("BRIDGE_OPTION_VALUE_REQUIRED")
+        if flag in {"-p", "--platform", "--platforms"}:
+            targets.extend(item.strip().casefold() for item in value.split(","))
+    if any(x_policy_applies(item) for item in targets):
+        raise BridgeError(X_POLICY_REFUSAL)
+    if len(targets) != 1 or targets[0] not in _BRIDGE_DRAFT_ADAPTERS:
+        raise BridgeError("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED")
+    return targets[0]
 
 
 def ensure_supported_extension(extension_dir: Path = EXT_DIR) -> str:
@@ -330,6 +381,7 @@ def bridge_session(
     popup and scraping its Chinese DOM on every run. Pass ``refresh_token=True``
     to force re-reading the popup UI and ensuring the bridge switch is enabled.
     """
+    require_bridge_url(open_url)
     if not (EXT_DIR / "manifest.json").is_file():
         raise BridgeError(f"扩展未解压到 {EXT_DIR}")
     ensure_supported_extension(EXT_DIR)
@@ -391,9 +443,20 @@ def preupload_images(
     Retries transient failures per image and rejects any response missing a
     valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
     """
+    if str(platform).strip().casefold() not in _BRIDGE_DRAFT_ADAPTERS:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error":
+                X_POLICY_REFUSAL if x_policy_applies(platform) else "BRIDGE_PLATFORM_NOT_SUPPORTED"}]}
+    platform = str(platform).strip().casefold()
+    # The active reviewed batch is the authority, not a bridge token or an
+    # independently callable image-upload CLI. Check before reading any paths.
+    from contentops.platforms.delivery_gate import (
+        require_formal_draft, require_transport_file, register_uploaded_url,
+    )
+    require_formal_draft(platform)
     unique_paths: list[Path] = []
     seen: set[str] = set()
     for p in image_paths:
+        require_transport_file(platform, p, visual=True)
         resolved = Path(p).resolve()
         key = str(resolved)
         if key not in seen:
@@ -409,9 +472,7 @@ def preupload_images(
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
-    cmd = [
-        "node",
-        str(helper),
+    upload_args = [
         "--platform",
         platform,
         "--retries",
@@ -420,6 +481,9 @@ def preupload_images(
         str(timeout_ms),
         *(str(p) for p in unique_paths),
     ]
+    # The child is a transport implementation, not an independently usable
+    # upload command. Pass the exact arguments on stdin only after scope check.
+    cmd = ["node", "-e", "require(process.argv[1])._uploadFromStdin()", str(helper)]
     try:
         proc = hidden_run(
             cmd,
@@ -429,6 +493,7 @@ def preupload_images(
             encoding="utf-8",
             errors="replace",
             env=env,
+            input=json.dumps(upload_args),
             timeout=(timeout_ms / 1000) * max(1, retries) * len(unique_paths) + 30,
         )
     except subprocess.TimeoutExpired:
@@ -448,16 +513,28 @@ def preupload_images(
     failed = list(data.get("failed") or [])
     if expected_host_substrings:
         for k, url in list(uploads.items()):
-            low = str(url).lower()
-            if not any(h.lower() in low for h in expected_host_substrings):
+            try:
+                from urllib.parse import urlsplit
+                parsed = urlsplit(str(url))
+                host = (parsed.hostname or "").casefold()
+                valid = parsed.scheme == "https" and not parsed.username and not parsed.password and any(
+                    host == h.casefold() or host.endswith("." + h.casefold()) for h in expected_host_substrings)
+            except ValueError:
+                valid = False
+            if not valid:
                 uploads.pop(k)
-                failed.append({"file": k, "error": f"UNEXPECTED_CDN_HOST:{url}"})
+                failed.append({"file": k, "error": "UNEXPECTED_CDN_HOST"})
 
     # Verify every requested file succeeded.
     for p in unique_paths:
         if str(p) not in uploads and not any(str(f.get("file") or "") == str(p) for f in failed):
             failed.append({"file": str(p), "error": "MISSING_UPLOAD_RESULT"})
 
+    # Register only actual successful responses corresponding to approved
+    # images. The scope subsequently authorizes use of these exact CDN URLs.
+    if proc.returncode == 0 and not failed and len(uploads) == len(unique_paths):
+        for p in unique_paths:
+            register_uploaded_url(platform, p, uploads[str(p)])
     return {
         "ok": proc.returncode == 0 and not failed and len(uploads) == len(unique_paths),
         "uploads": uploads,
@@ -477,6 +554,30 @@ def run_cli(
     Automatically appends ``--json`` for ``sync`` and ``auth`` commands unless
     ``json_output=False`` or ``--json`` is already present.
     """
+    draft_platform = require_bridge_command(list(args))
+    if draft_platform is not None:
+        from contentops.platforms.delivery_gate import (
+            require_formal_draft, require_transport_file, require_cover_file, require_transport_title,
+        )
+        require_formal_draft(draft_platform)
+        require_transport_file(draft_platform, Path(args[1]))
+        # require_bridge_command already validates the allowlisted option grammar.
+        # A cover is a local approved visual or an exact URL returned by the
+        # current scope's own pre-upload, never arbitrary external content.
+        options = iter(args[2:])
+        required = {"--title": 0, "--cover": 0}
+        for flag in options:
+            if flag == "--json":
+                continue
+            value = next(options)
+            if flag == "--cover":
+                required[flag] += 1
+                require_cover_file(draft_platform, value)
+            elif flag == "--title":
+                required[flag] += 1
+                require_transport_title(draft_platform, value)
+        if any(count != 1 for count in required.values()):
+            raise BridgeError("FORMAL_DRAFT_EXACT_TITLE_AND_COVER_REQUIRED")
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token

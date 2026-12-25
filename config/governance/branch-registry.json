@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-24T12:00:00+08:00",
+  "verified_at": "2026-12-25T17:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -536,6 +536,14 @@
       "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration",
       "status": "active",
       "expires": "2027-01-23"
+    },
+    {
+      "name": "fix/graphic-visual-evidence-20261225",
+      "pr": 424,
+      "created": "2026-12-25",
+      "purpose": "Graphic current visual-evidence and supporting material chain; existing briefs, reviewed rights, actual image bytes and rendition binding, local first; Draft for Owner review, not real platform authorization",
+      "status": "active",
+      "expires": "2027-01-24"
     }
   ]
 }

@@ -30,7 +30,6 @@ LOGIN_URLS = {
     "juejin": "https://juejin.cn/login",
     "toutiao": "https://mp.toutiao.com/auth/page/login",
     "weibo": "https://weibo.com/login.php",
-    "x": "https://x.com/i/flow/login",
     "zhihu": "https://www.zhihu.com/signin",
 }
 
@@ -50,6 +49,10 @@ def main() -> int:
         return 2
 
     ids = [p.strip() for p in args.platforms.split(",") if p.strip()] or list(LOGIN_URLS)
+    from contentops.platforms.delivery_gate import x_policy_applies, X_POLICY_REFUSAL
+    if any(x_policy_applies(pid) for pid in ids):
+        print(f"BLOCKED: {X_POLICY_REFUSAL}", file=sys.stderr)
+        return 2
     ids = [p for p in ids if p in LOGIN_URLS]
     if not ids:
         print("BLOCKED: 没有可打开的登录页", file=sys.stderr)

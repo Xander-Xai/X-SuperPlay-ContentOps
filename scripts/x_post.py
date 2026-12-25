@@ -204,6 +204,7 @@ def _template(account: Dict[str, Any], content_id: str, topic: str,
         "red_team": [],
         "post_copy": {"parts": []},
         "writing_context_required": True,
+        "visual_evidence_required": True,
         "image_brief": "",
         "image": None,
         "image_status": "missing",
@@ -392,13 +393,18 @@ def action_package(project: Path, content_id: str) -> Dict[str, Any]:
         raise Refusal("PACKAGE_REFUSED",
                       f"{content_id} is {verdict}; a package is built from a READY "
                       "post, not from an intention", issues)
+    from contentops.platforms import graphic_brief
+    visuals = graphic_brief.image_review_evidence(project, post)
+    if not visuals["ok"]:
+        raise Refusal("IMAGE_VISUAL_REVIEW_REQUIRED", "; ".join(visuals["blockers"]))
     package = build_package(post, account, project)
     return {"action": "package", "content_id": content_id, "verdict": verdict,
             "package": package, "issues": issues}
 
 
 def action_mark_published(project: Path, content_id: str, url: str,
-                          reviewer: Optional[str], opinion: Optional[str]) -> Dict[str, Any]:
+                          reviewer: Optional[str], opinion: Optional[str], *, manifest_path=None,
+                          artifact_sha256=None) -> Dict[str, Any]:
     account = account_for(project)
     path = post_path(project, content_id)
     post = load_post(path)
@@ -419,6 +425,23 @@ def action_mark_published(project: Path, content_id: str, url: str,
     if not valid_status_url(url, handle=publication["handle"]):
         raise Refusal("URL_FOREIGN", "Status URL belongs to another account")
     handle = url.strip().rstrip("/").split("/")[3]
+    from contentops.graphic import visual_evidence
+    handoff = native = None
+    import graphic_daily as daily
+    try:
+        manifest_path = manifest_path or daily.containing_manifest(ROOT, project)
+        if manifest_path:
+            handoff = daily.publication_handoff(ROOT, manifest_path, project, "x", content_id,
+                                                handle, reviewer, artifact_sha256)
+        elif visual_evidence.required(post):
+            native = visual_evidence.native_x_publication_binding(
+                project, post, account, reviewer, artifact_sha256, root=ROOT)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise Refusal("GRAPHIC_PUBLICATION_HANDOFF_REQUIRED", str(exc)) from None
+    if handoff or native:
+        prior = project / "receipts" / f"x-publish-{content_id}.json"
+        if prior.is_file():
+            raise Refusal("PUBLICATION_ALREADY_RECORDED", "Keep the existing publication record; reconcile instead.")
     post["status"] = "published"
     post["status_url"] = url.strip()
     post["image_status"] = ("generated" if post_format_for(post, account) == "image"
@@ -459,6 +482,8 @@ def action_mark_published(project: Path, content_id: str, url: str,
         "reviewer": reviewer,
         "opinion": opinion,
         "publication_mode": PublishMode.MANUAL_ONLY.value,
+        **({"graphic_handoff": handoff, "published_version": {"artifact_sha256": handoff["artifact_sha256"]}} if handoff else {}),
+        **({"native_publication_binding": native, "published_version": {"artifact_sha256": native["artifact_sha256"]}} if native else {}),
         "cannot": ["this repository did not post; a person did, and this record only "
                    "stores what they observed"],
     })
@@ -594,6 +619,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                              "daily_post")
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
     parser.add_argument("--reviewer", help="who confirmed the publication")
+    parser.add_argument("--manifest", help="Current graphic daily-manifest")
+    parser.add_argument("--artifact-sha256", help="Reviewed rendition SHA-256 for the actual manual post")
     parser.add_argument("--opinion", help="their note, recorded verbatim")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
@@ -644,7 +671,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 raise Refusal("URL_MISSING", "--mark-published needs --url; a record "
                                              "without a link is not evidence")
             result = action_mark_published(project, content_id, args.url,
-                                           args.reviewer, args.opinion)
+                                           args.reviewer, args.opinion, manifest_path=args.manifest,
+                                           artifact_sha256=args.artifact_sha256)
 
         emit({key: value for key, value in result.items() if key != "post"})
         if not args.json:

@@ -54,6 +54,7 @@ class UserTopicInput:
     local_paths: List[str] = field(default_factory=list)
     draft: Optional[str] = None
     notes: str = ""
+    pipeline: Optional[str] = None
 
     def is_empty(self) -> bool:
         return not self.topic.strip() and not self.urls and not self.local_paths \
@@ -66,6 +67,7 @@ class UserTopicInput:
             "local_paths": list(self.local_paths),
             "has_draft": bool((self.draft or "").strip()),
             "notes": self.notes,
+            "pipeline": self.pipeline,
         }
 
 

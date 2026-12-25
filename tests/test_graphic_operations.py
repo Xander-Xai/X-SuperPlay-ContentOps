@@ -66,7 +66,7 @@ class GraphicOperationsTest(unittest.TestCase):
                 "content_id": "x-test", "recorded_at": PUBLISHED, "status_url": URLS["x"],
             }), encoding="utf-8")
             (project / "posts/x-test.json").write_text(json.dumps({
-                "status": "published", "status_url": URLS["x"],
+                "content_id": "x-test", "status": "published", "status_url": URLS["x"],
             }), encoding="utf-8")
             with patch.object(operations.x_account, "account_for", return_value={
                 "slug": row["account"], "publication": {"handle": "review_test"},

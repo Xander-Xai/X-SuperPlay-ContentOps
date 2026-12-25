@@ -475,9 +475,12 @@ class UpstreamProjectionTests(unittest.TestCase):
             target_dir, "x-superplay-1024", "wechat_article", root=self.repo,
         )
         validation = graphic_brief.validate_delivery_brief(
-            brief, "wechat_article", target_dir, root=self.repo,
+            brief, "wechat_article", target_dir, root=self.repo, preparation_only=True,
         )
         self.assertTrue(validation.ok, validation.blockers)
+        self.assertFalse(graphic_brief.validate_delivery_brief(
+            brief, "wechat_article", target_dir, root=self.repo,
+        ).ok)
 
         # Editing the upstream router brief makes the binding stale even from a separate target dir.
         route = json.loads((self.upstream / "00_brief" / "brief.json").read_text(encoding="utf-8"))

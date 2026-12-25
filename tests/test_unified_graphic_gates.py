@@ -238,6 +238,10 @@ def test_weibo_pack_includes_non_null_gate(tmp_path: Path) -> None:
     assert receipt["upstream_gate"] == "APPROVED"
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_missing_validator_allows_preview_but_blocks_execute(tmp_path: Path) -> None:
     proj = tmp_path / "gzh-proj"
     _seed_research(proj, approve=True)
@@ -427,6 +431,7 @@ def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -
     (target_dir / "brief.json").write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
 
     manifest = graphic_daily.template("2026-12-23")
+    manifest["required_gates"] = ["creator_grill"]  # Explicit historical fixture, not a current visual approval.
     manifest["source"] = {"mode": "USER_TOPIC", "reference": "Three-layer Agent architecture"}
     manifest["editorial"]["x-superplay-future-intelligence"] = {
         "topic": "Three-layer Agent architecture",
@@ -538,9 +543,10 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         "platform": "x",
         "content_id": "20261224-x",
         "account_slug": "x-superplay-future-intelligence",
-        "status": "AWAITING_MANUAL_PUBLISH",
+        "status": "READY",
         "executed": True,
         "verdict": "READY",
+        "handoff_ready": True,
         "published": False,
     }), encoding="utf-8")
     copy_review.decide_batch(
@@ -570,6 +576,17 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
     )
     assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
     assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    # A historical bridge receipt does not grant a current release decision.
+    receipt_path = target_dir / "deliveries" / "20261224-x" / "x-delivery-receipt.json"
+    previous = json.loads(receipt_path.read_text(encoding="utf-8"))
+    previous.update(delivery_mode="wechatsync_article_draft", status="DRAFT_VERIFIED",
+                    draft_url="https://x.com/compose/articles/edit/fixture")
+    receipt_path.write_text(json.dumps(previous),encoding="utf-8")
+    wf = graphic_operations.target_workflow(
+        tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
+        research_project="projects/_local/bx/research",
+    )
+    assert wf["stage"] == "RECONCILE_DELIVERY" and "X_NON_API_AUTOMATION_BLOCKED" in wf["reasons"]
 
 
 def test_preview_mode_rejects_image_regeneration_across_all_deliverers(tmp_path: Path) -> None:

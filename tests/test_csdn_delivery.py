@@ -131,11 +131,25 @@ def test_csdn_theme_renders_preview() -> None:
         digest="摘要内容",
         tags=["Python", "CSDN"],
         category="工程实践",
-        md_text="## 第一节\n\n```python\nprint(1)\n```",
+        md_text=("## 第一节\n\n```python\nprint(1)\n```\n\n"
+                 "![A [1,2] & \\[Q\\] 图](assets/arch.png)\n\n"
+                 "[Git](https://git-scm.com/docs/git-merge?a=1&b=2)\n"
+                 "[不安全](javascript:alert) [文件](file:///tmp/local)"),
+        cover_src="assets/cover.png",
     )
     assert "CSDN 主链路实测" in preview_html and "code-lang" in preview_html
+    assert 'name="viewport" content="width=device-width, initial-scale=1"' in preview_html
+    assert "@media (max-width: 600px)" in preview_html
+    assert 'href="https://git-scm.com/docs/git-merge?a=1&amp;b=2"' in preview_html
+    assert 'href="javascript:' not in preview_html and 'href="file:' not in preview_html
+    assert 'alt="A [1,2] &amp; [Q] 图"' in preview_html and "<p><figure" not in preview_html
+    assert 'alt="封面：CSDN 主链路实测"' in preview_html
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("csdn")
 def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     import json
     from contentops.platforms.delivery_gate import Decision, REFUSED
@@ -163,6 +177,7 @@ def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -253,6 +268,7 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
     assert any((tmp_path / "attempts").iterdir())
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_attach_enforces_extension_version_gate(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -363,7 +379,8 @@ def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -
         csdn_deliver.delivery_gate.authorize_delivery = _deny
         sys.modules["playwright"] = None
         sys.modules["playwright.sync_api"] = None
-        with contextlib.redirect_stdout(io.StringIO()):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
             rc = csdn_deliver.main([
                 "--project", str(tmp_path), "--regen-cover", "--execute",
             ])
@@ -381,11 +398,13 @@ def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -
 
     assert rc == 2
     assert rendered == []
-    receipt = json.loads((tmp_path / "csdn-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads(output.getvalue())
     assert receipt["status"] == "BLOCKED"
-    assert receipt["failed_stage"] == "delivery_gate"
+    assert receipt["reason"] == "FORMAL_DRAFT_AUTHORITY_REQUIRED"
+    assert not (tmp_path / "csdn-delivery-receipt.json").exists()
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -475,6 +494,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
     assert receipt["platform"] == "csdn"
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_image_preupload_blocks_before_sync(tmp_path: Path) -> None:
     import contextlib
     import io

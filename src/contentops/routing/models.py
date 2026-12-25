@@ -105,9 +105,8 @@ EVIDENCE_STATUSES = ("verification_required", "collected", "verified")
 #: which the run may still be waiting for a person.
 APPROVAL_STATUSES = ("pending", "approved", "rejected", "changes_requested")
 
-#: ``target_pipeline`` values. ``VIDEO`` is the only pipeline this repository
-#: can currently run, but the field exists so a text-only account can be
-#: represented honestly instead of being forced into the video generator.
+#: The two existing serialized intent values. TEXT_ARTICLE is the graphic
+#: production direction (user-facing GRAPHIC_TEXT), not a third pipeline.
 TARGET_PIPELINES = ("VIDEO", "TEXT_ARTICLE")
 
 

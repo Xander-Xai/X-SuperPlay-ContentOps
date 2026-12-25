@@ -4,7 +4,7 @@
     python scripts/content_route.py accounts
     python scripts/content_route.py start --account x-superplay-1024 --mode hotspot
     python scripts/content_route.py start --account x-superplay-1024 --mode topic \
-        --topic "如何使用 LangGraph 开发可靠的 Agent？"
+        --topic "如何使用 LangGraph 开发可靠的 Agent？" --pipeline GRAPHIC_TEXT
     python scripts/content_route.py candidates --account x-superplay-1024
     python scripts/content_route.py select --candidate CAND-XXXX --by "Founder"
     python scripts/content_route.py status --run RUN-XXXX
@@ -135,11 +135,13 @@ def cmd_start(args: argparse.Namespace) -> int:
             local_paths=list(args.doc or []),
             draft=draft,
             notes=args.notes or "",
+            pipeline=args.pipeline,
         )
     result = router.start(
         args.account,
         _mode_to_route(args.mode),
         payload,
+        pipeline=args.pipeline,
         pillar=args.pillar,
         freshness_hours=args.freshness_hours,
         per_source_limit=args.per_source_limit,
@@ -363,6 +365,8 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--account", required=True)
     start.add_argument("--mode", required=True, choices=list(MODES),
                        help="hotspot or topic; the router never picks for you")
+    start.add_argument("--pipeline", choices=("VIDEO", "GRAPHIC_TEXT"),
+                       help="explicit media direction; omitted retains the account's legacy default")
     start.add_argument("--topic", default="", help="the topic, for --mode topic")
     start.add_argument("--url", action="append", help="a reference link (repeatable)")
     start.add_argument("--doc", action="append", help="a local document (repeatable)")

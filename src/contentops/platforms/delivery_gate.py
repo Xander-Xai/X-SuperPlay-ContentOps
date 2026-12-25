@@ -45,7 +45,16 @@ A refusal is not an error. It is the recorded answer, with reasons.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
 from typing import Any, Iterable
+import hashlib
+import html
+import json
+import re
+from urllib.parse import unquote, urlsplit
+from urllib.request import url2pathname
 
 from . import graphic_specs
 
@@ -69,6 +78,19 @@ __all__ = [
 
 DRAFT_ONLY = "DRAFT_ONLY"
 REFUSED = "REFUSED"
+
+# X's official Automation Rules (April 2026) prohibit non-API website automation.
+# There is no verified/authorized official X Articles writer in this repository.
+# Keep this policy independent of account login, owner copy approvals and provider
+# availability. The manual editor is not an external automated write.
+X_NON_API_AUTOMATION_BLOCKED = "X_NON_API_AUTOMATION_BLOCKED"
+X_POLICY_REFUSAL = (X_NON_API_AUTOMATION_BLOCKED + ": X restricts automated website operations; "
+                    "use the native editor manually. An authorized official API needs a separate implementation and verification.")
+
+
+def x_policy_applies(platform_id: str) -> bool:
+    return str(platform_id).strip().casefold() in {"x", "twitter", "x.com", "twitter.com"}
+
 
 #: The permissions a blocker can revoke, weakest first. A blocker never revokes
 #: a structural check or a draft preview: those are how a human sees what is
@@ -108,6 +130,7 @@ BLOCKER_PERMISSIONS: dict[str, frozenset[str]] = {
     "HUMAN_REVIEW_STATE_UNEXPECTED": frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "SHARED_COPY_OFFLINE_ONLY": frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "WECHAT_PUBLISH_UNAUTHORIZED": frozenset({EXTERNAL_WRITE}),
+    X_NON_API_AUTOMATION_BLOCKED: frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "HTML_VALIDATION_WARNINGS": _ALL_ABOVE_PREVIEW,
 }
 
@@ -253,6 +276,12 @@ def authorize_delivery(
     ]
     conditions = tuple(f"PRODUCTION_BLOCKED:{blocker}" for blocker in production_only)
 
+    # A local draft can still be prepared and reviewed; this is the external
+    # action gate, and no conditional return here enables the historical bridge.
+    if x_policy_applies(platform_id):
+        return Decision(platform_id, REFUSED, (X_POLICY_REFUSAL,),
+                        conditions + ("native_editor_manually",), "wechatsync:x")
+
     channel = _draft_channel(platform_id)
     if channel is None:
         available = [str(c.get("id")) for c in graphic_specs.channels(platform_id)]
@@ -264,3 +293,236 @@ def authorize_delivery(
 
     return Decision(platform_id, DRAFT_ONLY, ("DRAFT_BOUNDARY: 仅创建平台草稿",),
                     conditions, str(channel.get("id")))
+
+# The actual external execution boundary is process-local and shared by the
+# batch, native entrypoints and transport. A CLI flag, token, legacy receipt or
+# a caller-supplied boolean cannot grant this scope. Operators can still use
+# local native previews without a scope; this never authorizes public posting.
+class DraftAuthorityError(RuntimeError):
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+_LOCK = ContextVar("graphic_batch_lock", default=None)
+_SCOPE = ContextVar("graphic_draft_execution_scope", default=None)
+
+
+@contextmanager
+def graphic_batch_lock(root: Path):
+    """Serialize all previews and sends; a crashed lock is a reconcile blocker."""
+    root = Path(root).resolve()
+    runtime = root / ".runtime"
+    if runtime.is_symlink() or (runtime.exists() and not runtime.is_dir()):
+        raise DraftAuthorityError("BATCH_LOCK_PATH_INVALID")
+    runtime.mkdir(parents=True, exist_ok=True)
+    lock = runtime / "graphic-batch-execution.lock"
+    try:
+        lock.mkdir(mode=0o700)
+    except FileExistsError:
+        raise DraftAuthorityError("BATCH_EXTERNAL_EXECUTION_BUSY") from None
+    stat = lock.stat()
+    token = _LOCK.set((root, lock, stat.st_dev, stat.st_ino))
+    try:
+        yield
+    finally:
+        _LOCK.reset(token)
+        lock.rmdir()
+
+
+def _assert_lock(root: Path):
+    active = _LOCK.get()
+    if active is None or active[0] != root:
+        raise DraftAuthorityError("FORMAL_DRAFT_BATCH_LOCK_REQUIRED")
+    lock = active[1]
+    try:
+        stat = lock.stat()
+        if lock.is_symlink() or not lock.is_dir() or (stat.st_dev, stat.st_ino) != active[2:]:
+            raise DraftAuthorityError("FORMAL_DRAFT_BATCH_LOCK_REQUIRED")
+    except OSError:
+        raise DraftAuthorityError("FORMAL_DRAFT_BATCH_LOCK_REQUIRED") from None
+
+
+@dataclass
+class DraftExecutionScope:
+    root: Path
+    project: Path
+    platform: str
+    context: dict
+    entry: dict
+    stamp: dict
+    _derived: dict = field(default_factory=dict)
+    _uploads: dict = field(default_factory=dict)
+
+
+def _current_formal_stamp(root, entry, context, *, preview_required):
+    # Lazy: this shared library is also used by non-writing offline adapters.
+    import graphic_daily as daily
+    try:
+        return daily.formal_draft_authority(
+            root, context["path"], context["manifest_sha256"], platform=entry["platform_id"],
+            account=entry["account"], project=entry["project_dir"], content_id=entry["content_id"],
+            confirmed_by=context["confirmed_by"], observed_handle=context["observed"][entry["platform_id"]],
+            preview_required=preview_required)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        code = str(exc)
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{3,100}", code):
+            code = "CURRENT_TARGET_AUTHORITY_UNREADABLE"
+        raise DraftAuthorityError(code) from None
+
+
+@contextmanager
+def reviewed_draft_execution(root, entry, context, expected_stamp):
+    """Enter only a real selected manifest target within the held batch lock."""
+    root = Path(root).resolve()
+    _assert_lock(root)
+    if _SCOPE.get() is not None:
+        raise DraftAuthorityError("NESTED_FORMAL_DRAFT_SCOPE_REFUSED")
+    # Deep-copy input data; do not share a caller-owned mutable stamp.
+    snapshot, selected = dict(context), dict(entry)
+    snapshot["observed"] = dict(context["observed"])
+    stamp, _ = _current_formal_stamp(root, selected, snapshot, preview_required=True)
+    if stamp != expected_stamp:
+        raise DraftAuthorityError("CURRENT_AUTHORITY_CHANGED")
+    scope = DraftExecutionScope(root, Path(entry["project_dir"]).resolve(), entry["platform_id"],
+                                snapshot, selected, stamp)
+    token = _SCOPE.set(scope)
+    try:
+        yield scope
+    finally:
+        _SCOPE.reset(token)
+
+
+def require_formal_draft(platform_id, project=None):
+    """Recheck the *actual* current reviewed source and signed local artifact."""
+    if x_policy_applies(platform_id):
+        raise DraftAuthorityError(X_NON_API_AUTOMATION_BLOCKED)
+    scope = _SCOPE.get()
+    if (scope is None or scope.platform != platform_id
+            or (project is not None and Path(project).resolve() != scope.project)):
+        raise DraftAuthorityError("FORMAL_DRAFT_AUTHORITY_REQUIRED")
+    _assert_lock(scope.root)
+    stamp, _ = _current_formal_stamp(scope.root, scope.entry, scope.context, preview_required=True)
+    if stamp != scope.stamp:
+        raise DraftAuthorityError("CURRENT_AUTHORITY_CHANGED")
+    return scope
+
+
+def _actual_project_file(scope, file):
+    p = Path(file)
+    lexical = p.absolute() if p.is_absolute() else (scope.project / p).absolute()
+    path = lexical.resolve()
+    if path != lexical or scope.project not in path.parents or not path.is_file():
+        raise DraftAuthorityError("FORMAL_DRAFT_FILE_OUTSIDE_SELECTION")
+    return path, path.relative_to(scope.project).as_posix()
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(128 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def require_transport_file(platform_id, file, *, visual=False, source=False):
+    """This exact local file was reviewed, or is a bound CDN-only derivative."""
+    scope = require_formal_draft(platform_id)
+    path, rel = _actual_project_file(scope, file)
+    if visual:
+        approved = scope.stamp["reviewed_visual_sha256"].get(rel)
+    elif source:
+        approved = scope.stamp["reviewed_source_sha256"].get(rel)
+    else:
+        approved = scope.stamp["reviewed_rendition_sha256"].get(rel) or scope._derived.get(rel)
+    if not approved or _sha256_file(path) != approved:
+        raise DraftAuthorityError("FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT")
+    return path
+
+
+def register_uploaded_url(platform_id, source, url):
+    scope = require_formal_draft(platform_id)
+    path = require_transport_file(platform_id, source, visual=True)
+    parsed = urlsplit(str(url))
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or any(char.isspace() for char in str(url))):
+        raise DraftAuthorityError("FORMAL_DRAFT_UPLOAD_URL_INVALID")
+    scope._uploads.setdefault(str(url), set()).add(path.relative_to(scope.project).as_posix())
+
+
+def require_uploaded_url(platform_id, url, *, source=None):
+    scope = require_formal_draft(platform_id)
+    refs = scope._uploads.get(str(url)) or set()
+    if not refs or (source is not None and require_transport_file(platform_id, source, visual=True)
+                    .relative_to(scope.project).as_posix() not in refs):
+        raise DraftAuthorityError("FORMAL_DRAFT_UPLOAD_URL_NOT_APPROVED")
+    return str(url)
+
+
+def require_cover_file(platform_id, value):
+    scope = require_formal_draft(platform_id)
+    ref = scope.stamp.get("reviewed_cover_ref")
+    if not ref:
+        raise DraftAuthorityError("FORMAL_DRAFT_COVER_NOT_CURRENT")
+    source = scope.project / ref
+    if str(value).startswith(("https://", "http://")):
+        return require_uploaded_url(platform_id, value, source=source)
+    path = require_transport_file(platform_id, value, visual=True)
+    if path != source:
+        raise DraftAuthorityError("FORMAL_DRAFT_COVER_NOT_CURRENT")
+    return path
+
+
+def require_transport_title(platform_id, title):
+    scope = require_formal_draft(platform_id)
+    if hashlib.sha256(str(title).strip().encode("utf-8")).hexdigest() != scope.stamp["title_sha256"]:
+        raise DraftAuthorityError("FORMAL_DRAFT_TITLE_NOT_CURRENT")
+
+
+def register_transport_file(platform_id, source, output, substitutions):
+    """Prove an in-process derivative differs only by approved CDN URL rewrites."""
+    scope = require_formal_draft(platform_id)
+    original = require_transport_file(platform_id, source)
+    derived, rel = _actual_project_file(scope, output)
+    if rel in scope.stamp["reviewed_rendition_sha256"] or original == derived:
+        raise DraftAuthorityError("FORMAL_DRAFT_CANNOT_REPLACE_REVIEWED_RENDITION")
+    expected = original.read_text(encoding="utf-8")
+    if not isinstance(substitutions, (list, tuple)):
+        raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
+    for old, new in substitutions:
+        match = None
+        for prefix, suffix in (('src="', '"'), ("](", ")")):
+            if old.startswith(prefix) and old.endswith(suffix) and new.startswith(prefix) and new.endswith(suffix):
+                match = (html.unescape(old[len(prefix):-len(suffix)]),
+                         html.unescape(new[len(prefix):-len(suffix)]))
+                break
+        if not match:
+            raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
+        old_ref, url = match
+        if old_ref.startswith("file:"):
+            ref_path = Path(url2pathname(urlsplit(old_ref).path))
+        else:
+            ref_path = Path(unquote(old_ref))
+        source_image = require_transport_file(platform_id, ref_path, visual=True)
+        require_uploaded_url(platform_id, url, source=source_image)
+        expected = expected.replace(old, new)
+    if derived.read_text(encoding="utf-8") != expected:
+        raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_CHANGED")
+    scope._derived[rel] = _sha256_file(derived)
+    return derived
+
+
+def refuse_unreviewed_execute(platform_id, project, *, regenerate=False):
+    """CLI friendly early refusal: no source, credentials, receipt or provider touched."""
+    try:
+        require_formal_draft(platform_id, project)
+        if regenerate:
+            raise DraftAuthorityError("CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED")
+    except DraftAuthorityError as exc:
+        print(json.dumps({"schema": "contentops.formal-draft-boundary/v1", "platform": platform_id,
+                          "status": "BLOCKED", "reason": exc.code, "published": False,
+                          "publish_authorized": False, "external_action": "none",
+                          "remedy": "Prepare a real local preview, obtain a named handoff review and run the current batch manifest."},
+                         ensure_ascii=False))
+        return True
+    return False

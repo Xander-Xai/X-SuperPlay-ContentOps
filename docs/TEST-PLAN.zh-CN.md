@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-25 图文新增三组回归：`test_graphic_visual_evidence.py`、`test_graphic_offline_visible.py`、`test_graphic_adapter_visible_images.py`；覆盖真实离线成品与源、素材变更、权限/视觉阻断。合成夹具不作真人验收。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >

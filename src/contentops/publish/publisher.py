@@ -101,8 +101,8 @@ def _image_brief(post: Dict[str, Any], account: Dict[str, Any],
 
 def build_package(post: Dict[str, Any], account: Dict[str, Any], project: Path,
                   *, out_dir: Optional[Path] = None,
-                  now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Assemble the manual publish package and write its receipt.
+                  now: Optional[datetime] = None, write_receipt: bool = True) -> Dict[str, Any]:
+    """Assemble the manual publish package and write its receipt unless verifying.
 
     Raises :class:`PackageBlocked` when the record is not ``READY``. The returned
     status is always :data:`AWAITING`; this function cannot report a publication.
@@ -162,6 +162,15 @@ def build_package(post: Dict[str, Any], account: Dict[str, Any], project: Path,
         ],
     }
 
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(post):
+        from contentops.platforms import graphic_brief
+        from contentops.workflow.copy_review import delivery_semantic_fingerprint
+        if not graphic_brief.image_review_evidence(project, post).get("ok"):
+            raise PackageBlocked("Current visual and rights review is required")
+        package["semantic_sha256"] = delivery_semantic_fingerprint(project, post)
+    if not write_receipt:
+        return package
     receipts = Path(out_dir) if out_dir is not None else project / "receipts"
     receipts.mkdir(parents=True, exist_ok=True)
     receipt_path = receipts / f"x-package-{content_id}.json"

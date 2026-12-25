@@ -104,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default=str(DEFAULT_PROFILE_DIR), help="Persistent browser profile directory")
     args = parser.parse_args(argv)
 
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
+
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
@@ -325,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
             warnings=brief_warnings,
         )
 
-    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief, actual_cover=cover_path)
     if not image_evidence.get("ok"):
         return _fail(
             "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),

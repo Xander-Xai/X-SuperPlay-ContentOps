@@ -8,8 +8,8 @@ did not receive.
 
     preflight   Check credential shape. Offline. Never echoes a value.
     plan        Show the exact calls and the shaped payload. Offline.
-    publish     token -> material/add -> draft/add -> draft/get, then a receipt.
-                Requires --execute, an env file and a cover image.
+    publish     Retired standalone CLI; only the governed gzh project can create a draft.
+    probe       Token/whitelist diagnostic; requires explicit --execute.
     verify      Re-read an existing draft by media_id and compare it.
 
 What this script will not do
@@ -160,6 +160,65 @@ def _sha256_file(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return _dispatch(argv, project=None)
+
+
+def _publish_after_review(argv: list[str], *, project: Path) -> int:
+    """Same-process GZH transport; recheck the real formal authority, never a flag."""
+    return _dispatch(["publish", *argv], project=Path(project).resolve())
+
+
+def _validate_project_inputs(args: argparse.Namespace, project: Path) -> None:
+    from contentops.platforms import graphic_brief
+    from contentops.graphic.wechat_theme import render_markdown_to_wechat_html
+
+    # Verify the parent's in-process, current named manifest/source/rendition
+    # scope again before reading credentials or preparing any upload.
+    delivery_gate.require_formal_draft("wechat_article", project)
+    for value, name in ((args.article, "article.json"), (args.html, "article.html"),
+                        (args.out, "publish-receipt.json")):
+        expected = project / name
+        if not value or Path(value).absolute() != expected or expected.resolve() != expected:
+            raise ValueError("draft transport requires the exact current project artifacts")
+    if args.open_comment or args.fans_only_comment:
+        raise ValueError("comment settings cannot override the reviewed project")
+    brief = graphic_brief.load_delivery_brief(project, "wechat_article")
+    slug = str(brief.get("account_slug") or "").strip()
+    if args.account and args.account != slug:
+        raise ValueError("draft transport account differs from reviewed project")
+    article_file, html_file, md = (project / name for name in ("article.json", "article.html", "article.md"))
+    if md.resolve() != md or not md.is_file():
+        raise ValueError("source article must be current and project-local")
+    # The same scope must authorize the *exact* bytes actually consumed by
+    # this transport, not another article or a decorative preview.
+    delivery_gate.require_transport_file("wechat_article", md, source=True)
+    delivery_gate.require_transport_file("wechat_article", article_file)
+    delivery_gate.require_transport_file("wechat_article", html_file)
+    expected_article = {"account_slug": slug, "title": str(brief.get("title") or "").strip(),
+                        "digest": str(brief.get("digest") or "").strip(),
+                        "publish_authorized": bool(brief.get("publish_authorized"))}
+    if json.loads(article_file.read_text(encoding="utf-8")) != expected_article:
+        raise ValueError("article metadata differs from reviewed source")
+    highlights = brief.get("highlights")
+    html = render_markdown_to_wechat_html(md.read_text(encoding="utf-8"), account_slug=slug,
+                                          highlights=[str(h) for h in highlights] if isinstance(highlights,list) and highlights else None)
+    if html_file.read_text(encoding="utf-8") != html:
+        raise ValueError("rendered HTML differs from reviewed source")
+    cover = Path(args.cover).absolute()
+    if not args.cover or cover != cover.resolve() or project not in cover.parents or not cover.is_file():
+        raise ValueError("cover must be the actual reviewed project-local file")
+    delivery_gate.require_cover_file("wechat_article", cover)
+    review = graphic_brief.image_review_evidence(project, brief, actual_cover=cover)
+    if not review.get("ok"):
+        raise ValueError("actual cover or image review is stale")
+    for ref in wechat_draft.extract_local_image_refs(html):
+        path = project / ref
+        if Path(ref).is_absolute() or project not in path.resolve().parents or path.resolve() != path or not path.is_file():
+            raise ValueError("inline media must be project-local and current")
+        delivery_gate.require_transport_file("wechat_article", path, visual=True)
+
+
+def _dispatch(argv: list[str] | None, *, project: Path | None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("preflight", "probe", "plan", "publish", "verify"))
@@ -178,6 +237,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fans-only-comment", action="store_true")
     parser.add_argument("--execute", action="store_true", help="actually call WeChat")
     args = parser.parse_args(argv)
+
+    if args.command == "publish" and project is None:
+        _emit({"status": "BLOCKED", "reason": "PROJECT_DELIVERY_REQUIRED",
+               "next": "scripts/gzh_deliver.py --project <project>"})
+        return 2
+    if args.command == "probe" and not args.execute:
+        _emit({"status": "BLOCKED", "reason": "PROBE_REQUIRES_EXECUTE"})
+        return 2
+    if args.command == "publish":
+        if not args.execute:
+            _emit({"status": "BLOCKED", "reason": "DRAFT_EXECUTION_REQUIRED"})
+            return 1
+        try:
+            _validate_project_inputs(args, project)
+        except Exception:  # typed authority refusals and malformed source both fail closed
+            _emit({"status": "BLOCKED", "reason": "CURRENT_PROJECT_AUTHORITY_REQUIRED"})
+            return 2
 
     env_path = Path(args.env) if args.env else (DEFAULT_WECHAT_ENV if DEFAULT_WECHAT_ENV.is_file() else None)
 
@@ -198,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         appid_key, secret_key = wechat_draft.credential_keys_for(args.account)
         WeChatClient = _import_client()
         try:
-            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip(), timeout=30, auto_retry=False)
             token_data = client.fetch_access_token()
             expires_in = int((token_data or {}).get("expires_in") or 0)
             _emit({"schema": "contentops.wechat-probe/v1", "status": "OK",
@@ -255,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
             "content_digest": shaped["content_digest"],
             "issues": shaped["issues"],
             "cover_sha256": _sha256_file(cover) if cover else "",
-            "note": "plan 不联网、不写草稿；真正写入需要 --execute 与凭证文件",
+            "note": "plan 不联网、不写草稿；实际投递只允许受管 gzh 项目入口",
         })
         return 0 if shaped["state"] == "READY_FOR_DRAFT" else 2
 
@@ -274,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         WeChatClient = _import_client()
         try:
-            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip(), timeout=30, auto_retry=False)
             fetched = client.draft.get(args.media_id)
         except Exception as exc:  # noqa: BLE001
             _emit({"status": "BLOCKED", "reason": _wechat_error(exc)})
@@ -358,16 +434,16 @@ def main(argv: list[str] | None = None) -> int:
         local_refs = wechat_draft.extract_local_image_refs(raw_html)
         resolved_inline: list[tuple[str, Path]] = []
         for ref in local_refs:
-            candidate = Path(ref)
-            if not candidate.is_absolute():
-                rel_to_html = (html_base_dir / ref).resolve()
-                candidate = rel_to_html if rel_to_html.is_file() else (ROOT / ref).resolve()
-            if not candidate.is_file():
+            # Formal writes never fall back to a checkout-level file if a
+            # selected image is missing, even momentarily.
+            candidate = (project / ref)
+            if Path(ref).is_absolute() or candidate.resolve() != candidate or project not in candidate.parents or not candidate.is_file():
                 receipt["status"] = "BLOCKED"
                 receipt["reason"] = f"INLINE_IMAGE_MISSING: 正文插图不存在 {ref}"
                 _write_receipt(receipt, args)
                 _emit(receipt)
                 return 2
+            candidate = delivery_gate.require_transport_file("wechat_article", candidate, visual=True)
             resolved_inline.append((ref, candidate))
 
         appid = env[appid_key].strip()
@@ -377,9 +453,20 @@ def main(argv: list[str] | None = None) -> int:
                 target.write_bytes(source.read_bytes())
                 return target
 
+            current_cover = cover
+            original_inline = list(resolved_inline)
             cover = snapshot(cover, 0)
             resolved_inline = [(ref, snapshot(path, i)) for i, (ref, path)
                                in enumerate(resolved_inline, 1)]
+            _validate_project_inputs(args, project)
+            delivery_gate.require_cover_file("wechat_article", current_cover)
+            for _, original in original_inline:
+                delivery_gate.require_transport_file("wechat_article", original, visual=True)
+            if (_sha256_file(cover) != _sha256_file(current_cover)
+                    or any(_sha256_file(snap) != _sha256_file(orig)
+                           for (_, snap), (_, orig) in zip(resolved_inline, original_inline))
+                    or str(article.get("content") or "") != Path(args.html).read_text(encoding="utf-8")):
+                raise ValueError("reviewed project bytes changed during transport staging")
             identity = dict(shaped["article"])
             if resolved_inline:
                 identity["inline_sha256"] = [_sha256_file(path) for _, path in resolved_inline]
@@ -393,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
             marker = attempt_marker
             claimed = True
             WeChatClient = _import_client()
-            client = WeChatClient(appid, env[secret_key].strip())
+            client = WeChatClient(appid, env[secret_key].strip(), timeout=30, auto_retry=False)
             if resolved_inline:
                 url_map: dict[str, str] = {}
                 uploaded_inline: list[dict[str, str]] = []

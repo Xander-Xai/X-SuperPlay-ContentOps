@@ -25,7 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional
 
 SCHEMA = "contentops.copy-review/v1"
@@ -103,6 +103,88 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def _graphic_source_bytes(project: Path, reference: Any, *,
+                          allow_repo: bool, limit: int) -> str | None:
+    """Bind actual safe source bytes; never hash an arbitrary host path."""
+    if not isinstance(reference, str) or not reference.strip():
+        return None
+    project = project.resolve()
+    label = reference.strip()
+    base = project
+    if label.startswith("repo://"):
+        if not allow_repo:
+            return None
+        label = label.removeprefix("repo://")
+        base = next((p for p in (project, *project.parents)
+                     if (p / "config/registry/platforms.json").is_file()),
+                    Path(__file__).resolve().parents[3])
+    else:
+        label = label.removeprefix("project://")
+    rel = PureWindowsPath(label)
+    if (not label or rel.anchor or ".." in rel.parts or not rel.parts
+            or ":" in label or any(ord(c) < 32 or ord(c) == 127 for c in label)):
+        return None
+    try:
+        base = base.resolve()
+        path = base.joinpath(*rel.parts).resolve()
+        if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size > limit:
+            return None
+        h = hashlib.sha256()
+        total = 0
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                total += len(block)
+                if total > limit:
+                    return None
+                h.update(block)
+        return h.hexdigest()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def _graphic_source_assets(project: Path) -> bytes | None:
+    """Graphic-only authority over the declared draft, selected images and review files.
+
+    The inventory JSON already binds IDs, role and order. Binding the actual
+    file bytes as well makes a same-path image or rights replacement stale.
+    No graphic input means no extra part, preserving every video fingerprint.
+    """
+    data_path = project / "graphic-input.json"
+    if not data_path.is_file():
+        return None
+    try:
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    from contentops.publish.x_image import MAX_IMAGE_BYTES
+    from contentops.graphic.package import MAX_DRAFT_BYTES, MAX_RIGHTS_REVIEW_BYTES
+    images = data.get("images")
+    rows = []
+    for row in images if isinstance(images, list) else []:
+        item = row if isinstance(row, dict) else {}
+        rights = item.get("rights") or {}
+        rows.append({
+            "image_sha256": _graphic_source_bytes(project, item.get("path"),
+                                                   allow_repo=True, limit=MAX_IMAGE_BYTES),
+            "rights_sha256": _graphic_source_bytes(project,
+                                                    rights.get("review_evidence") if isinstance(rights, dict) else None,
+                                                    allow_repo=False, limit=MAX_RIGHTS_REVIEW_BYTES),
+        })
+    # The conventional draft.md is already a direct input to _copy_parts.
+    # A declared alternative path must bind its actual bytes just as strictly.
+    draft = data.get("draft")
+    alternate = isinstance(draft, str) and draft not in ("draft.md", "project://draft.md")
+    if not rows and not alternate:
+        return None
+    return b"graphic-source-assets/v1\0" + _canonical({
+        "images": rows,
+        "alternate_draft_sha256": _graphic_source_bytes(
+            project, draft, allow_repo=True, limit=MAX_DRAFT_BYTES) if alternate else None,
+    })
+
+
 def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
     """Collect the historical video fingerprint and the untimed projection once."""
     script = project / "script"
@@ -137,6 +219,9 @@ def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
         if source.is_file():
             parts.append(b"graphic\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
+    graphic_assets = _graphic_source_assets(project)
+    if graphic_assets is not None:
+        parts.append(graphic_assets)
     scoped = parts if timeline_index is None else parts[:timeline_index] + parts[timeline_index + 1:]
     return parts, scoped
 
@@ -476,17 +561,7 @@ def _hash_local_asset(project: Path, ref: Any) -> Optional[str]:
     return None
 
 
-def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
-    """Fingerprint the editorial *meaning* of a delivery target.
-
-    Includes:
-    - ``article.md`` with line endings and trailing spaces normalized (preserves
-      headings, prose, links, and image references);
-    - semantic fields from ``brief.json`` / ``weibo-post.json`` (excludes tag
-      order, JSON whitespace, and build metadata);
-    - SHA-256 digests of local cover and inline image files that exist on disk.
-    """
-    project = Path(project).resolve()
+def _delivery_meta(project: Path, brief: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     meta: Dict[str, Any] = {}
     if isinstance(brief, dict):
         meta = dict(brief)
@@ -513,6 +588,35 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
                         meta = loaded
                         break
 
+    if not meta:
+        records = sorted((project / "longform").glob("*.json"))
+        if len(records) == 1:
+            try:
+                candidate = json.loads(records[0].read_text(encoding="utf-8"))
+                if isinstance(candidate, dict):
+                    meta = candidate
+            except (OSError, ValueError):
+                pass
+    return meta
+
+
+def _current_visual_contract(project: Path, brief: Optional[Dict[str, Any]] = None) -> bool:
+    from contentops.graphic.visual_evidence import required
+    return required(_delivery_meta(project, brief))
+
+
+def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
+    """Fingerprint the editorial *meaning* of a delivery target.
+
+    Includes:
+    - ``article.md`` with line endings and trailing spaces normalized (preserves
+      headings, prose, links, and image references);
+    - semantic fields from ``brief.json`` / ``weibo-post.json`` (excludes tag
+      order, JSON whitespace, and build metadata);
+    - SHA-256 digests of local cover and inline image files that exist on disk.
+    """
+    project = Path(project).resolve()
+    meta = _delivery_meta(project, brief)
     semantic_meta: Dict[str, Any] = {}
     for key in DELIVERY_SEMANTIC_FIELDS:
         if key in meta:
@@ -551,8 +655,30 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
     if isinstance(image, dict) and image.get("path"):
         assets["image"] = _hash_local_asset(project, image["path"])
 
+    from contentops.graphic.visual_evidence import required, body_text, safe_path
+    if required(meta):
+        from contentops.graphic_article_images import article_image_refs
+        article_text = body_text(project, meta)
+        for key in ("visual_evidence_required", "images", "media", "cover_evidence", "cover", "image", "alt_text", "body", "facts", "format", "post_format"):
+            if key in meta:
+                semantic_meta[key] = meta[key]
+        for ref in sorted(set(article_image_refs(article_text))):
+            assets["body:" + ref] = _hash_local_asset(project, ref)
+        entries = [*list(meta.get("images") or []), *list(meta.get("media") or [])]
+        for key in ("image", "cover_evidence"):
+            if isinstance(meta.get(key), dict):
+                entries.append(meta[key])
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict):
+                continue
+            p = safe_path(project, item.get("path"))
+            assets[f"visual:{index}"] = _sha(p.read_bytes()) if p and p.is_file() else None
+            rights = item.get("rights") if isinstance(item.get("rights"), dict) else {}
+            receipt = safe_path(project, rights.get("review_evidence"))
+            assets[f"rights:{index}"] = _sha(receipt.read_bytes()) if receipt and receipt.is_file() else None
     payload = {
         "profile": "delivery-semantic/v1",
+
         "meta": semantic_meta,
         "article": article_text,
         "assets": assets,
@@ -621,10 +747,9 @@ def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
         if matched is None:
             continue
         entry_status = str(matched.get("status") or doc.get("status"))
-        sha_ok = (
-            (matched.get("semantic_sha256") and matched.get("semantic_sha256") == semantic_sha)
-            or (matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
-        )
+        semantic_ok = bool(matched.get("semantic_sha256")) and matched.get("semantic_sha256") == semantic_sha
+        sha_ok = semantic_ok or (not _current_visual_contract(project, brief)
+                                  and matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
         if not sha_ok:
             return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
@@ -709,7 +834,7 @@ def delivery_review_status(
     exact_match = record.get("copy_sha256") == fingerprint
     semantic_match = (bool(record.get("semantic_sha256"))
                       and record.get("semantic_sha256") == semantic_sha)
-    if not (exact_match or semantic_match):
+    if not (semantic_match or (exact_match and not _current_visual_contract(project, brief))):
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
                 "reviewed_sha256": record.get("copy_sha256"),

@@ -20,9 +20,9 @@ from typing import Any
 from PIL import Image
 
 from contentops.graphic.wechat_theme import FONT_STACK, MONO_STACK, THEMES
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text
 from contentops.platforms import platform_audit
 
-_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _FENCE_RE = re.compile(r"^```")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
@@ -51,18 +51,10 @@ class ZhihuLintResult:
 
 
 def extract_markdown_images(md_text: str) -> list[tuple[str, str]]:
-    """Return list of ``(alt, src)`` for Markdown images outside code fences."""
-    results: list[tuple[str, str]] = []
-    in_fence = False
-    for line in md_text.splitlines():
-        if _FENCE_RE.match(line.strip()):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        for match in _MD_IMAGE_RE.finditer(line):
-            results.append((match.group(1).strip(), match.group(2).strip()))
-    return results
+    """Select real Markdown images without treating literal examples as media."""
+    from contentops.graphic_article_images import markdown_image_items
+
+    return [(alt.strip(), ref.strip()) for alt, ref in markdown_image_items(md_text)]
 
 
 def strip_leading_duplicate_h1(md_text: str, title: str) -> str:
@@ -93,6 +85,8 @@ def normalize_zhihu_markdown(md_text: str, *, title: str, project_dir: Path) -> 
       can upload them regardless of its own cwd
     - Ensures blank lines around headings and image paragraphs
     """
+    from contentops.graphic_article_images import substitute_visible_image_refs
+
     cleaned = strip_leading_duplicate_h1(md_text, title)
     out_lines: list[str] = []
     in_fence = False
@@ -116,9 +110,9 @@ def normalize_zhihu_markdown(md_text: str, *, title: str, project_dir: Path) -> 
             out_lines.append(raw)
             continue
 
-        line = _MD_IMAGE_RE.sub(_resolve_img, raw)
+        line = substitute_visible_image_refs(MARKDOWN_IMAGE, _resolve_img, raw)
         is_heading = bool(_HEADING_RE.match(line.strip()))
-        is_img = bool(_MD_IMAGE_RE.fullmatch(line.strip()))
+        is_img = bool(MARKDOWN_IMAGE.fullmatch(line.strip()))
         if (is_heading or is_img) and out_lines and out_lines[-1].strip():
             out_lines.append("")
         out_lines.append(line)
@@ -347,10 +341,10 @@ def render_zhihu_sync_html(
             _flush_list()
             continue
 
-        img_m = _MD_IMAGE_RE.fullmatch(stripped)
+        img_m = MARKDOWN_IMAGE.fullmatch(stripped)
         if img_m:
             _flush_list()
-            alt, src = img_m.group(1).strip(), img_m.group(2).strip()
+            alt, src = markdown_alt_text(img_m.group(1)).strip(), img_m.group(2).strip()
             if re.match(r"^https?://", src, re.IGNORECASE) or src.startswith("data:"):
                 img_src = src
             else:
@@ -419,7 +413,7 @@ def render_zhihu_preview_html(
     title = str(brief.get("title") or "").strip()
     digest = str(brief.get("digest") or "").strip()
     tags = [str(t) for t in (brief.get("tags") or [])]
-    ai_flag = str(brief.get("ai_assistance") or "yes").lower()
+    ai_flag = str(brief.get("ai_assistance") or "unknown").strip().lower()
     cleaned = strip_leading_duplicate_h1(md_text, title)
 
     blocks: list[str] = []
@@ -463,9 +457,9 @@ def render_zhihu_preview_html(
         if not stripped:
             continue
 
-        img_m = _MD_IMAGE_RE.fullmatch(stripped)
+        img_m = MARKDOWN_IMAGE.fullmatch(stripped)
         if img_m:
-            alt, src = img_m.group(1).strip(), img_m.group(2).strip()
+            alt, src = markdown_alt_text(img_m.group(1)).strip(), img_m.group(2).strip()
             img_src = src
             if not re.match(r"^https?://", src, re.IGNORECASE):
                 p = Path(src) if Path(src).is_absolute() else (project_dir / src)
@@ -494,15 +488,19 @@ def render_zhihu_preview_html(
 
     _flush_table()
     tag_pills = "".join(f'<span class="tag">{html.escape(t)}</span>' for t in tags)
-    ai_badge = "已声明 AI 辅助创作" if ai_flag == "yes" else "人工独立创作"
+    ai_badge = {
+        "yes": "已声明 AI 辅助创作",
+        "no": "人工独立创作",
+    }.get(ai_flag, "AI 辅助情况待作者核对")
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{html.escape(title)} · 知乎专栏预览</title>
 <style>
-  body {{ margin: 0; background: #F6F6F6; color: #121212; font-family: {FONT_STACK}; }}
+  body {{ margin: 0; background: #F6F6F6; color: #121212; font-family: {FONT_STACK}; overflow-wrap: anywhere; }}
   .topbar {{ background: #FFFFFF; border-bottom: 1px solid #EBEBEB; padding: 14px 24px; font-size: 14px; color: #8590A6; }}
   .wrap {{ max-width: 690px; margin: 24px auto 64px; background: #FFFFFF; padding: 32px 36px 48px; border-radius: 4px; box-shadow: 0 1px 3px rgba(18,18,18,0.08); }}
   .cover {{ width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; margin-bottom: 24px; }}
@@ -520,17 +518,24 @@ def render_zhihu_preview_html(
   code {{ font-family: {MONO_STACK}; background: #F6F6F6; padding: 2px 5px; border-radius: 3px; font-size: 0.9em; }}
   pre code {{ background: transparent; padding: 0; }}
   figure {{ margin: 20px 0; text-align: center; }}
-  figure img {{ max-width: 100%; border-radius: 4px; border: 1px solid #EBEBEB; }}
-  figcaption {{ font-size: 13px; color: #8590A6; margin-top: 8px; }}
+  figure img {{ box-sizing: border-box; max-width: 100%; border-radius: 4px; border: 1px solid #EBEBEB; }}
+  figcaption {{ font-size: 13px; color: #596577; margin-top: 8px; }}
   table {{ width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }}
   th, td {{ border: 1px solid #E5E7EB; padding: 8px 10px; text-align: left; }}
   th {{ background: #F8FAFC; font-weight: 600; }}
+  @media (max-width: 600px) {{
+    .topbar {{ padding: 12px 16px; }}
+    .wrap {{ margin: 0; padding: 24px 16px 40px; border-radius: 0; }}
+    h1 {{ font-size: 25px; }}
+    pre {{ white-space: pre; overflow-wrap: normal; font-size: 13px; }}
+    table {{ display: block; overflow-x: auto; }}
+  }}
 </style>
 </head>
 <body>
   <div class="topbar">知乎专栏预览 · {brand} · 桌面端 690px 模拟视图</div>
   <div class="wrap">
-    <img class="cover" src="{html.escape(cover_uri)}" alt="cover" />
+    <img class="cover" src="{html.escape(cover_uri)}" alt="{html.escape("封面：" + title)}" />
     <h1>{html.escape(title)}</h1>
     <div class="meta">
       <span>作者：{brand}</span>

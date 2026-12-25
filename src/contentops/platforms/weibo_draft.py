@@ -8,6 +8,7 @@ desktop/mobile previews, and verifies backend readback.
 from __future__ import annotations
 
 from contentops.graphic.wechat_theme import THEMES
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text
 
 import hashlib
 import html
@@ -56,7 +57,7 @@ AI_CLICHE_PHRASES: tuple[str, ...] = platform_audit.compose_ai_cliches(WEIBO_EXT
 HASHTAG_RE = re.compile(r"#[^#\s]{2,30}#")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 LINK_MD_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
-IMG_MD_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
+IMG_MD_RE = MARKDOWN_IMAGE
 
 
 @dataclass
@@ -121,7 +122,7 @@ def _extract_body_lines(markdown_text: str) -> List[str]:
     lines: List[str] = []
     for raw in markdown_text.splitlines():
         s = raw.strip()
-        if not s or IMG_MD_RE.match(s) or s.startswith("---"):
+        if not s or IMG_MD_RE.fullmatch(s) or s.startswith("---"):
             continue
         s = re.sub(r"^#{1,6}\s+", "", s)
         s = re.sub(r"^>\s*", "", s)
@@ -439,10 +440,10 @@ def render_weibo_html(post: Dict[str, Any], project: Path, *, for_preview: bool 
             _flush_list()
             blocks.append("<hr />")
             continue
-        img_m = IMG_MD_RE.match(line)
+        img_m = IMG_MD_RE.fullmatch(line)
         if img_m:
             _flush_list()
-            alt_text = html.escape(img_m.group(1).strip())
+            alt_text = html.escape(markdown_alt_text(img_m.group(1)).strip())
             src_raw = img_m.group(2).strip()
             src_path = _resolve_project_path(project, src_raw)
             src_val = src_path.resolve().as_uri() if for_preview else str(src_path.resolve())
@@ -484,6 +485,7 @@ def render_weibo_html(post: Dict[str, Any], project: Path, *, for_preview: bool 
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>{html.escape(title)}</title>
 </head>
 <body>
@@ -518,6 +520,7 @@ def render_preview_html(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Weibo {brand} Preview · {html.escape(str(post.get('content_id') or ''))}</title>
 <style>
   * {{ box-sizing: border-box; }}
@@ -525,7 +528,7 @@ def render_preview_html(
     margin: 0; padding: 32px; background: #0F1117; color: #F5F7FA;
     font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
   }}
-  .wrap {{ max-width: 960px; margin: 0 auto; display: grid; grid-template-columns: 380px 1fr; gap: 24px; }}
+  .wrap {{ max-width: 960px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; }}
   .card {{ background: #161A22; border: 1px solid #262C38; border-radius: 16px; padding: 20px; }}
   .tag {{ display: inline-block; font-size: 12px; color: #38BDF8; border: 1px solid #38BDF8;
           padding: 2px 10px; border-radius: 999px; margin-bottom: 12px; }}
@@ -549,6 +552,18 @@ def render_preview_html(
   .article-surface figure {{ margin: 22px 0; text-align: center; }}
   .article-surface figure img {{ max-width: 100%; border-radius: 8px; border: 1px solid #E2E8F0; }}
   .article-surface figcaption {{ font-size: 12px; color: #64748B; margin-top: 6px; }}
+  .wrap > * {{ min-width: 0; overflow-wrap: anywhere; }}
+  .avatar {{ flex: 0 0 40px; }}
+  .article-surface pre, .article-surface table {{ max-width: 100%; overflow-x: auto; }}
+  .article-surface table {{ display: block; }}
+  .article-surface img {{ height: auto; }}
+  @media (max-width: 760px) {{
+    body {{ padding: 12px; }}
+    .wrap {{ grid-template-columns: minmax(0, 1fr); gap: 12px; }}
+    .card, .article-surface {{ padding: 16px; }}
+    .article-surface h1 {{ font-size: 23px; }}
+    .feed-text {{ font-size: 16px; }}
+  }}
   .panel {{ margin-top: 16px; font-size: 13px; color: #8B95A5; }}
   .panel h3 {{ margin: 0 0 8px 0; font-size: 13px; color: #38BDF8; }}
   .panel ul {{ margin: 0; padding-left: 18px; }}
@@ -561,7 +576,7 @@ def render_preview_html(
     <div class="card">
       <div class="tag">微博信息流预览 · {brand}</div>
       <div class="feed-head">
-        <div class="avatar">{brand}</div>
+        <div class="avatar" aria-hidden="true">{brand[:1]}</div>
         <div>
           <div class="nick">{brand}</div>
           <div class="sub">刚刚 · 来自 微博网页版</div>
@@ -569,7 +584,7 @@ def render_preview_html(
       </div>
       <div class="feed-text">{html.escape(feed_post)}</div>
       <div class="article-card">
-        <img src="{html.escape(cover_uri)}" alt="cover" />
+        <img src="{html.escape(cover_uri)}" alt="{html.escape(title, quote=True)}" />
         <div class="article-card-meta">
           <div class="article-card-title">{html.escape(title)}</div>
           <div class="article-card-lead">{html.escape(lead)}</div>

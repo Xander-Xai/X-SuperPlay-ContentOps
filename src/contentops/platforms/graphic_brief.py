@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import graphic_specs, platform_audit
+from contentops.graphic_article_images import article_image_refs
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -152,7 +153,7 @@ def _norm_images(value: Any) -> list[dict[str, str]]:
             if isinstance(item, dict):
                 path = str(item.get("path") or "").strip()
                 if path:
-                    images.append({"path": path, "alt": str(item.get("alt") or "")})
+                    images.append({**item, "path": path, "alt": str(item.get("alt") or "")})
             elif isinstance(item, str) and item.strip():
                 images.append({"path": item.strip(), "alt": ""})
     return images
@@ -188,9 +189,9 @@ def brief_to_weibo_post(brief: dict[str, Any]) -> dict[str, Any]:
     """Project the Weibo extension of a delivery brief into ``weibo-post.json``."""
     normalized = _normalize_weibo_fields(brief)
     return {
-        key: normalized[key]
-        for key in ("content_id", "account_slug", "title", "lead", "feed_post",
-                    "article_path", "cover", "images", "red_team")
+        **{key: normalized[key] for key in ("content_id", "account_slug", "title", "lead", "feed_post",
+                    "article_path", "cover", "images", "red_team")},
+        **{key: normalized[key] for key in ("visual_evidence_required", "cover_evidence") if key in normalized},
     }
 
 
@@ -452,6 +453,9 @@ def _delivery_copy_for_audit(project: Path, brief: dict[str, Any] | None) -> tup
     if not platform and (project / "posts").is_dir():
         platform = "x"
     if platform == "x":
+        if isinstance(doc.get("body"), dict) or isinstance(doc.get("post_copy"), dict) or doc.get("format") == "article":
+            from contentops.graphic.visual_evidence import body_text
+            return body_text(project.resolve(), doc), account, platform
         content_id = str(doc.get("content_id") or "")
         candidates = [project / "posts" / f"{content_id}.json"] if content_id else []
         if not candidates:
@@ -568,8 +572,9 @@ def image_review_evidence(
     brief: dict[str, Any] | None = None,
     *,
     root: Path | str = ROOT,
+    actual_cover: Path | None = None,
 ) -> dict[str, Any]:
-    """Collect generated-image provenance and enforce its digest-bound visual review."""
+    """Enforce the current visual evidence contract or retain historic review semantics."""
     from contentops.graphic import image_router
 
     project = Path(project_dir).resolve()
@@ -582,6 +587,12 @@ def image_review_evidence(
             doc = _read_json(posts[0]) or {}
     if not doc:
         doc = _read_json(project / "receipts" / "graphic-package.json") or {}
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(doc):
+        derived = derive_evidence_from_upstream(project, doc, root=root) or {}
+        sources = {row["id"]: row["ref"] for row in derived.get("sources") or []}
+        proof_sources = {row["id"]: sources.get(row["source"]) for row in derived.get("claims") or []}
+        return visual_evidence.check(project, doc, root=root, proof_sources=proof_sources, actual_cover=actual_cover)
     refs: list[str] = []
     for field in ("cover_art", "cover", "image"):
         value = doc.get(field)
@@ -593,6 +604,9 @@ def image_review_evidence(
         value = item.get("path") if isinstance(item, dict) else item
         if isinstance(value, str) and value.strip():
             refs.append(value.strip())
+    for item in doc.get("media") or []:
+        if isinstance(item, dict) and item.get("path"):
+            refs.append(str(item["path"]))
     if not any(ref for ref in refs if Path(ref).name.lower().startswith("cover")):
         refs.extend(
             ref for ref in ("assets/cover-235.png", "assets/cover-16x9.png", "assets/cover-169.png")
@@ -602,8 +616,7 @@ def image_review_evidence(
     article_path = Path(article_rel) if Path(article_rel).is_absolute() else project / article_rel
     if _contained(project, article_rel) and article_path.is_file():
         article_text = article_path.read_text(encoding="utf-8", errors="replace")
-        refs.extend(re.findall(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text))
-        refs.extend(re.findall(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I))
+        refs.extend(article_image_refs(article_text))
 
     evidence: list[dict[str, Any]] = []
     seen: set[Path] = set()
@@ -641,6 +654,7 @@ def validate_delivery_brief(
     root: Path | str = ROOT,
     *,
     check_writing_context: bool = True,
+    preparation_only: bool = False,
 ) -> BriefValidation:
     """Validate one delivery brief against schema, DNA, account scope and refs."""
     blockers: list[str] = []
@@ -732,12 +746,7 @@ def validate_delivery_brief(
         article_candidate = (project / article_rel).resolve()
         if article_candidate.is_file() and project.resolve() in article_candidate.parents:
             article_text = article_candidate.read_text(encoding="utf-8", errors="replace")
-            declared_images.extend(re.findall(
-                r"!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)", article_text,
-            ))
-            declared_images.extend(re.findall(
-                r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", article_text, flags=re.I,
-            ))
+            declared_images.extend(article_image_refs(article_text))
         for image_ref in declared_images:
             cleaned = image_ref.strip()
             if not cleaned or cleaned.startswith(("http://", "https://", "//", "data:", "#")):
@@ -763,7 +772,11 @@ def validate_delivery_brief(
             blockers.extend(upstream_binding_blockers(project, brief, root=root))
 
         image_review = image_review_evidence(project, brief, root=root)
-        blockers.extend(image_review["blockers"])
+        if preparation_only:
+            # Creation can precede material acquisition; this is not a delivery verdict.
+            warnings.extend(image_review["blockers"])
+        else:
+            blockers.extend(image_review["blockers"])
         if check_writing_context:
             writing_doc = dict(brief)
             writing_doc.setdefault("platform", platform)
@@ -1100,6 +1113,7 @@ def build_delivery_brief(
     }
     if extra:
         brief.update(extra)
+    brief["visual_evidence_required"] = True
     brief["creator_grill_required"] = True
     brief["upstream_review_required"] = True
     brief["writing_context_required"] = True
@@ -1251,8 +1265,9 @@ def sanitize_receipt(value: Any, project_dir: Path | str) -> Any:
         project = Path(project_dir)
         receipt_doc = _read_json(project / "brief.json") or _read_json(project / "weibo-post.json") or {}
         content_id = str(value.get("content_id") or "").strip()
-        if content_id:
-            receipt_doc = _read_json(project / "posts" / f"{content_id}.json") or receipt_doc
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", content_id):
+            receipt_doc = (_read_json(project / "posts" / f"{content_id}.json")
+                           or _read_json(project / "longform" / f"{content_id}.json") or receipt_doc)
         receipt_content_id = str(receipt_doc.get("content_id") or "").strip() if isinstance(receipt_doc, dict) else ""
         if receipt_content_id:
             value.setdefault("content_id", receipt_content_id)
@@ -1287,7 +1302,14 @@ def sanitize_receipt(value: Any, project_dir: Path | str) -> Any:
             return tuple(clean(val) for val in item)
         return item
 
-    return clean(value)
+    payload = clean(value)
+    if isinstance(payload, dict):
+        from contentops.graphic import visual_evidence
+        if visual_evidence.required(receipt_doc) and evidence["ok"]:
+            binding = visual_evidence.receipt_binding(Path(project_dir), receipt_doc, payload)
+            if binding:
+                payload["visual_binding"] = binding
+    return payload
 
 
 def pathlib_win(path: Path) -> str:

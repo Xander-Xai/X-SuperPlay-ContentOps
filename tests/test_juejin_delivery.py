@@ -82,7 +82,10 @@ def test_find_ai_cliches_detects_templates() -> None:
 def test_render_preview_html(tmp_path: Path) -> None:
     preview = render_juejin_preview_html(
         title="真实工程拆解",
-        body_md=_good_body(),
+        body_md=(_good_body() + "\n\n[Git](https://git-scm.com/docs/git-merge?a=1&b=2)"
+                 "\n[不安全](javascript:alert) [文件](file:///tmp/local)"
+                 "\n`[示意](https://example.invalid/inside-code)`"
+                 "\n![示意 [[1,2],[3,4]] & \\[Q\\]](assets/arch.png)"),
         category="人工智能",
         tags=["AI Agent"],
         digest="摘要测试",
@@ -91,8 +94,22 @@ def test_render_preview_html(tmp_path: Path) -> None:
     )
     assert "真实工程拆解" in preview
     assert "人工智能" in preview
+    assert 'name="viewport" content="width=device-width, initial-scale=1"' in preview
+    assert "@media (max-width: 600px)" in preview
+    assert 'href="https://git-scm.com/docs/git-merge?a=1&amp;b=2"' in preview
+    assert 'href="javascript:' not in preview and 'href="file:' not in preview
+    assert 'href="https://example.invalid/inside-code"' not in preview
+    assert '<code>[示意](https://example.invalid/inside-code)</code>' in preview
+    assert 'alt="示意 [[1,2],[3,4]] &amp; [Q]"' in preview
+    assert extract_local_markdown_images(
+        r"![向量 [1,2] \[Q\]](assets/arch.png)" + "\n`![例](assets/skip.png)`"
+    ) == ["assets/arch.png"]
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("juejin")
 def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     import json
     from contentops.platforms.delivery_gate import Decision, REFUSED
@@ -127,6 +144,7 @@ def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> Non
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("juejin")
 def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io

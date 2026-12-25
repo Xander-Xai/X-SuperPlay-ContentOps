@@ -41,6 +41,18 @@ from urllib.parse import urlsplit
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
 
+# One native project entrance per graphic platform. Route discovery and
+# planning consume this catalog; existence is not live account authorization.
+NATIVE_PROJECTS = {
+    "wechat_article": ("gzh_deliver.py", "articles"),
+    "zhihu": ("zhihu_deliver.py", "articles"),
+    "csdn": ("csdn_deliver.py", "articles"),
+    "juejin": ("juejin_deliver.py", "articles"),
+    "toutiao": ("toutiao_deliver.py", "articles"),
+    "weibo": ("weibo_deliver.py", "headline-article+feed"),
+    "x": ("x_deliver.py", "short-form"),
+}
+
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
 REQUIRED_FIELDS = (
@@ -74,7 +86,7 @@ def spec_path() -> Path:
 
 
 @lru_cache(maxsize=1)
-def load_specs() -> dict[str, Any]:
+def load_specs(path: Path | None = None) -> dict[str, Any]:
     """Read and sanity-check the platform spec once per process."""
     try:
         import yaml  # noqa: PLC0415 - optional at import time, required at load
@@ -84,7 +96,7 @@ def load_specs() -> dict[str, Any]:
             "（.runtime/gzh-wf-venv/Scripts/python.exe）。"
         ) from exc
 
-    path = spec_path()
+    path = path or spec_path()
     if not path.is_file():
         raise SpecError(f"平台规格表缺失：{path}")
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -113,8 +125,8 @@ def load_specs() -> dict[str, Any]:
         for ch in channels:
             if not ch.get("id") or not ch.get("kind"):
                 raise SpecError(f"{pid} 的通道缺少 id/kind")
-            if ch["kind"] not in ("api", "browser_bridge"):
-                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge")
+            if ch["kind"] not in ("api", "browser_bridge", "manual"):
+                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge / manual")
         platforms[pid] = row
 
     return {
@@ -216,6 +228,9 @@ def primary_channel(platform_id: str) -> str:
     """
     chans = channels(platform_id)
     for ch in chans:
+        if ch["kind"] == "manual":
+            return str(ch["id"])
+    for ch in chans:
         if ch["kind"] == "api":
             return str(ch["id"])
     return str(chans[0]["id"])
@@ -225,6 +240,8 @@ def requirements(platform_id: str) -> list[str]:
     """Union of everything any channel of this platform needs, deduplicated."""
     out: list[str] = []
     for ch in channels(platform_id):
+        if ch.get("execution_status") in {"POLICY_HOLD", "UNVERIFIED_CANDIDATE"}:
+            continue
         for item in ch.get("requires") or []:
             if item not in out:
                 out.append(str(item))
@@ -232,7 +249,8 @@ def requirements(platform_id: str) -> list[str]:
 
 
 def can_publish_via_api(platform_id: str) -> bool:
-    return any(ch["kind"] == "api" for ch in channels(platform_id))
+    return any(ch["kind"] == "api" and ch.get("execution_status") != "UNVERIFIED_CANDIDATE"
+               for ch in channels(platform_id))
 
 
 def weighted_len(text: str, platform_id: str) -> int:
@@ -753,6 +771,8 @@ def capability_matrix() -> list[dict[str, Any]]:
                 "recommended_tags": r["recommended_tags"],
                 "channels": [ch["id"] for ch in channels(pid)],
                 "api_publish_path": can_publish_via_api(pid),
+                "external_draft_supported": any(ch.get("draft_only") for ch in channels(pid)),
+                "primary_channel": primary_channel(pid),
                 "requires": requirements(pid),
                 "compliance": compliance(pid),
                 "rules_provenance": rules_provenance(pid),

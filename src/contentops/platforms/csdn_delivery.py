@@ -11,8 +11,6 @@ from PIL import Image
 
 from . import graphic_brief, platform_audit
 
-_MD_IMG_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
-_HTML_IMG_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.IGNORECASE)
 _H2_RE = re.compile(r"^##\s+\S+", re.MULTILINE)
 _LEADING_H1_RE = re.compile(r"^\s*#\s+[^\n]+\n+")
 
@@ -38,16 +36,10 @@ class CsdnCheckResult:
 
 
 def extract_image_refs(md_text: str) -> list[str]:
-    """Return ordered unique image references from Markdown and inline HTML."""
-    seen: set[str] = set()
-    refs: list[str] = []
-    for pattern in (_MD_IMG_RE, _HTML_IMG_RE):
-        for match in pattern.finditer(md_text):
-            ref = match.group(1).strip()
-            if ref and ref not in seen:
-                seen.add(ref)
-                refs.append(ref)
-    return refs
+    """Ordered visible Markdown/HTML references; downstream CSDN host rules still apply."""
+    from contentops.graphic_article_images import article_image_refs
+
+    return list(dict.fromkeys(ref.strip() for ref in article_image_refs(md_text) if ref.strip()))
 
 
 def validate_csdn_package(

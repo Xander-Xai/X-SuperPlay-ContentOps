@@ -332,7 +332,7 @@ jobs:
         run: python tests/test_creator_grill.py
 
       - name: Run daily batch delivery tests
-        run: python -m pytest tests/test_batch_deliver.py -q
+        run: python -m pytest tests/test_batch_deliver.py tests/test_batch_authority.py tests/test_graphic_publication_chain.py -q
 
       - name: Run workflow review-link tests
         run: python -m pytest tests/test_workflow_review_links.py -q
@@ -350,7 +350,7 @@ jobs:
         run: python -m pytest tests/test_image_router.py -q
 
       - name: Run unified graphic gate tests
-        run: python -m pytest tests/test_unified_graphic_gates.py -q
+        run: python -m pytest tests/test_unified_graphic_gates.py tests/test_graphic_visual_evidence.py tests/test_graphic_offline_visible.py tests/test_graphic_adapter_visible_images.py tests/test_graphic_text_only.py -q
 
       # The copy gate must precede audio, and a named provider must never be
       # replaced by edge-tts.

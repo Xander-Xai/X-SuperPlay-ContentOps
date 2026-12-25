@@ -61,24 +61,10 @@ def _editorial_queue(data_dir: Path) -> Dict[str, Any]:
 
 
 def _graphic_stage(receipts: Path) -> tuple[str, str]:
-    """Check the local output pair, not current rights or production approval."""
-    from contentops.graphic.package import PACKAGE_SCHEMA
-
-    if (receipts.parent / "bundle.json").is_file():
-        from contentops.workflow.graphic_studio import status
-        step = status(project=receipts.parent)["next_action"]
-        return step["action"].upper(), step["why"]
-    package = _read_json(receipts / "graphic-package.json")
-    try:
-        preview = (receipts / "graphic-preview.md").read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError):
-        preview = []
-    if (isinstance(package, dict) and package.get("schema") == PACKAGE_SCHEMA
-            and package.get("status") == "AWAITING_MANUAL_REVIEW"
-            and isinstance(package.get("title"), str) and package["title"].strip()
-            and preview and preview[0] == "# " + package["title"]):
-        return "AWAITING_REVIEW", "open the local graphic preview; validity and rights must still be checked"
-    return "GRAPHIC_REVIEW_INCOMPLETE", "inspect or rebuild the local graphic package and preview"
+    """One authority for all graphic readiness, including external Bundle references."""
+    from contentops.workflow.graphic_studio import status
+    step = status(ROOT, receipts.parent)["next_action"]
+    return step["action"].upper(), step["why"]
 
 
 def _project_stage(project: Path) -> Dict[str, Any]:
@@ -90,23 +76,23 @@ def _project_stage(project: Path) -> Dict[str, Any]:
     m5 = _read_json(receipts / "m5-run.json")
     metrics = _read_json(receipts / "metrics-review.json")
     has_mp4 = final.is_dir() and any(final.glob("*.mp4"))
-    has_graphic = (project / "graphic-input.json").is_file() or any((receipts / f).exists()
-                      for f in ("bundle-handoff-graphic_text.json", "graphic-package.json", "graphic-preview.md"))
-    graphic = _graphic_stage(receipts) if has_graphic else None
+    from contentops.workflow.graphic_studio import has_graphic_intent
+    if has_graphic_intent(project):
+        # The graphic Studio rechecks its selected source, native target and
+        # receipts. A stale video or metrics file must not overwrite its status.
+        stage, next_action = _graphic_stage(receipts)
+        return {"project": project.name, "production_line": "GRAPHIC_TEXT",
+                "stage": stage, "next": next_action}
     if metrics is not None:
         stage, next_action = "REVIEWED", "write the next brief from this review"
     elif review is not None and str(review.get("state")) == "PENDING_FOUNDER_REVIEW":
         stage, next_action = "AWAITING_REVIEW", "human watches the film and fills human-review.json"
     elif review is not None and review.get("decision") in {"APPROVE", "APPROVED"}:
         stage, next_action = "APPROVED", "pack with video_deliver.py, publish by hand"
-    elif graphic is not None and graphic[0] == "AWAITING_REVIEW":
-        stage, next_action = graphic
     elif has_mp4:
         stage, next_action = "RENDERED", "run qc then write human-review.json"
     elif m5 is not None:
         stage, next_action = "IN_PRODUCTION", "resume make_content.py for this project"
-    elif graphic is not None:
-        stage, next_action = graphic
     return {"project": project.name, "stage": stage, "next": next_action}
 
 
@@ -114,8 +100,10 @@ def _projects(root: Path, limit: int = 40) -> List[Dict[str, Any]]:
     if not root.is_dir():
         return []
     out = []
+    from contentops.workflow.graphic_studio import has_graphic_intent
     for child in sorted(root.iterdir()):
-        if child.is_dir() and not child.name.startswith("_") and (child / "receipts").is_dir():
+        if (child.is_dir() and not child.is_symlink() and not child.name.startswith("_")
+                and ((child / "receipts").is_dir() or has_graphic_intent(child))):
             out.append(_project_stage(child))
         if len(out) >= limit:
             break
@@ -172,8 +160,12 @@ def _channel_health_line(brief: Dict[str, Any]) -> str:
 _GRAPHIC_STAGE_ACTIONS = (
     ("AWAITING_COPY_REVIEW", "人工审稿：复核并签署 copy_review"),
     ("CONFIRM_HANDOFF_VERSION", "核对交付回执与 copy_sha256 后确认交接"),
+    ("AWAITING_PLATFORM_HANDOFF", "使用当前已审实物走许可草稿或人工编辑，不把本地预览当平台草稿"),
     ("AWAITING_MANUAL_PUBLICATION", "人工发布并按平台登记链接回执"),
-    ("AWAITING_METRICS_REVIEW", "复核 T+24H/T+72H/T+7D 指标窗口"),
+    ("AWAITING_METRICS_REVIEW", "复核实际同龄 T+24H/T+72H/T+7D 指标数据、来源与缺值"),
+    ("METRIC_EVIDENCE_RECONCILIATION_REQUIRED", "先补齐当前发布版本或缺失的实际同龄指标证据"),
+    ("RECONCILE_PUBLICATION", "对账实际人工发布 URL、账号和已审核成品版本，不自动重投"),
+    ("RECONCILE_DELIVERY", "对账真实当前交付回执与版本，未知结果先核不重发"),
 )
 _GRAPHIC_STAGE_ACTION_MAP = dict(_GRAPHIC_STAGE_ACTIONS)
 
@@ -205,7 +197,7 @@ def _graphic_todos(matrix: Any) -> List[str]:
 
 
 def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[str, Any]:
-    """Read-only summary of the 7-platform x 2-account graphic daily planner."""
+    """Read-only summary of the explicitly selected or historical graphic targets."""
     if manifest is None:
         return {"state": "MANIFEST_REQUIRED", "detail": "用 --graphic-manifest 指定本批清单"}
     try:
@@ -232,6 +224,8 @@ def _graphic_matrix(manifest=None, metrics_dir=None, feedback_dir=None) -> Dict[
         "skipped": sum(row["status"] == "SKIPPED" for row in rows),
         "day": batch["day"],
         "targets": operations["targets"],
+        "selection_mode": operations.get("selection_mode"),
+        "not_selected_targets": operations.get("not_selected_targets", []),
         "workflow_counts": operations["workflow_counts"],
         "batch_complete": operations["batch_complete"],
         "missing_inputs": operations["missing_inputs"],
@@ -285,7 +279,8 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
         for item in items[:3]:
             steps.append(f"[{decision}] {item.get('topic')} — {hint}")
     for project in brief["projects"]:
-        if project["stage"] in ("AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED"):
+        if (project.get("production_line") == "GRAPHIC_TEXT" and project["stage"] != "NATIVE_SKIPPED"
+                or project["stage"] in ("AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED")):
             steps.append(f"[{project['stage']}] {project['project']} — {project['next']}")
     for todo in _graphic_todos(brief.get("graphic_matrix") or {}):
         steps.append(todo)

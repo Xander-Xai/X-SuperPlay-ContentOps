@@ -325,7 +325,8 @@ def verify_package(root, graphic, package):
     current, _ = handoff_for(root, graphic, GRAPHIC_TEXT)
     if (package.get("schema") != "contentops.graphic-package/v1" or package.get("publish_authorized") is not False
             or package.get("production_ready") is not False or package.get("status") != "AWAITING_MANUAL_REVIEW"
-            or not package.get("images") or package.get("handoff_sha256") != digest(read(inside(graphic, Path("receipts") / handoff_filename(GRAPHIC_TEXT))))):
+            or not isinstance(package.get("images"), list)
+            or package.get("handoff_sha256") != digest(read(inside(graphic, Path("receipts") / handoff_filename(GRAPHIC_TEXT))))):
         raise SharedCopyError("graphic package is not current or asserts unauthorized state")
     draft = package.get("draft") or {}
     lineage = verify_graphic(root, graphic, handoff=current, title=package.get("title"),
@@ -333,4 +334,12 @@ def verify_package(root, graphic, package):
     if (package.get("shared_copy") != lineage or package.get("bundle_sha256") != current.get("bundle_sha256")
             or package.get("account") != current.get("account") or draft.get("sha256") != lineage["draft_sha256"]):
         raise SharedCopyError("graphic package lineage is stale or missing")
+    # Explicit text-only is allowed, but image presence, actual bytes and rights
+    # must be reverified uniformly rather than trusting a package inventory.
+    from contentops.graphic.package import GraphicPackageError, verify_package_visuals
+    try:
+        verify_package_visuals(graphic, package,
+                               read(inside(graphic, draft["path"])).decode("utf-8"), Path(root))
+    except GraphicPackageError as exc:
+        raise SharedCopyError(str(exc)) from None
     return lineage

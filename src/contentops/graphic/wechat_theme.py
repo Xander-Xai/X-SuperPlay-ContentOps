@@ -15,6 +15,8 @@ import html
 import re
 from typing import Any
 
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text
+
 FONT_STACK = "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif"
 MONO_STACK = "'SF Mono',Consolas,Monaco,monospace"
 
@@ -206,7 +208,7 @@ def _render_image(alt: str, src: str, t: dict[str, str]) -> str:
         f'<section style="background:#FFFFFF;border-radius:10px;padding:6px;border:1px solid {t["border"]};'
         f'margin:0 12px {mb};">'
         f'<section style="margin:0;border-radius:6px;overflow:hidden;">'
-        f'<span leaf=""><img src="{html.escape(src.strip())}" '
+        f'<span leaf=""><img src="{html.escape(src.strip())}" alt="{html.escape(alt.strip(), quote=True)}" '
         f'style="max-width:100%;height:auto;display:block;margin:0 auto;"></span>'
         f'</section></section>{caption}'
     )
@@ -349,9 +351,9 @@ def render_markdown_to_wechat_html(
             blocks.append(_render_quote(q_lines, t, footnotes, is_opening=not seen_first_content))
             seen_first_content = True
             continue
-        img_m = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)$", stripped)
+        img_m = MARKDOWN_IMAGE.fullmatch(stripped)
         if img_m:
-            blocks.append(_render_image(img_m.group(1), img_m.group(2), t))
+            blocks.append(_render_image(markdown_alt_text(img_m.group(1)), img_m.group(2), t))
             seen_first_content = True
             i += 1
             continue

@@ -103,13 +103,14 @@ def test_load_cached_token_precedence(tmp_path: Path, monkeypatch) -> None:
 
 def test_batch_deliver_four_stage_single_session(tmp_path: Path, monkeypatch) -> None:
     events: list[str] = []
-    for pid in batch_deliver.ALL_PLATFORMS:
-        (tmp_path / pid).mkdir()
+    root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
+    args = _orchestration_manifest_args(manifest_path, monkeypatch, list(batch_deliver.ALL_PLATFORMS))
 
     def _make_stub(pid: str):
         def _main(argv, *, session=None):
             mode = "exec" if "--execute" in argv else "dry"
             events.append(f"{pid}:{mode}:sess={session is not None}")
+            _fake_orchestration_receipt(pid, argv, mode)
             return 0
         return types.SimpleNamespace(main=_main)
 
@@ -134,9 +135,9 @@ def test_batch_deliver_four_stage_single_session(tmp_path: Path, monkeypatch) ->
     fake_pw_mod.sync_playwright = _fake_sync_pw
     monkeypatch.setitem(sys.modules, "playwright.sync_api", fake_pw_mod)
 
-    rc = batch_deliver.main(["--root", str(tmp_path), "--x-id", "20261223-001", "--execute"])
+    rc = batch_deliver.main(args)
     assert rc == 0
-    receipt = json.loads((tmp_path / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BATCH_VERIFIED"
     assert receipt["bridge_sessions_opened"] == 1
     assert receipt["succeeded"] == 7
@@ -158,13 +159,14 @@ def test_batch_deliver_four_stage_single_session(tmp_path: Path, monkeypatch) ->
 
 
 def test_batch_deliver_skips_bridge_when_wechatsync_blocked(tmp_path: Path, monkeypatch) -> None:
-    for pid in ("zhihu", "csdn", "juejin"):
-        (tmp_path / pid).mkdir()
+    root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
+    args = _orchestration_manifest_args(manifest_path, monkeypatch, ["zhihu", "csdn", "juejin"], reject={"zhihu", "csdn"})
 
     def _fail_dry(argv, *, session=None):
         return 2
 
     def _ok_juejin(argv, *, session=None):
+        _fake_orchestration_receipt("juejin", argv, "exec" if "--execute" in argv else "dry")
         return 0
 
     monkeypatch.setattr(batch_deliver, "MODULES", {
@@ -177,13 +179,9 @@ def test_batch_deliver_skips_bridge_when_wechatsync_blocked(tmp_path: Path, monk
         raise AssertionError("bridge_session must not open when no WeChatSync platform passed Stage 1")
 
     monkeypatch.setattr(wcs_bridge, "bridge_session", _must_not_open)
-    rc = batch_deliver.main([
-        "--root", str(tmp_path),
-        "--platforms", "zhihu,csdn,juejin",
-        "--execute",
-    ])
+    rc = batch_deliver.main(args)
     assert rc == 2
-    receipt = json.loads((tmp_path / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
     assert receipt["bridge_sessions_opened"] == 0
     assert receipt["succeeded"] == 1
     assert receipt["failed"] == 2
@@ -219,6 +217,7 @@ def _seed_planned_manifest(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Pat
     for script_name, _ in graphic_daily.PLATFORMS.values():
         (root / "scripts" / script_name).touch()
     manifest = graphic_daily.template("2026-12-24")
+    manifest["required_gates"] = ["creator_grill"]  # Explicit historical fixture, not a current visual approval.
     manifest["source"]["reference"] = "owner-picked topic"
     for idx, account in enumerate(graphic_daily.ACCOUNTS):
         dna_path = root / "config" / "accounts" / f"{account}.json"
@@ -282,6 +281,55 @@ def _seed_planned_manifest(tmp_path: Path, monkeypatch) -> tuple[Path, Path, Pat
         "ok": True, "status": "CONFIRMED", "grill_sha256": "b" * 64,
     })
     return root, batch, manifest_path
+
+
+def _fake_orchestration_receipt(pid, argv, mode):
+    project = Path(argv[argv.index("--project") + 1])
+    x_id = argv[argv.index("--id") + 1] if pid == "x" else ""
+    receipt = batch_deliver._receipt_path(pid, project, x_id)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text(json.dumps({"fixture": mode}), encoding="utf-8")
+
+
+def _orchestration_manifest_args(manifest_path, monkeypatch, platforms, reject=()):
+    # Stage ordering test doubles only; actual review and receipt binding are
+    # exercised by the end-to-end tests in test_batch_authority.py.
+    def authority(entry, context, *, preview_required=True):
+        if entry["platform_id"] in reject:
+            raise batch_deliver.BatchRefusal("CURRENT_NAMED_LOCAL_PREVIEW_REVIEW_REQUIRED")
+        return {"manifest_sha256": context["manifest_sha256"], "target": entry["key"],
+                "handoff_receipt_sha256": "f" * 64}, batch_deliver._current_metadata(entry)
+    @contextlib.contextmanager
+    def fixture_scope(*_a, **_kw):
+        yield
+    # The separately verified real scope is tested in test_batch_authority;
+    # here only orchestrator stage ordering is under the microscope.
+    monkeypatch.setattr(batch_deliver.delivery_gate, "reviewed_draft_execution", fixture_scope)
+    monkeypatch.setattr(batch_deliver.delivery_gate, "require_formal_draft", lambda *_a, **_kw: None)
+    monkeypatch.setattr(batch_deliver, "_formal_authority", authority)
+    monkeypatch.setattr(batch_deliver.visual_evidence, "current_receipt_kind",
+                        lambda *_: "LOCAL_PREVIEW")
+    monkeypatch.setattr(batch_deliver, "_execution_receipt_kind",
+                        lambda entry, *_: "MANUAL_PACKAGE" if entry["platform_id"] == "x" else "DRAFT_READBACK")
+    args = ["--manifest", str(manifest_path), "--account", "x-superplay-1024",
+            "--platforms", ",".join(platforms), "--confirmed-by", "Fixture Reviewer", "--execute"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for row in manifest["targets"]:
+        if row["account"] == "x-superplay-1024" and row["platform"] in platforms:
+            args += ["--confirm-account", f"{row['platform']}:{row['platform_account']}"]
+    return args
+
+
+def test_legacy_root_can_only_preview(capsys, tmp_path, monkeypatch):
+    for pid in batch_deliver.ALL_PLATFORMS:
+        (tmp_path / pid).mkdir()
+    def forbidden(*_a, **_kw):
+        raise AssertionError("legacy execute must not reach any producer")
+    monkeypatch.setattr(batch_deliver, "_invoke_platform", forbidden)
+    monkeypatch.setattr(wcs_bridge, "bridge_session", forbidden)
+    assert batch_deliver.main(["--root", str(tmp_path), "--execute"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "LEGACY_ROOT_EXTERNAL_EXECUTION_REFUSED"
+    assert not (tmp_path / "batch-delivery-receipt.json").exists()
 
 
 def test_batch_deliver_reads_daily_manifest_for_both_accounts(capsys, tmp_path: Path, monkeypatch) -> None:
@@ -352,9 +400,10 @@ def test_batch_deliver_manifest_execute_enforces_single_account_and_handle_confi
         "--confirm-account", f"x:{x_expected}",
         "--execute",
     ])
-    assert rc_ok == 0
+    assert rc_ok == 2  # confirmation is necessary, not proof of an actual handoff
     receipt = json.loads(capsys.readouterr().out)
     item = receipt["results"][0]
+    assert item["execute"]["error"] == "CURRENT_HANDOFF_RECEIPT_REQUIRED"
     assert item["account_confirmed"] is True
     assert item["account_confirmation"]["expected_handle"] == x_expected
     assert item["account_confirmation"]["observed_handle"] == x_expected

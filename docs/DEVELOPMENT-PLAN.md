@@ -5,6 +5,7 @@
 > Milestone-based execution. Every milestone has an exit criterion.
 >
 
+> Last verified: 2026-12-25 The existing seven-platform remediation spec §5 now includes main copy plus supporting image semantics, placement, rights, current review and actual HTML projection. Native live acceptance and real operations remain; no second graphic engine.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Closure status for WF-01..WF-17 is recorded in [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md); open external actions are extension upgrade (`>= 2.0.11`), bridge token rotation, and live Juejin login/readback.
 > Last verified: 2026-12-22 on `main` at `dc1620d5`. The seven-platform account allowlist and delivery entry points are documented in the [platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md). Open work is tracked in [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues).
 >

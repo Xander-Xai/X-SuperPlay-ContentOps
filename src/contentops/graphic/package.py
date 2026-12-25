@@ -17,9 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import os
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -31,7 +30,7 @@ from contentops.content_kernel.handoff import (
 )
 from contentops.media.rights_gate import RightsError, validate_request_rights
 from contentops.platforms.delivery_gate import classify_blockers
-from contentops.publish.x_image import UndecodableImage, image_facts
+from contentops.publish.x_image import MAX_IMAGE_BYTES, UndecodableImage, image_facts, is_complete_raster
 from contentops.workflow.contract import (
     GRAPHIC_BRIEF_FILE,
     GRAPHIC_BRIEF_SCHEMA,
@@ -48,6 +47,7 @@ from contentops.workflow.contract import (
 
 PACKAGE_SCHEMA = "contentops.graphic-package/v1"
 MAX_DRAFT_BYTES = 200 * 1024
+MAX_RIGHTS_REVIEW_BYTES = 1024 * 1024
 
 
 class GraphicPackageError(ValueError):
@@ -129,7 +129,7 @@ def _inside(project: Path, relative: Any, label: str,
         text = text.removeprefix("project://")
         base = project.resolve()
         scope = "project"
-    if not text or text.startswith("/") or ".." in text.split("/"):
+    if not text or text.startswith("/") or PureWindowsPath(text).anchor or ":" in text or ".." in text.split("/"):
         raise GraphicPackageError("PATH_INVALID", f"{label} must be a safe relative path")
     candidate = (base / text).resolve()
     try:
@@ -242,10 +242,13 @@ def plan_delivery(project_dir: Path, registry_root: Path) -> Dict[str, Any]:
     return {"platform_id": platform, "format": selected, "article": html.relative_to(project).as_posix()}
 
 
-def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[Dict[str, Any]]:
-    if not isinstance(raw, list) or not raw:
+def _images(project: Path, raw: Any, repo_root: Optional[Path] = None,
+            *, verify_current: bool = False) -> List[Dict[str, Any]]:
+    # An explicit empty list is the reviewed image plan for a text-only
+    # mother draft. A missing/malformed ledger is not the same as no images.
+    if not isinstance(raw, list):
         raise GraphicPackageError("IMAGES_REQUIRED",
-                                  "a graphic package needs at least one real image")
+                                  "declare the image ledger explicitly; use [] only for a text-only draft")
     seen = set()
     result = []
     for index, item in enumerate(raw, start=1):
@@ -264,13 +267,43 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
         if not isinstance(rights, dict) or not rights:
             raise GraphicPackageError("IMAGE_RIGHTS_MISSING",
                                       f"{asset_id} needs a reviewed rights block")
+        # Use only a portable, project-contained rights record that the
+        # named graphic approval can actually fingerprint. Absolute paths and
+        # oversized/unreadable review data cannot be treated as approval.
+        review_ref = rights.get("review_evidence")
+        if not isinstance(review_ref, str) or not review_ref.strip() or "\\" in review_ref or ":" in review_ref:
+            raise GraphicPackageError("IMAGE_RIGHTS_INVALID", f"{asset_id}: rights review must be project-relative")
         try:
+            review_path, _ = _inside(project, review_ref, "rights review")
+            if review_path.stat().st_size > MAX_RIGHTS_REVIEW_BYTES:
+                raise GraphicPackageError("IMAGE_RIGHTS_INVALID", f"{asset_id}: rights review exceeds the supported size")
             reviewed = validate_request_rights({"rights": rights}, project)
+        except GraphicPackageError as exc:
+            raise GraphicPackageError("IMAGE_RIGHTS_INVALID", f"{asset_id}: {exc.detail}") from None
         except RightsError as exc:
             raise GraphicPackageError("IMAGE_RIGHTS_INVALID", f"{asset_id}: {exc}") from None
+        if path.stat().st_size > MAX_IMAGE_BYTES:
+            raise GraphicPackageError("IMAGE_UNDECODABLE", f"{asset_id}: over the static image size limit")
+        current_sha = _sha(path)
+        if verify_current and current_sha != item.get("sha256"):
+            raise GraphicPackageError("IMAGE_PACKAGE_STALE", "graphic asset drift")
+        if verify_current and reviewed != item.get("rights"):
+            raise GraphicPackageError("IMAGE_PACKAGE_STALE", "graphic asset rights receipt changed")
         try:
             facts = image_facts(path)
-        except (OSError, UndecodableImage) as exc:
+            if not is_complete_raster(path):
+                raise UndecodableImage("not a complete decoded raster")
+            # PNG can also carry animation (APNG). A static graphic image
+            # ledger cannot silently accept a multi-frame asset.
+            from PIL import Image
+            with Image.open(path) as decoded:
+                if getattr(decoded, "is_animated", False) or getattr(decoded, "n_frames", 1) != 1:
+                    raise GraphicPackageError("IMAGE_ANIMATION_UNSUPPORTED", f"{asset_id}: static graphics only")
+            if path.stat().st_size > MAX_IMAGE_BYTES or _sha(path) != current_sha:
+                raise GraphicPackageError("IMAGE_PACKAGE_STALE", "graphic asset drift during decode")
+        except GraphicPackageError:
+            raise
+        except (OSError, ValueError, ImportError, UndecodableImage) as exc:
             raise GraphicPackageError("IMAGE_UNDECODABLE", f"{asset_id}: {exc}") from None
         if scope == "repo":
             logical = "repo://" + path.relative_to(Path(repo_root).resolve()).as_posix()
@@ -280,13 +313,99 @@ def _images(project: Path, raw: Any, repo_root: Optional[Path] = None) -> List[D
             "asset_id": asset_id,
             "path": logical,
             "scope": scope,
-            "sha256": _sha(path),
+            "sha256": current_sha,
             "bytes": path.stat().st_size,
             "facts": facts.as_dict(),
             "alt": alt,
             "rights": reviewed,
         })
     return result
+
+
+def _logical_image_ref(ref: str, *, body_reference: bool = True) -> str:
+    """Canonical project/repo image label for the existing ledger."""
+    if not isinstance(ref, str) or not ref.strip():
+        raise GraphicPackageError("IMAGE_REFERENCE_INVALID", "image reference is empty")
+    path = ref.strip()
+    prefix = "repo://" if path.startswith("repo://") else ""
+    value = path.removeprefix("repo://") if prefix else path.removeprefix("project://")
+    relative = PurePosixPath(value)
+    if (not value or relative.is_absolute() or PureWindowsPath(value).anchor
+            or not relative.parts or ".." in relative.parts or ":" in value or "\\" in value
+            or (body_reference and any(c in value for c in "%?#<>\"'"))
+            or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+        raise GraphicPackageError("IMAGE_REFERENCE_INVALID", "only current declared local image paths are supported")
+    return prefix + relative.as_posix()
+
+
+def validate_draft_visuals(text: str, images: list[dict[str, Any]]) -> int:
+    """Visible source refs must have one exact declared asset; no forced image generation."""
+    from contentops.graphic_article_images import _visible_source, markdown_image_items
+
+    visible = _visible_source(text)
+    # Escaped literal examples are not requested media.
+    visible = re.sub(r"\\!\[", "", visible)
+    items = markdown_image_items(visible)
+    if (len(re.findall(r"!\[", visible)) != len(items)
+            or re.search(r"<(?:img|picture|svg)\b", visible, re.I)):
+        raise GraphicPackageError("IMAGE_SYNTAX_UNSUPPORTED",
+                                  "use a current declared local Markdown image; raw or unresolved image syntax is not a preview")
+    paths: dict[str, int] = {}
+    for item in images:
+        # A reviewed inventory filename may contain a literal #/space;
+        # the preview percent-encodes it. A body ref must use the supported
+        # unambiguous authoring syntax, not a URL fragment or escape.
+        ref = _logical_image_ref(item["path"], body_reference=False)
+        paths[ref] = paths.get(ref, 0) + 1
+    for alt, ref in items:
+        if not alt.strip():
+            raise GraphicPackageError("IMAGE_ALT_MISSING", "visible figure requires ALT text")
+        if paths.get(_logical_image_ref(ref)) != 1:
+            raise GraphicPackageError("IMAGE_REFERENCE_UNBOUND", "visible image is not uniquely declared in the existing ledger")
+    # Restrict this to language actually asserting a displayed figure. A
+    # technical discussion of images, a cited chart link, or code is fine.
+    if not items and re.search(
+            r"如[上下]图|见[上下]图|如图所示|如下截图|截图如下|"
+            r"(?:见|参见|如)图\s*[0-9一二三四五六七八九十]+|图\s*[0-9一二三四五六七八九十]+\s*所示|"
+            r"\b(?:see|shown in|as shown in)\s+(?:figure|fig\.)\s*\d+\b|"
+            r"\b(?:see|as shown in)\s+the\s+(?:image|figure|screenshot)\s+(?:above|below)\b",
+            visible, re.I):
+        raise GraphicPackageError("IMAGE_CLAIM_UNBOUND", "draft refers to a displayed figure but no visible figure is declared")
+    return len(items)
+
+
+def verify_image_inventory(project: Path, package: dict[str, Any],
+                           repo_root: Optional[Path] = None) -> list[dict[str, Any]]:
+    """Recompute file, static format, ALT and rights identity from current bytes."""
+    declared = package.get("images")
+    current = _images(project, declared, repo_root, verify_current=True)
+    if current != declared:
+        raise GraphicPackageError("IMAGE_PACKAGE_STALE", "graphic asset bytes or rights receipt changed")
+    return current
+
+
+def validate_cover_selection(images: list[dict[str, Any]], cover: Any) -> None:
+    if cover is not None and (not isinstance(cover, str) or not cover.strip() or
+            sum(image.get("asset_id") == cover for image in images) != 1):
+        raise GraphicPackageError("COVER_SELECTION_INVALID",
+                                  "cover_asset_id must name exactly one existing reviewed image")
+
+
+def target_needs_cover(platform_id: str) -> bool:
+    """Use the repository target specification, not a global image quota."""
+    from contentops.platforms import graphic_specs
+    try:
+        return graphic_specs.rules(platform_id)["needs_cover"]
+    except (KeyError, ValueError, RuntimeError):
+        raise GraphicPackageError("PLATFORM_UNKNOWN", "no current graphic target specification") from None
+
+
+def verify_package_visuals(project: Path, package: dict[str, Any], draft_text: str,
+                           repo_root: Optional[Path] = None) -> list[dict[str, Any]]:
+    current = verify_image_inventory(project, package, repo_root)
+    validate_draft_visuals(draft_text, current)
+    validate_cover_selection(current, package.get("cover_asset_id"))
+    return current
 
 
 def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
@@ -324,9 +443,11 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         raise GraphicPackageError("DRAFT_SIZE_INVALID",
                                   f"draft must be 1..{MAX_DRAFT_BYTES} bytes, got {draft_bytes}")
     try:
-        draft.read_text(encoding="utf-8")
+        draft_text = draft.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         raise GraphicPackageError("DRAFT_NOT_UTF8", "draft must be UTF-8") from None
+    if not draft_text.strip():
+        raise GraphicPackageError("DRAFT_SIZE_INVALID", "draft must contain readable text")
 
     check_source_snapshots(project, repo_root)
     platform = _platform(data, handoff, registry_root)
@@ -340,11 +461,14 @@ def build_package(project_dir: Path, handoff_path: Path, input_path: Path,
         except shared_copy.SharedCopyError as exc:
             raise GraphicPackageError("SHARED_COPY_BLOCKED", str(exc)) from None
     images = _images(project, data.get("images"), repo_root)
+    validate_draft_visuals(draft_text, images)
     cover = data.get("cover_asset_id")
-    if cover is not None and (not isinstance(cover, str) or not any(
-            image["asset_id"] == cover for image in images)):
-        raise GraphicPackageError("COVER_SELECTION_INVALID", "cover_asset_id must name an existing image")
+    validate_cover_selection(images, cover)
     blockers = list(handoff.get("blockers") or [])
+    # Local mother previews remain available. A target requiring a cover
+    # cannot promote or hand off an unselected/absent cover.
+    if target_needs_cover(platform["platform_id"]) and cover is None:
+        blockers.append("COVER_REQUIRED")
     if platform.get("delivery") == "PLACEHOLDER" and "PLATFORM_PLACEHOLDER" not in blockers:
         blockers.append("PLATFORM_PLACEHOLDER")
 
@@ -434,7 +558,11 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
                 if line.strip().startswith("#")]
     checks = [
         {"id": "draft_nonempty", "ok": bool(draft_text.strip())},
-        {"id": "image_present", "ok": bool(package.get("images"))},
+        {"id": "image_plan_declared", "ok": isinstance(package.get("images"), list),
+         "plan": "WITH_IMAGES" if package.get("images") else "TEXT_ONLY"},
+        {"id": "target_cover_selected",
+         "ok": (not target_needs_cover(package["platform"]["platform_id"])
+                or package.get("cover_asset_id") is not None)},
         {"id": "image_alt_present",
          "ok": all(bool(image.get("alt")) for image in package.get("images") or [])},
         {"id": "image_rights_present",
@@ -459,6 +587,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
     draft_target.write_text(draft_text, encoding="utf-8")
     _write_json(artifacts["images"], {
         "schema": "contentops.graphic-images/v1",
+        "image_plan": "WITH_IMAGES" if package.get("images") else "TEXT_ONLY",
         "images": package.get("images") or [],
     })
     _write_json(artifacts["layout"], {
@@ -528,16 +657,15 @@ def write_package(project_dir: Path, package: Dict[str, Any],
         raise GraphicPackageError("PATH_INVALID", "receipts must be a real directory directly under the project")
     receipts.mkdir(exist_ok=True)
     package_path = receipts / "graphic-package.json"
-    draft_path = package["draft"]["path"]
-    if draft_path.startswith("repo://"):
-        if repo_root is None:
-            raise GraphicPackageError("PATH_INVALID",
-                                      "package references repo:// without a repository root")
-        draft_file = Path(repo_root).resolve() / draft_path[len("repo://"):]
-    else:
-        draft_file = project / draft_path
-    draft = draft_file.read_text(encoding="utf-8")
+    draft_file, _ = _inside(project, package["draft"]["path"], "draft", repo_root)
+    draft_bytes = draft_file.read_bytes()
+    if hashlib.sha256(draft_bytes).hexdigest() != package["draft"]["sha256"]:
+        raise GraphicPackageError("DRAFT_CHANGED", "current text differs from the prepared package")
+    draft = draft_bytes.decode("utf-8")
+    verify_package_visuals(project, package, draft, repo_root)
     lines = [f"# {package['title']}", "", draft.strip(), "", "## Images", ""]
+    if not package["images"]:
+        lines.append("No images declared (text-only draft).")
     for image in package.get("images") or []:
         lines.append(f"- `{image['asset_id']}` — {image['facts']['width']}x"
                      f"{image['facts']['height']} {image['facts']['format']}")

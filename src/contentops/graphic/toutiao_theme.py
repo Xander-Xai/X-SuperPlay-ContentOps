@@ -16,6 +16,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from contentops.graphic_article_images import MARKDOWN_IMAGE, markdown_alt_text
+
 from contentops.platforms import platform_audit
 from contentops.publish import x_image
 
@@ -52,7 +54,7 @@ TOUTIAO_EXTRA_AI_CLICHES: tuple[str, ...] = (
 )
 AI_CLICHE_PATTERNS: tuple[str, ...] = platform_audit.compose_ai_cliches(TOUTIAO_EXTRA_AI_CLICHES)
 
-_IMG_MD_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
+_IMG_MD_RE = MARKDOWN_IMAGE
 _IMG_HTML_RE = re.compile(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\']', re.IGNORECASE)
 
 
@@ -121,9 +123,9 @@ def render_markdown_to_toutiao_html(md_text: str) -> str:
             continue
 
         # Image: ![caption](path)
-        im = _IMG_MD_RE.match(stripped)
+        im = _IMG_MD_RE.fullmatch(stripped)
         if im:
-            alt = html.escape(im.group(1).strip())
+            alt = html.escape(markdown_alt_text(im.group(1)).strip())
             src = html.escape(im.group(2).strip())
             if alt:
                 out.append(
@@ -219,7 +221,7 @@ def render_markdown_to_toutiao_html(md_text: str) -> str:
             if (
                 not nxt
                 or nxt.startswith(("#", ">", "```", "|", "---", "***", "___"))
-                or _IMG_MD_RE.match(nxt)
+                or _IMG_MD_RE.fullmatch(nxt)
                 or re.match(r"^[-*+]\s+", nxt)
                 or re.match(r"^\d+\.\s+", nxt)
             ):

@@ -263,8 +263,73 @@ class ValidationResult:
         return {"ok": self.ok, "errors": list(self.errors)}
 
 
-def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]:
-    """Preserve standalone technical blocks and a narrow citation syntax."""
+_STANDALONE_IMAGE = re.compile(r" {0,3}!\[([^\]\r\n]+)\]\(([^()\r\n]+)\)[ \t]*")
+_IMAGE_CODE_SPAN = re.compile(r"(?<![`\\])(?P<ticks>`+)(?!`)(?P<literal>.+?)(?<!`)(?P=ticks)(?!`)")
+_IMAGE_MARKER = re.compile(r"(?<!\\)!\[|<img(?:\s|/|>)", re.I)
+
+
+def _visible_image_marker(line: str) -> bool:
+    """Do not interpret an image syntax example between matching backticks."""
+    return bool(_IMAGE_MARKER.search(_IMAGE_CODE_SPAN.sub(" ", line)))
+
+
+def _render_reviewed_image(alt: str, ref: str, *, package: dict[str, Any], project: Path) -> str:
+    """Render one project-local, digest and rights-bound figure at its authored location.
+
+    A source reference or inventory item alone cannot authorize rendering.
+    Only this bounded standalone Markdown syntax is supported; raw HTML,
+    unverified URLs and external/absolute paths are refused.
+    """
+    from html import escape
+    from pathlib import PurePosixPath, PureWindowsPath
+    from urllib.parse import quote
+    from contentops.easel.path_safety import is_linklike
+    from contentops.media.rights_gate import validate_request_rights
+    from contentops.workflow import shared_copy
+
+    relative = ref.strip().removeprefix("project://")
+    rel = PurePosixPath(relative)
+    if (not alt.strip() or not relative or relative.startswith("/")
+            or PureWindowsPath(relative).anchor or rel.is_absolute()
+            or ".." in rel.parts or ":" in relative or "\\" in relative
+            or any(c in relative for c in "%?#<>\"'")
+            or any(ord(c) < 32 or ord(c) == 127 for c in relative)
+            or rel.as_posix() != relative):
+        raise AdapterError("SHARED_HTML_IMAGE_UNVERIFIED: use an explicitly reviewed project-local image")
+    if any(ord(c) < 32 or ord(c) == 127 for c in alt):
+        raise AdapterError("SHARED_HTML_IMAGE_ALT_REQUIRED")
+    rows = [row for row in package.get("images") or []
+            if isinstance(row, dict) and isinstance(row.get("path"), str)
+            and row["path"].removeprefix("project://") == relative
+            and row.get("scope", "project") == "project"]
+    if len(rows) != 1:
+        raise AdapterError("SHARED_HTML_IMAGE_UNVERIFIED: visible figure is absent or ambiguous in the existing image ledger")
+    row = rows[0]
+    root = project.resolve()
+    candidate = root
+    try:
+        for segment in rel.parts:
+            candidate = candidate / segment
+            if is_linklike(candidate):
+                raise ValueError("linked asset")
+        image = shared_copy.inside(root, relative)
+        if (not image.is_file() or not image.stat().st_size
+                or hashlib.sha256(image.read_bytes()).hexdigest() != row.get("sha256")
+                or not isinstance(row.get("rights"), dict)
+                or validate_request_rights({"rights": row["rights"]}, root) != row["rights"]):
+            raise ValueError("selected asset bytes or rights changed")
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+        raise AdapterError("SHARED_HTML_IMAGE_UNVERIFIED: recheck the image bytes and rights") from None
+    # A project-relative URI is portable and opens under the project base;
+    # no file:// or host-local path is embedded in the package.
+    safe_ref = escape(quote(relative, safe="/"), quote=True)
+    description = escape(alt.strip(), quote=True)
+    return (f'<figure><img src="{safe_ref}" alt="{description}" />'
+            f'<figcaption>{description}</figcaption></figure>')
+
+
+def _shared_html_blocks(body: str, *, platform_id: str, image_renderer=None) -> tuple[str, list[str]]:
+    """Preserve standalone technical blocks, reviewed figures and narrow citations."""
     from html import escape
 
     lines = body.strip("\n").splitlines()
@@ -307,6 +372,8 @@ def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]
         quote = graphic_specs.html_source_quote(lines, i)
         if quote is not None:
             i, quoted, complex_quote = quote
+            if any(_visible_image_marker(line) for line in quoted):
+                raise AdapterError("SHARED_HTML_IMAGE_SYNTAX_UNSUPPORTED: use a standalone reviewed image paragraph")
             if not standalone or (i < len(lines) and lines[i].strip()) or complex_quote:
                 unsupported = True
                 flush()
@@ -316,6 +383,16 @@ def _shared_html_blocks(body: str, *, platform_id: str) -> tuple[str, list[str]]
                 flush()
                 out.append("<blockquote>" + "<br>".join(map(inline, quoted)) + "</blockquote>")
             continue
+        image = _STANDALONE_IMAGE.fullmatch(lines[i])
+        if image is not None:
+            if image_renderer is None:
+                raise AdapterError("SHARED_HTML_IMAGE_UNVERIFIED: no reviewed image renderer")
+            flush()
+            out.append(image_renderer(image.group(1), image.group(2)))
+            i += 1
+            continue
+        if _visible_image_marker(lines[i]):
+            raise AdapterError("SHARED_HTML_IMAGE_SYNTAX_UNSUPPORTED: use a standalone reviewed image paragraph")
         plain.append(lines[i])
         i += 1
     flush()
@@ -373,8 +450,13 @@ class MultiChannelAdapter:
         if package.get("publish_authorized") is True:
             raise AdapterError("输入包已声明 publish_authorized；适配器只接受人工复核包")
 
+        # Missing inventory is unknown, not the explicit text-only plan.
+        if not isinstance(package.get("images"), list):
+            raise RightsGateError("IMAGE_LEDGER_REQUIRED: declare [] for a text-only draft")
         # Rights gate: an unlicensed asset is refused, never silently downgraded.
-        for image in package.get("images", []) or []:
+        for image in package["images"]:
+            if not isinstance(image, dict):
+                raise RightsGateError("IMAGE_LEDGER_INVALID")
             rights = image.get("rights") or {}
             if not rights or not str(rights.get("license_id") or "").strip():
                 raise RightsGateError("UNLICENSED_ASSET：图片缺少 rights.license_id")
@@ -395,17 +477,37 @@ class MultiChannelAdapter:
                 lineage = shared_copy.verify_package(self.repo_root or shared_copy.repository_root(), package_root, package)
             except (ValueError, OSError, RuntimeError) as exc:
                 raise AdapterError("SHARED_COPY_BLOCKED: " + str(exc)) from None
-        draft_path = package_root / draft_rel
-        body = draft_path.read_text(encoding="utf-8") if draft_path.is_file() else ""
+        from contentops.graphic.package import _inside, GraphicPackageError, verify_package_visuals
+        try:
+            draft_path, _ = _inside(package_root, draft_rel, "draft",
+                                    self.repo_root or shared_copy.repository_root())
+            draft_bytes = draft_path.read_bytes()
+            if hashlib.sha256(draft_bytes).hexdigest() != draft_info.get("sha256"):
+                raise GraphicPackageError("DRAFT_CHANGED", "current native source differs from the prepared package")
+            body = draft_bytes.decode("utf-8")
+            if not lineage:  # shared verification already rechecks these bytes
+                verify_package_visuals(package_root.resolve(), package, body,
+                                       self.repo_root or shared_copy.repository_root())
+        except (GraphicPackageError, OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            raise AdapterError("GRAPHIC_VISUAL_SOURCE_BLOCKED: " + str(exc)) from None
         if not body.strip():
-            raise AdapterError(f"草稿不可读或为空：{draft_rel}")
+            raise AdapterError("草稿不可读或为空")
 
         rules = platform_rules(self.platform_id)
         title_original = title
         shared_html_warnings: list[str] = []
         if lineage and rules["native_format"] == "html":
-            body, shared_html_warnings = _shared_html_blocks(body, platform_id=self.platform_id)
-        shaped = graphic_specs.shape(self.platform_id, title, body)
+            body, shared_html_warnings = _shared_html_blocks(
+                body, platform_id=self.platform_id,
+                image_renderer=lambda alt, ref: _render_reviewed_image(
+                    alt, ref, package=package, project=package_root),
+            )
+        # Shared, reviewed articles target the native article form. Weibo's
+        # legacy plain-text feed preview must not strip article evidence figures.
+        shaped = graphic_specs.shape(
+            self.platform_id, title, body,
+            use_pack_projection=not (lineage and rules["native_format"] == "html"),
+        )
         title = shaped["title"]
         body = shaped["body"]
         blockers: list[str] = list(shaped["blockers"])
@@ -414,7 +516,8 @@ class MultiChannelAdapter:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")
 
-        if rules["needs_cover"] and not (package.get("images") or []):
+        # A cover is an exact selected asset, not any nonempty body-image inventory.
+        if rules["needs_cover"] and not package.get("cover_asset_id") and "COVER_REQUIRED" not in blockers:
             blockers.append("COVER_REQUIRED")
 
         tags = [str(t) for t in (package.get("tags") or []) if str(t).strip()]
@@ -506,7 +609,8 @@ class MultiChannelAdapter:
             "draft_sha256": draft.draft_sha256,
             **({"shared_copy_id": draft.shared_copy_id} if draft.shared_copy_id else {}),
             "publish_mode": "MANUAL_ONLY",
-            "publication_state": "AWAITING_MANUAL_PUBLISH",
+            "publication_state": "NOT_PUBLISHED" if (not draft.media_refs and "COVER_REQUIRED" in draft.blockers)
+                                 else "AWAITING_MANUAL_PUBLISH",
             "publish_authorized": False,
             "human_review": "PENDING",
             "metric_snapshot_ref": None,

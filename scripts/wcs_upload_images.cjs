@@ -11,8 +11,8 @@
  * sequentially with retries, verifies the returned CDN URL, and exits non-zero
  * if ANY image fails.
  *
- * Usage:
- *   node scripts/wcs_upload_images.cjs --platform csdn --retries 3 <abs1> <abs2> ...
+ * Internal library transport only. Independent CLI invocation is refused;
+ * the Python bridge verifies the current formal batch authority first.
  */
 "use strict";
 
@@ -34,19 +34,23 @@ const MIME_BY_EXT = {
 };
 
 const cliNodeModules = path.resolve(__dirname, "..", ".runtime", "multichannel-tools", "node_modules");
-const { WebSocketServer } = require(path.join(cliNodeModules, "ws"));
+let WebSocketServer;
+const SUPPORTED_UPLOAD_ADAPTERS = new Set(["zhihu", "csdn", "toutiao", "weibo"]);
 
 function parseArgs(argv) {
-  let platform = "csdn";
+  let platform = "";
   let retries = 3;
   let timeoutMs = 45000;
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--platform") platform = argv[++i];
+    if (a === "--platform") {
+      if (platform) throw new Error("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED");
+      platform = argv[++i];
+    }
     else if (a === "--retries") retries = Math.max(1, parseInt(argv[++i], 10) || 3);
     else if (a === "--timeout") timeoutMs = Math.max(5000, parseInt(argv[++i], 10) || 45000);
-    else if (a.startsWith("-")) continue;
+    else if (a.startsWith("-")) throw new Error("BRIDGE_OPTION_NOT_SUPPORTED");
     else files.push(a);
   }
   return { platform, retries, timeoutMs, files };
@@ -191,8 +195,16 @@ function startWsBridge(expectedToken, timeoutMs) {
   });
 }
 
-async function main() {
-  const { platform, retries, timeoutMs, files } = parseArgs(process.argv.slice(2));
+async function upload(parsed) {
+  const platform = String(parsed.platform || "").trim().toLowerCase();
+  const { retries, timeoutMs, files } = parsed;
+  if (!SUPPORTED_UPLOAD_ADAPTERS.has(platform)) {
+    const isX = ["x", "twitter", "x.com", "twitter.com"].includes(platform);
+    console.log(JSON.stringify({ ok: false, platform, error: isX ?
+      "X_NON_API_AUTOMATION_BLOCKED" : "BRIDGE_EXPLICIT_SUPPORTED_PLATFORM_REQUIRED", uploads: {} }));
+    process.exit(2);
+  }
+  ({ WebSocketServer } = require(path.join(cliNodeModules, "ws")));
   const token = (process.env.WECHATSYNC_TOKEN || "").trim();
   if (!files.length) {
     console.log(JSON.stringify({ ok: true, platform, uploads: {} }));
@@ -270,7 +282,34 @@ async function main() {
   process.exit(ok ? 0 : 1);
 }
 
-main().catch((err) => {
+function fail(err) {
   console.log(JSON.stringify({ ok: false, error: String((err && err.message) || err), uploads: {} }));
-  process.exit(1);
-});
+  process.exitCode = 1;
+}
+
+// Only the internal Python transport calls this library, after a live
+// formal-scope check. No public CLI flag or environment value grants authority.
+function _uploadFromStdin() {
+  try {
+    const args = JSON.parse(fs.readFileSync(0, "utf8"));
+    if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) {
+      throw new Error("BRIDGE_INTERNAL_ARGUMENTS_INVALID");
+    }
+    return upload(parseArgs(args)).catch(fail);
+  } catch (err) {
+    fail(err);
+  }
+}
+module.exports = { _uploadFromStdin };
+
+if (require.main === module) {
+  // Preserve the explicit X policy refusal before any transport dependency,
+  // local file read, token access or bridge connection, including old commands.
+  let platform = "";
+  try { platform = String(parseArgs(process.argv.slice(2)).platform || "").trim().toLowerCase(); }
+  catch (_) { /* malformed standalone commands are refused as well */ }
+  const isX = ["x", "twitter", "x.com", "twitter.com"].includes(platform);
+  console.log(JSON.stringify({ ok: false, platform, error: isX ?
+    "X_NON_API_AUTOMATION_BLOCKED" : "FORMAL_DRAFT_AUTHORITY_REQUIRED", uploads: {} }));
+  process.exitCode = 2;
+}
