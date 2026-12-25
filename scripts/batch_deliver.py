@@ -547,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--root", help="Batch project root containing <platform_id>/ subdirs")
     source.add_argument("--manifest", help="daily-manifest.json created by graphic_daily.py")
-    parser.add_argument("--platforms", default="", help="Comma-separated platform ids (default: all 7)")
+    parser.add_argument("--platforms", default="", help="Comma-separated selected platform ids (default: current manifest targets; legacy root: all 7)")
     parser.add_argument("--account", action="append", default=[],
                         help="Manifest account slug to include; repeatable for dry-run")
     parser.add_argument("--confirm-account", action="append", default=[],
@@ -609,6 +609,14 @@ def _run(args) -> int:
         }
         distribution_plan = planned.get("distribution") if isinstance(planned.get("distribution"), dict) else None
         selected_accounts = set(args.account)
+        if len(selected_accounts) != len(args.account):
+            raise BatchRefusal("DUPLICATE_ACCOUNT_TARGET")
+        if selected_accounts - {row["account"] for row in rows}:
+            raise BatchRefusal("ACCOUNT_NOT_SELECTED_IN_MANIFEST")
+        available = {row["platform"] for row in rows
+                     if not selected_accounts or row["account"] in selected_accounts}
+        if set(requested) - available:
+            raise BatchRefusal("PLATFORM_NOT_SELECTED_IN_MANIFEST")
         for row in rows:
             pid = str(row["platform"])
             if requested and pid not in requested:
@@ -633,7 +641,8 @@ def _run(args) -> int:
                         "target": key, "blockers": blockers,
                     }, ensure_ascii=False, indent=2))
                     return 2
-            project_dir = graphic_daily.private_path(ROOT, str(row["project"])) if row.get("project") else None
+            project_dir = (graphic_daily.private_path(ROOT, str(row["project"]))
+                           if row.get("project") and not row.get("skip_reason") else None)
             target_entries.append({
                 "key": key,
                 "platform_id": pid,
@@ -1025,6 +1034,7 @@ def _run(args) -> int:
         "failed": len(non_skipped) - succeeded,
         "skipped": sum(1 for r in final_results if r["skipped"]),
         "status": (
+            "NO_ACTIVE_TARGETS" if not non_skipped else
             ("BATCH_VERIFIED" if all_ok else "BATCH_PARTIAL_OR_FAILED")
             if args.execute
             else ("DRY_RUN_READY" if all_ok else "DRY_RUN_BLOCKED")

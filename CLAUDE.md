@@ -31,6 +31,10 @@ When the user supplies an X post, screenshot, link context, search-result excerp
 
 **X experience and metrics:** For explicit requests to save/recall an X writing mechanism or review post data/choose the next experiment variable, use the learning route in [AGENTS.md](AGENTS.md#x-interaction-entry-2026-12-10) and [the local X manual](docs/X-LOCAL-LEARNING-LOOP.md). Do not silently turn a one-post analysis or ordinary reply into ledger work.
 
+## Graphic/text operations
+
+Use the two-line architecture of AGENTS.md: X is a native graphic platform, not an independent third production line. Select only the actual targets with `graphic_daily.py template --target platform:account` (repeatable); use the current Studio/operations read views, then the named rendition and publication/metrics gates in the Runbook. Native X standalone stays on its own current manual package. No status, receipt, platform account candidate or local preview authorizes actual publishing.
+
 ## Commands
 
 Windows-first repo; all commands run from the repository root with the system Python (no virtualenv required).

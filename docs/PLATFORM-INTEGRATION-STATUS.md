@@ -1,6 +1,6 @@
 # Platform Integration Status
 
-> 2026-12-22 · Both accounts can plan all seven graphic platforms (14 targets). The Owner confirmed X handles for `x-superplay-1024` (Chinese, `XanderShi_`) and `x-superplay-future-intelligence` (English, `Xandersenai`). The X-only legacy slug `x-superplay-english` aliases 1024 for handle lookup. Live acceptance remains `NOT_RUN`. Dual-account video is separately `PLANNED`. Xiaohongshu remains video-only.
+> 2026-12-25 candidate · Both editorial brands are candidates; the daily plan selects an actual subset. Fourteen historical positions are not mandatory production or live-account authorization. The Owner confirmed X handles for `x-superplay-1024` (Chinese, `XanderShi_`) and `x-superplay-future-intelligence` (English, `Xandersenai`). The X-only legacy slug `x-superplay-english` aliases 1024 for handle lookup. Live acceptance remains `NOT_RUN`. Dual-account video is separately `PLANNED`. Xiaohongshu remains video-only.
 
 [English](PLATFORM-INTEGRATION-STATUS.md) | [简体中文](PLATFORM-INTEGRATION-STATUS.zh-CN.md)
 
@@ -11,6 +11,7 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
+> Candidate read-only route reports all seven graphic platforms as `GRAPHIC_TEXT`; Juejin/Toutiao/Weibo stay `registry_row:false` / `DELIVERY_SPEC_ONLY`, not live integration. The [official Toutiao account rules](https://baike.toutiao.com/detail/204/205/0?enter_from=left_navigation) allow one personal account per ID; two editorial brands are not evidence of two personal accounts. The legacy X alias is not a third account.
 > Last verified: 2026-12-25 Registry evidence levels are unchanged. Current graphic receipts distinguish local preview, actual draft and manual handoff. #420's non-API X web bridge does not establish platform permission; use manual or properly authorized official routes.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.

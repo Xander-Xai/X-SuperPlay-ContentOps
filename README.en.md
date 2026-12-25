@@ -20,7 +20,7 @@ ContentOps turns topics, sources, and original material into reviewable articles
 
 **The current publishing policy is manual.** X uses a manual handoff package, and WeChat Official Account has an authorization-gated draft workflow. Consult the [platform registry](config/registry/platforms.json) and [integration status](docs/PLATFORM-INTEGRATION-STATUS.md) for other channels. Draft readback, human publication, and performance review each require their own evidence.
 
-Current candidate: direct non-X native CLIs prepare local previews only. Formal drafts enter the current `batch_deliver.py --manifest ... --execute` after independently named actual local rendition review, current upstream and material/rights approval, and named one-account handle/channel-permission confirmation. Legacy root/native execute, standalone WeChat publish and Node upload refuse; reconcile uncertain results. Studio is read-only; real platform eligibility and public publishing remain owner actions.
+Current candidate: select actual graphic platforms/accounts with `graphic_daily.py template --day <date> --target <platform>:<account>` (repeatable). Fourteen candidate positions are not fourteen required targets. Unselected targets are not built, and handles require owner confirmation. The nine evidence rows remain unchanged; the shared route exposes Juejin, Toutiao and Weibo as `DELIVERY_SPEC_ONLY`, not live integration. Human publication versions and same-age metric observations require separate named review. Direct non-X native CLIs prepare local previews only. Formal drafts enter the current `batch_deliver.py --manifest ... --execute` after independently named actual local rendition review, current upstream and material/rights approval, and named one-account handle/channel-permission confirmation. Legacy root/native execute, standalone WeChat publish and Node upload refuse; reconcile uncertain results. Studio is read-only; real platform eligibility and public publishing remain owner actions.
 
 ## Workflow and dual-line architecture
 
@@ -38,12 +38,12 @@ flowchart TB
         E1 --> E2 --> E3 --> E4
     end
 
-    subgraph LG["GRAPHIC_TEXT + X Line (7 platforms)"]
+    subgraph LG["GRAPHIC_TEXT Line (includes X; 7 platforms)"]
         G1["Shared: graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
         G2["API draft: wechat_article (gzh_deliver.py → wechatpy:draft)"]
         G3["Bridge: zhihu · csdn · toutiao · weibo (wechatsync)"]
         G4["Direct editor: juejin (juejin_deliver.py → playwright:juejin)"]
-        G5["X manual track: x_deliver.py · x_longform.py · x_daily.py (MANUAL_ONLY)"]
+        G5["X native manual branch: x_deliver.py · x_longform.py · x_daily.py (MANUAL_ONLY)"]
         G1 --> G2 & G3 & G4 & G5
     end
 
@@ -68,7 +68,7 @@ flowchart TB
 
 > Status truth: `config/registry/platforms.json` currently has **9 rows** (1 `INTEGRATED`: `x`; 8 `PLANNED`) and 0 published URLs. An uploader exit 0 records `UPLOADER_EXIT_0` only; overseas candidates `threads` / `instagram` / `facebook` remain `PRE_CANONICAL` in [channel-candidates.json](config/registry/channel-candidates.json) and are not read by runtime routing.
 
-## Platform matrix (`main` baseline)
+## Platform matrix (`main` evidence baseline; candidate local routes above)
 
 > **What does "Registry status" mean?** `config/registry/platforms.json` tracks **verified live-account evidence**, not whether code exists:
 > - **`INTEGRATED` (`MANUAL_ONLY`)**: `x` has a bound public account row (`x-superplay-english`) and is designed as a manual package, so offline tests satisfy integration.

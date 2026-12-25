@@ -1109,6 +1109,39 @@ class QuantityAndDeliveryRegression(Base):
         with self.assertRaises(LongformPackageBlocked):
             build_package(record, account_dna(), self.project)
 
+    def test_current_standalone_longform_report_retains_named_package_version(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from x_longform import action_mark_published, record_path
+        from x_post import Refusal
+        from contentops.publish.x_longform_package import write_package
+        account = account_dna()
+        account["publication"]["handle"] = "testaccount"
+        account["publication"]["handle_status"] = "CONFIRMED"
+        record = self.longer_post()
+        record["visual_evidence_required"] = True
+        self._bind_review(record)
+        path = record_path(self.project, record["content_id"])
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(record), encoding="utf-8")
+        url = "https://x.com/testaccount/status/1"
+        with self.assertRaises(Refusal) as caught:
+            action_mark_published(self.project, account, record["content_id"], url, reviewer="Fixture Human")
+        self.assertIn("CURRENT_NATIVE_MANUAL_PACKAGE_REQUIRED", caught.exception.detail)
+        package = write_package(self.project, record, account)
+        archive = self.project / package["portable_path"]
+        raw = archive.read_bytes()
+        archive.write_bytes(raw + b"fixture stale bytes")
+        with self.assertRaises(Refusal) as caught:
+            action_mark_published(self.project, account, record["content_id"], url, reviewer="Fixture Human")
+        self.assertIn("CURRENT_NATIVE_MANUAL_ARCHIVE_STALE", caught.exception.detail)
+        archive.write_bytes(raw)
+        result = action_mark_published(self.project, account, record["content_id"], url, reviewer="Fixture Human")
+        self.assertFalse(result["verified"])
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["published_version"]["artifact_sha256"], package["portable_sha256"])
+        self.assertEqual(saved["review"]["copy_sha256"], review_digest(saved))
+        self.assertEqual(saved["native_publication_binding"]["platform_verification"], "HUMAN_REPORTED_ONLY")
+
     def test_url_is_a_report_not_platform_evidence(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         from x_longform import action_mark_published, record_path

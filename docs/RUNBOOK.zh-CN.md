@@ -345,10 +345,10 @@ python scripts\graphic_studio.py --help
   已签正式执行拒绝重新生成参数；如需新素材，另行生成、复核图及当前实际成品，再具名审核。不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
   `login --then-deliver` 被拒绝。
-- `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
-  它不会覆盖现有文件，会把共享素材复制到各目标的 `assets/shared/`。交付后用 `handoff-review` 预览/确认回执与稿件摘要，
-  指标复盘用 `metrics-review --windows-json '{"T+24H":"ORGANIC_OBSERVATION_RECORDED",...}'`；两条记录命令都需 `--confirm` 才写 manifest。
-  `graphic_operations.py` 只读运营视图；本人公开后通过 `x_post.py --mark-published` 或 `publish_backfill.py --record` 登记真实发布；草稿回执不是发布。
+- 先用 `graphic_daily.py template --day <date> --target <platform>:<account>` 明确本次需要的真实目标（可重复 `--target`），填写实际平台 handle；无须每次制作 14 格。旧完整矩阵保留，明确 skip 不读取/制作其目标；不得请求未选平台。账号 DNA 候选和本地 route 不是已核实际授权。
+  `graphic_daily.py plan` 只读；`scaffold --manifest <path>` 预览后加 `--confirm` 只创建选中缺失文件，不覆盖。真实打开本地预览或平台草稿后执行 `handoff-review` 独立具名记录当前目标、handle、文案摘要、真实成品 SHA 与回执；旧未绑定回执只对账，文案批签不能替代成品审版。
+  真人实际发布后，非 X 使用 `publish_backfill.py --record --manifest <path> --project <target> --platform <id> --id <content-id> --account-handle <actual> --url <actual-url> --published-at <observed-time> --confirmed-by <name> --artifact-sha256 <reviewed-rendition-sha>`。X 的 `x_post.py` 或 `x_longform.py --mark-published` 仍是唯一原生回填（当前日清单同样绑定成品；独立原生工作区使用已审核实际手工包，不虚构新清单）。此记录只是本人报告，后续合法人工回读另行核实；草稿回执不是发布。
+  指标用既有私有 `.local/platform-learning` CSV 和 `graphic_operations.py` 只读视图；实际填写三个同龄窗、来源、口径及缺失原因；使用 `graphic_daily.py metrics-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --post-url <url> --data-dir <metrics-dir> --windows-json <actual-states-json> [--confirm]`。签字核对实际观察数据 SHA 和当前发布身份，不是只签三状态。同数据后才 `REVIEWED`；数据修正则重审。UNKNOWN 不能当0，未链接反馈仅候选，不当成交。
   `bundle_draft.py` 与 `graphic_studio.py` 不发布。Studio 依据实际当前来源、已审工作流、所选平台当前本地成品给出一个下一步，不自动执行；未知结果先对账。
 - `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
 - 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行

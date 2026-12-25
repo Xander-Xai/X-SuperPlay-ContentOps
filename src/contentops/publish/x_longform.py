@@ -1161,7 +1161,8 @@ def review_digest(record: Mapping[str, Any]) -> str:
     # originality evidence, not only the image bytes. Recording publication
     # later is not an edit to what the reviewer actually read.
     mutable = {"review", "status", "status_url", "published_recorded_at",
-               "publication_reported_at", "status_url_handle", "publication_evidence"}
+               "publication_reported_at", "status_url_handle", "publication_evidence",
+               "graphic_handoff", "native_publication_binding", "publication_confirmed_by", "published_version"}
     payload = {key: value for key, value in record.items() if key not in mutable}
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False,
                            separators=(",", ":"))

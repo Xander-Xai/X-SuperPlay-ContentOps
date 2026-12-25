@@ -176,3 +176,18 @@ S13/S16/S20 本轮补当前可见图、版本和版权的离线正反例；S14 �
 | GV-16 / G076–084 | WCS正文、真实标题/封面/选中图、仅已授权图的CDN派生、attempt生产包装及掘金直接writer 检查同一当前范围；独立 Node upload 和微信 publish CLI 拒绝。微信保留内部 SDK 请求超时、原子 attempt、回读。掘金只读探测不打开新draft editor。 | 真实通道仍需本人核许可；旧/未知草稿保留并对账，不自动重试/公开。 |
 
 工程实际验收：CSDN、知乎、掘金、头条、微博的当前自制工程样本实际核本地原生成品、文件 SHA、具名预览。公众号本云缺 pinned HTML validator/preview wrapper，实际 HTML 和 article.json 存在但 PREVIEW_ONLY，正式具名交接拒绝。CSDN 真本地 native producer、实际 CDN 派生控制流及持久尝试贯通，上传和平台回读均为明确的测试替身。真实账号、原生编辑器、用户审美和原创观点审核、实际作品/发布/指标仍未验，0/35；不扩视频或小红书、不另建台账、#421/#422 余下有效能力继续择优吸收。
+
+
+### 5.7 2026-12-25 第五批：实名选中目标、实物/发布/指标/复盘的同一运营投影
+
+**基线**：同一 Draft #424 上一版 `d5419818`；#421、#422 的有效思想逐项吸收，不整体合并、改远端候选或删除历史。用户 V2.0 G001–G100 原编号及真实 35 格不变。
+
+| 缺口 / 基线 | 最小实现、验收标准 | 边界 |
+|---|---|---|
+| GV-19 / G001、G009、G017、G062–066 | 7 个图文平台共用一个 `GRAPHIC_TEXT` 规格，X 保留原生格式。现有注册表证据不升级；3 个交付规格专有平台可 route 本地入口及正式批而非冒称已集成。显式 `template --target platform:account` 可选子集，略过目标不读/建、批命令拒未选平台。历史十四格可读兼容；单账号不因自己角度相同被拦。 | 真实账号和权限 Owner 核。头条官方[账号类型](https://baike.toutiao.com/detail/204/205/0?enter_from=left_navigation) 单身份证最多一普通个人号；两品牌不等于已注册双个人账号。X 历史兼容别名非第三账号。 |
+| GV-20 / G073–076 | `handoff-review` 与 `graphic_operations` 使用同一当前 receipt_kind/visual_binding、目标/平台/账号/实际 handle、稿件和真实 rendition SHA；旧未绑定、失败、错版和未知结果不能具名签当前交接，文案批签不替代实物审版；LOCAL_PREVIEW 不等于 DRAFT_READBACK。 | PREVIEW_ONLY 仍不是 formal 草稿。用户本地实际眼审和平台回读待做。 |
+| GV-21 / G077–080 | 真人公开后沿既有 `publish_backfill.py --record` 或 X 原生 `x_post/x_longform --mark-published` 回填，日清单匹配独立签字的实际 rendition、目标/真实 handle、URL、具名确认与版本；保留旧无绑定历史。X 独立原生工作区继续使用既有当前 native package/实际文件，不建虚假日清单；X Article/Longer Post 的人工 URL 不假冒验证。 | 真人报告/本地回执不是机器验证；实际原生发布、编辑器、账号权限无实测。知乎[官方创作指南示例](https://www.zhihu.com/pin/special/1529873974746341376) 使用原生 pin URL；只支持 URL 回填规则，不宣称回答/想法正式交付能力。 |
+| GV-22 / G081–090 | 复用私有原 CSV、`editorial_lifecycle` 与 `graphic_operations`，14格旧可回看，仅当前实际选中目标；签批绑定 current publication、真实同龄 24h/72h/7d 观察行的内容摘要、定义/来源/缺失原因，指标100→10000 即使状态同样存在亦撤回旧签；空窗不凭状态名批准。微博阅读数不冒称 impressions；反馈区分已知 URL 与未链接候选，非实际商业成交。 | 不自动获取指标，不从阅读数推导商业意向或归因；真实学习改变文案和持续效果尚未验证。 |
+| GV-23 / G091–095 | `ops_brief` 复用实际 Studio 下一步（非文件名/状态字符串），原生 X 工作区要求先选明内容ID而不猜、不造Bundle；共享/原生已有真实当前 producer 继续用现有入口。 | 未启动真实三宿主；不会自动执行建议下一步。 |
+
+**定向验收**：`test_graphic_publication_chain.py` 使用真实本地 producer 成品与具名合成测试，执行当前 CLI 拒错稿/旧回执、实际发布声明的版本约束、同龄数据修改、未授权/未选择目标、X 独立 native package 字节漂移；有关 legacy 全矩阵及 registry、Studio、现有 X/发布回填仍需通过回归。测试 URL/作者/数据为明确合成输入，不能计入 L4/L5 或真实 35 格。真实七平台、实际独立母稿质量、原生编辑器、三宿主、真实人审发布、成本与运营反馈继续待验。

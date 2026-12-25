@@ -228,6 +228,107 @@ class GraphicDailyTests(unittest.TestCase):
         self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "posts" / "20261224-x-1024.json").is_file())
         self.assertTrue((batch / "targets" / "x" / "x-superplay-1024" / "project.yaml").is_file())
 
+class ExplicitSelectionTests(unittest.TestCase):
+    def test_current_single_target_cli_uses_real_signed_research_and_no_other_account(self):
+        from pathlib import Path
+        import os
+        import shutil
+        from process_utils import hidden_run, python_executable
+        from workflow_fixtures import prepare_research_and_grill
+        from contentops.platforms import graphic_brief
+        root_code = Path(__file__).resolve().parents[1]
+        account, unused = daily.ACCOUNTS
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            shutil.copytree(root_code/"config/accounts", root/"config/accounts")
+            (root/"config/accounts"/f"{unused}.json").unlink()
+            (root/"scripts").mkdir()
+            for script, _ in daily.PLATFORMS.values():
+                (root/"scripts"/script).touch()
+            env = {**os.environ,"PYTHONIOENCODING":"utf-8"}
+            template = hidden_run([python_executable(),str(root_code/"scripts/graphic_daily.py"),
+                "template","--day","2026-12-25","--target",f"x:{account}",
+                "--target",f"csdn:{unused}"],capture_output=True,env=env)
+            self.assertEqual(template.returncode,0,template.stderr)
+            manifest = json.loads(template.stdout)
+            self.assertEqual(manifest["selection_mode"],"EXPLICIT")
+            self.assertEqual(len(manifest["targets"]),2)
+            self.assertEqual([row["platform_account"] for row in manifest["targets"]],["",""])
+            row, skipped = manifest["targets"]
+            skipped.update(skip_reason="No enabled platform account", project="../unknown-skip")
+            manifest["editorial"].pop(unused)
+            batch = root/"projects/_local/selection-fixture"
+            project = batch/"targets/x"
+            project.mkdir(parents=True)
+            row["project"] = project.relative_to(root).as_posix()
+            manifest["source"]["reference"] = "Synthetic owner-provided topic"
+            prepare_research_and_grill(project, account)
+            intent = json.loads((project/daily.preresearch.INTENT_FILE).read_text(encoding="utf-8"))
+            router = project/daily.preresearch.BRIEF_FILE
+            self._write(router,{"schema":daily.preresearch.BRIEF_SCHEMA,"intent":intent})
+            manifest["editorial"][account].update(topic=intent["topic"],angle="One independent opinion",
+                research_project=row["project"])
+            context = graphic_brief.record_writing_context(project, account, "x", root=root)
+            record = {"schema":"contentops.x-post/v2","platform":"x","account_slug":account,
+                      "content_id":row["content_id"],"post_format":"text","post_copy":{"parts":["Fixture original observation."]},
+                      "visual_evidence_required":True,"writing_context_required":True,
+                      "writing_context_sha256":context["context_sha256"]}
+            post = project/"posts"/f"{row['content_id']}.json"
+            self._write(post,record)
+            manifest_path = batch/"daily-manifest.json"
+
+            def plan():
+                self._write(manifest_path,manifest)
+                launcher = ("import sys; from pathlib import Path; "
+                            "sys.path.insert(0,sys.argv.pop(1)); import graphic_daily as c; "
+                            "c.ROOT=Path(sys.argv.pop(1)); sys.exit(c.main())")
+                result = hidden_run([python_executable(),"-c",launcher,str(root_code/"scripts"),str(root),
+                    "plan","--manifest",manifest_path.relative_to(root).as_posix()],capture_output=True,env=env)
+                self.assertEqual(result.returncode,0,result.stderr)
+                return json.loads(result.stdout)
+            missing = plan()
+            self.assertIn("ACCOUNT_BINDING_MISSING",missing["targets"][0]["blockers"])
+            self.assertFalse(missing["targets"][0]["machine_verified_account"])
+            row["platform_account"] = "fixture-owner-manually-named"
+            selected = plan()
+            self.assertEqual(selected["targets"][0]["status"],"READY_TO_BUILD",selected)
+            self.assertEqual(selected["targets"][0]["account_authorization"],"OWNER_CONFIRMATION_REQUIRED")
+            self.assertFalse(selected["publish_authorized"])
+            self.assertEqual(selected["targets"][1]["status"],"SKIPPED")
+            self.assertEqual(selected["targets"][1]["blockers"],[])
+            self.assertEqual(selected["editorial"][unused]["status"],"NO_ACTIVE_TARGETS")
+            self.assertEqual(len(selected["not_selected_targets"]),12)
+            self.assertEqual(selected["distribution"]["effective_release_order"],["x"])
+            self.assertNotIn("ACCOUNT_ANGLES_IDENTICAL",selected["targets"][0]["blockers"])
+            # Two formats with the same real ID can no longer be silently
+            # interpreted as the short-post record by the planner.
+            alternative = project/"longform"/post.name
+            self._write(alternative,record)
+            ambiguous = plan()
+            self.assertIn("TARGET_COPY_UNREADABLE",ambiguous["targets"][0]["blockers"])
+            self.assertIn("CONTENT_ID_AMBIGUOUS",ambiguous["targets"][0]["copy_error"]["code"])
+            alternative.unlink()
+            record["platform"]="zhihu"
+            self._write(post,record)
+            self.assertIn("TARGET_PLATFORM_MISMATCH",plan()["targets"][0]["blockers"])
+
+    @staticmethod
+    def _write(path,payload):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
+
+    def test_explicit_selection_never_accepts_duplicate_unknown_or_unselected_first_release(self):
+        account = daily.ACCOUNTS[0]
+        with self.assertRaisesRegex(ValueError,"unique"):
+            daily.template("2026-12-25",[f"x:{account}",f"x:{account}"])
+        with self.assertRaisesRegex(ValueError,"configured|catalog"):
+            daily.template("2026-12-25",[f"xiaohongshu_image:{account}"])
+        with TemporaryDirectory() as tmp:
+            manifest = daily.template("2026-12-25",[f"x:{account}"])
+            manifest["distribution"]["first_release_platform"]="toutiao"
+            with self.assertRaisesRegex(ValueError,"active selected"):
+                daily.validate(Path(tmp),manifest)
+
 
 if __name__ == "__main__":
     unittest.main()

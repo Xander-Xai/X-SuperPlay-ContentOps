@@ -325,3 +325,74 @@ def current_receipt_kind(project, doc, receipt, row):
         return None
     stamp = receipt_binding(project, doc, receipt)
     return receipt_kind(receipt) if stamp and stamp == receipt.get("visual_binding") else None
+
+
+
+def native_x_publication_binding(project, doc, account, reviewer, artifact_sha256=None, *, root):
+    """Existing standalone X package authority (not a second daily ledger)."""
+    import json
+    from contentops.platforms import graphic_brief
+    from contentops.workflow.copy_review import delivery_semantic_fingerprint
+    from contentops.publish.x_paths import validate_content_id
+    project = Path(project).resolve()
+    if not isinstance(reviewer, str) or not reviewer.strip() or len(reviewer.strip()) > 120 or re.search(
+            r"[\x00-\x1f]", reviewer) or reviewer.strip().casefold() in {
+                "ai", "agent", "assistant", "codex", "chatgpt", "system", "bot"}:
+        raise ValueError("NAMED_HUMAN_PUBLICATION_CONFIRMATION_REQUIRED")
+    ident = validate_content_id(doc.get("content_id"))
+    longform = doc.get("schema") == "contentops.x-longform/v1"
+    prefix = "x-longform-package" if longform else "x-package"
+    receipt_ref = f"receipts/{prefix}-{ident}.json"
+    receipt_path = safe_path(project, receipt_ref)
+    if not receipt_path or receipt_path != (project / receipt_ref).absolute() or not receipt_path.is_file():
+        raise ValueError("CURRENT_NATIVE_MANUAL_PACKAGE_REQUIRED")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    semantic = delivery_semantic_fingerprint(project, doc)
+    if (not isinstance(receipt, dict)
+            or receipt.get("schema") != ("contentops.x-longform-package/v1" if longform else "contentops.x-publish-package/v1")
+            or receipt.get("content_id") != ident or receipt.get("account_slug") != account.get("slug")
+            or receipt.get("publication_mode") != "MANUAL_ONLY" or receipt.get("status") != "AWAITING_MANUAL_PUBLISH"
+            or receipt.get("semantic_sha256") != semantic or receipt.get("review") != doc.get("review")
+            or not graphic_brief.image_review_evidence(project, doc, root=root).get("ok")):
+        raise ValueError("CURRENT_NATIVE_MANUAL_PACKAGE_STALE")
+    from datetime import datetime
+    built_at = datetime.fromisoformat(str(receipt.get("built_at") or "").replace("Z", "+00:00"))
+    if built_at.utcoffset() is None:
+        raise ValueError("CURRENT_NATIVE_MANUAL_PACKAGE_STALE")
+    receipt_sha = _digest(receipt_path)
+    artifact = receipt_sha
+    if longform:
+        archive_ref = f"receipts/x-longform-package-{ident}.zip"
+        archive = safe_path(project, archive_ref)
+        if (not archive or archive != (project / archive_ref).absolute()
+                or receipt.get("portable_path") != archive_ref or not archive.is_file()
+                or _digest(archive) != receipt.get("portable_sha256")):
+            raise ValueError("CURRENT_NATIVE_MANUAL_ARCHIVE_STALE")
+        from contentops.publish import x_longform_package
+        import io
+        import zipfile
+        expected = x_longform_package.build_package(doc, account, project, now=built_at)
+        if {k:v for k,v in receipt.items() if k not in {"portable_path", "portable_sha256"}} != expected:
+            raise ValueError("CURRENT_NATIVE_MANUAL_PACKAGE_STALE")
+        # ZIP metadata/timestamps may differ; compare each actual delivered file.
+        try:
+            with zipfile.ZipFile(archive) as observed, zipfile.ZipFile(io.BytesIO(
+                    x_longform_package._portable_copy(project, expected))) as generated:
+                if (observed.namelist() != generated.namelist()
+                        or any(observed.getinfo(name).file_size != generated.getinfo(name).file_size
+                               or observed.read(name) != generated.read(name) for name in generated.namelist())):
+                    raise ValueError("CURRENT_NATIVE_MANUAL_ARCHIVE_STALE")
+        except (zipfile.BadZipFile, RuntimeError, OSError) as exc:
+            raise ValueError("CURRENT_NATIVE_MANUAL_ARCHIVE_STALE") from exc
+        artifact = receipt["portable_sha256"]
+    else:
+        from contentops.publish import publisher
+        expected = publisher.build_package(doc, account, project, now=built_at, write_receipt=False)
+        if receipt.get("receipt") != receipt_ref or {k:v for k,v in receipt.items() if k != "receipt"} != expected:
+            raise ValueError("CURRENT_NATIVE_MANUAL_PACKAGE_STALE")
+    if artifact_sha256 and artifact_sha256 != artifact:
+        raise ValueError("PUBLISHED_ARTIFACT_MUST_MATCH_REVIEWED_RENDITION")
+    return {"scope": "native_x_manual_package", "platform": "x", "content_id": ident,
+            "account": account.get("slug"), "receipt_sha256": receipt_sha, "semantic_sha256": semantic,
+            "artifact_sha256": artifact, "confirmed_by": reviewer.strip(),
+            "platform_verification": "HUMAN_REPORTED_ONLY"}

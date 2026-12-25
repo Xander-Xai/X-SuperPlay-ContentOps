@@ -41,6 +41,18 @@ from urllib.parse import urlsplit
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
 
+# One native project entrance per graphic platform. Route discovery and
+# planning consume this catalog; existence is not live account authorization.
+NATIVE_PROJECTS = {
+    "wechat_article": ("gzh_deliver.py", "articles"),
+    "zhihu": ("zhihu_deliver.py", "articles"),
+    "csdn": ("csdn_deliver.py", "articles"),
+    "juejin": ("juejin_deliver.py", "articles"),
+    "toutiao": ("toutiao_deliver.py", "articles"),
+    "weibo": ("weibo_deliver.py", "headline-article+feed"),
+    "x": ("x_deliver.py", "short-form"),
+}
+
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
 REQUIRED_FIELDS = (
@@ -74,7 +86,7 @@ def spec_path() -> Path:
 
 
 @lru_cache(maxsize=1)
-def load_specs() -> dict[str, Any]:
+def load_specs(path: Path | None = None) -> dict[str, Any]:
     """Read and sanity-check the platform spec once per process."""
     try:
         import yaml  # noqa: PLC0415 - optional at import time, required at load
@@ -84,7 +96,7 @@ def load_specs() -> dict[str, Any]:
             "（.runtime/gzh-wf-venv/Scripts/python.exe）。"
         ) from exc
 
-    path = spec_path()
+    path = path or spec_path()
     if not path.is_file():
         raise SpecError(f"平台规格表缺失：{path}")
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))

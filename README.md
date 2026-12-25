@@ -14,7 +14,7 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 **当前发布策略为人工发布。** X 交接为人工包，公众号具备受授权的草稿工作流，其他通道以[平台注册表](config/registry/platforms.json)和[平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)为准。草稿回读、人工发布与运营复盘各有独立的证据。
 
-当前候选：非 X 原生脚本直接调用仅本地预演；正式草稿只从当前日清单 `batch_deliver.py --manifest ... --execute` 进入，须已有独立具名当前实际本地成品审核、当前上游与素材权利审定、单账号和具名实际 handle/通道许可确认。旧 root/native execute、独立微信 publish 和 Node 上传在外部动作前拒绝。未知结果先对账。Studio 只读当前来源及所选成品；实际平台资格与公开发布仍须本人核实。
+当前候选：图文按实际需制作的平台/账号显式选定，不强制十四格。使用 `graphic_daily.py template --day <date> --target <platform>:<account>`，可重复选目标；未选不制作，跳过理由留存，实际 handle 由本人确认。注册表9个证据行不变，掘金、头条、微博可经共享 route 找到本地入口但仍为 `DELIVERY_SPEC_ONLY`。人工实际发布版本及三窗同龄数据须独立回填、具名复核。非 X 原生脚本直接调用仅本地预演；正式草稿只从当前日清单 `batch_deliver.py --manifest ... --execute` 进入，须已有独立具名当前实际本地成品审核、当前上游与素材权利审定、单账号和具名实际 handle/通道许可确认。旧 root/native execute、独立微信 publish 和 Node 上传在外部动作前拒绝。未知结果先对账。Studio 只读当前来源及所选成品；实际平台资格与公开发布仍须本人核实。
 
 ## 工作流与双线架构
 
@@ -32,12 +32,12 @@ flowchart TB
         E1 --> E2 --> E3 --> E4
     end
 
-    subgraph LG["图文线 GRAPHIC_TEXT + X（7 平台）"]
+    subgraph LG["图文线 GRAPHIC_TEXT（含 X，7 平台）"]
         G1["线内共享：graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
         G2["API 草稿：wechat_article（gzh_deliver.py → wechatpy:draft）"]
         G3["浏览器桥：zhihu · csdn · toutiao · weibo（wechatsync）"]
         G4["编辑器直连：juejin（juejin_deliver.py → playwright:juejin）"]
-        G5["X 独立轨：x_deliver.py · x_longform.py · x_daily.py（MANUAL_ONLY）"]
+        G5["X 原生分支：x_deliver.py · x_longform.py · x_daily.py（MANUAL_ONLY）"]
         G1 --> G2 & G3 & G4 & G5
     end
 
@@ -62,7 +62,7 @@ flowchart TB
 
 > 状态口径：`config/registry/platforms.json` 当前为 **9 行**（1 `INTEGRATED`：`x`；8 `PLANNED`），发布计数为 0。上传器 exit 0 仅记 `UPLOADER_EXIT_0`；海外候选 `threads` / `instagram` / `facebook` 仅在 [channel-candidates.json](config/registry/channel-candidates.json) 中登记为 `PRE_CANONICAL`，不进入运行时路由。
 
-## 平台矩阵（`main` 基线）
+## 平台矩阵（`main` 证据基线；候选本地 route 另见上文）
 
 > **如何理解“注册表状态”？** `config/registry/platforms.json` 只记录**已绑定公开账号且完成实测的证据级别**，不等于“有没有写代码”：
 > - **`INTEGRATED`（`MANUAL_ONLY`）**：`x` 已绑定公开账号行（`x-superplay-english`）且定位就是人工包，无需真实草稿回读即可满足离线集成。

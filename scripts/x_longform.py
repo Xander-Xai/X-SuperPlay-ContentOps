@@ -111,6 +111,7 @@ def action_new(project: Path, account: Dict[str, Any], content_id: str,
         raise Refusal("GRAPHIC_BUNDLE_BLOCKED", str(exc)) from None
     record: Dict[str, Any] = {
         "schema": SCHEMA,
+        "platform": "x",
         "account_slug": account.get("slug"),
         "content_id": content_id,
         "format": fmt,
@@ -221,7 +222,7 @@ def action_sync_draft(
 
 
 def action_mark_published(project: Path, account: Dict[str, Any], content_id: str,
-                          url: str) -> Dict[str, Any]:
+                          url: str, *, reviewer=None, manifest_path=None, artifact_sha256=None) -> Dict[str, Any]:
     path = record_path(project, content_id)
     record = _load_exact_longform(path, content_id)
     verdict = longform_verdict(record, account, root=Path(project))
@@ -255,6 +256,25 @@ def action_mark_published(project: Path, account: Dict[str, Any], content_id: st
                       "post is not evidence that this one went out")
 
     recorded_handle = handle
+    from contentops.graphic import visual_evidence
+    if not repeated_report:
+        import graphic_daily as daily
+        try:
+            manifest_path = manifest_path or daily.containing_manifest(ROOT, project)
+            if manifest_path:
+                handoff = daily.publication_handoff(ROOT, manifest_path, project, "x", content_id,
+                                                    handle, reviewer, artifact_sha256)
+                record["graphic_handoff"] = handoff
+                record["publication_confirmed_by"] = reviewer
+                record["published_version"] = {"artifact_sha256": handoff["artifact_sha256"]}
+            elif visual_evidence.required(record):
+                native = visual_evidence.native_x_publication_binding(
+                    project, record, account, reviewer, artifact_sha256, root=ROOT)
+                record["native_publication_binding"] = native
+                record["publication_confirmed_by"] = reviewer
+                record["published_version"] = {"artifact_sha256": native["artifact_sha256"]}
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            raise Refusal("GRAPHIC_PUBLICATION_HANDOFF_REQUIRED", str(exc)) from None
     record["status"] = PENDING_STATUS
     record["publication_evidence"] = "USER_REPORTED_UNVERIFIED"
     record["status_url"] = url.strip()
@@ -311,6 +331,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--topic", default="", help="the subject, for --new")
     parser.add_argument("--declared-by", default="", help="the person declaring the input")
     parser.add_argument("--url", help="the real x.com/<handle>/status/<id> URL")
+    parser.add_argument("--reviewer", help="named human who actually published")
+    parser.add_argument("--manifest", help="Current graphic daily-manifest")
+    parser.add_argument("--artifact-sha256", help="Reviewed rendition SHA-256 of the actual manual post")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
@@ -355,7 +378,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not args.url:
                 print("[x_longform] --mark-published needs --url", file=sys.stderr)
                 return 2
-            result = action_mark_published(project, account, args.content_id, args.url)
+            result = action_mark_published(project, account, args.content_id, args.url,
+                                           reviewer=args.reviewer, manifest_path=args.manifest, artifact_sha256=args.artifact_sha256)
     except Refusal as refusal:
         print(f"[x_longform] REFUSED {refusal.code}: {refusal.detail}", file=sys.stderr)
         for issue in refusal.issues:

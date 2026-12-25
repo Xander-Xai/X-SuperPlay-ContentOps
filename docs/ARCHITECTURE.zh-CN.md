@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 当前候选：仅 VIDEO 与 GRAPHIC_TEXT 两条产线，X 保留图文线内原生规则；选定账号和平台从同一规格/日清单到 Studio、运营投影。独立具名成品审核、真人回填 URL/实际已审版本和已有同龄观测的数据摘要串接；旧无绑定记录留历史，不能成为当前成品授权。
 > 最后验证：2026-12-25 图文辅助视觉契约复用当前 brief、图像审核和权利文件，七平台同现有研究、文案与交付主线，不新建素材系统；新稿/成品双重审核互不替代。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `src/contentops/graphic/image_router.py`、`src/contentops/graphic/browser_runtime.py`、`src/contentops/workflow/creator_grill.py`、`scripts/batch_deliver.py` 与 `scripts/draft_attempts.py`；掘金 profile 与 WeChatSync 隔离，旧批量/dispatch 保持失败即关闭。
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。

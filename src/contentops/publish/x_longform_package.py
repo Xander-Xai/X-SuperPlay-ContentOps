@@ -252,6 +252,13 @@ def build_package(record: Dict[str, Any], account: Dict[str, Any], project: Path
             "sections": _article_body(record, media),
             "note": "place each inline picture at its section in the Articles editor",
         }
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(record):
+        from contentops.platforms import graphic_brief
+        from contentops.workflow.copy_review import delivery_semantic_fingerprint
+        if not graphic_brief.image_review_evidence(project, record).get("ok"):
+            raise LongformPackageBlocked("Current visual and rights review is required")
+        package["semantic_sha256"] = delivery_semantic_fingerprint(project, record)
     return package
 
 

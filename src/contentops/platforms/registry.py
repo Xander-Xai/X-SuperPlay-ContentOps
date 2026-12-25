@@ -388,31 +388,52 @@ def validate_registry(root: Path) -> List[str]:
 
 
 _SCRIPT_EFFECTS = {
-    "wechat_draft.py": "draft",
+    "wechat_draft.py": "transport_diagnostics",
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
-    "x_post.py": "manual_package",
+    "x_post.py": "manual_publication_record",
     "x_deliver.py": "manual_package",
-    "gzh_deliver.py": "draft",
-    "zhihu_deliver.py": "draft",
-    "csdn_deliver.py": "draft",
+    "gzh_deliver.py": "local_preview",
+    "zhihu_deliver.py": "local_preview",
+    "csdn_deliver.py": "local_preview",
     "video_deliver.py": "upload-video",
 }
 
 
 def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
-    """Point each platform at the tracked command named by its registry owner.
+    """One native preview入口 plus support operations; never infer live access."""
+    from . import graphic_specs
 
-    The owner field is the only route table. This function never runs a command,
-    never sets production_ready, and never declares a skill. A row whose owner
-    names no existing script is connected=false.
-    """
     platforms = load_platforms(root)
-    wanted = [platform_id] if platform_id else list(platforms)
-    if platform_id and platform_id not in platforms:
+    spec_file = Path(root) / graphic_specs.SPEC_RELATIVE
+    specs = graphic_specs.load_specs(spec_file)["platforms"] if spec_file.is_file() else {}
+    spec_only = {pid: f"scripts/{script}" for pid, (script, _) in graphic_specs.NATIVE_PROJECTS.items()
+                 if pid in specs and specs[pid]["registry_row"] is False and pid not in platforms}
+    wanted = [platform_id] if platform_id else [*platforms, *spec_only]
+    if platform_id and platform_id not in platforms and platform_id not in spec_only:
         raise RegistryError("PLATFORM_UNKNOWN", platform_id)
     routes: List[Dict[str, Any]] = []
     for name in wanted:
+        native = graphic_specs.NATIVE_PROJECTS.get(name)
+        primary = f"scripts/{native[0]}" if native else None
+        if name in spec_only:
+            owner = spec_only[name]
+            found = (Path(root) / owner).is_file()
+            routes.append({
+                "schema": "contentops.platform-workflow-route/v1", "platform_id": name,
+                "registry_row": False, "status": "DELIVERY_SPEC_ONLY",
+                "publish_mode": "NOT_VERIFIED", "metrics": "NONE",
+                "production_line": "GRAPHIC_TEXT",
+                "account_candidates": specs[name].get("allowed_accounts", []), "account_bound": False,
+                "primary_command": owner if found else None,
+                "formal_draft_entry": "scripts/batch_deliver.py" if (Path(root) / "scripts/batch_deliver.py").is_file() else None,
+                "commands": [{"script": owner, "effect": "local_preview", "role": "primary",
+                              "requires_execute": False}] if found else [],
+                "connected": found, "publish_authorized": False, "production_ready": False,
+                "skill_declared": False,
+                "not_claimed": "Local route discovery only; no registered account, platform draft or publication verified.",
+            })
+            continue
         entry = platforms[name]
         commands = []
         for part in entry.owner.split(","):
@@ -423,43 +444,31 @@ def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
                 continue
             effect = _SCRIPT_EFFECTS.get(Path(script).name, "describe")
             commands.append({
-                "script": script,
-                "effect": effect,
-                "requires_execute": effect != "manual_package",
+                "script": script, "effect": effect,
+                **({"role": "primary" if script == primary else "support"} if primary else {}),
+                "requires_execute": effect not in {"manual_package", "manual_publication_record",
+                                                   "local_preview", "transport_diagnostics"},
             })
-        if not commands and (Path(root) / "scripts" / "graphic_deliver.py").is_file():
-            from . import graphic_specs
-            try:
-                bridged = any(
-                    channel.get("kind") == "browser_bridge"
-                    for channel in graphic_specs.channels(name)
-                )
-            except (graphic_specs.SpecError, KeyError):
-                bridged = False
-            if bridged:
-                script_path = (
-                    "scripts/csdn_deliver.py"
-                    if name == "csdn" and (Path(root) / "scripts" / "csdn_deliver.py").is_file()
-                    else "scripts/graphic_deliver.py"
-                )
-                commands.append({
-                    "script": script_path,
-                    "effect": "draft",
-                    "requires_execute": True,
-                })
-        routes.append({
-            "schema": "contentops.platform-workflow-route/v1",
-            "platform_id": name,
-            "status": entry.status,
-            "publish_mode": entry.publish_mode,
-            "metrics": entry.metrics,
-            "commands": commands,
-            "connected": bool(commands),
-            "publish_authorized": False,
-            "production_ready": False,
-            "skill_declared": False,
-            "not_claimed": entry.not_claimed,
-        })
+        # Do not advertise the retired generic graphic writer just because a
+        # historical registry operation lacks a tracked script.
+        route = {
+            "schema": "contentops.platform-workflow-route/v1", "platform_id": name,
+            "registry_row": True, "status": entry.status, "publish_mode": entry.publish_mode,
+            "metrics": entry.metrics, "commands": commands,
+            "connected": bool(commands), "publish_authorized": False,
+            "production_ready": False, "skill_declared": False, "not_claimed": entry.not_claimed,
+        }
+        if native:
+            route.update(production_line="GRAPHIC_TEXT",
+                         primary_command=primary if any(c["script"] == primary for c in commands) else None,
+                         account_candidates=specs.get(name, {}).get("allowed_accounts", []),
+                         # A registry row only records historical bindings. No
+                         # fact about the current real platform login is inferred.
+                         machine_verified_account=False)
+            if name != "x":
+                route["formal_draft_entry"] = ("scripts/batch_deliver.py"
+                    if (Path(root) / "scripts/batch_deliver.py").is_file() else None)
+        routes.append(route)
     return routes
 
 

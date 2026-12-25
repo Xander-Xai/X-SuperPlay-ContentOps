@@ -69,6 +69,64 @@ def _project_command(root, project, script, tail=""):
     return f"python scripts/{script} --project {value}{tail}" if value else None
 
 
+def _present(path: Path) -> bool:
+    return path.exists() or path.is_symlink()
+
+
+def _formal_graphic(project: Path) -> bool:
+    from contentops.workflow import GRAPHIC_CONTRACT_ID
+    if any(_present(project / p) for p in (HANDOFF, GRAPHIC_INPUT)):
+        return True
+    try:
+        workflow = _read_json(_canonical_file(project, Path("workflow.json"))) or {}
+    except READ_ERRORS:
+        return False
+    return workflow.get("contract") == GRAPHIC_CONTRACT_ID
+
+
+def has_graphic_intent(project: Path) -> bool:
+    """Only discover graphic intent; never confer validity or choose a post."""
+    from contentops.platforms import graphic_specs
+    project = Path(project).resolve()
+    if (_formal_graphic(project) or
+            any(_present(project / p) for p in (PACKAGE, PREVIEW, Path("weibo-post.json"),
+                                                 Path("posts"), Path("longform")))):
+        return True
+    brief = project / "brief.json"
+    if not _present(brief):
+        return False
+    try:
+        raw = _read_json(_canonical_file(project, Path("brief.json"))) or {}
+        pid = raw.get("platform")
+        selected = isinstance(pid, str) and pid in graphic_specs.platform_ids()
+    except READ_ERRORS:
+        selected = False
+    return selected or _present(project / "article.md")
+
+
+def _standalone_x_status(root: Path, project: Path):
+    """X workspaces may contain many posts. Do not infer today's selected ID."""
+    from contentops.publish.x_account import account_for, Refusal
+    try:
+        for rel in ("posts", "longform"):
+            directory = _canonical_file(project, Path(rel))
+            if _present(directory) and not directory.is_dir():
+                raise ValueError("invalid X content directory")
+        _canonical_file(project, Path("project.yaml"))
+        account = account_for(project, root=root)
+        slug = account.get("slug")
+        if not isinstance(slug, str) or not slug:
+            raise ValueError("missing X account")
+    except (Refusal, *READ_ERRORS):
+        return "<account>", {"platform": "x", "status": "BLOCKED"}, _action(
+            "repair_native_brief", "the X workspace needs a valid declared account and canonical local content directories",
+            missing=["CURRENT_X_PROJECT"])
+    return slug, {"platform": "x", "status": "NEEDS_CONTENT_SELECTION",
+                  "blockers": ["CURRENT_X_CONTENT_ID"]}, _action(
+        "native_select_content", "select the intended X content ID and format before using x_deliver.py for a local preview; do not create another Bundle, resend a draft or assume publication",
+        missing=["CURRENT_X_CONTENT_ID"])
+
+
 def _native_status(root: Path, project: Path):
     """Return a native/daily status when one is explicitly present.
 
@@ -94,8 +152,13 @@ def _native_status(root: Path, project: Path):
             manifest = shared_copy.document(_canonical_file(manifest_path.parent, Path(manifest_path.name)))
             rows = daily.validate(root, manifest)
             daily.validate_batch_layout(root, manifest_path, rows)
-            matching = [r for r in rows if r.get("project") and
+            matching = [r for r in rows if not r.get("skip_reason") and r.get("project") and
                         daily.private_path(root, r["project"]) == project]
+            if not matching:
+                skipped = [r for r in rows if r.get("skip_reason") and r.get("project") == _ref(root, project)]
+                if len(skipped) == 1:
+                    return skipped[0]["account"], {"platform": skipped[0]["platform"], "status": "SKIPPED"}, _action(
+                        "native_skipped", "the current owner manifest skips this target")
             if len(matching) != 1:
                 raise ValueError("target is not uniquely bound to the closest manifest")
             # A second containing manifest naming the same target means two
@@ -105,7 +168,7 @@ def _native_status(root: Path, project: Path):
                 other = shared_copy.document(_canonical_file(outer.parent, Path(outer.name)))
                 other_rows = daily.validate(root, other)
                 daily.validate_batch_layout(root, outer, other_rows)
-                if any(r.get("project") and daily.private_path(root, r["project"]) == project
+                if any(not r.get("skip_reason") and r.get("project") and daily.private_path(root, r["project"]) == project
                        for r in other_rows):
                     raise ValueError("two manifests bind the same target")
             selected = matching[0]
@@ -174,9 +237,16 @@ def _native_status(root: Path, project: Path):
             "native_local_prepare", "current target plan and upstream review verified; inspect local preparation, never resend blindly",
             command)
 
+    # Daily target selection is explicit. Outside that manifest a formal
+    # graphic handoff/contract owns the selected target; a leftover native
+    # brief or X directory cannot redirect its approval chain.
+    if _formal_graphic(project):
+        return None
     brief_path = project / "brief.json"
     legacy_weibo = project / "weibo-post.json"
-    if not (brief_path.exists() or brief_path.is_symlink() or legacy_weibo.exists() or legacy_weibo.is_symlink()):
+    if not (_present(brief_path) or _present(legacy_weibo)):
+        if any(_present(project / p) for p in ("posts", "longform")):
+            return _standalone_x_status(root, project)
         return None
     try:
         raw = (shared_copy.document(_canonical_file(project, Path("brief.json")))
@@ -186,6 +256,8 @@ def _native_status(root: Path, project: Path):
             raise ValueError("native platform must be selected explicitly")
         if legacy_weibo.exists() and pid != "weibo":
             raise ValueError("conflicting native brief")
+        if pid == "x":
+            return _standalone_x_status(root, project)
         if legacy_weibo.exists() or legacy_weibo.is_symlink():
             _canonical_file(project, Path("weibo-post.json"))
         brief = graphic_brief.load_delivery_brief(project, pid)
@@ -362,6 +434,9 @@ def status(repo_root: Optional[Path] = None, project: Optional[Path] = None) -> 
     if bundle:
         steps["bundle"] = {"bundle_id": bundle.get("bundle_id"), "status": bundle.get("status")}
     if not bundle:
+        if _formal_graphic(project_path) or any(_present(project_path / p) for p in (PACKAGE, PREVIEW)):
+            return finish(_action("repair_handoff", "existing graphic artifacts have no bound current source Bundle; recover the source binding rather than create another",
+                                  missing=["CURRENT_BUNDLE_HANDOFF"]))
         return finish(_action("create_bundle", "no readable source Bundle or native target exists",
                               missing=["SOURCE_BUNDLE"]))
     if bundle.get("status") != "approved":

@@ -91,7 +91,7 @@ platforms:
     registry_row: true
     strategy_platform: zhihu
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     sync_input_format: html
     title_max_hard: 100
@@ -131,7 +131,7 @@ platforms:
     registry_row: true
     strategy_platform: csdn
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -169,7 +169,7 @@ platforms:
     registry_row: true
     strategy_platform: x
     pipeline: X_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: text
     title_max_hard: 0
     title_max_hard_basis: official
@@ -222,7 +222,7 @@ platforms:
     registry_row: false
     strategy_platform: juejin
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: markdown
     title_max_hard: 100
     title_max_hard_basis: third_party
@@ -261,7 +261,7 @@ platforms:
     registry_row: false
     strategy_platform: toutiao
     pipeline: ARTICLE_EDITORIAL
-    production_line: TEXT_EDITORIAL
+    production_line: GRAPHIC_TEXT
     native_format: html
     title_max_hard: 30
     title_max_hard_basis: third_party
@@ -279,8 +279,10 @@ platforms:
       review_due_at: "2027-03-24"
       source_urls:
         - "https://baike.toutiao.com/detail/242/243/0"
+        - "https://baike.toutiao.com/detail/204/205/0?enter_from=left_navigation"
         - "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm"
     compliance:
+      account_registration: "官方账号注册规则（2026-04-14）：同一身份证最多1个个人头条号，营业执照/事业单位法人证书最多2个机构主体头条号；两品牌DNA仅候选，不代表已有两个实名个人号，由本人选择实际合规账号主体。"
       ai_disclosure: "官方规则明确 AI 创作内容不可声明原创；发布页须如实勾选 AI 声明"
       originality_claim: "首发权益与原创声明互斥/受限，发布前须确认首发顺序与原创资格"
       outbound_link_policy: "外链转文末参考编号 [1]，不使用站外跳转链接，禁用标题党"

@@ -53,7 +53,7 @@ URL_RULES: Dict[str, re.Pattern] = {
     "douyin": re.compile(r"^https://www\.douyin\.com/video/\d+(?:\?.*)?$"),
     "gzh": re.compile(r"^https://mp\.weixin\.qq\.com/s(?:/|\?)[\w\-=&%]+"),
     "wechat_article": re.compile(r"https://mp\.weixin\.qq\.com/s(?:/[A-Za-z0-9_-]+|\?[A-Za-z0-9_=&%.-]+)\Z"),
-    "zhihu": re.compile(r"https://(?:zhuanlan\.zhihu\.com/p/\d+|www\.zhihu\.com/question/\d+/answer/\d+)/?\Z"),
+    "zhihu": re.compile(r"https://(?:zhuanlan\.zhihu\.com/p/\d+|www\.zhihu\.com/(?:question/\d+/answer/\d+|pin/\d+))/?\Z"),
     "csdn": re.compile(r"https://blog\.csdn\.net/([A-Za-z0-9_-]+)/article/details/\d+/?\Z"),
     "juejin": re.compile(r"https://juejin\.cn/post/\d+/?\Z"),
     "toutiao": re.compile(r"https://www\.toutiao\.com/article/\d+/?\Z"),
@@ -160,7 +160,7 @@ def _validate(payload: Dict[str, Any], *, now: datetime) -> Dict[str, Any]:
     url = str(payload.get("post_url") or "").strip()
     if not url:
         raise BackfillError("POST_URL_REQUIRED", "a backfill without the real URL is not evidence")
-    match = URL_RULES[platform].match(url)
+    match = URL_RULES[platform].fullmatch(url)
     if not match:
         raise BackfillError("POST_URL_INVALID", f"{url!r} does not match the {platform} URL shape")
 
@@ -218,6 +218,24 @@ def _validate(payload: Dict[str, Any], *, now: datetime) -> Dict[str, Any]:
     if version:
         document["published_version"] = version
 
+    handoff = payload.get("graphic_handoff")
+    if handoff is not None:
+        binding = handoff.get("visual_binding") if isinstance(handoff, dict) else None
+        hashes = binding.get("rendition_sha256") if isinstance(binding, dict) else None
+        if (not isinstance(handoff, dict) or not isinstance(hashes, dict)
+                or handoff.get("scope") != "target_handoff" or handoff.get("platform") != platform
+                or handoff.get("content_id") != content_id or
+                str(handoff.get("platform_account") or "").lstrip("@").casefold() != account_handle.lstrip("@").casefold()
+                or not account_handle or handoff.get("confirmed_by") != confirmed_by
+                or not handoff.get("reviewer") or not _SHA256.fullmatch(str(handoff.get("receipt_sha256") or ""))
+                or handoff.get("artifact_sha256") != sha or sha not in hashes.values()
+                or handoff.get("platform_verification") != "HUMAN_REPORTED_ONLY"):
+            raise BackfillError("GRAPHIC_HANDOFF_INVALID", "reviewed graphic target and exact rendition are required")
+        # A manual publish cannot predate the signed local rendition selected for it.
+        if _parse_time(handoff.get("reviewed_at")) > published_at:
+            raise BackfillError("PUBLISHED_BEFORE_HANDOFF_REVIEW", "record the historically observed item separately")
+        document["graphic_handoff"] = handoff
+
     receipt_ref = str(payload.get("package_receipt_ref") or "").strip()
     if receipt_ref:
         document["package_receipt_ref"] = receipt_ref
@@ -240,6 +258,14 @@ def _check_against_package(document: Dict[str, Any], project: Optional[Path]) ->
     package_path = Path(ref)
     if not package_path.is_absolute():
         package_path = Path(project) / package_path
+    handoff = document.get("graphic_handoff")
+    if handoff:
+        import hashlib
+        if (package_path.is_symlink() or not package_path.is_file()
+                or Path(project).resolve() not in package_path.resolve().parents
+                or package_path.resolve() != package_path.absolute()
+                or hashlib.sha256(package_path.read_bytes()).hexdigest() != handoff["receipt_sha256"]):
+            raise BackfillError("GRAPHIC_PACKAGE_RECEIPT_MISMATCH", "actual reviewed package receipt is missing or changed")
     if not package_path.is_file():
         return
     try:
@@ -282,8 +308,11 @@ def record_backfill(payload: Dict[str, Any], receipts_dir: Path, *,
             "BACKFILL_DUPLICATE",
             f"{target.name} already exists; a platform publishes a piece of content once")
     receipts_dir.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        with target.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+    except FileExistsError:
+        raise BackfillError("BACKFILL_DUPLICATE", f"{target.name} already exists") from None
     document["receipt"] = target
     return document
 

@@ -25,36 +25,48 @@ from contentops.workflow import copy_review, creator_grill, preresearch, shared_
 SCHEMA = "contentops.graphic-daily/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
 ALIASES = dict(zip(ACCOUNTS, ("1024", "未来智能")))
-PLATFORMS = {
-    "wechat_article": ("gzh_deliver.py", "articles"),
-    "zhihu": ("zhihu_deliver.py", "articles"),
-    "csdn": ("csdn_deliver.py", "articles"),
-    "juejin": ("juejin_deliver.py", "articles"),
-    "toutiao": ("toutiao_deliver.py", "articles"),
-    "weibo": ("weibo_deliver.py", "headline-article+feed"),
-    "x": ("x_deliver.py", "short-form"),
-}
+PLATFORMS = graphic_specs.NATIVE_PROJECTS
 
 CONTENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
 
-def template(day):
+def _positions():
+    return {(platform, account) for platform in PLATFORMS for account in ACCOUNTS}
+
+
+def template(day, targets=None):
+    """Legacy catalog or an explicitly selected, not-yet-bound target subset."""
     day_id = date.fromisoformat(day).strftime("%Y%m%d")
+    explicit = targets is not None
+    if explicit:
+        pairs = [tuple(value.split(":", 1)) if isinstance(value, str) else tuple(value)
+                 for value in targets]
+        if not pairs or len(set(pairs)) != len(pairs) or not set(pairs).issubset(_positions()):
+            raise ValueError("select unique platform:account targets from the graphic catalog")
+    else:
+        pairs = [(platform, account) for platform in PLATFORMS for account in ACCOUNTS]
+    accounts = {account for _, account in pairs}
+    platforms = list(dict.fromkeys(platform for platform, _ in pairs))
     return {
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
+        **({"selection_mode": "EXPLICIT"} if explicit else {}),
         "required_gates": ["creator_grill", "visual_evidence", "writing_context"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
         "distribution": {
             "first_release_platform": "",
-            "release_order": list(PLATFORMS),
+            "release_order": platforms,
             "min_interval_minutes": 120,
             "same_copy_same_day_allowed": False,
         },
-        "editorial": {account: {"topic": "", "angle": "", "research_project": ""} for account in ACCOUNTS},
+        "editorial": {account: {"topic": "", "angle": "", "research_project": ""}
+                      for account in ACCOUNTS if account in accounts},
         "targets": [
-            {"platform": platform, "account": account, "platform_account": ALIASES[account], "project": "",
+            {"platform": platform, "account": account,
+             # Old no-option templates remain a catalog for historical callers.
+             # Explicit selection never invents actual platform login/handles.
+             "platform_account": "" if explicit else ALIASES[account], "project": "",
              "content_id": f"{day_id}-{platform}-{'1024' if account == ACCOUNTS[0] else 'future'}"}
-            for platform in PLATFORMS for account in ACCOUNTS
+            for platform, account in pairs
         ],
     }
 
@@ -136,14 +148,14 @@ def validate(root, manifest):
     if not isinstance(shared, str) or (shared and not (private_path(root, shared) / "assets").is_dir()):
         raise ValueError("shared_assets_project must identify a local project with an assets directory")
     normalize_distribution(manifest)
+    mode = manifest.get("selection_mode", "LEGACY_MATRIX")
+    if mode not in {"EXPLICIT", "LEGACY_MATRIX"}:
+        raise ValueError("invalid graphic target selection mode")
     editorial = manifest.get("editorial")
-    if not isinstance(editorial, dict) or set(editorial) != set(ACCOUNTS):
-        raise ValueError("the manifest needs both editorial accounts")
-    for record in editorial.values():
-        if not isinstance(record, dict) or any(not isinstance(record.get(k), str) for k in ("topic", "angle", "research_project")):
-            raise ValueError("each account needs a separate topic, angle and research_project")
-        if record["research_project"]:
-            private_path(root, record["research_project"])
+    if not isinstance(editorial, dict) or not set(editorial).issubset(ACCOUNTS):
+        raise ValueError("unknown editorial account")
+    if mode == "LEGACY_MATRIX" and set(editorial) != set(ACCOUNTS):
+        raise ValueError("the historical manifest needs both editorial accounts")
     if not set(PLATFORMS).issubset(graphic_specs.platform_ids()):
         raise ValueError("the daily matrix and platform specifications disagree")
     rows = manifest.get("targets")
@@ -152,12 +164,33 @@ def validate(root, manifest):
     rows = [{"platform_account": "", **row} for row in rows]
     if any(any(not isinstance(row.get(k), str) for k in ("platform", "account", "platform_account", "project", "content_id")) for row in rows):
         raise ValueError("target platform, account, alias, project and content ID must be strings")
-    expected = {(platform, account) for platform in PLATFORMS for account in ACCOUNTS}
+    expected = _positions()
     positions = {(row["platform"], row["account"]) for row in rows}
-    if positions != expected or len(rows) != len(expected):
-        raise ValueError("each of the seven platforms needs exactly one target for each editorial account")
+    if not rows or len(positions) != len(rows) or not positions.issubset(expected):
+        raise ValueError("selected target positions must be unique and configured")
+    if mode == "LEGACY_MATRIX" and positions != expected:
+        raise ValueError("historical manifest needs the full matrix; select EXPLICIT for a subset")
+    active_accounts = {row["account"] for row in rows if not row.get("skip_reason")}
+    if not active_accounts.issubset(editorial):
+        raise ValueError("each active target needs its own editorial account")
+    for account in active_accounts:
+        record = editorial[account]
+        if not isinstance(record, dict) or any(not isinstance(record.get(k), str) for k in ("topic", "angle", "research_project")):
+            raise ValueError("each active account needs a separate topic, angle and research_project")
+        if record["research_project"]:
+            private_path(root, record["research_project"])
+    if mode == "EXPLICIT":
+        first = (manifest.get("distribution") or {}).get("first_release_platform")
+        if first and first.strip() not in {r["platform"] for r in rows if not r.get("skip_reason")}:
+            raise ValueError("first release must be an active selected platform")
     projects, accounts, content_ids = set(), set(), set()
     for row in rows:
+        if "skip_reason" in row:
+            if not isinstance(row["skip_reason"], str) or not row["skip_reason"].strip():
+                raise ValueError("skip_reason must be a non-empty string")
+            # A skipped historic target is neither an active identity nor a
+            # reason to touch its file tree or demand fresh account access.
+            continue
         if row["project"]:
             project = private_path(root, row["project"])
             if any(project == used or project in used.parents or used in project.parents for used in projects):
@@ -176,9 +209,6 @@ def validate(root, manifest):
             if content_key in content_ids:
                 raise ValueError("content IDs must be unique within each platform")
             content_ids.add(content_key)
-        if "skip_reason" in row and (not isinstance(row["skip_reason"], str)
-                                     or not row["skip_reason"].strip()):
-            raise ValueError("skip_reason must be a non-empty string")
         for field, required in (("handoff_review", ("reviewer", "copy_sha256", "receipt_sha256")),
                                 ("metrics_review", ("reviewer", "post_url"))):
             if field in row:
@@ -246,14 +276,18 @@ def research_for(root, record, account, source, *, require_creator_grill=True):
 def target_metadata(project, row):
     platform = row["platform"]
     if platform == "x":
-        if not row["content_id"]:
-            raise ValueError("set the X content ID")
-        post_candidate = shared_copy.inside(project, f'posts/{row["content_id"]}.json')
-        if post_candidate.is_file():
-            return post_candidate
-        longform_candidate = shared_copy.inside(project, f'longform/{row["content_id"]}.json')
-        if longform_candidate.is_file():
-            return longform_candidate
+        from contentops.publish.x_paths import (content_record_path, resolve_inside,
+                                                validate_content_id, verify_record_id)
+        content_id = validate_content_id(row["content_id"])
+        post_candidate = resolve_inside(project, f"posts/{content_id}.json")
+        longform_candidate = resolve_inside(project, f"longform/{content_id}.json")
+        if post_candidate is None or longform_candidate is None:
+            raise ValueError("CONTENT_RECORD_PATH_INVALID")
+        candidate = content_record_path(project, content_id,
+            kind="longform" if longform_candidate.is_file() else "short")
+        if candidate.is_file():
+            verify_record_id(shared_copy.document(candidate), content_id)
+            return candidate
         brief_candidate = shared_copy.inside(project, "brief.json")
         if brief_candidate.is_file() and (project / "article.md").is_file():
             return brief_candidate
@@ -419,7 +453,12 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
     rows = validate(root, manifest)
     editorial = {}
     permissions = {}
+    active_accounts = {row["account"] for row in rows if not row.get("skip_reason")}
     for account in ACCOUNTS:
+        if account not in active_accounts:
+            if any(row["account"] == account for row in rows):
+                editorial[account] = {"status": "NO_ACTIVE_TARGETS", "angle": ""}
+            continue
         record = manifest["editorial"][account]
         dna_path = f"config/accounts/{account}.json"
         try:
@@ -449,8 +488,10 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
             "topic": record["topic"], "angle": record["angle"], "dna": dna_path,
             "dna_sha256": shared_copy.digest(raw), "promise": dna.get("promise"),
         }
-    angles = {record["angle"].strip().casefold() for record in editorial.values() if record["angle"].strip()}
-    same_angle = len(angles) == 1 and all(record["angle"].strip() for record in editorial.values())
+    angles = {editorial[account]["angle"].strip().casefold() for account in active_accounts
+              if editorial[account]["angle"].strip()}
+    same_angle = (len(active_accounts) > 1 and len(angles) == 1
+                  and all(editorial[account]["angle"].strip() for account in active_accounts))
     planned = []
     for row in rows:
         platform, account = row["platform"], row["account"]
@@ -458,6 +499,13 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
         blockers = []
         allowed = graphic_brief.allowed_accounts(platform)
         account_allowed = (not allowed) or account in allowed
+        if row.get("skip_reason"):
+            planned.append({**row, "role": role, "adapter": script, "blockers": [],
+                            "copy_error": None, "platform_shape": None, "copy_sha256": None,
+                            "allowed_accounts": list(allowed), "account_allowed": bool(account_allowed),
+                            "status": "SKIPPED", "binding": "NOT_SELECTED_FOR_EXECUTION",
+                            "machine_verified_account": False})
+            continue
         if not (root / "scripts" / script).is_file():
             blockers.append("ADAPTER_UNAVAILABLE")
         elif not account_allowed:
@@ -508,6 +556,10 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
                     blockers.append("VISUAL_EVIDENCE_REQUIRED")
                 if metadata.get("account_slug") != account:
                     blockers.append("TARGET_ACCOUNT_MISMATCH")
+                if (manifest.get("selection_mode") == "EXPLICIT" and metadata.get("platform") != platform
+                        and not (platform == "x" and metadata.get("platform") is None
+                                 and metadata.get("schema") == "contentops.x-longform/v1")):
+                    blockers.append("TARGET_PLATFORM_MISMATCH")
                 if row["content_id"] and metadata.get("content_id") != row["content_id"]:
                     blockers.append("TARGET_CONTENT_ID_MISMATCH")
         planned.append({**row, "role": role, "adapter": script, "blockers": blockers,
@@ -516,10 +568,11 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
                         "copy_sha256": fingerprint,
                         "allowed_accounts": list(allowed),
                         "account_allowed": bool(account_allowed),
-                        "status": "SKIPPED" if row.get("skip_reason") else
-                        "BLOCKED" if blockers else
+                        "status": "BLOCKED" if blockers else
                         "READY_FOR_COPY_REVIEW" if co_sign_pending else "READY_TO_BUILD",
-                        "binding": "NAMED" if row["platform_account"].strip() else "UNCONFIRMED"})
+                        "binding": "NAMED" if row["platform_account"].strip() else "UNCONFIRMED",
+                        "machine_verified_account": False,
+                        "account_authorization": "OWNER_CONFIRMATION_REQUIRED"})
     duplicate = Counter((row["platform"], row["copy_sha256"]) for row in planned
                         if row["copy_sha256"] and row["status"] != "SKIPPED")
     for row in planned:
@@ -541,9 +594,17 @@ def plan(root, manifest, *, require_image_review=True, require_assets=True):
         dist_warnings.append(
             "FIRST_RELEASE_NOT_DECLARED: 多个平台同批活跃但未声明首发平台，可能影响头条/掘金/公众号首发或原创权益"
         )
+    active_platforms = {row["platform"] for row in planned if row["status"] != "SKIPPED"}
+    if manifest.get("selection_mode") == "EXPLICIT":
+        distribution["effective_release_order"] = [p for p in distribution["effective_release_order"] if p in active_platforms]
+    if sum(row["platform"] == "toutiao" and row["status"] != "SKIPPED" for row in planned) > 1:
+        dist_warnings.append("TOUTIAO_ACCOUNT_SUBJECT_UNVERIFIED: 两个候选品牌不是两个已认证个人头条号；需本人核对实际账号主体")
     distribution["first_release_sensitive_active"] = sensitive_active
     distribution["warnings"] = dist_warnings
+    missing_positions = sorted(_positions() - {(row["platform"], row["account"]) for row in planned})
     return {"schema": SCHEMA, "day": manifest["day"], "source": manifest["source"], "editorial": editorial,
+            "selection_mode": manifest.get("selection_mode", "LEGACY_MATRIX"),
+            "not_selected_targets": [{"platform": p, "account": a, "status": "NOT_SELECTED"} for p, a in missing_positions],
             "distribution": distribution,
             "targets": planned, "counts": dict(Counter(row["status"] for row in planned)),
             "external_action": "none", "production_ready": False, "publish_authorized": False}
@@ -838,6 +899,7 @@ def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, ac
     if (not is_named_human(handoff.get("reviewer")) or handoff.get("scope") != "target_handoff"
             or handoff.get("handoff_kind") != "LOCAL_PREVIEW" or handoff.get("platform") != platform
             or handoff.get("account") != account or handoff.get("content_id") != content_id
+            or handoff.get("platform_account") != row["platform_account"].strip()
             or handoff.get("copy_sha256") != review["copy_sha256"]
             or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("receipt_sha256") or ""))):
         raise ValueError("CURRENT_NAMED_LOCAL_PREVIEW_REVIEW_REQUIRED")
@@ -908,31 +970,7 @@ def _handoff_review(root, manifest_path, platform, account, reviewer, *, confirm
     if not receipt_path.is_file():
         raise ValueError(f"delivery receipt is missing: {receipt_rel}")
     receipt = shared_copy.document(receipt_path)
-    if receipt.get("account_slug") != account or receipt.get("published") is not False:
-        raise ValueError("delivery receipt does not match the target or claims publication")
-    if platform == "x" and (receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url")):
-        raise ValueError("X_NON_API_AUTOMATION_BLOCKED: reconcile a historical draft manually; do not treat it as current handoff authority")
-    from contentops.graphic import visual_evidence
-    handoff_kind = None
-    if visual_evidence.required(metadata):
-        handoff_kind = visual_evidence.current_receipt_kind(project, metadata, receipt, row)
-        if handoff_kind is None:
-            raise ValueError("visual rendition missing, changed or not ready for handoff; reconcile, do not resend")
-    review = upstream.get("copy_review") or {}
-    copy_sha = str(review.get("copy_sha256") or "")
-    if not copy_sha:
-        raise ValueError("current copy review fingerprint is missing")
-    record = {
-        "reviewer": str(reviewer).strip(), "copy_sha256": copy_sha,
-        "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
-        "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-        "scope": "target_handoff",
-        **({"handoff_kind": handoff_kind, "platform": platform, "account": account,
-            "content_id": row["content_id"], "visual_binding": receipt["visual_binding"]}
-           if handoff_kind else {}),
-    }
-    if not is_named_human(record["reviewer"]):
-        raise ValueError("named human reviewer is required")
+    record = handoff_record(project, row, metadata, upstream, receipt, receipt_path, reviewer)
     if confirm:
         row["handoff_review"] = record
         _write_manifest(manifest_path, manifest)
@@ -940,24 +978,151 @@ def _handoff_review(root, manifest_path, platform, account, reviewer, *, confirm
             "handoff_review": record, "manifest_updated": bool(confirm), "external_action": "none"}
 
 
-def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows, *, confirm=False):
-    manifest_path, manifest, row, _project = _manifest_target(root, manifest_path, platform, account)
-    from urllib.parse import urlsplit
+def handoff_record(project, row, metadata, upstream, receipt, receipt_path, reviewer):
+    """The same current rendition contract is used by the signer and the reader.
 
-    parsed = urlsplit(str(post_url).strip())
-    required_windows = {"T+24H", "T+72H", "T+7D"}
-    accepted = {"ORGANIC_OBSERVATION_RECORDED", "OBSERVATION_ONLY", "DATA_UNAVAILABLE"}
-    if parsed.scheme != "https" or not parsed.netloc or not str(post_url).strip():
-        raise ValueError("post_url must be a real HTTPS platform URL")
-    if not str(reviewer).strip():
-        raise ValueError("reviewer is required")
-    if not isinstance(windows, dict) or set(windows) != required_windows:
-        raise ValueError("windows must contain exactly T+24H, T+72H and T+7D")
-    if any(value not in accepted for value in windows.values()):
-        raise ValueError("each metrics window must be observed, observation-only or unavailable")
-    record = {"reviewer": str(reviewer).strip(), "post_url": str(post_url).strip(),
-              "windows": windows,
-              "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")}
+    Historical receipts without the visual binding remain readable, but cannot
+    receive a new target approval. A local preview is not a platform draft.
+    """
+    if not isinstance(receipt, dict):
+        raise ValueError("delivery receipt is not an object")
+    if row["platform"] == "x" and (receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url")):
+        raise ValueError("X_NON_API_AUTOMATION_BLOCKED: reconcile the historical draft manually")
+    kind = visual_evidence.current_receipt_kind(project, metadata, receipt, row)
+    if kind is None:
+        raise ValueError("visual rendition missing, changed or not ready for handoff; reconcile, do not resend")
+    review = upstream.get("copy_review") or {}
+    version = str(review.get("copy_sha256") or "")
+    if not upstream.get("ok") or not version:
+        raise ValueError("current copy review fingerprint is missing")
+    if not is_named_human(reviewer):
+        raise ValueError("named human reviewer is required")
+    return {
+        "reviewer": reviewer.strip(),
+        "copy_sha256": version,
+        "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
+        "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "scope": "target_handoff", "handoff_kind": kind,
+        "platform": row["platform"], "account": row["account"], "content_id": row["content_id"],
+        "platform_account": str(row.get("platform_account") or "").strip(),
+        "visual_binding": receipt["visual_binding"],
+    }
+
+
+HANDOFF_FIELDS = ("scope", "handoff_kind", "platform", "account", "platform_account",
+                  "content_id", "copy_sha256", "receipt_sha256", "visual_binding")
+
+
+def handoff_matches(record, expected):
+    return (isinstance(record, dict) and is_named_human(record.get("reviewer"))
+            and bool(expected.get("platform_account"))
+            and all(record.get(k) == expected.get(k) for k in HANDOFF_FIELDS))
+
+
+def containing_manifest(root, project):
+    """Find the explicit containing daily manifest without touching other projects."""
+    root, project = Path(root).resolve(), Path(project).resolve()
+    local = root / "projects/_local"
+    if local not in project.parents:
+        return None
+    candidates = [base / "daily-manifest.json" for base in project.parents
+                  if local in base.parents and ((base / "daily-manifest.json").exists()
+                                                 or (base / "daily-manifest.json").is_symlink())]
+    if len(candidates) > 1 or any(p.is_symlink() or not p.is_file() for p in candidates):
+        raise ValueError("AMBIGUOUS_CONTAINING_GRAPHIC_MANIFEST")
+    return candidates[0] if candidates else None
+
+
+def publication_handoff(root, manifest_path, project, platform, content_id, account_handle,
+                        reviewer, artifact_sha256):
+    """Snapshot the already signed target, immediately before recording a human publication.
+
+    A publication claim is not a remote check. Historical packages stay
+    historical; the new record must name the actual rendition approved here.
+    """
+    if not is_named_human(reviewer):
+        raise ValueError("NAMED_HUMAN_PUBLICATION_CONFIRMATION_REQUIRED")
+    if not manifest_path:
+        raise ValueError("CURRENT_GRAPHIC_MANIFEST_REQUIRED")
+    project = Path(project).resolve()
+    manifest_path = Path(manifest_path)
+    if not manifest_path.is_absolute():
+        manifest_path = Path(root) / manifest_path
+    lexical = manifest_path.absolute()
+    checked = private_path(root, lexical.relative_to(Path(root).resolve()).as_posix())
+    if checked != lexical or lexical.is_symlink() or checked.name != "daily-manifest.json":
+        raise ValueError("CURRENT_GRAPHIC_MANIFEST_REQUIRED")
+    manifest_path = checked
+    manifest = shared_copy.document(manifest_path)
+    rows = validate(root, manifest)
+    selected = [r for r in rows if r["platform"] == platform and r["content_id"] == content_id
+                and not r.get("skip_reason") and r.get("project") and private_path(root, r["project"]) == project]
+    if len(selected) != 1:
+        raise ValueError("PUBLICATION_TARGET_MUST_MATCH_SELECTED_MANIFEST")
+    row = selected[0]
+    if not account_handle or str(account_handle).strip().lstrip("@").casefold() != (
+            str(row.get("platform_account") or "").strip().lstrip("@").casefold()):
+        raise ValueError("PUBLICATION_ACCOUNT_HANDLE_MISMATCH")
+    signed = row.get("handoff_review") or {}
+    expected = _handoff_review(root, manifest_path, platform, row["account"], reviewer)["handoff_review"]
+    if not handoff_matches(signed, expected):
+        raise ValueError("CURRENT_NAMED_HANDOFF_REVIEW_REQUIRED")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(artifact_sha256 or "")) or artifact_sha256 not in (
+            expected["visual_binding"]["rendition_sha256"].values()):
+        raise ValueError("PUBLISHED_ARTIFACT_MUST_MATCH_REVIEWED_RENDITION")
+    return {**{field: signed[field] for field in HANDOFF_FIELDS},
+            "reviewer": signed["reviewer"], "reviewed_at": signed["reviewed_at"],
+            "artifact_sha256": artifact_sha256,
+            "confirmed_by": reviewer.strip(), "platform_verification": "HUMAN_REPORTED_ONLY"}
+
+
+def metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows,
+                   *, confirm=False, data_dir=None, as_of=None):
+    # Re-read the actual operator-owned metric input under the same checkout
+    # mutex as other manifest writers. Caller-provided statuses are assertions,
+    # not evidence; no external data source is contacted.
+    if confirm:
+        from contentops.platforms import delivery_gate
+        try:
+            with delivery_gate.graphic_batch_lock(root):
+                return _metrics_review(root, manifest_path, platform, account, reviewer,
+                                       post_url, windows, confirm=True, data_dir=data_dir, as_of=as_of)
+        except delivery_gate.DraftAuthorityError as exc:
+            raise ValueError(exc.code) from None
+    return _metrics_review(root, manifest_path, platform, account, reviewer,
+                           post_url, windows, confirm=False, data_dir=data_dir, as_of=as_of)
+
+
+def _metrics_review(root, manifest_path, platform, account, reviewer, post_url, windows,
+                    *, confirm, data_dir, as_of):
+    import graphic_operations as operations
+    import platform_learning_loop as learning
+
+    manifest_path, manifest, row, _project = _manifest_target(root, manifest_path, platform, account)
+    post_url = str(post_url).strip()
+    if not operations.URL_RULES[platform].fullmatch(post_url):
+        raise ValueError("post_url must match the target platform")
+    if not is_named_human(reviewer):
+        raise ValueError("named human reviewer is required")
+    if not operations.windows_complete(windows):
+        raise ValueError("each of T+24H, T+72H and T+7D must have an actual observation or recorded unavailability")
+    now = datetime.now(timezone.utc)
+    stamp = learning._date(as_of) if as_of else now
+    if not stamp or stamp > now:
+        raise ValueError("metrics review as-of must not be in the future")
+    directory = Path(data_dir) if data_dir is not None else Path(root) / ".local/platform-learning"
+    if not directory.is_absolute():
+        directory = Path(root) / directory
+    report = operations.load_report(plan(root, manifest), directory, None, stamp.isoformat(), root=root)
+    selected = next((target for target in report["targets"]
+                     if target["platform"] == platform and target["account"] == account), None)
+    evidence = (selected or {}).get("metrics_review_evidence")
+    if (not evidence or evidence.get("post_url") != post_url
+            or evidence.get("content_id") != row["content_id"] or evidence.get("windows") != windows):
+        raise ValueError("current publication and actual metric observations do not match these assertions")
+    record = {"reviewer": reviewer.strip(), **evidence,
+              "scope": "target_metrics",
+              "reviewed_at": now.replace(microsecond=0).isoformat().replace("+00:00", "Z")}
     if confirm:
         row["metrics_review"] = record
         _write_manifest(manifest_path, manifest)
@@ -968,9 +1133,11 @@ def metrics_review(root, manifest_path, platform, account, reviewer, post_url, w
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("template").add_argument("--day", required=True)
+    template_parser = sub.add_parser("template")
+    template_parser.add_argument("--day", required=True)
+    template_parser.add_argument("--target", action="append", help="explicit platform:account selection; repeat for each target")
     sub.add_parser("plan").add_argument("--manifest", required=True)
-    scaffold_parser = sub.add_parser("scaffold", help="Preview or create the 14 target project skeletons")
+    scaffold_parser = sub.add_parser("scaffold", help="Preview or create only the selected, active target project skeletons")
     scaffold_parser.add_argument("--manifest", required=True)
     scaffold_parser.add_argument("--confirm", action="store_true",
                                  help="Create missing local files and update target paths in the manifest")
@@ -988,11 +1155,13 @@ def main():
     metrics_parser.add_argument("--post-url", required=True)
     metrics_parser.add_argument("--windows-json", required=True,
                                 help='JSON object with T+24H/T+72H/T+7D states')
+    metrics_parser.add_argument("--data-dir", type=Path, help="Existing private native metric CSV directory")
+    metrics_parser.add_argument("--as-of", help="Optional historical timezone-aware cutoff, not future")
     metrics_parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
     try:
         if args.command == "template":
-            result = template(args.day)
+            result = template(args.day, args.target)
         elif args.command == "scaffold":
             result = scaffold(ROOT, ROOT / args.manifest, confirm=args.confirm)
         elif args.command == "handoff-review":
@@ -1004,7 +1173,7 @@ def main():
             result = metrics_review(
                 ROOT, ROOT / args.manifest, args.platform, args.account,
                 args.reviewer, args.post_url, json.loads(args.windows_json),
-                confirm=args.confirm,
+                confirm=args.confirm, data_dir=args.data_dir, as_of=args.as_of,
             )
         else:
             manifest = shared_copy.document(private_path(ROOT, args.manifest))
