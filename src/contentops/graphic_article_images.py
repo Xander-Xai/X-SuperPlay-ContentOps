@@ -38,13 +38,28 @@ def _visible_source(text: str) -> str:
     return "\n".join(visible)
 
 
-_MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+[^)]*)?\)")
+# CommonMark inline image descriptions may contain balanced literal brackets
+# (e.g. the vector [1, 2]) or escaped brackets. Keep this existing bounded
+# image-reference grammar, not a second full Markdown parser. Unsupported
+# deeper/unclosed forms are still blocked by the current visible-image gate.
+_ALT_UNIT = r"(?:\\.|[^\[\]\\\r\n])"
+_alt = _ALT_UNIT
+for _depth in range(6):
+    _alt = rf"(?:{_ALT_UNIT}|\[(?:{_alt})*\])"
+MARKDOWN_IMAGE = re.compile(r"!\[(" + _alt + r"*)\]\(([^)\s]+)(?:\s+[^)]*)?\)")
+_MD_IMAGE = MARKDOWN_IMAGE
+
+
+def markdown_alt_text(raw: str) -> str:
+    """Visible ALT, not source escapes; preserve original source when rewriting."""
+    return re.sub(r"\\([\\\[\]])", r"\1", raw)
+
 _HTML_IMAGE = re.compile(r"<img\b[^>]*\bsrc=[\"']([^\"']+)[\"']", flags=re.I)
 
 
 def markdown_image_items(text: str) -> list[tuple[str, str]]:
     """Visible Markdown alt/path pairs, for the optional generation action."""
-    return _MD_IMAGE.findall(_visible_source(text))
+    return [(markdown_alt_text(alt), ref) for alt, ref in MARKDOWN_IMAGE.findall(_visible_source(text))]
 
 
 def article_image_refs(text: str) -> list[str]:

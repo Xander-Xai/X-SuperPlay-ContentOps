@@ -358,6 +358,12 @@ def test_standalone_native_brief_requires_current_review_not_bundle_creation():
         _write(project/"brief.json", {"schema":"contentops.graphic-delivery-brief/v1",
                                      "platform":"csdn", "account_slug":"x-superplay-future-intelligence",
                                      "title":"Fixture topic"})
+        # Before creation, a valid native brief must still be recognized.
+        # No artificial empty article is required to enter the preparation gate.
+        code, state = _cli(ROOT, project)
+        assert code == 1 and state["next_action"]["action"] == "native_review", state
+        assert state["steps"]["native"]["platform"] == "csdn"
+        assert not (project/"article.md").exists()
         (project/"article.md").write_text("A real draft without a current signed review.", encoding="utf-8")
         code, state = _cli(ROOT, project)
         assert code == 1 and state["next_action"]["action"] == "native_review", state

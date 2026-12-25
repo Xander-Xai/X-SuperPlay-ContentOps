@@ -14,7 +14,7 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 **当前发布策略为人工发布。** X 交接为人工包，公众号具备受授权的草稿工作流，其他通道以[平台注册表](config/registry/platforms.json)和[平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)为准。草稿回读、人工发布与运营复盘各有独立的证据。
 
-当前候选：图文按实际需制作的平台/账号显式选定，不强制十四格。使用 `graphic_daily.py template --day <date> --target <platform>:<account>`，可重复选目标；未选不制作，跳过理由留存，实际 handle 由本人确认。注册表9个证据行不变，掘金、头条、微博可经共享 route 找到本地入口但仍为 `DELIVERY_SPEC_ONLY`。人工实际发布版本及三窗同龄数据须独立回填、具名复核。非 X 原生脚本直接调用仅本地预演；正式草稿只从当前日清单 `batch_deliver.py --manifest ... --execute` 进入，须已有独立具名当前实际本地成品审核、当前上游与素材权利审定、单账号和具名实际 handle/通道许可确认。旧 root/native execute、独立微信 publish 和 Node 上传在外部动作前拒绝。未知结果先对账。Studio 只读当前来源及所选成品；实际平台资格与公开发布仍须本人核实。
+当前候选：图文按实际需制作的平台/账号显式选定，不强制十四格。使用 `graphic_daily.py template --day <date> --target <platform>:<account>`，可重复选目标；未选不制作，跳过理由留存，实际 handle 由本人确认。注册表9个证据行不变，掘金、头条、微博可经共享 route 找到本地入口但仍为 `DELIVERY_SPEC_ONLY`。人工实际发布版本及三窗同龄数据须独立回填、具名复核。非 X 原生脚本直接调用仅本地预演；正式草稿只从当前日清单 `batch_deliver.py --manifest ... --execute` 进入，须已有独立具名当前实际本地成品审核、当前上游与素材权利审定、单账号和具名实际 handle/通道许可确认。旧 root/native execute、独立微信 publish 和 Node 上传在外部动作前拒绝。未知结果先对账。双产线账号做图文时在已有 content_route 选择 `--pipeline GRAPHIC_TEXT`（映射既有 TEXT_ARTICLE）；正式稿须先经本人预研和 Creator Grill。 Studio 只读当前来源及所选成品；实际平台资格与公开发布仍须本人核实。
 
 ## 工作流与双线架构
 

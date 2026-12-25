@@ -28,13 +28,13 @@ from pathlib import Path
 from typing import Any
 
 from contentops.platforms import delivery_gate, draft_attempts, wcs_bridge
-from contentops.graphic_article_images import _ARTICLE_FENCE, substitute_visible_image_refs
+from contentops.graphic_article_images import _ARTICLE_FENCE, MARKDOWN_IMAGE, substitute_visible_image_refs
 
 SCHEMA = "contentops.x-article-draft/v1"
 PLATFORM = "x"
 DRAFT_URL_RE = re.compile(r"^https://(?:x|twitter)\.com/compose/articles/edit/([A-Za-z0-9_-]+)")
 _LEADING_H1_RE = re.compile(r"^\s*#\s+(.+?)\s*(?:\r?\n|$)")
-_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_IMAGE_RE = MARKDOWN_IMAGE
 
 
 def _now() -> str:

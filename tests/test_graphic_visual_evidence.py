@@ -90,6 +90,23 @@ def test_actual_human_review_and_inline_count(graphic):
     assert result["inline_images"] == 0
 
 
+def test_nested_math_alt_is_a_real_visible_asset_not_a_literal(graphic):
+    project, doc, article, diagram = graphic
+    alt = "Q=[1,2], K=[[1,0],[0,1]]"
+    doc["images"][0]["alt"] = alt
+    article.write_text("The confirmed result is independent from the next retry.\n\n"
+                       f"![{alt}](assets/logic.png)\n\n"
+                       "`![literal [a,b]](not-a-file.png)`", encoding="utf-8")
+    result = check(project, doc)
+    assert result["ok"], result
+    assert result["inline_images"] == 1
+    assert graphic_daily.target_shape(project, {"platform": "csdn"}, doc)["inline_images"] == 1
+    article.write_text(article.read_text().replace("assets/logic.png", "assets/missing.png"), encoding="utf-8")
+    result = check(project, doc)
+    assert not result["ok"], result
+    assert any("VISUAL" in b for b in result["blockers"]), result
+
+
 def test_proof_role_requires_matching_actual_source_and_is_not_generated(graphic):
     project, doc, article, diagram = graphic
     doc["images"][0]["role"] = "evidence"

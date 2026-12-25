@@ -11,7 +11,6 @@ publish to any platform.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -21,9 +20,11 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.graphic import GraphicPackageError, build_package, write_package  # noqa: E402
+import console_io  # noqa: E402
 
 
 def main() -> int:
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project", required=True)
@@ -39,20 +40,19 @@ def main() -> int:
                                 bundle_root=ROOT)
         paths = write_package(Path(args.project), package, ROOT)
     except GraphicPackageError as exc:
-        print(json.dumps({"ok": False, "state": "BLOCKED",
-                          "error": exc.code, "detail": exc.detail},
-                         ensure_ascii=False, indent=2))
+        console_io.emit_json({"ok": False, "state": "BLOCKED",
+                              "error": exc.code, "detail": exc.detail}, indent=2)
         return 4
 
     payload = {**package, "written": {key: value.as_posix() for key, value in paths.items()}}
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        console_io.emit_json(payload, indent=2)
     else:
-        print(f"package    {paths['package'].as_posix()}")
-        print(f"preview    {paths['preview'].as_posix()}")
-        print(f"status     {package['status']}")
-        print(f"publish    {package['publish_authorized']}")
-        print(f"blockers   {', '.join(package['blockers']) or 'none'}")
+        console_io.emit_text(f"package    {paths['package'].as_posix()}")
+        console_io.emit_text(f"preview    {paths['preview'].as_posix()}")
+        console_io.emit_text(f"status     {package['status']}")
+        console_io.emit_text(f"publish    {package['publish_authorized']}")
+        console_io.emit_text(f"blockers   {', '.join(package['blockers']) or 'none'}")
     return 0
 
 

@@ -2,9 +2,13 @@
 from pathlib import Path
 import sys
 import unittest
+import tempfile
+from html import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from contentops.graphic import zhihu_theme
+from contentops.graphic import zhihu_theme, wechat_theme, toutiao_theme
+from contentops.graphic_article_images import markdown_image_items, article_image_refs
+from contentops.platforms import weibo_draft
 from contentops.platforms import csdn_delivery
 
 
@@ -42,3 +46,25 @@ class AdapterVisibleImageTests(unittest.TestCase):
             self.assertIn(original, normalized)
         self.assertIn(f"![shown]({(project / 'assets/photo.png').as_posix()})", normalized)
         self.assertNotIn((project / "example.png").as_posix(), normalized)
+
+
+    def test_nested_vector_alt_visible_in_actual_article_renderers(self):
+        alt = "Q=[1,2] and K=[[1,0],[0,1]]"
+        path = "assets/proof.png"
+        source = f"![{alt}]({path})\n\n`![literal [42]](example.png)`"
+        self.assertEqual(markdown_image_items(source), [(alt, path)])
+        self.assertEqual(article_image_refs(source), [path])
+        self.assertEqual(markdown_image_items(r"![Q=\[1,2\]](a.png)"), [("Q=[1,2]", "a.png")])
+        self.assertEqual(csdn_delivery.extract_image_refs(source), [path])
+        self.assertEqual(zhihu_theme.extract_markdown_images(source), [(alt, path)])
+        for output in (wechat_theme.render_markdown_to_wechat_html(source),
+                       toutiao_theme.render_markdown_to_toutiao_html(source)):
+            self.assertIn(f'alt="{escape(alt)}"', output)
+            self.assertIn(path, output)
+            self.assertEqual(output.count("<img "), 1)
+        with tempfile.TemporaryDirectory() as d:
+            post = {"title":"Fixture", "_article_markdown":source}
+            rendered = weibo_draft.render_weibo_html(post, Path(d), for_preview=True)
+            self.assertIn(f'alt="{escape(alt)}"', rendered)
+            self.assertIn("/assets/proof.png", rendered)
+            self.assertEqual(rendered.count("<img "), 1)

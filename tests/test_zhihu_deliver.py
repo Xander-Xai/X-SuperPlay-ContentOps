@@ -89,12 +89,25 @@ def test_normalize_strips_duplicate_h1_and_resolves_images(tmp_path: Path) -> No
 def test_render_preview_html(tmp_path: Path) -> None:
     preview = render_zhihu_preview_html(
         brief=_valid_brief(),
-        md_text=_valid_markdown(),
+        md_text=(_valid_markdown() + "\n" + r"![向量 [[1,2],[3,4]] \[Q\]](assets/vector.png)"),
         cover_uri="file:///tmp/cover.png",
         project_dir=tmp_path,
     )
     assert "690px" in preview
     assert "已声明 AI 辅助创作" in preview
+    assert 'name="viewport" content="width=device-width, initial-scale=1"' in preview
+    assert "@media (max-width: 600px)" in preview
+    assert 'alt="架构图"' in preview and 'alt="封面：' in preview
+    assert 'alt="向量 [[1,2],[3,4]] [Q]"' in preview and 'assets/vector.png' in preview
+    for unconfirmed in (None, "unknown", "pending"):
+        brief = {**_valid_brief(), "ai_assistance": unconfirmed}
+        html = render_zhihu_preview_html(
+            brief=brief, md_text=_valid_markdown(),
+            cover_uri="file:///tmp/cover.png", project_dir=tmp_path,
+        )
+        assert "AI 辅助情况待作者核对" in html and "人工独立创作" not in html
+        lint = lint_zhihu_article(brief, _valid_markdown(), project_dir=tmp_path)
+        assert not lint.ok and any("ai_assistance" in error for error in lint.errors)
 
 
 def test_zhihu_deliver_dry_run_end_to_end(tmp_path: Path) -> None:

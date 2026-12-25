@@ -335,6 +335,7 @@ python scripts\graphic_studio.py --help
 
 - `video_deliver.py dispatch` 会运行外部上传器，必须同时给出 `--execute` 和运营授权（`--grant`）；
   缺任一项时它只打印将要执行的 argv。
+- 双产线账号需要明确做图文时，使用现有 `content_route.py start --mode topic --pipeline GRAPHIC_TEXT`（或热点计划同参数），不会落入账号默认视频；随后沿已有预研及 Creator Grill 具名门禁、真实素材和文案审核，从当前 Studio 下一步推进。未签研究不生成正式稿。
 - 图文交接用 `graphic_brief.py`，再调用一个 `scripts/*_deliver.py`。`--from-upstream` 会保存仓库内相对路径，
   因此目标目录可以与上游项目分离。批量清单必须命名为 `daily-manifest.json`，位于 `projects/_local`；
   批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对

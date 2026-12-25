@@ -9,6 +9,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import re
 from urllib.parse import unquote
@@ -227,15 +228,17 @@ def test_routing_brief_survives_two_graphic_packages_and_remains_rebindable():
         first = preresearch.bind_intent(project)
         original_intent = (project / preresearch.INTENT_FILE).read_bytes()
         handoff, _ = _bound_handoff(project, {"bundle_id": "CB-1"})
-        graphic_input = _input(project)
-        for _ in range(2):
+        graphic_input = _input(project, title="如何验证三方合并的真实结果？")
+        for encoding in ("utf-8", "cp1252"):
             result = hidden_run(
                 [python_executable(), str(ROOT / "scripts" / "graphic_package.py"),
                  "--project", str(project), "--handoff", str(handoff),
                  "--input", str(graphic_input), "--json"],
-                capture_output=True, text=True, check=False)
+                capture_output=True, text=True, check=False,
+                env={**os.environ, "PYTHONIOENCODING": encoding})
             assert result.returncode == 0, result.stdout + result.stderr
             package = json.loads(result.stdout)
+            assert package["title"] == "如何验证三方合并的真实结果？"
             assert package["status"] == "AWAITING_MANUAL_REVIEW"
             assert package["publish_authorized"] is False
             assert brief.read_bytes() == original

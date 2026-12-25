@@ -131,9 +131,19 @@ def test_csdn_theme_renders_preview() -> None:
         digest="摘要内容",
         tags=["Python", "CSDN"],
         category="工程实践",
-        md_text="## 第一节\n\n```python\nprint(1)\n```",
+        md_text=("## 第一节\n\n```python\nprint(1)\n```\n\n"
+                 "![A [1,2] & \\[Q\\] 图](assets/arch.png)\n\n"
+                 "[Git](https://git-scm.com/docs/git-merge?a=1&b=2)\n"
+                 "[不安全](javascript:alert) [文件](file:///tmp/local)"),
+        cover_src="assets/cover.png",
     )
     assert "CSDN 主链路实测" in preview_html and "code-lang" in preview_html
+    assert 'name="viewport" content="width=device-width, initial-scale=1"' in preview_html
+    assert "@media (max-width: 600px)" in preview_html
+    assert 'href="https://git-scm.com/docs/git-merge?a=1&amp;b=2"' in preview_html
+    assert 'href="javascript:' not in preview_html and 'href="file:' not in preview_html
+    assert 'alt="A [1,2] &amp; [Q] 图"' in preview_html and "<p><figure" not in preview_html
+    assert 'alt="封面：CSDN 主链路实测"' in preview_html
 
 
 from workflow_fixtures import legacy_transport_unit_authority

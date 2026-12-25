@@ -47,7 +47,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -58,7 +58,7 @@ from .account_profile import (
     load_profile,
     list_account_slugs,
     profile_video_capable,
-    target_pipeline_for,
+    target_pipeline_for, graphic_platforms_for,
 )
 from ..hotspots.query_planner import plan_is_current
 from ..hotspots.storage import RouterStore
@@ -220,6 +220,7 @@ class ContentRouter:
                 "sources": list(profile.source_allowlist),
                 "video_capable": profile_video_capable(profile),
                 "target_pipeline": target_pipeline_for(profile),
+                "graphic_platforms": list(graphic_platforms_for(profile)),
                 "keywords_positive": len(profile.keywords_positive),
                 "keywords_negative": len(profile.keywords_negative),
             })
@@ -240,6 +241,7 @@ class ContentRouter:
 
     def start(self, account_id: str, route_mode: Optional[str],
               payload: Optional[UserTopicInput] = None, *,
+              pipeline: Optional[str] = None,
               pillar: Optional[str] = None,
               freshness_hours: int = DEFAULT_FRESHNESS_HOURS,
               per_source_limit: int = 30,
@@ -262,11 +264,17 @@ class ContentRouter:
         self._check_approval_policy(profile)
 
         if route_mode == "HOTSPOT_DISCOVERY":
-            return self._start_hotspot(profile, pillar=pillar,
+            target_pipeline_for(profile, pipeline)
+            return self._start_hotspot(profile, pipeline=pipeline, pillar=pillar,
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit,
                                        collect=collect)
-        return self._start_user_topic(profile, payload or UserTopicInput(topic=""),
+        payload = payload or UserTopicInput(topic="")
+        if pipeline is not None:
+            if payload.pipeline is not None and payload.pipeline != pipeline:
+                raise RoutingError("MEDIA_DIRECTION_CONFLICT", "Conflicting media choices; start one direction.")
+            payload = replace(payload, pipeline=pipeline)
+        return self._start_user_topic(profile, payload,
                                       accept_off_profile=accept_off_profile,
                                       override_note=override_note,
                                       selected_by=selected_by,
@@ -285,13 +293,24 @@ class ContentRouter:
                     f"router always requires a person to select the topic and to "
                     f"approve the brief, and an account cannot exempt itself")
 
-    def _start_hotspot(self, profile: AccountProfile, *, pillar: Optional[str],
+    @staticmethod
+    def _bound_pipeline(profile: AccountProfile, plan: Dict[str, Any]) -> str:
+        if "target_pipeline" not in plan or "pipeline_selection" not in plan:
+            raise RoutingError("MEDIA_DIRECTION_RECONFIRM_REQUIRED", "Historical waiting run did not bind a media direction; start a new explicit run.")
+        requested = plan.get("pipeline_selection")
+        target = target_pipeline_for(profile, requested)
+        if target != plan.get("target_pipeline"):
+            raise RoutingError("MEDIA_DIRECTION_CONFLICT", "Current account direction no longer matches the saved run; start a new run.")
+        return target
+
+    def _start_hotspot(self, profile: AccountProfile, *, pipeline: Optional[str], pillar: Optional[str],
                        freshness_hours: int, per_source_limit: int,
                        collect: bool) -> RunResult:
         run_id = self._new_run_id(profile.account_id, "HOTSPOT_DISCOVERY")
         plan = hotspot_route.make_plan(profile, pillar=pillar,
                                        freshness_hours=freshness_hours,
                                        per_source_limit=per_source_limit)
+        plan.update(target_pipeline=target_pipeline_for(profile, pipeline), pipeline_selection=pipeline)
         self.store.save_run(run_id, account_id=profile.account_id,
                              profile_version=profile.profile_version,
                              route_mode="HOTSPOT_DISCOVERY",
@@ -334,7 +353,9 @@ class ContentRouter:
         if failures:
             raise RoutingError("INPUT_INVALID", "; ".join(failures))
 
-        plan: Dict[str, Any] = {"input": payload.to_dict()}
+        plan: Dict[str, Any] = {"input": payload.to_dict(),
+                                "target_pipeline": target_pipeline_for(profile, payload.pipeline),
+                                "pipeline_selection": payload.pipeline}
         if run_id is None:
             run_id = self._new_run_id(profile.account_id, "USER_TOPIC")
             self.store.save_run(run_id, account_id=profile.account_id,
@@ -350,13 +371,16 @@ class ContentRouter:
                 raise RoutingError("RUN_NOT_FOUND", f"no run {run_id!r}")
             current = str(run.get("state"))
             _validate_recovered_state("USER_TOPIC", current)
-            if run.get("plan_json"):
-                try:
-                    recorded = json.loads(run["plan_json"]) or {}
-                except (TypeError, ValueError):
-                    recorded = {}
-                if isinstance(recorded, dict) and recorded.get("input"):
-                    plan = recorded
+            try:
+                recorded = json.loads(run.get("plan_json") or "{}")
+            except (TypeError, ValueError):
+                recorded = {}
+            if not isinstance(recorded, dict) or not recorded.get("input") or "target_pipeline" not in recorded:
+                raise RoutingError("MEDIA_DIRECTION_RECONFIRM_REQUIRED", "Historical waiting run did not bind a media direction; start a new explicit run.")
+            plan = recorded
+            if payload.pipeline != plan.get("pipeline_selection"):
+                raise RoutingError("MEDIA_DIRECTION_CONFLICT", "Recovery cannot change the saved media direction.")
+        target = self._bound_pipeline(profile, plan)
 
         alignment = user_topic_route.evaluate(profile, payload)
         if alignment["alignment"] == "OFF_POSITIONING" and not accept_off_profile:
@@ -387,7 +411,7 @@ class ContentRouter:
 
         intent, package = self._build_user_topic_brief(
             profile, payload, alignment=alignment, override=override,
-            selected_by=selected_by, fetch_evidence=fetch_evidence)
+            selected_by=selected_by, fetch_evidence=fetch_evidence, target_pipeline=target)
         self._write_brief(run_id, package)
         # A brief is written before a person sees it, so the run passes through
         # the evidence and brief states rather than jumping to the approval.
@@ -435,6 +459,8 @@ class ContentRouter:
             raise RoutingError("SELECTOR_REQUIRED",
                                "a choice needs a name: who picked this topic")
 
+        plan = json.loads(run["plan_json"]) if run.get("plan_json") else {}
+        target = self._bound_pipeline(profile, plan)
         assert_transition(CANDIDATES_READY, TOPIC_SELECTED)
         self.store.update_run_state(run_id, TOPIC_SELECTED)
         self.store.set_candidate_status(profile.account_id, candidate_id,
@@ -443,9 +469,9 @@ class ContentRouter:
                                 f"{candidate_id} by {selected_by}")
 
         intent, package = self._build_hotspot_brief(profile, candidate,
-                                                     selected_by=selected_by)
+                                                     selected_by=selected_by, target_pipeline=target,
+                                                     pipeline_selection=plan.get("pipeline_selection"))
         self._write_brief(run_id, package)
-        plan = json.loads(run["plan_json"]) if run.get("plan_json") else None
         self._advance_state(
             run_id, TOPIC_SELECTED, [BRIEF_READY, AWAITING_HUMAN_APPROVAL],
             account_id=profile.account_id,
@@ -509,6 +535,12 @@ class ContentRouter:
         if package is None:
             raise RoutingError("BRIEF_MISSING",
                                f"run {run_id} has no brief to approve")
+        saved_plan = json.loads(run["plan_json"]) if run.get("plan_json") else {}
+        saved_intent = json.loads(run["intent_json"]) if run.get("intent_json") else {}
+        if saved_intent.get("target_pipeline") != (package.get("intent") or {}).get("target_pipeline"):
+            raise RoutingError("MEDIA_DIRECTION_CONFLICT", "Brief and saved intent name different media directions.")
+        if "target_pipeline" in saved_plan and self._bound_pipeline(profile, saved_plan) != saved_intent.get("target_pipeline"):
+            raise RoutingError("MEDIA_DIRECTION_CONFLICT", "Saved run and brief media directions disagree.")
         approved_digest = brief_module.content_digest(package)
 
         assert_transition(AWAITING_HUMAN_APPROVAL, APPROVED_FOR_PRODUCTION)
@@ -816,6 +848,7 @@ class ContentRouter:
                     urls=list(recorded.get("urls") or []),
                     local_paths=list(recorded.get("local_paths") or []),
                     notes=str(recorded.get("notes") or ""),
+                    pipeline=recorded.get("pipeline"),
                 )
         package = self.read_brief(run_id)
         if package is None:
@@ -827,10 +860,12 @@ class ContentRouter:
             urls=list(recorded.get("urls") or []),
             local_paths=list(recorded.get("local_paths") or []),
             notes=str(recorded.get("notes") or ""),
+            pipeline=recorded.get("pipeline"),
         )
 
     def _build_hotspot_brief(self, profile: AccountProfile, candidate: Dict[str, Any],
-                             *, selected_by: str) -> Tuple[ContentIntent, Dict[str, Any]]:
+                             *, selected_by: str, target_pipeline: str,
+                             pipeline_selection: Optional[str]) -> Tuple[ContentIntent, Dict[str, Any]]:
         topic = str(candidate.get("title") or "")
         components = (candidate.get("relevance") or {}).get("components") or {}
         # The alignment reads the same text the relevance gate read, so the
@@ -872,7 +907,7 @@ class ContentRouter:
             source_artifact_refs=[str(candidate.get("url") or "")],
             evidence_status="verification_required",
             approval_status="pending",
-            target_pipeline=target_pipeline_for(profile),
+            target_pipeline=target_pipeline,
             brief_status="draft",
             route_context=RouteContext(
                 mode="HOTSPOT_DISCOVERY",
@@ -882,7 +917,8 @@ class ContentRouter:
                 user_input=None,
                 selected_at=utcnow(),
                 selected_by=selected_by,
-                detail={"source_id": candidate.get("source_id"),
+                detail={"pipeline_selection": pipeline_selection,
+                        "source_id": candidate.get("source_id"),
                         "source_rank": candidate.get("source_rank"),
                         "published_at": candidate.get("published_at"),
                         "collected_at": candidate.get("collected_at"),
@@ -911,7 +947,8 @@ class ContentRouter:
                                 alignment: Dict[str, Any],
                                 override: Optional[Dict[str, Any]],
                                 selected_by: str,
-                                fetch_evidence: bool = False
+                                fetch_evidence: bool = False,
+                                target_pipeline: str
                                 ) -> Tuple[ContentIntent, Dict[str, Any]]:
         topic = payload.topic.strip()
         scoring = brief_module.topic_components(
@@ -969,7 +1006,7 @@ class ContentRouter:
             source_artifact_refs=list(payload.urls),
             evidence_status="verification_required",
             approval_status="pending",
-            target_pipeline=target_pipeline_for(profile),
+            target_pipeline=target_pipeline,
             brief_status="draft",
             route_context=RouteContext(
                 mode="USER_TOPIC",

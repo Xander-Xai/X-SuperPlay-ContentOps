@@ -106,6 +106,7 @@ def _render_preview_html(
 <html lang="{html.escape(lang)}">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>X Delivery Preview · {html.escape(str(post.get('content_id', '')))}</title>
 <style>
   body {{
@@ -114,7 +115,7 @@ def _render_preview_html(
   }}
   .container {{ max-width: 720px; margin: 0 auto; }}
   .header {{
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
     padding-bottom: 16px; border-bottom: 1px solid #262C38; margin-bottom: 24px;
   }}
   .title {{ font-size: 18px; font-weight: 700; color: #F5F7FA; }}
@@ -129,7 +130,7 @@ def _render_preview_html(
     padding: 20px; margin-bottom: 16px;
   }}
   .tweet-meta {{
-    display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px;
   }}
   .handle {{ font-weight: 700; color: #F5F7FA; }}
   .part-tag {{ color: #8B95A5; }}
@@ -138,7 +139,7 @@ def _render_preview_html(
     border-radius: 999px; border: 1px solid;
   }}
   .tweet-body {{
-    font-size: 16px; line-height: 1.55; white-space: pre-wrap; color: #F5F7FA;
+    font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: #F5F7FA;
   }}
   .media-wrap {{ margin-top: 14px; border-radius: 12px; overflow: hidden; border: 1px solid #262C38; }}
   .media-wrap img {{ display: block; width: 100%; height: auto; }}
@@ -154,6 +155,12 @@ def _render_preview_html(
   .panel ul {{ margin: 0; padding-left: 18px; }}
   .panel li {{ margin-bottom: 8px; color: #F5F7FA; }}
   .panel .sub {{ color: #8B95A5; margin-top: 2px; }}
+  @media (max-width: 540px) {{
+    body {{ padding: 12px; }}
+    .tweet-card, .panel {{ padding: 16px; }}
+    .header {{ margin-bottom: 16px; }}
+    .alt-badge, .panel {{ overflow-wrap: anywhere; }}
+  }}
 </style>
 </head>
 <body>

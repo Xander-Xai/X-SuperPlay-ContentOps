@@ -191,3 +191,27 @@ S13/S16/S20 本轮补当前可见图、版本和版权的离线正反例；S14 �
 | GV-23 / G091–095 | `ops_brief` 复用实际 Studio 下一步（非文件名/状态字符串），原生 X 工作区要求先选明内容ID而不猜、不造Bundle；共享/原生已有真实当前 producer 继续用现有入口。 | 未启动真实三宿主；不会自动执行建议下一步。 |
 
 **定向验收**：`test_graphic_publication_chain.py` 使用真实本地 producer 成品与具名合成测试，执行当前 CLI 拒错稿/旧回执、实际发布声明的版本约束、同龄数据修改、未授权/未选择目标、X 独立 native package 字节漂移；有关 legacy 全矩阵及 registry、Studio、现有 X/发布回填仍需通过回归。测试 URL/作者/数据为明确合成输入，不能计入 L4/L5 或真实 35 格。真实七平台、实际独立母稿质量、原生编辑器、三宿主、真实人审发布、成本与运营反馈继续待验。
+
+
+### 5.8 2026-12-25 第六批：由真实题材检验选题、主论证和图文证据
+
+**基线**：同一 #424 上一版 `9bec1218`。A-roll/B-roll 在本专项仅指可独立成立的原创主论证和与其实际相邻的解释图/实验图表/真实证据，不引入视频音轨、镜头或第三产线。
+
+| 缺口 / 原需求 | 实际最小整改与可复验标准 | 证据边界 |
+|---|---|---|
+| GV-24 / G005、G009、G016、G020–025 | 双产线账号在自然启动时旧路由隐式选视频。现 `content_route.py start --mode topic --pipeline GRAPHIC_TEXT` 及热点 plan-only 明确选择图文，复用既有 `TEXT_ARTICLE` 下游格式，选择跟随 run/恢复，与账号许可不一致拒绝；原视频默认兼容，无新增生产引擎。实际已选 Attention 题材经公开证据计划生成当前待批准图文 brief，原有 pre-copy intent 合法绑定。 | 真实三宿主尚未盲测。没有人为填充批准、授权或伪造本人观点。 |
+| GV-25 / G009、G025–036、G073 | 原 native Studio 在有效 brief、尚无正文时误报需要修 brief；当前保留缺正文门、向作者显示正确预研/Grill Me/写作上下文/稿件/资产待办。在 CP1252 环境 actual graphic_package 中文标题输出采用既有 console_io。 | Attention 实际 pre-copy 核对 `AWAITING_APPROVAL`（三个公开来源，无缺项）；Creator Grill 0/5 回答 `INCOMPLETE`；write-copy 退出 4，无正式母稿。Git 实际 init/check 也阻于本人研究及答复。研究样张未进入正式项目稿件。 |
+| GV-26 / G046–050、G057–060、G065–066 | 真实 Attention 图中 ALT 含 Q=[1,2] 和结果向量时旧选择器漏两图，原生 CSDN/公众号裸 Markdown 且公众号缺 ALT。复用已存在的共享可见图片解析、规范化 ALT 和代码片段排除；支持有界平衡/转义方括号，复杂不支持语法由严格当前素材门拒绝。真实母稿三图计入，未登记图不放行。各原生适配调用同一 selector；不把初始库存替代正文图。 | 不新增通用 Markdown 引擎，不绕过 rights/签字或将示意图当实测模型证据。 |
+| GV-27 / G058–066 | 原本手机真实 emulation CSDN/知乎/掘金布局 980px 导致缩小；掘金引用裸 Markdown 且溢屏、微博双栏溢屏，X 无 viewport。七平台原生本地 renderer 调整 viewport、窄屏留白、局部代码滚动、微博响应式列、链接安全渲染；未知 AI 状态预览明确待作者核对，正式门仍拒。 | 真实浏览器为本地文件、外网请求已禁止，不等于各平台原生编辑器/实际账号。公众号为现有片段包装，云缺实际 pinned validator。 |
+
+**两篇不同内容实证（私人审阅包，不往仓库提交未获同意的作者资料）**：
+
+- Attention：实际构造 Q=[1,2]，三个 Key 和 Value，由 Python 标准库 + NumPy 2.3.5 交叉复算一行，独立 Decimal 核实；权重约 [0.140029,0.283995,0.575975]，输出 [1.867955,1.143966]。只换 V3 改第一分量至 0.140029，因果 mask 首行仅第一项；不外推训练权重、真实模型解释或性能，未运行 PyTorch。原创三张机制/反例图、两种封面和英文 X 原图。七站不是同文搬运，分别检验复算教程、问题研究、工程排查、长文机制、大众解释、短观点和英文 Thread。其中知乎未确认真实提问，微博实际 validator 仍有 EVIDENCE_MISSING，37/100 不是正式质量合格；三帖 X weighted 180/169/234 均≤280。
+- Git：Git 2.56.1 实际三方合并，原 base/ours/theirs 为 30/60/10，同一行冲突 UU（exit 1），演示选择45后两父提交；独立反例两分支测试分别通过、ort 合并成功，但合并候选 15<20 断言退出1。研究中保留真实脱敏命令输出、可重放脚本、原创证据图，CSDN/掘金/知乎三种本地 renderer。不得冒认个人实测经历、真实知乎问题或真人发布。
+- 独立 Chrome 152 实跑 Attention 七站各真手机390×844、有触摸和 mobile viewport、桌面1280×900 共14页；全部加载，innerWidth=scrollWidth=目标 width、零整页溢出、零外网请求；按X/微博/头条/公众号/CSDN/知乎/掘金为1/3/3/4/4/4/3图，两端44次图片实际加载且ALT非空，文件SHA未变。本地 Git三站另实测移动版 scale1、正文16px、图358px、各2个官方链接。头条来源文本及公众号脚注、X 原生复制文本不得冒称平台超链接验证。阅读样张及源图可人工复核，未取得用户本人质量认可。
+
+一手资料与创作实践（仅引用机制、事实及可核查规则，原创图不复制第三方非商用素材）：[Attention原论文](https://arxiv.org/abs/1706.03762)、[PyTorch SDPA](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)、[Attention权重解释边界](https://arxiv.org/abs/1902.10186)、[Pro Git合并](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging.html)、[Git merge-base](https://git-scm.com/docs/git-merge-base)、[3Blue1Brown原创教学实践](https://www.3blue1brown.com/lessons/attention/)、[CommonMark](https://spec.commonmark.org/0.31.2/)、[W3C重排](https://www.w3.org/WAI/WCAG22/Understanding/reflow)、[W3C图像用途](https://www.w3.org/WAI/tutorials/images/)、[X原生文章](https://help.x.com/en/using-x/articles)、[X图像说明](https://help.x.com/en/using-x/write-image-descriptions)、[知乎科技创作者](https://event.zhihu.com/tech-creator-guide/)、[CSDN官方实战征文](https://blog.csdn.net/blogdevteam/article/details/172163178)、[掘金推荐规则](https://juejin.cn/post/7049199895575527437/)、[头条创作规范](https://baike.toutiao.com/detail/211/212/570)、[微博长文入口](https://kefu.weibo.com/faqdetail?id=20850)。平台活动偏好不作为通用硬门，个人账号写权、费用及当期权益未经核实不调用。
+
+**完成深度**：新增局部 L2/L3 离线真实验与设计样张，真实 G001–G100/S01–S30/L1–L5 的完整验收标准不变；不得成为 L4/L5 或占用真实35格（当前仍0/35）。工程确定性部分已可继续本人审版本，在无法取得本人原创观点、素材权利、正式作品审美、人审和真实平台权限前，应暂停无端扩张或重复新建研究稿，等待作者逐项确认后从同一入口继续真实成品与24h/72h/7d运营、实际费用和反馈学习。
+
+**同一候选本地回归**：定向 pytest 163 passed、21 subtests passed、72 deselected（182.25秒，无失败）；路由只选择离线显式图文用例，未运行需热点网络的历史套件。七站测试使用真实本地渲染、实际项目入口及明确合成拒绝案例，不接真实平台。

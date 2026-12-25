@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from contentops.graphic_article_images import _visible_source, markdown_image_items
+from contentops.graphic_article_images import _visible_source, markdown_image_items, MARKDOWN_IMAGE, markdown_alt_text
 from contentops.media.rights_gate import RightsError, validate_request_rights
 
 ROLE = frozenset({"cover", "evidence", "diagram", "data", "support", "illustration", "decoration", "share_card"})
@@ -224,7 +224,8 @@ def check(project, doc, *, root, proof_sources=None, actual_cover=None):
             else:
                 # A real figure comes after the text it supports. This is a
                 # narrow, auditable localization, not an AI semantic score.
-                candidates = [m.start() for m in re.finditer(re.escape(f"![{alt}](" + ref), visible)]
+                candidates = [m.start() for m in MARKDOWN_IMAGE.finditer(visible)
+                              if markdown_alt_text(m.group(1)) == alt and m.group(2) == ref]
                 if not any(anchor in visible[max(0, pos - 600):pos] for pos in candidates):
                     problems.append("VISUAL_PLACEMENT_ANCHOR_MISSING")
         if not problems and where != "cover" and role != "decoration":

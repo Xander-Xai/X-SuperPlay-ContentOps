@@ -371,7 +371,9 @@ def target_shape(project, row, metadata, *, require_image_review=True,
     else:
         title = str(metadata.get("title") or "")
         article = shared_copy.inside(project, str(metadata.get("article_path") or "article.md"))
-        body = shared_copy.read(article).decode("utf-8")
+        # A legitimate new brief precedes the author's approved copy. Report
+        # missing content/rights/research rather than claiming a broken brief.
+        body = shared_copy.read(article).decode("utf-8") if article.is_file() else ""
         image_refs = article_image_refs(body)
 
     if is_x_article:
