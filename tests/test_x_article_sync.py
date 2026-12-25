@@ -253,6 +253,16 @@ def test_x_article_manual_local_cli_and_batch_do_not_boot_bridge(tmp_path: Path,
         x_deliver.deliver(proj,"20261224-x-future",execute=True)
     assert exc.value.code=="X_PRIOR_DRAFT_RECONCILIATION_REQUIRED" and receipt_path.read_bytes()==raw
     assert visual_evidence.receipt_kind(old) is None
+    # Simulate the historical source remaining after a crash before the
+    # project delivery receipt was created. It is not proof no draft exists.
+    receipt_path.unlink()
+    old_source=receipt_path.parent/"x-article-sync.md"
+    old_source.write_text("historical sync source; could be dry-run or interrupted send", encoding="utf-8")
+    assert x_deliver.deliver(proj,"20261224-x-future",execute=False)["status"]=="DRY_RUN_READY"
+    with pytest.raises(x_post.Refusal) as exc:
+        x_deliver.deliver(proj,"20261224-x-future",execute=True)
+    assert exc.value.code=="X_PRIOR_DRAFT_RECONCILIATION_REQUIRED"
+    assert not receipt_path.exists() and old_source.read_text(encoding="utf-8").startswith("historical sync source")
 
 def test_x_deliver_refuses_sync_article_draft_on_short_post_only(tmp_path: Path) -> None:
     proj = tmp_path / "x_short"
