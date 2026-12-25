@@ -358,3 +358,6 @@ frame composition measured and verified), with current account and claim,
 and a separate named full-clip privacy and rights confirmation. Unregistered
 raw aliases, stale review or mismatched frame/timing evidence fail closed.
 No automatic publishing or actual creator-approval claim from fixtures.
+
+
+**Reviewed stock B-roll (AB06, Draft #423).** The actual local silent image/video, official source provenance, current named rights evidence, meaningful supplementary placement and exact native display/time window are bound before admission and again at composition/handoff. Stock cannot support factual proof/demo or replace the primary visual. Reject orphan aliases, wrong media type, stale review, unintended reuse, reordered/shifted cue, and an actual composer duration greater than the reviewed window. Unused pending inventory is not current film input. Silent geometric fixtures and synthetic receipts are program tests, never actual provider rights or creator/publishing quality.

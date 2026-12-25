@@ -319,10 +319,16 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             return ""
         repo_path = str(asset.get("repo_path") or "")
         from contentops.media.media_paths import checked_asset_path
+        from contentops.media import stock_media
+        from contentops.media.stock_selection import verify_registered as verify_stock, stock_digests
         from contentops.media.recording_derivative import (recording_path, derivative_recording,
                                                            verify_registered, raw_source_digests)
         try:
             target = checked_asset_path(repo_path,repo_root=root,project_root=project)
+            if stock_media.is_stock(asset):
+                verify_stock(project,root,asset)
+            elif stock_media.stock_path(target):
+                raise ValueError("STOCK_ALIAS_REVIEW_REQUIRED")
             if derivative_recording(asset):
                 verify_registered(project,root,asset)
             elif recording_path(target,project):
@@ -332,6 +338,8 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             missing_assets.append(f"{asset_id}: missing/unsafe visual or unreviewed recording ({str(exc).split(':')[0]})")
         if target is not None:
             actual_sha = _sha256(target)
+            if not stock_media.is_stock(asset) and actual_sha in stock_digests(assets.values()):
+                missing_assets.append(f"{asset_id}: STOCK_ALIAS_REVIEW_REQUIRED")
             if actual_sha in raw_source_digests(assets.values()):
                 missing_assets.append(f"{asset_id}: RECORDING_RAW_ALIAS_FORBIDDEN")
             if not asset.get("sha256") or actual_sha != str(asset.get("sha256")):
@@ -426,7 +434,9 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
     from contentops.media.storyboard_adapter import validate_script_visual_assets, StoryboardContractError
     try:
         validate_script_visual_assets(script, assets, claims={row["id"]:row for row in ledger_claims})
-    except StoryboardContractError as exc:
+        from contentops.media.stock_selection import validate_plan
+        validate_plan(project,root,script)
+    except (StoryboardContractError,ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
         raise BridgeBlocked("SCRIPT_VISUAL_REVIEW_BLOCKED", str(exc)) from None
     from contentops.workflow.m5_pronunciation import plan
     from contentops.workflow.m5_subtitles_stage import caption_rows

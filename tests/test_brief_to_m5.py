@@ -384,6 +384,77 @@ def test_reviewed_recording_derivative_reaches_current_bridge_and_m5_storyboard(
 
 
 @test
+def test_current_stock_selection_preserves_author_bridge_and_stale_copy():
+    from PIL import Image
+    from test_stock_media import _fixture_visual,_rights_fixture
+    from contentops.media import stock_selection as ss,stock_media as sm
+    import m5_production
+    from contentops.workflow import m5_storyboard_stage
+    from contentops.media.rights_gate import validate_declared_asset,RightsError
+    from contentops.workflow.m5_asset_stage import stage_assets
+    from contentops.media.storyboard_adapter import current_roll_authority
+    with tempfile.TemporaryDirectory() as temp:
+        root,project=_project(temp)
+        _write(root/"config/accounts/x-superplay-1024.json",{"schema":"contentops.account-dna/v2",
+              "slug":"x-superplay-1024","evidence":{"manual_recording":"ALLOWED_CROPPED"}})
+        _write(project/"project.yaml","schema: contentops.project/v1\naccount_slug: x-superplay-1024\ntarget:\n  resolution: 1080x1920\n  platform: douyin\n")
+        support=project/"assets/support.png";Image.new("RGB",(1080,1920),(22,40,100)).save(support)
+        manifest=project/"sources/assets.json";payload=json.loads(manifest.read_text())
+        payload["assets"][0]["sha256"]=sm.sha_file(support);_write(manifest,payload)
+        lines_path=project/"script/lines.json";lines=json.loads(lines_path.read_text())
+        lines["visual_shots"]=[
+            {"shot_id":"primary","segment_id":"P-01","roll":"A_ROLL","motion_mode":"SOURCE",
+             "visual_role":"explain","visual_focus":"Primary explanation","duration_weight":1},
+            {"shot_id":"cutaway","segment_id":"P-01","roll":"B_ROLL","motion_mode":"SOURCE",
+             "visual_role":"context","visual_focus":"Supplementary context","duration_weight":1},
+            {"shot_id":"close","segment_id":"P-02","roll":"A_ROLL","motion_mode":"SOURCE",
+             "visual_role":"explain","visual_focus":"Closing explanation"}]
+        _write(lines_path,lines)
+        mapping_path=project/ASSET_MAP_FILE;mapping=json.loads(mapping_path.read_text())
+        mapping["mapping"].update({"primary":"support-01","close":"support-01"})
+        _write(mapping_path,mapping)
+        review_path=project/"receipts/script-review.json";review=json.loads(review_path.read_text())
+        review["copy_sha256"]=copy_review.copy_fingerprint(project);_write(review_path,review)
+        local=Path(temp)/"fixture.mp4";_fixture_visual(local,1080,1920)
+        result=ss.import_local(project,root,local,provider="pexels_videos",provider_id="202",
+              source_url="https://www.pexels.com/video/202/",author="TEST_FIXTURE_SYNTHETIC_SOURCE",
+              license_id="Pexels-License",shot_id="cutaway",seconds=1.0)
+        review_ref=_rights_fixture(project,result)
+        ss.select_reviewed(project,root,result["asset_id"],"cutaway",1.0,review_ref)
+        try:
+            copy_review.require_if_brief_driven(project)
+        except copy_review.CopyReviewRequired as exc:
+            assert "STALE" in str(exc)
+        else:
+            raise AssertionError("selected B-roll must expire old copy review")
+        review["copy_sha256"]=copy_review.copy_fingerprint(project);_write(review_path,review)
+        converted=build(project,repo_root=root);write(converted,project)
+        script=converted["script"]
+        assert [row["asset_id"] for row in script["visual_shots"]]==["support-01",result["asset_id"],"support-01"]
+        ss.validate_plan(project,root,script)
+        assets=stage_assets(project,repo_root=root,blocked_error=ValueError,file_sha=sm.sha_file,
+                            validate_rights=validate_declared_asset,rights_error_type=RightsError,write_json=_write)
+        cfg={"account_slug":"x-superplay-1024","target":{"resolution":"1080x1920"}}
+        narration={"duration_s":2.5,"lines":[{"line_id":"P-01","start":0.,"duration":2.},
+                                            {"line_id":"P-02","start":2.,"duration":.5}],"voice_provider":"existing"}
+        _write(project/"receipts/narration.json",{"schema":"contentops.m5-narration/v1",**narration})
+        m5_production.stage_motion(project,cfg,script,require_copy_review=False,narration=narration)
+        board=m5_storyboard_stage.stage_storyboard(project,cfg,script,narration,{},assets,
+                     repo_root=root,blocked_error=ValueError,payload_sha256=m5_production._payload_sha256,
+                     relative_label=lambda p:p.relative_to(root).as_posix(),write_json=_write,
+                     align=lambda shots,rows:m5_storyboard_stage.align_shots_to_narration(shots,rows,blocked_error=ValueError))["storyboard"]
+        assert board["shots"][1]["stock_review"]["asset_sha256"]==assets[result["asset_id"]]["sha256"]
+        assert current_roll_authority(project,root,script)["cutaway"]["stock_review"]
+        drift=json.loads(json.dumps(script));drift["lines"][0]["narration"]="Different projected context"
+        try:
+            ss.validate_plan(project,root,drift)
+        except ValueError as exc:
+            assert "PROJECTED_CUE_STALE" in str(exc)
+        else:
+            raise AssertionError("old authored selection cannot approve different projected content")
+
+
+@test
 def test_an_unapproved_brief_is_refused_before_anything_is_written():
     with tempfile.TemporaryDirectory() as temp:
         root, project = _project(temp, approved=False)

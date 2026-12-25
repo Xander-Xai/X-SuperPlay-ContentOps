@@ -1032,3 +1032,28 @@ no alternate filename pretending to be reviewed. Changed source/claim,
 privacy review, recipe or rendered bytes invalidates the existing authority.
 Real footage and complete author review are still required; this does not
 authorize publishing.
+
+
+#### AB06 offline stock B-roll selection (Draft #423)
+
+Author a current B_ROLL context/transition SOURCE shot before seeking a
+supplement. Plan without external requests, then provide an independently
+lawfully obtained local silent clip/image and its exact public source identity:
+
+```sh
+python scripts/make_content.py broll --project <local-project> --action plan --shot-id <shot> --seconds 1 --kind video --keyword "<visual purpose>"
+python scripts/make_content.py broll --project <local-project> --action import --file <local-silent.mp4> --provider pexels_videos --provider-id <source-id> --source-url <official-page> --author "<credited creator>" --license Pexels-License --shot-id <shot> --seconds 1
+python scripts/make_content.py broll --project <local-project> --action review --asset-id <asset-id> --shot-id <shot> --seconds 1
+python scripts/make_content.py broll --project <local-project> --action select --asset-id <asset-id> --shot-id <shot> --seconds 1 --review-evidence <project-local-review>
+```
+
+The reviewer fills the returned unapproved rights template only after
+watching the whole actual clip, confirming third-party rights, relevant
+placement and absence of misleading endorsement/standalone distribution.
+No auto-signing, source audio, padding, repeated stock video or proof/demo
+substitution; actual layout, bytes and window must match. The canonical
+asset-map and authored shot are updated together; pending unused inventory
+does not change the current film. A changed clip, cue, rights or selection
+revokes the handoff. Real provider API access and downloading are blocked in
+this release; offline tests and manually supplied material are not a live
+provider or platform acceptance.

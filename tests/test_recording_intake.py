@@ -256,6 +256,38 @@ def _blocked_call(code,fn,*args,**kwargs):
         raise AssertionError("expected "+code)
 
 
+def test_recording_redaction_coordinates_are_crop_relative_at_nonzero_origin():
+    from contentops.media import recording_derivative as rd, media_paths
+    from process_utils import hidden_run
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as tmp:
+        root,project=_workspace(Path(tmp),claim_ids=["C01"])
+        raw=Path(tmp)/"crop-origin-fixture.mp4"
+        _synthetic_color_clip(raw)
+        intake=ri.intake(project,_request(raw,crop={"x":40,"y":20,"width":64,"height":48},
+                            source_ref="repo://test-fixtures/recording-visual-only",
+                            in_ms=1000,out_ms=2500),repo_root=root)
+        assert intake["verdict"]==ri.ACCEPTED,intake
+        result=rd.prepare(project,root,intake["files"][0]["asset_id"],
+                          redactions=[{"x":20,"y":10,"width":16,"height":16}])
+        output=media_paths.checked_asset_path(result["output_path"],repo_root=root,project_root=project)
+        png=Path(tmp)/"crop-relative.png"
+        proc=hidden_run(["ffmpeg","-nostdin","-v","error","-i",str(output),
+                         "-frames:v","1","-threads","1",str(png)],timeout=30)
+        assert proc.returncode==0,proc.stderr
+        with Image.open(png) as frame:
+            img=frame.convert("RGB")
+            assert img.size==(64,48)
+            assert max(img.getpixel((20,10)))<20
+            assert max(img.getpixel((35,25)))<20
+            # Source (60,30) means output (20,10); the unshifted false
+            # target (60,30) must remain the original red picture.
+            r,g,b=img.getpixel((60,30))
+            assert r>200 and g<30 and b<30,(r,g,b)
+            r,g,b=img.getpixel((18,10))
+            assert g>200 and r<30 and b<30,(r,g,b)
+
+
 def test_physical_recording_derivative_is_silent_trimmed_redacted_and_review_bound():
     from contentops.media import recording_derivative as rd
     from contentops.media import media_paths

@@ -19,6 +19,8 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
     """Check every declared visual against its recorded hash before it is used."""
     from contentops.media.local_assets import is_valid_local_preview_asset
     from contentops.media.media_paths import checked_asset_path
+    from contentops.media import stock_media
+    from contentops.media.stock_selection import selected_ids, stock_digests, verify_registered as verify_stock
     from contentops.media.recording_derivative import (raw_recording, derivative_recording,
                                                        recording_path, verify_registered, raw_source_digests)
 
@@ -36,14 +38,26 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
     root = repo_root.resolve()
     retained_raw = []
     raw_hashes=raw_source_digests(declared)
+    stock_hashes=stock_digests(declared)
+    selected_stock_ids=selected_ids(project) if any(stock_media.is_stock(row) for row in declared) else set()
+    unused_stock=[]
     for asset in declared + generated:
         if raw_recording(asset):
             # The original is retained for traceable private provenance, not
             # part of the set of visuals the script is allowed to select.
             retained_raw.append(asset["id"])
             continue
+        if stock_media.is_stock(asset) and asset["id"] not in selected_stock_ids:
+            # Pending/unselected stock remains inventory, never a usable asset
+            # and never a problem for another unrelated production.
+            unused_stock.append(asset["id"])
+            continue
         try:
             path = checked_asset_path(asset["repo_path"],repo_root=root,project_root=project)
+            if stock_media.is_stock(asset):
+                verify_stock(project,root,asset)
+            elif stock_media.stock_path(path):
+                raise ValueError("STOCK_ALIAS_REVIEW_REQUIRED")
             if derivative_recording(asset):
                 verify_registered(project,root,asset)
             elif recording_path(path,project):
@@ -55,6 +69,9 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
             problems.append(f"{asset['id']}: {reason}")
             continue
         actual = file_sha(path)
+        if actual in stock_hashes and not stock_media.is_stock(asset):
+            problems.append(f"{asset['id']}: STOCK_ALIAS_REVIEW_REQUIRED")
+            continue
         if actual in raw_hashes:
             problems.append(f"{asset['id']}: RECORDING_RAW_ALIAS_FORBIDDEN")
             continue
@@ -79,6 +96,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
         "problems": problems,
         "assets": len(verified),
         "retained_recording_sources_not_usable_as_visuals": retained_raw,
+        "unused_stock_candidates_not_usable_as_visuals":unused_stock,
     }
     write_json(project / "receipts" / "asset-manifest.json", payload)
     if problems:

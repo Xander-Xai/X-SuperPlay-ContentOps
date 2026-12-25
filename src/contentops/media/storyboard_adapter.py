@@ -194,7 +194,8 @@ def validate_visual_asset(row: Dict[str, Any], line: Dict[str, Any],
     kind = str(asset.get("type") or "").upper()
     origin = str(asset.get("origin") or "").upper()
     scope = str(asset.get("usage_scope") or "").upper()
-    stock = origin == "STOCK_PROVIDER" or kind.startswith("EXTERNAL_BROLL_")
+    from contentops.media.stock_media import is_stock
+    stock = is_stock(asset)
     generated = bool(asset.get("generated")) or kind.startswith("GENERATED") or kind in {
         "MOTION", "GENERATED_VIDEO"}
     # The rights gate may verify a source document's bytes *only* for a quote,
@@ -214,8 +215,8 @@ def validate_visual_asset(row: Dict[str, Any], line: Dict[str, Any],
         raise StoryboardContractError("VISUAL_ASSET_ROLE_FORBIDDEN")
     if stock:
         from contentops.media.stock_media import BROLL_ROLES
-        if (role not in BROLL_ROLES or roll == "A_ROLL" or reference
-                or (strict and row.get("motion_mode") != "SOURCE")):
+        if (not strict or role not in BROLL_ROLES or roll!="B_ROLL" or reference
+                or row.get("motion_mode")!="SOURCE"):
             raise StoryboardContractError("STOCK_BROLL_ILLUSTRATION_ONLY")
     if role == "proof" or (strict and role == "demo" and line.get("claim")):
         if not reference:
@@ -454,6 +455,21 @@ def _media_sha(path: Path) -> str:
     return h.hexdigest()
 
 
+def composer_duration(shot: Dict[str,Any]) -> float:
+    """One actual visible span; Easel consumes duration, not duration_s."""
+    values=[shot.get(name) for name in ("duration","duration_s") if shot.get(name) is not None]
+    if (not values or any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in values)
+            or (len(values)==2 and abs(values[0]-values[1])>.001)):
+        raise StoryboardContractError("AB_ROLL_COMPOSER_DURATION_MISMATCH")
+    seconds=float(values[0])
+    if "start" in shot or "end" in shot:
+        start,end=shot.get("start"),shot.get("end")
+        if (any(type(v) not in (int,float) or not math.isfinite(v) for v in (start,end))
+                or start<0 or abs(end-start-seconds)>.002):
+            raise StoryboardContractError("AB_ROLL_COMPOSER_SPAN_MISMATCH")
+    return seconds
+
+
 def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_root: Path,
                             *, inspect: bool, project: Path | None = None) -> Dict[str, Any]:
     """Actual source coverage cannot be inferred from a timeline or file name.
@@ -468,11 +484,9 @@ def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_ro
             or not isinstance(asset.get("sha256"), str)
             or _media_sha(path) != asset["sha256"]):
         raise StoryboardContractError("AB_ROLL_MEDIA_IDENTITY_CHANGED")
+    seconds=composer_duration(shot)
     if not shot.get("video"):
         return {"sha256": asset["sha256"], "kind": "STILL"}
-    seconds = float(shot.get("duration_s") or 0.0)
-    if not math.isfinite(seconds) or seconds <= 0:
-        raise StoryboardContractError("AB_ROLL_WINDOW_INVALID")
     if inspect:
         from contentops.media.transport import ffprobe_json
         from contentops.media.video_qc import video_timeline_check
@@ -514,6 +528,9 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
     if len(assets) != len(manifest["assets"]):
         raise StoryboardContractError("AB_ROLL_ASSET_DUPLICATE")
     validate_script_visual_assets(script, assets, claims={row["id"]:row for row in claims["claims"]})
+    from contentops.media.stock_selection import validate_plan, verify_board_timing
+    validate_plan(project,repo_root,script)
+    verify_board_timing(project,script,board)
     planned = script["visual_shots"]
     shots = board.get("shots") or []
     if ([row.get("shot_id") for row in shots] != [row["shot_id"] for row in planned]
@@ -551,6 +568,10 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
         recording = verify_selected_shot(project,repo_root,shot)
         if recording is not None:
             output[shot_id]["recording_review"] = recording
+        from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot
+        stock = verify_stock_shot(project,repo_root,shot)
+        if stock is not None:
+            output[shot_id]["stock_review"] = stock
     return output
 
 

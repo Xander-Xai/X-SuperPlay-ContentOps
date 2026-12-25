@@ -314,20 +314,29 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     return intent
 
 
-def asset_sufficiency(project: Path) -> Dict[str, Any]:
+def asset_sufficiency(project: Path,root: Path=ROOT) -> Dict[str, Any]:
     """Compare declared visuals with narration beats; never invent assets."""
     assets = _read_json(project / "sources" / "assets.json") or {}
     script = _read_json(project / "script" / "script.json") or {}
     rows = assets.get("assets") if isinstance(assets.get("assets"), list) else []
     lines = script.get("lines") if isinstance(script.get("lines"), list) else []
-    missing_ids = sorted({str(line.get("asset_id")) for line in lines
-                          if isinstance(line, dict) and line.get("asset_id")}
-                         - {str(row.get("id")) for row in rows if isinstance(row, dict)})
-    ok = bool(rows) and not missing_ids
-    return {"ok": ok, "asset_count": len(rows), "line_count": len(lines),
-            "undeclared_asset_ids": missing_ids,
-            "detail": "every narration beat has a declared asset" if ok
-                      else f"{len(missing_ids)} beat(s) have no declared asset"}
+    from contentops.media.stock_media import is_stock, is_pending_stock
+    from contentops.media.recording_derivative import raw_recording
+    from contentops.media.stock_selection import validate_plan
+    chosen=lines+(script.get("visual_shots") or [])
+    ids={str(line["asset_id"]) for line in chosen if isinstance(line,dict) and line.get("asset_id")}
+    usable=[row for row in rows if isinstance(row,dict) and not is_pending_stock(row)
+            and not raw_recording(row) and (not is_stock(row) or row.get("id") in ids)]
+    missing_ids=sorted(ids-{str(row.get("id")) for row in usable})
+    detail="every narration beat and selected visual has a declared usable asset"
+    try:
+        validate_plan(project,root,script) if lines else None
+    except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
+        return {"ok":False,"asset_count":len(usable),"line_count":len(lines),
+                "undeclared_asset_ids":missing_ids,"detail":str(exc).split(":")[0]}
+    ok=bool(usable) and not missing_ids
+    return {"ok":ok,"asset_count":len(usable),"line_count":len(lines),
+            "undeclared_asset_ids":missing_ids,"detail":detail if ok else f"{len(missing_ids)} beat(s)/visuals have no usable asset"}
 
 
 def _citation_links(text: str) -> Dict[str, str]:
@@ -539,6 +548,8 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             try:
                 active_roll = validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
                 source_only_roll = active_roll and all(row["motion_mode"] == "SOURCE" for row in script["visual_shots"])
+                from contentops.media.stock_selection import validate_plan as validate_stock_plan
+                validate_stock_plan(project,root,script)
             except StoryboardContractError as exc:
                 raise ValueError(str(exc)) from None
             plan(script, require_all=required)
@@ -997,7 +1008,7 @@ def check(project: Path, *, root: Path = ROOT,
     add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")
 
     # 4. Asset sufficiency, including the explicit MiniMax consent gate.
-    suff = asset_sufficiency(project)
+    suff = asset_sufficiency(project,root)
     policy = intent.get("asset_policy")
     if suff["ok"]:
         add("asset_sufficiency", True, suff["detail"])

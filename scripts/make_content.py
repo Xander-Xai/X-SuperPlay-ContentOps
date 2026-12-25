@@ -333,6 +333,39 @@ def cmd_run(args) -> int:
     return 0 if result.get("state") == expected_state else 1
 
 
+def cmd_broll(args) -> int:
+    """Use only the existing local inventory/cache and named placement review."""
+    from contentops.media import stock_selection as stock
+    from contentops.media.checkout_guard import ensure_writable_checkout
+    project=_project(args.project)
+    try:
+        action=args.action
+        if action in {"import","select"}:
+            ensure_writable_checkout(project,repo_root=ROOT)
+        if action=="inventory":
+            result=stock.inventory(project,ROOT)
+        elif action=="plan":
+            result=stock.plan_cached(project,ROOT,args.shot_id,args.seconds,args.keyword or "",kind=args.kind)
+        elif action=="import":
+            if not all((args.file,args.provider,args.provider_id,args.source_url,args.author,args.license)):
+                raise ValueError("STOCK_EXPLICIT_LOCAL_SOURCE_REQUIRED")
+            result=stock.import_local(project,ROOT,Path(args.file),provider=args.provider,provider_id=args.provider_id,
+                                      source_url=args.source_url,author=args.author,license_id=args.license,
+                                      shot_id=args.shot_id,seconds=args.seconds)
+        elif action=="review":
+            result=stock.review_candidate(project,ROOT,args.asset_id,args.shot_id,args.seconds)
+        else:
+            if not args.review_evidence:
+                raise ValueError("STOCK_NAMED_RIGHTS_REVIEW_REQUIRED")
+            result=stock.select_reviewed(project,ROOT,args.asset_id,args.shot_id,args.seconds,args.review_evidence)
+        console_io.emit_json(result,indent=2)
+        return 0
+    except (ValueError,RuntimeError,OSError,KeyError,TypeError,AttributeError) as exc:
+        console_io.emit_json({"state":"BLOCKED","code":"STOCK_BROLL_BLOCKED",
+                              "reason":str(exc).split(":")[0],"requests":0,"publish_authorized":False},indent=2)
+        return BLOCKED_EXIT
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -365,6 +398,23 @@ def build_parser():
     common(status)
     status.set_defaults(func=cmd_status)
 
+    broll = sub.add_parser("broll",help="offline stock B-roll candidate, named review and placement")
+    common(broll)
+    broll.add_argument("--action",choices=("inventory","plan","import","review","select"),default="inventory")
+    broll.add_argument("--shot-id")
+    broll.add_argument("--seconds",type=float)
+    broll.add_argument("--kind",choices=("image","video"),default="video")
+    broll.add_argument("--keyword")
+    broll.add_argument("--file")
+    broll.add_argument("--provider")
+    broll.add_argument("--provider-id")
+    broll.add_argument("--source-url")
+    broll.add_argument("--author")
+    broll.add_argument("--license")
+    broll.add_argument("--asset-id")
+    broll.add_argument("--review-evidence")
+    broll.set_defaults(func=cmd_broll)
+
     run = sub.add_parser("run", help="check gates, then produce")
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
@@ -381,8 +431,9 @@ def main(argv=None) -> int:
     # overrides an existing variable and refuses a Git-tracked file.
     from contentops.media.credentials import load_local_env_file
 
-    load_local_env_file(ROOT / ".env")
     args = build_parser().parse_args(argv)
+    if args.command!="broll":
+        load_local_env_file(ROOT / ".env")
     try:
         return args.func(args)
     except gates.GateError as exc:

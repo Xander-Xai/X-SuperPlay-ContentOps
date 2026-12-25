@@ -53,6 +53,8 @@ def stage_script(
     from contentops.media.storyboard_adapter import validate_script_visual_assets, StoryboardContractError
     try:
         validate_script_visual_assets(script, assets, claims=known)
+        from contentops.media.stock_selection import validate_plan
+        validate_plan(project,repo_root,script)
         for row in script.get("visual_shots") or script["lines"]:
             asset = assets[row["asset_id"]]
             if derivative_recording(asset):

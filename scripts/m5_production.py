@@ -492,6 +492,8 @@ def check_cue_production_inputs(project: Path, config: Dict[str, Any],
     required = is_video_slot_project(project, config)
     try:
         validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
+        from contentops.media.stock_selection import validate_plan as validate_stock_plan
+        validate_stock_plan(project,ROOT,script)
         plan(script, require_all=required)
         rows = caption_rows(script, require_bilingual=required)
         if rows is not None:
@@ -508,7 +510,7 @@ def check_cue_production_inputs(project: Path, config: Dict[str, Any],
         require_review(script, provider or "sapi", narration_audio, narration_receipt,
                        sha256=_sha256, duration=_duration, require_all=required,
                        blocked_error=M5Blocked)
-    except (StoryboardContractError, ValueError, TypeError, KeyError, OSError) as exc:
+    except (StoryboardContractError, ValueError, TypeError, KeyError, OSError, RuntimeError) as exc:
         raise M5Blocked(str(exc)) from None
 
 

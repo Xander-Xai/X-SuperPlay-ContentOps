@@ -170,3 +170,8 @@ worse than a red one, because it moves the lie into the machine-checked column.
   is the template.
 - **Quarterly:** delete documents that no longer earn their place. Delete before
   Expand.
+
+
+The video A/B-roll SPEC track also covers the stock-selection adapter, its
+canonical authoring/preflight/production entry points and current-review input
+identity. An unselected candidate is not a production or publication claim.

@@ -243,12 +243,17 @@ def stage_storyboard(
         from contentops.media.storyboard_adapter import check_roll_media_window
         try:
             from contentops.media.recording_derivative import verify_selected_shot
+            from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot, validate_plan
+            validate_plan(project,repo_root,script)
             for shot in shots:
                 shot["source_window"] = check_roll_media_window(shot, assets[shot["asset_id"]],
                                                                  repo_root, inspect=True,project=project)
                 recording = verify_selected_shot(project,repo_root,shot)
                 if recording is not None:
                     shot["recording_review"] = recording
+                stock=verify_stock_shot(project,repo_root,shot)
+                if stock is not None:
+                    shot["stock_review"]=stock
         except (StoryboardContractError, OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
             raise blocked_error(str(exc)) from None
     if set(imported_clips) - {str(shot.get("shot_id") or "") for shot in shots}:

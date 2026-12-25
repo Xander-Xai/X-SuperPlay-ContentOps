@@ -318,13 +318,16 @@ def check(
         except (OSError, ValueError) as exc:
             return _blocked("ASSETS_INVALID", f"{manifest_path.as_posix()}: {exc}")
     from contentops.media.recording_derivative import verify_selected_shot
+    from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot, verify_board as verify_stock_board
     root = repo_root or Path(__file__).resolve().parents[3]
     try:
         for shot in storyboard.get("shots") or []:
             if isinstance(shot,dict):
                 verify_selected_shot(project,root,shot)
+                verify_stock_shot(project,root,shot)
+        verify_stock_board(project,root,storyboard)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):
-        return _blocked("RECORDING_SELECTED_DERIVATIVE_UNVERIFIED",
-                        "real recording duration requires a current, reviewed physical derivative")
+        return _blocked("SELECTED_VISUAL_SOURCE_UNVERIFIED",
+                        "recording and stock visual duration require a current reviewed asset")
     return measure(storyboard, output_duration_s=output_duration_s, assets=assets,
                    min_ratio=min_ratio)

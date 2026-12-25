@@ -724,3 +724,21 @@ python scripts/ingest_recording.py --project <本地项目> --register-cut <派�
 
 已登记派生 ID 才能填入原 asset-map 与同一事实的 SOURCE 镜头，原件、旁路别名、原件音轨不能入镜。
 源/事实/审核/转换参数与真实派生改变即失效。真实本人录屏和完整审核仍必需，不授权发布。
+
+
+#### AB06 本地图库 B-roll 选镜（Draft #423）
+
+先声明本期 B_ROLL 的 context/transition、SOURCE 及用途，后查候选；不触发外部请求。
+只接收本人已合法取得的本地静音文件和真实官方来源身份：
+
+```sh
+python scripts/make_content.py broll --project <本地项目> --action plan --shot-id <镜头ID> --seconds 1 --kind video --keyword "<镜头用途>"
+python scripts/make_content.py broll --project <本地项目> --action import --file <本地静音片.mp4> --provider pexels_videos --provider-id <来源ID> --source-url <官方源页> --author "<作者>" --license Pexels-License --shot-id <镜头ID> --seconds 1
+python scripts/make_content.py broll --project <本地项目> --action review --asset-id <素材ID> --shot-id <镜头ID> --seconds 1
+python scripts/make_content.py broll --project <本地项目> --action select --asset-id <素材ID> --shot-id <镜头ID> --seconds 1 --review-evidence <项目内审核路径>
+```
+
+完整观看实际素材后由真实审核人填写未批准权利模板，核实第三方许可、关联语境、无误导背书及独立素材原样分发。
+禁止代签、原声、补帧循环/重复库存视频和冒充 proof/demo，实测画幅、字节及片段时长须与本期用途一致；
+更新现有 asset-map 及作者分镜，未选库存不影响当前成片。更换素材、用途、权利及镜头重新核验。
+真实图库API与自动下载仍阻断；本地测试不替代真实供应商权益或平台验收。

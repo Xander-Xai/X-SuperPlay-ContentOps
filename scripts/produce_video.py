@@ -133,6 +133,21 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
             json.dumps(manifest, ensure_ascii=False, sort_keys=True,
                        separators=(",", ":")) + "\n"
         ).encode("utf-8")
+    from contentops.media import stock_selection, stock_media
+    from contentops.media.media_paths import checked_asset_path
+    current_stock_ids = set()
+    if assets_path.is_file() or normalized_assets_manifest is not None:
+        try:
+            checked_manifest = json.loads(normalized_assets_manifest if normalized_assets_manifest is not None
+                                          else assets_path.read_text(encoding="utf-8"))
+            stock_projection = stock_selection.production_manifest_bytes(project, checked_manifest)
+            if stock_projection is not None:
+                normalized_assets_manifest = stock_projection
+                current_stock_ids = stock_selection.selected_ids(project)
+        except (ValueError, OSError, TypeError, AttributeError):
+            # Preserve original identity on malformed files; the existing
+            # production preflight rejects them rather than granting rights.
+            pass
     candidates = [
         project / "project.yaml",
         project / "00_brief" / "brief.json",
@@ -158,11 +173,26 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                     and (asset.get("id") in local_source_ids
                          or asset.get("derived_from_asset_id") in local_source_ids)):
                 continue
+            if isinstance(asset, dict) and stock_media.is_stock(asset):
+                if asset.get("id") not in current_stock_ids:
+                    continue
+                for ref in (asset.get("source_provenance"), (asset.get("rights") or {}).get("review_evidence")):
+                    if ref:
+                        try:
+                            candidates.append(stock_selection._safe(project, ref))
+                        except (ValueError, OSError):
+                            pass
             reference = asset.get("repo_path") if isinstance(asset, dict) else None
             if reference:
-                candidate = (ROOT / str(reference)).resolve()
-                if _relative_to_root(candidate) is not None:
-                    candidates.append(candidate)
+                if str(reference).startswith("project://"):
+                    try:
+                        candidates.append(checked_asset_path(str(reference), repo_root=ROOT, project_root=project))
+                    except (ValueError, OSError):
+                        pass
+                else:
+                    candidate = (ROOT / str(reference)).resolve()
+                    if _relative_to_root(candidate) is not None:
+                        candidates.append(candidate)
     project_yaml = project / "project.yaml"
     if project_yaml.is_file():
         try:

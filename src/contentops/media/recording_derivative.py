@@ -630,13 +630,16 @@ def verify_selected_shot(project: Path, root: Path, shot: dict) -> dict | None:
     _, assets = _rows(project)
     row = assets.get(shot.get("asset_id"))
     if (not row or not derivative_recording(row) or row["repo_path"] != label
-            or shot.get("source") != label or shot.get("audio_mode") != "dub"
+            or shot.get("video")!=label or shot.get("source") != label or shot.get("audio_mode") != "dub"
             or (shot.get("image") is not None and shot["image"] != label)
             or shot.get("motion_mode") != "SOURCE" or shot.get("roll") not in ("A_ROLL","B_ROLL")
             or shot.get("claim") not in row.get("claim_ids",[])):
         _fail("RECORDING_SELECTED_DERIVATIVE_REQUIRED")
-    duration=shot.get("duration_s",shot.get("duration"))
-    if (type(duration) not in (int,float) or not math.isfinite(duration) or duration<=0
-            or duration>float(row["duration_s"])+.002):
+    from contentops.media.storyboard_adapter import composer_duration, StoryboardContractError
+    try:
+        duration=composer_duration(shot)
+    except StoryboardContractError as exc:
+        _fail(str(exc))
+    if duration>float(row["duration_s"])+.002:
         _fail("RECORDING_SELECTED_WINDOW_EXCEEDS_REVIEWED_CLIP")
     return verify_registered(project,root,row,require_ledger=True)

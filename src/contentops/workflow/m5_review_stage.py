@@ -61,6 +61,13 @@ def delivery_context(project: Path, root: Path) -> dict | None:
             "00_brief/brief.json", "00_brief/evidence-pack.json", "00_brief/source-permissions.json",
             "sources/assets.json", "sources/source-refs.json", "script/asset-map.json",
             "script/storyboard.json")}
+        manifest_path = project / "sources/assets.json"
+        if manifest_path.is_file():
+            from contentops.media.stock_selection import production_manifest_bytes
+            stock_projection = production_manifest_bytes(
+                project, json.loads(manifest_path.read_text(encoding="utf-8")))
+            if stock_projection is not None:
+                authority["sources/assets.json"] = hashlib.sha256(stock_projection).hexdigest()
         slot = None
         research = None
         from contentops.platforms.adaptation import is_video_slot_project

@@ -677,10 +677,16 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         # composer. Project-local logical paths become host paths in the
         # ephemeral execution plan, never in the authored storyboard/receipt.
         from contentops.media.recording_derivative import verify_selected_shot
+        from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot, verify_board as verify_stock_board
         from contentops.media.media_paths import checked_asset_path, is_logical_path
         try:
-            for authored,rendered in zip(json.loads(source_bytes.decode("utf-8")).get("shots",[]),no_sub["shots"]):
+            authored_board=json.loads(source_bytes.decode("utf-8"))
+            contains_stock=verify_stock_board(project,ROOT,authored_board)
+            if contains_stock and not sub_rel and has_captions:
+                raise ValueError("STOCK_REVIEWED_TIMELINE_CAPTION_TRACK_REQUIRED")
+            for authored,rendered in zip(authored_board.get("shots",[]),no_sub["shots"]):
                 verify_selected_shot(project,ROOT,authored)
+                verify_stock_shot(project,ROOT,authored)
                 key = "video" if rendered.get("video") else "image"
                 value = rendered.get(key)
                 if isinstance(value,str) and is_logical_path(value):
@@ -689,8 +695,8 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     if key == "video" and rendered.get("image") == value:
                         rendered["image"] = str(actual)
         except (ValueError,OSError,RuntimeError,KeyError,TypeError):
-            return {"status":"BLOCKED","stage":"recording_derivative",
-                    "reason":"RECORDING_SELECTED_DERIVATIVE_UNVERIFIED","compose_attempt":run}
+            return {"status":"BLOCKED","stage":"visual_source_review",
+                    "reason":"SELECTED_RECORDING_OR_STOCK_UNVERIFIED","compose_attempt":run}
         if candidate_dir is None:
             env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
         else:
@@ -1091,8 +1097,11 @@ def _candidate_inputs(project: Path) -> tuple[dict, list[dict], str]:
         return str(path)
 
     from contentops.media.recording_derivative import verify_selected_shot
+    from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot, verify_board as verify_stock_board
+    verify_stock_board(project,ROOT,storyboard)
     for shot in shots:
         verify_selected_shot(project,ROOT,shot)
+        verify_stock_shot(project,ROOT,shot)
         # Upstream prefers video when both fields are present.
         media_key = "video" if shot.get("video") else "image"
         shot[media_key] = resolve_media(shot.get(media_key), "visual")
