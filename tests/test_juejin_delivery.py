@@ -93,6 +93,10 @@ def test_render_preview_html(tmp_path: Path) -> None:
     assert "人工智能" in preview
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("juejin")
 def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     import json
     from contentops.platforms.delivery_gate import Decision, REFUSED
@@ -127,6 +131,7 @@ def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> Non
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("juejin")
 def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io

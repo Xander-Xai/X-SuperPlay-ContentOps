@@ -160,7 +160,7 @@ def test_batch_deliver_four_stage_single_session(tmp_path: Path, monkeypatch) ->
 
 def test_batch_deliver_skips_bridge_when_wechatsync_blocked(tmp_path: Path, monkeypatch) -> None:
     root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
-    args = _orchestration_manifest_args(manifest_path, monkeypatch, ["zhihu", "csdn", "juejin"])
+    args = _orchestration_manifest_args(manifest_path, monkeypatch, ["zhihu", "csdn", "juejin"], reject={"zhihu", "csdn"})
 
     def _fail_dry(argv, *, session=None):
         return 2
@@ -291,11 +291,21 @@ def _fake_orchestration_receipt(pid, argv, mode):
     receipt.write_text(json.dumps({"fixture": mode}), encoding="utf-8")
 
 
-def _orchestration_manifest_args(manifest_path, monkeypatch, platforms):
+def _orchestration_manifest_args(manifest_path, monkeypatch, platforms, reject=()):
     # Stage ordering test doubles only; actual review and receipt binding are
     # exercised by the end-to-end tests in test_batch_authority.py.
-    def authority(entry, context):
-        return {"manifest_sha256": context["manifest_sha256"], "target": entry["key"]}, batch_deliver._current_metadata(entry)
+    def authority(entry, context, *, preview_required=True):
+        if entry["platform_id"] in reject:
+            raise batch_deliver.BatchRefusal("CURRENT_NAMED_LOCAL_PREVIEW_REVIEW_REQUIRED")
+        return {"manifest_sha256": context["manifest_sha256"], "target": entry["key"],
+                "handoff_receipt_sha256": "f" * 64}, batch_deliver._current_metadata(entry)
+    @contextlib.contextmanager
+    def fixture_scope(*_a, **_kw):
+        yield
+    # The separately verified real scope is tested in test_batch_authority;
+    # here only orchestrator stage ordering is under the microscope.
+    monkeypatch.setattr(batch_deliver.delivery_gate, "reviewed_draft_execution", fixture_scope)
+    monkeypatch.setattr(batch_deliver.delivery_gate, "require_formal_draft", lambda *_a, **_kw: None)
     monkeypatch.setattr(batch_deliver, "_formal_authority", authority)
     monkeypatch.setattr(batch_deliver.visual_evidence, "current_receipt_kind",
                         lambda *_: "LOCAL_PREVIEW")

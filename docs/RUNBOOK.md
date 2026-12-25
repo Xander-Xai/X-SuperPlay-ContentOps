@@ -527,11 +527,10 @@ python scripts\graphic_studio.py --help
   and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
   Execute one account per batch and provide `--confirm-account platform:actual_handle` for
   every selected platform after checking the actual platform login. The observed handle must match
-  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`. For non-X formal draft batches, use `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <name> --confirm-account platform:actual_handle --execute` only after verifying channel permission and current copy, creator-grill, writing context and actual image/rights approvals. Legacy `--root --execute` blocks non-X; omit execute for local preview. Preview and execution share the checkout mutex; reconcile prior or uncertain drafts without resending.
+  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`. For non-X formal draft batches, use `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <name> --confirm-account platform:actual_handle --execute` after verifying real channel permission and current copy, creator-grill, writing context and actual image/rights approvals. Prepare and open the local rendition, then independently confirm its exact target using `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <name> --confirm`. Execute consumes that reviewed preview rather than replacing it. Legacy root/native execute, standalone WeChat publish and Node upload refuse; omit execute for preview. Named operator attestation is not machine-verified platform eligibility. Preview and execution share the checkout mutex; reconcile prior or uncertain drafts without resending.
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
-  regeneration flags. An explicit regen flag during execute may create an image, after which the
-  image review gate blocks draft creation until that image is reviewed. Do not use
+  regeneration flags. Formal execute refuses regeneration; separately generate and review the new assets and actual local rendition. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
 - `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before

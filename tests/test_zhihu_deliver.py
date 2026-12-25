@@ -111,6 +111,10 @@ def test_zhihu_deliver_dry_run_end_to_end(tmp_path: Path) -> None:
     assert (tmp_path / "preview-zhihu.html").is_file()
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("zhihu")
 def test_zhihu_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     from contentops.platforms.delivery_gate import Decision, REFUSED
 
@@ -133,6 +137,7 @@ def test_zhihu_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("zhihu")
 def test_zhihu_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -258,6 +263,7 @@ def test_zhihu_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> None
     assert receipt["production_ready"] is False
 
 
+@legacy_transport_unit_authority("zhihu")
 def test_zhihu_readback_title_mismatch_fails_verification(tmp_path: Path) -> None:
     import contextlib
     import io

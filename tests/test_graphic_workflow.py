@@ -984,7 +984,7 @@ def test_draft_attempt_never_resends_unknown_and_does_not_reclassify_failures():
 def test_concurrent_platform_reconciliation():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from contentops.platforms.draft_attempts import reconcile_draft, submit_platform_draft_once
+    from contentops.platforms.draft_attempts import reconcile_draft, submit_draft_once
 
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor() as pool:
         root = Path(tmp)
@@ -1000,17 +1000,17 @@ def test_concurrent_platform_reconciliation():
             raise TimeoutError()
 
         kwargs = dict(state_root=root / "state", platform="zhihu", account="one",
-                      article=article, title="article", send=send)
-        first = pool.submit(submit_platform_draft_once, **kwargs)
+                      article=article, title="article", cover=None, send=send)
+        first = pool.submit(submit_draft_once, **kwargs)
         assert started.wait(3)
         try:
-            assert submit_platform_draft_once(**kwargs)["status"] == "reconciliation_required"
+            assert submit_draft_once(**kwargs)["status"] == "reconciliation_required"
         finally:
             release.set()
         assert first.result()["status"] == "unknown_outcome"
         reconcile_draft(next((root / "state").iterdir()), reviewer="operator",
                         confirmed_url="https://example.org/drafts/123")
-        assert submit_platform_draft_once(**kwargs)["status"] == "manually_reconciled"
+        assert submit_draft_once(**kwargs)["status"] == "manually_reconciled"
         assert calls == [1]
 
 

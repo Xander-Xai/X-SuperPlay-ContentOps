@@ -285,6 +285,10 @@ def _renditions(project, receipt):
             refs = [receipt.get("preview_html"), receipt.get("delivery_card")]
     else:
         refs = [receipt.get(fixed.get(platform, ""))]
+        if platform == "wechat_article" and receipt.get("article_json_path"):
+            refs.append(receipt["article_json_path"])
+        if platform == "zhihu" and receipt.get("zhihu_html_path"):
+            refs.append(receipt["zhihu_html_path"])
         if receipt.get("preview_html") and receipt.get("preview_html") not in refs:
             refs.append(receipt["preview_html"])
     if not refs or not refs[0]:
@@ -296,7 +300,7 @@ def _renditions(project, receipt):
         if ref.startswith("project://"):
             ref = ref[len("project://"):]
         path = safe_path(project, ref)
-        if path is None or not path.is_file() or not path.stat().st_size:
+        if path is None or path != (project / ref).absolute() or not path.is_file() or not path.stat().st_size:
             return {}
         result[path.relative_to(project).as_posix()] = _digest(path)
     return result

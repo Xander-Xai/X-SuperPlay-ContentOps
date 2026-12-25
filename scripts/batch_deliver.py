@@ -41,7 +41,7 @@ import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import zhihu_deliver  # noqa: E402
-from contentops.platforms import graphic_specs, graphic_brief, wcs_bridge
+from contentops.platforms import delivery_gate, graphic_specs, graphic_brief, wcs_bridge
 from contentops.graphic import visual_evidence  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
@@ -238,25 +238,12 @@ def _sha(path: Path) -> str:
 
 @contextmanager
 def _execution_lock(root: Path):
-    """One external batch per checkout, including preparation and browser use.
-
-    The empty local lock is an execution mutex, not authorization or a ledger.
-    An abandoned lock after a crash requires operator reconciliation, never
-    automatic stealing based on an assumed timeout.
-    """
-    runtime = Path(root).resolve() / ".runtime"
-    if runtime.is_symlink() or (runtime.exists() and not runtime.is_dir()):
-        raise BatchRefusal("BATCH_LOCK_PATH_INVALID")
-    runtime.mkdir(parents=True, exist_ok=True)
-    lock = runtime / "graphic-batch-execution.lock"
+    # Same process-local mutex used by all formal native/transport calls.
     try:
-        lock.mkdir(mode=0o700)
-    except FileExistsError:
-        raise BatchRefusal("BATCH_EXTERNAL_EXECUTION_BUSY") from None
-    try:
-        yield
-    finally:
-        lock.rmdir()
+        with delivery_gate.graphic_batch_lock(root):
+            yield
+    except delivery_gate.DraftAuthorityError as exc:
+        raise BatchRefusal(exc.code) from None
 
 
 def _manifest_file(raw: str) -> Path:
@@ -378,62 +365,13 @@ def _current_metadata(entry: dict[str, Any]) -> dict[str, Any]:
         raise BatchRefusal("TARGET_COPY_UNREADABLE") from None
 
 
-def _formal_authority(entry: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Current named manifest target, actual review/rights, and exact source bytes."""
-    import graphic_daily
-    from contentops.workflow import copy_review
-    manifest_path = context["path"]
-    if manifest_path.is_symlink() or _sha(manifest_path) != context["manifest_sha256"]:
-        raise BatchRefusal("BATCH_MANIFEST_CHANGED")
-    project = Path(entry["project_dir"])
-    # A nested daily manifest must not silently replace the explicitly selected
-    # authority used by platform-specific research/copy review resolution.
-    for ancestor in (project, *project.parents):
-        if ancestor == manifest_path.parent:
-            break
-        if (ancestor / "daily-manifest.json").exists() or (ancestor / "daily-manifest.json").is_symlink():
-            raise BatchRefusal("TARGET_MANIFEST_AMBIGUOUS")
-    if not {"creator_grill", "visual_evidence"}.issubset(context["required_gates"]):
-        raise BatchRefusal("CURRENT_MANIFEST_GATES_REQUIRED")
-    metadata = _current_metadata(entry)
-    if (metadata.get("account_slug") != entry["account"]
-            or metadata.get("content_id") != entry["content_id"]
-            or metadata.get("platform") not in {None, entry["platform_id"]}):
-        raise BatchRefusal("TARGET_IDENTITY_MISMATCH")
-    if metadata.get("visual_evidence_required") is not True:
-        raise BatchRefusal("CURRENT_VISUAL_CONTRACT_REQUIRED")
-    research = graphic_daily.private_path(ROOT, entry["research_project"])
-    if graphic_brief.resolve_research_project(project, metadata, root=ROOT) != research:
-        raise BatchRefusal("TARGET_RESEARCH_MANIFEST_MISMATCH")
-    upstream = graphic_brief.upstream_review_state(
-        project, metadata, require=True, research_project=research, root=ROOT,
-    )
-    if not upstream.get("ok") or upstream.get("status") != "APPROVED":
-        raise BatchRefusal("CURRENT_UPSTREAM_COPY_REVIEW_REQUIRED")
-    review = upstream.get("copy_review") or {}
-    grill = upstream.get("creator_grill") or {}
-    research_state = upstream.get("research") or {}
-    if not review.get("reviewer") or not review.get("copy_sha256") or not grill.get("ok"):
-        raise BatchRefusal("CURRENT_NAMED_REVIEW_REQUIRED")
-    writing = graphic_brief.writing_context_state(
-        project, {**metadata, "platform": entry["platform_id"]}, root=ROOT, required_override=True,
-    )
-    if not writing.get("ok") or not writing.get("context_sha256"):
-        raise BatchRefusal("CURRENT_WRITING_CONTEXT_REQUIRED")
-    if not graphic_brief.image_review_evidence(project, metadata, root=ROOT).get("ok"):
-        raise BatchRefusal("CURRENT_VISUAL_RIGHTS_REVIEW_REQUIRED")
-    stamp = {
-        "manifest_sha256": context["manifest_sha256"], "account": entry["account"],
-        "platform_id": entry["platform_id"], "content_id": entry["content_id"],
-        "reviewed_copy_sha256": review["copy_sha256"],
-        "semantic_sha256": copy_review.delivery_semantic_fingerprint(project, metadata),
-        "research_sha256": research_state.get("artifacts_sha256"),
-        "creator_grill_sha256": grill.get("grill_sha256"),
-        "writing_context_sha256": writing["context_sha256"],
-        "confirmed_by": context["confirmed_by"], "observed_handle": context["observed"][entry["platform_id"]],
-        "machine_verified_account": False,
-    }
-    return stamp, metadata
+def _formal_authority(entry: dict[str, Any], context: dict[str, Any], *, preview_required=True):
+    """Delegate to the sole current manifest authority (no batch-only bypass)."""
+    try:
+        return delivery_gate._current_formal_stamp(ROOT, entry, context,
+                                                  preview_required=preview_required)
+    except delivery_gate.DraftAuthorityError as exc:
+        raise BatchRefusal(exc.code) from None
 
 
 def _receipt_document(path: Path) -> dict[str, Any] | None:
@@ -511,6 +449,10 @@ def _build_argv(
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
+    elif platform_id == "toutiao":
+        # The native HTML is the reviewed artifact. Optional browser screenshots
+        # are separately requested, not an implicit batch dependency.
+        argv.append("--skip-preview-png")
     if require_upstream_review:
         argv.append("--require-upstream-review")
     if platform_id == "x" and require_ready:
@@ -529,10 +471,9 @@ def _invoke_platform(
     require_upstream_review: bool,
     require_ready: bool = False,
     session: dict[str, Any] | None = None,
-    authority: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    if execute and platform_id != "x" and not authority:
-        raise BatchRefusal("CURRENT_MANIFEST_AUTHORITY_REQUIRED")
+    if execute and platform_id != "x":
+        delivery_gate.require_formal_draft(platform_id, platform_dir)
     mod = MODULES[platform_id]
     use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
     argv = _build_argv(
@@ -821,7 +762,9 @@ def _run(args) -> int:
             receipt_path = _receipt_path(pid, pdir, x_id)
             prior = _receipt_document(receipt_path)
             if args.execute and pid != "x":
-                stamp, metadata = _formal_authority(entry, context)
+                # A previous successful delivery replaces the preview receipt;
+                # verify the signed old rendition/source before reuse instead.
+                stamp, metadata = _formal_authority(entry, context, preview_required=False)
                 authority_by_key[key], metadata_by_key[key] = stamp, metadata
             elif args.execute:
                 metadata_by_key[key] = _current_metadata(entry)
@@ -849,18 +792,22 @@ def _run(args) -> int:
                                           "duration_s": 0.0, "error": "", "reused_existing": True}
                     continue
                 raise BatchRefusal("EXISTING_EXTERNAL_DRAFT_OR_ATTEMPT_RECONCILE")
-            res = _invoke_platform(
-                pid, pdir, execute=False, x_id=x_id,
-                require_upstream_review=require_upstream_review,
-                require_ready=bool(args.manifest or args.execute),
-            )
-            res["stage"], res["target"] = stage, key
-            if res["ok"] and key in authority_by_key:
-                current = _receipt_document(receipt_path)
-                row = {"platform": pid, "account": entry["account"], "content_id": entry["content_id"]}
-                if not current or visual_evidence.current_receipt_kind(
-                        pdir, metadata_by_key[key], current, row) != "LOCAL_PREVIEW":
-                    res = _failure_result(entry, "CURRENT_LOCAL_PREVIEW_REQUIRED", stage=stage)
+            if args.execute and key in authority_by_key:
+                # Formal execute uses the EXISTING human-reviewed actual
+                # preview; re-rendering here would invalidate its signature.
+                stamp, current_metadata = _formal_authority(entry, context, preview_required=True)
+                if stamp != authority_by_key[key]:
+                    raise BatchRefusal("CURRENT_AUTHORITY_CHANGED")
+                metadata_by_key[key] = current_metadata
+                res = {"target": key, "platform_id": pid, "stage": stage, "ok": True,
+                       "returncode": 0, "duration_s": 0.0, "error": "",
+                       "evidence_kind": "REVIEWED_LOCAL_PREVIEW",
+                       "receipt_sha256": stamp["handoff_receipt_sha256"]}
+            else:
+                res = _invoke_platform(pid, pdir, execute=False, x_id=x_id,
+                                       require_upstream_review=require_upstream_review,
+                                       require_ready=bool(args.manifest or args.execute))
+                res["stage"], res["target"] = stage, key
         except (BatchRefusal, ValueError, OSError, KeyError, TypeError) as exc:
             res = _failure_result(entry, exc.code if isinstance(exc, BatchRefusal)
                                   else "CURRENT_TARGET_AUTHORITY_UNREADABLE", stage=stage)
@@ -873,7 +820,7 @@ def _run(args) -> int:
     exec_results: dict[str, dict[str, Any]] = dict(reused)
     bridge_sessions_opened = 0
 
-    def _eligible(key):
+    def _eligible(key, *, preview_required=True):
         entry = entry_by_key[key]
         pid = entry["platform_id"]
         if pid == "x":
@@ -882,7 +829,7 @@ def _run(args) -> int:
                 return False
             return True
         try:
-            stamp, _ = _formal_authority(entry, context)
+            stamp, _ = _formal_authority(entry, context, preview_required=preview_required)
             if stamp != authority_by_key.get(key):
                 raise BatchRefusal("CURRENT_AUTHORITY_CHANGED")
             return True
@@ -905,12 +852,20 @@ def _run(args) -> int:
             if pid != "x" and _external_history(prior):
                 raise BatchRefusal("EXISTING_EXTERNAL_DRAFT_OR_ATTEMPT_RECONCILE")
             previous_digest = _sha(receipt_path) if prior else None
-            res = _invoke_platform(pid, pdir, execute=True, x_id=x_id,
-                                   require_upstream_review=True, require_ready=True, session=session,
-                                   authority=authority_by_key.get(key))
             if pid != "x":
-                if not _eligible(key):
-                    return {**_failure_result(entry, "RECONCILIATION_REQUIRED_AUTHORITY_CHANGED", stage=stage), "external_attempted": True}
+                with delivery_gate.reviewed_draft_execution(ROOT, entry, context, authority_by_key[key]):
+                    res = _invoke_platform(pid, pdir, execute=True, x_id=x_id,
+                                           require_upstream_review=True, require_ready=True, session=session)
+                # The adapter has replaced its canonical preview receipt with a
+                # terminal result. The independent signed source/rendition and
+                # current manifest still must agree; never pretend a stale
+                # approved preview remains the terminal receipt.
+                if not _eligible(key, preview_required=False):
+                    return {**_failure_result(entry, "RECONCILIATION_REQUIRED_AUTHORITY_CHANGED", stage=stage),
+                            "external_attempted": True}
+            else:
+                res = _invoke_platform(pid, pdir, execute=True, x_id=x_id,
+                                       require_upstream_review=True, require_ready=True, session=session)
             new_doc = _receipt_document(receipt_path)
             if res["ok"]:
                 meta = _current_metadata(entry)
@@ -923,8 +878,8 @@ def _run(args) -> int:
                 res["external_attempted"] = True
                 res["authority"] = authority_by_key[key]
             return res
-        except (BatchRefusal, ValueError, OSError, KeyError, TypeError) as exc:
-            return _failure_result(entry, exc.code if isinstance(exc, BatchRefusal)
+        except (BatchRefusal, delivery_gate.DraftAuthorityError, ValueError, OSError, KeyError, TypeError) as exc:
+            return _failure_result(entry, exc.code if isinstance(exc, (BatchRefusal, delivery_gate.DraftAuthorityError))
                                    else "CURRENT_HANDOFF_RECEIPT_UNREADABLE", stage=stage)
 
     if args.execute:

@@ -20,7 +20,7 @@ from contentops.graphic_article_images import article_image_refs
 from contentops.graphic import visual_evidence
 from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
-from contentops.workflow import creator_grill, preresearch, shared_copy  # noqa: E402
+from contentops.workflow import copy_review, creator_grill, preresearch, shared_copy  # noqa: E402
 
 SCHEMA = "contentops.graphic-daily/v1"
 ACCOUNTS = ("x-superplay-1024", "x-superplay-future-intelligence")
@@ -711,12 +711,13 @@ def scaffold(root, manifest_path, *, confirm=False):
 
 
 def _manifest_target(root, manifest_path, platform, account):
-    manifest_input = Path(manifest_path)
+    manifest_input = Path(manifest_path).absolute()
     if manifest_input.is_symlink():
         raise ValueError("manifest symlinks are not accepted by review commands")
-    manifest_path = manifest_input.resolve()
-    relative = manifest_path.relative_to(Path(root).resolve()).as_posix()
-    private_path(root, relative)
+    relative = manifest_input.relative_to(Path(root).resolve()).as_posix()
+    manifest_path = private_path(root, relative)
+    if manifest_path != manifest_input:
+        raise ValueError("manifest symlinks are not accepted by review commands")
     if manifest_path.name != "daily-manifest.json":
         raise ValueError("review commands require a regular daily-manifest.json")
     manifest = shared_copy.document(manifest_path)
@@ -745,7 +746,153 @@ def _write_manifest(manifest_path, manifest):
             temp.unlink()
 
 
+def delivery_receipt_path(project, row):
+    platform, content_id = row["platform"], row["content_id"]
+    rel = (f"deliveries/{content_id}/x-delivery-receipt.json" if platform == "x" else
+           "receipts/weibo-delivery-receipt.json" if platform == "weibo" else
+           f"{'gzh' if platform == 'wechat_article' else platform}-delivery-receipt.json")
+    path = Path(project) / rel
+    if path.is_symlink() or path.resolve() != path.absolute():
+        raise ValueError("TARGET_RECEIPT_PATH_REFUSED")
+    if Path(project).resolve() not in path.resolve().parents:
+        raise ValueError("TARGET_RECEIPT_PATH_REFUSED")
+    return path
+
+
+def is_named_human(value):
+    return (isinstance(value, str) and bool(value.strip()) and len(value.strip()) <= 120
+            and not re.search(r"[\x00-\x1f]", value)
+            and value.strip().casefold() not in {"ai", "agent", "assistant", "codex", "chatgpt", "system", "bot"})
+
+
+def _checked_file_digests(project, files):
+    if not isinstance(files, dict) or not files:
+        raise ValueError("CURRENT_RENDITION_FINGERPRINT_REQUIRED")
+    for ref, sha in files.items():
+        path = visual_evidence.safe_path(project, ref)
+        lexical = project / str(ref)
+        if (not path or path != lexical.absolute() or not path.is_file()
+                or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha)
+                or visual_evidence._digest(path) != sha):
+            raise ValueError("CURRENT_REVIEWED_ARTIFACT_CHANGED")
+    return dict(files)
+
+
+def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, account, project,
+                           content_id, observed_handle, confirmed_by, preview_required=True):
+    """One current non-X draft authority, backed by the existing manifest.
+
+    The pre-rendered target must have its own named human handoff review;
+    authorial copy consent is not consent for a rendition or an external write.
+    The caller must also own the checkout execution mutex (delivery_gate).
+    """
+    root = Path(root).resolve()
+    project = Path(project).resolve()
+    manifest_path, manifest, row, selected = _manifest_target(root, manifest_path, platform, account)
+    if shared_copy.digest(shared_copy.read(manifest_path)) != manifest_sha256:
+        raise ValueError("BATCH_MANIFEST_CHANGED")
+    validate_batch_layout(root, manifest_path, validate(root, manifest))
+    if platform == "x" or selected != project or row["content_id"] != content_id:
+        raise ValueError("TARGET_IDENTITY_MISMATCH")
+    if not is_named_human(confirmed_by):
+        raise ValueError("NAMED_HUMAN_DRAFT_CONFIRMATION_REQUIRED")
+    if (not isinstance(observed_handle, str) or not row["platform_account"].strip()
+            or observed_handle.strip().casefold() != row["platform_account"].strip().casefold()):
+        raise ValueError("PLATFORM_ACCOUNT_IDENTITY_MISMATCH")
+    if not {"creator_grill", "visual_evidence"}.issubset(manifest.get("required_gates") or []):
+        raise ValueError("CURRENT_MANIFEST_GATES_REQUIRED")
+    metadata = shared_copy.document(target_metadata(project, row))
+    if (metadata.get("account_slug") != account or metadata.get("content_id") != content_id
+            or metadata.get("platform") != platform):
+        raise ValueError("TARGET_IDENTITY_MISMATCH")
+    if metadata.get("visual_evidence_required") is not True:
+        raise ValueError("CURRENT_VISUAL_CONTRACT_REQUIRED")
+    editorial = manifest["editorial"][account]
+    research_project = private_path(root, editorial["research_project"])
+    if graphic_brief.resolve_research_project(project, metadata, root=root) != research_project:
+        raise ValueError("TARGET_RESEARCH_MANIFEST_MISMATCH")
+    research_scope = research_for(root, editorial, account, manifest["source"], require_creator_grill=True)
+    if research_scope["status"] != "APPROVED":
+        raise ValueError("CURRENT_UPSTREAM_COPY_REVIEW_REQUIRED")
+    upstream = graphic_brief.upstream_review_state(
+        project, metadata, require=True, research_project=research_project, root=root)
+    if not upstream.get("ok") or upstream.get("status") != "APPROVED":
+        raise ValueError("CURRENT_UPSTREAM_COPY_REVIEW_REQUIRED")
+    review = upstream.get("copy_review") or {}
+    grill = upstream.get("creator_grill") or {}
+    research = upstream.get("research") or {}
+    if not is_named_human(review.get("reviewer")) or not review.get("copy_sha256") or not grill.get("ok"):
+        raise ValueError("CURRENT_NAMED_REVIEW_REQUIRED")
+    writing = graphic_brief.writing_context_state(
+        project, {**metadata, "platform": platform}, root=root, required_override=True)
+    if not writing.get("ok") or not writing.get("context_sha256"):
+        raise ValueError("CURRENT_WRITING_CONTEXT_REQUIRED")
+    visual = graphic_brief.image_review_evidence(project, metadata, root=root)
+    if not visual.get("ok"):
+        raise ValueError("CURRENT_VISUAL_RIGHTS_REVIEW_REQUIRED")
+    selected_visuals = {image["path"]: image["sha256"] for image in visual["images"] if image.get("ok")}
+    if selected_visuals:
+        _checked_file_digests(project, selected_visuals)
+    semantic = copy_review.delivery_semantic_fingerprint(project, metadata)
+    handoff = row.get("handoff_review") or {}
+    if (not is_named_human(handoff.get("reviewer")) or handoff.get("scope") != "target_handoff"
+            or handoff.get("handoff_kind") != "LOCAL_PREVIEW" or handoff.get("platform") != platform
+            or handoff.get("account") != account or handoff.get("content_id") != content_id
+            or handoff.get("copy_sha256") != review["copy_sha256"]
+            or not re.fullmatch(r"[0-9a-f]{64}", str(handoff.get("receipt_sha256") or ""))):
+        raise ValueError("CURRENT_NAMED_LOCAL_PREVIEW_REVIEW_REQUIRED")
+    binding = handoff.get("visual_binding")
+    if not isinstance(binding, dict) or binding.get("semantic_sha256") != semantic:
+        raise ValueError("CURRENT_LOCAL_PREVIEW_REVIEW_STALE")
+    renditions = _checked_file_digests(project, binding.get("rendition_sha256"))
+    # The real provider input is not necessarily the preview HTML/Markdown.
+    # New formal review binds both rather than a decorative preview alone.
+    mandatory = {"wechat_article": {"article.json", "article.html"},
+                 "zhihu": {"article.zhihu.html", "article.zhihu.md"},
+                 "csdn": {"csdn-sync.md"}, "toutiao": {"article.html"},
+                 "juejin": {"preview.html"}}
+    if not mandatory.get(platform, set()).issubset(renditions):
+        raise ValueError("CURRENT_NATIVE_TRANSPORT_RENDITION_REQUIRED")
+    if preview_required:
+        receipt_path = delivery_receipt_path(project, row)
+        receipt = shared_copy.document(receipt_path)
+        if (visual_evidence.current_receipt_kind(project, metadata, receipt, row) != "LOCAL_PREVIEW"
+                or receipt.get("visual_binding") != binding
+                or shared_copy.digest(shared_copy.read(receipt_path)) != handoff["receipt_sha256"]):
+            raise ValueError("CURRENT_LOCAL_PREVIEW_REVIEW_STALE")
+    article_ref = str(metadata.get("article_path") or "article.md")
+    if article_ref != "article.md":
+        raise ValueError("CURRENT_NATIVE_SOURCE_PATH_MUST_MATCH_PRODUCER")
+    article = shared_copy.inside(project, article_ref)
+    if article.resolve() != (project / article_ref).absolute() or not article.is_file():
+        raise ValueError("CURRENT_TARGET_COPY_UNREADABLE")
+    stamp = {
+        "manifest_sha256": manifest_sha256, "account": account, "platform_id": platform, "content_id": content_id,
+        "reviewed_copy_sha256": review["copy_sha256"], "semantic_sha256": semantic,
+        "research_sha256": research.get("artifacts_sha256"), "creator_grill_sha256": grill.get("grill_sha256"),
+        "writing_context_sha256": writing["context_sha256"], "confirmed_by": confirmed_by.strip(),
+        "observed_handle": observed_handle.strip(), "machine_verified_account": False,
+        "handoff_reviewer": handoff["reviewer"], "handoff_receipt_sha256": handoff["receipt_sha256"],
+        "reviewed_rendition_sha256": renditions, "reviewed_visual_sha256": selected_visuals,
+        "reviewed_cover_ref": next((image["path"] for image in visual["images"] if image.get("where") == "cover" and image.get("ok")), None),
+        "reviewed_source_sha256": {article_ref: shared_copy.digest(shared_copy.read(article))},
+        "title_sha256": shared_copy.digest(str(metadata.get("title") or "").strip().encode("utf-8")),
+    }
+    return stamp, metadata
+
+
 def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=False):
+    if confirm:
+        from contentops.platforms import delivery_gate
+        try:
+            with delivery_gate.graphic_batch_lock(root):
+                return _handoff_review(root, manifest_path, platform, account, reviewer, confirm=True)
+        except delivery_gate.DraftAuthorityError as exc:
+            raise ValueError(exc.code) from None
+    return _handoff_review(root, manifest_path, platform, account, reviewer, confirm=False)
+
+
+def _handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=False):
     manifest_path, manifest, row, project = _manifest_target(root, manifest_path, platform, account)
     research_project = str(manifest["editorial"][account].get("research_project") or "")
     metadata = shared_copy.document(target_metadata(project, row))
@@ -755,12 +902,9 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
     if not upstream.get("ok"):
         raise ValueError("target copy/upstream gate is not approved: "
                          + "; ".join(upstream.get("blockers") or []))
-    content_id = row["content_id"]
-    receipt_rel = (f"deliveries/{content_id}/x-delivery-receipt.json" if platform == "x" else
-                   f"receipts/{'weibo-' if platform == 'weibo' else ''}delivery-receipt.json"
-                   if platform == "weibo" else
-                   f"{'gzh' if platform == 'wechat_article' else platform}-delivery-receipt.json")
-    receipt_path = shared_copy.inside(project, receipt_rel)
+    validate_batch_layout(root, manifest_path, validate(root, manifest))
+    receipt_path = delivery_receipt_path(project, row)
+    receipt_rel = receipt_path.relative_to(project).as_posix()
     if not receipt_path.is_file():
         raise ValueError(f"delivery receipt is missing: {receipt_rel}")
     receipt = shared_copy.document(receipt_path)
@@ -783,10 +927,12 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
         "receipt_sha256": shared_copy.digest(shared_copy.read(receipt_path)),
         "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "scope": "target_handoff",
-        **({"handoff_kind": handoff_kind} if handoff_kind else {}),
+        **({"handoff_kind": handoff_kind, "platform": platform, "account": account,
+            "content_id": row["content_id"], "visual_binding": receipt["visual_binding"]}
+           if handoff_kind else {}),
     }
-    if not record["reviewer"]:
-        raise ValueError("reviewer is required")
+    if not is_named_human(record["reviewer"]):
+        raise ValueError("named human reviewer is required")
     if confirm:
         row["handoff_review"] = record
         _write_manifest(manifest_path, manifest)

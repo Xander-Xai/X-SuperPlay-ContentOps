@@ -83,3 +83,49 @@ def approve_delivery_copy(project: Path, *, reviewer: str = "FixtureReviewer") -
     copy_review.decide_delivery(
         Path(project), status_value="APPROVED", reviewer=reviewer,
         opinion="Synthetic test copy approved", reviewed_at="2026-12-24T00:00:00Z")
+
+def legacy_transport_unit_authority(platform):
+    """Explicit transport-unit test double; never used by production.
+
+    Legacy per-provider tests use synthetic projects outside the real manifest
+    and replace every actual provider/SDK. This fixture only isolates those
+    old adapter tests from the current manifest boundary; the real boundary
+    has its own end-to-end and direct-CLI tests in test_batch_authority.py.
+    """
+    import contextlib
+    import types
+    from unittest.mock import patch
+    from contentops.platforms import delivery_gate
+
+    @contextlib.contextmanager
+    def context():
+        state = {"project": None, "account": "x-superplay-future-intelligence"}
+        def scope(pid, project=None):
+            assert pid == platform, (pid, platform)
+            if project is not None:
+                state["project"] = Path(project).resolve()
+                for name in ("brief.json", "weibo-post.json"):
+                    path = state["project"] / name
+                    if path.is_file():
+                        doc = json.loads(path.read_text(encoding="utf-8"))
+                        state["account"] = doc.get("account_slug", state["account"])
+                        break
+            return types.SimpleNamespace(project=state["project"], stamp={"account": state["account"]})
+        def file(pid, value, **_kw):
+            scope(pid)
+            return Path(value).resolve()
+        def title(pid, _value):
+            scope(pid)
+        def derived(pid, _source, output, _substitutions):
+            scope(pid)
+            return Path(output)
+        def url(pid, *_a, **_k):
+            scope(pid)
+        with contextlib.ExitStack() as stack:
+            for method, stub in (("require_formal_draft", scope), ("require_transport_file", file),
+                                 ("require_transport_title", title), ("require_cover_file", file),
+                                 ("register_transport_file", derived), ("register_uploaded_url", url),
+                                 ("require_uploaded_url", url)):
+                stack.enter_context(patch.object(delivery_gate, method, stub))
+            yield
+    return context()

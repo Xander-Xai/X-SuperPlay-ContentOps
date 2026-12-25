@@ -20,7 +20,7 @@ ContentOps turns topics, sources, and original material into reviewable articles
 
 **The current publishing policy is manual.** X uses a manual handoff package, and WeChat Official Account has an authorization-gated draft workflow. Consult the [platform registry](config/registry/platforms.json) and [integration status](docs/PLATFORM-INTEGRATION-STATUS.md) for other channels. Draft readback, human publication, and performance review each require their own evidence.
 
-Current candidate: legacy `batch_deliver --root` is preview-only (except X manual packages). Non-X draft execution requires the current daily manifest, one account, named handle confirmation and current upstream/visual reviews. Reconcile old or unknown results rather than resending. `graphic_studio status` reads current source and selected target artifacts, never grants platform or publication permission.
+Current candidate: direct non-X native CLIs prepare local previews only. Formal drafts enter the current `batch_deliver.py --manifest ... --execute` after independently named actual local rendition review, current upstream and material/rights approval, and named one-account handle/channel-permission confirmation. Legacy root/native execute, standalone WeChat publish and Node upload refuse; reconcile uncertain results. Studio is read-only; real platform eligibility and public publishing remain owner actions.
 
 ## Workflow and dual-line architecture
 

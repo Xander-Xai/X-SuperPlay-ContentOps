@@ -124,6 +124,7 @@ def _render_preview_png(preview_html_path: Path, preview_png_path: Path) -> None
 
 def _upload_image_to_toutiao(page, image_path: Path) -> str:
     """Upload a local PNG/JPEG directly in the mp.toutiao.com page context."""
+    delivery_gate.require_transport_file(PLATFORM, image_path, visual=True)
     raw = image_path.read_bytes()
     mime = "image/jpeg" if image_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
     b64 = base64.b64encode(raw).decode("ascii")
@@ -152,6 +153,7 @@ def _upload_image_to_toutiao(page, image_path: Path) -> str:
     url = str(data.get("image_url") or "").strip()
     if res.get("code") != 0 or not url:
         raise RuntimeError(f"头条图片上传失败 ({image_path.name}): {res.get('message') or res}")
+    delivery_gate.register_uploaded_url(PLATFORM, image_path, url)
     return url
 
 
@@ -346,6 +348,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         help="Require approved pre-copy research + delivery copy review")
     parser.add_argument("--execute", action="store_true", help="Push draft to Toutiao & run live readback verification")
     args = parser.parse_args(argv)
+
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
 
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
@@ -603,13 +610,16 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
 
             def _send_toutiao() -> dict[str, Any]:
                 toutiao_html = html_text
+                substitutions = []
                 for item in audit["inline_images"]:
                     ref = str(item["ref"])
                     img_file = Path(ref) if Path(ref).is_absolute() else (project_dir / ref)
                     cdn_url = _upload_image_to_toutiao(page, img_file)
-                    toutiao_html = toutiao_html.replace(f'src="{ref}"', f'src="{cdn_url}"')
+                    substitutions.append((f'src="{ref}"', f'src="{cdn_url}"'))
+                    toutiao_html = toutiao_html.replace(*substitutions[-1])
                 toutiao_html_path = project_dir / "article.toutiao.html"
                 toutiao_html_path.write_text(toutiao_html, encoding="utf-8")
+                delivery_gate.register_transport_file(PLATFORM, html_path, toutiao_html_path, substitutions)
                 argv_cli = [
                     "sync",
                     str(toutiao_html_path.resolve()),

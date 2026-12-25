@@ -286,8 +286,7 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
             page = ctx.new_page()
             page.goto("https://juejin.cn/", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(1200)
-            page.goto("https://juejin.cn/editor/drafts/new", wait_until="networkidle", timeout=30000)
-            page.wait_for_timeout(1500)
+            # Login probe must not create a new native draft.
             user_resp = page.evaluate(
                 """async () => {
                     const r = await fetch('https://api.juejin.cn/user_api/v1/user/get', {credentials: 'include'});
@@ -295,14 +294,14 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
                 }"""
             )
             data = (user_resp or {}).get("data") or {}
-            has_cm = bool(page.evaluate("() => Boolean(document.querySelector('.CodeMirror'))"))
-            ok = bool(data.get("user_id")) and has_cm and "/editor/drafts/" in page.url
+            ok = bool(data.get("user_id"))
             return {
                 "ok": ok,
                 "user_id": data.get("user_id"),
                 "user_name": data.get("user_name"),
-                "editor_url": page.url,
-                "has_codemirror": has_cm,
+                "editor_url": None,
+                "has_codemirror": None,
+                "editor_verified": False,
             }
         finally:
             ctx.close()
@@ -310,6 +309,8 @@ def probe_juejin_login(profile_dir: Path = DEFAULT_PROFILE_DIR) -> dict[str, Any
 
 def _upload_editor_inline_image(page, img_path: Path) -> str:
     """Upload a local image via ByteMD's '图片' toolbar icon and return CDN URL."""
+    from contentops.platforms import delivery_gate
+    delivery_gate.require_transport_file("juejin", img_path, visual=True)
     before_val = page.evaluate(
         "() => { const cm = document.querySelector('.CodeMirror'); return cm && cm.CodeMirror ? cm.CodeMirror.getValue() : ''; }"
     )
@@ -338,7 +339,13 @@ def _upload_editor_inline_image(page, img_path: Path) -> str:
         if after_val != before_val:
             urls = re.findall(r"https?://[^\s)\"'>]+", after_val)
             for url in reversed(urls):
-                if url not in before_val and ("byteimg.com" in url or "juejin" in url):
+                from urllib.parse import urlsplit
+                parsed = urlsplit(url)
+                host = (parsed.hostname or "").casefold()
+                if (url not in before_val and parsed.scheme == "https" and not parsed.username and not parsed.password
+                        and any(host == domain or host.endswith("." + domain)
+                                for domain in ("byteimg.com", "juejin.cn"))):
+                    delivery_gate.register_uploaded_url("juejin", img_path, url)
                     return url
     raise RuntimeError(f"JUEJIN_INLINE_IMAGE_UPLOAD_TIMEOUT:{img_path.name}")
 
@@ -359,6 +366,16 @@ def push_juejin_draft(
 
     Never clicks the final publish confirmation button ("确定并发布").
     """
+    from contentops.platforms import delivery_gate, graphic_brief
+    delivery_gate.require_formal_draft("juejin", project_dir)
+    brief = graphic_brief.load_delivery_brief(project_dir, "juejin")
+    source = delivery_gate.require_transport_file("juejin", Path(project_dir) / str(brief.get("article_path") or "article.md"), source=True)
+    delivery_gate.require_cover_file("juejin", cover_path)
+    if (source.read_text(encoding="utf-8") != body_md or str(brief.get("title") or "").strip() != title
+            or str(brief.get("category") or "").strip() != category
+            or [str(tag).strip() for tag in brief.get("tags", []) if str(tag).strip()] != tags
+            or str(brief.get("digest") or brief.get("summary") or "").strip() != digest):
+        raise delivery_gate.DraftAuthorityError("FORMAL_DRAFT_NATIVE_ARGUMENTS_CHANGED")
     ensure_playwright_browsers_path()
     from playwright.sync_api import sync_playwright
 

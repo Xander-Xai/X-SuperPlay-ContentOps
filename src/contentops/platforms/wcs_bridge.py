@@ -2,8 +2,8 @@
 
 This module starts one local bridge session (CLI WebSocket plus extension).
 It is a helper for callers that already decided to write a draft. It is not
-the seven-platform deliverer. Production entrypoints are the per-platform
-``scripts/*_deliver.py`` commands.
+the seven-platform deliverer. External draft execution is scoped by the current reviewed batch. Native
+``scripts/*_deliver.py`` commands provide offline previews and internal adapters.
 
 The bridge is a two-sided thing and both sides must be alive at the same time:
 
@@ -98,7 +98,7 @@ def require_bridge_url(open_url: str) -> None:
         raise BridgeError(X_POLICY_REFUSAL)
 
 
-def require_bridge_command(args: list[str]) -> None:
+def require_bridge_command(args: list[str]) -> str | None:
     """Fail before browser/credential access on an unscoped or forbidden action."""
     if not args:
         raise BridgeError("BRIDGE_EXPLICIT_COMMAND_REQUIRED")
@@ -131,6 +131,7 @@ def require_bridge_command(args: list[str]) -> None:
         raise BridgeError(X_POLICY_REFUSAL)
     if len(targets) != 1 or targets[0] not in _BRIDGE_DRAFT_ADAPTERS:
         raise BridgeError("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED")
+    return targets[0]
 
 
 def ensure_supported_extension(extension_dir: Path = EXT_DIR) -> str:
@@ -446,9 +447,16 @@ def preupload_images(
         return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error":
                 X_POLICY_REFUSAL if x_policy_applies(platform) else "BRIDGE_PLATFORM_NOT_SUPPORTED"}]}
     platform = str(platform).strip().casefold()
+    # The active reviewed batch is the authority, not a bridge token or an
+    # independently callable image-upload CLI. Check before reading any paths.
+    from contentops.platforms.delivery_gate import (
+        require_formal_draft, require_transport_file, register_uploaded_url,
+    )
+    require_formal_draft(platform)
     unique_paths: list[Path] = []
     seen: set[str] = set()
     for p in image_paths:
+        require_transport_file(platform, p, visual=True)
         resolved = Path(p).resolve()
         key = str(resolved)
         if key not in seen:
@@ -464,9 +472,7 @@ def preupload_images(
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
-    cmd = [
-        "node",
-        str(helper),
+    upload_args = [
         "--platform",
         platform,
         "--retries",
@@ -475,6 +481,9 @@ def preupload_images(
         str(timeout_ms),
         *(str(p) for p in unique_paths),
     ]
+    # The child is a transport implementation, not an independently usable
+    # upload command. Pass the exact arguments on stdin only after scope check.
+    cmd = ["node", "-e", "require(process.argv[1])._uploadFromStdin()", str(helper)]
     try:
         proc = hidden_run(
             cmd,
@@ -484,6 +493,7 @@ def preupload_images(
             encoding="utf-8",
             errors="replace",
             env=env,
+            input=json.dumps(upload_args),
             timeout=(timeout_ms / 1000) * max(1, retries) * len(unique_paths) + 30,
         )
     except subprocess.TimeoutExpired:
@@ -503,16 +513,28 @@ def preupload_images(
     failed = list(data.get("failed") or [])
     if expected_host_substrings:
         for k, url in list(uploads.items()):
-            low = str(url).lower()
-            if not any(h.lower() in low for h in expected_host_substrings):
+            try:
+                from urllib.parse import urlsplit
+                parsed = urlsplit(str(url))
+                host = (parsed.hostname or "").casefold()
+                valid = parsed.scheme == "https" and not parsed.username and not parsed.password and any(
+                    host == h.casefold() or host.endswith("." + h.casefold()) for h in expected_host_substrings)
+            except ValueError:
+                valid = False
+            if not valid:
                 uploads.pop(k)
-                failed.append({"file": k, "error": f"UNEXPECTED_CDN_HOST:{url}"})
+                failed.append({"file": k, "error": "UNEXPECTED_CDN_HOST"})
 
     # Verify every requested file succeeded.
     for p in unique_paths:
         if str(p) not in uploads and not any(str(f.get("file") or "") == str(p) for f in failed):
             failed.append({"file": str(p), "error": "MISSING_UPLOAD_RESULT"})
 
+    # Register only actual successful responses corresponding to approved
+    # images. The scope subsequently authorizes use of these exact CDN URLs.
+    if proc.returncode == 0 and not failed and len(uploads) == len(unique_paths):
+        for p in unique_paths:
+            register_uploaded_url(platform, p, uploads[str(p)])
     return {
         "ok": proc.returncode == 0 and not failed and len(uploads) == len(unique_paths),
         "uploads": uploads,
@@ -532,7 +554,30 @@ def run_cli(
     Automatically appends ``--json`` for ``sync`` and ``auth`` commands unless
     ``json_output=False`` or ``--json`` is already present.
     """
-    require_bridge_command(list(args))
+    draft_platform = require_bridge_command(list(args))
+    if draft_platform is not None:
+        from contentops.platforms.delivery_gate import (
+            require_formal_draft, require_transport_file, require_cover_file, require_transport_title,
+        )
+        require_formal_draft(draft_platform)
+        require_transport_file(draft_platform, Path(args[1]))
+        # require_bridge_command already validates the allowlisted option grammar.
+        # A cover is a local approved visual or an exact URL returned by the
+        # current scope's own pre-upload, never arbitrary external content.
+        options = iter(args[2:])
+        required = {"--title": 0, "--cover": 0}
+        for flag in options:
+            if flag == "--json":
+                continue
+            value = next(options)
+            if flag == "--cover":
+                required[flag] += 1
+                require_cover_file(draft_platform, value)
+            elif flag == "--title":
+                required[flag] += 1
+                require_transport_title(draft_platform, value)
+        if any(count != 1 for count in required.values()):
+            raise BridgeError("FORMAL_DRAFT_EXACT_TITLE_AND_COVER_REQUIRED")
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token

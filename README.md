@@ -14,7 +14,7 @@ ContentOps 面向自媒体创作者和运营者，将选题、信源与原始素
 
 **当前发布策略为人工发布。** X 交接为人工包，公众号具备受授权的草稿工作流，其他通道以[平台注册表](config/registry/platforms.json)和[平台状态](docs/PLATFORM-INTEGRATION-STATUS.zh-CN.md)为准。草稿回读、人工发布与运营复盘各有独立的证据。
 
-当前候选：旧 `batch_deliver --root` 只允许本地预演（X 本地人工包例外）。正式非 X 草稿批只从当前日清单、单账号与具名实际 handle 确认、当前上游与素材审定进入；旧/未知草稿须对账，不能据退出码认定交付。 `graphic_studio status` 只读实际当前来源与所选目标成品；下一步仍需本人确认平台资格与发布。
+当前候选：非 X 原生脚本直接调用仅本地预演；正式草稿只从当前日清单 `batch_deliver.py --manifest ... --execute` 进入，须已有独立具名当前实际本地成品审核、当前上游与素材权利审定、单账号和具名实际 handle/通道许可确认。旧 root/native execute、独立微信 publish 和 Node 上传在外部动作前拒绝。未知结果先对账。Studio 只读当前来源及所选成品；实际平台资格与公开发布仍须本人核实。
 
 ## 工作流与双线架构
 

@@ -51,6 +51,10 @@ def test_gzh_brief_validates_account_pillar() -> None:
         raise AssertionError("expected gzh_brief to refuse an undeclared pillar")
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_execute_refuses_when_delivery_gate_denies() -> None:
     import json
     import tempfile
@@ -105,6 +109,7 @@ def test_gzh_execute_refuses_when_delivery_gate_denies() -> None:
         assert not any(args and args[0] in {"probe", "publish"} for args in calls)
 
 
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
     import json
     import tempfile
@@ -163,6 +168,7 @@ def test_gzh_publish_claim_and_hard_limits_are_blockers_before_render() -> None:
             gzh_deliver._run_py = old_run
 
 
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_attempt_precheck_runs_before_probe() -> None:
     import hashlib
     import json

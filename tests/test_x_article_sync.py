@@ -109,6 +109,7 @@ def test_x_policy_blocks_direct_transport_and_persistent_attempt_before_any_io(t
 
 
 def test_x_bridge_low_level_refuses_direct_multi_and_implicit_targets(tmp_path, monkeypatch):
+    from contentops.platforms import delivery_gate
     calls = []
     def fake_hidden_run(*args, **kwargs):
         calls.append(args)
@@ -130,9 +131,25 @@ def test_x_bridge_low_level_refuses_direct_multi_and_implicit_targets(tmp_path, 
         x_article_sync.readback_x_article_draft(SimpleNamespace(), draft_url="https://x.com/compose/articles/edit/fixture",
                                                 expected_title="Fixture", screenshot_path=tmp_path/"none.png")
     assert not calls
-    # A title containing X is data, not a target. Keep the audited CSDN route.
-    out = wcs_bridge.run_cli(["sync","fixture.md","-p","csdn","--title","x"], token="fake")
-    assert out["returncode"] == 0 and len(calls) == 1
+    # A title containing X is data, not a target. The adapter still needs the
+    # formal batch authority; this transport-only assertion uses an explicit
+    # gate fixture (the production gate itself is tested by the batch suite).
+    seen = []
+    def authority_fixture(platform, project=None):
+        assert platform == "csdn"
+        seen.append(platform)
+    monkeypatch.setattr(delivery_gate, "require_formal_draft", authority_fixture)
+    def file_fixture(platform, path, *, visual=False):
+        assert platform == "csdn" and path == Path("fixture.md") and not visual
+    monkeypatch.setattr(delivery_gate, "require_transport_file", file_fixture)
+    def title_fixture(platform, title):
+        assert platform == "csdn" and title == "x"
+    monkeypatch.setattr(delivery_gate, "require_transport_title", title_fixture)
+    def cover_fixture(platform, cover):
+        assert platform == "csdn" and cover == "fixture.png"
+    monkeypatch.setattr(delivery_gate, "require_cover_file", cover_fixture)
+    out = wcs_bridge.run_cli(["sync","fixture.md","-p","csdn","--title","x","--cover","fixture.png"], token="fake")
+    assert out["returncode"] == 0 and len(calls) == 1 and seen == ["csdn"]
 
 
 def test_x_diagnostic_and_node_entry_refuse_without_loading_external_runtime(tmp_path):

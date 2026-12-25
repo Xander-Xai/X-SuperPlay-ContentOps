@@ -166,3 +166,13 @@ S13/S16/S20 本轮补当前可见图、版本和版权的离线正反例；S14 �
 | GV-13 / G059、G065、G068 | 日计划实际读取 X native Article 每节 paragraphs 和 Longer Post parts，区别标题完整文章与无标题长帖。不按短帖 280 字错误截断，原 X 原生 validator 负责其完整格式门。 | 本地样本、非真实编辑器。 |
 
 本批测试包括实际本地 CSDN native CLI 预演且核实际 HTML/当前内容指纹、测试替身回读有/无、错/遗漏/重复账号、未具名、审批变化、嵌套清单、批互斥、同版结果复用和失败降级；Studio 真实 CLI 普通和共享目标、已签旧投影漂移、陌生回执、native 日清单，实际文件开读且只读前后项目字节相同。继续维持本地 L2/L3 局部证据而非 L4/L5；35 个真实运营验收格没有独立取得新证据。规则参考 [X 官方自动化规则](https://help.x.com/en/rules-and-policies/x-automation)、前节已核的其他平台官方帮助和现有 [平台交付合规 SPEC](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)。不因技术适配器存在宣称账号授权、不登录/上传、未公开发布、未扣费。下一批优先排查所有低层正式旁路、账户唯一启用规则与 #421/#422 尚未整合的交接/运营同版问题，再推进本人愿意发布的真实作品。
+
+### 5.6 第四批：实际外写唯一权威与成品独立具名审核（2026-12-25）
+
+| 事项 | 当前实际整改 | 验收边界 |
+| --- | --- | --- |
+| GV-14 / G009、G071、G074、G076–084 | 六个非 X 原生 CLI direct execute（包括微博两种命令及公开 cmd_publish）在内容、凭证、素材生成和 provider 前拒绝。原生脚本直接本地预演；正式草稿仅从现有 daily manifest batch。 | 不自动登录、上传、付费或发布，不能把技术通道或人工确认账号说成平台许可。X 仍仅本地人工包。 |
+| GV-15 / G071、G073–076 | 唯一实际 graphic_daily formal authority + 现有 delivery_gate 进程范围及 checkout mutex。独立具名 handoff-review 绑定真实 LOCAL_PREVIEW 的账号/平台/content ID/receipt SHA、当前 semantic/rendition bytes；同时核当前预研、Grill、写作上下文及实际素材权利。正式批消费现有已审真实预览，不在阶段1覆盖；旧版须重审。 | 当前 native canonical article.md 必须与实际 producer 一致；generic 母稿可有自己有效源。正式资产严禁 regen。真实微信 article.json/HTML、知乎同步 HTML 也纳入当前绑定。 |
+| GV-16 / G076–084 | WCS正文、真实标题/封面/选中图、仅已授权图的CDN派生、attempt生产包装及掘金直接writer 检查同一当前范围；独立 Node upload 和微信 publish CLI 拒绝。微信保留内部 SDK 请求超时、原子 attempt、回读。掘金只读探测不打开新draft editor。 | 真实通道仍需本人核许可；旧/未知草稿保留并对账，不自动重试/公开。 |
+
+工程实际验收：CSDN、知乎、掘金、头条、微博的当前自制工程样本实际核本地原生成品、文件 SHA、具名预览。公众号本云缺 pinned HTML validator/preview wrapper，实际 HTML 和 article.json 存在但 PREVIEW_ONLY，正式具名交接拒绝。CSDN 真本地 native producer、实际 CDN 派生控制流及持久尝试贯通，上传和平台回读均为明确的测试替身。真实账号、原生编辑器、用户审美和原创观点审核、实际作品/发布/指标仍未验，0/35；不扩视频或小红书、不另建台账、#421/#422 余下有效能力继续择优吸收。

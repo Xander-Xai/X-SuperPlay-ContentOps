@@ -340,9 +340,9 @@ python scripts\graphic_studio.py --help
   批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对
   当前实际登录 handle 后，为每个平台提供 `--confirm-account platform:actual_handle`；handle 必须与清单的
   `platform_account` 完全一致。回执记录期望值、观察值和 `machine_verified: false`，表示操作者现场核对，
-  不宣称已由机器验证平台 handle。非 X 的正式批须使用 `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <姓名> --confirm-account platform:actual_handle --execute`；只在已核对应通道许可、当前文案、Grill Me、写作上下文和实际图权利/审核时执行。旧 `--root --execute` 对非 X 拒绝；省略 `--execute` 做本地预演。批预演与投递共用本 checkout 锁，已存在或未知外部草稿先对账、保留旧回执。平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
+  不宣称已由机器验证平台 handle。非 X 的正式批须使用 `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <姓名> --confirm-account platform:actual_handle --execute`；先核实际通道许可、当前文案/Grill Me/写作上下文及实际图权利，生成并打开真实本地成品，再执行 `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <姓名> --confirm` 独立具名审核。正式批消费该版实际预览，不重建覆盖。旧 root execute、所有非 X native direct execute、独立微信 publish 和 Node 上传拒绝；省略 execute 做本地预演。本人确认不等于机器已核平台权限。批预演与投递共用本 checkout 锁，已存在或未知外部草稿先对账、保留旧回执。平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
   `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
-  执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
+  已签正式执行拒绝重新生成参数；如需新素材，另行生成、复核图及当前实际成品，再具名审核。不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
   `login --then-deliver` 被拒绝。
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；

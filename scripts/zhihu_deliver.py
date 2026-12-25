@@ -368,6 +368,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
     parser.add_argument("--execute", action="store_true", help="Push draft via wechatsync:zhihu and verify readback")
     args = parser.parse_args(argv)
 
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
+
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
@@ -613,6 +618,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                 "cover_path": graphic_brief.relative_ref(cover_path, project_dir),
                 "cover_size": cover_detail,
                 "zhihu_md_path": graphic_brief.relative_ref(zhihu_md_path, project_dir),
+                "zhihu_html_path": graphic_brief.relative_ref(zhihu_html_path, project_dir),
                 "preview_html": graphic_brief.relative_ref(preview_html_path, project_dir),
                 "preview_png": graphic_brief.relative_ref(preview_png_path, project_dir),
                 "schema_state": brief_validation.schema_state,
@@ -651,12 +657,15 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                     warnings=brief_warnings,
                 )
             uploaded_html = zhihu_html
+            substitutions = []
             for abs_path_str, cdn_url in up["uploads"].items():
                 posix_src = Path(abs_path_str).as_posix()
-                uploaded_html = uploaded_html.replace(f'src="{posix_src}"', f'src="{cdn_url}"')
-                uploaded_html = uploaded_html.replace(f'src="{abs_path_str}"', f'src="{cdn_url}"')
+                for source in (posix_src, abs_path_str):
+                    substitutions.append((f'src="{source}"', f'src="{cdn_url}"'))
+                    uploaded_html = uploaded_html.replace(*substitutions[-1])
             upload_html_path = project_dir / "article.zhihu.upload.html"
             upload_html_path.write_text(uploaded_html, encoding="utf-8")
+            delivery_gate.register_transport_file(PLATFORM, zhihu_html_path, upload_html_path, substitutions)
 
         def _send_zhihu() -> dict[str, Any]:
             return run_cli(

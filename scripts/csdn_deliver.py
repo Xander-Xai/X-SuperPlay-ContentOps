@@ -137,6 +137,11 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         help="Require approved pre-copy research + delivery copy review")
     args = parser.parse_args(argv)
 
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
+
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
 
@@ -497,15 +502,18 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
                         )
                     sync_md_text = sync_md_path.read_text(encoding="utf-8")
                     uploaded_md = sync_md_text
+                    substitutions = []
                     for ref in check.images:
                         if ref.startswith(("http://", "https://", "data:")):
                             continue
                         abs_key = str((Path(ref) if Path(ref).is_absolute() else (project_dir / ref)).resolve())
                         cdn_url = up["uploads"].get(abs_key, "")
                         if cdn_url:
-                            uploaded_md = uploaded_md.replace(f"]({ref})", f"]({cdn_url})")
+                            substitutions.append((f"]({ref})", f"]({cdn_url})"))
+                            uploaded_md = uploaded_md.replace(*substitutions[-1])
                     upload_md_path = project_dir / "csdn-sync.upload.md"
                     upload_md_path.write_text(uploaded_md, encoding="utf-8")
+                    delivery_gate.register_transport_file(PLATFORM, sync_md_path, upload_md_path, substitutions)
 
                 argv_cli = [
                     "sync",

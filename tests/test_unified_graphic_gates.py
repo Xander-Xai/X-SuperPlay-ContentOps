@@ -238,6 +238,10 @@ def test_weibo_pack_includes_non_null_gate(tmp_path: Path) -> None:
     assert receipt["upstream_gate"] == "APPROVED"
 
 
+from workflow_fixtures import legacy_transport_unit_authority
+
+
+@legacy_transport_unit_authority("wechat_article")
 def test_gzh_missing_validator_allows_preview_but_blocks_execute(tmp_path: Path) -> None:
     proj = tmp_path / "gzh-proj"
     _seed_research(proj, approve=True)

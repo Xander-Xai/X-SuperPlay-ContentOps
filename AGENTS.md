@@ -64,6 +64,8 @@ The repository serves three production tracks. A change on one track must never 
 
 Automatic publication is out of scope on every track. A green gate is not an approval; only a human-review receipt can move `production_ready`.
 
+**Graphic draft execution (2026-12-25).** Non-X native adapters offer local preview only when directly invoked. The sole supported external draft entry is the current batch manifest with execute, one actual account, named operator handle/channel-permission confirmation, current research/Creator Grill/copy/writing context and actual visual rights, and independently named graphic_daily handoff-review of the exact local preview receipt and rendition. The in-process scope and checkout mutex bind native and transport calls; standalone native execute, low-level WeChat publish and Node upload refuse before writes. Never interpret login, draft or exit status as permission or publication. Unknown results remain reconcile-only. Local previews and native manual editing remain available; no automatic publication.
+
 ## 2. Extension Policy
 
 Priority when extending Easel:
