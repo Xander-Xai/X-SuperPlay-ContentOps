@@ -10,19 +10,13 @@ pinned Easel renderer. It does not approve copy or publish. A matching QC-
 passed run is reused by input digest.
 
 Stable production entry: use ``scripts/make_content.py run`` instead. That
-wrapper enforces the six production gates (account DNA, copy review, evidence
-links, asset sufficiency, H3 bookends, style/audio) and writes the load-bearing
-``account_slug`` block. Calling this script directly is a diagnostic path and
-does not guarantee those gates.
+wrapper enforces the account, copy, evidence, assets, audio and runtime
+gates. Direct CLI only offers explicitly selected local AUTO/REVIEW diagnostics,
+which cannot be promoted as a STRICT production.
 
 Usage:
-    python scripts/produce_video.py --project projects/my-project
-    python scripts/produce_video.py --project projects/my-project --mode REVIEW
-    python scripts/produce_video.py --project projects/my-project --force
-    python scripts/produce_video.py --account x-superplay-future-intelligence \
-        --topic "RAG 混合检索的工作原理" --mode AUTO
-    python scripts/produce_video.py --account x-superplay-1024 \
-        --source-url https://github.com/Xander-Xai/X-SuperPlay-ContentOps --mode AUTO
+    python scripts/make_content.py run --project projects/my-project --mode STRICT
+    python scripts/produce_video.py --project projects/my-project --mode REVIEW --diagnostic
 """
 from __future__ import annotations
 
@@ -643,16 +637,24 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
             project_relative = Path(relative_label(project, ROOT))
     if not project.is_dir() or project_relative is None:
         raise ValueError("--project must be an existing project inside the repository or configured workspace")
+    def require_diagnostic_preserves_formal() -> None:
+        if mode == "STRICT":
+            return
+        try:
+            prior = json.loads((project / "receipts" / RECEIPT).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prior = {}
+        if isinstance(prior, dict) and prior.get("mode") == "STRICT" and prior.get("state") == "QC_PASSED":
+            raise ValueError("DIAGNOSTIC_CANNOT_OVERWRITE_FORMAL_VIDEO")
+    require_diagnostic_preserves_formal()
     # Stop before the first receipt is written. A dirty main checkout is the
     # reason earlier receipts were overwritten by the next experiment.
     _guard_checkout(project)
     from contentops.workflow.m5_transaction import production, VideoTransactionError
     try:
         with production(project, slugs=(project.name,)):
-            try:
-                project_config = m5_production._read_yaml(project / "project.yaml")
-            except Exception:
-                project_config = {}
+            require_diagnostic_preserves_formal()
+            project_config = m5_production._read_yaml(project / "project.yaml")
             from contentops.platforms.adaptation import is_video_slot_project
             slot_required = is_video_slot_project(project, project_config)
             if slot_required:
@@ -663,9 +665,14 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                     raise m5_production.M5Blocked(str(exc)) from None
             if str(project_config.get("id") or project.name) != project.name:
                 raise m5_production.M5Blocked("VIDEO_PRODUCTION_TARGET_MISMATCH")
+            if mode == "STRICT" and project_config.get("account_slug"):
+                from contentops.accounts import validate_video_identity
+                validate_video_identity(project, project_config["account_slug"], formal=True)
             narration_profile = m5_production._resolve_narration_defaults(project_config)
             narration_provider = (narration_provider or (project_config.get("narration") or {}).get("provider")
                                   or narration_profile.get("provider"))
+            if mode != "STRICT" and avatar_generation_choice == "no" and narration_provider not in {"sapi", "existing"}:
+                raise m5_production.M5Blocked("DIAGNOSTIC_OFFLINE_ONLY")
             narration_voice = narration_voice or narration_profile.get("voice")
             narration_model = narration_profile.get("model") or narration_model
             avatar_profile = m5_production._load_digital_presenter_profile(project_config)
@@ -683,7 +690,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 outro = recorded_intent.get("avatar_outro")
                 if intro in {"yes", "no"} and outro in {"yes", "no"}:
                     intent_avatar_decision = intro == "yes" or outro == "yes"
-            if avatar_profile and intent_avatar_decision is not False:
+            if avatar_profile and intent_avatar_decision is not False and avatar_generation_choice != "no":
                 avatar_provider = avatar_provider or avatar_profile.get("provider")
                 avatar_assets_dir = avatar_assets_dir or (
                     ROOT / str(avatar_profile.get("asset_dir") or "assert")
@@ -756,13 +763,15 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 cue_policy = isinstance(current_script, dict) and any(
                     isinstance(line, dict) and any(k in line for k in ("pronunciation", "caption_zh", "caption_en"))
                     for line in current_script.get("lines", []))
+                if prior and prior.get("mode") not in (None, "AUTO"):
+                    prior = None
                 if prior and (slot_required or cue_policy):
                     from contentops.workflow.m5_review_stage import delivery_context
                     current = delivery_context(project, ROOT)
                     if current is None or prior.get("delivery_context") != current:
                         prior = None
                 if prior:
-                    reused = {**prior, "state": "QC_PASSED", "reused": True,
+                    reused = {**prior, "mode": "AUTO", "state": "QC_PASSED", "reused": True,
                               "resumed_from_run_id": prior.get("run_id"),
                               "run_id": str(uuid.uuid4()), "started_at": _now(),
                               "finished_at": _now(), "elapsed_seconds": 0.0,
@@ -846,7 +855,7 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 build_options = {"require_copy_review": mode == "STRICT"}
                 if avatar_confirmation is not None:
                     build_options["avatar_use_decision"] = avatar_generation_confirmed
-                elif intent_avatar_decision is False:
+                elif intent_avatar_decision is False or (mode != "STRICT" and avatar_generation_choice == "no"):
                     # A recorded no/no must reach M5 as an opt-out, or M5 would
                     # re-enable bookends from account DNA.
                     build_options["avatar_use_decision"] = False
@@ -1006,79 +1015,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--diagnostic", action="store_true",
                         help="skip the production-intent gate for a diagnostic render")
     parser.add_argument("--json", action="store_true")
-    # Credential resolution reads os.environ only. Load the gitignored .env once
-    # at the entry so a key pasted there actually reaches the ASR backcheck.
-    from contentops.media.credentials import load_local_env_file
-
-    load_local_env_file(ROOT / ".env")
     args = parser.parse_args(argv)
+    if not args.diagnostic or args.mode == "STRICT" or not args.project:
+        print(json.dumps({"state": "BLOCKED", "reason_code": "CANONICAL_VIDEO_ENTRY_REQUIRED",
+                          "reason": "Use content_route for a new topic and make_content.py run --mode STRICT "
+                                    "for formal production. Direct producer supports an explicit existing-project "
+                                    "AUTO/REVIEW diagnostic only.",
+                          "production_ready": False, "publish_authorized": False}, ensure_ascii=False),
+              file=sys.stderr)
+        return 4
+    if (args.narration_provider == "minimax" or args.avatar_provider or args.avatar_assets_dir
+            or args.avatar_quota_budget or args.avatar_intro_line or args.avatar_outro_line
+            or args.avatar_intro_video or args.avatar_outro_video or args.narration_voice
+            or args.temporary_narration_voice or args.cost_budget_cny != 0):
+        print(json.dumps({"state": "BLOCKED", "reason_code": "DIAGNOSTIC_OFFLINE_ONLY",
+                          "production_ready": False, "publish_authorized": False}), file=sys.stderr)
+        return 4
     try:
-        if args.project:
-            if args.topic or args.source_url or args.account:
-                parser.error("--project cannot be combined with --account, --topic, or --source-url")
-            project_path = Path(args.project)
-            if not project_path.is_absolute():
-                # ``projects/_local/<slug>`` may live in the external output
-                # root; resolve against the repository and redirect when the
-                # slug is there.
-                from contentops.paths import resolve_project
-
-                project_path = resolve_project(args.project)
-        else:
-            if not args.account or (not args.topic and not args.source_url):
-                parser.error("raw production needs --account and at least one of --topic or --source-url")
-            import raw_video_inputs
-            try:
-                project_path = raw_video_inputs.prepare_raw_project(
-                    account=args.account, topic=args.topic, source_urls=args.source_url)
-            except raw_video_inputs.RoutingError as exc:
-                raise ValueError(str(exc)) from None
-        # A production run is a STRICT run: formal copy review must have signed
-        # the copy before any render. AUTO/REVIEW are local preview modes and
-        # are only reachable through the explicit --diagnostic exemption.
-        if not args.diagnostic and args.mode != "STRICT":
-            print(json.dumps({
-                "state": "BLOCKED",
-                "reason": ("production runs must use --mode STRICT (formal copy review); "
-                           "pass --diagnostic for an ungated local preview"),
-                "reason_code": "STRICT_REQUIRED",
-            }, ensure_ascii=False), file=sys.stderr)
-            return 4
-        # Direct calls are a diagnostic path. Real production must have answered
-        # the account/copy/evidence/asset/bookend/style gates through
-        # scripts/make_content.py; without an intent this entry refuses instead
-        # of silently degrading to Windows SAPI and static cards.
-        if not args.diagnostic:
-            import production_gates
-            intent = production_gates.load_intent(project_path)
-            if intent is None:
-                print(json.dumps({
-                    "state": "BLOCKED",
-                    "reason": ("no receipts/production-intent.json; the stable entry is "
-                               "scripts/make_content.py run. Pass --diagnostic for an "
-                               "ungated diagnostic render."),
-                    "reason_code": "PRODUCTION_INTENT_MISSING",
-                }, ensure_ascii=False), file=sys.stderr)
-                return 4
-            # An intent is not executability. Without this check the driver's
-            # produce-video step (which calls this entry) would render for
-            # ~90 seconds before M5 blocked on a missing provider key.
-            readiness = production_gates.runtime_readiness(project_path, intent, ROOT)
-            if not readiness["ok"]:
-                print(json.dumps({
-                    "state": "BLOCKED",
-                    "reason": readiness["detail"],
-                    "reason_code": "PRODUCTION_RUNTIME_NOT_READY",
-                    "problems": readiness["problems"],
-                }, ensure_ascii=False), file=sys.stderr)
-                return 4
+        if args.topic or args.source_url or args.account:
+            parser.error("--project cannot be combined with --account, --topic, or --source-url")
+        project_path = Path(args.project)
+        if not project_path.is_absolute():
+            from contentops.paths import resolve_project
+            project_path = resolve_project(args.project)
         result = produce(project_path, force=args.force, mode=args.mode,
                          rerender_shots=tuple(args.rerender_shot),
-                         avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
-                                                   else args.avatar_generation_choice),
+                         avatar_generation_choice="no",
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),
-                         narration_provider=args.narration_provider,
+                         narration_provider=args.narration_provider or "sapi",
                          narration_audio=(Path(args.narration_audio).expanduser().resolve()
                                           if args.narration_audio else None),
                          narration_receipt=(Path(args.narration_receipt).expanduser().resolve()

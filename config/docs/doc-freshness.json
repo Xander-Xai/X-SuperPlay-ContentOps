@@ -180,7 +180,24 @@
         "scripts/qc_video.py",
         "src/contentops/media/real_source_duration.py",
         "src/contentops/media/video_qc.py",
-        "src/contentops/media/transport.py"
+        "src/contentops/media/transport.py",
+        "src/contentops/accounts.py",
+        "src/contentops/platforms/adaptation.py",
+        "src/contentops/workflow/platform.py",
+        "scripts/account_route.py",
+        "scripts/design_router.py",
+        "scripts/brief_handoff.py",
+        "scripts/audio_first_plan.py",
+        "scripts/build_evidence_package.py",
+        "scripts/build_motion_film.py",
+        "scripts/graphic_workflow.py",
+        "src/contentops/platforms/registry.py",
+        "config/registry/platforms.json",
+        "config/platforms/video-platforms.yaml",
+        "src/contentops/platforms/video_delivery.py",
+        "src/contentops/platforms/video_package.py",
+        "src/contentops/publish/backfill.py",
+        "scripts/video_deliver.py"
       ]
     }
   ],

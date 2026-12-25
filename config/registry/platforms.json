@@ -29,12 +29,12 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. The uploader does not run without an operator grant, and Douyin still needs its policy acknowledgement. production_ready stays false."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. Local manual handoff only; no native draft or uploader execution is verified. production_ready stays false."
     },
     {
       "platform_id": "bilibili",
@@ -56,7 +56,7 @@
       "manual_review": true,
       "metrics": "API",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py, scripts/bilibili_metrics.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py, scripts/bilibili_metrics.py",
       "evidence": [
         "scripts/bilibili_metrics.py",
         "tests/test_bilibili_metrics.py"
@@ -83,12 +83,12 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py for xiaohongshu_video. The uploader does not run without an operator grant, and a tool exit is not a published claim. production_ready stays false. BLOCKED: RIGHTS_UNRESOLVED — the vendored skill is not cleared."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py for xiaohongshu_video. Local manual handoff only; a tool exit is not a published claim. production_ready stays false. BLOCKED: RIGHTS_UNRESOLVED — the vendored skill is not cleared."
     },
     {
       "platform_id": "shipinhao",
@@ -110,12 +110,12 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. The uploader does not run without an operator grant. production_ready stays false."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. Local manual handoff only; no native draft or uploader execution is verified. production_ready stays false."
     },
     {
       "platform_id": "wechat_article",
@@ -268,12 +268,12 @@
       "manual_review": true,
       "metrics": "NONE",
       "status": "PLANNED",
-      "owner": "scripts/platform_adapt.py, scripts/produce_video.py, scripts/video_deliver.py",
+      "owner": "scripts/platform_adapt.py, scripts/make_content.py, scripts/video_deliver.py",
       "evidence": [
         "scripts/video_deliver.py",
         "config/platforms/video-platforms.yaml"
       ],
-      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. The uploader does not run without an operator grant. production_ready stays false. NOT COVERED: EASEL_CAPABILITY_ABSENT — upstream Easel names no capability for this platform."
+      "not_claimed": "BLOCKED: ACCOUNT_NOT_PUBLIC — status stays PLANNED because no public account is bound. A finished film is handed to scripts/video_deliver.py. Local manual handoff only; no native draft or uploader execution is verified. production_ready stays false. NOT COVERED: EASEL_CAPABILITY_ABSENT — upstream Easel names no capability for this platform."
     }
   ]
 }

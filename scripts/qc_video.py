@@ -52,43 +52,40 @@ GENERATED_SOURCE_TYPES = {"generated", "ai_generated", "stock", "title_card"}
 
 
 def _account_slug(project: Path) -> str:
-    """The account a project declares, or ``""`` when it declares none.
-
-    The measured duration gate is a hard failure for an A/B project and a
-    warning for the historical samples, so this value decides a severity. A
-    missing YAML parser must not silently turn the gate into a pass, so there is
-    a single-line fallback for the one scalar this needs.
-    """
-    path = Path(project) / "project.yaml"
-    if not path.is_file():
-        return ""
-    try:
-        import yaml  # type: ignore
-
-        document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return str(document.get("account_slug") or "").strip()
-    except ImportError:
-        pass
-    except ValueError:
-        return ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("account_slug:"):
-            return line.split(":", 1)[1].strip().strip('"').strip("'")
-    return ""
+    from contentops.accounts import project_scalar
+    return project_scalar(project, "account_slug")
 
 
 def duration_check(project: Path, duration: float) -> dict:
-    """Use measured ffprobe duration, not a caller-supplied target."""
+    """Grade measured actual media against the account-owned window.
+
+    A project cannot choose its own passing duration by editing target data.
+    Legacy unbound samples retain the generic advisory range only.
+    """
     import math
-    slug = _account_slug(project)
-    upper = 300.0 if slug == "x-superplay-future-intelligence" else MAX_DURATION
-    valid = math.isfinite(duration) and MIN_DURATION <= duration <= upper
-    severity = "PASS" if valid else "WARN"
-    if not math.isfinite(duration) or (slug == "x-superplay-future-intelligence" and duration > upper):
-        severity = "FAIL"
-    return {"id": "duration_range", "ok": valid, "severity": severity,
-            "value_sec": round(duration, 2) if math.isfinite(duration) else None,
-            "expected_range_sec": [MIN_DURATION, upper]}
+    from contentops.accounts import read_project_config, load_named_account, video_duration_range
+    known = False
+    invalid = False
+    lower, upper = MIN_DURATION, MAX_DURATION
+    if (project / "project.yaml").exists() or (project / "project.yaml").is_symlink():
+        try:
+            config = read_project_config(project)
+            slug = config.get("account_slug") or config.get("account_id")
+            if slug:
+                known = True
+                if config.get("account_slug") and config.get("account_id") not in (None, "", slug):
+                    raise ValueError("ACCOUNT_CONFLICT")
+                lower, upper = video_duration_range(load_named_account(ROOT, slug))
+        except (OSError, ValueError, RuntimeError, TypeError):
+            invalid = True
+    finite = isinstance(duration, (int, float)) and not isinstance(duration, bool) and math.isfinite(duration)
+    valid = finite and not invalid and lower <= duration <= upper
+    return {"id": "duration_range", "ok": valid,
+            "severity": "PASS" if valid else "FAIL" if invalid or known or not finite else "WARN",
+            "value_sec": round(duration, 2) if finite else None,
+            "expected_range_sec": [lower, upper],
+            "basis": "account-dna-measured/v1" if known and not invalid else
+                     "unresolved" if invalid else "legacy-generic-advisory"}
 
 
 def _real_source_floor(project: Path) -> tuple[float, str, str]:
@@ -117,8 +114,8 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     mode = ""
     if slug:
         try:
-            profile = json.loads((ROOT / "config" / "accounts" / f"{slug}.json")
-                                 .read_text(encoding="utf-8"))
+            from contentops.accounts import load_named_account
+            profile = load_named_account(ROOT, slug)
             mode = str((profile.get("evidence") or {}).get("mode") or "").upper()
         except (OSError, ValueError):
             mode = ""
@@ -249,9 +246,8 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
     if not manifest.is_file():
         return EXPECTED_W, EXPECTED_H, "9:16"
     try:
-        import yaml  # type: ignore
-
-        document = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        from contentops.accounts import read_project_config
+        document = read_project_config(project)
         if not isinstance(document, dict):
             raise ValueError("project.yaml must be a mapping")
         target = document.get("target") or {}
@@ -553,13 +549,14 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     width = video.get("width", 0)
     height = video.get("height", 0)
     duration = coverage["media_end_s"] - coverage["media_start_s"]
+    picture_duration = coverage["video_end_s"] - coverage["video_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
         int(width or 0), int(height or 0), expected_w, expected_h, expected_aspect))
 
     # 6) duration
-    checks.append(duration_check(project, duration))
+    checks.append(duration_check(project, picture_duration))
 
     # 7) video codec
     vcodec = video.get("codec_name", "")

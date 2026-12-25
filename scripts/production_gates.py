@@ -104,13 +104,13 @@ def resolve_account(value: str, root: Path = ROOT) -> str:
     if not value or not isinstance(value, str):
         raise GateError("ACCOUNT_REQUIRED", "no account was named for this run")
     slug = ACCOUNT_ALIASES.get(value.strip(), value.strip())
-    dna = root / "config" / "accounts" / f"{slug}.json"
-    payload = _read_json(dna)
-    if payload is None:
-        raise GateError("ACCOUNT_DNA_MISSING", f"no account DNA at {dna}")
-    if payload.get("schema") != "contentops.account-dna/v2":
-        raise GateError("ACCOUNT_DNA_MALFORMED",
-                        f"{dna} is not contentops.account-dna/v2")
+    from contentops.accounts import load_named_account, account_kind, VIDEO
+    try:
+        payload = load_named_account(root, slug)
+    except (OSError, ValueError, TypeError):
+        raise GateError("ACCOUNT_DNA_MISSING", "no matching trusted account DNA") from None
+    if account_kind(payload) != VIDEO:
+        raise GateError("ACCOUNT_DNA_MALFORMED", "account has no VIDEO DNA profile")
     return slug
 
 
@@ -120,9 +120,14 @@ def _yaml_top_level(text: str, key: str) -> Optional[str]:
 
 
 def _project_yaml_value(project: Path, key: str) -> Optional[str]:
-    text = (project / "project.yaml").read_text(encoding="utf-8")
-    match = re.search(rf"^{re.escape(key)}\s*:\s*(.+)$", text, re.MULTILINE)
-    return match.group(1).strip().strip('"\'') if match else None
+    from contentops.accounts import read_project_config
+    try:
+        value = read_project_config(project).get(key)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        raise GateError("PROJECT_CONFIG_INVALID", "project.yaml is unreadable, linked or ambiguous") from None
+    if value is not None and not isinstance(value, str):
+        raise GateError("PROJECT_CONFIG_INVALID", f"{key} must be an explicit string")
+    return value
 
 
 #: Tokens that explicitly disable motion. Shared by the gate and M5.
@@ -256,6 +261,21 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
+    if (project / "project.yaml").exists() or (project / "project.yaml").is_symlink():
+        current = _project_yaml_value(project, "account_slug")
+        if current and current != slug:
+            raise GateError("ACCOUNT_CONFLICT", "the project's declared account differs from the answered intent")
+    from contentops.accounts import validate_video_identity
+    from contentops.workflow import preresearch
+    current_direction = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+    # This shared answer entry also serves graphics. Do not replace its
+    # established directional/rights gates with VIDEO-only approvals.
+    if delivery_format(current_direction.get("target_pipeline")) != "GRAPHIC_TEXT" and not (
+            not current_direction and (project / "draft.md").is_file() and not (project / "script/script.json").is_file()):
+        try:
+            validate_video_identity(project, slug)
+        except (OSError, ValueError, TypeError) as exc:
+            raise GateError("ACCOUNT_CONFLICT", str(exc)) from None
     if asset_policy not in ASSET_POLICIES:
         raise GateError("ASSET_POLICY_INVALID", f"choose one of {ASSET_POLICIES}")
     if bgm_policy not in BGM_POLICIES:
@@ -839,7 +859,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         add("account", slug == intent.get("account_slug"),
             f"DNA {slug}" if slug == intent.get("account_slug")
             else f"DNA resolves to {slug} but intent names {intent.get('account_slug')!r}")
-    except GateError as exc:
+    except (GateError, OSError, ValueError, TypeError) as exc:
         add("account", False, str(exc))
 
     review = _copy_review_state(project)
@@ -990,11 +1010,13 @@ def check(project: Path, *, root: Path = ROOT,
         slug = resolve_account(intent.get("account", ""), root)
         configured = _project_yaml_value(project, "account_slug") if (
             project / "project.yaml").is_file() else None
+        from contentops.accounts import validate_video_identity
+        validate_video_identity(project, slug, formal=True)
         ok = slug == intent.get("account_slug") and configured == slug
         add("account", ok,
             f"DNA {slug}; project.yaml account_slug={configured!r}" if ok
             else f"DNA resolves to {slug} but project.yaml has {configured!r}; re-run answer")
-    except GateError as exc:
+    except (GateError, OSError, ValueError, TypeError) as exc:
         add("account", False, str(exc))
 
     # 2. Copy review: hard human gate, independent of the brief-driven exemption.

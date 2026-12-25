@@ -378,8 +378,13 @@ def canonical_video_url(platform_id: str, url: str) -> str | None:
         return "https://"+host+"/explore/"+path.split("/")[-1]
     if platform_id == "youtube" and host == "youtu.be" and re.fullmatch(r"/[A-Za-z0-9_-]{11}", path):
         return "https://"+host+path
-    # Channels/Kuaishou: no verified direct public-work identity in the local
-    # contract yet. Keep the manual editor route available, do not guess a URL.
+    # Official Kuaishou docs show /short-video/<encrypted video ID>. This is
+    # conservative local direct-URL syntax recognition, never live readback.
+    if (platform_id == "kuaishou" and host == "www.kuaishou.com"
+            and re.fullmatch(r"/short-video/[A-Za-z0-9]{8,32}", path)):
+        return "https://"+host+path
+    # Channels still lacks an independently documented direct public-work
+    # identity in this local contract. Never expand a shared link automatically.
     return None
 
 

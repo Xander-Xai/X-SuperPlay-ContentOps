@@ -59,3 +59,5 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 默认分支 | `main` @ `dc1620d5` |
 
 Draft #423 另实跑 HyperFrames 显式本地导入，经原 M5 分镜，两个原生6秒静音镜头。未授权自动渲染，不等于成片、听审或平台验收，主线状态见上。
+
+**Draft #423 AB08（未进入 main）**：统一 `make_content.py run --mode STRICT` 正式视频入口，旧三种直接生产停用；当前研究、账号与独立平台槽一致。1024 含快手五个本地目标、未来智能三个，YouTube 无账号。实测画轨采用当前账号45–60／30–300秒约束。无真实草稿、上传、发表或运营验收；详见 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。

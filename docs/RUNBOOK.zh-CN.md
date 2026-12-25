@@ -742,3 +742,7 @@ python scripts/make_content.py broll --project <本地项目> --action select --
 禁止代签、原声、补帧循环/重复库存视频和冒充 proof/demo，实测画幅、字节及片段时长须与本期用途一致；
 更新现有 asset-map 及作者分镜，未选库存不影响当前成片。更换素材、用途、权利及镜头重新核验。
 真实图库API与自动下载仍阻断；本地测试不替代真实供应商权益或平台验收。
+
+#### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
+
+`account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).

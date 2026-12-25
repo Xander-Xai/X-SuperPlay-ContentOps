@@ -105,12 +105,12 @@ flowchart TB
 **操作顺序**（示例为 B站，不是授权本人账号）：
 
 1. 查 `python scripts/platforms.py route --platform bilibili --json`。先用 `platform_adapt.py plan --project <项目> --platform bilibili --no-write` 概览平台规格、证据边界和版式；平台名不在该账号的视频目标内即退回。角色描述不等于账号已绑定。
-2. 研究、Grill Me 与现有文案审批之后，走同一个 `produce_video.py --project <项目> --mode STRICT`。只有指定镜头需要时才选动画工具；提供者不可用、发音未听审、素材未知等不得冒充通过。保留当前 M5 证据、镜头、画幅、QC 和预算规则，不另开渲染引擎。
+2. 研究、Grill Me 与现有文案审批之后，走同一个 `make_content.py run --project <项目> --mode STRICT`。只有指定镜头需要时才选动画工具；提供者不可用、发音未听审、素材未知等不得冒充通过。保留当前 M5 证据、镜头、画幅、QC 和预算规则，不另开渲染引擎。
 3. 把本期的原生标题、简介、标签放进 `script/platform-copy.json`：例如 `{"bilibili":{"title":"本期标题","description":"本期简介","hashtags":["主题"]}}`。它和口播稿走同一个 `scripts/copy_review.py` 签审指纹。不读取 DNA 里旧节目标题作本期标题；未提供或未审不能交接。改了任何平台稿须重审再打包。
 4. 以 `video_deliver.py plan --project <项目> --platforms bilibili --tid <本人选择的分区>` 查看**指定平台**，本地计划不落盘。用同样参数运行 `pack`，必要时加 `--thumbnails` 做机械封面初稿。B站原生横版加 `--variant horizontal`：必须是真实 1920×1080 重排、相应分镜/QC 和同一成片人工确认；模糊填充仅诊断，不能替代。
-5. 只按当前 `06_delivery/video-package.json` 列出的项目内 MP4、字幕、封面与平台文案做本地审核；旧的独立目标文件不表示入选。换成片、稿件、账号、字幕、受审封面会被拒绝或需重新打包。在实际平台编辑器打开核对、人工发布和数据回填前，一律不算真实验收。四个主目标：抖音重开场动作及遮挡区；B站重证据/章节和横屏可读性；视频号重首帧和简介在分享上下文的可读性；小红书视频重封面、搜索词和具体步骤。这里是创作验收，不是平台硬规定。
+5. 只按当前 `06_delivery/video-package.json` 列出的项目内 MP4、字幕、封面与平台文案做本地审核；旧的独立目标文件不表示入选。换成片、稿件、账号、字幕、受审封面会被拒绝或需重新打包。在实际平台编辑器打开核对、人工发布和数据回填前，一律不算真实验收。五个已声明视频目标：快手重真实操作与实用表达；抖音重开场动作及遮挡区；B站重证据/章节和横屏可读性；视频号重首帧和简介在分享上下文的可读性；小红书视频重封面、搜索词和具体步骤。这里是创作验收，不是平台硬规定。
 
-各接口的创建许可与个人账号资格独立：见[抖音官方创建说明](https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/create/create-video)；B站两种封面呈现见[官方客服说明](https://www.bilibili.com/opus/1106096748969852979)。这里的本地缩略图不等于编辑器中可用的精制封面。视频号的供应商 `--draft` 开关不是经核的账号草稿能力；本注册表没有已验视频草稿通道，所有现有视频目标的 `dispatch --execute` 均拒绝。快手仅交付规格，YouTube 已登记但不扩展，X 不是本组视频交付目标。
+各接口的创建许可与个人账号资格独立：见[抖音官方创建说明](https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/create/create-video)；B站两种封面呈现见[官方客服说明](https://www.bilibili.com/opus/1106096748969852979)。这里的本地缩略图不等于编辑器中可用的精制封面。视频号的供应商 `--draft` 开关不是经核的账号草稿能力；本注册表没有已验视频草稿通道，所有现有视频目标的 `dispatch --execute` 均拒绝。快手规格专属但已支持1024本地独立竖版槽（Draft #423，未合并）；YouTube 已登记但无目标账号，X 不是本组视频交付目标。
 
 ### 4.3 六平台差异定制矩阵
 
@@ -120,7 +120,7 @@ flowchart TB
 | 视频号 `shipinhao` | `9:16` | `1800s` / `2000 MB` | `22` / `16` | `1000` | `3–5` | `3:4` 必填（可选 `4:3`） | 支持短标题 `supports_short_title` | `sau:tencent`（唯一支持 `--draft`） |
 | 小红书视频 `xiaohongshu_video` | `9:16` | `300s` / `1000 MB` | `20` / `20`（DNA 强制） | `1000` | `3–5`（垂直词） | 可选 `3:4` | 标题硬卡 20 字；权利 `#51` 仍开放 | `sau:xiaohongshu`（`immediate`） |
 | B站 `bilibili` | 竖版 `9:16`；原生长视频用显式验证的 `16:9` | `3600s` / `8000 MB` | `80` / `60` | `2000` | `3–10` | 可选 `16:9` | 必填 `--tid` 分区 ID（`HUMAN_REQUIRED`）；原生横版门不通过即 `BLOCKED`，不以竖版或横屏填充冒充 | `sau:bilibili`（`immediate`） |
-| 快手 `kuaishou`\* | `9:16` | `600s` / `2000 MB` | `30` / `24` | `500` | `3–5` | 可选 `3:4` | 仅交付渠道（`registry_row: false`） | `sau:kuaishou`（`immediate`） |
+| 快手 `kuaishou`\* | `9:16` | `600s` / `2000 MB` | `30` / `24` | `500` | `3–5` | 项目要求 `3:4` | 1024本地独立槽（规格专属）（`registry_row: false`） | `sau:kuaishou`（`immediate`） |
 | YouTube `youtube` | `9:16`（Shorts） | `180s` / `12000 MB` | `100` / `70` | `5000` | `3–15` | 可选 `16:9` | 严格按 Shorts 180s 窗 | `sau:youtube`（`immediate`） |
 
 排除项：`tiktok`、`instagram_reels`、`weibo_video`。
@@ -152,7 +152,7 @@ flowchart TB
 
 **生产事务更新**：统一正式 produce/M5/普通合成/打包同项目互斥，既有 work 下可恢复上次规范成片、QC、人审及生产回执。已要求头像而后处理失败绝不再审裸主体；横版原生头像未验证，提前阻断，不擅自取消；技术和视觉报告均要有本次真实输出及相同文件摘要，最终身份从合成→后处理→QC→人审→生产→包贯通。现有[Huashu 官方 film_gate 参数](https://github.com/alchaincyf/huashu-art-motion/blob/c781d1ab5357ff3e9031151f000c1cf9099262e1/scripts/film_gate.py#L756-L768) 支持 vertical auto/yes/no，已按技术 QC 所声明原生画幅选 yes/no，不换 pin 或自动装新工具；本轮仅模拟调用参数，完整 Huashu 真实视觉门未验。独立 QC CLI 已纳入同项目锁，M5 可信进程内调用；外部编辑器不属协作锁。分版当前工程诊断不代表完整真实创作验收。
 
-**发布/复盘边界**：仅本人实际发布后，使用现有 publish_backfill 以目标、账号、成片、包、人审摘要、具名确认和时间登记规范作品 URL。未知或旧回执先对账；不自动投递。不假设视频号/快手一般分享链接就是可验证作品 ID。指标仅引用既有 content-index 和 metric-snapshots 同龄窗口；无实际记录为 UNKNOWN，不创建第二数据账本。
+**发布/复盘边界**：仅本人实际发布后，使用现有 publish_backfill 以目标、账号、成片、包、人审摘要、具名确认和时间登记规范作品 URL。未知或旧回执先对账；不自动投递。不假设视频号/快手一般分享链接就是可验证作品 ID。快手仅接受官方文档所示 `/short-video/<encrypted id>` 作为本地本人确认回填；无联网验证。指标仅引用既有 content-index 和 metric-snapshots 同龄窗口；无实际记录为 UNKNOWN，不创建第二数据账本。
 
 **可见内容能力诊断：** 同一事实源可根据主题采取完全不同的表现法。例如可信数学
 定义与玩具数值用连续的计算对象、热力/权重和逐维贡献表现；真实开发实验用
@@ -172,7 +172,7 @@ LoRA 图，也不强制所有东西做3D。专业制作参考 [原始 Attention 
 **Draft #423 口播/时序区别（#320/#332/#336/#346/#359）。** 图文可独立审核文字及可打开预览；视频每句仍需要实测时间窗、双语单行排版、特殊读音的真实具名听审、整条时间轴及最终同一成片审核。默认不发送语音给线上 ASR；账号正式制作缺合法检测路径保留 BLOCKED。只完成文本、时序、指纹及未授权的拒绝回归，不填真人声学、作品审美或平台实测。
 
 
-**Draft #423 A/B-roll 专项**：共用研究与口播母稿不丢分镜，按账户分别决定主体、证据与辅助镜头；选择 SOURCE 实材或明确 ANIMATE，图库不得替代证据；真实源时钟、用途、画幅和当前字节独立核验。见 [专项 SPEC](SPEC-VIDEO-AROLL-BROLL.md)；快手分版未覆盖、YouTube未绑定账号，不能升级为已打通。
+**Draft #423 A/B-roll 专项**：共用研究与口播母稿不丢分镜，按账户分别决定主体、证据与辅助镜头；选择 SOURCE 实材或明确 ANIMATE，图库不得替代证据；真实源时钟、用途、画幅和当前字节独立核验。见 [专项 SPEC](SPEC-VIDEO-AROLL-BROLL.md)；快手已接1024本地分版、YouTube未绑定账号，不能升级为已打通。
 
 **AB05（Draft #423）**：1024 的现有录屏入口已连真实裁切/裁时/静态遮挡的静音实体派生、具名独立画面权利审核以及母稿、分镜、合成包装器和当前交付；未来智能禁止录屏不变。真实本人录屏、真人音画/各平台验收仍待完成，工程夹具不是作品。
 

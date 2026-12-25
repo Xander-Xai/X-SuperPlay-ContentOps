@@ -51,6 +51,7 @@ URL_RULES: Dict[str, re.Pattern] = {
     "xiaohongshu": re.compile(
         r"^https://www\.xiaohongshu\.com/(?:explore|discovery/item)/[0-9a-f]{24}(?:\?.*)?$"),
     "douyin": re.compile(r"^https://www\.douyin\.com/video/\d+(?:\?.*)?$"),
+    "kuaishou": re.compile(r"https://www\.kuaishou\.com/short-video/[A-Za-z0-9]{8,32}\Z"),
     "gzh": re.compile(r"^https://mp\.weixin\.qq\.com/s(?:/|\?)[\w\-=&%]+"),
     "wechat_article": re.compile(r"https://mp\.weixin\.qq\.com/s(?:/[A-Za-z0-9_-]+|\?[A-Za-z0-9_=&%.-]+)\Z"),
     "zhihu": re.compile(r"https://(?:zhuanlan\.zhihu\.com/p/\d+|www\.zhihu\.com/question/\d+/answer/\d+)/?\Z"),

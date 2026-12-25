@@ -303,7 +303,7 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 assert plan["media"]["aspect"] == slot["aspect_ratio"], plan
                 # User-facing formal production entry stops before provider or
                 # draft generation until this platform's existing research/grill gate.
-                code, blocked = run("produce_video.py", "--project", child, "--mode", "STRICT", "--diagnostic", "--json")
+                code, blocked = run("produce_video.py", "--project", child, "--mode", "REVIEW", "--diagnostic", "--json")
                 assert code != 0 and "VIDEO_SLOT_RESEARCH_AND_CREATOR_GRILL_REQUIRED" in str(blocked), blocked
 
             bili, clip, sha = chosen["bilibili"]
@@ -317,9 +317,35 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
             assert all(hashlib.sha256(path.read_bytes()).hexdigest() == before
                        for _, path, before in chosen.values())
             other, _ = mother("x-superplay-1024", "slot-second-source", "explorer")
-            code, prepared_other = run("platform_adapt.py", "prepare", "--project", other,
-                                       "--platform", "xiaohongshu", "--json")
-            assert code == 0 and list(prepared_other["video_slots"]) == ["xiaohongshu_video"], prepared_other
+            code, prepared_other = run("platform_adapt.py", "prepare", "--project", other, "--json")
+            assert code == 0 and set(prepared_other["video_slots"]) == {
+                "douyin","xiaohongshu_video","kuaishou","bilibili","shipinhao"}, prepared_other
+            role_row=next(row for row in prepared_other["platforms"] if row["platform_id"]=="youtube")
+            assert role_row["native_slot_support"]=="NEEDS_OWNER_ACTION"
+            assert role_row["account_video_assignment"]=="ROLE_ONLY_NOT_ASSIGNED"
+            kuaishou_entry=prepared_other["video_slots"]["kuaishou"]
+            assert kuaishou_entry["resolution"]=="1080x1920"
+            ks=workspace/kuaishou_entry["project_slug"]
+            ks_video=ks/"final"/(ks.name+".mp4")
+            proc=hidden_run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                            "color=c=yellow:s=1080x1920:r=12:d=1","-an","-c:v","libx264",
+                            "-threads","1",str(ks_video)],timeout=30)
+            assert proc.returncode==0,proc.stderr
+            code,ks_plan=run("video_deliver.py","plan","--project",ks,"--diagnostic-video",ks_video.name)
+            assert code==0 and ks_plan["state"]=="DIAGNOSTIC_ONLY"
+            assert ks_plan["media"]["aspect"]=="9:16"
+            assert [row["platform_id"] for row in ks_plan["platforms"]]==["kuaishou"]
+            assert not ks_plan["publish_authorized"] and not ks_plan["production_ready"]
+            assert run("platform_adapt.py","prepare","--project",other,"--platform","youtube","--json")[0]!=0
+            assert run("platform_adapt.py","prepare","--project",first,"--platform","kuaishou","--json")[0]!=0
+            code,ks_slot_plan=run("platform_adapt.py","plan","--project",ks,"--json","--no-write")
+            assert code==0 and [row["platform_id"] for row in ks_slot_plan["platforms"]]==["kuaishou"]
+            code,routed=run("account_route.py",ks,"--json")
+            assert code==0 and routed["scope"]=="NATIVE_PLATFORM_SLOT"
+            assert [row["platform_id"] for row in routed["video_targets"]]==["kuaishou"]
+            code,mother_routed=run("account_route.py",other,"--json")
+            assert code==0 and mother_routed["scope"]=="MOTHER_PREPARE_NATIVE_SLOTS"
+            assert any(row["platform_id"]=="kuaishou" for row in mother_routed["video_targets"])
             xhs_entry = prepared_other["video_slots"]["xiaohongshu_video"]
             assert xhs_entry["state"] == "PREPARED_EVIDENCE_REQUIRED", xhs_entry
             xhs = workspace / xhs_entry["project_slug"]
@@ -332,7 +358,7 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                              "--diagnostic-video", xhs_video.name)
             assert code == 0 and plan["state"] == "DIAGNOSTIC_ONLY"
             assert [row["platform_id"] for row in plan["platforms"]] == ["xiaohongshu_video"]
-            code, blocked = run("produce_video.py", "--project", xhs, "--mode", "STRICT", "--diagnostic", "--json")
+            code, blocked = run("produce_video.py", "--project", xhs, "--mode", "REVIEW", "--diagnostic", "--json")
             assert code != 0 and "VIDEO_SLOT_EVIDENCE_REQUIRED" in str(blocked), blocked
             # The video planner must not treat the seven editorials as missing video APIs.
             assert all(row["kind"] == "TEXT" for row in prepared["platforms"]
@@ -353,7 +379,7 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
             code, refused = run("video_deliver.py", "plan", "--project", bili,
                                 "--diagnostic-video", clip.name)
             assert code != 0 and "VIDEO_SLOT_CONTEXT_CHANGED" in refused["reason"], refused
-            code, refused = run("produce_video.py", "--project", bili, "--mode", "STRICT",
+            code, refused = run("produce_video.py", "--project", bili, "--mode", "REVIEW",
                                 "--diagnostic", "--json")
             assert code != 0 and "VIDEO_SLOT_MARKER_REQUIRED" in str(refused), refused
             child_config.write_bytes(config_bytes)

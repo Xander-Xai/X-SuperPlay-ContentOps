@@ -133,8 +133,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 opinion and `--confirm`; there is no `--force`. Editing any research artifact
 after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
-refuses to record a copy decision without it. Direct `m5_production.py` /
-`produce_video.py` runs remain diagnostic and outside the gate, as before.
+refuses to record a copy decision without it. Formal production is only `make_content.py run --mode STRICT`; direct M5 CLI is pronunciation-check only, and the direct producer accepts explicit local diagnostic mode only.
 
 ## 4. Prepare source assets
 
@@ -160,11 +159,7 @@ projects/my-video/
 
 ## 4.1 Stable production entry (required for real production)
 
-`produce_video.py` and `m5_production.py` are low-level/diagnostic paths. They
-do not require an account, an approved copy, an asset shortfall decision or a
-bookend decision. A run that skips those steps still renders, but silently
-degrades to Windows SAPI, no digital human and
-`receipts/motion-stage.json: NOT_CONFIGURED`.
+`make_content.py run --mode STRICT` is the sole formal entry. Direct `produce_video.py` accepts only explicitly local `--diagnostic --mode AUTO/REVIEW`, without credentials, online narration/avatar generation or overwriting approved production. Direct M5 CLI is read-only pronunciation checking. The old audio-first, evidence-package and motion-film producers are retired; their records remain.
 
 Use the single stable entry. It asks seven gates, records the answers, and writes
 the load-bearing `account_slug` block that makes account DNA drive the cloned
@@ -1057,3 +1052,7 @@ does not change the current film. A changed clip, cue, rights or selection
 revokes the handoff. Real provider API access and downloading are blocked in
 this release; offline tests and manually supplied material are not a live
 provider or platform acceptance.
+
+#### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
+
+`account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).

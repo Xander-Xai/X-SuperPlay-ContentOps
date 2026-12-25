@@ -1,10 +1,7 @@
 """The account decides the pipeline, and the router has to say so out loud.
 
-Two accounts, two production methods:
-
-- 1024 is ``EVIDENCE_LED``: capture contracts, captures, an evidence cut.
-- Future Intelligence is ``EXPLANATORY`` and forbids manual recording: audio-first
-  planning, then the same packager, and no capture step at all.
+Two accounts have different evidence requirements but a single supported
+production entry. Old producers must refuse, not be mistaken for a route.
 
 Before this router existed the mapping lived in the runbook and in whoever
 remembered it. These tests pin the two things that were implicit: the *mode* is
@@ -59,17 +56,19 @@ def test_the_two_accounts_do_not_get_the_same_pipeline():
     assert evidence["manual_recording"] == "ALLOWED_CROPPED"
     assert explanatory["manual_recording"] == "FORBIDDEN"
     assert (evidence["duration_s"], explanatory["duration_s"]) == ([45, 60], [30, 300])
-    assert [step["step"] for step in evidence["pipeline"]] != [
+    assert [step["step"] for step in evidence["pipeline"]] == [
         step["step"] for step in explanatory["pipeline"]]
-    print("[ok] 1. the two accounts resolve to different pipelines")
+    assert evidence["account_preparation"] != explanatory["account_preparation"]
+    print("[ok] 1. distinct account obligations use the same supported producer")
 
 
 @test
 def test_the_evidence_account_plans_captures_before_it_builds():
     steps = [step["step"] for step in _route(EVIDENCE_ACCOUNT)["pipeline"]]
-    assert steps == ["cut-plan", "capture-plan", "capture", "build", "qc"], steps
-    assert "audio_first_plan.py" in _route(EVIDENCE_ACCOUNT)["pipeline"][0]["command"]
-    print("[ok] 2. the evidence account plans its cut, then its captures")
+    assert steps == ["research-check", "creator-grill-check", "intent", "preflight", "build", "delivery-status"], steps
+    assert "70%" in " ".join(_route(EVIDENCE_ACCOUNT)["account_preparation"])
+    assert "ingest_recording.py" in " ".join(_route(EVIDENCE_ACCOUNT)["account_preparation"])
+    print("[ok] 2. real/cropped/source evidence remains the 1024 prerequisite")
 
 
 @test
@@ -77,10 +76,10 @@ def test_the_explanatory_account_never_gets_a_capture_step():
     """A recording ban that leaves a capture command in the pipeline is decoration."""
     route = _route(EXPLANATORY_ACCOUNT)
     steps = [step["step"] for step in route["pipeline"]]
-    assert steps == ["plan", "build", "qc"], steps
+    assert "build" in steps
     commands = " ".join(step["command"] for step in route["pipeline"])
     assert "capture" not in commands, commands
-    assert steps[0] == "plan", steps
+    assert "manual recording is forbidden" in " ".join(route["account_preparation"])
     print("[ok] 3. the explanatory account has no capture step")
 
 
@@ -89,9 +88,10 @@ def test_both_accounts_converge_on_the_same_packager_and_qc():
     """Different producers, one receipt substrate: that is why the gates are shared."""
     for slug in (EVIDENCE_ACCOUNT, EXPLANATORY_ACCOUNT):
         commands = " ".join(step["command"] for step in _route(slug)["pipeline"])
-        assert "build_evidence_package.py" in commands, (slug, commands)
-        assert "qc_video.py" in commands, (slug, commands)
-    print("[ok] 4. both pipelines end at the shared packager and QC")
+        assert "make_content.py run" in commands and "--mode STRICT" in commands, (slug, commands)
+        assert "make_content.py check" in commands and "video_deliver.py status" in commands
+        assert not any(old in commands for old in ("build_evidence_package.py", "audio_first_plan.py", "build_motion_film.py"))
+    print("[ok] 4. only the canonical formal pipeline is actionable")
 
 
 @test
@@ -170,15 +170,15 @@ def test_missing_producer_inputs_are_named_before_anything_runs():
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
         assert "script/lines.json" in warnings, warnings
-        assert "script/storyboard.json" in warnings, warnings
+        assert "script/asset-map.json" in warnings, warnings
 
         (project / "script").mkdir()
         (project / "script" / "lines.json").write_text("{}", encoding="utf-8")
-        (project / "script" / "storyboard.json").write_text("{}", encoding="utf-8")
+        (project / "script" / "asset-map.json").write_text("{}", encoding="utf-8")
         route = ar.resolve(project)
         warnings = " ".join(route["warnings"])
         assert "script/lines.json" not in warnings, warnings
-        assert "script/storyboard.json" not in warnings, warnings
+        assert "script/asset-map.json" not in warnings, warnings
     print("[ok] 9b. inputs the producers need but the router cannot create are named")
 
 
@@ -192,7 +192,7 @@ def test_the_cli_resolves_a_real_project_and_echoes_the_creative_owners():
     route = json.loads(result.stdout)
     assert route["schema"] == ar.SCHEMA
     assert route["account_slug"] == EXPLANATORY_ACCOUNT
-    assert route["pipeline"][0]["command"].endswith("projects/easel-fi-audio-first")
+    assert route["pipeline"][0]["argv"][-1].endswith("projects/easel-fi-audio-first")
     assert [entry["step"] for entry in route["skills"]][0] == "script"
     assert all(entry["skill"] for entry in route["skills"])
     assert any("30-300" in warning for warning in route["warnings"]), route["warnings"]
@@ -233,6 +233,64 @@ def test_a_directory_without_the_registry_is_not_treated_as_a_wechat_workspace()
         else:
             raise AssertionError("an unregistered directory was routed as 公众号")
     print("[ok] 11. only a registered workspace is routed as 公众号")
+
+
+@test
+def test_legacy_cli_commands_refuse_before_any_files_or_provider_work():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp) / "synthetic project"
+        project.mkdir()
+        cfg = project / "project.yaml"
+        cfg.write_text(f"account_slug: {EVIDENCE_ACCOUNT}\n", encoding="utf-8")
+        for script, flags in (("audio_first_plan.py", ["--force"]),
+                              ("build_evidence_package.py", ["--variants"]),
+                              ("build_evidence_package.py", ["--skip-build"]),
+                              ("build_motion_film.py", ["--speed", "1.1"])):
+            result = hidden_run([sys.executable, str(ROOT / "scripts" / script),
+                                 str(project), *flags], timeout=20)
+            assert result.returncode == 4, result
+            assert json.loads(result.stdout)["code"] == "LEGACY_VIDEO_ENTRY_RETIRED"
+            assert list(project.iterdir()) == [cfg]
+        for script, flags in (("produce_video.py",["--project",str(project),"--mode","STRICT"]),
+                              ("produce_video.py",["--project",str(project),"--mode","STRICT","--diagnostic"]),
+                              ("m5_production.py",[str(project),"--skip-compose"])):
+            result = hidden_run([sys.executable, str(ROOT / "scripts" / script),*flags],timeout=20)
+            assert result.returncode==4,(result.stdout,result.stderr)
+            assert "ENTRY_REQUIRED" in (result.stdout+result.stderr) or "M5_INTERNAL_STAGE_ONLY" in result.stdout
+            assert list(project.iterdir())==[cfg]
+
+
+@test
+def test_duplicate_wrong_account_and_quoted_project_configs():
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)/"space route";project.mkdir()
+        config=project/"project.yaml"
+        config.write_text(f"account_slug: {EVIDENCE_ACCOUNT}\naccount_slug: {EXPLANATORY_ACCOUNT}\n")
+        try:
+            ar.resolve(project)
+        except ar.RouteBlocked as blocked:
+            assert blocked.code=="ACCOUNT_CONFIG_INVALID",blocked.code
+        else:
+            raise AssertionError("duplicate account resolved")
+        config.write_text(f'account_slug: "{EVIDENCE_ACCOUNT}" # identity\n')
+        route=ar.resolve(project)
+        assert route["account_slug"]==EVIDENCE_ACCOUNT
+        assert all(str(project.as_posix()) in step["argv"] for step in route["pipeline"])
+        assert any(row["platform_id"]=="kuaishou" and row["native_slot_support"]=="LOCAL_ONLY"
+                   for row in route["video_targets"])
+        assert any(row["platform_id"]=="youtube" and row["state"]=="NEEDS_OWNER_ACTION"
+                   for row in route["role_only_video_targets"])
+        config.write_text(f"account_slug: {EXPLANATORY_ACCOUNT}\n")
+        assert "kuaishou" not in [row["platform_id"] for row in ar.resolve(project)["video_targets"]]
+        (project/"00_brief").mkdir()
+        (project/"00_brief/brief.json").write_text(json.dumps({"intent":{
+            "account_id":EVIDENCE_ACCOUNT,"target_pipeline":"VIDEO"}}))
+        try:
+            ar.resolve(project)
+        except ar.RouteBlocked as blocked:
+            assert blocked.code=="BRIEF_ACCOUNT_OR_LINE_MISMATCH"
+        else:
+            raise AssertionError("the wrong brief account reached route")
 
 
 def main() -> int:

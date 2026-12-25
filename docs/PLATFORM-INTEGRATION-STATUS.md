@@ -137,7 +137,7 @@ modules).
 |---|---|
 | Named upstream | douyin, xiaohongshu, bilibili, wechat_channels, wechat_official_account, zhihu |
 | Not covered upstream | csdn, youtube, x |
-| Upstream only, outside the portfolio | kuaishou — no local row, by design |
+| Spec-only local adaptation (Draft #423) | kuaishou — declared 1024 native local slot; no registered account or verified delivery row |
 
 Six of nine platforms are named upstream. That is a fact about Easel, never a
 limit on the nine-platform scope: CSDN, YouTube and X are native ContentOps

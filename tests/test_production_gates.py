@@ -281,6 +281,17 @@ class IndividualGateTests(FixtureCase):
 
 
 class EntrypointTests(FixtureCase):
+    def test_ambiguous_project_account_never_writes_intent_or_calls_producer(self):
+        original=(self.project/"project.yaml").read_text()
+        (self.project/"project.yaml").write_text(original+"account_slug: x-superplay-1024\naccount_slug: x-superplay-future-intelligence\n")
+        with self.assertRaises(gates.GateError) as caught:
+            gates.write_intent(self.project, **INTENT_KW, root=ROOT)
+        self.assertEqual(caught.exception.code,"PROJECT_CONFIG_INVALID")
+        self.assertFalse((self.project/gates.INTENT_FILE).exists())
+        with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):
+            self.assertEqual(make_content.main(["run","--project",str(self.project)]),4)
+        producer.assert_not_called()
+
     def test_run_refuses_producer_when_a_gate_is_open(self):
         args = SimpleNamespace(project=str(self.project), mode="STRICT", dry_run=False)
         with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()):

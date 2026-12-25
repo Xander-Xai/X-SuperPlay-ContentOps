@@ -567,7 +567,7 @@ def test_unified_producer_passes_selected_media_into_m5():
                     "human_review": "PENDING_FOUNDER_REVIEW"}
         with (mock.patch.object(sys, "argv", [
                   "produce_video.py", "--project", "projects/demo", "--assets",
-                  str(assets_dir), "--diagnostic", "--json"]),
+                  str(assets_dir), "--diagnostic", "--mode", "REVIEW", "--json"]),
               mock.patch.object(produce_video, "produce", return_value=expected) as run):
             assert produce_video.main() == 0
             assert run.call_args.kwargs["assets_dir"] == assets_dir.resolve()
@@ -2612,6 +2612,27 @@ def test_produce_video_cli_requires_strict_for_a_production_run():
                     "--mode", "AUTO", "--diagnostic"]):
             assert produce_video.main() == 0
         assert run.call_count == 1
+
+
+def test_direct_diagnostic_rejects_paid_provider_before_produce():
+    with mock.patch.object(produce_video, "produce") as run:
+        assert produce_video.main(["--project", "no-project-created", "--mode", "REVIEW",
+                                   "--diagnostic", "--narration-provider", "minimax",
+                                   "--avatar-provider", "minimax-h3"]) == 4
+        run.assert_not_called()
+
+
+def test_direct_diagnostic_preserves_prior_formal_receipt():
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        receipt = project / "receipts" / produce_video.RECEIPT
+        receipt.parent.mkdir(parents=True)
+        original = b'{"mode":"STRICT","state":"QC_PASSED"}'
+        receipt.write_bytes(original)
+        with mock.patch.object(produce_video.m5_production, "build") as run:
+            assert produce_video.main(["--project", str(project), "--mode", "REVIEW", "--diagnostic"]) == 4
+            run.assert_not_called()
+        assert receipt.read_bytes() == original
 
 
 def _hyperframes_local_project(project: Path, target: str, clip: Path,

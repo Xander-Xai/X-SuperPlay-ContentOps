@@ -124,12 +124,11 @@ def _mirror_import_receipt(project: Path, imported: Any) -> str:
 
 
 def _read_yaml(path: Path) -> Dict[str, Any]:
-    """Read the small subset of YAML these projects use, without a dependency."""
+    from contentops.accounts import read_project_config
     try:
-        import yaml  # type: ignore
-    except ImportError:
-        raise M5Blocked("PyYAML is required to read project.yaml")
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return read_project_config(path.parent)
+    except (OSError, ValueError, RuntimeError, TypeError, ImportError):
+        raise M5Blocked("PROJECT_CONFIG_INVALID: project.yaml is unreadable, linked or ambiguous") from None
 
 
 def _load_digital_presenter_profile(project_config: Dict[str, Any]) -> Dict[str, Any]:
@@ -1131,7 +1130,6 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
-    from contentops.media.checkout_guard import DirtyCheckoutError
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="project directory, e.g. projects/m5-easel-pin")
     parser.add_argument("--check-pronunciation", action="store_true",
@@ -1205,47 +1203,11 @@ def main() -> int:
                           "cues": current["cues"], "review_material": proof,
                           "production_ready": False, "publish_authorized": False}, ensure_ascii=False))
         return 0
-    try:
-        run = build(project, skip_compose=args.skip_compose,
-                    narration_provider=args.narration_provider,
-                    narration_audio=(Path(args.narration_audio)
-                                     if args.narration_audio else None),
-                    narration_receipt=(Path(args.narration_receipt)
-                                       if args.narration_receipt else None),
-                    narration_voice=args.narration_voice,
-                    narration_model=args.narration_model,
-                    temporary_voice=args.temporary_narration_voice,
-                    cost_budget_cny=args.cost_budget_cny,
-                    assets_dir=(Path(args.assets).expanduser().resolve()
-                                if args.assets else None),
-                    avatar_provider=args.avatar_provider,
-                    avatar_assets_dir=(Path(args.avatar_assets_dir).expanduser().resolve()
-                                       if args.avatar_assets_dir else None),
-                    avatar_quota_budget=args.avatar_quota_budget,
-                    avatar_intro_line=args.avatar_intro_line,
-                    avatar_outro_line=args.avatar_outro_line,
-                    avatar_intro_video=(Path(args.avatar_intro_video).expanduser().resolve()
-                                        if args.avatar_intro_video else None),
-                    avatar_outro_video=(Path(args.avatar_outro_video).expanduser().resolve()
-                                        if args.avatar_outro_video else None),
-                    rerender_shots=tuple(args.rerender_shot))
-    except M5Blocked as exc:
-        result = {"ok": False, "state": "BLOCKED", "reason": str(exc)}
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 4
-    except DirtyCheckoutError as exc:
-        result = {"ok": False, "state": "BLOCKED", "reason": str(exc),
-                  "reason_code": exc.state.get("reason")}
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 4
-    if args.json:
-        print(json.dumps(run, ensure_ascii=False, indent=2))
-    else:
-        print(f"project          {run['project']}")
-        for name, stage in run["stages"].items():
-            print(f"  {name:12} {json.dumps(stage, ensure_ascii=False)[:90]}")
-        print(f"  production_ready {run['production_ready']}  ({run['human_review']})")
-    return 0
+    print(json.dumps({"state": "BLOCKED", "code": "M5_INTERNAL_STAGE_ONLY",
+                      "reason": "Use scripts/make_content.py run --project <project> --mode STRICT; "
+                                "M5 is the internal producer. --check-pronunciation is read-only.",
+                      "production_ready": False, "publish_authorized": False}, ensure_ascii=False))
+    return 4
 
 
 if __name__ == "__main__":

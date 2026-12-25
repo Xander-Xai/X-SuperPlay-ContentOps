@@ -34,10 +34,16 @@ class DurationTests(unittest.TestCase):
             for seconds in (30, 60, 150, 300):
                 self.assertEqual(qc_video.duration_check(p, seconds)["severity"], "PASS")
             self.assertEqual(qc_video.duration_check(p, 300.001)["severity"], "FAIL")
-            self.assertEqual(qc_video.duration_check(p, 15)["severity"], "WARN")
+            self.assertEqual(qc_video.duration_check(p, 15)["severity"], "FAIL")
             (p / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
-            self.assertEqual(qc_video.duration_check(p, 121)["severity"], "WARN")
-            self.assertEqual(qc_video.duration_check(p, 120)["severity"], "PASS")
+            for seconds in (44.999, 61, 80, 119, float("nan")):
+                self.assertEqual(qc_video.duration_check(p, seconds)["severity"], "FAIL")
+            for seconds in (45, 52, 60):
+                self.assertEqual(qc_video.duration_check(p, seconds)["severity"], "PASS")
+            (p/"project.yaml").write_text("account_slug: x-superplay-1024\naccount_slug: x-superplay-future-intelligence\n")
+            self.assertEqual(qc_video.duration_check(p, 50)["severity"], "FAIL")
+            (p/"project.yaml").write_text("id: historical\n")
+            self.assertEqual(qc_video.duration_check(p, 20)["severity"], "WARN")
 
 
 if __name__ == "__main__":

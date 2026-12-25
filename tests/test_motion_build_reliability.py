@@ -13,11 +13,16 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_motion_film as motion  # noqa: E402
 
 
-def test_unverified_cache_never_skips_render():
-    source = inspect.getsource(motion.build)
-    assert "cache unverified; rendering again" in source
-    assert "_render_is_reusable" not in source
-    assert "staged.unlink" not in source
+def test_retired_motion_build_cannot_modify_media():
+    with tempfile.TemporaryDirectory() as temp:
+        project=Path(temp)
+        try:
+            motion.build(project, speed=1., engine=project/"unused", pad=.4, skip_render=True)
+        except RuntimeError as exc:
+            assert "LEGACY_VIDEO_ENTRY_RETIRED" in str(exc)
+        else:
+            raise AssertionError("historical producer did not refuse")
+        assert list(project.iterdir())==[]
 
 
 def test_compose_envelope_must_be_success_json():
@@ -43,7 +48,7 @@ def test_composer_output_is_bound_to_the_actual_file():
 
 
 def main() -> int:
-    tests = (test_unverified_cache_never_skips_render,
+    tests = (test_retired_motion_build_cannot_modify_media,
              test_compose_envelope_must_be_success_json,
              test_composer_output_is_bound_to_the_actual_file)
     for test in tests:

@@ -224,7 +224,7 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
     assert bilibili["publish_mode"] == "NOT_IMPLEMENTED"
     assert routes["xiaohongshu_video"]["connected"] is True
     assert [item["script"] for item in routes["xiaohongshu_video"]["commands"]] == [
-        "scripts/platform_adapt.py", "scripts/produce_video.py", "scripts/video_deliver.py",
+        "scripts/platform_adapt.py", "scripts/make_content.py", "scripts/video_deliver.py",
     ]
     assert routes["xiaohongshu_video"]["publish_authorized"] is False
     assert [item["script"] for item in routes["zhihu"]["commands"]] == [
@@ -310,17 +310,21 @@ def test_video_workflow_lists_every_video_platform_without_publish():
     payload = json.loads(buf.getvalue())
     ids = {item["platform_id"] for item in payload["routes"]}
     assert ids == {"douyin", "bilibili", "xiaohongshu_video", "shipinhao", "youtube"}
+    assert payload["spec_only_video_targets"] == [{"platform_id": "kuaishou", "registry_row": False,
+        "native_slot_support": "LOCAL_ONLY", "requires_declared_account": True,
+        "primary_command": "scripts/make_content.py", "native_draft_verified": False,
+        "live_platform_verification": "NOT_RUN", "publish_authorized": False}]
     for pid in ("douyin", "xiaohongshu_video", "shipinhao", "youtube"):
         row = next(item for item in payload["routes"] if item["platform_id"] == pid)
         assert row["connected"] is True
-        assert row["primary_command"] == "scripts/produce_video.py"
+        assert row["primary_command"] == "scripts/make_content.py"
         assert row["commands"][2]["args"][-1] == pid
         assert row["publish_authorized"] is False
     assert payload["publish_authorized"] is False
     assert payload["production_ready"] is False
     xhs = next(item for item in payload["routes"] if item["platform_id"] == "xiaohongshu_video")
     assert xhs["connected"] is True
-    assert xhs["primary_command"] == "scripts/produce_video.py"
+    assert xhs["primary_command"] == "scripts/make_content.py"
     assert xhs["publish_authorized"] is False
     bili = next(item for item in payload["routes"] if item["platform_id"] == "bilibili")
     assert bili["connected"] is True

@@ -950,9 +950,9 @@ def test_video_package_distinguishes_real_display_ratios_and_invalid_geometry():
     assert "ASPECT_UNVERIFIED" in [issue["code"] for issue in package["platforms"][0]["issues"]]
 
 
-def test_topic_specific_four_platform_handoff_and_stale_copy():
+def test_topic_specific_five_platform_handoff_and_stale_copy():
     from contentops.workflow import copy_review
-    pids = ["douyin", "bilibili", "shipinhao", "xiaohongshu_video"]
+    pids = ["kuaishou", "douyin", "bilibili", "shipinhao", "xiaohongshu_video"]
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
@@ -977,6 +977,8 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
         copy_review.decide(project, status_value="APPROVED", reviewer="fixture reviewer", opinion="synthetic only",
                            reviewed_at="2026-12-24T00:00:00Z")
         for pid in pids:
+            if pid == "kuaishou":
+                sign_fixture()
             code, plan = _cli(project, "plan", "--platforms", pid, "--thumbnails")
             assert code == 0 and [r["platform_id"] for r in plan["platforms"]] == [pid]
             code, packed = _cli(project, "pack", "--platforms", pid, "--thumbnails", "--tid", "231")
@@ -984,6 +986,27 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
             rows = json.loads((project / "06_delivery/video-package.json").read_text(encoding="utf-8"))["platforms"]
             assert len(rows) == 1 and rows[0]["metadata"]["title"] == "Git " + pid[:8]
             assert not packed["publish_authorized"] and not packed["production_ready"]
+            if pid=="kuaishou":
+                from datetime import datetime, timezone
+                # Real local silent bits, synthetic named review and a fictional
+                # URL only. Never contacted the platform or represented its rights.
+                assert packed["video_review"]=="APPROVED_CURRENT_VIDEO"
+                assert packed["state"]=="READY_FOR_HANDOFF"
+                code,status=_cli(project,"status","--platforms","kuaishou")
+                assert code==0 and status["workflow_stage"]=="LOCAL_HANDOFF_READY"
+                url="https://www.kuaishou.com/short-video/fixture0000001"
+                common=("--platform","kuaishou","--confirmed-by","TEST_FIXTURE_NOT_OWNER",
+                        "--published-at",datetime.now(timezone.utc).isoformat(),
+                        "--artifact-sha256",digest)
+                assert _cli(project,"record",*common,"--url",url)[0]!=0
+                assert _cli(project,"record",*common,"--url","https://www.kuaishou.com/","--confirm")[0]!=0
+                assert _cli(project,"record",*common,"--url","https://v.kuaishou.com/fake","--confirm")[0]!=0
+                code,recorded=_cli(project,"record",*common,"--url",url,"--confirm")
+                assert code==0 and recorded["state"]=="PUBLISHED_OPERATOR_RECORDED",recorded
+                _,status=_cli(project,"status","--platforms","kuaishou")
+                assert status["targets"][0]["publication"]["live_verified"] is False
+                assert status["targets"][0]["metrics"]["state"]=="UNKNOWN"
+                assert _cli(project,"dispatch","--platforms","kuaishou","--execute")[0]!=0
         # Compatibility entry must call the same packer, not a global platform list or uploader.
         from process_utils import hidden_run
         run = hidden_run([sys.executable, str(ROOT / "scripts/graphic_workflow.py"), "status",

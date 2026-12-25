@@ -62,6 +62,11 @@ def main(argv=None) -> int:
     package = handoff.read_brief(project)
     verdict = handoff.check(package)
     route = _route(project) if package is not None else {"resolved": False}
+    intent = (package or {}).get("intent") or {}
+    if verdict["ok"] and intent.get("target_pipeline") == "VIDEO" and (
+            not route.get("resolved") or route.get("account_slug") != intent.get("account_id")):
+        verdict = {**verdict, "ok": False, "reason": "BRIEF_ACCOUNT_ROUTE_MISMATCH",
+                   "detail": "Current approved VIDEO brief must resolve the same account and canonical route."}
 
     outcome = {
         "project": str(project),
@@ -90,6 +95,12 @@ def main(argv=None) -> int:
             if script["ready"] else
             "write script/lines.json and script/assets.json, then run "
             f"{review_command} before any narration is synthesised")
+
+    if verdict["ok"] and intent.get("target_pipeline") == "VIDEO":
+        if route.get("scope") == "MOTHER_PREPARE_NATIVE_SLOTS":
+            outcome["next"] = "Plan/prepare independent platform slots from the current approved neutral Bundle, then route each child."
+        else:
+            outcome["next"] = "Complete current signed research and creator grill, authored A/B shots, assets and copy review; use make_content.py check and run --mode STRICT."
 
     if args.json:
         print(json.dumps(outcome, ensure_ascii=False, indent=2))

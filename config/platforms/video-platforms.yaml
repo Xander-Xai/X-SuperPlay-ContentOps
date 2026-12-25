@@ -256,8 +256,8 @@ platforms:
     thumbnails:
       - ratio: "3:4"
         flag: --thumbnail
-        required: false
-        basis: adapter_cli
+        required: true
+        basis: project
     uploader:
       tool: sau
       platform: kuaishou
@@ -265,8 +265,12 @@ platforms:
       cookie_glob: "cookies/kuaishou_{account}.json"
     publish_semantics: immediate
     note: >-
-      Delivery channel only. It has no registry row, so packaging it can never
-      upgrade a status.
+      Delivery-spec only (no registry row). The 1024 account has an explicitly
+      declared local 9:16 slot; native editor/account/real draft/publish remain
+      unverified. Official Kuaishou upload and separate asynchronous publish
+      require application and user authorization. No dispatch execution.
+      The required local 3:4 cover and limits are local/adapter shaping policies,
+      not general official creator limits. Packaging cannot upgrade a status.
 
   - platform_id: youtube
     display_name: YouTube

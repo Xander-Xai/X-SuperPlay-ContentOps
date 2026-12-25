@@ -74,6 +74,25 @@ def test_platform_constraints_are_local_and_refuse_mismatch():
             lambda: platform.validate_target({"aspect_ratio": "9:16", "duration_target_sec": 9999}, c))
 
 
+def test_video_design_constraints_follow_declared_native_geometry():
+    from contentops.accounts import load_named_account
+    explorer=load_named_account(ROOT,"x-superplay-1024")
+    fi=load_named_account(ROOT,"x-superplay-future-intelligence")
+    reg=ROOT/"config/registry/platforms.json"
+    assert platform.constraints_for("kuaishou",reg,account=explorer)["aspect_ratio"]=="9:16"
+    assert platform.constraints_for("kuaishou",reg,account=explorer)["max_duration_s"]==60
+    assert platform.constraints_for("xiaohongshu",reg,account=explorer)["aspect_ratio"]=="9:16"
+    assert platform.constraints_for("bilibili",reg,account=explorer)["aspect_ratio"]=="9:16"
+    assert platform.constraints_for("bilibili",reg,account=fi)["aspect_ratio"]=="16:9"
+    assert platform.constraints_for("youtube",reg)["aspect_ratio"]=="9:16"
+    assert platform.constraints_for("youtube",reg)["max_duration_s"]==180
+    for account, pid in ((fi,"kuaishou"),(explorer,"youtube"),(fi,"xiaohongshu"),(explorer,"x")):
+        _raises("PLATFORM_ACCOUNT_TARGET",lambda:platform.constraints_for(pid,reg,account=account))
+    c=platform.constraints_for("kuaishou",reg,account=explorer)
+    _raises("PLATFORM_DURATION",lambda:platform.validate_target({"duration_target_sec":40},c))
+    _raises("PLATFORM_DURATION",lambda:platform.validate_target({"duration_target_sec":float("nan")},c))
+
+
 def test_delivery_starts_awaiting_review_and_grants_nothing():
     with tempfile.TemporaryDirectory() as tmp:
         package = Path(tmp) / "package.zip"

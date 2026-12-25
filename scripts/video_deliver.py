@@ -125,28 +125,25 @@ def _sha256(path: Path) -> str:
 
 
 def _project_yaml(project_dir: Path) -> dict[str, Any]:
-    import yaml  # noqa: PLC0415 - local import keeps startup cheap
-
-    path = project_dir / "project.yaml"
-    if not path.is_file():
-        raise DeliverySelectionError("PROJECT_CONFIG_REQUIRED: project.yaml is missing")
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return data if isinstance(data, dict) else {}
+    from contentops.accounts import read_project_config
+    try:
+        return read_project_config(project_dir)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        raise DeliverySelectionError("PROJECT_CONFIG_INVALID: current project.yaml is unreadable, linked or ambiguous") from None
 
 
 def _account_for(project_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
-    slug = str(data.get("account_slug") or "").strip()
-    if not slug:
-        raise DeliverySelectionError(
-            "ACCOUNT_REQUIRED: project.yaml 未声明 account_slug；没有账号 DNA 就没有平台调性，"
-            "不允许用通用模板顶替"
-        )
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
-        raise DeliverySelectionError("ACCOUNT_UNKNOWN: invalid account slug")
-    path = ROOT / "config" / "accounts" / f"{slug}.json"
-    if not path.is_file():
-        raise DeliverySelectionError("ACCOUNT_UNKNOWN: account DNA is missing")
-    return load_account(path)
+    from contentops.accounts import load_named_account, account_kind, VIDEO
+    slug = data.get("account_slug")
+    if not isinstance(slug, str) or not slug:
+        raise DeliverySelectionError("ACCOUNT_REQUIRED: project.yaml has no declared account_slug")
+    try:
+        result = load_named_account(ROOT, slug)
+    except (OSError, ValueError, TypeError):
+        raise DeliverySelectionError("ACCOUNT_UNKNOWN: account DNA is missing or mismatched") from None
+    if account_kind(result) != VIDEO:
+        raise DeliverySelectionError("VIDEO_ACCOUNT_REQUIRED")
+    return result
 
 
 class DeliverySelectionError(RuntimeError):
@@ -1478,6 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
                     "project": package.get("project"),
                     "account": package.get("account"),
                     "state": package.get("state"),
+                    "production_ready": False, "publish_authorized": False,
                     "media": package.get("media"),
                     "caption_source": package.get("caption_source"),
                     "video_selection": package.get("video_selection"),
@@ -1487,7 +1485,9 @@ def main(argv: list[str] | None = None) -> int:
                     "platforms": [
                         {"platform_id": e["platform_id"], "state": e["state"],
                          "issues": [i["code"] for i in e["issues"]],
-                         "uploader": e["uploader"]}
+                         "delivery_mode": "LOCAL_MANUAL_HANDOFF_ONLY",
+                         "native_draft_verified": False, "live_platform_verification": "NOT_RUN",
+                         "publish_authorized": False, "uploader": e["uploader"]}
                         for e in package.get("platforms") or []
                     ],
                     "blockers": package.get("blockers"),

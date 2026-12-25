@@ -295,6 +295,9 @@ def build(
         entries.append({
             "platform_id": pid,
             "display_name": shaped["display_name"],
+            "delivery_mode": "LOCAL_MANUAL_HANDOFF_ONLY",
+            "native_draft_verified": False, "live_platform_verification": "NOT_RUN",
+            "publish_authorized": False,
             "uploader": video_specs.uploader(pid),
             "metadata": {
                 "title": shaped["title"],

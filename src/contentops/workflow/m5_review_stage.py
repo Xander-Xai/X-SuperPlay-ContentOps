@@ -43,9 +43,13 @@ def delivery_context(project: Path, root: Path) -> dict | None:
 
     try:
         config = project / "project.yaml"
-        data = yaml.safe_load(config.read_text(encoding="utf-8"))
+        from contentops.accounts import read_project_config, load_named_account, account_kind, VIDEO, video_duration_range
+        data = read_project_config(project)
         account = data.get("account_slug")
-        if not isinstance(account, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", account):
+        from contentops.accounts import validate_video_identity
+        validate_video_identity(project, account, formal=True)
+        profile = load_named_account(root, account)
+        if account_kind(profile) != VIDEO:
             return None
         dna = sha(root / "config" / "accounts" / (account + ".json"))
         if not dna:
@@ -61,6 +65,11 @@ def delivery_context(project: Path, root: Path) -> dict | None:
             "00_brief/brief.json", "00_brief/evidence-pack.json", "00_brief/source-permissions.json",
             "sources/assets.json", "sources/source-refs.json", "script/asset-map.json",
             "script/storyboard.json")}
+        # Bind the current account duration contract so old approvals made
+        # before the migrated account-range gate cannot be reused.
+        if (profile.get("narrative") or {}).get("target_duration_s") is not None:
+            authority["account_duration_contract"] = {"basis": "account-dna-measured/v1",
+                                                       "range_s": list(video_duration_range(profile))}
         manifest_path = project / "sources/assets.json"
         if manifest_path.is_file():
             from contentops.media.stock_selection import production_manifest_bytes

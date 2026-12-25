@@ -141,20 +141,8 @@ def _load_json(path: Path) -> Optional[Dict[str, Any]]:
 
 
 def _project_yaml_scalar(project: Path, key: str) -> str:
-    import yaml
-    from contentops.workflow.m5_transaction import _safe
-    try:
-        text = _safe(project,"project.yaml").read_text(encoding="utf-8")
-        node = yaml.compose(text,Loader=yaml.SafeLoader)
-        if not isinstance(node,yaml.MappingNode):
-            return ""
-        if sum(getattr(k,"value",None)==key for k,_ in node.value)!=1:
-            return ""
-        data = yaml.safe_load(text)
-        value = data.get(key)
-        return value if isinstance(value,str) else ""
-    except (OSError, ValueError, TypeError, RuntimeError, yaml.YAMLError):
-        return ""
+    from contentops.accounts import project_scalar
+    return project_scalar(project, key)
 
 
 def account_policy(project: Path, *, repo_root: Optional[Path] = None) -> Dict[str, Any]:

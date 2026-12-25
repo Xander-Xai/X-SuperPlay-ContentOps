@@ -266,6 +266,9 @@ def cmd_run(args) -> int:
     project = _project(args.project)
     try:
         lane = require_editorial_lane(project, getattr(args, "lane", None))
+        if (project / "project.yaml").is_file() and not gates._is_graphic_line(project):
+            from contentops.accounts import read_project_config
+            read_project_config(project)
         gates.ensure_inputs(project, ROOT)
         report = gates.require(project, root=ROOT)
         intent = gates.load_intent(project)
@@ -277,11 +280,20 @@ def cmd_run(args) -> int:
             return 0
         graphic = gates._is_graphic_line(project)
         if graphic:
+            if getattr(args, "force", False) or getattr(args, "rerender_shot", []):
+                raise gates.GateError("VIDEO_OPTIONS_ONLY", "force/rerender-shot apply only to VIDEO")
             result = _produce_graphic(project, report["graphic_delivery"])
         else:
+            if args.mode.upper() != "STRICT":
+                raise gates.GateError("STRICT_VIDEO_REQUIRED", "Formal video runs require STRICT; "
+                                      "explicit local previews use produce_video --diagnostic --mode REVIEW")
             import produce_video
 
-            kwargs: Dict[str, Any] = {"mode": args.mode.upper()}
+            kwargs: Dict[str, Any] = {"mode": "STRICT"}
+            if getattr(args, "force", False):
+                kwargs["force"] = True
+            if getattr(args, "rerender_shot", []):
+                kwargs["rerender_shots"] = tuple(args.rerender_shot)
             if intent["narration"] == "minimax-clone":
                 kwargs["narration_provider"] = "minimax"
                 kwargs["narration_voice"] = "founder_primary_v1"
@@ -419,6 +431,9 @@ def build_parser():
     common(run)
     run.add_argument("--mode", default="STRICT", choices=("AUTO", "REVIEW", "STRICT"))
     run.add_argument("--dry-run", action="store_true", help="check only, do not produce")
+    run.add_argument("--force", action="store_true", help="rerun the current accepted video inputs")
+    run.add_argument("--rerender-shot", action="append", default=[], metavar="PLACEMENT_ID",
+                     help="re-render explicitly selected motion placements, then recompose and QC")
     run.add_argument("--lane", choices=("L1", "L2", "L3"), help="enforce optional editorial cost scope before production")
     run.set_defaults(func=cmd_run)
     return parser

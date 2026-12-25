@@ -1240,7 +1240,7 @@ def test_a_scheduled_run_that_finds_nothing_still_writes_a_receipt():
 
 
 def _design_account():
-    return {"account_id": "x-1",
+    return {"account_id": ACCOUNT_BUILD,
             "profile": {"audience_segment": "operator", "language": "zh-CN"}}
 
 

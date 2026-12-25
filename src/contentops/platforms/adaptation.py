@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
-from contentops.accounts import account_kind, load_account
+from contentops.accounts import account_kind, load_named_account, read_project_config, project_scalar
 from contentops.paths import trusted_project_root
 from contentops.platforms import video_specs, video_package
 
@@ -81,14 +81,7 @@ def _now() -> str:
 
 
 def _project_scalar(project: Path, key: str) -> str:
-    path = project / "project.yaml"
-    if not path.is_file():
-        return ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        stripped = line.strip()
-        if stripped.startswith(f"{key}:"):
-            return stripped.split(":", 1)[1].strip().strip("'\"")
-    return ""
+    return project_scalar(project, key)
 
 
 def _canvas(dna: Mapping[str, Any]) -> Dict[str, Any]:
@@ -235,7 +228,9 @@ def _row(platform_id: str, *, dna: Mapping[str, Any], master: Mapping[str, Any],
         },
         "uploader": {
             "tool": uploader.get("tool"),
-            "draft_support": "su" if rules.get("supports_draft") else "NONE",
+            "draft_support": "NONE_VERIFIED",
+            "adapter_draft_flag": bool(rules.get("supports_draft")),
+            "native_draft_verified": False,
         },
     }
 
@@ -261,6 +256,12 @@ def _platforms_for(dna: Mapping[str, Any]) -> List[str]:
     return seen
 
 
+def unknown_video_declarations(dna: Mapping[str, Any]) -> list[str]:
+    return sorted({str(p) for p in list(dna.get("platforms") or []) + list(dna.get("derived_platforms") or [])
+                   if str(p) and p not in TEXT_PLATFORMS and PLATFORM_ALIASES.get(p, p) not in TEXT_PLATFORMS
+                   and video_package.canonical_platform(p) is None})
+
+
 def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
          platforms: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """Build the per-platform adaptation plan for one project.
@@ -274,7 +275,12 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
         raise AdaptationError(
             "project directory must stay inside the repository or the configured output root")
 
-    slug = _project_scalar(project, "account_slug")
+    try:
+        current_config = read_project_config(project)
+        slug = current_config.get("account_slug") or ""
+        config_invalid = False
+    except (OSError, ValueError, TypeError):
+        slug, config_invalid = "", (project / "project.yaml").exists() or (project / "project.yaml").is_symlink()
     base: Dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at": _now(),
@@ -292,16 +298,19 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
         "does_not_claim": "This plan describes what each platform requires. It does not "
                           "render, upload, approve a cut, or authorise publication.",
     }
+    if config_invalid:
+        base.update(reason_code="ACCOUNT_CONFIG_INVALID", reason="项目配置不可读或账号声明有歧义。")
+        return base
     if not slug:
         base.update(reason_code="ACCOUNT_UNANNOUNCED",
                     reason="project.yaml 未声明 account_slug；没有账号 DNA 就没有平台清单。")
         return base
 
-    dna_path = root / "config" / "accounts" / f"{slug}.json"
-    if not dna_path.is_file():
-        base.update(reason_code="ACCOUNT_UNKNOWN", reason=f"账号 DNA 不存在：{dna_path.name}")
+    try:
+        dna = load_named_account(root, slug)
+    except (OSError, ValueError, TypeError):
+        base.update(reason_code="ACCOUNT_UNKNOWN", reason="账号 DNA 不存在或身份不匹配。")
         return base
-    dna = load_account(dna_path)
     kind = account_kind(dna)
     base["account"] = {"slug": slug, "kind": kind}
     master = _canvas(dna)
@@ -328,7 +337,8 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
             row = _row(pid, dna=dna, master=master, declared=True, role=None, role_status="DECLARED")
             row.update(requires_variant=False, variant_reason="现有原生平台独立项目",
                        canvas={k:context[k] for k in ("orientation", "resolution", "native_relayout")},
-                       account_video_assignment="DECLARED")
+                       account_video_assignment="DECLARED", native_slot_support="LOCAL_ONLY",
+                       live_platform_verification="NOT_RUN", native_draft_verified=False)
             from video_deliver import inspect_video_status
             current = inspect_video_status(project, platforms=pid)
             base.update(status=PLANNED, reason_code="NATIVE_SLOT", platforms=[row],
@@ -375,6 +385,13 @@ def plan(project_dir: Path, *, repo_root: Optional[Path] = None,
                 "DECLARED" if row.get("spec_id") in video_package.targets(dna)
                 else "ROLE_ONLY_NOT_ASSIGNED"
             )
+            row["native_slot_support"] = (
+                "LOCAL_ONLY" if row["account_video_assignment"] == "DECLARED" and row.get("spec_id") in CORE_VIDEO
+                else "UNSUPPORTED" if row["account_video_assignment"] == "DECLARED"
+                else "NEEDS_OWNER_ACTION"
+            )
+            row["live_platform_verification"] = "NOT_RUN"
+            row["native_draft_verified"] = False
         if row.get("blocked"):
             blocked.append(f"{platform_id}: {row['blocked']}")
         rows.append(row)
@@ -401,25 +418,18 @@ def write_receipt(project_dir: Path, payload: Mapping[str, Any]) -> Path:
     return target
 
 
-# Only the four already registered, core video targets here. A slot is a normal
-# project, not a second renderer or a declaration of platform API support.
-CORE_VIDEO = {"douyin", "bilibili", "shipinhao", "xiaohongshu_video"}
+# Supported LOCAL native video projects. Kuaishou is specification-only
+# (not a registry row); a slot is not an account or a platform API grant.
+# YouTube remains unassigned and unsupported for local slot creation.
+CORE_VIDEO = {"douyin", "bilibili", "shipinhao", "xiaohongshu_video", "kuaishou"}
 SLOT_SCHEMA = "contentops.video-platform-slot/v1"
 
 
 def _yaml(project: Path) -> dict:
-    import yaml
-    from contentops.easel.path_safety import is_linklike
-    path = project / "project.yaml"
-    if is_linklike(project) or is_linklike(path):
-        raise AdaptationError("VIDEO_SLOT_UNSAFE_PROJECT")
     try:
-        result = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, yaml.YAMLError):
+        return read_project_config(project)
+    except (OSError, ValueError, TypeError) as exc:
         raise AdaptationError("VIDEO_SLOT_PROJECT_CONFIG_REQUIRED") from None
-    if not isinstance(result, dict):
-        raise AdaptationError("VIDEO_SLOT_PROJECT_CONFIG_REQUIRED")
-    return result
 
 
 def _file(project: Path, relative: str) -> Path:
@@ -460,7 +470,8 @@ def _source_authority(project: Path, root: Path, config: dict) -> tuple[dict, di
         raise AdaptationError("VIDEO_SLOT_APPROVED_BRIEF_REQUIRED")
     verdict = brief_handoff.check(brief)
     if ((not verdict.get("ok") and verdict.get("reason") != "EVIDENCE_REQUIRED")
-            or (brief.get("intent") or {}).get("account_id") != config.get("account_slug")):
+            or (brief.get("intent") or {}).get("account_id") != config.get("account_slug")
+            or (brief.get("intent") or {}).get("target_pipeline") != "VIDEO"):
         raise AdaptationError("VIDEO_SLOT_APPROVED_BRIEF_REQUIRED")
     # The existing handoff validates the actual named/digest-bound approval
     # before returning EVIDENCE_REQUIRED. Scaffolding may preserve that
@@ -499,8 +510,10 @@ def _source_authority(project: Path, root: Path, config: dict) -> tuple[dict, di
 
 def _slot_spec(dna: dict, platform: str) -> dict:
     allowed = set(video_package.targets(dna))
-    if platform not in CORE_VIDEO or platform not in allowed:
+    if platform not in allowed:
         raise AdaptationError("VIDEO_SLOT_PLATFORM_NOT_DECLARED")
+    if platform not in CORE_VIDEO:
+        raise AdaptationError("VIDEO_SLOT_PLATFORM_UNSUPPORTED")
     row = _row(platform, dna=dna, master=_canvas(dna), declared=True,
                role=None, role_status="")
     canvas = row.get("canvas") or {}
@@ -591,7 +604,7 @@ def video_slot_context(project: Path, root: Path) -> Optional[dict]:
     account = authority["account"]
     if not isinstance(account, str) or not SLUG_RE.fullmatch(account):
         raise AdaptationError("VIDEO_SLOT_ACCOUNT_INVALID")
-    dna = load_account(root / "config/accounts" / (account + ".json"))
+    dna = load_named_account(root, account)
     spec = _slot_spec(dna, marker.get("platform"))
     expected = {"schema": SLOT_SCHEMA, **authority, **spec}
     if (marker != expected or config.get("account_slug") != account
@@ -645,7 +658,11 @@ def _existing_video_slots(project: Path, root: Path, dna: dict) -> dict:
         try:
             spec = _slot_spec(dna, platform)
             slug = _slot_name(project.name, spec)
-        except AdaptationError:
+        except AdaptationError as exc:
+            slots[platform] = {"platform": platform, "state": "UNSUPPORTED",
+                               "reason": str(exc), "production_ready": False,
+                               "publish_authorized": False,
+                               "next": "当前目标没有受支持的原生分槽；不得静默忽略或自动投递"}
             continue
         child = project.parent / slug
         if not child.exists() and not is_linklike(child):
@@ -692,9 +709,12 @@ def prepare_video_slots(project: Path, *, root: Path, platforms: Optional[Sequen
         from new_project import SLUG_RE
         if not isinstance(account, str) or not SLUG_RE.fullmatch(account):
             raise AdaptationError("VIDEO_SLOT_ACCOUNT_INVALID")
-        dna = load_account(root / "config/accounts" / (account + ".json"))
-        requested = list(dict.fromkeys(video_package.canonical_platform(p) for p in platforms)) if platforms else [
-            p for p in video_package.targets(dna) if p in CORE_VIDEO]
+        dna = load_named_account(root, account)
+        if not platforms:
+            unknown = unknown_video_declarations(dna)
+            if unknown:
+                raise AdaptationError("VIDEO_SLOT_PLATFORM_UNSUPPORTED: " + ",".join(unknown))
+        requested = list(dict.fromkeys(video_package.canonical_platform(p) for p in platforms)) if platforms else list(video_package.targets(dna))
         if not requested:
             raise AdaptationError("VIDEO_SLOT_NO_CORE_TARGETS")
         # Validate the entire requested group before writing any new slot.

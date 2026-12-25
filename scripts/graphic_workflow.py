@@ -73,8 +73,20 @@ def main(argv=None) -> int:
             item for item in workflow_routes(ROOT)
             if item["platform_id"] in known and known[item["platform_id"]].pipeline == "VIDEO"
         ]
+        from contentops.platforms import adaptation, video_specs
+        for row in routes:
+            if row["platform_id"] == "youtube":
+                row.update(account_assignment="NEEDS_OWNER_ACTION", native_slot_support="UNSUPPORTED",
+                           native_draft_verified=False, live_platform_verification="NOT_RUN")
+        spec_only = [{"platform_id": pid, "registry_row": False,
+                      "native_slot_support": "LOCAL_ONLY" if pid in adaptation.CORE_VIDEO else "UNSUPPORTED",
+                      "requires_declared_account": True, "primary_command": "scripts/make_content.py",
+                      "native_draft_verified": False, "live_platform_verification": "NOT_RUN",
+                      "publish_authorized": False}
+                     for pid in video_specs.platform_ids() if pid not in known]
         result = {
             "schema": "contentops.video-workflow-status/v1",
+            "spec_only_video_targets": spec_only,
             "state": "DESCRIBE_ONLY",
             "routes": routes,
             "publish_authorized": False,
