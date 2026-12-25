@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | 图文 `GRAPHIC_TEXT` | `contentops.copy-to-graphic/v1` | `make_content.py` → `graphic_package.py` / `graphic_offline.py` → 交付项目 | 只建草稿或停在人工审阅 |
 | 视频 `VIDEO` | `contentops.copy-to-video/v1` | `m5_production.py` / `run_v1.py`（活跃 Easel v0.3.0；v0.2.1 仅回滚） | 上传器 exit 0 不是实帖 |
-| X 编辑轨道 `X_EDITORIAL` | 短帖用 `posts/<id>.json`；X Articles 用 `longform/<id>.json` 或 `brief.json`+`article.md` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | 短帖 `MANUAL_ONLY`；X Articles 经 `wechatsync:x` 仅建草稿不发布 |
+| X 编辑轨道 `X_EDITORIAL` | 短帖用 `posts/<id>.json`；X Articles 用 `longform/<id>.json` 或 `brief.json`+`article.md` | `x_deliver.py`、`x_longform.py`、`x_daily.py` | 短帖、Thread、Longer Post、Article 均 `MANUAL_ONLY`，X 非 API 外部动作失败即关 |
 
 上游项目（路由布局）：`00_preresearch/`、`00_brief/brief.json`、`02_draft/`、`copy_review`、可选 `bundle_draft.py` 与 `graphic_studio.py`。
 
@@ -53,7 +53,7 @@
 | `toutiao` | `python scripts/toutiao_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:toutiao` | 未来智能、1024 | 草稿 |
 | `csdn` | `python scripts/csdn_deliver.py --project <dir> [--execute]` | 同上 | `wechatsync:csdn` | 未来智能、1024 | 草稿 |
 | `weibo` | `python scripts/weibo_deliver.py --project <dir> [--execute]` | 交付简报，或兼容 `weibo-post.json` | `wechatsync:weibo` | 未来智能、1024 | 草稿；离线审阅投影可为文本，原生文章仍是 HTML |
-| `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute] [--sync-article-draft]`；长文 `python scripts/x_longform.py` | 短帖 `posts/<id>.json`；X Articles `longform/<id>.json` 或 `brief.json`+`article.md` | 短帖无草稿通道（人工包 `MANUAL_ONLY`）；X Articles 经 `wechatsync:x` 创建草稿（`draft_only: true`） | 显式身份，见 §2.4 | 短帖停在本地人工包；X Articles 停在草稿回读，不发布 |
+| `x` | `python scripts/x_deliver.py --project <dir> --id <id> [--execute]`；长稿兼容 `x_longform.py --package` | 短帖 `posts/<id>.json`；X Articles `longform/<id>.json` 或 `brief.json`+`article.md` | 全格式 `manual_native_editor`；历史 X 网页桥接 `POLICY_HOLD` | 显式身份，见 §2.4 | 停在当前本地人工包；无实际平台草稿/自动回读，不发布 |
 
 账号锁的单一来源是 YAML 的 `allowed_accounts`，计划层（`graphic_daily.py`）与六个写草稿脚本读取同一规则。
 
@@ -67,7 +67,7 @@
 
 **浏览器配置隔离**：WeChatSync 使用 `.runtime/wechatsync-browser`；掘金 Playwright 默认使用 `.runtime/juejin-browser`，避免两个独立工作流并发争用同一 Chromium profile。掘金的 `--profile` 仍允许显式指定另一个目录。WeChatSync 启动前读取扩展 `manifest.json`，拒绝低于官方当前基线 `2.0.11` 的版本。
 
-**门禁**：`delivery_gate.authorize_delivery` 拒绝 `publish_authorized` 声明和非 `draft` 模式；七个图文平台（含 X Articles 的 `wechatsync:x`）均仅开放 `DRAFT_ONLY` 草稿边界，X 短帖仍只走人工包而不触发桥接。校验失败先于门禁返回；门禁与预检都在封面渲染和浏览器启动之前。
+**门禁**：`delivery_gate.authorize_delivery` 拒绝 `publish_authorized` 声明和非 `draft` 模式；非 X 草稿通道仅开放受授权的 `DRAFT_ONLY` 草稿边界，X 所有格式只走人工包。X 非 API 草稿、传图、自动回读在交付门、底层桥接和持久尝试前均拒绝；实际平台历史结果只供人工核验。校验失败先于门禁返回；门禁与预检都在封面渲染和浏览器启动之前。
 
 **规则台账与离线健康检查**：`config/platforms/graphic-platforms.yaml` 为每平台记录 `rules_provenance`（`verified_at` / `review_due_at` / `source_urls`）与 `compliance`（AI 标识、原创声明、外链策略、首发敏感度与日发上限建议）；`python scripts/platform_delivery.py health` 在不启动浏览器、不打印凭据的前提下输出各通道本机就绪状态（`READY_LOCAL` / `MANUAL_FALLBACK`，始终声明 `live_login_verified: false`）与规则时效。
 

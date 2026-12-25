@@ -450,8 +450,13 @@ class MultiChannelAdapter:
         if package.get("publish_authorized") is True:
             raise AdapterError("输入包已声明 publish_authorized；适配器只接受人工复核包")
 
+        # Missing inventory is unknown, not the explicit text-only plan.
+        if not isinstance(package.get("images"), list):
+            raise RightsGateError("IMAGE_LEDGER_REQUIRED: declare [] for a text-only draft")
         # Rights gate: an unlicensed asset is refused, never silently downgraded.
-        for image in package.get("images", []) or []:
+        for image in package["images"]:
+            if not isinstance(image, dict):
+                raise RightsGateError("IMAGE_LEDGER_INVALID")
             rights = image.get("rights") or {}
             if not rights or not str(rights.get("license_id") or "").strip():
                 raise RightsGateError("UNLICENSED_ASSET：图片缺少 rights.license_id")
@@ -472,10 +477,21 @@ class MultiChannelAdapter:
                 lineage = shared_copy.verify_package(self.repo_root or shared_copy.repository_root(), package_root, package)
             except (ValueError, OSError, RuntimeError) as exc:
                 raise AdapterError("SHARED_COPY_BLOCKED: " + str(exc)) from None
-        draft_path = package_root / draft_rel
-        body = draft_path.read_text(encoding="utf-8") if draft_path.is_file() else ""
+        from contentops.graphic.package import _inside, GraphicPackageError, verify_package_visuals
+        try:
+            draft_path, _ = _inside(package_root, draft_rel, "draft",
+                                    self.repo_root or shared_copy.repository_root())
+            draft_bytes = draft_path.read_bytes()
+            if hashlib.sha256(draft_bytes).hexdigest() != draft_info.get("sha256"):
+                raise GraphicPackageError("DRAFT_CHANGED", "current native source differs from the prepared package")
+            body = draft_bytes.decode("utf-8")
+            if not lineage:  # shared verification already rechecks these bytes
+                verify_package_visuals(package_root.resolve(), package, body,
+                                       self.repo_root or shared_copy.repository_root())
+        except (GraphicPackageError, OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            raise AdapterError("GRAPHIC_VISUAL_SOURCE_BLOCKED: " + str(exc)) from None
         if not body.strip():
-            raise AdapterError(f"草稿不可读或为空：{draft_rel}")
+            raise AdapterError("草稿不可读或为空")
 
         rules = platform_rules(self.platform_id)
         title_original = title
@@ -500,7 +516,8 @@ class MultiChannelAdapter:
             blockers.extend(str(b) for b in (package.get("blockers") or []))
             blockers.append("SHARED_COPY_OFFLINE_ONLY: independent platform review required")
 
-        if rules["needs_cover"] and not (package.get("images") or []):
+        # A cover is an exact selected asset, not any nonempty body-image inventory.
+        if rules["needs_cover"] and not package.get("cover_asset_id") and "COVER_REQUIRED" not in blockers:
             blockers.append("COVER_REQUIRED")
 
         tags = [str(t) for t in (package.get("tags") or []) if str(t).strip()]
@@ -592,7 +609,8 @@ class MultiChannelAdapter:
             "draft_sha256": draft.draft_sha256,
             **({"shared_copy_id": draft.shared_copy_id} if draft.shared_copy_id else {}),
             "publish_mode": "MANUAL_ONLY",
-            "publication_state": "AWAITING_MANUAL_PUBLISH",
+            "publication_state": "NOT_PUBLISHED" if (not draft.media_refs and "COVER_REQUIRED" in draft.blockers)
+                                 else "AWAITING_MANUAL_PUBLISH",
             "publish_authorized": False,
             "human_review": "PENDING",
             "metric_snapshot_ref": None,

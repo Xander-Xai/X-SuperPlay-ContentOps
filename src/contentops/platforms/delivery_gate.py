@@ -70,6 +70,19 @@ __all__ = [
 DRAFT_ONLY = "DRAFT_ONLY"
 REFUSED = "REFUSED"
 
+# X's official Automation Rules (April 2026) prohibit non-API website automation.
+# There is no verified/authorized official X Articles writer in this repository.
+# Keep this policy independent of account login, owner copy approvals and provider
+# availability. The manual editor is not an external automated write.
+X_NON_API_AUTOMATION_BLOCKED = "X_NON_API_AUTOMATION_BLOCKED"
+X_POLICY_REFUSAL = (X_NON_API_AUTOMATION_BLOCKED + ": X restricts automated website operations; "
+                    "use the native editor manually. An authorized official API needs a separate implementation and verification.")
+
+
+def x_policy_applies(platform_id: str) -> bool:
+    return str(platform_id).strip().casefold() in {"x", "twitter", "x.com", "twitter.com"}
+
+
 #: The permissions a blocker can revoke, weakest first. A blocker never revokes
 #: a structural check or a draft preview: those are how a human sees what is
 #: wrong. Each known blocker revokes only the permissions it actually governs, so
@@ -108,6 +121,7 @@ BLOCKER_PERMISSIONS: dict[str, frozenset[str]] = {
     "HUMAN_REVIEW_STATE_UNEXPECTED": frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "SHARED_COPY_OFFLINE_ONLY": frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "WECHAT_PUBLISH_UNAUTHORIZED": frozenset({EXTERNAL_WRITE}),
+    X_NON_API_AUTOMATION_BLOCKED: frozenset({PLATFORM_DELIVERY, EXTERNAL_WRITE}),
     "HTML_VALIDATION_WARNINGS": _ALL_ABOVE_PREVIEW,
 }
 
@@ -252,6 +266,12 @@ def authorize_delivery(
         and FORMAL_PRODUCTION in blocker_permissions(blocker)
     ]
     conditions = tuple(f"PRODUCTION_BLOCKED:{blocker}" for blocker in production_only)
+
+    # A local draft can still be prepared and reviewed; this is the external
+    # action gate, and no conditional return here enables the historical bridge.
+    if x_policy_applies(platform_id):
+        return Decision(platform_id, REFUSED, (X_POLICY_REFUSAL,),
+                        conditions + ("native_editor_manually",), "wechatsync:x")
 
     channel = _draft_channel(platform_id)
     if channel is None:

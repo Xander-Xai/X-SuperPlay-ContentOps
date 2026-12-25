@@ -706,27 +706,37 @@ def ensure_inputs(project: Path, root: Path = ROOT) -> Dict[str, Any]:
     return result
 
 
-def _graphic_asset_rights(project: Path) -> Dict[str, Any]:
-    data = _read_json(project / "graphic-input.json") or {}
-    images = data.get("images") if isinstance(data.get("images"), list) else []
-    problems: List[str] = []
-    for image in images:
-        if not isinstance(image, dict):
-            continue
-        asset_id = str(image.get("asset_id") or "(no id)")
-        if not str(image.get("alt") or "").strip():
-            problems.append(f"{asset_id}: missing ALT text")
-        rights = image.get("rights") or {}
-        if not rights.get("license_id"):
-            problems.append(f"{asset_id}: missing license_id")
-        evidence = str(rights.get("review_evidence") or "")
-        if evidence and not (project / evidence).is_file():
-            problems.append(f"{asset_id}: review_evidence {evidence} is missing")
-        path = str(image.get("path") or "")
-        if path and not path.startswith("repo://") and not (project / path).is_file():
-            problems.append(f"{asset_id}: image file {path} is missing")
-    return {"ok": bool(images) and not problems, "images": len(images),
-            "problems": problems}
+def _graphic_asset_rights(project: Path, root: Path = ROOT) -> Dict[str, Any]:
+    """One GRAPHIC_TEXT asset authority; distinguish text-only from missing media."""
+    from contentops.graphic.package import (
+        GraphicPackageError, _images, _inside, _load_handoff, _platform,
+        target_needs_cover, validate_cover_selection, validate_draft_visuals,
+    )
+
+    data = _read_json(project / "graphic-input.json")
+    try:
+        if not isinstance(data, dict):
+            raise GraphicPackageError("GRAPHIC_INPUT_UNREADABLE", "graphic-input.json is required")
+        # Resolve the same target and content as the formal package producer.
+        handoff_path = project / "receipts/bundle-handoff-graphic_text.json"
+        handoff = _load_handoff(handoff_path) if handoff_path.is_file() else {}
+        platform = _platform(data, handoff, root)["platform_id"]
+        draft, _ = _inside(project, data.get("draft"), "draft", root)
+        text = draft.read_text(encoding="utf-8")
+        if not text.strip():
+            raise GraphicPackageError("DRAFT_SIZE_INVALID", "draft is empty")
+        images = _images(project, data.get("images"), root)
+        validate_draft_visuals(text, images)
+        selection = data.get("cover_asset_id")
+        validate_cover_selection(images, selection)
+        if target_needs_cover(platform) and selection is None:
+            raise GraphicPackageError("COVER_REQUIRED", "target requires a selected current cover; author draft can remain text-only")
+    except (GraphicPackageError, OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
+        return {"ok": False, "images": len(data.get("images", []))
+                if isinstance(data, dict) and isinstance(data.get("images"), list) else 0,
+                "problems": [str(exc)]}
+    return {"ok": True, "images": len(images), "problems": [],
+            "image_plan": "WITH_IMAGES" if images else "TEXT_ONLY"}
 
 
 def check_graphic(project: Path, intent: Dict[str, Any],
@@ -753,10 +763,12 @@ def check_graphic(project: Path, intent: Dict[str, Any],
     evidence = evidence_links(project, root, graphic=True)
     add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")
 
-    rights = _graphic_asset_rights(project)
+    rights = _graphic_asset_rights(project, root)
     add("asset_rights", rights["ok"],
-        f"{rights['images']} image(s) with ALT, licence and file" if rights["ok"]
-        else "; ".join(rights["problems"][:4]) or "no images declared")
+        ("explicit text-only draft; no picture required by this target"
+         if rights.get("image_plan") == "TEXT_ONLY"
+         else f"{rights['images']} current static image(s) with ALT, licence and file") if rights["ok"]
+        else "; ".join(rights["problems"][:4]) or "visual plan is unverified")
 
     from contentops.platforms import graphic_brief
     image_review = graphic_brief.image_review_evidence(project, root=root)

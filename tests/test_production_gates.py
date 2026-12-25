@@ -508,7 +508,7 @@ class GraphicLineTests(FixtureCase):
             encoding="utf-8")
         _write(self.project / "graphic-input.json", {
             "title": "图文审阅", "platform_id": "wechat_article",
-            "draft": "draft.md", "images": [{
+            "draft": "draft.md", "cover_asset_id": "a", "images": [{
                 "asset_id": "a", "path": "assets/images/a.png", "alt": "alt text",
                 "rights": {"license_id": "OWNED-BY-OPERATOR",
                            "source_url": "OWNED", "reviewed_by": "Test",

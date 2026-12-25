@@ -265,7 +265,8 @@ class SelfTestGuardsTests(unittest.TestCase):
         self.assertIn("stale=[]", by_name["platform_rules_fresh"]["detail"])
         self.assertIn("missing=[]", by_name["platform_compliance_complete"]["detail"])
         blocked = {c["check"] for c in payload["checks"] if c["status"] == "blocked"}
-        self.assertIn("x_api_sdk_available", blocked)
+        self.assertNotIn("x_api_sdk_available", blocked)
+        self.assertEqual(by_name["x_policy_manual_only"]["status"], "passed")
         self.assertLessEqual(blocked - {"x_api_sdk_available"}, {"external_cli_installed", "external_cli_help"})
 
 

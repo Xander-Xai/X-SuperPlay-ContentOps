@@ -124,10 +124,20 @@ class OfflineVisibleTests(unittest.TestCase):
                      "![reference][proof]\n\n[proof]: assets/cover.png"):
             with self.subTest(text=text):
                 scenario = self.fixture("Verified text.\n\n" + text)
-                scenario.package()
-                result = scenario.offline_cli(scenario.graphic, platforms=("wechat_article",))
-                self.assertEqual(result.returncode, 4, result.stderr)
-                self.assertIn(b"SHARED_HTML_IMAGE_", result.stderr)
+                if text.startswith("actual inline "):
+                    # A valid local ledger reference can still use unsupported
+                    # native layout syntax; the actual HTML exporter must refuse.
+                    scenario.package()
+                    result = scenario.offline_cli(scenario.graphic, platforms=("wechat_article",))
+                    self.assertEqual(result.returncode, 4, result.stderr)
+                    self.assertIn(b"SHARED_HTML_IMAGE_", result.stderr)
+                else:
+                    # The package's earlier shared visual-source gate now
+                    # catches these outright. It must not create a draft.
+                    from contentops.graphic import GraphicPackageError
+                    with self.assertRaisesRegex(GraphicPackageError, "IMAGE_"):
+                        scenario.package()
+                    self.assertFalse((scenario.graphic / "receipts/graphic-package.json").exists())
                 self.assertFalse((scenario.graphic / "receipts/shared-graphic").exists())
 
 

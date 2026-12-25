@@ -2,7 +2,7 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
-> Last verified: 2026-12-25 Graphic visual candidate based on `main` @ `bf1a62f2`; #420 is merged, #421/#422 remain independent drafts. New current graphic approvals bind actual images, rights and local rendition; no live platform status is upgraded.
+> Last verified: 2026-12-25 Graphic visual candidate based on `main` @ `bf1a62f2`; #420 is merged, #421/#422 remain independent drafts. New current graphic approvals bind actual images, rights and local rendition; X non-API draft, image upload and readback fail closed, manual native editor only. No live platform status is upgraded.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, based on `main` @ `63b46a20`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Research and shared production | Account routing, signed pre-copy research, linked claims and evidence, reviewed copy, and Bundle handoff. `make_content.py` is the stable production entry. | [Lifecycle](CONTENT-LIFECYCLE-STAGES.md) · [Research](PRECOPY-RESEARCH.md) · [Runbook](RUNBOOK.md) |
 | Graphic and text | Seven platforms and two accounts can be planned as 14 targets. The shared delivery brief, native packaging, applicable draft checks and account lock are implemented. Offline validation has passed. | [Platform delivery spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) · [Platform status](PLATFORM-INTEGRATION-STATUS.md) |
-| X editorial | Manual posting for short posts (`MANUAL_ONLY`) plus draft-only `wechatsync:x` sync for X Articles (never publishes), with account-scoped packaging, draft suggestions and local metrics review. Confirmed handles and alias rules are maintained in the delivery spec. | [X entry and identity](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X local learning](X-LOCAL-LEARNING-LOOP.md) |
+| X editorial | Manual local packages for short posts, Threads, Longer Posts and Articles (`MANUAL_ONLY`); historical `wechatsync:x` external use is policy-blocked, with account-scoped packaging, draft suggestions and local metrics review. Confirmed handles and alias rules are maintained in the delivery spec. | [X entry and identity](SPEC-PLATFORM-DELIVERY-AUTOMATION.md#24-x-身份隔离) · [X local learning](X-LOCAL-LEARNING-LOOP.md) |
 | Video | The pinned Easel path, video production and QC, native delivery packs and human review are available. Dual-account real delivery has acceptance work pending. | [Quality standard](QUALITY-STANDARD.md) · [Real video acceptance](REAL-DELIVERY-ACCEPTANCE.md) |
 | Operations | The daily brief reads editorial and platform planning, the graphic target matrix and account style samples. Local metrics intake, experiment review and reader feedback intake are available. | [Editorial operations](EDITORIAL-OPS.md) · [Metrics review](METRICS-REVIEW.md) |
 

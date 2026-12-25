@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from contentops.platforms.wcs_bridge import parse_sync_result
+from contentops.platforms.delivery_gate import X_POLICY_REFUSAL, x_policy_applies
 
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "graphic-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.draft-attempt-retry/v1"
@@ -154,6 +155,9 @@ def existing_attempt_outcome(*, platform, account, article=None, title, cover=No
 
 def submit_draft_once(*, state_root: Path, platform: str, article: Path,
                        title: str, cover: Path | None, send, account="", assets=(), locator=None) -> dict:
+    # Refuse before reading any content, reserving or consuming a retry marker.
+    if x_policy_applies(platform):
+        return {"ok": False, "status": "platform_policy_refused", "reason": X_POLICY_REFUSAL}
     try:
         key = _attempt_key(platform=platform, account=account, article=article,
                            title=title, cover=cover, assets=assets)

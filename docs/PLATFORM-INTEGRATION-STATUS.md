@@ -97,7 +97,7 @@ channel is not a platform status:
 | `wechat_article` | yes, `PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `zhihu` | yes, `PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `csdn` | yes, `PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`, `x-superplay-1024` |
-| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | short posts: manual package (`MANUAL_ONLY`); X Articles: `wechatsync:x` (`draft_only: true`, never publishes) | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
+| `x` | yes, `INTEGRATED`, `MANUAL_ONLY` | `scripts/x_deliver.py`, `scripts/x_longform.py` | all native formats: `manual_native_editor` (`MANUAL_ONLY`); historical `wechatsync:x` is `POLICY_HOLD` | `x-superplay-english`, `x-superplay-1024`, `x-superplay-future-intelligence` (no handle inheritance) |
 | `juejin` | **no** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `toutiao` | **no** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`, `x-superplay-1024` |
 | `weibo` | **no** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`, `x-superplay-1024` |

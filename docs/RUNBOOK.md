@@ -545,7 +545,7 @@ python scripts\graphic_studio.py --help
 - For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
   after confirming no draft exists in the official backend, use
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <name> --reason <text> --confirm-no-draft`.
-- X Articles long-form drafts can sync via `wechatsync:x` to `https://x.com/compose/articles/edit/<id>` (draft-only, never publishes; requires an X Articles-enabled account signed in inside `.runtime/wechatsync-browser`): use `python scripts/x_longform.py <project> --id <id> --sync-draft` or `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`. `batch_deliver.py` automatically schedules X Article targets in Stage 3 (`stage3_shared_wechatsync`); 280-char short posts and threads remain manual handoff cards.
+- X uses `python scripts/x_deliver.py --project <dir> --id <id> --execute` to write a real local manual package for short posts/Threads/Longer Posts/Articles; the native `x_longform.py --package` entry remains compatible. The historical `--sync-article-draft --execute` and `--sync-draft` explicitly refuse with `X_NON_API_AUTOMATION_BLOCKED`; the batch uses Stage 2 only. Existing uncertain or real bridge receipts stay intact and require manual reconciliation. Open the native editor yourself, inspect the exact local artifact, then manually publish. The [official X Automation Rules](https://help.x.com/en/rules-and-policies/x-automation) do not permit non-API website automation.
 - The uploaders and the `wechatsync` bridge live in the gitignored `.runtime/`
   tree and are invoked across a process boundary; they are never imported.
 

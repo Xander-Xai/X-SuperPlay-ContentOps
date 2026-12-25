@@ -34,19 +34,23 @@ const MIME_BY_EXT = {
 };
 
 const cliNodeModules = path.resolve(__dirname, "..", ".runtime", "multichannel-tools", "node_modules");
-const { WebSocketServer } = require(path.join(cliNodeModules, "ws"));
+let WebSocketServer;
+const SUPPORTED_UPLOAD_ADAPTERS = new Set(["zhihu", "csdn", "toutiao", "weibo"]);
 
 function parseArgs(argv) {
-  let platform = "csdn";
+  let platform = "";
   let retries = 3;
   let timeoutMs = 45000;
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--platform") platform = argv[++i];
+    if (a === "--platform") {
+      if (platform) throw new Error("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED");
+      platform = argv[++i];
+    }
     else if (a === "--retries") retries = Math.max(1, parseInt(argv[++i], 10) || 3);
     else if (a === "--timeout") timeoutMs = Math.max(5000, parseInt(argv[++i], 10) || 45000);
-    else if (a.startsWith("-")) continue;
+    else if (a.startsWith("-")) throw new Error("BRIDGE_OPTION_NOT_SUPPORTED");
     else files.push(a);
   }
   return { platform, retries, timeoutMs, files };
@@ -192,7 +196,16 @@ function startWsBridge(expectedToken, timeoutMs) {
 }
 
 async function main() {
-  const { platform, retries, timeoutMs, files } = parseArgs(process.argv.slice(2));
+  const parsed = parseArgs(process.argv.slice(2));
+  const platform = String(parsed.platform || "").trim().toLowerCase();
+  const { retries, timeoutMs, files } = parsed;
+  if (!SUPPORTED_UPLOAD_ADAPTERS.has(platform)) {
+    const isX = ["x", "twitter", "x.com", "twitter.com"].includes(platform);
+    console.log(JSON.stringify({ ok: false, platform, error: isX ?
+      "X_NON_API_AUTOMATION_BLOCKED" : "BRIDGE_EXPLICIT_SUPPORTED_PLATFORM_REQUIRED", uploads: {} }));
+    process.exit(2);
+  }
+  ({ WebSocketServer } = require(path.join(cliNodeModules, "ws")));
   const token = (process.env.WECHATSYNC_TOKEN || "").trim();
   if (!files.length) {
     console.log(JSON.stringify({ ok: true, platform, uploads: {} }));

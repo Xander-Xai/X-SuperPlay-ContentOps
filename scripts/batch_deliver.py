@@ -68,7 +68,8 @@ def _manual_fallback_hint(platform_id: str, project_dir: Path | None, x_id: str 
     if project_dir is not None:
         if platform_id == "x":
             for rel in (
-                f"deliveries/{x_id}/x-article-sync.md" if x_id else "",
+                f"deliveries/{x_id}/x-article-manual.md" if x_id else "",
+                f"deliveries/{x_id}/x-longer-post-manual.txt" if x_id else "",
                 f"deliveries/{x_id}/x-delivery-card.md" if x_id else "",
                 f"deliveries/{x_id}/preview-x.html" if x_id else "",
                 "article.md",
@@ -175,17 +176,11 @@ def _manual_fallback_card(
 
 
 def _x_uses_wechatsync(platform_dir: Path, x_id: str) -> bool:
-    """Return True when an X target is an X Article eligible for wechatsync:x draft sync."""
-    pdir = Path(platform_dir)
-    if x_id and (pdir / "longform" / f"{x_id}.json").is_file():
-        return True
-    has_post = bool(x_id and (pdir / "posts" / f"{x_id}.json").is_file())
-    return (not has_post) and (pdir / "brief.json").is_file() and (pdir / "article.md").is_file()
+    """Compatibility predicate: all X formats use the manual stage, never a bridge."""
+    return False
 
 
 def _stage_of(platform_id: str, *, x_article_sync: bool = False) -> str:
-    if platform_id == "x" and x_article_sync:
-        return "stage3_shared_wechatsync"
     if platform_id in NO_EXT_PLATFORMS:
         return "stage2_no_extension"
     if platform_id in WECHATSYNC_PLATFORMS:
@@ -234,8 +229,6 @@ def _build_argv(
     argv = ["--project", str(platform_dir)]
     if platform_id == "x":
         argv.extend(["--id", x_id])
-        if x_article_sync:
-            argv.append("--sync-article-draft")
     if require_upstream_review:
         argv.append("--require-upstream-review")
     if platform_id == "x" and require_ready:
@@ -530,11 +523,6 @@ def main(argv: list[str] | None = None) -> int:
             pid = str(entry["platform_id"])
             if pid in WECHATSYNC_PLATFORMS:
                 return True
-            if pid == "x":
-                return _x_uses_wechatsync(
-                    Path(entry["project_dir"]),
-                    str(entry.get("x_id") or args.x_id or "").strip(),
-                )
             return False
 
         # Stage 2: non-extension channels (official API / manual X short-post card).
@@ -549,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
                     require_ready=bool(args.manifest),
                 )
 
-        # Stage 3: single shared WeChatSync Chromium session for bridge platforms (including X Articles).
+        # Stage 3: single shared WeChatSync Chromium session for bridge platforms (never X).
         wcs_ready = [key for key in ordered_ready if _uses_wcs(key)]
         if wcs_ready:
             try:

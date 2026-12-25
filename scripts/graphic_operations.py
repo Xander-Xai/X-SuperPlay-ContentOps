@@ -295,18 +295,14 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
             or receipt.get("status") == "DRAFT_UNVERIFIED"):
         return {"stage": "RECONCILE_DELIVERY", "reasons": ["DRAFT_READBACK_UNVERIFIED"]}
     if platform == "x":
-        x_draft = (
-            receipt.get("delivery_mode") == "wechatsync_article_draft"
-            and receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
-            and receipt.get("published") is False
-            and (receipt.get("readback") or {}).get("ok") is True
-            and receipt.get("content_id") == ident
-        )
-        ready = x_draft or (
+        if receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url"):
+            return {"stage": "RECONCILE_DELIVERY", "reasons": ["X_NON_API_AUTOMATION_BLOCKED"]}
+        ready = (
             receipt.get("schema") == "contentops.x-deliver/v1" and receipt.get("executed") is True
             and receipt.get("verdict") == "READY" and receipt.get("content_id") == ident
+            and receipt.get("status") == "READY" and receipt.get("handoff_ready") is True
         )
-        handoff_kind = "DRAFT_READBACK" if x_draft else "MANUAL_PACKAGE"
+        handoff_kind = "MANUAL_PACKAGE"
     else:
         draft = (receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED"}
                  and (receipt.get("readback") or {}).get("ok") is True)

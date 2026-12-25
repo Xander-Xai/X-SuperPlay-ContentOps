@@ -113,8 +113,8 @@ def load_specs() -> dict[str, Any]:
         for ch in channels:
             if not ch.get("id") or not ch.get("kind"):
                 raise SpecError(f"{pid} 的通道缺少 id/kind")
-            if ch["kind"] not in ("api", "browser_bridge"):
-                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge")
+            if ch["kind"] not in ("api", "browser_bridge", "manual"):
+                raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge / manual")
         platforms[pid] = row
 
     return {
@@ -216,6 +216,9 @@ def primary_channel(platform_id: str) -> str:
     """
     chans = channels(platform_id)
     for ch in chans:
+        if ch["kind"] == "manual":
+            return str(ch["id"])
+    for ch in chans:
         if ch["kind"] == "api":
             return str(ch["id"])
     return str(chans[0]["id"])
@@ -225,6 +228,8 @@ def requirements(platform_id: str) -> list[str]:
     """Union of everything any channel of this platform needs, deduplicated."""
     out: list[str] = []
     for ch in channels(platform_id):
+        if ch.get("execution_status") in {"POLICY_HOLD", "UNVERIFIED_CANDIDATE"}:
+            continue
         for item in ch.get("requires") or []:
             if item not in out:
                 out.append(str(item))
@@ -232,7 +237,8 @@ def requirements(platform_id: str) -> list[str]:
 
 
 def can_publish_via_api(platform_id: str) -> bool:
-    return any(ch["kind"] == "api" for ch in channels(platform_id))
+    return any(ch["kind"] == "api" and ch.get("execution_status") != "UNVERIFIED_CANDIDATE"
+               for ch in channels(platform_id))
 
 
 def weighted_len(text: str, platform_id: str) -> int:
@@ -753,6 +759,8 @@ def capability_matrix() -> list[dict[str, Any]]:
                 "recommended_tags": r["recommended_tags"],
                 "channels": [ch["id"] for ch in channels(pid)],
                 "api_publish_path": can_publish_via_api(pid),
+                "external_draft_supported": any(ch.get("draft_only") for ch in channels(pid)),
+                "primary_channel": primary_channel(pid),
                 "requires": requirements(pid),
                 "compliance": compliance(pid),
                 "rules_provenance": rules_provenance(pid),

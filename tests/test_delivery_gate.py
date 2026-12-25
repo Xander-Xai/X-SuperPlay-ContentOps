@@ -181,9 +181,10 @@ def test_refused_delivery_never_starts_the_browser_bridge() -> None:
         assert receipt["results"][0]["status"] == "refused_by_gate", receipt
 
 
-def test_x_draft_channel_is_wechatsync_and_publish_refused():
+def test_x_draft_channel_and_publish_refused_by_policy():
     gate = delivery_gate.authorize_delivery("x", mode="draft")
-    assert gate.allowed and gate.outcome == delivery_gate.DRAFT_ONLY
+    assert not gate.allowed and gate.outcome == delivery_gate.REFUSED
+    assert "X_NON_API_AUTOMATION_BLOCKED" in gate.reasons[0]
     assert gate.channel == "wechatsync:x"
     pub = delivery_gate.authorize_delivery("x", mode="publish")
     assert not pub.allowed and "MODE_NOT_AUTHORIZED" in pub.reasons[0]

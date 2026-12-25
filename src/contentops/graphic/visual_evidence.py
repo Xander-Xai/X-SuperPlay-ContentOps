@@ -103,8 +103,12 @@ def _visuals(project, doc):
         platform = str(doc.get("platform") or "")
         from contentops.platforms import graphic_specs
         rules = graphic_specs.spec(platform) if platform in graphic_specs.platform_ids() else {}
-        if rules.get("needs_cover") or (platform == "x" and doc.get("format") == "article"):
-            cover = _path_field(doc.get("cover")) or COVER_DEFAULT.get(platform, "")
+        declared_cover = _path_field(doc.get("cover")) or _path_field(doc.get("cover_evidence"))
+        article = safe_path(project, str(doc.get("article_path") or "article.md"))
+        native_x_article = platform == "x" and (doc.get("format") == "article" or
+                           bool(article and article.is_file()))
+        if rules.get("needs_cover") or native_x_article or declared_cover:
+            cover = declared_cover or COVER_DEFAULT.get(platform, "")
             if platform in {"zhihu", "x"} and cover == "assets/cover-16x9.png" and not (project / cover).is_file():
                 cover = "assets/cover-169.png"
             if not cover:
@@ -246,7 +250,11 @@ def receipt_kind(receipt):
     if not isinstance(attempt, dict) or attempt.get("status") in {"unknown_outcome", "reconciliation_required", "manually_reconciled"}:
         return None
     status = receipt.get("status")
-    if platform == "x" and receipt.get("delivery_mode") != "wechatsync_article_draft":
+    if platform == "x":
+        if receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url"):
+            # Historical transport results are retained, never current authority
+            # for an automated X draft or a new publication decision.
+            return None
         return "MANUAL_PACKAGE" if receipt.get("executed") is True and receipt.get("verdict") == "READY" and receipt.get("handoff_ready") is True and status == "READY" else None
     if status == "DRY_RUN_READY" and platform != "x":
         return "LOCAL_PREVIEW"
@@ -265,8 +273,16 @@ def _renditions(project, receipt):
         artifacts = receipt.get("artifacts") or {}
         refs = [artifacts.get("article_html"), artifacts.get("preview_html")] if isinstance(artifacts, dict) else []
     elif platform == "x":
-        refs = ([receipt.get("sync_markdown")] if receipt.get("delivery_mode") == "wechatsync_article_draft"
-                else [receipt.get("preview_html"), receipt.get("delivery_card")])
+        if receipt.get("delivery_mode") in {"manual_article", "manual_longer_post"}:
+            refs = [receipt.get("manual_copy"), receipt.get("delivery_card")]
+            if not all(refs):
+                return {}
+            if receipt.get("portable_path"):
+                if not receipt.get("package_receipt"):
+                    return {}
+                refs.extend([receipt["portable_path"], receipt["package_receipt"]])
+        else:
+            refs = [receipt.get("preview_html"), receipt.get("delivery_card")]
     else:
         refs = [receipt.get(fixed.get(platform, ""))]
         if receipt.get("preview_html") and receipt.get("preview_html") not in refs:

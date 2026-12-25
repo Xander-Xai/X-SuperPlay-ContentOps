@@ -122,15 +122,17 @@ class GraphicAuditFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "x"
             proj.mkdir()
-            _make_png(proj / "assets" / "cover-16x9.png")
+            from test_graphic_visual_evidence import signed_asset, raster
+            cover = raster(proj, "cover-16x9.png", "navy")
             brief = graphic_brief.build_delivery_brief(
                 platform="x",
                 account_slug="x-superplay-future-intelligence",
                 topic="Gate check",
                 title="Gate Check Article",
                 digest="Verify real gate call in dry-run.",
-                extra={"content_id": "20261224-gate"},
+                extra={"content_id": "20261224-gate", "cover": "assets/cover-16x9.png"},
             )
+            brief["cover_evidence"] = signed_asset(proj, cover, role="cover", origin="deterministic_raster", alt="Fixture cover", synthetic=True)
             (proj / "brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
             (proj / "receipts").mkdir(parents=True, exist_ok=True)
             wc = graphic_brief.writing_context_payload("x-superplay-future-intelligence", "x")

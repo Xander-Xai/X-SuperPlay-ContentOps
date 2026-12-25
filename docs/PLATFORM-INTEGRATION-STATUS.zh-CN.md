@@ -91,7 +91,7 @@ translation_status: synced
 | `wechat_article` | 有，`PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `zhihu` | 有，`PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `csdn` | 有，`PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`、`x-superplay-1024` |
-| `x` | 有，`INTEGRATED`，`MANUAL_ONLY` | `scripts/x_deliver.py`、`scripts/x_longform.py` | 短推文：人工包（`MANUAL_ONLY`）；X Articles：`wechatsync:x`（`draft_only: true`，仅建草稿不发布） | 英文、1024、未来智能（不继承 handle） |
+| `x` | 有，`INTEGRATED`，`MANUAL_ONLY` | `scripts/x_deliver.py`、`scripts/x_longform.py` | 所有原生格式：`manual_native_editor`（`MANUAL_ONLY`）；历史 `wechatsync:x` 标 `POLICY_HOLD` | 英文、1024、未来智能（不继承 handle） |
 | `juejin` | **无** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `toutiao` | **无** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`、`x-superplay-1024` |
 | `weibo` | **无** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`、`x-superplay-1024` |

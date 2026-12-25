@@ -50,6 +50,8 @@
 
 ### Wave 3：Owner 决策与外部实机验收状态
 
+> 历史记录保留。2026-12-25 图文候选复核 X 官方规则后，以下历史 X bridge 登录/同步计划不再是可执行生产动作；当前须人工原生编辑，具体门禁见 §5.4。
+
 | 编号 | 事项 | 验收标准（AC） | 责任方 | 当前状态 | 实测结论 / 下一步 |
 | --- | --- | --- | --- | --- | --- |
 | **G7-14-ADR** | 渠道矩阵扩张决策（小红书图文 / 百家号 / 知乎回答 / 微头条） | **AC-14D**：Owner 明确执行顺序并记录决策 | **Owner（决策）** | `DECIDED` | **Owner 2026-12-24 拍板：先完成方案 A**（收敛并打通当前 AI 技术品牌 7 平台全闭环），确认无误后再启动方案 B（起草 ADR 评估恢复小红书图文与新增百家号）。 |
@@ -111,7 +113,7 @@
 
 ### 5.2 候选实现、使用约定与证据边界
 
-**权威入口和链路**：沿用项目 `brief.json` → `graphic_daily` / `copy_review` → 七平台 native producer → 本地真实成品回执 → `graphic_daily handoff-review` → `graphic_operations`。素材生成、导入、权利文件和原有 `graphic_image review` 不另起台账。新 brief 带 `visual_evidence_required: true`；新日计划不能省去该门禁。旧稿继续读取历史记录，不反向伪造审批。图文的纯文字原生稿不强行插入装饰图；共享母稿包旧有强制图片规则尚待单独核对。
+**权威入口和链路**：沿用项目 `brief.json` → `graphic_daily` / `copy_review` → 七平台 native producer → 本地真实成品回执 → `graphic_daily handoff-review` → `graphic_operations`。素材生成、导入、权利文件和原有 `graphic_image review` 不另起台账。新 brief 带 `visual_evidence_required: true`；新日计划不能省去该门禁。旧稿继续读取历史记录，不反向伪造审批。图文的纯文字原生稿不强行插入装饰图；共享母稿包旧有强制图片规则已在第二批按内容类型和目标封面规则收敛（见 §5.4）。
 
 | 当前新稿字段（已有 brief） | 约定 |
 | --- | --- |
@@ -122,7 +124,7 @@
 
 当前安全渲染只处理可确定的本地 Markdown 图；复杂 reference-style、裸 HTML 或无法投影的混排拒绝正式交付并提示改为受支持写法。公众号、头条、微博原有共享文章 HTML 的图按声明位置输出实际图片，不再把 Markdown 图片语法当正文。微博日常仍可用原生微博短观点、摘要+配图，不强制新建长文。远端图不下载；合法来源先按现有导入权利流程人工核实。历史移动项目可读旧回执，但旧回执不可直接通过当前交接验收。
 
-**进一步一手依据**： [X Articles 创作](https://help.x.com/en/using-x/articles)、[X 图片替代文本](https://help.x.com/en/using-x/write-image-descriptions)、[知乎科技创作者指南](https://event.zhihu.com/tech-creator-guide/)、[知乎知识计划](https://www.zhihu.com/knowledge-plan/manual)、[CSDN 实战活动](https://blog.csdn.net/blogdevteam/article/details/172163178)、[掘金推荐规则](https://juejin.cn/post/7049199895575527437/)、[今日头条发文手册](https://baike.toutiao.com/detail/211/212/214?enter_from=left_navigation)、[微博社区公约](https://service.account.weibo.com/h5/roles/gongyue)。对真实有效解释和专业证据优先，不将活动推荐写法作为平台硬规则。X [automation rules](https://help.x.com/en/rules-and-policies/x-automation) 限制非 API 自动操作；#420 的浏览器扩展与本地回读并不证明平台政策已许可当前账号使用。实盘桥接 HOLD，仅本地准备或人工原生编辑器；正式接口授权/费用另验。微信官方开发文档本轮不可读，不能据第三方摘要升级平台能力。
+**进一步一手依据**： [X Articles 创作](https://help.x.com/en/using-x/articles)、[X 图片替代文本](https://help.x.com/en/using-x/write-image-descriptions)、[知乎科技创作者指南](https://event.zhihu.com/tech-creator-guide/)、[知乎知识计划](https://www.zhihu.com/knowledge-plan/manual)、[CSDN 实战活动](https://blog.csdn.net/blogdevteam/article/details/172163178)、[掘金推荐规则](https://juejin.cn/post/7049199895575527437/)、[今日头条发文手册](https://baike.toutiao.com/detail/211/212/214?enter_from=left_navigation)、[微博社区公约](https://service.account.weibo.com/h5/roles/gongyue)。对真实有效解释和专业证据优先，不将活动推荐写法作为平台硬规则。X [automation rules](https://help.x.com/en/rules-and-policies/x-automation) 限制非 API 自动操作；#420 的浏览器扩展与本地回读并不证明平台政策已许可当前账号使用。实盘桥接已在第二批实际失败即关，仅本地准备或人工原生编辑器；另验正式接口授权/费用。微信官方开发文档本轮不可读，不能据第三方摘要升级平台能力。
 
 ### 5.3 原始 V2.0 验收追溯
 
@@ -133,7 +135,7 @@
 | G001–G016 | 两条主线、七平台职责不扩大；旧文档/注册条目、多个入口和固定×2账号的架构遗留仍须结合 #421/#422 对抗核验；宿主自然语言盲测 S26 NOT_RUN，禁止未经授权使用 Codex。 |
 | G017–G040 | 沿既有 research、Grill Me、Bundle/current copy 审批；作者真实论证与实际真实创作、差异化改稿仍需本人。 |
 | G041–G044 | 生图供应商/宿主/人工真实调用 NOT_RUN，不增加扣费。 |
-| G045–G050 | 复用现有账本/附件/素材；当前可见图权利、角色、位置、ALT、AIGC、图片 bytes 和图版本失效已补工程。独立原生纯文 X 正例，旧共享包空图政策、跨平台真实裁切和实际平台显示待补。 |
+| G045–G050 | 复用现有账本/附件/素材；当前可见图权利、角色、位置、ALT、AIGC、图片 bytes 和图版本失效已补工程。独立原生纯文 X 正例，第二批补齐明确空图的本地母稿以及X形式适配；现有需封面目标的正式交付待真实成品裁切和原生验证。 |
 | G051–G058 | 离线 HTML 实际文件和有效图样本为 L2/L3 工程验收，不等于精美排版、真实手机端和本人视觉验收；Easel 真实运行时/既有视觉工作流不在本专项重做。 |
 | G059–G068 | 保持七平台原生路由、历史短文能力、当前 native XML/HTML/Markdown 传递字段；平台实际内容类型和限制依原生实测，允许不适合平台跳过，不把两账号×七固定全投当首轮运营。 |
 | G069–G075 | 复验 existing approval；当前带图稿语义指纹失效和独立成品图签证已补，人工同意不代造。历史候选 #421 的旧项目交接、旧批次审批、重复低层入口问题仍须整合或等价证据。 |
@@ -142,3 +144,14 @@
 | G097–G100 | 无实际供应商费用或账号状态外传；精确候选的同版本回归见下一节；全量仓库与真实接受、一次七平台和另外两篇稳定生产仍未达到。 |
 
 S13/S16/S20 本轮补当前可见图、版本和版权的离线正反例；S14 仅独立纯文 X 已证，S15/S24/S25 真机原生编辑器、S26 三宿主、S27–29 运营、S30 全量视频和 X 最终回归未齐。G100 对应真实 35 格本轮没有独立取得任何一格真实运营证据，不能用合成彩块、测试程序或 CLI 码计入。当前 L1 需求已核、L2 局部已实现、L3 指定离线路径有真实文件证据；L4/L5 待本人实际操作。
+
+### 5.4 2026-12-25 第二批：真实合规通路与不强制生图
+
+| 事项 | 已实现的核验点 | 验收边界 |
+| --- | --- | --- |
+| GV-07 / G059、G066、G077、G079、G082–084：X 非 API 网页自动化 | [X 官方自动化规则](https://help.x.com/en/rules-and-policies/x-automation) 约束已落实为 `X_NON_API_AUTOMATION_BLOCKED`。`delivery_gate`、`x_article_sync`、低层 `wcs_bridge.run_cli/preupload_images`、JS 上传辅助程序和 `draft_attempts.submit_draft_once` 在真实浏览器/凭据/传图/持久预留前拒绝；通用登录与诊断不探测 X。旧 #420 传输代码和历史记录保留，不当作当前交付授权 | 仅支持普通 `x_deliver --execute` 本地人工包；批次所有 X 原生格式进 Stage 2，零 X 桥接。历史 `--sync-article-draft --execute` / `x_longform --sync-draft` 返回失败。已经取得或结果未知的旧外部回执不能被新回执覆盖或认作当前成品；需本人核验旧草稿。对外部工具自行运行不作全系统安全承诺。 |
+| 原生 X 文章/长帖 | 复用 `x_longform --package` 的原生结构与可移植 ZIP，并用唯一 `x_deliver` 生成实际 Article/Longer Post 本地稿件和人工交接卡；修复旧 Article Markdown 漏掉 `body.sections[].paragraphs`；媒体保留章节归属、ALT、实际相对路径，拒绝未审远程图，不改代码示例；形成同版当前成品回执 | 本地稿/ZIP 可读不代表真实原生编辑器或账号资格；仅作者确认后人工公开，未实际发帖。官方 [Articles API](https://docs.x.com/xdks/typescript/reference/clients/articles) 的草稿/发布端点为后续授权候选，当前不实现、不调用、不推断费用与资格。 |
+| GV-08 / G045、G046、G050、G073–G076：纯文字母稿 | `graphic-input.json` 显式 `images: []`，无实际图片引用或正文伪称有图，可构建真实本地母稿/预览，QC 记录 `TEXT_ONLY`；X 无图适合的原生目标可以完成本地正式门禁。拒绝缺少素材清单、未声明图、正文“见图”事实不符、无法可靠解析的图片语法、非静态/损坏图与当前版权不符 | 六站当前的共享文章配置 `needs_cover` 是**本仓项目规则**，不是外部平台一律必须有封面的官方硬限制。在这些现有目标的正式生产/交付阶段严格检查实际选中封面，缺失记录 `COVER_REQUIRED`；纯文字母稿仍可准备审阅，不为库存或装饰强制生图，不生成空封面伪通过。不额外要求必要封面之外的无意义正文图片；后续具体平台原生短格式可另按官方与实测校准。 |
+| GV-09 / G071、G074：公用文案审批 | 现 `copy_review._graphic_source_assets` 在通用图文源存在时把实际选择图的 SHA、具名 rights review 文件 SHA 与非默认正文源版本绑定原 copy fingerprint。实际变更后已批准内容标 STALE，需要本人重审；旧离线批同样不能通过，VIDEO 无图文输入保留原指纹 | 已有含图稿在此次契约增强后可能需重审，不批量盖新章；原生图文与视频规则分别保留。 |
+
+上述仍是本地 L2/L3 证据；真实本人图文、七平台×5实盘验收、三个宿主独立盲测与实际运营指标仍不是 PASS。#421/#422 的历史路径/架构和现有 `graphic_studio.status` 需要独立继续收敛、同头验证，不将未合候选算入主线。对应 #253 权限、#295 跨题材与 #251 总任务树。

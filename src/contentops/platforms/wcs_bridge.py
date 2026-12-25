@@ -31,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 _scripts = str(ROOT / "scripts")
@@ -38,6 +39,7 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 
 from process_utils import hidden_run  # noqa: E402
+from contentops.platforms.delivery_gate import X_POLICY_REFUSAL, x_policy_applies  # noqa: E402
 EXT_DIR = ROOT / ".runtime" / "wechatsync-ext"
 PROFILE_DIR = ROOT / ".runtime" / "wechatsync-browser"
 TOKEN_FILE = ROOT / ".runtime" / "wechatsync-token.txt"
@@ -81,6 +83,54 @@ SWITCH_JS_CLICK = """(() => {
 
 class BridgeError(RuntimeError):
     """The bridge could not be brought up."""
+
+
+# Repository-owned native draft callers currently use exactly one of these
+# explicit adapters. Never pass implicit/all, an unrecognized option or a
+# different target through to the external CLI (including its built-in X).
+_BRIDGE_DRAFT_ADAPTERS = frozenset({"zhihu", "csdn", "toutiao", "weibo"})
+_BRIDGE_AUTH_ADAPTERS = _BRIDGE_DRAFT_ADAPTERS | {"juejin", "weixin"}
+
+
+def require_bridge_url(open_url: str) -> None:
+    host = (urlsplit(open_url).hostname or "").casefold().rstrip(".")
+    if any(host == item or host.endswith("." + item) for item in ("x.com", "twitter.com")):
+        raise BridgeError(X_POLICY_REFUSAL)
+
+
+def require_bridge_command(args: list[str]) -> None:
+    """Fail before browser/credential access on an unscoped or forbidden action."""
+    if not args:
+        raise BridgeError("BRIDGE_EXPLICIT_COMMAND_REQUIRED")
+    cmd = args[0]
+    if cmd in {"platforms", "--help", "--version"} and all(item == "--json" for item in args[1:]):
+        return
+    if cmd == "auth":
+        if len(args) not in {2, 3} or (len(args) == 3 and args[2] != "--json"):
+            raise BridgeError("BRIDGE_EXPLICIT_PLATFORM_REQUIRED")
+        platform = str(args[1]).strip().casefold()
+        if x_policy_applies(platform):
+            raise BridgeError(X_POLICY_REFUSAL)
+        if platform in _BRIDGE_AUTH_ADAPTERS:
+            return
+        raise BridgeError("BRIDGE_PLATFORM_NOT_SUPPORTED")
+    if cmd != "sync" or len(args) < 4 or str(args[1]).startswith("-"):
+        raise BridgeError("BRIDGE_EXPLICIT_SCOPED_COMMAND_REQUIRED")
+    options, targets = iter(args[2:]), []
+    for flag in options:
+        if flag == "--json":
+            continue
+        if flag not in {"-p", "--platform", "--platforms", "--title", "--cover"}:
+            raise BridgeError("BRIDGE_OPTION_NOT_SUPPORTED")
+        value = next(options, "")
+        if not value or value.startswith("-"):
+            raise BridgeError("BRIDGE_OPTION_VALUE_REQUIRED")
+        if flag in {"-p", "--platform", "--platforms"}:
+            targets.extend(item.strip().casefold() for item in value.split(","))
+    if any(x_policy_applies(item) for item in targets):
+        raise BridgeError(X_POLICY_REFUSAL)
+    if len(targets) != 1 or targets[0] not in _BRIDGE_DRAFT_ADAPTERS:
+        raise BridgeError("BRIDGE_SINGLE_SUPPORTED_PLATFORM_REQUIRED")
 
 
 def ensure_supported_extension(extension_dir: Path = EXT_DIR) -> str:
@@ -330,6 +380,7 @@ def bridge_session(
     popup and scraping its Chinese DOM on every run. Pass ``refresh_token=True``
     to force re-reading the popup UI and ensuring the bridge switch is enabled.
     """
+    require_bridge_url(open_url)
     if not (EXT_DIR / "manifest.json").is_file():
         raise BridgeError(f"扩展未解压到 {EXT_DIR}")
     ensure_supported_extension(EXT_DIR)
@@ -391,6 +442,10 @@ def preupload_images(
     Retries transient failures per image and rejects any response missing a
     valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
     """
+    if str(platform).strip().casefold() not in _BRIDGE_DRAFT_ADAPTERS:
+        return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error":
+                X_POLICY_REFUSAL if x_policy_applies(platform) else "BRIDGE_PLATFORM_NOT_SUPPORTED"}]}
+    platform = str(platform).strip().casefold()
     unique_paths: list[Path] = []
     seen: set[str] = set()
     for p in image_paths:
@@ -477,6 +532,7 @@ def run_cli(
     Automatically appends ``--json`` for ``sync`` and ``auth`` commands unless
     ``json_output=False`` or ``--json`` is already present.
     """
+    require_bridge_command(list(args))
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token

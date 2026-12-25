@@ -5,8 +5,11 @@ WeChatSync v2.0.11 exposes an ``x`` adapter (``capabilities: ["article", "draft"
 and never publishes. Short 280-character posts and threads are NOT handled by this
 bridge and keep their existing manual handoff cards.
 
-This module enforces every safety boundary:
-- ``delivery_gate.authorize_delivery("x", mode="draft")`` must return ``DRAFT_ONLY``.
+The historical bridge code is retained for audit, but the current external
+policy gate refuses every non-API X operation. Local preparation is supported;
+actual writing/readback must remain manual until a separately verified official
+route exists. The old bridge's additional guards are preserved:
+- ``delivery_gate.authorize_delivery("x", mode="draft")`` is now REFUSED.
 - ``wcs_bridge.ensure_supported_extension()`` enforces WeChatSync ``>= 2.0.11``.
 - ``draft_attempts.submit_platform_draft_once()`` prevents duplicate draft pushes
   and freezes unknown outcomes until audited reconciliation.
@@ -17,12 +20,15 @@ This module enforces every safety boundary:
 from __future__ import annotations
 
 import contextlib
+import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from contentops.platforms import delivery_gate, draft_attempts, wcs_bridge
+from contentops.graphic_article_images import _ARTICLE_FENCE, substitute_visible_image_refs
 
 SCHEMA = "contentops.x-article-draft/v1"
 PLATFORM = "x"
@@ -35,11 +41,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def _next_fence(line: str, opened: str) -> str:
+    if opened:
+        return "" if re.fullmatch(r" {0,3}" + re.escape(opened[0]) + "{" + str(len(opened)) + r",}[ 	]*", line) else opened
+    match = _ARTICLE_FENCE.fullmatch(line)
+    return match.group("mark") if match and not (match.group("mark").startswith("`") and "`" in match.group("info")) else ""
+
+
 def _linearize_tables(md_text: str) -> str:
     """Convert GFM pipe tables to stacked bullet lists for X Articles Draft.js."""
     output: list[str] = []
     table_lines: list[str] = []
-    in_fence = False
+    fence = ""
 
     def _flush_table() -> None:
         if not table_lines:
@@ -64,12 +77,10 @@ def _linearize_tables(md_text: str) -> str:
 
     for line in md_text.splitlines():
         stripped = line.strip()
-        if re.match(r"^```[A-Za-z0-9_+-]*\s*$", stripped):
+        was_fenced = bool(fence)
+        fence = _next_fence(line, fence)
+        if was_fenced or fence:
             _flush_table()
-            in_fence = not in_fence
-            output.append(line)
-            continue
-        if in_fence:
             output.append(line)
             continue
         if stripped.startswith("|") and "|" in stripped[1:]:
@@ -91,6 +102,11 @@ def prepare_x_article_markdown(
 ) -> tuple[Path, list[Path]]:
     """Write X-Articles-safe Markdown and return ``(out_path, local_assets)``."""
     project = Path(project_dir).resolve()
+    if Path(out_path).is_symlink():
+        raise ValueError("OUTPUT_SYMLINK_REFUSED")
+    out_path = Path(out_path).resolve()
+    if project not in out_path.parents:
+        raise ValueError("OUTPUT_OUTSIDE_PROJECT")
     cleaned = str(markdown_text or "").lstrip("\ufeff")
     title_clean = str(title or "").strip()
     m = _LEADING_H1_RE.match(cleaned)
@@ -108,8 +124,8 @@ def prepare_x_article_markdown(
     def _resolve_img(match: re.Match[str]) -> str:
         alt = match.group(1).strip()
         src = match.group(2).strip()
-        if re.match(r"^(?:https?://|data:)", src, re.IGNORECASE):
-            return match.group(0)
+        if re.match(r"^(?:https?://|data:|//)", src, re.IGNORECASE):
+            raise ValueError("X_ARTICLE_IMAGE_MUST_BE_REVIEWED_LOCAL")
         candidate = (Path(src) if Path(src).is_absolute() else (project / src)).resolve()
         if project != candidate and project not in candidate.parents:
             raise ValueError(f"IMAGE_OUTSIDE_PROJECT: {src}")
@@ -118,16 +134,17 @@ def prepare_x_article_markdown(
         if candidate not in seen_assets:
             seen_assets.add(candidate)
             local_assets.append(candidate)
-        return f"![{alt}]({candidate.as_posix()})"
+        relative = Path(os.path.relpath(candidate, out_path.parent)).as_posix()
+        return f"![{alt}]({relative})"
 
     out_lines: list[str] = []
-    in_fence = False
+    fence = ""
     for line in cleaned.splitlines():
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            out_lines.append(line)
-            continue
-        out_lines.append(line if in_fence else _MD_IMAGE_RE.sub(_resolve_img, line))
+        was_fenced = bool(fence)
+        fence = _next_fence(line, fence)
+        out_lines.append(line if was_fenced or fence else substitute_visible_image_refs(_MD_IMAGE_RE, _resolve_img, line))
+    if fence:
+        raise ValueError("X_ARTICLE_UNCLOSED_CODE_FENCE")
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -169,7 +186,9 @@ def render_longform_article_markdown(
         if not isinstance(sec, dict):
             continue
         heading = str(sec.get("heading") or sec.get("title") or "").strip()
-        text = str(sec.get("body") or sec.get("text") or "").strip()
+        paragraphs = sec.get("paragraphs")
+        text = ("\n\n".join(str(part) for part in paragraphs)
+                if isinstance(paragraphs, list) else str(sec.get("body") or sec.get("text") or "")).strip()
         if heading:
             blocks.append(f"## {heading}")
         if text:
@@ -180,10 +199,8 @@ def render_longform_article_markdown(
             blocks.append(f"![{alt}]({pic['path']})")
         blocks.append("")
 
-    for leftover in by_section.values():
-        for pic in leftover:
-            alt = str(pic.get("alt") or "").strip()
-            blocks.append(f"![{alt}]({pic['path']})")
+    if by_section:
+        raise ValueError("X_ARTICLE_MEDIA_SECTION_UNBOUND")
     sources_note = str(record.get("sources_note") or "").strip()
     if sources_note:
         blocks.extend(["## Sources", sources_note])
@@ -198,6 +215,29 @@ def render_longform_article_markdown(
     return md_path, local_assets, cover_path
 
 
+def check_manual_handoff_history(project: Path, content_id: str) -> None:
+    """Do not silently replace any old X bridge outcome with a manual-ready stamp."""
+    base = Path(project).resolve()
+    from contentops.publish.x_paths import validate_content_id, resolve_inside
+    content_id = validate_content_id(content_id)
+    folder = resolve_inside(base, f"deliveries/{content_id}")
+    if folder is None:
+        raise ValueError("LOCAL_DELIVERY_PATH_INVALID")
+    for name in ("x-delivery-receipt.json", "x-article-draft-receipt.json"):
+        path = folder / name
+        if path.is_symlink():
+            raise ValueError("X_PRIOR_DRAFT_RECONCILIATION_REQUIRED")
+        if not path.is_file():
+            continue
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("X_PRIOR_DRAFT_RECONCILIATION_REQUIRED") from None
+        if (not isinstance(previous, dict) or name == "x-article-draft-receipt.json"
+                or previous.get("delivery_mode") == "wechatsync_article_draft" or previous.get("draft_url")):
+            raise ValueError("X_PRIOR_DRAFT_RECONCILIATION_REQUIRED")
+
+
 def readback_x_article_draft(
     context: Any,
     *,
@@ -206,6 +246,9 @@ def readback_x_article_draft(
     screenshot_path: Path,
 ) -> dict[str, Any]:
     """Open ``https://x.com/compose/articles/edit/<id>`` and verify draft state."""
+    # May not script X even when a caller supplied an existing browser context.
+    if delivery_gate.x_policy_applies(PLATFORM):
+        raise wcs_bridge.BridgeError(delivery_gate.X_POLICY_REFUSAL)
     page = context.new_page()
     try:
         page.goto(draft_url, wait_until="domcontentloaded", timeout=45_000)
@@ -287,6 +330,10 @@ def sync_x_article_draft(
         publish_authorized_claim=publish_authorized_claim,
         mode="draft",
     )
+    # No account approval, injected context or provider flag overrides policy.
+    if gate.allowed and delivery_gate.x_policy_applies(PLATFORM):
+        gate = delivery_gate.Decision(PLATFORM, delivery_gate.REFUSED,
+                                     (delivery_gate.X_POLICY_REFUSAL,), channel="wechatsync:x")
     gate_dict = gate.to_dict()
     if not gate.allowed:
         return {

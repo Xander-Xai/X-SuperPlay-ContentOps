@@ -765,6 +765,8 @@ def handoff_review(root, manifest_path, platform, account, reviewer, *, confirm=
     receipt = shared_copy.document(receipt_path)
     if receipt.get("account_slug") != account or receipt.get("published") is not False:
         raise ValueError("delivery receipt does not match the target or claims publication")
+    if platform == "x" and (receipt.get("delivery_mode") == "wechatsync_article_draft" or receipt.get("draft_url")):
+        raise ValueError("X_NON_API_AUTOMATION_BLOCKED: reconcile a historical draft manually; do not treat it as current handoff authority")
     from contentops.graphic import visual_evidence
     handoff_kind = None
     if visual_evidence.required(metadata):

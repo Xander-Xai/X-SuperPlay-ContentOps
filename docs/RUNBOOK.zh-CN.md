@@ -354,7 +354,7 @@ python scripts\graphic_studio.py --help
 - 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft`，
   只授权一次重试。若已保存 draft ID，应先 verify，不得授权重投。
-- X Articles 长文草稿支持经 `wechatsync:x` 同步到 `https://x.com/compose/articles/edit/<id>`（仅建草稿不发布，需账号已开通 X Articles 并在 `.runtime/wechatsync-browser` 中登录 `x.com`）：可用 `python scripts/x_longform.py <project> --id <id> --sync-draft` 或 `python scripts/x_deliver.py --project <dir> --id <id> --sync-article-draft --execute`；批量交付 `batch_deliver.py` 会在检测到 X Article 目标时自动归入 Stage 3 共享 `bridge_session()`。280 字短推文与 Thread 仍保留原手工交接包。
+- X 使用 `python scripts/x_deliver.py --project <dir> --id <id> --execute` 产出短帖、Thread、Longer Post、Article 的实际本地人工包；兼容 `x_longform.py --package`。历史 `--sync-article-draft --execute` 与 `--sync-draft` 返回 `X_NON_API_AUTOMATION_BLOCKED`，批次 X 仅进 Stage 2，不启动桥接。旧桥接真实/未知回执保留且需本人核验，禁止重复建稿。本人打开原生编辑器核对正文和素材后发布。[X 官方自动化规则](https://help.x.com/en/rules-and-policies/x-automation) 禁止非 API 网页自动化。
 - 上传器与 `wechatsync` 桥接位于被 gitignore 的 `.runtime/` 树，经进程边界调用，绝不被导入。
 
 ## 5.9 公众号工作流状态

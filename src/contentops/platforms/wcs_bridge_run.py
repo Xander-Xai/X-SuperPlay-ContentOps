@@ -9,8 +9,8 @@ hand is what made every earlier attempt report "需要安装 Chrome 扩展".
 Usage
 -----
     python scripts/wechatsync_bridge_run.py -- platforms
-    python scripts/wechatsync_bridge_run.py -- auth
-    python scripts/wechatsync_bridge_run.py -- sync <abs-path.md> -p zhihu --title "..." --cover <abs.png>
+    python scripts/wechatsync_bridge_run.py -- auth zhihu
+    # Draft creation belongs to each native deliverer, not this diagnostic.
 
 Paths passed to ``sync`` must be absolute: the CLI resolves relative paths against
 its own working directory, not the caller's.
@@ -21,7 +21,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-from contentops.platforms.wcs_bridge import BridgeError, bridge_session, run_cli
+from contentops.platforms.wcs_bridge import (BridgeError, bridge_session, run_cli,
+                                              require_bridge_command, require_bridge_url)
 
 # Platforms whose login page it is worth opening when the operator asks to log in.
 LOGIN_URLS = {
@@ -31,7 +32,6 @@ LOGIN_URLS = {
     "toutiao": "https://mp.toutiao.com/auth/page/login",
     "weibo": "https://weibo.com/login.php",
     "weixin": "https://mp.weixin.qq.com/",
-    "x": "https://x.com/i/flow/login",
 }
 
 
@@ -51,6 +51,10 @@ def main() -> int:
 
     cli_args = [a for a in args.cli_args if a != "--"] or ["platforms"]
     open_url = LOGIN_URLS.get(args.login_page, args.open_url) if args.login_page else args.open_url
+    from contentops.platforms.delivery_gate import x_policy_applies, X_POLICY_REFUSAL
+    if x_policy_applies(args.login_page):
+        print(f"BLOCKED: {X_POLICY_REFUSAL}", file=sys.stderr)
+        return 1
 
     # Fail closed: this generic bridge runner has no draft or gate context, so it
     # must not perform a delivery (``sync``). Real delivery goes through
@@ -58,6 +62,13 @@ def main() -> int:
     if cli_args and cli_args[0] == "sync":
         print("BLOCKED: sync 必须先经过投递闸门；请使用 python scripts/<platform>_deliver.py",
               file=sys.stderr)
+        return 1
+
+    try:
+        require_bridge_command(cli_args)
+        require_bridge_url(open_url)
+    except BridgeError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
         return 1
 
     try:

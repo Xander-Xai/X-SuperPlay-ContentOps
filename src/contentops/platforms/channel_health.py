@@ -136,9 +136,9 @@ def inspect_channels(
     if unknown:
         raise ValueError(f"UNKNOWN_PLATFORM: {', '.join(unknown)}")
 
-    wcs = _probe_wechatsync(root)
-    wx = _probe_wechat_api(root)
-    jj = _probe_juejin_playwright(root)
+    wcs = _probe_wechatsync(root) if any(pid in {"zhihu", "csdn", "toutiao", "weibo"} for pid in selected) else {}
+    wx = _probe_wechat_api(root) if "wechat_article" in selected else {}
+    jj = _probe_juejin_playwright(root) if "juejin" in selected else {}
     freshness = graphic_specs.check_rule_freshness(as_of=as_of)
 
     channels_out: list[dict[str, Any]] = []
@@ -156,10 +156,12 @@ def inspect_channels(
             channel_id = "playwright:juejin"
             details = {k: v for k, v in jj.items() if k != "blockers"}
         elif pid == "x":
-            status = "READY_LOCAL" if wcs["ok"] else "MANUAL_FALLBACK"
-            blockers = list(wcs["blockers"])
-            channel_id = "wechatsync:x (Articles) / manual_package (short posts)"
-            details = {k: v for k, v in wcs.items() if k != "blockers"}
+            from contentops.platforms.delivery_gate import X_POLICY_REFUSAL
+            status = "MANUAL_FALLBACK"
+            blockers = [X_POLICY_REFUSAL]
+            channel_id = "manual_native_editor"
+            details = {"local_manual_preparation": True, "automated_draft_supported": False,
+                       "browser_bridge": "POLICY_HOLD", "official_api": "UNVERIFIED_CANDIDATE"}
         else:
             status = "READY_LOCAL" if wcs["ok"] else "MANUAL_FALLBACK"
             blockers = list(wcs["blockers"])
