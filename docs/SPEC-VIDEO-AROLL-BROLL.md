@@ -1,0 +1,44 @@
+# 视频 A-roll / B-roll 制作专项（Spark / Spec）
+
+> Last verified: 2026-12-25. Draft #423, not main. 以 main `bf1a62f2` 与专项启动时的 Draft `9ffa7cf6` 为基线。此文件是可执行契约及验收计划，不是已实现/真实运营报告。
+
+关联任务：[VNext #251](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/251) · [分镜与字幕 #290](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290) · [唯一视频候选 #423](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/423)。图文/视频仍仅两条生产主线；不再造素材库、渲染器或发布系统。
+
+## 1. 目标与内容边界
+
+- A-roll = 叙事主体。对技术科普，不强迫真人出镜：可为本人获权口播/实录、现场演示，或随口播推进的自制原理图/动画。后者只能解释，不证明实测性能。头像/克隆/声音/画面均分开授权，不能把人工未确认身份变成拟真头像。
+- B-roll = 补充主体的话语和视觉证据、细节、上下文、转场。可截图、真实演示局部、公式/代码/结构动效、获权插画及素材；图库不得伪装成实测或技术证明。拒绝纯关键词匹配的无关素材、为动而动/模板泛滥。某集由口播或主图连续承载完全合理，不定机械 A:B 比率。
+- 账号 DNA 决定内容本体：1024 真实可复现实录、裁切/脱敏、真实来源占比；未来智能专业解释型，允许自制解释动画，不偷偷搬入禁止的手动录屏。B站未来智能原生 16:9，抖音/视频号/小红书视频按该账号声明原生 9:16；同一母稿分版，不拿模糊补边冒充重排。快手已在1024 DNA，但 CORE_VIDEO 分槽尚未覆盖，现属 P1 明确缺口（UNSUPPORTED/待接入，规划不应静默遗漏）；YouTube 没有实际账号目标 NEEDS_OWNER_ACTION/NOT_RUN；X视频本轮不擅自启用。
+
+## 2. 内容主链和专项合同
+
+选题/ContentIntent → SourceArtifact/ClaimLedger/Bundle → 人工研究批准 + Grill Me → 脚本/导演方案 → 同一 `script/lines.json` 的语义 cue 与有序 `visual_shots` → 现有 asset-map / sources/assets.json 及权利 → 当前 M5 script、旁白与时间窗 → SOURCE 实材保留 / ANIMATE 如确需则显式受管 clip → storyboard → 真实合成 → 技术与人工视觉/听审 → 原生平台本地包 → 本人授权编辑器、发布、真实 URL、同龄指标/实验。无授权不外发；真实检测路径未实现仍阻断账号正式生产。
+
+**复用已有数据**：`visual_shots` 继续用 `shot_id`、`segment_id`、`asset_id`、`visual_role`（proof/demo/explain/context/transition）、`evidence_ref`、`duration_weight`、`variation`、`visual_focus`。专项显式声明每个镜头的 `roll: A_ROLL | B_ROLL`、`motion_mode: SOURCE | ANIMATE`；`visual_focus` 简洁写出这一镜头要让观众看到什么。一个 cue 可多镜，权重依据真实时间窗、绝不重排或覆盖时钟。同一素材重复要有不同有效用途。视频源必须为已准备的本地有效画轨；首批只支持从源首帧开始的真实时间窗，不允许猜任意源内起点、片长不足时循环或冻帧冒充证据，额外裁剪应先产真实派生文件。未声明的历史项目继续历史兼容，不计专项验收。
+
+素材以原签批的 `script/asset-map.json` placement→asset 映射及现有清单为唯一身份；作者在 bridge 的 `lines.json` `visual_shots` 中指定 shot_id/segment_id，并以 asset-map 为准，声明 asset_id 如存在必须相同。素材修改、图像/裁切/时间及实际选片改变须重新核证。SOURCE 不准被默认动效替换。当前显式 A/B-roll 视频以既有具名审过的实测旁白作唯一声轨，镜头原声默认 dub；需原生口播现场音的 A-roll 将来必须保留单独获权原声入口，先真实验证同步，不擅自混入素材音轨。ANIMATE 只生成/导入明确选择的解释镜头，不可将标为 proof 的真实素材偷换生成图；缺指定动画或可用运行时就阻断。直接 M5 入口与桥接使用同一字段容许集，拒绝未实现的 source_time_range/crop/trim/native audio 等声明不生效；暂仅消费经独立准备的已剪素材。显式计划的首尾必须覆盖实测时钟，只有常规时间舍入可容许，不能把未规划的静音/空镜尾巴偷塞入导出。新平台槽须先明确 A/B 规划，不将无声明旧样例判新项通过。
+
+## 3. 实证与验收标准
+
+| ID | 任务/现有缺口 | 完成证据 |
+| --- | --- | --- |
+| AB01 | bridge 丢失多镜语义；校验顺序和未知/错配资产 | 正常 reviewed bridge 实际生成多镜，改源稿签批失效；未知 cue/shot/asset/冲突映射拒绝；保留历史 |
+| AB02 | A/B 与 SOURCE/ANIMATE 主体/补镜必须在同脚本明确 | 语义各自载入、独有 ID、至少一个主体；各 A/B 布局可选择不一定插 B-roll；缺须解释而非静默猜 |
+| AB03 | stock/generated 冒充证明、许可仅标签 | 现有 stock_media context/transition 仅供 B-roll，生成解释非实测，错 claim/source、只供事实校验文档不得入镜，未授第三方权利拒绝 |
+| AB04 | motion 旧路径强制所有镜头渲染，SOURCE 被换 | 保留实材，按同一画幅/本期证据只处理 ANIMATE；不匹配或旧 receipt、未渲的声明/覆盖实材拒绝 |
+| AB05 | 1024 intake 自录进不了 M5；只声明 crop/trim 还可能露全屏 | 现有入口实际裁切/裁时、安全静音视觉派生、保留原件、帧/尺寸/源与派生哈希、具名脱敏/权利审核；当前范围不允许原片或仅声明裁切入镜。真实录屏本人提供。相同源不同窗口不串片 |
+| AB06 | B-roll 素材 discover/rank/rights/实际复用未连正常项目 | 现有授权 stock 选择与当前 placement 明确关联；预览/合法本地素材、rights ledger 分开。有权真实下载与许可未获时 NOT_RUN；不复制别人的作品/音乐 |
+| AB07 | 画幅、时序、镜头段落、视效与观众理解验收 | A→B→A / 实录→解释 代表片真实本地可播放；FFmpeg实际帧、时钟、原生横竖、可读性、剪切/过渡、素材真实来源可复核；silent fixture仅技术证据。不跑真实口播就不报音画同步 |
+| AB08 | account_route 旧旁路 | canonical make_content/produce_video/M5 为唯一正式入口；旧 audio_first/build_evidence_package 只作历史/诊断；保持用户已有路径与证据不删 |
+| AB09 | 四平台分发与运营 | 已审成品/平台原生包不等于草稿；合法的原生草稿能力、账号权利与回读逐个平台真实验，无则人工编发；链接/留存/有效观看、费用和 24h/72h/7d 反馈 |
+| AB10 | 回归/持续迭代 | 正反例同SHA、旧图文/视频不退、独立复验、三CI、缺运行时/本人授权标BLOCKED/NEEDS_OWNER_ACTION；首批工程就绪后实际作品而非无限架构 |
+
+分批闭环：优先 AB01–AB04 既有主链语义与证明/素材的安全断点；再做实际录屏派生与授权素材 AB05–AB06；AB07 真实本地审片、AB08 旧入口对齐、AB09 本人实际运营，AB10 贯穿。每批更新 #423/#251/#290 的精确 SHA/测试和未验项。没有实际授权声音、真实账户、本人审批或运行条件不伪造。
+
+## 4. 已核验的方案选择（不是集成宣称）
+
+- [Adobe A-roll](https://www.adobe.com/creativecloud/video/discover/a-roll.html) 与 [B-roll](https://www.adobe.com/creativecloud/video/discover/b-roll.html)：先列主体及补镜服务叙事，后剪；引入明确镜头目的而不是库存图拼贴。
+- [OpenTimelineIO source/available/parent ranges](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/docs/tutorials/time-ranges.md)：源区间和节目时间线独立，不假定素材总长度等于有效可见时间。复用已有 M5 timeline，不再引入第二套 OTIO 调度；将其作为将来编辑交换的候选，非当前依赖。
+- [FFmpeg trim/crop/setpts](https://ffmpeg.org/ffmpeg-filters.html) 和 [OBS Studio](https://github.com/obsproject/obs-studio)：保留当前手动录屏入口，优先实际处理既有获权片源，真实帧校验而非 crop 元数据；OBS 可让本人窗口采集，不能自动操作其私有屏幕。
+- [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo)：素材检索与按需本地素材结合可借鉴，仓已有 stock_media 通过四种渠道、预览、权利桥接及缓存。不得照搬仅关键词自动素材/自动上传/付费TTS；先修自身既有能力，库存只作补镜。
+- [B站科普创作者实作](https://www.bilibili.com/opus/1159151449166315544)：文案核实、逐句口语、分镜素材、动效曲线、封面/评论及反馈，作为专业流程参考而非抄用成片。[TikTok Creative Codes](https://ads.tiktok.com/business/en/creative-codes) 广告指南的 hook/body/close、竖屏和安全区可作视觉审查假设（不是抖音官方硬规则、不宣称其效果），B站知识内容不机械套相同节奏。

@@ -154,6 +154,17 @@
         "config/registry/",
         "src/contentops/platforms/platform_audit.py"
       ]
+    },
+    {
+      "doc": "docs/SPEC-VIDEO-AROLL-BROLL.md",
+      "code": [
+        "src/contentops/media/storyboard_adapter.py",
+        "src/contentops/script/m5_bridge.py",
+        "src/contentops/workflow/m5_motion_stage.py",
+        "src/contentops/workflow/m5_storyboard_stage.py",
+        "src/contentops/media/recording_intake.py",
+        "src/contentops/media/stock_media.py"
+      ]
     }
   ],
   "exempt": [

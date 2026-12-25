@@ -882,6 +882,11 @@ def build_auto_plan(*, project: Path, account_id: str,
         placement = str(line.get("id") or "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,50}", placement):
             raise MotionPlanError(f"AUTO_MOTION_PLACEMENT_INVALID: {placement!r}")
+        # Explicit SOURCE cutaways retain their existing material. The splitting
+        # above includes every placement in the shared timeline, so skipping a
+        # renderer does not redistribute its duration among other clips.
+        if line.get("roll") and line.get("motion_mode") == "SOURCE":
+            continue
         source_asset_id = str(line.get("asset_id") or "")
         text = str(line.get("visual_focus") or line.get("narration")
                    or line.get("caption") or "").strip()

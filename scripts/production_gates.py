@@ -525,6 +525,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                         "independent audio transfer and cost authorization is not implemented")
 
     script = _read_json(project / "script/script.json")
+    source_only_roll = False
     if isinstance(script, dict) and isinstance(script.get("lines"), list):
         import yaml
         import hashlib
@@ -534,9 +535,10 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         try:
             config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
             required = is_video_slot_project(project, config)
-            from contentops.media.storyboard_adapter import validate_visual_order, StoryboardContractError
+            from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError
             try:
-                validate_visual_order(script["lines"], script.get("visual_shots"))
+                active_roll = validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
+                source_only_roll = active_roll and all(row["motion_mode"] == "SOURCE" for row in script["visual_shots"])
             except StoryboardContractError as exc:
                 raise ValueError(str(exc)) from None
             plan(script, require_all=required)
@@ -569,7 +571,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
     elif intent.get("narration") == "existing":
         problems.append("existing narration requires the current script and reviewed input receipt")
 
-    motion_backend = _effective_motion_backend(project, intent, root)
+    motion_backend = None if source_only_roll else _effective_motion_backend(project, intent, root)
     if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "

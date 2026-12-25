@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import math
+import hashlib
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Sequence
 
@@ -99,6 +101,8 @@ def validate_visual_order(lines: Sequence[Dict[str, Any]],
         return
     if not isinstance(visual_shots, (list, tuple)) or not visual_shots:
         raise StoryboardContractError("VISUAL_PLAN_REQUIRED")
+    if not isinstance(lines, (list, tuple)) or not lines or any(not isinstance(line, dict) for line in lines):
+        raise StoryboardContractError("VISUAL_NARRATION_PLAN_INVALID")
     ids = [str(line.get("id") or f"segment-{index + 1:03d}")
            for index, line in enumerate(lines)]
     order = {cue: index for index, cue in enumerate(ids)}
@@ -125,6 +129,146 @@ def validate_visual_order(lines: Sequence[Dict[str, Any]],
         raise StoryboardContractError("VISUAL_SEGMENT_MISSING")
 
 
+ROLLS = {"A_ROLL", "B_ROLL"}
+MOTION_MODES = {"SOURCE", "ANIMATE"}
+# Source crops, arbitrary in/out and native audio are deliberately not supported
+# by this cut contract. An explicit request must not disappear at the bridge.
+VISUAL_SHOT_FIELDS = {"shot_id", "segment_id", "asset_id", "visual_role", "evidence_ref",
+                      "duration_weight", "variation", "caption", "visual_focus", "roll",
+                      "motion_mode", "style_variant", "animation_type", "animation", "audio_mode"}
+
+
+def validate_roll_plan(lines: Sequence[Dict[str, Any]],
+                       visual_shots: Sequence[Dict[str, Any]] | None,
+                       *, required: bool = False) -> bool:
+    """One reviewed visual list; explicit A/B plans preserve source/animation choice.
+
+    The legacy one-shot path is still readable, not proof of this newer contract.
+    No minimum B-roll ratio: narration or an uninterrupted demonstration can be
+    the best choice, but at least one declared main visual must carry a film.
+    """
+    validate_visual_order(lines, visual_shots)
+    active = required or any(isinstance(row, dict) and
+                             ("roll" in row or "motion_mode" in row)
+                             for row in (visual_shots or []))
+    if not active:
+        return False
+    if not visual_shots:
+        raise StoryboardContractError("AB_ROLL_PLAN_REQUIRED: choose primary visuals and meaningful support shots")
+    ids = set()
+    seen_main = False
+    for row in visual_shots:
+        if set(row) - VISUAL_SHOT_FIELDS or row.get("audio_mode", "dub") != "dub":
+            raise StoryboardContractError("AB_ROLL_UNSUPPORTED_SHOT_FIELDS: prepare actual cropped/trimmed video first; native audio needs independent synchronization")
+        shot_id = row.get("shot_id")
+        role = row.get("visual_role")
+        roll = row.get("roll")
+        mode = row.get("motion_mode")
+        focus = row.get("visual_focus")
+        if (not isinstance(shot_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,50}", shot_id) or shot_id in ids
+                or not isinstance(row.get("asset_id"), str) or not row["asset_id"].strip()
+                or not isinstance(roll, str) or roll not in ROLLS
+                or not isinstance(mode, str) or mode not in MOTION_MODES
+                or not isinstance(role, str) or role not in VISUAL_ROLES
+                or not isinstance(focus, str) or not focus.strip()):
+            raise StoryboardContractError("AB_ROLL_SHOT_INVALID: each shot needs a unique id, asset, role, roll, motion mode and purpose")
+        ids.add(shot_id)
+        if roll == "A_ROLL":
+            if role in {"context", "transition"}:
+                raise StoryboardContractError("AB_ROLL_PRIMARY_REQUIRED: a context/transition insert is not the main visual")
+            seen_main = True
+        if mode == "ANIMATE" and role in {"proof", "demo"}:
+            raise StoryboardContractError("AB_ROLL_EVIDENCE_MUST_REMAIN_SOURCE: generated visual support is not a real demonstration")
+    if not seen_main:
+        raise StoryboardContractError("AB_ROLL_PRIMARY_REQUIRED: at least one main visual is required")
+    return True
+
+
+def validate_visual_asset(row: Dict[str, Any], line: Dict[str, Any],
+                          asset: Dict[str, Any], *, strict: bool,
+                          evidence_ids: Iterable[str] | None = None) -> None:
+    """Enforce the existing material scopes when a particular shot consumes them."""
+    role = str(row.get("visual_role") or line.get("visual_role") or "explain").lower()
+    roll = row.get("roll")
+    reference = row.get("evidence_ref")
+    kind = str(asset.get("type") or "").upper()
+    origin = str(asset.get("origin") or "").upper()
+    scope = str(asset.get("usage_scope") or "").upper()
+    stock = origin == "STOCK_PROVIDER" or kind.startswith("EXTERNAL_BROLL_")
+    generated = bool(asset.get("generated")) or kind.startswith("GENERATED") or kind in {
+        "MOTION", "GENERATED_VIDEO"}
+    # The rights gate may verify a source document's bytes *only* for a quote,
+    # not license the document itself for display in a video.
+    if origin == "SELF_CAPTURED" and (scope == "EVIDENCE_REVIEW_REQUIRED"
+            or asset.get("crop") is not None or asset.get("trim_ms") is not None):
+        raise StoryboardContractError("RECORDING_DERIVATIVE_REVIEW_REQUIRED: the raw intake crop/time is not a rendered and reviewed derivative")
+    if scope == "CLAIM_VERIFICATION_ONLY" or asset.get("media_use_authorized") is False:
+        raise StoryboardContractError("VISUAL_MATERIAL_EVIDENCE_ONLY: review the actual visual-use rights")
+    declared_roles = asset.get("visual_role_allowlist")
+    if declared_roles is not None and (not isinstance(declared_roles, (list, tuple))
+                                      or role not in declared_roles):
+        raise StoryboardContractError("VISUAL_ASSET_ROLE_FORBIDDEN")
+    if stock:
+        from contentops.media.stock_media import BROLL_ROLES
+        if (role not in BROLL_ROLES or roll == "A_ROLL" or reference
+                or (strict and row.get("motion_mode") != "SOURCE")):
+            raise StoryboardContractError("STOCK_BROLL_ILLUSTRATION_ONLY")
+    if role == "proof" or (strict and role == "demo" and line.get("claim")):
+        if not reference:
+            raise StoryboardContractError("proof shot needs evidence_ref")
+        # Never treat an explicit negative evidence-capability marker as
+        # positive just because the storyteller named some other evidence.
+        if (stock or generated or asset.get("evidence_capable") is False or
+                scope == "LOCAL_PREVIEW_ONLY"):
+            raise StoryboardContractError("VISUAL_ASSET_NOT_FACTUAL_EVIDENCE")
+        if strict and asset.get("evidence_capable") is not True:
+            raise StoryboardContractError("VISUAL_EVIDENCE_CAPABILITY_REQUIRED")
+        claims = asset.get("claim_ids")
+        claim = line.get("claim")
+        if claims is not None and (not isinstance(claims, list) or claim not in claims):
+            raise StoryboardContractError("VISUAL_EVIDENCE_CLAIM_MISMATCH")
+        if strict:
+            allowed = set(str(value) for value in (evidence_ids or []))
+            if not claim or (evidence_ids is not None and str(reference) not in allowed | {str(claim)}):
+                raise StoryboardContractError("VISUAL_EVIDENCE_REFERENCE_MISMATCH")
+            # Existing claim_ids, or an explicit source-artifact link, bind
+            # the visual itself to what this narration is claiming.
+            linked = (claims is not None and claim in claims) or any(
+                str(asset.get(key) or "") == str(reference) for key in
+                ("source_ref", "source_artifact_id", "evidence_ref"))
+            if not linked:
+                raise StoryboardContractError("VISUAL_EVIDENCE_ASSET_NOT_LINKED")
+    if strict and role == "demo" and (generated or stock or asset.get("evidence_capable") is not True
+                                     or scope == "LOCAL_PREVIEW_ONLY"):
+        raise StoryboardContractError("VISUAL_DEMO_NOT_REAL: label the explanatory simulation as explain")
+
+
+def validate_script_visual_assets(script: Dict[str, Any], assets: Dict[str, Any],
+                                  *, claims: Dict[str, Any] | None = None,
+                                  required: bool = False) -> bool:
+    """Pre-provider and pre-compose validation use the same role predicate."""
+    lines = script.get("lines") or []
+    visuals = script.get("visual_shots")
+    active = validate_roll_plan(lines, visuals, required=required)
+    lines_by_id = {str(line.get("id") or ""): line for line in lines}
+    if visuals is None:
+        visuals = [{**line, "segment_id": line.get("id")} for line in lines]
+    for row in visuals:
+        line = lines_by_id.get(str(row.get("segment_id") or ""))
+        if line is None:
+            raise StoryboardContractError("VISUAL_SEGMENT_UNKNOWN")
+        asset_id = str(row.get("asset_id") or line.get("asset_id") or "")
+        asset = assets.get(asset_id)
+        if not asset:
+            raise StoryboardContractError("VISUAL_ASSET_UNREGISTERED: " + asset_id)
+        evidence_ids = None
+        if claims is not None:
+            claim = claims.get(str(line.get("claim") or ""))
+            evidence_ids = (claim.get("artifacts") or []) if isinstance(claim, dict) else getattr(claim, "artifacts", [])
+        validate_visual_asset(row, line, asset, strict=active, evidence_ids=evidence_ids)
+    return active
+
+
 def build_shots(*,
                 lines: Sequence[Dict[str, Any]],
                 narration_lines: Sequence[Dict[str, Any]],
@@ -144,7 +288,7 @@ def build_shots(*,
             f"{len(lines)} script lines but {len(narration_lines)} measured "
             f"narration timings — the timeline is not aligned")
 
-    validate_visual_order(lines, visual_shots)
+    explicit_roll = validate_roll_plan(lines, visual_shots)
     planned_by_segment: Dict[str, List[Dict[str, Any]]] = {}
     for index, row in enumerate(visual_shots or ()):
         if not isinstance(row, dict):
@@ -237,6 +381,7 @@ def build_shots(*,
                 raise StoryboardContractError(
                     f"proof shot {row.get('shot_id')!r} needs evidence_ref")
             asset = assets[asset_id]
+            validate_visual_asset(row, line, asset, strict=explicit_roll)
             reference = asset.get("repo_path")
             if not reference:
                 raise StoryboardContractError(f"asset {asset_id!r} has no repo_path")
@@ -267,8 +412,14 @@ def build_shots(*,
                 "duration_weight": weight,
                 "duration": round(duration * weight / sum(weights), 3),
                 "duration_s": round(duration * weight / sum(weights), 3),
+                **({"roll": row["roll"], "motion_mode": row["motion_mode"]} if explicit_roll else {}),
+                **{key: asset[key] for key in ("generated", "evidence_capable") if key in asset},
             }
             if video:
+                if explicit_roll:
+                    # The existing measured narration is the one audio spine.
+                    # Do not accidentally introduce the recording/stock sound.
+                    shot["audio_mode"] = "dub"
                 shot["video"] = reference
                 shot["image"] = reference
                 shot["motion"] = "static"
@@ -277,6 +428,125 @@ def build_shots(*,
                 shot["motion"] = "static"
             shots.append(shot)
     return shots
+
+
+def _roll_media_file(repo_root: Path, reference: str) -> Path:
+    from contentops.easel.path_safety import is_linklike
+    raw = Path(reference)
+    if raw.is_absolute() or ".." in raw.parts or not raw.parts:
+        raise StoryboardContractError("AB_ROLL_MEDIA_PATH_INVALID")
+    path = repo_root
+    for part in raw.parts:
+        path = path / part
+        if is_linklike(path):
+            raise StoryboardContractError("AB_ROLL_MEDIA_PATH_INVALID")
+    if not path.is_file() or not path.resolve().is_relative_to(repo_root.resolve()):
+        raise StoryboardContractError("AB_ROLL_MEDIA_MISSING")
+    return path
+
+
+def _media_sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_root: Path,
+                            *, inspect: bool) -> Dict[str, Any]:
+    """Actual source coverage cannot be inferred from a timeline or file name.
+
+    The first cut window starts at 0 in an already-normalized clip. Explicit
+    authoring must prepare a different range before registration; we never
+    loop/freeze a short demonstration to satisfy a longer narrative interval.
+    """
+    reference = str(asset.get("repo_path") or "")
+    path = _roll_media_file(repo_root, reference)
+    if (shot.get("source") != reference or (shot.get("video") or shot.get("image")) != reference
+            or not isinstance(asset.get("sha256"), str)
+            or _media_sha(path) != asset["sha256"]):
+        raise StoryboardContractError("AB_ROLL_MEDIA_IDENTITY_CHANGED")
+    if not shot.get("video"):
+        return {"sha256": asset["sha256"], "kind": "STILL"}
+    seconds = float(shot.get("duration_s") or 0.0)
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise StoryboardContractError("AB_ROLL_WINDOW_INVALID")
+    if inspect:
+        from contentops.media.transport import ffprobe_json
+        from contentops.media.video_qc import video_timeline_check
+        try:
+            actual = video_timeline_check(path, ffprobe_json(path))
+        except (OSError, RuntimeError, ValueError, TypeError):
+            raise StoryboardContractError("AB_ROLL_VIDEO_UNMEASURED") from None
+        if not actual.get("ok") or abs(float(actual.get("video_start_s") or 0)) > 0.12:
+            raise StoryboardContractError("AB_ROLL_VIDEO_UNMEASURED: normalize and recheck the actual display track")
+        available = float(actual["video_end_s"]) - float(actual["video_start_s"])
+        frames = int(actual["decoded_frames"])
+    else:
+        prior = shot.get("source_window") or {}
+        try:
+            available, frames = float(prior["available_s"]), int(prior["decoded_frames"])
+        except (ValueError, TypeError, KeyError):
+            raise StoryboardContractError("AB_ROLL_VIDEO_WINDOW_UNVERIFIED") from None
+    if not math.isfinite(available) or available <= 0 or frames < 1 or available + 0.12 < seconds:
+        raise StoryboardContractError("AB_ROLL_SOURCE_TOO_SHORT: split the cue or prepare a longer real clip; no looping as proof")
+    result = {"sha256": asset["sha256"], "kind": "VIDEO", "available_s": round(available, 6),
+              "decoded_frames": frames, "in_s": 0.0, "out_s": seconds}
+    if not inspect and shot.get("source_window") != result:
+        raise StoryboardContractError("AB_ROLL_VIDEO_WINDOW_STALE")
+    return result
+
+
+def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any]) -> Dict[str, Any] | None:
+    """Recheck the same A/B placements and bytes during current handoff selection."""
+    import json
+    active = validate_roll_plan(script.get("lines") or [], script.get("visual_shots"))
+    if not active:
+        return None
+    from contentops.workflow.m5_transaction import _safe
+    manifest = json.loads(_safe(project, "sources/assets.json").read_text(encoding="utf-8"))
+    board = json.loads(_safe(project, "script/storyboard.json").read_text(encoding="utf-8"))
+    stage = json.loads(_safe(project, "receipts/motion-stage.json").read_text(encoding="utf-8"))
+    claims = json.loads(_safe(project, "script/claims.json").read_text(encoding="utf-8"))
+    assets = {str(asset["id"]): asset for asset in manifest["assets"]}
+    if len(assets) != len(manifest["assets"]):
+        raise StoryboardContractError("AB_ROLL_ASSET_DUPLICATE")
+    validate_script_visual_assets(script, assets, claims={row["id"]:row for row in claims["claims"]})
+    planned = script["visual_shots"]
+    shots = board.get("shots") or []
+    if ([row.get("shot_id") for row in shots] != [row["shot_id"] for row in planned]
+            or board.get("ab_roll_policy") != "CURRENT_EXPLICIT"):
+        raise StoryboardContractError("AB_ROLL_STORYBOARD_STALE")
+    motion = {row.get("placement_id"):row.get("asset_id") for row in stage.get("shots") or []}
+    expected = {row["shot_id"] for row in planned if row["motion_mode"] == "ANIMATE"}
+    if stage.get("state") != "OK" or set(motion) != expected:
+        raise StoryboardContractError("AB_ROLL_MOTION_SELECTION_MISMATCH")
+    # Import the existing canonical payload digest, not a new checksum contract.
+    import json as _json
+    expected_sha = hashlib.sha256(_json.dumps(script, sort_keys=True, ensure_ascii=False,
+                                      separators=(",", ":")).encode("utf-8")).hexdigest()
+    if stage.get("script_sha256") != expected_sha:
+        raise StoryboardContractError("AB_ROLL_MOTION_CONTEXT_CHANGED")
+    output = {}
+    for plan, shot in zip(planned, shots):
+        shot_id = plan["shot_id"]
+        selected = motion[shot_id] if shot_id in expected else plan["asset_id"]
+        if (any(shot.get(key) != plan.get(key) for key in ("segment_id","visual_role","roll","motion_mode"))
+                or (shot.get("video") and shot.get("audio_mode") != "dub")
+                or shot.get("asset_id") != selected or selected not in assets):
+            raise StoryboardContractError("AB_ROLL_STORYBOARD_STALE")
+        measured = check_roll_media_window(shot, assets[selected], repo_root, inspect=False)
+        if shot.get("source_window") != measured:
+            raise StoryboardContractError("AB_ROLL_MEDIA_WINDOW_STALE")
+        # Include the *planned* source used by an animation as well as its
+        # selected generated output. Neither may become stale at delivery.
+        source = assets[plan["asset_id"]]
+        source_sha = _media_sha(_roll_media_file(repo_root, str(source.get("repo_path") or "")))
+        if source_sha != source.get("sha256"):
+            raise StoryboardContractError("AB_ROLL_MEDIA_IDENTITY_CHANGED")
+        output[shot_id] = {"selected": selected, "planned_source_sha256": source_sha, "window": measured}
+    return output
 
 
 def shot_is_video(shot: Dict[str, Any]) -> bool:

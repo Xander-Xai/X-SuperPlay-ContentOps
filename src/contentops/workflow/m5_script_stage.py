@@ -46,6 +46,11 @@ def stage_script(
             raise blocked_error(f"{line['id']}: asset missing: {asset['repo_path']}")
         if not str(line.get("narration") or "").strip():
             raise blocked_error(f"{line['id']}: narration is empty")
+    from contentops.media.storyboard_adapter import validate_script_visual_assets, StoryboardContractError
+    try:
+        validate_script_visual_assets(script, assets, claims=known)
+    except StoryboardContractError as exc:
+        raise blocked_error(str(exc)) from None
     payload = {
         "schema": "contentops.m5-script-check/v1",
         "ok": True,

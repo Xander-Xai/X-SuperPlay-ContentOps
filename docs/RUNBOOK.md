@@ -972,3 +972,29 @@ Until the independently authorized detector path is supplied, account production
 remains blocked even with a valid named listening receipt; these are distinct
 gates. Existing historical scenes without this opt-in remain readable as
 historical evidence, not newly verified work.
+
+
+### Draft #423 A/B-roll placement contract (Spark)
+
+See [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md). The reviewed
+`script/lines.json` may carry an ordered `visual_shots` alongside narration
+beats. For a new native video platform slot, declare each placement's unique
+shot ID, cue ID, primary/supplementary role (`roll: A_ROLL | B_ROLL`),
+`visual_role: proof | demo | explain | context | transition`,
+`motion_mode: SOURCE | ANIMATE` and why it matters (`visual_focus`). Keep
+the asset mapping in the existing `script/asset-map.json`; the bridge must
+carry the exact authored shots. A faceless technical explanation can have a
+continuous A-roll diagram; B-roll is optional when it would add no value.
+A stock clip may supply context or transition only, never act as the primary
+visual or claim evidence. Proof requires current factual evidence support,
+an actual asset permitted for display, and matching claims. The old intake
+crop declaration does not prove the real source is redacted. In this batch,
+SOURCE is kept unchanged and ANIMATE is the only requested rendering subset;
+only actual current selected media can populate the final storyboard. Actual
+video source windows are checked from decoded frames before assembly; a
+short clip must not be padded as a longer demonstration. Explicit visual
+clips use the reviewed narration spine (dub), not accidental source audio.
+An asset, current source window or reviewed shot change invalidates handoff.
+This is a local engineering contract. Authentic screened/cropped recording
+intake, real B-roll download rights, actual voiced works and platform acceptance
+still require the next planned steps and owner permission.

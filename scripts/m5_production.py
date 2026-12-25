@@ -488,10 +488,10 @@ def check_cue_production_inputs(project: Path, config: Dict[str, Any],
     from contentops.platforms.adaptation import is_video_slot_project
     from contentops.workflow.m5_pronunciation import plan, require_review, source_metadata, text_digest
     from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
-    from contentops.media.storyboard_adapter import validate_visual_order, StoryboardContractError
+    from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError
     required = is_video_slot_project(project, config)
     try:
-        validate_visual_order(script["lines"], script.get("visual_shots"))
+        validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
         plan(script, require_all=required)
         rows = caption_rows(script, require_bilingual=required)
         if rows is not None:

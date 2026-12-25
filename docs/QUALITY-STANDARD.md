@@ -347,3 +347,6 @@ HyperFrames local imported motion: native size, silent real frames, source/claim
 
 
 **Draft #423 cue policy.** New Bundle/platform-slot projects require an explicit per-cue pronunciation plan and reviewed bilingual combined captions, or a concrete one-language exception. The strict subtitle path rejects dropped/reordered cues, nonfinite/overlapping/out-of-range intervals, centisecond collapse, actual text wrapping and font shrinking. Exact scoped reading overrides require the current local audio, script, timings, and named time-bound listening evidence; no ASR output or provider key can substitute. Default online ASR is stopped. Offline text/SRT results are not human hearing, acoustic correction, mobile legibility or publish approval.
+
+
+**Explicit A/B-roll (Draft #423).** The same reviewed semantic cue and visual plan must survive the bridge, asset-role/claim binding, SOURCE/ANIMATE selection, actual decoded source coverage, storyboard and current handoff. Only actual evidence may be a proof shot; unrelated stock stays supplementary. The native silent fixture demonstrates selection/order/timeline only, not auditory quality, native source audio or a published work.

@@ -297,38 +297,70 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
                 "quotes": [str(claim.get("text") or "")],
             })
 
-    # Every beat must name a visual asset that exists, is registered and
-    # verifies against its recorded digest.
+    # Every semantic beat and explicitly authored visual placement is mapped
+    # using the same existing source/rights contract.
     m5_lines: List[Dict[str, Any]] = []
+    visual_shots = lines_doc.get("visual_shots")
+    if visual_shots is not None and not isinstance(visual_shots, list):
+        raise BridgeBlocked("VISUAL_PLAN_INVALID", "visual_shots must be an ordered list")
+    explicit_visuals = []
+    by_cue: Dict[str, List[Dict[str, Any]]] = {}
+    from contentops.media.storyboard_adapter import VISUAL_SHOT_FIELDS
+    permitted_fields = VISUAL_SHOT_FIELDS
+
+    def mapped_visual(placement: str) -> str:
+        asset_id = mapping.get(placement, "")
+        if not asset_id:
+            unmapped.append(placement or "(no placement id)")
+            return ""
+        asset = assets.get(asset_id)
+        if not asset:
+            missing_assets.append(f"{placement}: asset {asset_id!r} is not registered")
+            return ""
+        repo_path = str(asset.get("repo_path") or "")
+        target = resolve_label(repo_path, root) if repo_path else None
+        if target is None or not target.is_file():
+            missing_assets.append(f"{asset_id}: file missing: {repo_path}")
+        elif not asset.get("sha256") or _sha256(target) != str(asset.get("sha256")):
+            missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
+        local_preview = is_valid_local_preview_asset(asset, project, root)
+        if (asset.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED"}
+                and not local_preview):
+            missing_assets.append(f"{asset_id}: permission {asset.get('permission')!r} is not usable for visual preview")
+        return asset_id
+
+    if visual_shots is not None:
+        for row in visual_shots:
+            if not isinstance(row, dict) or set(row) - permitted_fields:
+                raise BridgeBlocked("VISUAL_PLAN_INVALID", "visual_shots must use the existing reviewed placement fields")
+            shot_id, segment_id = row.get("shot_id"), row.get("segment_id")
+            if (not isinstance(shot_id, str) or not shot_id.strip()
+                    or not isinstance(segment_id, str) or not segment_id.strip()):
+                raise BridgeBlocked("VISUAL_PLAN_INVALID", "shot_id and segment_id are required")
+            actual = mapped_visual(shot_id)
+            if row.get("asset_id") is not None and row["asset_id"] != actual:
+                raise BridgeBlocked("VISUAL_ASSET_MAP_MISMATCH", f"{shot_id}: explicit asset disagrees with reviewed asset mapping")
+            new_row = {**row, "asset_id": actual}
+            explicit_visuals.append(new_row)
+            by_cue.setdefault(segment_id, []).append(new_row)
+
     ledger_ids = {claim["id"] for claim in ledger_claims}
     for beat in beats:
         if not isinstance(beat, dict):
             continue
         placement = str(beat.get("placement_id") or "")
-        asset_id = mapping.get(placement, "")
-        if not asset_id:
-            unmapped.append(placement or "(no placement id)")
-            asset_id = ""
-        elif asset_id not in assets:
-            missing_assets.append(f"{placement}: asset {asset_id!r} is not registered")
-            asset_id = ""
-        if asset_id:
-            asset = assets[asset_id]
-            repo_path = str(asset.get("repo_path") or "")
-            target = resolve_label(repo_path, root) if repo_path else None
-            if target is None or not target.is_file():
-                missing_assets.append(f"{asset_id}: file missing: {repo_path}")
-            elif asset.get("sha256") and _sha256(target) != str(asset.get("sha256")):
-                missing_assets.append(f"{asset_id}: sha256 differs from the manifest")
-            # Visual rights and claim evidence are separate contracts. A user
-            # media import may appear in a local preview when its import receipt
-            # binds the bytes and explicitly withholds distribution rights. It
-            # still cannot enter the claim ledger above.
-            local_preview = is_valid_local_preview_asset(asset, project, root)
-            if (asset.get("permission") not in
-                    {"OWNED", "CREATED_BY_OWNER", "LICENSED"} and not local_preview):
-                missing_assets.append(
-                    f"{asset_id}: permission {asset.get('permission')!r} is not usable for visual preview")
+        # Existing cue-level mapping remains authoritative if provided; explicit
+        # visual plans may instead use their first primary placement as the
+        # legacy compatibility asset, not as a replacement for the visual list.
+        if placement in mapping or visual_shots is None:
+            asset_id = mapped_visual(placement)
+        else:
+            candidates = by_cue.get(placement) or []
+            main = next((row for row in candidates if row.get("roll") == "A_ROLL"), None)
+            selected = main or (candidates[0] if candidates else {})
+            asset_id = selected.get("asset_id") or ""
+            if not asset_id:
+                unmapped.append(placement or "(no placement id)")
         claim = claim_by_id.get(str(beat.get("claim_id") or ""))
         claim_id = str(claim.get("claim_id")) if claim else ""
         # Preserve creator-reviewed text-level pronunciation and independently
@@ -341,6 +373,9 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             "claim": claim_id if claim_id in ledger_ids else None,
             "asset_id": asset_id,
         }
+        for key in ("visual_role", "evidence_ref", "visual_focus"):
+            if key in beat:
+                line[key] = beat[key]
         if "pronunciation" in beat:
             line["pronunciation"] = beat["pronunciation"]
         if any(key in beat for key in ("caption_zh", "caption_en", "caption_exception")):
@@ -373,6 +408,13 @@ def build(project: Path, *, repo_root: Optional[Path] = None,
             blockers)
 
     script = {"schema": M5_SCRIPT_SCHEMA, "lines": m5_lines}
+    if visual_shots is not None:
+        script["visual_shots"] = explicit_visuals
+    from contentops.media.storyboard_adapter import validate_script_visual_assets, StoryboardContractError
+    try:
+        validate_script_visual_assets(script, assets, claims={row["id"]:row for row in ledger_claims})
+    except StoryboardContractError as exc:
+        raise BridgeBlocked("SCRIPT_VISUAL_REVIEW_BLOCKED", str(exc)) from None
     from contentops.workflow.m5_pronunciation import plan
     from contentops.workflow.m5_subtitles_stage import caption_rows
     try:

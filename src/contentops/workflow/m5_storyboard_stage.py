@@ -98,7 +98,7 @@ def stage_storyboard(
     align: Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], List[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
-    from contentops.media.storyboard_adapter import StoryboardContractError, build_shots
+    from contentops.media.storyboard_adapter import StoryboardContractError, build_shots, validate_roll_plan
     from contentops.workflow.m5_subtitles_stage import validate_timings, caption_rows, validate_caption_width
     # Preserve test/legacy diagnostic plans that have no real measured audio total;
     # production stage_subtitles always verifies it before calling here.
@@ -107,13 +107,29 @@ def stage_storyboard(
                          require_ids=any("pronunciation" in line or "caption_zh" in line or "caption_en" in line
                                          for line in script["lines"]))
     try:
+        explicit_roll = validate_roll_plan(script["lines"], script.get("visual_shots"),
+                                           required="video_slot" in config)
         bilingual_rows = caption_rows(script)
         if bilingual_rows is not None:
             width, height = (int(num) for num in str((config.get("target") or {}).get("resolution")
                                                       or "1080x1920").lower().split("x"))
             validate_caption_width(bilingual_rows, width, height)
-    except (ValueError, TypeError, KeyError) as exc:
+    except (StoryboardContractError, ValueError, TypeError, KeyError) as exc:
         raise blocked_error(str(exc)) from None
+
+    if explicit_roll:
+        # The composer concatenates visible intervals, not an arbitrary first
+        # offset or unexplained tail. Preserve only ordinary timing rounding.
+        # For a true opening/ending hold, author it explicitly in the cues.
+        try:
+            total = narration["duration_s"]
+            validate_timings(script, narration, blocked_error=blocked_error, require_ids=True)
+            last = narration["lines"][-1]
+            if (narration["lines"][0]["start"] > 0.05
+                    or total - (last["start"] + last["duration"]) > 0.05):
+                raise blocked_error("AB_ROLL_TIMELINE_HEAD_TAIL_UNCOVERED: explicit visuals must cover the full narration timeline")
+        except (ValueError, TypeError, KeyError) as exc:
+            raise blocked_error(str(exc)) from None
 
     motion_assets = {}
     motion_receipt = project / "receipts" / "motion-stage.json"
@@ -174,11 +190,16 @@ def stage_storyboard(
                       for key, value in imported_clips.items()}
             if expected != actual:
                 raise blocked_error("HyperFrames current motion plan differs from the imported shots")
+    if explicit_roll:
+        expected_motion = {row["shot_id"] for row in script["visual_shots"]
+                           if row["motion_mode"] == "ANIMATE"}
+        if set(motion_assets) != expected_motion:
+            raise blocked_error("AB_ROLL_MOTION_SELECTION_MISMATCH: missing ANIMATE output or unexpected SOURCE override")
     storyboard_lines = []
     for original in script["lines"]:
         line = dict(original)
-        motion_id = str(motion_assets.get(str(line.get("id")))
-                        or line.get("motion_asset_id") or "")
+        motion_id = ("" if explicit_roll else str(motion_assets.get(str(line.get("id")))
+                        or line.get("motion_asset_id") or ""))
         if motion_id:
             motion_asset = assets.get(motion_id)
             if not motion_asset:
@@ -195,8 +216,9 @@ def stage_storyboard(
         for original in script.get("visual_shots") or []:
             row = dict(original)
             placement_id = str(row.get("shot_id") or row.get("placement_id") or "")
-            motion_id = str(motion_assets.get(placement_id)
-                            or row.get("motion_asset_id") or row.get("asset_id") or "")
+            motion_id = (str(motion_assets.get(placement_id) or row.get("asset_id") or "")
+                         if explicit_roll else str(motion_assets.get(placement_id)
+                            or row.get("motion_asset_id") or row.get("asset_id") or ""))
             if motion_id:
                 motion_asset = assets.get(motion_id)
                 if not motion_asset:
@@ -217,6 +239,14 @@ def stage_storyboard(
     except StoryboardContractError as exc:
         raise blocked_error(f"storyboard contract: {exc}")
     shots = align(shots, narration["lines"])
+    if explicit_roll:
+        from contentops.media.storyboard_adapter import check_roll_media_window
+        try:
+            for shot in shots:
+                shot["source_window"] = check_roll_media_window(shot, assets[shot["asset_id"]],
+                                                                 repo_root, inspect=True)
+        except (StoryboardContractError, OSError, ValueError, TypeError, KeyError) as exc:
+            raise blocked_error(str(exc)) from None
     if set(imported_clips) - {str(shot.get("shot_id") or "") for shot in shots}:
         raise blocked_error("HyperFrames motion receipt is not used by the current storyboard")
     for shot in shots:
@@ -247,6 +277,8 @@ def stage_storyboard(
         },
     }
 
+    if explicit_roll:
+        storyboard["ab_roll_policy"] = "CURRENT_EXPLICIT"
     if bilingual_rows is not None:
         if subtitles.get("policy") != "BILINGUAL_SINGLE_LINE":
             raise blocked_error("BILINGUAL_CAPTION_RECEIPT_REQUIRED")

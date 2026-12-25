@@ -84,7 +84,24 @@ def stage_motion(
     """Render account-profile or explicitly planned local Huashua clips."""
     declared_motion = config.get("motion")
     motion = declared_motion if isinstance(declared_motion, dict) else {}
+    from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError
+    try:
+        explicit_roll = validate_roll_plan(script.get("lines") or [], script.get("visual_shots"))
+    except StoryboardContractError as exc:
+        raise blocked_error(str(exc)) from None
+    animate_ids = ({row["shot_id"] for row in script["visual_shots"] if row["motion_mode"] == "ANIMATE"}
+                   if explicit_roll else None)
+    if animate_ids is not None and not animate_ids:
+        if rerender_shots or motion.get("shot_plan"):
+            raise blocked_error("AB_ROLL_SOURCE_ONLY: remove stale motion plan; do not replace reviewed source clips")
+        write_json(project / "receipts" / "motion-stage.json", {
+            "schema": "contentops.m5-motion-stage/v1", "backend": "SOURCE_ONLY",
+            "state": "OK", "script_sha256": payload_sha256(script),
+            "shots": [], "production_ready": False})
+        return {"state": "OK", "backend": "SOURCE_ONLY", "shots": 0}
     if declared_motion_none(project, declared_motion):
+        if animate_ids:
+            raise blocked_error("AB_ROLL_MOTION_DISABLED: selected ANIMATE shots need a valid renderer")
         if rerender_shots:
             raise blocked_error(
                 "cannot re-render a motion placement: motion is explicitly disabled")
@@ -122,6 +139,8 @@ def stage_motion(
     if not default_backend:
         default_backend = None
     if default_backend is None:
+        if animate_ids:
+            raise blocked_error("AB_ROLL_MOTION_REQUIRED: selected ANIMATE shots need a valid renderer")
         if rerender_shots:
             raise blocked_error("cannot re-render a motion placement: no Huashu backend is configured")
         write_json(project / "receipts" / "motion-stage.json", {
@@ -202,7 +221,12 @@ def stage_motion(
                             == str(artifact.get("sha256") or "").lower()
                             for artifact in artifacts)
                 )
-                if requested_matches_claim:
+                if explicit_roll:
+                    # The reviewed visual plan names its evidence/material. Auto
+                    # planning must not substitute it with a different OCR or
+                    # source snapshot, even when another image looks relevant.
+                    line["asset_id"] = requested_asset_id
+                elif requested_matches_claim:
                     line["asset_id"] = requested_asset_id
                 elif ocr_asset_id:
                     line["asset_id"] = ocr_asset_id
@@ -334,8 +358,23 @@ def stage_motion(
                 "segment_id": segment_id,
                 "asset_id": visual_row.get("asset_id") or original.get("asset_id"),
             }
-    if len(shots) != len(line_by_id):
-        raise blocked_error("motion shot count must match the planned visual placements")
+    expected_placements = set(line_by_id) if animate_ids is None else animate_ids
+    actual_placements = [str(row.get("placement_id") or row.get("id") or "")
+                         for row in shots if isinstance(row, dict)]
+    if len(set(actual_placements)) != len(actual_placements):
+        raise blocked_error("duplicate motion placement")
+    if set(actual_placements) - set(line_by_id):
+        raise blocked_error("motion placement does not map to an M5 line")
+    if (len(actual_placements) != len(shots)
+            or set(actual_placements) != expected_placements):
+        raise blocked_error("motion shot count must match the planned visual placements; SOURCE is not a render target")
+    if explicit_roll:
+        for shot, placement in zip(shots, actual_placements):
+            line = line_by_id[placement]
+            if ((shot.get("source_asset_id") and shot["source_asset_id"] != line.get("asset_id"))
+                    or any(key in shot and shot[key] != line.get(key)
+                           for key in ("visual_role","evidence_ref","segment_id"))):
+                raise blocked_error("AB_ROLL_MOTION_CONTEXT_CHANGED: the motion plan disagrees with the reviewed placement")
     rerender_set = {str(value).strip() for value in (rerender_shots or ()) if str(value).strip()}
     planned_placements = {
         str(row.get("placement_id") or row.get("id") or "")

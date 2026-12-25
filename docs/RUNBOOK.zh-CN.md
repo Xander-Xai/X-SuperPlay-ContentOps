@@ -686,3 +686,19 @@ MP4。现有素材、事实、技术质检与真人审核仍是同一条主链�
 
 ASR 检测和真人听审各自独立：即使有具名听审，未获权检测仍阻断账号正式制作；
 历史无声明项目仅保留原有历史语义，不冒充新作品验收。
+
+
+### Draft #423 主体/补镜（A/B-roll）专项
+
+见 [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md)。在本人审核的
+`script/lines.json` 口播 beats 旁声明有序 `visual_shots`：每镜唯一 shot_id、
+segment_id 对应口播；`roll: A_ROLL | B_ROLL`；`visual_role: proof | demo | explain | context | transition`；
+`motion_mode: SOURCE | ANIMATE`；`visual_focus` 说明本镜让观众理解什么。
+新平台独立槽须有明确选择；素材仍由原 `script/asset-map.json` 指认，桥接不丢镜。
+不强制露脸、不强制插补镜；专业解释动画可作叙事主体，但非实测证据。
+库存素材只能作具备许可的 context/transition B-roll，不能冒充主镜或事实证据。
+原始录屏中的 crop/trim 声明不是实际脱敏，不能通过手改权限入镜。
+SOURCE 保留原选材，ANIMATE 仅处理明确的镜头；使用本次实际选中素材，按解码画轨测可用窗口，
+短片不能循环/冻帧冒充长证明。显式镜头跟随已审旁白（dub），不得误混入原声。
+当前选片、时间窗及素材绑定改变须重新验收。首批仍是工程证据，真实裁切录屏审核、图库实际许可、
+真人完整音画及平台验收在后续任务和本人授权范围，不宣称已完成。

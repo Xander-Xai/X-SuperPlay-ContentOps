@@ -76,7 +76,14 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                         "grill_state": grill.get("status"),
                         "grill_sha256": grill.get("grill_sha256"),
                         "grill_receipt_sha256": sha(project / creator_grill.RECEIPT)}
+        if slot is not None:
+            # Prepared slots still expose their identity to the planner; a
+            # historical signed film without the new plan cannot masquerade
+            # as current production. This changes the old receipt context and
+            # the actual review/selection gates below require CURRENT_EXPLICIT.
+            authority["ab_roll_plan_state"] = "NEEDS_PLAN"
         script_path = project / "script/script.json"
+        script = None
         if script_path.is_file():
             script = json.loads(script_path.read_text(encoding="utf-8"))
             from contentops.workflow.m5_pronunciation import current_authority
@@ -91,8 +98,19 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                 authority["pronunciation_review"] = pronunciation
             if captions is not None:
                 authority["bilingual_captions"] = captions
+            from contentops.media.storyboard_adapter import current_roll_authority, StoryboardContractError
+            try:
+                rolls = current_roll_authority(project, root, script)
+            except StoryboardContractError as exc:
+                raise ValueError(str(exc)) from None
+            if rolls is not None:
+                authority["ab_roll_placements"] = rolls
+                if slot is not None:
+                    authority["ab_roll_plan_state"] = "CURRENT_EXPLICIT"
         motion = data.get("motion") or {}
-        if motion.get("shot_plan") or motion.get("backend") == "hyperframes":
+        source_only = isinstance(script, dict) and bool(script.get("visual_shots")) and all(
+            row.get("roll") and row.get("motion_mode") == "SOURCE" for row in script["visual_shots"])
+        if motion.get("shot_plan") or (motion.get("backend") == "hyperframes" and not source_only):
             from contentops.media.hyperframes_import import delivery_authority
             imported = delivery_authority(project, root, data)
             if imported is not None:
@@ -103,6 +121,16 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                 "film_source_sha256": film_fingerprint(project), "source_authority": authority}
     except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError, yaml.YAMLError):
         return None
+
+
+def roll_context_ready(context: dict) -> bool:
+    """A prepared slot context is useful to plan, but not to hand off an old film."""
+    if not context.get("video_slot"):
+        return True
+    authority = context.get("source_authority") or {}
+    return (authority.get("ab_roll_plan_state") == "CURRENT_EXPLICIT"
+            and isinstance(authority.get("ab_roll_placements"), dict)
+            and bool(authority["ab_roll_placements"]))
 
 
 def platform_text_digest(project: Path) -> str | None:
@@ -193,6 +221,8 @@ def current_human_review(project: Path, root: Path, *, video: Path,
                 or stamp.tzinfo is None or stamp > datetime.now(timezone.utc)):
             return {**pending, "reason": "VIDEO_REVIEW_INCOMPLETE"}
         context = delivery_context(project, root)
+        if context and not roll_context_ready(context):
+            return {**pending, "reason": "AB_ROLL_PLAN_REQUIRED"}
         proof = current_quality_evidence(project, target, digest)
         identity = review.get("final_identity")
         if (not context or not proof or review.get("quality_evidence") != proof

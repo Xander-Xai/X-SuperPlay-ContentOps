@@ -1763,6 +1763,25 @@ def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
                 for shot in shots] == [4.0, 4.0]
 
 
+def test_ab_roll_auto_motion_skips_real_source_without_expanding_other_windows():
+    with tempfile.TemporaryDirectory() as temp:
+        project=Path(temp)
+        dna=json.loads((ROOT/"config/accounts/x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        rows=[{"shot_id":"A","segment_id":"SEG","asset_id":"original","visual_role":"explain",
+               "roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Main original","duration_weight":1},
+              {"shot_id":"B","segment_id":"SEG","asset_id":"sketch","visual_role":"explain",
+               "roll":"B_ROLL","motion_mode":"ANIMATE","visual_focus":"混合检索候选与RRF融合","duration_weight":2},
+              {"shot_id":"C","segment_id":"SEG","asset_id":"original","visual_role":"explain",
+               "roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Return to original","duration_weight":1}]
+        result=motion_planner.build_auto_plan(project=project,account_id="x-superplay-future-intelligence",
+                account_dna=dna,script={"lines":[{"id":"SEG","asset_id":"original",
+                    "narration":"混合检索候选与RRF融合"}],"visual_shots":rows},
+                narration={"lines":[{"line_id":"SEG","start":0.0,"duration":8.0}]},source_assets={})
+        shots=result["plan"]["shots"]
+        assert [row["placement_id"] for row in shots]==["B"]
+        assert shots[0]["duration_s"]==4.0
+
+
 def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
     import huashu_motion_backend
 
@@ -2809,6 +2828,7 @@ def main() -> int:
              test_six_parameterized_huashu_templates_emit_the_declared_contract,
              test_parameterized_templates_reject_untrusted_inputs,
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
+             test_ab_roll_auto_motion_skips_real_source_without_expanding_other_windows,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
              test_auto_plan_attention_names_only_concepts_in_the_current_explanation,

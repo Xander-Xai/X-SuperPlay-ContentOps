@@ -56,6 +56,7 @@ translation_status: synced
 
 - [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 现行契约：七个图文入口、简报/回执/账号锁，以及基于规则的 GitHub 治理
 - [SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md](SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md) — 七平台图文工作流整改 Spec、验收标准（AC-01~AC-14）与进度台账
+- [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md) — Draft #423 主体与补镜专项契约、验收和真实素材边界。
 - [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 图文（7 平台）+ 视频（6 平台）双线一页式架构指南：共用底座 vs 逐平台定制矩阵
 - [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**

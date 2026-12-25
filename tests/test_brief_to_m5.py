@@ -247,6 +247,45 @@ def test_reviewed_cue_fields_reach_production_without_rewriting_narration():
         assert script[1]["pronunciation"] == []
 
 
+
+@test
+def test_reviewed_ab_roll_visual_shots_survive_the_existing_bridge():
+    with tempfile.TemporaryDirectory() as temp:
+        root, project = _project(temp)
+        lines_path=project/"script/lines.json"
+        value=json.loads(lines_path.read_text(encoding="utf-8"))
+        value["visual_shots"]=[
+            {"shot_id":"main-1","segment_id":"P-01","roll":"A_ROLL","motion_mode":"SOURCE",
+             "visual_role":"explain","visual_focus":"Explain persistence", "variation":"whole layout"},
+            {"shot_id":"cutaway-1","segment_id":"P-01","roll":"B_ROLL","motion_mode":"SOURCE",
+             "visual_role":"context","visual_focus":"Show a relevant detail", "variation":"detail view"},
+            {"shot_id":"main-2","segment_id":"P-02","roll":"A_ROLL","motion_mode":"ANIMATE",
+             "visual_role":"explain","visual_focus":"Explain follow-up"}]
+        _write(lines_path,value)
+        mapping_path=project/ASSET_MAP_FILE
+        mapping=json.loads(mapping_path.read_text(encoding="utf-8"))
+        mapping["mapping"].update({row["shot_id"]:"support-01" for row in value["visual_shots"]})
+        _write(mapping_path,mapping)
+        try:
+            copy_review.require_if_brief_driven(project)
+        except copy_review.CopyReviewRequired as blocked:
+            assert "STALE" in str(blocked)
+        else:
+            raise AssertionError("the old copy review cannot authorize new visual placements")
+        review_path=project/"receipts/script-review.json"
+        review=json.loads(review_path.read_text(encoding="utf-8"))
+        review["copy_sha256"]=copy_review.copy_fingerprint(project)
+        _write(review_path,review)
+        result=build(project,repo_root=root)
+        assert result["script"]["visual_shots"]==[{**row,"asset_id":"support-01"} for row in value["visual_shots"]]
+        assert result["script"]["lines"][0]["narration"]==BEAT_TEXT
+        write(result,project)
+        assert check(project,repo_root=root)["ok"]
+        value["visual_shots"][1]["asset_id"]="other-project"
+        _write(lines_path,value)
+        _blocked(project,root,"VISUAL_ASSET_MAP_MISMATCH")
+
+
 @test
 def test_an_unapproved_brief_is_refused_before_anything_is_written():
     with tempfile.TemporaryDirectory() as temp:

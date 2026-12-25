@@ -216,7 +216,9 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
         def get(self, key, default=None):
             return FixtureAdapter({})
 
-    with tempfile.TemporaryDirectory() as temporary:
+    local = ROOT / "projects/_local"
+    local.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=local) as temporary:
         output = Path(temporary).resolve()
         workspace = output / "workspace"
         workspace.mkdir()
@@ -277,7 +279,14 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 from contentops.workflow.m5_review_stage import delivery_context
                 staged = m5_production.stage_bundle(child, yaml.safe_load((child / "project.yaml").read_text(encoding="utf-8")))
                 assert staged["bundle_sha256"] == marker["bundle_sha256"]
-                assert delivery_context(child, ROOT)["video_slot"] == marker
+                current=delivery_context(child, ROOT)
+                assert current["video_slot"] == marker
+                from contentops.workflow.m5_review_stage import roll_context_ready
+                assert current["source_authority"]["ab_roll_plan_state"] == "NEEDS_PLAN"
+                assert not roll_context_ready(current)  # prepared/historical slot is not handoff-ready
+                # Merely setting the state cannot authorize a missing roll authority.
+                current["source_authority"]["ab_roll_plan_state"]="CURRENT_EXPLICIT"
+                assert not roll_context_ready(current)
                 # Same shared input, genuinely separate files and native geometry.
                 clip = child / "final" / (child.name + ".mp4")
                 dimensions = slot["resolution"]
@@ -386,6 +395,34 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 (child / "script/platform-copy.json").write_text(json.dumps({pid: {
                     "title":"Synthetic local " + pid, "description":"Independent delivery identity diagnostic",
                     "hashtags":["git", "AI", "engineering"]}}), encoding="utf-8")
+                # A previously signed new-slot fixture with no reviewed A/B plan
+                # must no longer authorize the handoff, even with a same-context
+                # synthetic QC receipt. Preserve the original positive test by
+                # constructing an explicit, real *silent diagnostic* placement.
+                assert _select_media(child, video) == digest
+                code, old = run("video_deliver.py", "status", "--project", child)
+                assert code != 0 and old["workflow_stage"] == "BLOCKED", old
+                import shutil
+                source = child / "assets/ab-fixture.mp4"
+                source.parent.mkdir(exist_ok=True)
+                shutil.copyfile(video,source)
+                asset={"id":"fixture","sha256":digest,"repo_path":source.relative_to(ROOT).as_posix(),
+                       "type":"generated_video","generated":True,"evidence_capable":False,
+                       "permission":"CREATED_BY_OWNER"}
+                script={"schema":m5_production.SCRIPT_SCHEMA,"lines":[{"id":"fixture-cue","asset_id":"fixture",
+                        "narration":"Silent engineering fixture","caption":"Silent diagnostic","claim":None}],
+                        "visual_shots":[{"shot_id":"fixture-shot","segment_id":"fixture-cue","asset_id":"fixture",
+                         "visual_role":"explain","roll":"A_ROLL","motion_mode":"SOURCE",
+                         "visual_focus":"Diagnostic frame selection"}]}
+                (child/"script/script.json").write_text(json.dumps(script),encoding="utf-8")
+                (child/"script/claims.json").write_text(json.dumps({"claims":[]}),encoding="utf-8")
+                (child/"sources/assets.json").write_text(json.dumps({"schema":"contentops.m5-assets/v1","assets":[asset]}),encoding="utf-8")
+                config=yaml.safe_load((child/"project.yaml").read_text(encoding="utf-8"))
+                narration={"duration_s":1.0,"lines":[{"line_id":"fixture-cue","start":0.0,"duration":1.0}],
+                           "voice_provider":"existing"}
+                m5_production.stage_motion(child,config,script,require_copy_review=False,narration=narration)
+                m5_production.stage_storyboard(child,config,script,narration,{}, {"fixture":asset})
+                assert roll_context_ready(delivery_context(child,ROOT))
                 copy_review.decide(child, status_value="APPROVED", reviewer="TEST_FIXTURE", opinion="synthetic review", reviewed_at="2026-12-24T00:00:00Z")
                 assert _select_media(child, video) == digest
                 prod_path = child / "receipts/produce-video.json"

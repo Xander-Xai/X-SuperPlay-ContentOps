@@ -210,6 +210,9 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     context = delivery_context(project_dir, ROOT)
     if not context or production.get("delivery_context") != context:
         raise DeliverySelectionError("PRODUCTION_CONTEXT_CHANGED: rerun STRICT production and review this account, Bundle and episode; old receipts cannot authorize handoff")
+    from contentops.workflow.m5_review_stage import roll_context_ready
+    if not roll_context_ready(context):
+        raise DeliverySelectionError("AB_ROLL_PLAN_REQUIRED: prepare and review the actual current A/B placements")
     from contentops.workflow.m5_transaction import check_final
     identity = production.get("final_identity")
     if not check_final(project_dir, identity, target):

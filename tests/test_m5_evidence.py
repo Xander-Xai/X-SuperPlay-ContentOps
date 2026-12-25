@@ -1139,6 +1139,9 @@ def test_pronunciation_context_and_named_listening_material():
 def test_new_platform_cues_block_before_provider_or_media():
     work = _project(); script = _cue_script()
     config = {"video_slot":{}, "target":{"resolution":"1080x1920"}}
+    script["visual_shots"] = [{"shot_id":"v-"+line["id"],"segment_id":line["id"],"asset_id":"fixture-"+line["id"],
+                               "visual_role":"explain","roll":"A_ROLL","motion_mode":"SOURCE",
+                               "visual_focus":"Explain the current phrase"} for line in script["lines"]]
     for provider in ("minimax", "sapi", "existing"):
         with mock.patch.object(m5_production, "_synthesize_windows") as sapi, \
              mock.patch.object(m5_production, "_duration") as probe:
@@ -1284,7 +1287,160 @@ def test_existing_identified_voice_bytes_cannot_change_during_import():
     assert target.read_text(encoding="utf-8") == "old fixture"
 
 
+
+def test_ab_roll_visual_roles_reject_fake_evidence_and_unbound_stock():
+    from contentops.media.storyboard_adapter import (validate_script_visual_assets,
+        StoryboardContractError, validate_roll_plan)
+    import copy
+    script={"lines":[{"id":"cue","claim":"C1","asset_id":"a","narration":"explain"}],
+        "visual_shots":[{"shot_id":"primary","segment_id":"cue","asset_id":"a",
+                         "visual_role":"proof","evidence_ref":"E1","roll":"A_ROLL",
+                         "motion_mode":"SOURCE","visual_focus":"Show the actual result"},
+                        {"shot_id":"detail","segment_id":"cue","asset_id":"b",
+                         "visual_role":"context","roll":"B_ROLL",
+                         "motion_mode":"SOURCE","visual_focus":"Context only, not evidence"}]}
+    assets={"a":{"evidence_capable":True,"claim_ids":["C1"],"type":"real_screenshot"},
+            "b":{"type":"EXTERNAL_BROLL_VIDEO","origin":"STOCK_PROVIDER","evidence_capable":False,
+                 "visual_role_allowlist":["context","transition"]}}
+    claim={"C1":{"artifacts":["E1"]}}
+    assert validate_script_visual_assets(script,assets,claims=claim)
+    for mode in ("stock-proof","stock-main","generated-proof","wrong-claim","wrong-ref","document-only","unknown-evidence","raw-redaction","demo-wrong-claim"):
+        s=copy.deepcopy(script); a=copy.deepcopy(assets)
+        if mode=="stock-proof":
+            s["visual_shots"][0]["asset_id"]="b"
+        elif mode=="stock-main":
+            s["visual_shots"][1].update(roll="A_ROLL",visual_role="explain")
+        elif mode=="generated-proof":
+            a["a"].update(generated=True,type="GENERATED_VIDEO")
+        elif mode=="wrong-claim":
+            a["a"]["claim_ids"]=["C2"]
+        elif mode=="wrong-ref":
+            s["visual_shots"][0]["evidence_ref"]="E2"
+        elif mode=="document-only":
+            a["a"]["usage_scope"]="CLAIM_VERIFICATION_ONLY"
+        elif mode=="raw-redaction":
+            a["a"].update(origin="SELF_CAPTURED",permission="OWNED",crop={"x":0,"width":2})
+        elif mode=="demo-wrong-claim":
+            s["visual_shots"][0]["visual_role"]="demo";a["a"]["claim_ids"]=["C2"]
+        else:
+            a["a"].pop("evidence_capable")
+        _raises(StoryboardContractError,validate_script_visual_assets,s,a,claims=claim)
+    for key,value in (("source_time_range","3-4"),("crop",{"width":24}),("trim_ms",[3000,4000]),
+                      ("audio_mode","native"),("motion_asset_id","other")):
+        changed=copy.deepcopy(script);changed["visual_shots"][0][key]=value
+        assert "UNSUPPORTED_SHOT_FIELDS" in _raises(StoryboardContractError,validate_script_visual_assets,
+                                                     changed,assets,claims=claim)
+    incomplete={"lines":script["lines"]}
+    assert "AB_ROLL_PLAN_REQUIRED" in _raises(StoryboardContractError,validate_roll_plan,
+                                              incomplete["lines"],None,required=True)
+
+
+def test_ab_roll_actual_native_source_windows_and_motion_selection():
+    """Actual silent H.264 picture-track evidence; no speech/stock provider or true creator approval."""
+    from process_utils import hidden_run
+    from contentops.media.storyboard_adapter import current_roll_authority, StoryboardContractError
+    from types import SimpleNamespace
+    import copy
+    for width,height in ((1920,1080),(1080,1920)):
+        work=_project()
+        assets={}
+        for key,color in (("main","blue"),("context","green"),("animated","red")):
+            path=work/(key+".mp4")
+            proc=hidden_run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                        f"color=c={color}:s={width}x{height}:r=12:d=1",
+                        "-an","-c:v","libx264","-threads","1",str(path)],timeout=30)
+            assert proc.returncode==0,proc.stderr
+            assets[key]={"id":key,"repo_path":path.relative_to(ROOT).as_posix(),
+                        "sha256":m5_production._sha256(path),"permission":"CREATED_BY_OWNER",
+                        "type":"generated_video" if key=="animated" else "video",
+                        "generated":key=="animated","evidence_capable":False}
+        script={"lines":[{"id":"cue","narration":"One technical concept","caption":"Concept",
+                          "asset_id":"main","claim":None}],
+                "visual_shots":[
+                    {"shot_id":"s1","segment_id":"cue","asset_id":"main","visual_role":"explain",
+                     "roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Original main visual","duration_weight":1},
+                    {"shot_id":"s2","segment_id":"cue","asset_id":"context","visual_role":"context",
+                     "roll":"B_ROLL","motion_mode":"SOURCE","visual_focus":"Support context","duration_weight":1},
+                    {"shot_id":"s3","segment_id":"cue","asset_id":"main","visual_role":"explain",
+                     "roll":"A_ROLL","motion_mode":"ANIMATE","visual_focus":"Return to explanation","duration_weight":1}]}
+        narration={"duration_s":3.0,"lines":[{"line_id":"cue","start":0.0,"duration":3.0}],"voice_provider":"existing"}
+        config={"target":{"resolution":f"{width}x{height}"},"motion":{"backend":"remotion","shot_plan":"plan.json"}}
+        plan={"shots":[{"placement_id":"s3","source_asset_id":"main","asset_id":"animated",
+                        "segment_id":"cue","visual_role":"explain","spec":"spec.json"}]}
+        _write(work/"plan.json",json.dumps(plan))
+        _write(work/"sources/assets.json",json.dumps({"schema":"contentops.m5-assets/v1","assets":list(assets.values())}))
+        _write(work/"script/claims.json",json.dumps({"claims":[]}))
+        with mock.patch.object(m5_production,"hidden_run",return_value=SimpleNamespace(
+                returncode=0,stdout=json.dumps({"execution":{"state":"EXECUTED"}}),stderr="")) as render:
+            result=m5_production.stage_motion(work,config,script,require_copy_review=False,narration=narration)
+            assert result["shots"]==1
+            assert render.call_count==1 and "s3" in render.call_args.args[0]
+        board=m5_production.stage_storyboard(work,config,script,narration,{},assets)["storyboard"]
+        assert [s["asset_id"] for s in board["shots"]]==["main","context","animated"]
+        assert [s["roll"] for s in board["shots"]]==["A_ROLL","B_ROLL","A_ROLL"]
+        assert all(s["audio_mode"]=="dub" for s in board["shots"])
+        assert [(s["start"],s["end"]) for s in board["shots"]]==[(0.0,1.0),(1.0,2.0),(2.0,3.0)]
+        assert all(s["source_window"]["decoded_frames"]==12 for s in board["shots"])
+        authority=current_roll_authority(work,ROOT,script)
+        assert list(authority)==["s1","s2","s3"]
+        # A real diagnostic sequence consumes exactly the selected silent clips;
+        # this is an FFmpeg timeline check, not an Easel/vocal production.
+        output=work/"diagnostic.mp4"
+        cmd=["ffmpeg","-nostdin","-v","error"]
+        for shot in board["shots"]: cmd.extend(["-i",str(ROOT/shot["video"])])
+        cmd.extend(["-filter_complex","[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+                    "-map","[v]","-an","-c:v","libx264","-threads","1",str(output)])
+        proc=hidden_run(cmd,timeout=60)
+        assert proc.returncode==0,proc.stderr
+        from contentops.media.transport import ffprobe_json
+        from contentops.media.video_qc import video_timeline_check
+        actual=video_timeline_check(output,ffprobe_json(output))
+        assert actual["ok"] and actual["decoded_frames"]==36
+        # Proof of the actual sequence: inspect a pixel in each selected span.
+        for at,dominant in (("0.5",2),("1.5",1),("2.5",0)):
+            png=work/f"frame-{at}.png"
+            proc=hidden_run(["ffmpeg","-nostdin","-v","error","-ss",at,"-i",str(output),
+                             "-frames:v","1","-threads","1",str(png)],timeout=30)
+            assert proc.returncode==0,proc.stderr
+            from PIL import Image
+            with Image.open(png) as picture:
+                rgb=picture.convert("RGB").getpixel((width//2,height//2))
+                assert rgb[dominant]==max(rgb) and rgb[dominant]>90
+        # Positional cuts do not magically fill unrepresented silence at head/tail.
+        for bad_timing in ({"duration_s":4.0,"lines":[{"line_id":"cue","start":1.0,"duration":3.0}]},
+                           {"duration_s":4.0,"lines":[{"line_id":"cue","start":0.0,"duration":3.0}]}):
+            assert "HEAD_TAIL_UNCOVERED" in _raises(m5_production.M5Blocked,m5_production.stage_storyboard,
+                                                   work,config,script,bad_timing,{},assets)
+        # A longer claimed source interval must not be satisfied by padding.
+        long=copy.deepcopy(narration); long["duration_s"]=6.;long["lines"][0]["duration"]=6.
+        assert "SOURCE_TOO_SHORT" in _raises(m5_production.M5Blocked,m5_production.stage_storyboard,
+                                              work,config,script,long,{},assets)
+        # Unexpected SOURCE render is rejected before any adapter invocation.
+        bad=copy.deepcopy(plan);bad["shots"][0]["placement_id"]="s1"
+        _write(work/"plan.json",json.dumps(bad))
+        with mock.patch.object(m5_production,"hidden_run") as renderer:
+            _raises(m5_production.M5Blocked,m5_production.stage_motion,work,config,script,
+                    require_copy_review=False,narration=narration)
+            renderer.assert_not_called()
+        (ROOT/assets["context"]["repo_path"]).write_bytes(b"changed fixture")
+        assert "IDENTITY_CHANGED" in _raises(StoryboardContractError,current_roll_authority,work,ROOT,script)
+
+
+def test_ab_roll_source_only_never_calls_default_animation():
+    work=_project()
+    script={"lines":[{"id":"s","asset_id":"a"}],"visual_shots":[{"shot_id":"s1","segment_id":"s",
+        "asset_id":"a","visual_role":"explain","roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Main"}]}
+    config={"account_slug":"x-superplay-future-intelligence","motion":{"backend":"huashu-art-motion"}}
+    with mock.patch.object(m5_production,"hidden_run") as renderer:
+        result=m5_production.stage_motion(work,config,script,require_copy_review=False)
+        assert result["backend"]=="SOURCE_ONLY"
+        renderer.assert_not_called()
+
+
 TESTS = [
+    test_ab_roll_visual_roles_reject_fake_evidence_and_unbound_stock,
+    test_ab_roll_actual_native_source_windows_and_motion_selection,
+    test_ab_roll_source_only_never_calls_default_animation,
     test_existing_identified_voice_bytes_cannot_change_during_import,
     test_cue_visual_order_is_explicit_before_provider,
     test_current_cue_sources_roll_back_with_previous_film,
