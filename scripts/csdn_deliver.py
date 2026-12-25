@@ -336,7 +336,7 @@ def main(argv: list[str] | None = None, *, session: dict[str, Any] | None = None
             mode=args.image_mode,
         )
 
-    image_evidence = graphic_brief.image_review_evidence(project_dir, brief)
+    image_evidence = graphic_brief.image_review_evidence(project_dir, brief, actual_cover=cover_path)
     if not image_evidence.get("ok"):
         return _fail(
             "image_review", "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),

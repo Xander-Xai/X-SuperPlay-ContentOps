@@ -427,6 +427,7 @@ def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -
     (target_dir / "brief.json").write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
 
     manifest = graphic_daily.template("2026-12-23")
+    manifest["required_gates"] = ["creator_grill"]  # Explicit historical fixture, not a current visual approval.
     manifest["source"] = {"mode": "USER_TOPIC", "reference": "Three-layer Agent architecture"}
     manifest["editorial"]["x-superplay-future-intelligence"] = {
         "topic": "Three-layer Agent architecture",

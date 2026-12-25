@@ -476,17 +476,7 @@ def _hash_local_asset(project: Path, ref: Any) -> Optional[str]:
     return None
 
 
-def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
-    """Fingerprint the editorial *meaning* of a delivery target.
-
-    Includes:
-    - ``article.md`` with line endings and trailing spaces normalized (preserves
-      headings, prose, links, and image references);
-    - semantic fields from ``brief.json`` / ``weibo-post.json`` (excludes tag
-      order, JSON whitespace, and build metadata);
-    - SHA-256 digests of local cover and inline image files that exist on disk.
-    """
-    project = Path(project).resolve()
+def _delivery_meta(project: Path, brief: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     meta: Dict[str, Any] = {}
     if isinstance(brief, dict):
         meta = dict(brief)
@@ -513,6 +503,35 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
                         meta = loaded
                         break
 
+    if not meta:
+        records = sorted((project / "longform").glob("*.json"))
+        if len(records) == 1:
+            try:
+                candidate = json.loads(records[0].read_text(encoding="utf-8"))
+                if isinstance(candidate, dict):
+                    meta = candidate
+            except (OSError, ValueError):
+                pass
+    return meta
+
+
+def _current_visual_contract(project: Path, brief: Optional[Dict[str, Any]] = None) -> bool:
+    from contentops.graphic.visual_evidence import required
+    return required(_delivery_meta(project, brief))
+
+
+def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
+    """Fingerprint the editorial *meaning* of a delivery target.
+
+    Includes:
+    - ``article.md`` with line endings and trailing spaces normalized (preserves
+      headings, prose, links, and image references);
+    - semantic fields from ``brief.json`` / ``weibo-post.json`` (excludes tag
+      order, JSON whitespace, and build metadata);
+    - SHA-256 digests of local cover and inline image files that exist on disk.
+    """
+    project = Path(project).resolve()
+    meta = _delivery_meta(project, brief)
     semantic_meta: Dict[str, Any] = {}
     for key in DELIVERY_SEMANTIC_FIELDS:
         if key in meta:
@@ -551,8 +570,30 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
     if isinstance(image, dict) and image.get("path"):
         assets["image"] = _hash_local_asset(project, image["path"])
 
+    from contentops.graphic.visual_evidence import required, body_text, safe_path
+    if required(meta):
+        from contentops.graphic_article_images import article_image_refs
+        article_text = body_text(project, meta)
+        for key in ("visual_evidence_required", "images", "media", "cover_evidence", "cover", "image", "alt_text", "body", "facts", "format", "post_format"):
+            if key in meta:
+                semantic_meta[key] = meta[key]
+        for ref in sorted(set(article_image_refs(article_text))):
+            assets["body:" + ref] = _hash_local_asset(project, ref)
+        entries = [*list(meta.get("images") or []), *list(meta.get("media") or [])]
+        for key in ("image", "cover_evidence"):
+            if isinstance(meta.get(key), dict):
+                entries.append(meta[key])
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict):
+                continue
+            p = safe_path(project, item.get("path"))
+            assets[f"visual:{index}"] = _sha(p.read_bytes()) if p and p.is_file() else None
+            rights = item.get("rights") if isinstance(item.get("rights"), dict) else {}
+            receipt = safe_path(project, rights.get("review_evidence"))
+            assets[f"rights:{index}"] = _sha(receipt.read_bytes()) if receipt and receipt.is_file() else None
     payload = {
         "profile": "delivery-semantic/v1",
+
         "meta": semantic_meta,
         "article": article_text,
         "assets": assets,
@@ -621,10 +662,9 @@ def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
         if matched is None:
             continue
         entry_status = str(matched.get("status") or doc.get("status"))
-        sha_ok = (
-            (matched.get("semantic_sha256") and matched.get("semantic_sha256") == semantic_sha)
-            or (matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
-        )
+        semantic_ok = bool(matched.get("semantic_sha256")) and matched.get("semantic_sha256") == semantic_sha
+        sha_ok = semantic_ok or (not _current_visual_contract(project, brief)
+                                  and matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
         if not sha_ok:
             return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
@@ -709,7 +749,7 @@ def delivery_review_status(
     exact_match = record.get("copy_sha256") == fingerprint
     semantic_match = (bool(record.get("semantic_sha256"))
                       and record.get("semantic_sha256") == semantic_sha)
-    if not (exact_match or semantic_match):
+    if not (semantic_match or (exact_match and not _current_visual_contract(project, brief))):
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
                 "reviewed_sha256": record.get("copy_sha256"),

@@ -342,7 +342,7 @@ class SharedCopyTests(unittest.TestCase):
         self.assertNotEqual(self.offline_cli(self.graphic, "--verify-batch", answer["batch"]).returncode, 0)
         self.assertNotEqual(self.offline_cli(self.graphic, "--zhihu-form", "article").returncode, 0)
 
-    def test_offline_cli_receipt_resolves_current_files_after_move_and_blocks_drift(self):
+    def test_offline_cli_receipt_remains_historical_after_move_and_blocks_drift(self):
         self.package()
         run = self.offline_cli(self.graphic)
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -369,11 +369,18 @@ class SharedCopyTests(unittest.TestCase):
             self.assertFalse(receipt["production_ready"])
         self.assertEqual(json.loads(self.offline_cli(self.graphic).stdout), batch)
         verify_args = ("--verify-batch", batch["batch"])
+        current = self.offline_cli(self.graphic, *verify_args)
+        self.assertEqual(current.returncode, 0, current.stderr)
+        self.assertEqual(json.loads(current.stdout)["platforms"], batch["platforms"])
         renamed = self.graphic.with_name("moved local review 中文")
         self.graphic.rename(renamed)
+        # A moved package remains readable history, but cannot prove the
+        # current routed project identity without a new shared-copy binding.
         result = self.offline_cli(renamed, *verify_args)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["platforms"], batch["platforms"])
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn(b"invalid or unauthorized bundle handoff", result.stderr)
+        for relative in paths:
+            self.assertTrue((renamed / relative).is_file())
         package = renamed / "receipts/graphic-package.json"
         package_bytes = package.read_bytes()
         package.write_bytes(package_bytes + b" ")

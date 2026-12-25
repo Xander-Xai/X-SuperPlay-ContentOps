@@ -1315,6 +1315,11 @@ def validate_delivery(record: Dict[str, Any], account: Dict[str, Any],
     """Everything standing between this record and a person's hands."""
     issues = validate_longform(record, account, root=Path(project))
     issues.extend(_check_delivery(record, Path(project)))
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(record):
+        from contentops.platforms import graphic_brief
+        visuals = graphic_brief.image_review_evidence(project, record)
+        issues.extend(Issue(code, "current visual evidence requires review") for code in visuals["blockers"])
     return issues
 
 

@@ -125,12 +125,38 @@ def verify(root, project, key, platforms):
     if not platforms or len(set(platforms)) != len(platforms):
         raise ValueError("select distinct configured platforms")
     entries = [_verified_entry(project, key, p) for p in platforms]
-    if any("zhihu_context" in entry for entry in entries):
-        # A typed artifact is for current author review, not just a readable
-        # historical file. Recheck the shared approval/evidence and image rights.
-        package = shared_copy.document(shared_copy.inside(project, "receipts/graphic-package.json"))
-        shared_copy.verify_package(root, project, package)
-        verify_images(root, project, package)
+    # A readable historical file is not a current review artifact. All
+    # platforms share the very same approval, source and image authority.
+    package = shared_copy.document(shared_copy.inside(project, "receipts/graphic-package.json"))
+    lineage = shared_copy.verify_package(root, project, package)
+    check_source_snapshots(project, root)
+    verify_images(root, project, package)
+    package["_package_root"] = str(Path(project).resolve())
+    for entry in entries:
+        # Re-render in memory only so an old or edited receipt cannot claim
+        # the current native projection after a renderer or image layout change.
+        adapter = mc.MultiChannelAdapter(entry["platform"], expected_bundle_sha256=package["bundle_sha256"], repo_root=root)
+        draft = adapter.pack(package, {"account_slug": package["account"]})
+        validation = adapter.validate(draft)
+        expected = draft.as_dict()
+        if "zhihu_context" in entry:
+            expected["zhihu_context"] = entry["zhihu_context"]
+        _, draft_path = _references(key, entry["platform"])
+        expected_receipt = adapter.prepare_handoff(draft)
+        expected_receipt.update(
+            publication_state="NOT_PUBLISHED",
+            rights_note="offline review only; no platform delivery",
+            draft_ref=REF_PREFIX + draft_path,
+            draft_file_sha256=shared_copy.digest(shared_copy.json_bytes(expected)),
+        )
+        if (not validation.ok or expected != entry["draft"]
+                or any(str(b).startswith(("BODY_OVER_HARD", "BODY_REWRITTEN", "TITLE_OVER_HARD"))
+                       for b in draft.blockers)
+                or entry.get("validation") != validation.as_dict()
+                or any(entry.get(field) != lineage[field] for field in
+                       ("shared_copy_id", "copy_sha256", "claim_lineage"))
+                or entry["receipt"] != expected_receipt):
+            raise ValueError(f"offline draft current projection changed: {entry['platform']}")
     return {"schema": BATCH_SCHEMA, "batch": key,
             "platforms": [_platform_result(entry, key) for entry in entries],
             "external_action": "none", "publish_authorized": False}

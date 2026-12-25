@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-25 新图文工作流绑定具体正文视觉用途、实际图字节、当前权利与成品版本；纯文字原生内容不需要强制生成配图。当前候选离线复验不代表真实平台授权或成品审核。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py`（支持 `--manifest`）、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与 `scripts/draft_attempts.py supersede`；七平台仍走各自 `scripts/*_deliver.py`，旧 `graphic_deliver.py` 与 dispatch 保持失败即关闭。WeChatSync 扩展低于 `2.0.11` 时拒绝启动；掘金默认使用 `.runtime/juejin-browser`；注册表与人工发布边界不变。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。交接用 `scripts/*_deliver.py` 与 `x_longform.py`。旧批量入口与 dispatch 失败即关闭（`DEPRECATED_ENTRY_POINT`）。X 仅人工。注册表仍为 1 `INTEGRATED` / 8 `PLANNED`。实账号回读为 `NOT_RUN`。
 >

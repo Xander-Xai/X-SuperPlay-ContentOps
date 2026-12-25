@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-25 现有七平台图文整改 Spec §5 新增：正文主体与辅助图语义、位置、权利、同版审核和 HTML 实际显示。下一步仍需原生实机及真实运营，不建第二图文引擎。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。WF-01..WF-17 整改与验收结论见 [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md)；剩余外部操作为扩展升级（`>= 2.0.11`）、桥接 token 轮换与掘金新 profile 登录/实盘回读。
 > 最后验证：2026-12-22，`main` @ `dc1620d5`。七平台的账号白名单与交付入口以[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)为准。开放任务以 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 为准。
 >

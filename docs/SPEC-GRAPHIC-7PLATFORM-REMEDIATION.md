@@ -83,3 +83,62 @@
 | 2026-12-24 21:03 | Wave 2 Track A | Claude Code (`claude`) | 完成 G7-08/09/10，commit `d061fac4` fast-forward 合并至主分支；`test_graphic_compliance_seo_ops.py` 17/17 OK。 |
 | 2026-12-24 21:14 | Wave 2 Track B & 总验收 | OpenCode (`opencode`) + Coordinator | 完成 G7-11/12/13，cherry-pick 为 `4c26d2e4` 并解决 `.github/workflows/ci.yml` 邻行合并；全量回归（129+ 用例）与 `platform_delivery.py self-test` 29/29 PASS、`health` 7/7 `READY_LOCAL`、`ops_brief.py --json` 7/7 `OK`、`dev_check.py` 11/11 PASS。Wave 1 + Wave 2 全部工程项关闭，进入 Wave 3 Owner 交互收口。 |
 | 2026-12-24 21:27 | Wave 3 核验与收口 | Owner + Coordinator | 记录 Owner 战略决策（先方案 A 后方案 B）；只读实测确认 `.runtime/juejin-browser` 已登录（`X超玩未来智能`，`ok: true`）、WeChatSync `2.0.11` 握手正常且知乎/CSDN/头条/微博均已登录（`X超玩·未来智能`）、`x` 尚未登录（`logged_in: false`）；清理两个已合并临时子 Worktree 并推送 PR #420。 |
+
+
+---
+
+## 5. 图文主体与辅助视觉内容专项复验（2026-12-25）
+
+适用主线基线 `bf1a62f2`（#420 已合入）；#421、#422 均为尚未合入的独立候选，不改动其分支，不把候选通过认作主线通过。本节延续本 Spec 和 #251/#253/#295/#224，**不采用历史视频 A/B-roll 编号、不开第三条产线、不新增素材数据库/评分器**。
+
+- A-roll 在图文中指读者问题、作者真实判断、证据与主要论证；并不指视频或配音。
+- B-roll 在图文中指实际帮助理解主文的辅助视觉：真实截图/实测数据、准确的机制图/表格、必要的说明插图。封面与装饰不得虚充证据或正文配图数量，AI 生成图不得冒充真实实验或亲历。
+- 工作流：真实选题 → 预研与 Grill Me → 具名确认 → 同源事实、按平台原生稿 → 在现有 brief.images / 素材权利记录内绑定图的语义和位置 → 真实本地排版 → 当前稿/实际素材/权利与成品的审批 → 依法授权交接或人工编辑器 → 人工公开发布和真实 URL → 同龄指标、问题/反馈、下一轮选题。历史已经批准的项目保留其历史身份，不能将其重用为当前已验版本；当前新流程采用本节门禁。
+- 参考：[W3C Images Tutorial](https://www.w3.org/WAI/tutorials/images/) 和 [Complex images](https://www.w3.org/WAI/tutorials/images/complex/) 区分信息图、功能图、装饰图，复杂图应有文本等价说明；[CommonMark](https://spec.commonmark.org/0.31.2/) 区分代码字面量和实际图片；[markdown-it-py](https://github.com/executablebooks/markdown-it-py)（MIT，成熟 token/source map 工具，暂不引入额外解析依赖，安全地复用已有窄语法，无法可靠表达的类型明确阻断/人工处理）；[ZhihuSync](https://github.com/zhihu/ZhihuSync) 区分源稿和预览、发布。沿用已有 [图文配图策略](IMAGE-STRATEGY-AND-EXPERIMENT-LEDGER.zh-CN.md) 和 [运营计划](PLAN-AI-CONTENT-OPS.md)，不盲目复制上游模板，不强制生成图或新增付费能力。
+
+### 5.1 发现的问题与验收
+
+| 子项 | 实际缺口与要求 | 可独立验收条件 | 当前状态 |
+| --- | --- | --- | --- |
+| GV-01 | 主文内容先行和作者贡献 | 复用现有已签预研/Grill Me/文案门；不允许虚构作者判断、经验。X 短/长/Thread/Article 与其他平台原生结构各自保留 | 现有基础，真人使用待验 |
+| GV-02 | 正文图语义及权利：图片库存与实际可见位置不一致，代码示例被算图，无生成回执的图可能跳过视觉验收 | 新流程实际可见本地图，明确用途、当前 SHA、权利、ALT、AI 来源；正文参考脚注/示例不能冒充真实图，真实截图须绑定事实文字与已有 evidence，说明/装饰不是实证；不自动获取外链。缺字段、错位置、变字节、删视觉回执都不得签成充分证据 | 已补工程；待最终复验 |
+| GV-03 | 原生本地表现与离线批复核：HTML 投影将正文 Markdown 图片保留为字面字符串，未真正显示；普通批验收没有重新复核源和真实图片 | 实际运行受控离线 producer、打开成品；真实图与正文位置对应，代码示例原样保留；未声明素材拒绝或明确阻断，不带私有绝对路径；修改原图/权利/源不能复用旧当前交付 | 已补工程；待最终复验 |
+| GV-04 | 同一稿件和辅助图的审批、授权与恢复 | 单/批审稿不能只核正文文本而忽略真实图及 rights，版本更改失效；继承 #253 权限、#254 决策及既有 draft_attempts；无权不写，未知不重发；旧候选 #421 等价改动单独评估，不重做 | 本轮新稿工程已补；历史候选待集成 |
+| GV-05 | 七平台各自原生交接与质量 | X 短/图/Thread/长帖/Articles；知乎回答/文章/想法分别处理；公众号/知乎/CSDN/掘金/头条/微博真实成品按格式、原生桌面和手机验收，权限不足走人工；图文不含小红书，无真实平台动作不计 PUBLISHED | 真实账号/本人环节本轮 NOT_RUN |
+| GV-06 | 发布与学习闭环 | 当前真实发布变体、URL、时间、授权，24h/72h/7d 同龄分层；反馈改变下一轮选题/写法，缺值未知；无真实数据不造运营结果 | 本轮 NOT_RUN / NEEDS_OWNER_ACTION |
+
+**工程验证门**：优先使用当前真实图文入口上的本地渲染、源/成品核验和正反例；运行相关同一候选回归 + 必需 CI；记录精确 SHA。所有未能验证的角色、素材、真实平台、自然语言宿主与运营任务明确标记，不降低原先 G001–G100/30 场景/真实验收目标；本节只处理已证实的工程缺口，已找回原始 V2.0 需求，未逐条验证的部分不标通过。本次禁止登录、真实草稿上传、公开发布、付费、私有数据进入 Git，不因 #420 合入视为任何自动化授权。
+
+### 5.2 候选实现、使用约定与证据边界
+
+**权威入口和链路**：沿用项目 `brief.json` → `graphic_daily` / `copy_review` → 七平台 native producer → 本地真实成品回执 → `graphic_daily handoff-review` → `graphic_operations`。素材生成、导入、权利文件和原有 `graphic_image review` 不另起台账。新 brief 带 `visual_evidence_required: true`；新日计划不能省去该门禁。旧稿继续读取历史记录，不反向伪造审批。图文的纯文字原生稿不强行插入装饰图；共享母稿包旧有强制图片规则尚待单独核对。
+
+| 当前新稿字段（已有 brief） | 约定 |
+| --- | --- |
+| `images[]` | 每张真实正文图记录 `asset_id,path,role,origin,alt,sha256,aigc,rights,placement_anchor`；角色为 evidence、data、diagram、support、illustration、decoration、share_card 等，按语义按需用图。不将未使用库存、外链或只在代码示例出现的 Markdown 图算作正文已审核配图。 |
+| `cover_evidence` | 与实际 `cover` 同文件；同样核对身份、真实字节、权利并人工视觉审核，但不填补正文位置数量。X 原生帖只核真实附件，不强造封面。 |
+| `evidence / data` | 真实来源、现有证据映射中的 `claim_ref/source_ref` 和近邻的 `placement_anchor`；原生 X 的结构化证据按现有 FactLedger 绑定。生成图不得冒充实验/截图；不能因删除生成回执转成“原创证据图”。 |
+| 图像来源、版权和审核 | 每张当前图通过原有 `graphic_image review` 签实际字节及现有 rights review 的 digest；修改图、角色、权利证明或渲染文件应使相关当前签批失效。审核 CLI 不等于 Owner 已批准。 |
+
+当前安全渲染只处理可确定的本地 Markdown 图；复杂 reference-style、裸 HTML 或无法投影的混排拒绝正式交付并提示改为受支持写法。公众号、头条、微博原有共享文章 HTML 的图按声明位置输出实际图片，不再把 Markdown 图片语法当正文。微博日常仍可用原生微博短观点、摘要+配图，不强制新建长文。远端图不下载；合法来源先按现有导入权利流程人工核实。历史移动项目可读旧回执，但旧回执不可直接通过当前交接验收。
+
+**进一步一手依据**： [X Articles 创作](https://help.x.com/en/using-x/articles)、[X 图片替代文本](https://help.x.com/en/using-x/write-image-descriptions)、[知乎科技创作者指南](https://event.zhihu.com/tech-creator-guide/)、[知乎知识计划](https://www.zhihu.com/knowledge-plan/manual)、[CSDN 实战活动](https://blog.csdn.net/blogdevteam/article/details/172163178)、[掘金推荐规则](https://juejin.cn/post/7049199895575527437/)、[今日头条发文手册](https://baike.toutiao.com/detail/211/212/214?enter_from=left_navigation)、[微博社区公约](https://service.account.weibo.com/h5/roles/gongyue)。对真实有效解释和专业证据优先，不将活动推荐写法作为平台硬规则。X [automation rules](https://help.x.com/en/rules-and-policies/x-automation) 限制非 API 自动操作；#420 的浏览器扩展与本地回读并不证明平台政策已许可当前账号使用。实盘桥接 HOLD，仅本地准备或人工原生编辑器；正式接口授权/费用另验。微信官方开发文档本轮不可读，不能据第三方摘要升级平台能力。
+
+### 5.3 原始 V2.0 验收追溯
+
+本次已复核用户原始《ContentOps 自媒体图文工作流——完整需求与验收标准 V2.0》（G001–G100、S01–S30、L1–L5、七平台×5真实验收格）。以下为本专项覆盖范围，并非重编号或整份验收判为通过。
+
+| 原编号 | 本轮范围与状态 |
+| --- | --- |
+| G001–G016 | 两条主线、七平台职责不扩大；旧文档/注册条目、多个入口和固定×2账号的架构遗留仍须结合 #421/#422 对抗核验；宿主自然语言盲测 S26 NOT_RUN，禁止未经授权使用 Codex。 |
+| G017–G040 | 沿既有 research、Grill Me、Bundle/current copy 审批；作者真实论证与实际真实创作、差异化改稿仍需本人。 |
+| G041–G044 | 生图供应商/宿主/人工真实调用 NOT_RUN，不增加扣费。 |
+| G045–G050 | 复用现有账本/附件/素材；当前可见图权利、角色、位置、ALT、AIGC、图片 bytes 和图版本失效已补工程。独立原生纯文 X 正例，旧共享包空图政策、跨平台真实裁切和实际平台显示待补。 |
+| G051–G058 | 离线 HTML 实际文件和有效图样本为 L2/L3 工程验收，不等于精美排版、真实手机端和本人视觉验收；Easel 真实运行时/既有视觉工作流不在本专项重做。 |
+| G059–G068 | 保持七平台原生路由、历史短文能力、当前 native XML/HTML/Markdown 传递字段；平台实际内容类型和限制依原生实测，允许不适合平台跳过，不把两账号×七固定全投当首轮运营。 |
+| G069–G075 | 复验 existing approval；当前带图稿语义指纹失效和独立成品图签证已补，人工同意不代造。历史候选 #421 的旧项目交接、旧批次审批、重复低层入口问题仍须整合或等价证据。 |
+| G076–G084 | 当前离线成品验据复查，实际 HTML 图文件可读；真实账号/草稿、未知网络结果恢复等仍需已授权真实环境；仅入口代码/退出码不计成品。 |
+| G085–G096 | 不造真实经验、URL、指标或商业需求；7/24h/72h/7d 实际指标、反馈与成本未在本轮取得，S27–29 NOT_RUN。 |
+| G097–G100 | 无实际供应商费用或账号状态外传；精确候选的同版本回归见下一节；全量仓库与真实接受、一次七平台和另外两篇稳定生产仍未达到。 |
+
+S13/S16/S20 本轮补当前可见图、版本和版权的离线正反例；S14 仅独立纯文 X 已证，S15/S24/S25 真机原生编辑器、S26 三宿主、S27–29 运营、S30 全量视频和 X 最终回归未齐。G100 对应真实 35 格本轮没有独立取得任何一格真实运营证据，不能用合成彩块、测试程序或 CLI 码计入。当前 L1 需求已核、L2 局部已实现、L3 指定离线路径有真实文件证据；L4/L5 待本人实际操作。

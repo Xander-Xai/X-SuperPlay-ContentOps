@@ -315,6 +315,18 @@ def target_workflow(root, row, state, windows, post_url, *, research_project=Non
                  and (draft or receipt.get("status") in {"DRY_RUN_READY", "PREVIEW_ONLY"}))
     handoff = row.get("handoff_review") or {}
     receipt_digest = shared_copy.digest(shared_copy.read(delivery))
+    from contentops.graphic import visual_evidence
+    if visual_evidence.required(review_brief):
+        current_kind = visual_evidence.current_receipt_kind(project, review_brief, receipt, row)
+        if not current_kind:
+            return {"stage": "RECONCILE_DELIVERY", "reasons": ["VISUAL_RENDITION_MISSING_OR_STALE"]}
+        confirmed = (handoff.get("scope") == "target_handoff" and bool(handoff.get("reviewer"))
+                     and handoff.get("copy_sha256") == version and handoff.get("receipt_sha256") == receipt_digest
+                     and handoff.get("handoff_kind") == current_kind)
+        next_stage = "AWAITING_PLATFORM_HANDOFF" if current_kind == "LOCAL_PREVIEW" else "AWAITING_MANUAL_PUBLICATION"
+        return {"stage": next_stage if confirmed else "CONFIRM_HANDOFF_VERSION", "reasons": reasons,
+                "copy_sha256": version, "receipt_sha256": receipt_digest, "handoff_kind": current_kind,
+                "handoff_source": "HANDOFF_REVIEW" if confirmed else None}
     batch_approved = (
         isinstance(review_info, dict)
         and isinstance(review_info.get("copy_review"), dict)

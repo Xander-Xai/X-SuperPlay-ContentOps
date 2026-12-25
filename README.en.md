@@ -10,6 +10,7 @@ translation_status: synced
 
 [简体中文](README.md) · English
 
+> Last verified: 2026-12-25 New graphic briefs bind visible image roles, actual bytes, current rights and rendition versions; plain native text does not require generated decoration. Offline candidate checks are not live platform authorization or owner visual acceptance.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py` (`--manifest`), `scripts/creator_grill.py`, `scripts/graphic_image.py`, and `scripts/draft_attempts.py supersede`; seven platforms keep their own `scripts/*_deliver.py` entries while legacy `graphic_deliver.py` and dispatch stay fail-closed. WeChatSync refuses extensions below `2.0.11`; Juejin defaults to `.runtime/juejin-browser`; registry and manual publication boundaries are unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical handoff is `scripts/*_deliver.py` plus `x_longform.py`. Legacy bulk delivery and dispatch are fail-closed (`DEPRECATED_ENTRY_POINT`). X stays `MANUAL_ONLY`. Registry remains 1 `INTEGRATED` / 8 `PLANNED`. Live draft readback is `NOT_RUN`.
 >

@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-25 Current graphic copy/packaging: visible visual assets bind role, actual bytes, rights and placement; a separately reviewed current local rendition precedes manual handoff. Existing publication URL and metrics stages remain human-controlled.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds the `creator_grill` companion gate after `precopy-research` for new briefs/manifests, unified `image_router`, `batch_deliver.py --manifest`, and audited `draft_attempts.py supersede`; stage order and `DRAFT_ONLY` terminal state unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. `PLATFORM_PACKAGING` uses seven `scripts/*_deliver.py` entries, `contentops.graphic-delivery-brief/v1`, and `draft_attempts`. Legacy `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed.
 >

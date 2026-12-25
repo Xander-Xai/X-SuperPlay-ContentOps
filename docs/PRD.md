@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-25 Graphic V2.0 G001–G100 remains the acceptance baseline: candidate closes selected visual-material/copy/review and native rendition gaps. Real platforms, actual samples and operations remain pending. Xiaohongshu remains video-only for this scope.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). New graphic briefs and daily manifests require `creator-grill` alongside `precopy-research` (co-signable with copy approval); historical signed packages keep prior gate sets. `DRAFT_ONLY` and manual publication boundaries unchanged.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >
