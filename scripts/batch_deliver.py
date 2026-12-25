@@ -15,16 +15,19 @@ zero profile lock conflict with Juejin):
 from __future__ import annotations
 
 import argparse
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import hashlib
 from io import StringIO
 import json
+import os
+import tempfile
 import re
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 for candidate in (ROOT / "src", ROOT / "scripts"):
@@ -38,7 +41,8 @@ import toutiao_deliver  # noqa: E402
 import weibo_deliver  # noqa: E402
 import x_deliver  # noqa: E402
 import zhihu_deliver  # noqa: E402
-from contentops.platforms import graphic_specs, wcs_bridge  # noqa: E402
+from contentops.platforms import graphic_specs, graphic_brief, wcs_bridge
+from contentops.graphic import visual_evidence  # noqa: E402
 
 SCHEMA = "contentops.batch-deliver/v1"
 
@@ -90,7 +94,7 @@ def _manual_fallback_hint(platform_id: str, project_dir: Path | None, x_id: str 
             "originality_claim": comp.get("originality_claim", ""),
             "outbound_link_policy": comp.get("outbound_link_policy", ""),
         },
-        "note": "通道失败时使用本地审定产物手工粘贴到平台编辑器，核对声明与预览后再发布，切勿静默重试未知草稿。",
+        "note": "先核实实际登录账号和平台草稿。若已有草稿，核对原草稿，禁止重复新建；未知结果先对账，不重投或公开。确认当前审定产物后才可人工编辑，公开发布另需本人决定。",
     }
 
 
@@ -170,6 +174,8 @@ def _manual_fallback_card(
         "> 本卡片不自动投递、不重试未知草稿、不写入 published_url；仅记录人工降级交接。",
     ])
     target = project_dir / rel
+    if target.resolve() != target.absolute() or target.is_symlink():
+        raise BatchRefusal("FALLBACK_CARD_PATH_REFUSED")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return target
@@ -213,7 +219,283 @@ def _safe_diagnostic(raw: str, project_dir: Path) -> str:
         r"\1\2<redacted>", text,
     )
     text = re.sub(r"(https?://[^\s?]+)\?[^\s]+", r"\1?<redacted>", text)
+    text = re.sub(r"(?i)[a-z]:[\\/][^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
+    text = re.sub(r"(?i)/(?:Users|home|tmp|var|mnt)[^\s'\",;)\]}]+", "<REDACTED_PATH>", text)
     return text[-2400:]
+
+
+class BatchRefusal(ValueError):
+    """An actual execution boundary refusal, not a transport error."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@contextmanager
+def _execution_lock(root: Path):
+    """One external batch per checkout, including preparation and browser use.
+
+    The empty local lock is an execution mutex, not authorization or a ledger.
+    An abandoned lock after a crash requires operator reconciliation, never
+    automatic stealing based on an assumed timeout.
+    """
+    runtime = Path(root).resolve() / ".runtime"
+    if runtime.is_symlink() or (runtime.exists() and not runtime.is_dir()):
+        raise BatchRefusal("BATCH_LOCK_PATH_INVALID")
+    runtime.mkdir(parents=True, exist_ok=True)
+    lock = runtime / "graphic-batch-execution.lock"
+    try:
+        lock.mkdir(mode=0o700)
+    except FileExistsError:
+        raise BatchRefusal("BATCH_EXTERNAL_EXECUTION_BUSY") from None
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _manifest_file(raw: str) -> Path:
+    import graphic_daily
+    root = ROOT.resolve()
+    path = Path(raw).expanduser().absolute()
+    try:
+        rel = path.relative_to(root).as_posix()
+        resolved = graphic_daily.private_path(root, rel)
+    except (ValueError, OSError):
+        raise BatchRefusal("MANIFEST_OUTSIDE_REPO") from None
+    if resolved.name != "daily-manifest.json" or not resolved.is_file():
+        raise BatchRefusal("MANIFEST_INVALID")
+    return resolved
+
+
+def _output_path(raw: str, default: Path, root: Path, *, execute: bool) -> Path:
+    base = root.resolve()
+    path = Path(raw).expanduser().absolute() if raw else default.absolute()
+    try:
+        rel = path.relative_to(base)
+    except ValueError:
+        raise BatchRefusal("BATCH_OUTPUT_PATH_REFUSED") from None
+    if ".." in rel.parts or path != base / rel:
+        raise BatchRefusal("BATCH_OUTPUT_PATH_REFUSED")
+    cursor = base
+    for part in rel.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise BatchRefusal("BATCH_OUTPUT_PATH_REFUSED")
+    if execute and path != default.absolute():
+        raise BatchRefusal("BATCH_EXECUTE_OUTPUT_MUST_BE_CANONICAL")
+    if path.parent != base or not re.fullmatch(r"batch-[A-Za-z0-9_-]+\.json", path.name):
+        raise BatchRefusal("BATCH_OUTPUT_PATH_REFUSED")
+    if path.exists():
+        try:
+            prev = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(prev, dict) or prev.get("schema") != SCHEMA:
+                raise ValueError
+        except (ValueError, OSError):
+            raise BatchRefusal("BATCH_OUTPUT_NOT_A_PRIOR_RECEIPT") from None
+    return path
+
+
+def _write_batch_receipt(path: Path, payload: dict[str, Any]) -> None:
+    """Preserve prior execution evidence and atomically replace only batch receipts."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise BatchRefusal("BATCH_OUTPUT_PATH_REFUSED")
+    if path.is_file():
+        prior = path.read_bytes()
+        old = json.loads(prior.decode("utf-8"))
+        if not isinstance(old, dict) or old.get("schema") != SCHEMA:
+            raise BatchRefusal("BATCH_OUTPUT_NOT_A_PRIOR_RECEIPT")
+        if old.get("mode") == "execute":
+            history = path.with_name(f"{path.stem}.history-{hashlib.sha256(prior).hexdigest()[:24]}.json")
+            if history.is_symlink():
+                raise BatchRefusal("BATCH_HISTORY_PATH_REFUSED")
+            try:
+                with history.open("xb") as handle:
+                    handle.write(prior)
+            except FileExistsError:
+                if history.read_bytes() != prior:
+                    raise BatchRefusal("BATCH_HISTORY_COLLISION") from None
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".batch-receipt-", delete=False) as handle:
+            temp_path = Path(handle.name)
+            handle.write((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+def _prior_batch_results(canonical: Path, output: Path) -> dict[str, list[dict[str, Any]]]:
+    """Read retained execution evidence, not merely the last selected subset.
+
+    A different target selection or alternate preview output must never hide
+    an unresolved prior attempt. Archive filenames are content-addressed by
+    the existing batch writer, not an additional authorization database.
+    """
+    candidates = [canonical]
+    if output != canonical:
+        candidates.append(output)
+    for path in sorted(canonical.parent.glob(f"{canonical.stem}.history-*.json")):
+        if path.is_symlink() or not path.is_file():
+            raise BatchRefusal("BATCH_HISTORY_PATH_REFUSED")
+        expected = path.name.removeprefix(f"{canonical.stem}.history-").removesuffix(".json")
+        if not re.fullmatch(r"[0-9a-f]{24}", expected) or _sha(path)[:24] != expected:
+            raise BatchRefusal("BATCH_HISTORY_CORRUPT_RECONCILE")
+        candidates.append(path)
+    results: dict[str, list[dict[str, Any]]] = {}
+    for path in candidates:
+        doc = _receipt_document(path)
+        if doc is None:
+            continue
+        if doc.get("schema") != SCHEMA or not isinstance(doc.get("results", []), list):
+            raise BatchRefusal("BATCH_OUTPUT_NOT_A_PRIOR_RECEIPT")
+        for item in doc.get("results", []):
+            if not isinstance(item, dict) or not isinstance(item.get("target"), str):
+                raise BatchRefusal("BATCH_HISTORY_CORRUPT_RECONCILE")
+            results.setdefault(item["target"], []).append(item)
+    return results
+
+
+def _current_metadata(entry: dict[str, Any]) -> dict[str, Any]:
+    import graphic_daily
+    from contentops.workflow import shared_copy
+    project = Path(entry["project_dir"])
+    content_id = str(entry.get("content_id") or entry.get("x_id") or "")
+    row = {"platform": entry["platform_id"], "account": entry.get("account", ""), "content_id": content_id}
+    try:
+        path = graphic_daily.target_metadata(project, row)
+        return shared_copy.document(path)
+    except (ValueError, OSError, KeyError, TypeError):
+        raise BatchRefusal("TARGET_COPY_UNREADABLE") from None
+
+
+def _formal_authority(entry: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Current named manifest target, actual review/rights, and exact source bytes."""
+    import graphic_daily
+    from contentops.workflow import copy_review
+    manifest_path = context["path"]
+    if manifest_path.is_symlink() or _sha(manifest_path) != context["manifest_sha256"]:
+        raise BatchRefusal("BATCH_MANIFEST_CHANGED")
+    project = Path(entry["project_dir"])
+    # A nested daily manifest must not silently replace the explicitly selected
+    # authority used by platform-specific research/copy review resolution.
+    for ancestor in (project, *project.parents):
+        if ancestor == manifest_path.parent:
+            break
+        if (ancestor / "daily-manifest.json").exists() or (ancestor / "daily-manifest.json").is_symlink():
+            raise BatchRefusal("TARGET_MANIFEST_AMBIGUOUS")
+    if not {"creator_grill", "visual_evidence"}.issubset(context["required_gates"]):
+        raise BatchRefusal("CURRENT_MANIFEST_GATES_REQUIRED")
+    metadata = _current_metadata(entry)
+    if (metadata.get("account_slug") != entry["account"]
+            or metadata.get("content_id") != entry["content_id"]
+            or metadata.get("platform") not in {None, entry["platform_id"]}):
+        raise BatchRefusal("TARGET_IDENTITY_MISMATCH")
+    if metadata.get("visual_evidence_required") is not True:
+        raise BatchRefusal("CURRENT_VISUAL_CONTRACT_REQUIRED")
+    research = graphic_daily.private_path(ROOT, entry["research_project"])
+    if graphic_brief.resolve_research_project(project, metadata, root=ROOT) != research:
+        raise BatchRefusal("TARGET_RESEARCH_MANIFEST_MISMATCH")
+    upstream = graphic_brief.upstream_review_state(
+        project, metadata, require=True, research_project=research, root=ROOT,
+    )
+    if not upstream.get("ok") or upstream.get("status") != "APPROVED":
+        raise BatchRefusal("CURRENT_UPSTREAM_COPY_REVIEW_REQUIRED")
+    review = upstream.get("copy_review") or {}
+    grill = upstream.get("creator_grill") or {}
+    research_state = upstream.get("research") or {}
+    if not review.get("reviewer") or not review.get("copy_sha256") or not grill.get("ok"):
+        raise BatchRefusal("CURRENT_NAMED_REVIEW_REQUIRED")
+    writing = graphic_brief.writing_context_state(
+        project, {**metadata, "platform": entry["platform_id"]}, root=ROOT, required_override=True,
+    )
+    if not writing.get("ok") or not writing.get("context_sha256"):
+        raise BatchRefusal("CURRENT_WRITING_CONTEXT_REQUIRED")
+    if not graphic_brief.image_review_evidence(project, metadata, root=ROOT).get("ok"):
+        raise BatchRefusal("CURRENT_VISUAL_RIGHTS_REVIEW_REQUIRED")
+    stamp = {
+        "manifest_sha256": context["manifest_sha256"], "account": entry["account"],
+        "platform_id": entry["platform_id"], "content_id": entry["content_id"],
+        "reviewed_copy_sha256": review["copy_sha256"],
+        "semantic_sha256": copy_review.delivery_semantic_fingerprint(project, metadata),
+        "research_sha256": research_state.get("artifacts_sha256"),
+        "creator_grill_sha256": grill.get("grill_sha256"),
+        "writing_context_sha256": writing["context_sha256"],
+        "confirmed_by": context["confirmed_by"], "observed_handle": context["observed"][entry["platform_id"]],
+        "machine_verified_account": False,
+    }
+    return stamp, metadata
+
+
+def _receipt_document(path: Path) -> dict[str, Any] | None:
+    if path.is_symlink() or path.resolve() != path.absolute():
+        raise BatchRefusal("TARGET_RECEIPT_PATH_REFUSED")
+    if not path.exists():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        raise BatchRefusal("EXISTING_RECEIPT_UNREADABLE_RECONCILE") from None
+    if not isinstance(doc, dict):
+        raise BatchRefusal("EXISTING_RECEIPT_UNREADABLE_RECONCILE")
+    return doc
+
+
+def _external_history(receipt: dict[str, Any] | None) -> bool:
+    if not receipt:
+        return False
+    return bool(
+        receipt.get("draft_url") or receipt.get("draft_id") or receipt.get("media_id")
+        or receipt.get("attempt") or receipt.get("publish_receipt")
+        or receipt.get("status") in {"DRAFT_CREATED", "DRAFT_VERIFIED", "DRAFT_UNVERIFIED",
+                                     "RECONCILIATION_REQUIRED", "EXISTING_DRAFT_ID"}
+        or receipt.get("failed_stage") in {"draft_attempt", "draft_readback", "readback_verify",
+                                           "sync_push", "publish", "readback"}
+    )
+
+
+def _native_readback_locator(pid: str, receipt: dict[str, Any]) -> bool:
+    if pid == "wechat_article":
+        return bool(isinstance(receipt.get("media_id"), str) and receipt["media_id"].strip())
+    try:
+        parsed = urlsplit(str(receipt.get("draft_url") or ""))
+    except ValueError:
+        return False
+    domain = {"zhihu":"zhihu.com", "csdn":"csdn.net", "juejin":"juejin.cn",
+              "toutiao":"toutiao.com", "weibo":"weibo.com"}.get(pid, "")
+    host = (parsed.hostname or "").casefold()
+    return bool(domain and parsed.scheme == "https" and not parsed.username and not parsed.password
+                and parsed.path not in {"", "/"} and (host == domain or host.endswith("." + domain)))
+
+
+def _execution_receipt_kind(entry: dict[str, Any], metadata: dict[str, Any], receipt: dict[str, Any]) -> str | None:
+    pid = entry["platform_id"]
+    row = {"platform": pid, "account": metadata.get("account_slug"),
+           "content_id": entry.get("content_id") or entry.get("x_id")}
+    if (receipt.get("platform") != pid or receipt.get("account_slug") != row["account"]
+            or receipt.get("content_id") != row["content_id"]):
+        return None
+    kind = (visual_evidence.current_receipt_kind(Path(entry["project_dir"]), metadata, receipt, row)
+            if visual_evidence.required(metadata) else None)
+    if pid == "x" and not visual_evidence.required(metadata):
+        kind = visual_evidence.receipt_kind(receipt) if visual_evidence._renditions(Path(entry["project_dir"]), receipt) else None
+    if pid == "x":
+        return kind if kind == "MANUAL_PACKAGE" else None
+    return kind if kind == "DRAFT_READBACK" and _native_readback_locator(pid, receipt) else None
+
+
+def _failure_result(entry: dict[str, Any], code: str, *, stage: str) -> dict[str, Any]:
+    return {"target": entry["key"], "platform_id": entry["platform_id"], "stage": stage,
+            "ok": False, "returncode": 2, "duration_s": 0.0, "error": code}
 
 
 def _build_argv(
@@ -247,7 +529,10 @@ def _invoke_platform(
     require_upstream_review: bool,
     require_ready: bool = False,
     session: dict[str, Any] | None = None,
+    authority: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if execute and platform_id != "x" and not authority:
+        raise BatchRefusal("CURRENT_MANIFEST_AUTHORITY_REQUIRED")
     mod = MODULES[platform_id]
     use_x_sync = platform_id == "x" and _x_uses_wechatsync(platform_dir, x_id)
     argv = _build_argv(
@@ -297,7 +582,7 @@ def _invoke_platform(
             "ok": False,
             "returncode": 2,
             "duration_s": round(time.monotonic() - t0, 2),
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": _safe_diagnostic(f"{type(exc).__name__}: {exc}", Path(platform_dir)),
         "diagnostics": {
             "stdout_tail": _safe_diagnostic(stdout_buffer.getvalue(), Path(platform_dir)),
             "stderr_tail": _safe_diagnostic(stderr_buffer.getvalue(), Path(platform_dir)),
@@ -326,16 +611,34 @@ def main(argv: list[str] | None = None) -> int:
                         help="Manifest account slug to include; repeatable for dry-run")
     parser.add_argument("--confirm-account", action="append", default=[],
                         help="Record the observed login handle as platform:actual_handle; it must match the manifest alias")
+    parser.add_argument("--confirmed-by", default="",
+                        help="Named human attesting the current selected non-X draft targets and channel permission")
     parser.add_argument("--x-id", default="", help="Required to include platform 'x' (passed to x_deliver --id)")
     parser.add_argument("--require-upstream-review", action="store_true",
                         help="Forward --require-upstream-review to every platform deliverer")
     parser.add_argument("--refresh-token", action="store_true",
                         help="Force refreshing the WeChatSync bridge token from extension popup")
     parser.add_argument("--execute", action="store_true",
-                        help="Run all 4 stages; without this flag only Stage 1 offline checks run")
-    parser.add_argument("--output", default="", help="Receipt output path (default: <root>/batch-delivery-receipt.json)")
+                        help="Formal current manifest draft handoff or X manual-only package; omit for preview")
+    parser.add_argument("--output", default="", help="Optional preview-only sibling batch-*.json; execute always uses canonical receipt")
     args = parser.parse_args(argv)
 
+    try:
+        requested = [p.strip() for p in args.platforms.split(",") if p.strip()]
+        external = args.execute and any(pid != "x" for pid in (requested or ALL_PLATFORMS))
+        if external and args.root:
+            raise BatchRefusal("LEGACY_ROOT_EXTERNAL_EXECUTION_REFUSED")
+        # Preview also writes native receipts: serialize it with active batch sends.
+        with _execution_lock(ROOT):
+            return _run(args)
+    except BatchRefusal as exc:
+        print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": exc.code,
+                          "remedy": "Use the current daily manifest, current reviews and named account confirmation; reconcile existing receipts without retry."},
+                         ensure_ascii=False, indent=2))
+        return 2
+
+
+def _run(args) -> int:
     requested = [p.strip() for p in args.platforms.split(",") if p.strip()] if args.platforms.strip() else []
     unknown = [p for p in requested if p not in MODULES]
     if unknown:
@@ -346,26 +649,18 @@ def main(argv: list[str] | None = None) -> int:
     target_entries: list[dict[str, Any]] = []
     distribution_plan: dict[str, Any] | None = None
     if args.manifest:
-        manifest_path = Path(args.manifest).expanduser().resolve()
+        import graphic_daily
+        manifest_path = _manifest_file(args.manifest)
         try:
-            manifest_rel = manifest_path.relative_to(ROOT.resolve()).as_posix()
-            import graphic_daily
-
-            graphic_daily.private_path(ROOT, manifest_rel)
-            if manifest_path.name != "daily-manifest.json":
-                raise ValueError("manifest must be named daily-manifest.json")
-        except (ValueError, OSError):
-            print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "MANIFEST_OUTSIDE_REPO"},
-                             ensure_ascii=False, indent=2))
-            return 2
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_bytes = manifest_path.read_bytes()
+            manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
             rows = graphic_daily.validate(ROOT, manifest)
             graphic_daily.validate_batch_layout(ROOT, manifest_path, rows)
             planned = graphic_daily.plan(ROOT, manifest)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "MANIFEST_INVALID",
-                              "detail": str(exc)}, ensure_ascii=False, indent=2))
+                              "detail": _safe_diagnostic(str(exc), manifest_path.parent)}, ensure_ascii=False, indent=2))
             return 2
         plan_by_key = {
             (str(item.get("platform") or ""), str(item.get("account") or "")): item
@@ -403,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
                 "platform_id": pid,
                 "project_dir": project_dir,
                 "x_id": str(row.get("content_id") or "") if pid == "x" else "",
+                "content_id": str(row.get("content_id") or ""),
                 "account": account,
                 "platform_account": str(row.get("platform_account") or ""),
                 "plan_status": str(plan_row.get("status") or "SKIPPED"),
@@ -419,6 +715,7 @@ def main(argv: list[str] | None = None) -> int:
             "platform_id": pid,
             "project_dir": root_dir / pid,
             "x_id": args.x_id.strip() if pid == "x" else "",
+            "content_id": args.x_id.strip() if pid == "x" else "",
             "account": "",
             "skip_reason": "",
         } for pid in selected_platforms]
@@ -428,6 +725,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"schema": SCHEMA, "status": "BLOCKED", "reason": "NO_TARGETS_SELECTED"},
                          ensure_ascii=False, indent=2))
         return 2
+    if len(requested) != len(set(requested)):
+        raise BatchRefusal("DUPLICATE_PLATFORM_TARGET")
+    out_path = _output_path(args.output, output_default, root_dir, execute=args.execute)
+    previous_by_target = _prior_batch_results(output_default, out_path)
     account_slugs = {str(entry.get("account") or "") for entry in target_entries
                      if not entry.get("skip_reason") and entry.get("account")}
     if args.execute and args.manifest and len(account_slugs) != 1:
@@ -451,6 +752,9 @@ def main(argv: list[str] | None = None) -> int:
             if not separator or not platform_id.strip() or not handle.strip():
                 malformed_confirmations.append(raw or "<empty>")
                 continue
+            if platform_id.strip() in observed_by_platform or platform_id.strip() not in expected_by_platform:
+                malformed_confirmations.append(platform_id.strip())
+                continue
             observed_by_platform[platform_id.strip()] = handle.strip()
         mismatches = [
             {"platform": platform_id, "expected": expected, "observed": observed_by_platform.get(platform_id)}
@@ -464,13 +768,25 @@ def main(argv: list[str] | None = None) -> int:
                 "detail": "执行前人工读取各平台当前登录 handle；仅当与 manifest.platform_account 完全一致时传入 --confirm-account platform:actual_handle。",
             }, ensure_ascii=False, indent=2))
             return 2
+    formal_targets = [entry for entry in target_entries if args.execute and entry["platform_id"] != "x"
+                      and not entry.get("skip_reason")]
+    name = str(args.confirmed_by).strip()
+    if formal_targets and (not name or len(name) > 120 or re.search(r"[\x00-\x1f]", name)
+                           or name.casefold() in {"ai", "agent", "assistant", "codex", "chatgpt", "system", "bot"}):
+        raise BatchRefusal("NAMED_HUMAN_DRAFT_CONFIRMATION_REQUIRED")
+    context = ({"path": manifest_path, "manifest_sha256": manifest_sha,
+                "required_gates": manifest.get("required_gates") or [],
+                "confirmed_by": name, "observed": observed_by_platform} if args.manifest else None)
+    authority_by_key = {}
+    metadata_by_key = {}
+    reused = {}
     selected = [entry["key"] for entry in target_entries]
 
     # Stage 1: offline gate / dry-run across every selected platform.
     stage1_results: dict[str, dict[str, Any]] = {}
     ready: list[str] = []
     entry_by_key = {entry["key"]: entry for entry in target_entries}
-    require_upstream_review = bool(args.require_upstream_review or args.manifest)
+    require_upstream_review = bool(args.require_upstream_review or args.manifest or args.execute)
     for key in selected:
         entry = entry_by_key[key]
         pid = str(entry["platform_id"])
@@ -496,19 +812,120 @@ def main(argv: list[str] | None = None) -> int:
                 "error": "X_CONTENT_ID_NOT_PROVIDED",
             }
             continue
-        res = _invoke_platform(
-            pid, Path(pdir), execute=False, x_id=x_id,
-            require_upstream_review=require_upstream_review,
-            require_ready=bool(args.manifest),
-        )
-        res["stage"] = "stage1_offline_gate"
-        res["target"] = key
+        pdir = Path(pdir)
+        stage = "stage1_offline_gate"
+        prior_unknown = False
+        try:
+            if pdir.is_symlink() or (not args.manifest and root_dir not in pdir.resolve().parents):
+                raise BatchRefusal("TARGET_PROJECT_PATH_REFUSED")
+            receipt_path = _receipt_path(pid, pdir, x_id)
+            prior = _receipt_document(receipt_path)
+            if args.execute and pid != "x":
+                stamp, metadata = _formal_authority(entry, context)
+                authority_by_key[key], metadata_by_key[key] = stamp, metadata
+            elif args.execute:
+                metadata_by_key[key] = _current_metadata(entry)
+            # The native dry-run writers replace their canonical receipt. Do not
+            # erase an external locator or an unknown attempt even for a preview.
+            previous = previous_by_target.get(key, [])
+            old_attempts = [(item.get("execute") or {}) for item in previous]
+            prior_unknown = any((item.get("stage1") or {}).get("requires_reconciliation") or
+                                (ex.get("external_attempted") and not ex.get("ok"))
+                                for item, ex in zip(previous, old_attempts))
+            prior_send = any(ex.get("external_attempted") for ex in old_attempts)
+            if pid != "x" and (_external_history(prior) or prior_send or prior_unknown):
+                match = None
+                if args.execute and key in authority_by_key and prior and not prior_unknown:
+                    for ex in old_attempts:
+                        if (ex.get("ok") is True and ex.get("authority") == authority_by_key[key]
+                                and (ex.get("diagnostics") or {}).get("receipt_sha256") == _sha(receipt_path)
+                                and _execution_receipt_kind(entry, metadata_by_key[key], prior) == "DRAFT_READBACK"):
+                            match = ex
+                            break
+                if match:
+                    reused[key] = {**match, "reused_existing": True}
+                    stage1_results[key] = {"target": key, "platform_id": pid,
+                                          "stage": stage, "ok": True, "returncode": 0,
+                                          "duration_s": 0.0, "error": "", "reused_existing": True}
+                    continue
+                raise BatchRefusal("EXISTING_EXTERNAL_DRAFT_OR_ATTEMPT_RECONCILE")
+            res = _invoke_platform(
+                pid, pdir, execute=False, x_id=x_id,
+                require_upstream_review=require_upstream_review,
+                require_ready=bool(args.manifest or args.execute),
+            )
+            res["stage"], res["target"] = stage, key
+            if res["ok"] and key in authority_by_key:
+                current = _receipt_document(receipt_path)
+                row = {"platform": pid, "account": entry["account"], "content_id": entry["content_id"]}
+                if not current or visual_evidence.current_receipt_kind(
+                        pdir, metadata_by_key[key], current, row) != "LOCAL_PREVIEW":
+                    res = _failure_result(entry, "CURRENT_LOCAL_PREVIEW_REQUIRED", stage=stage)
+        except (BatchRefusal, ValueError, OSError, KeyError, TypeError) as exc:
+            res = _failure_result(entry, exc.code if isinstance(exc, BatchRefusal)
+                                  else "CURRENT_TARGET_AUTHORITY_UNREADABLE", stage=stage)
+            if res["error"] == "EXISTING_EXTERNAL_DRAFT_OR_ATTEMPT_RECONCILE" and prior_unknown:
+                res["requires_reconciliation"] = True
         stage1_results[key] = res
         if res["ok"]:
             ready.append(key)
 
-    exec_results: dict[str, dict[str, Any]] = {}
+    exec_results: dict[str, dict[str, Any]] = dict(reused)
     bridge_sessions_opened = 0
+
+    def _eligible(key):
+        entry = entry_by_key[key]
+        pid = entry["platform_id"]
+        if pid == "x":
+            if context and _sha(context["path"]) != context["manifest_sha256"]:
+                exec_results[key] = _failure_result(entry, "BATCH_MANIFEST_CHANGED", stage=_stage_of(pid))
+                return False
+            return True
+        try:
+            stamp, _ = _formal_authority(entry, context)
+            if stamp != authority_by_key.get(key):
+                raise BatchRefusal("CURRENT_AUTHORITY_CHANGED")
+            return True
+        except (BatchRefusal, ValueError, OSError, KeyError, TypeError) as exc:
+            exec_results[key] = _failure_result(entry, exc.code if isinstance(exc, BatchRefusal)
+                                                else "CURRENT_TARGET_AUTHORITY_UNREADABLE", stage=_stage_of(pid))
+            return False
+
+    def _perform(key, session=None):
+        entry = entry_by_key[key]
+        pid = entry["platform_id"]
+        stage = _stage_of(pid)
+        pdir = Path(entry["project_dir"])
+        x_id = str(entry.get("x_id") or args.x_id or "").strip()
+        receipt_path = _receipt_path(pid, pdir, x_id)
+        if not _eligible(key):
+            return exec_results[key]
+        try:
+            prior = _receipt_document(receipt_path)
+            if pid != "x" and _external_history(prior):
+                raise BatchRefusal("EXISTING_EXTERNAL_DRAFT_OR_ATTEMPT_RECONCILE")
+            previous_digest = _sha(receipt_path) if prior else None
+            res = _invoke_platform(pid, pdir, execute=True, x_id=x_id,
+                                   require_upstream_review=True, require_ready=True, session=session,
+                                   authority=authority_by_key.get(key))
+            if pid != "x":
+                if not _eligible(key):
+                    return {**_failure_result(entry, "RECONCILIATION_REQUIRED_AUTHORITY_CHANGED", stage=stage), "external_attempted": True}
+            new_doc = _receipt_document(receipt_path)
+            if res["ok"]:
+                meta = _current_metadata(entry)
+                kind = _execution_receipt_kind(entry, meta, new_doc or {})
+                if (kind is None or not new_doc
+                        or (pid != "x" and previous_digest == _sha(receipt_path))):
+                    return {**_failure_result(entry, "CURRENT_HANDOFF_RECEIPT_REQUIRED", stage=stage), "external_attempted": pid != "x"}
+                res["evidence_kind"] = kind
+            if pid != "x":
+                res["external_attempted"] = True
+                res["authority"] = authority_by_key[key]
+            return res
+        except (BatchRefusal, ValueError, OSError, KeyError, TypeError) as exc:
+            return _failure_result(entry, exc.code if isinstance(exc, BatchRefusal)
+                                   else "CURRENT_HANDOFF_RECEIPT_UNREADABLE", stage=stage)
 
     if args.execute:
         def _release_rank(key: str) -> int:
@@ -530,15 +947,10 @@ def main(argv: list[str] | None = None) -> int:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in NO_EXT_PLATFORMS and not _uses_wcs(key):
-                exec_results[key] = _invoke_platform(
-                    pid, Path(entry["project_dir"]), execute=True,
-                    x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=require_upstream_review,
-                    require_ready=bool(args.manifest),
-                )
+                exec_results[key] = _perform(key)
 
         # Stage 3: single shared WeChatSync Chromium session for bridge platforms (never X).
-        wcs_ready = [key for key in ordered_ready if _uses_wcs(key)]
+        wcs_ready = [key for key in ordered_ready if _uses_wcs(key) and _eligible(key)]
         if wcs_ready:
             try:
                 from playwright.sync_api import sync_playwright
@@ -552,13 +964,7 @@ def main(argv: list[str] | None = None) -> int:
                         for key in wcs_ready:
                             entry = entry_by_key[key]
                             pid = str(entry["platform_id"])
-                            exec_results[key] = _invoke_platform(
-                                pid, Path(entry["project_dir"]), execute=True,
-                                x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                                require_upstream_review=require_upstream_review,
-                                require_ready=bool(args.manifest),
-                                session=session,
-                            )
+                            exec_results[key] = _perform(key, session=session)
             except Exception as exc:  # noqa: BLE001 - report bridge failure cleanly
                 for key in wcs_ready:
                     if key not in exec_results:
@@ -569,7 +975,7 @@ def main(argv: list[str] | None = None) -> int:
                             "ok": False,
                             "returncode": 2,
                             "duration_s": 0.0,
-                            "error": f"BRIDGE_SESSION_ERROR: {type(exc).__name__}: {exc}",
+                            "error": _safe_diagnostic(f"BRIDGE_SESSION_ERROR: {type(exc).__name__}: {exc}", root_dir),
                         }
 
         # Stage 4: direct Playwright channel (profile lock already released by Stage 3).
@@ -577,19 +983,14 @@ def main(argv: list[str] | None = None) -> int:
             entry = entry_by_key[key]
             pid = str(entry["platform_id"])
             if pid in DIRECT_PW_PLATFORMS:
-                exec_results[key] = _invoke_platform(
-                    pid, Path(entry["project_dir"]), execute=True,
-                    x_id=str(entry.get("x_id") or args.x_id or "").strip(),
-                    require_upstream_review=require_upstream_review,
-                    require_ready=bool(args.manifest),
-                )
+                exec_results[key] = _perform(key)
 
     final_results = []
     for key in selected:
         s1 = stage1_results[key]
         ex = exec_results.get(key)
         entry = entry_by_key[key]
-        is_ok = bool(ex["ok"]) if (args.execute and ex is not None) else bool(s1["ok"] and not s1.get("skipped"))
+        is_ok = bool(ex and ex["ok"]) if args.execute else bool(s1["ok"] and not s1.get("skipped"))
         is_skipped = bool(s1.get("skipped") or entry.get("skip_reason"))
         fallback = (
             _manual_fallback_hint(
@@ -597,7 +998,9 @@ def main(argv: list[str] | None = None) -> int:
                 Path(entry["project_dir"]) if entry.get("project_dir") else None,
                 str(entry.get("x_id") or args.x_id or "").strip(),
             )
-            if (args.execute and ex is not None and not ex.get("ok") and not is_skipped)
+            if (args.execute and ex is not None and not ex.get("ok") and not is_skipped
+                and not ex.get("error", "").startswith(("CURRENT_", "RECONCILIATION_", "EXISTING_"))
+                and key in authority_by_key)
             else None
         )
         if fallback is not None and entry.get("project_dir"):
@@ -615,12 +1018,13 @@ def main(argv: list[str] | None = None) -> int:
                     fallback["fallback_card"] = (
                         f"project://receipts/manual-fallback-{entry['platform_id']}.md"
                     )
-                except OSError:
+                except (OSError, BatchRefusal):
                     pass
         final_results.append({
             "target": key,
             "platform_id": entry["platform_id"],
-            "project": str(entry.get("project_dir") or ""),
+            "project": ("batch://" + Path(entry["project_dir"]).relative_to(root_dir).as_posix()
+                        if entry.get("project_dir") else ""),
             "account": entry.get("account", ""),
             "platform_account": entry.get("platform_account", ""),
             "account_confirmation": ({
@@ -628,6 +1032,7 @@ def main(argv: list[str] | None = None) -> int:
                 "observed_handle": observed_by_platform.get(str(entry["platform_id"])),
                 "method": "operator_attestation",
                 "machine_verified": False,
+                "confirmed_by": name or None,
             } if args.execute and args.manifest else None),
             "account_confirmed": bool(
                 args.execute and args.manifest
@@ -648,7 +1053,13 @@ def main(argv: list[str] | None = None) -> int:
     payload = {
         "schema": SCHEMA,
         "generated_at": _now(),
-        "root": str(root_dir),
+        "root": "batch://.",
+        "manifest_sha256": context["manifest_sha256"] if context else None,
+        "manual_packages": sum(1 for r in final_results if (r["execute"] or {}).get("evidence_kind") == "MANUAL_PACKAGE"),
+        "verified_draft_readbacks": sum(1 for r in final_results if (r["execute"] or {}).get("evidence_kind") == "DRAFT_READBACK"),
+        "reused_existing": len(reused),
+        "published": False,
+        "publish_authorized": False,
         "mode": "execute" if args.execute else "dry_run",
         "required_gates": {"upstream_review": require_upstream_review, "x_ready": bool(args.manifest)},
         "distribution": distribution_plan,
@@ -666,9 +1077,7 @@ def main(argv: list[str] | None = None) -> int:
         "results": final_results,
     }
 
-    out_path = Path(args.output).expanduser().resolve() if args.output else output_default
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_batch_receipt(out_path, payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
     return 0 if all_ok else 2
 

@@ -163,9 +163,13 @@ class ManualFallbackCardTests(unittest.TestCase):
                 patch.dict(sys.modules, {"playwright.sync_api": fake_pw_mod}), \
                 contextlib.redirect_stdout(StringIO()):
             rc = batch_deliver.main(["--root", str(root), "--platforms", platform, "--execute"])
-        receipt = json.loads((root / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
-        fb = receipt["results"][0]["manual_fallback"]
-        card = pdir / "receipts" / f"manual-fallback-{platform}.md"
+        # Unreviewed legacy entry does not issue a manual delivery card.
+        self.assertFalse((root / "batch-delivery-receipt.json").exists())
+        self.assertFalse((pdir / "receipts" / f"manual-fallback-{platform}.md").exists())
+        # Formatting of a separately approved fallback remains independently tested.
+        fb = batch_deliver._manual_fallback_hint(platform, pdir)
+        card = batch_deliver._manual_fallback_card(platform, pdir, error=fail_message, fallback=fb)
+        fb["fallback_card"] = f"project://receipts/manual-fallback-{platform}.md"
         return rc, fb, card.read_text(encoding="utf-8"), root
 
     def test_failure_card_is_logical_only_and_sanitized(self):

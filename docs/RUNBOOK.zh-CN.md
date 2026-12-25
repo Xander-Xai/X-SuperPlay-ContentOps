@@ -340,7 +340,7 @@ python scripts\graphic_studio.py --help
   批量审稿和交付都会消费 `graphic_daily.py plan` 的阻断结果。执行批次每次只选一个账号，且需在逐个平台核对
   当前实际登录 handle 后，为每个平台提供 `--confirm-account platform:actual_handle`；handle 必须与清单的
   `platform_account` 完全一致。回执记录期望值、观察值和 `machine_verified: false`，表示操作者现场核对，
-  不宣称已由机器验证平台 handle。平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
+  不宣称已由机器验证平台 handle。非 X 的正式批须使用 `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <姓名> --confirm-account platform:actual_handle --execute`；只在已核对应通道许可、当前文案、Grill Me、写作上下文和实际图权利/审核时执行。旧 `--root --execute` 对非 X 拒绝；省略 `--execute` 做本地预演。批预演与投递共用本 checkout 锁，已存在或未知外部草稿先对账、保留旧回执。平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
   `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
   执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
@@ -348,8 +348,8 @@ python scripts\graphic_studio.py --help
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；
   它不会覆盖现有文件，会把共享素材复制到各目标的 `assets/shared/`。交付后用 `handoff-review` 预览/确认回执与稿件摘要，
   指标复盘用 `metrics-review --windows-json '{"T+24H":"ORGANIC_OBSERVATION_RECORDED",...}'`；两条记录命令都需 `--confirm` 才写 manifest。
-  `graphic_operations.py` 登记人工发布；草稿回执不是发布。
-  `bundle_draft.py` 与 `graphic_studio.py` 不发布。
+  `graphic_operations.py` 只读运营视图；本人公开后通过 `x_post.py --mark-published` 或 `publish_backfill.py --record` 登记真实发布；草稿回执不是发布。
+  `bundle_draft.py` 与 `graphic_studio.py` 不发布。Studio 依据实际当前来源、已审工作流、所选平台当前本地成品给出一个下一步，不自动执行；未知结果先对账。
 - `gzh_workflow_run.py` 只是只读诊断，不是公众号交付路径。交付用 `gzh_deliver.py`。
 - 公众号 attempt 卡在对账时，取完整 64 位 `attempt_sha256`；人工确认后台确实没有草稿后运行
   `draft_attempts.py supersede --store wechat --attempt <sha256> --reviewer <姓名> --reason <原因> --confirm-no-draft`，

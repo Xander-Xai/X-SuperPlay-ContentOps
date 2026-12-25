@@ -20,6 +20,8 @@ ContentOps turns topics, sources, and original material into reviewable articles
 
 **The current publishing policy is manual.** X uses a manual handoff package, and WeChat Official Account has an authorization-gated draft workflow. Consult the [platform registry](config/registry/platforms.json) and [integration status](docs/PLATFORM-INTEGRATION-STATUS.md) for other channels. Draft readback, human publication, and performance review each require their own evidence.
 
+Current candidate: legacy `batch_deliver --root` is preview-only (except X manual packages). Non-X draft execution requires the current daily manifest, one account, named handle confirmation and current upstream/visual reviews. Reconcile old or unknown results rather than resending. `graphic_studio status` reads current source and selected target artifacts, never grants platform or publication permission.
+
 ## Workflow and dual-line architecture
 
 Both production lines share one evidence layer, account DNA, and signed pre-copy research gate, diverge by medium during production, and fan out by platform spec at delivery. Every stage is gated and leaves a receipt.

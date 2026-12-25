@@ -527,7 +527,7 @@ python scripts\graphic_studio.py --help
   and live under `projects/_local`; review and delivery both consume `graphic_daily.py plan`.
   Execute one account per batch and provide `--confirm-account platform:actual_handle` for
   every selected platform after checking the actual platform login. The observed handle must match
-  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`.
+  the manifest's `platform_account`; the receipt records both values and `machine_verified: false`. For non-X formal draft batches, use `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirmed-by <name> --confirm-account platform:actual_handle --execute` only after verifying channel permission and current copy, creator-grill, writing context and actual image/rights approvals. Legacy `--root --execute` blocks non-X; omit execute for local preview. Preview and execution share the checkout mutex; reconcile prior or uncertain drafts without resending.
   Platform preview mode rejects `--regen-cover` / `--regen-images`; generate with
   `graphic_image.py generate`, complete digest-bound visual review, then run delivery without
   regeneration flags. An explicit regen flag during execute may create an image, after which the
@@ -539,8 +539,8 @@ python scripts\graphic_studio.py --help
   stages shared assets under each target's `assets/shared/`. Use `handoff-review` to preview or
   confirm a receipt/copy-fingerprint record, and `metrics-review --windows-json <json>` to preview
   or confirm the three metrics windows. Both commands write the manifest only with `--confirm`.
-  `graphic_operations.py` records a human publication; a draft receipt is not a publish.
-  `bundle_draft.py` and `graphic_studio.py` do not publish.
+  `graphic_operations.py` is a read-only operations view. After manual publishing record a real publication through `x_post.py --mark-published` or `publish_backfill.py --record`; a draft receipt is not a publish.
+  `bundle_draft.py` and `graphic_studio.py` do not publish. Studio returns one next action based on current source, named workflow review and current selected-platform artifacts; it never executes that action.
 - `gzh_workflow_run.py` is a read-only diagnostic, not the WeChat delivery path. Use `gzh_deliver.py`.
 - For a WeChat attempt stuck at reconciliation, inspect the full 64-character `attempt_sha256`;
   after confirming no draft exists in the official backend, use

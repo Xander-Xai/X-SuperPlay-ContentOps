@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.graphic_article_images import article_image_refs
+from contentops.graphic import visual_evidence
 from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
 from contentops.workflow import creator_grill, preresearch, shared_copy  # noqa: E402
@@ -41,7 +42,7 @@ def template(day):
     day_id = date.fromisoformat(day).strftime("%Y%m%d")
     return {
         "schema": SCHEMA, "day": date.fromisoformat(day).isoformat(),
-        "required_gates": ["creator_grill", "visual_evidence"],
+        "required_gates": ["creator_grill", "visual_evidence", "writing_context"],
         "source": {"mode": "USER_TOPIC", "reference": ""}, "shared_assets_project": "",
         "distribution": {
             "first_release_platform": "",
@@ -202,6 +203,12 @@ def validate_batch_layout(root, manifest_path, rows):
             raise ValueError(
                 f"target project must be inside its manifest batch directory: {row['platform']}:{row['account']}"
             )
+        for ancestor in (project, *project.parents):
+            if ancestor == batch_dir:
+                break
+            candidate = ancestor / "daily-manifest.json"
+            if candidate.exists() or candidate.is_symlink():
+                raise ValueError("target project has a competing nested daily manifest")
 
 
 def research_for(root, record, account, source, *, require_creator_grill=True):
@@ -271,12 +278,9 @@ def copy_digest(project, row, metadata):
             if not isinstance(copy, list) or not all(isinstance(part, str) for part in copy):
                 raise ValueError("invalid X draft text")
             text = "\n".join(copy)
-        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
-            parts = [
-                f"{s.get('heading') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
-                for s in metadata["body"]["sections"] if isinstance(s, dict)
-            ]
-            text = "\n\n".join(p for p in parts if p)
+        elif isinstance(metadata.get("body"), dict) and (
+                isinstance(metadata["body"].get("sections"), list) or isinstance(metadata["body"].get("parts"), list)):
+            text = visual_evidence.body_text(project, metadata)
         else:
             text = shared_copy.read(shared_copy.inside(project, "article.md")).decode("utf-8")
             text = re.sub(r"(?m)^#{1,6}\s+.*$|!\[[^\]]*\]\([^)]*\)", "", text)
@@ -315,14 +319,11 @@ def target_shape(project, row, metadata, *, require_image_review=True,
             body = "\n".join(str(part) for part in parts)
             image = metadata.get("image")
             image_refs = [str(image.get("path") or "")] if isinstance(image, dict) else []
-        elif isinstance(metadata.get("body"), dict) and isinstance(metadata["body"].get("sections"), list):
+        elif isinstance(metadata.get("body"), dict) and (
+                isinstance(metadata["body"].get("sections"), list) or isinstance(metadata["body"].get("parts"), list)):
             is_x_article = True
             title = str(metadata.get("title") or "").strip()
-            section_blocks = [
-                f"{s.get('heading') or s.get('title') or ''}\n{s.get('body') or s.get('text') or ''}".strip()
-                for s in metadata["body"]["sections"] if isinstance(s, dict)
-            ]
-            body = "\n\n".join(block for block in section_blocks if block)
+            body = visual_evidence.body_text(project, metadata)
             image_refs = [
                 str(item.get("path") or "") for item in metadata.get("media") or []
                 if isinstance(item, dict) and str(item.get("role") or "").strip().lower() != "cover"
@@ -342,7 +343,7 @@ def target_shape(project, row, metadata, *, require_image_review=True,
     if is_x_article:
         blockers = []
         warnings = []
-        if not title:
+        if not title and metadata.get("format") != "longer_post":
             blockers.append("TITLE_MISSING")
         if not body.strip():
             blockers.append("BODY_EMPTY")

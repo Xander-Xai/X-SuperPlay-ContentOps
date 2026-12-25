@@ -16,7 +16,6 @@ Exit codes: 0 ok, 1 refused (missing inputs), 2 misuse.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -27,6 +26,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.workflow import graphic_studio  # noqa: E402
+import console_io  # noqa: E402
 
 EXIT_OK, EXIT_REFUSED, EXIT_MISUSE = 0, 1, 2
 
@@ -58,6 +58,9 @@ def _print_status(state: dict) -> None:
     print("  workflow    : " + ("not started" if not steps["workflow"]
                                 else f"{len(open_stages)} open stage(s)"))
     print("  packs       : " + (", ".join(steps["packs"]) if steps["packs"] else "none"))
+    if steps.get("native"):
+        print("  native      : " + str(steps["native"].get("platform") or "-")
+              + " [" + str(steps["native"].get("status") or "UNKNOWN") + "]")
     action = state["next_action"]
     print(f"\n  next        : {action['action']} — {action['why']}")
     if action.get("command"):
@@ -67,6 +70,7 @@ def _print_status(state: dict) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    console_io.configure_stdio()
     parser = _parser()
     args = parser.parse_args(argv)
     root = Path(args.root).resolve() if args.root else ROOT
@@ -79,10 +83,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"ERROR {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_MISUSE
     if args.json:
-        print(json.dumps(state, ensure_ascii=False, indent=2))
+        console_io.emit_json(state, indent=2)
     else:
         _print_status(state)
-    blocked = state["next_action"].get("action") in {"create_bundle", "approve_bundle"}
+    blocked = bool(state["next_action"].get("missing_inputs"))
     return EXIT_REFUSED if blocked else EXIT_OK
 
 
