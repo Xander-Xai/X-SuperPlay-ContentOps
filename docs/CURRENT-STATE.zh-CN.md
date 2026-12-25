@@ -8,7 +8,8 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
-> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，基于 `main` @ `63b46a20`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
+> 最后验证：2026-12-25（`bf1a62f2`）。视频链候选 #423，非 main：已离线验证账号目标分版与当前文件质检归属，B 站原生 1920×1080、抖音/视频号/小红书账号竖版各有独立静音诊断项目。不代表真人听审、作品审美或真实平台验收。
+> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，已合入 `main` @ `bf1a62f2`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
 
 ## 已有能力
@@ -38,6 +39,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
+### Git — 2026-12-25
+
+| 项目 | 核对基线 |
+| --- | --- |
+| 默认分支 | `main` @ `bf1a62f2` |
+| 视频候选 | Draft #423，未合入 |
+
 ### Git — 2026-12-24
 
 | 项目 | 核对基线 |
@@ -49,3 +57,11 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 项目 | 核对基线 |
 | --- | --- |
 | 默认分支 | `main` @ `dc1620d5` |
+
+Draft #423 另实跑 HyperFrames 显式本地导入，经原 M5 分镜，两个原生6秒静音镜头。未授权自动渲染，不等于成片、听审或平台验收，主线状态见上。
+
+**Draft #423 AB08（未进入 main）**：统一 `make_content.py run --mode STRICT` 正式视频入口，旧三种直接生产停用；当前研究、账号与独立平台槽一致。1024 含快手五个本地目标、未来智能三个，YouTube 无账号。实测画轨采用当前账号45–60／30–300秒约束。无真实草稿、上传、发表或运营验收；详见 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。
+
+**Draft #423 AB07（未进入 main）**：本地 whisper.cpp 固定源和多语模型/当前源音权益与指纹、独立检测、精确真人听审、实际录屏割合/构图角色/静态时长/最终音轨验证已接当前工程门。本云未安装模型/CLI，无有声真实验收；未发配置、权重或私材，无线上检测。
+
+**Draft #423 AB07/09 最终移交（未进入 main）**：当前所有显式镜头重算实际 cue 时窗，正式合成及复核只接受本项目获权配音、同源检测、字幕及已审核支持音轨；native/KEEP 拒绝。五平台、八账号目标本地制作/人工交接及同龄回填合同已列于 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。原声 A-roll 未支持；自动草稿0/5、真实平台0/8。无新素材及合法实际音源/检测器、真人审片与账号实测，不能宣称全部完成。

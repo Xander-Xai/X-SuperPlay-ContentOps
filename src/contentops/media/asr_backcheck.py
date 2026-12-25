@@ -25,19 +25,12 @@ because the lexicon deliberately rewrites tokens.
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import sys
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-
-from process_utils import hidden_run  # noqa: E402
 
 __all__ = ["AsrResult", "backcheck_speech", "compare_transcript", "token_overlap"]
 
@@ -272,15 +265,9 @@ def backcheck_speech(
 ) -> AsrResult:
     """Transcribe and compare. Unavailable tooling yields SKIPPED, never PASS.
 
-    Two transports are supported and they share every line of judgement:
-
-    ``transcriber``  a callable returning an object with ``text`` (and optionally
-                     ``model`` / ``capabilities``), such as
-                     :func:`contentops.media.asr_siliconflow.transcribe`.
-    ``cli``          the official MiniMax CLI, used when no transcriber is given.
-
-    A transcriber that raises is mapped to ``SKIPPED`` and its error kind is kept
-    in ``detail``. Missing evidence must stay distinguishable from clean evidence.
+    An injected transcriber supplies detector evidence when explicitly used in a test or integration. The normal
+    path does not search for or start an external CLI. A missing detector
+    stays distinguishable from clean evidence.
     """
     if transcriber is not None:
         try:
@@ -301,36 +288,36 @@ def backcheck_speech(
             capabilities=getattr(produced, "capabilities", None),
         )
 
-    executable = cli or shutil.which("mmx")
-    if not executable:
-        return AsrResult(status="SKIPPED", detail="official MiniMax CLI not on PATH")
-
-    result = hidden_run(
-        [executable, "speech", "transcribe",
-         "--file", str(audio_path),
-         "--output", "json", "--quiet", "--non-interactive"],
-        timeout=300,
+    return AsrResult(
+        status="SKIPPED",
+        detail="ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required",
     )
-    if result.returncode != 0:
-        return AsrResult(
-            status="SKIPPED",
-            provider=provider or "minimax-cli",
-            detail=(result.stderr or "")[-300:],
-        )
-    try:
-        payload = json.loads(result.stdout or "{}")
-    except json.JSONDecodeError as exc:
-        return AsrResult(
-            status="SKIPPED", provider=provider or "minimax-cli",
-            detail=f"unparsable ASR output: {exc}",
-        )
 
-    return compare_transcript(
-        expected_spoken_text,
-        payload.get("text") or "",
-        coverage_floor=coverage_floor,
-        provider=provider or "minimax-cli",
-        model=payload.get("model"),
-        capabilities={"text": True, "timestamps": bool(payload.get("segments")),
-                      "language": payload.get("language") is not None},
-    )
+
+def ordered_token_similarity(expected: str, actual: str) -> float:
+    """Order-preserving text diagnostic, retaining the established normalization."""
+    from difflib import SequenceMatcher
+    token_pattern = re.compile(_LATIN_TOKEN_RE.pattern + "|" + _CJK_RE.pattern)
+    left = token_pattern.findall(_normalise(expected))
+    right = token_pattern.findall(_normalise(actual))
+    return round(SequenceMatcher(None, left, right, autojunk=False).ratio(), 4) if left else 0.0
+
+
+def compare_cue_windows(script: dict, timing: list[dict], segments: list[dict]) -> list[dict]:
+    """Detection only: avoid pretending a segment spanning two cues is aligned."""
+    findings = []
+    for line, measured in zip(script["lines"], timing):
+        start = round(float(measured["start"]) * 1000)
+        end = start + round(float(measured["duration"]) * 1000)
+        overlapping = [seg for seg in segments if seg["end_ms"] > start and seg["start_ms"] < end]
+        # A segment meaningfully extends beyond the cue; do not apportion its text by character count.
+        cross = [seg for seg in overlapping if seg["start_ms"] < start - 120 or seg["end_ms"] > end + 120]
+        found = " ".join(seg["text"] for seg in overlapping)
+        score = token_overlap(line["narration"], found) if found else 0.0
+        ordered = ordered_token_similarity(line["narration"], found) if found else 0.0
+        status = ("NO_CUE_TRANSCRIPT" if not overlapping else "AMBIGUOUS_CROSS_CUE" if cross
+                  else "POSSIBLE_CUE_WORD_OR_ORDER_MISMATCH" if score < .85 or ordered < .85
+                  else "TEXT_TIMING_PLAUSIBLE")
+        findings.append({"line_id": line["id"], "start_ms": start, "end_ms": end,
+                         "status": status, "coverage": score, "ordered_similarity": ordered})
+    return findings

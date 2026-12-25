@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-25。先查平台路由与项目适配，再走 STRICT 制作，最后仅对目标平台运行 video_deliver.py plan/pack。用本期签审的 script/platform-copy.json，详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地包不是已投平台草稿。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
 > 更新：2026-12-24。图文批量审稿/交付现在消费统一计划、图片门禁和写作上下文回执；`scaffold`、`handoff-review`、`metrics-review` 采用显式预览/确认流程。本轮未实机验证代码；平台登录身份和草稿回读仍待实机确认。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。图文权威命令是 `graphic_brief.py` 与七个 `*_deliver.py`，外加 `x_longform.py`。`graphic_deliver.py` 与 `dispatch` 失败即关闭。`graphic_daily.py plan` 只读。
@@ -108,9 +109,8 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 阶段会转写旁白并与"实际朗读的脚本"比对。没有 `SILICONFLOW_API_KEY`
-时它报告 `SKIPPED` —— 那不是通过。覆盖率不达标会阻断人工审核；通过也从不构成批准。
-模型、端点覆盖与比对规则见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
+`asr_backcheck` 默认不向任何线上服务发送音频；当前账号正式制作只在实际受审本地 Whisper 运行时及既有获权口播路径齐全时执行，缺项明确阻断。
+文字转写不能证明读音或成品质量。见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
 
@@ -315,7 +315,7 @@ python scripts\platform_adapt.py plan --project projects\my-video --platform bil
 python scripts\video_deliver.py plan   --project projects\my-video
 python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
-python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL>
+python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <真实URL> --confirmed-by <本人姓名> --published-at <带时区时间> --artifact-sha256 <成片摘要> --confirm
 python scripts\platform_delivery.py list
 python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
@@ -429,10 +429,18 @@ python scripts/check_skill_references.py --json
 V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
 （跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
 （`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 取 `final/` 下第一个非 `before` 的
-`*.mp4`，因此不依赖文件名。人工上传后执行
-`python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
-登记；工具退出码不是发布，URL 才是。
+`final/<slug>.mp4`。每个独立账号/平台制作槽只消费当前 STRICT 选中的实际成片，
+不按目录文件名猜测。打开当前成片、接触表和本期平台文案，由本人填写现有审片
+评分卡：具名、带时区审核时间、八项分数、总分至少 80 且无硬伤、decision/state
+为 APPROVED、production_ready 为 true。不要复制旧审批或手填指纹；本期成片、
+质检、证据、Bundle 或文案改变要求重新核准。
+
+`pack --thumbnails` 生成本地交付包；本人使用原生编辑器核查后发布。母项目适配索引、
+`video_deliver.py status` 与 `ops_brief.py` 使用同一当前状态和下一步，未知外部结果
+须先人工核实，禁止重发。真实人工发布之后，按上面的 `record` 完整命令登记；此为
+具名操作者证据，不等于已联网核验。未识别的分享链接、未验证的作品 URL 类型须
+另行人工核对。`status --metrics-dir` 可读指定的现有授权同龄指标目录，缺值仍 UNKNOWN，
+旧 metrics-review 文件不证明本期复盘。工具 exit0 不是发布。
 
 ## 6.10 X 日常运营
 
@@ -611,3 +619,135 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+**交接前核对实际时间轴。** `qc_video.py --video <name>.mp4` 与 `video_deliver.py plan/pack/status` 重读真实画帧时刻；`VIDEO_TIMELINE_INCOMPLETE` 需重新渲染而非改容器时长。已声明完整底音的场景若音轨缺失或过早结束，在烧字幕后替换旧成片前阻断；主动静音保持静音。原声混合只取已声明且获权的素材，真实试听/许可另验。
+
+遇到 `UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED` 不要复用旧运行时 `outputs/<topic>/final.mp4`：进程结束却没有本次新文件。按原入口恢复缺少的声明素材或重跑；既有项目成片与此前的历史中间件保持不变。遇到 `COMPOSE_INPUT_CHANGED` 或 `M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED`，先核当前分镜和素材后重新运行，不转移旧审核。`compose.json` 记录尝试编号、实际使用素材指纹、晋升输出摘要；仅清理当前尝试的临时中间件。
+
+遇到 VIDEO_PROJECT_BUSY，另一个协作写入/打包已占该项目，勿重复启动或删锁。VIDEO_PRODUCTION_RECOVERY_REQUIRED 表示检出中断生产；核对现有输入后按原生产入口重跑，它在新作业开始前恢复上一规范版。旧回执若缺最终身份绑定，需完整重跑。头像横版阻断须本人选择确认不使用头像的方案或以后实际原生横版书签，不静默取消需求。独立 QC 已共享项目锁，仍须区分诊断回执与已审规范版。
+
+### 视频视觉设计预演（正式渲染前）
+
+走完既有预研究及本人 Grill Me 审核，先明确每个镜头要解释/证明什么。
+机制科普用可信定义与可复算数字的原创建图；工具实测用真实来源、命令输出
+或权利清楚的录屏，不虚构界面。延续账号 DNA 与相邻镜头中的同一视觉对象；
+声明须横/竖时原生重排，不拉伸或模糊填充竖片。
+
+内部视觉诊断可使用手动准备、已锁定的 HyperFrames 0.8.222，走其
+`init --skip-skills --skip-transcribe`、本地字体/GSAP、`check` 指定关键时刻、
+无音频输入的 `render --format png-sequence`。如需静音审片文件，仅对实际
+渲染帧 `-an` 编码。此为实测可用的独立视觉工具，#423 接入显式本地短镜头导入（不执行 HTML）；
+当前 media-use 的锁定版本不是一般视频执行授权。不另建旁路生产线、不调用
+配音/音乐/音效、不执行不可信下载作品；预演在本地，与公开发布隔离。正式
+交审前检查实际解码的手机画面、公式字形（根号、上下标）、转场、证据遮挡
+和停留节奏。缺运行环境则 BLOCKED。
+
+遇 `AUTO_MOTION_SEMANTIC_TOO_DENSE`，复用已有 `visual_shots` 分镜安排，
+逐操作分配有意义的时长，或显式使用可信定义绑定的数学镜头。自动镜头不再把
+Attention/Transformer 文案画成无关 LoRA、量化或显存图，也不从名称列表推断
+Q→K→V 或编造矩阵。Manim/Remotion 既有 clip 路径用于 B站原生横版前，仍需
+实证其原生横屏能力，不将硬竖屏当已打通。
+
+HyperFrames 本地短镜头接入（#423 候选）：项目明确选择
+`motion.backend: hyperframes`、`motion.shot_plan`，按
+[动画接入契约](PRD-ANIMATION-SKILLS-INTEGRATION.md)登记独立原生横/竖静音
+MP4。现有素材、事实、技术质检与真人审核仍是同一条主链。导入不执行 HTML、
+不代表运行时获准或作品通过；缺少、改变来源/画幅/镜头计划或实际时长不合时
+明确阻断。真实配音、逐镜人审、平台发布仍未验。
+
+
+### Draft #423：逐句判音、双语字幕与真实听审
+
+新平台槽或共享 Bundle 视频经 Grill Me、研究、文案审核后，在已有
+`script/lines.json`（或历史直接入口 `script/script.json`）逐句填
+`pronunciation: []` 表示未识别特殊读音；或
+`[{"anchor":"这一行","reading":"zhè yì háng","reason":"矩阵的行"}]`。
+“行走 / xíng” 属另一句，不做全局替换。口播文字中的 anchor 必须唯一且不重叠，
+不改原文字幕。技术名词、版本号也按此范围记录。
+
+同一审核稿填 `caption_zh`、`caption_en`，桥接自动拼接 `中文 / English` 单行；
+确需单语，用 `caption_exception` 留具体原因与对应语言，不强制假翻译。
+超目标版式宽度时缩短/拆句并复审，不缩成小字、不截断；中英独立 SRT 共用实测时钟。
+逐句等量、有效正时长、顺序不重叠，严格 ASS 拒绝重叠、舍入归零及换行；
+程序门不代表真人翻译/手机可读性验收。
+
+`make_content.py answer --narration existing` 显式选择项目内
+`assets/voice/reviewed-input.wav` 和 `receipts/reviewed-narration.json`，
+都不入 Git。原回执须提供实际 `sha256`、`text_sha256` 和
+`lines`（`line_id`、`start`、`duration` 对齐实测）。
+有特殊读音时使用只读
+`m5_production.py <project> --check-pronunciation --narration-audio <file> --narration-receipt <file>`
+取得当前 review material；实际听审人将其及
+`method: HUMAN_LISTENING`、`decision: ACCEPTED`、具名 reviewer 与含时区的 reviewed_at
+写入 `pronunciation_review`。不得编造听审人、音源或时间。未验收 SAPI/MiniMax 逐句控制能力，
+此类任务只接受已获权、本地真实听过的音源；变更脚本锚点、读音、时序、音频或字幕轨道，
+相应旧证据立即失效。该机制不是已经实现自动纠音、拟真语音或真人听审。
+
+ASR 检测和真人听审各自独立：即使有具名听审，未获权检测仍阻断账号正式制作；
+历史无声明项目仅保留原有历史语义，不冒充新作品验收。
+
+
+### Draft #423 主体/补镜（A/B-roll）专项
+
+见 [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md)。在本人审核的
+`script/lines.json` 口播 beats 旁声明有序 `visual_shots`：每镜唯一 shot_id、
+segment_id 对应口播；`roll: A_ROLL | B_ROLL`；`visual_role: proof | demo | explain | context | transition`；
+`motion_mode: SOURCE | ANIMATE`；`visual_focus` 说明本镜让观众理解什么。
+新平台独立槽须有明确选择；素材仍由原 `script/asset-map.json` 指认，桥接不丢镜。
+不强制露脸、不强制插补镜；专业解释动画可作叙事主体，但非实测证据。
+库存素材只能作具备许可的 context/transition B-roll，不能冒充主镜或事实证据。
+原始录屏中的 crop/trim 声明不是实际脱敏，不能通过手改权限入镜。
+SOURCE 保留原选材，ANIMATE 仅处理明确的镜头；使用本次实际选中素材，按解码画轨测可用窗口，
+短片不能循环/冻帧冒充长证明。显式镜头跟随已审旁白（dub），不得误混入原声。
+当前选片、时间窗及素材绑定改变须重新验收。录屏实体派生已接入本 Draft 的程序主链；真实录屏和完整的本人脱敏、权利审查、图库实际许可、
+真人完整音画及平台验收仍然独立，不宣称已完成。
+
+#### AB05 录屏 → 实体派生 → 可用画面（Draft #423）
+
+使用实际目标平台的本地私有项目。1024 允许裁切录屏，未来智能仍禁止手动录屏。
+先登记本人提供的真实原件，绑定经核实的事实和录屏展示来源；再选取真实空间/时间范围：
+
+```sh
+python scripts/ingest_recording.py --project <本地项目> --file <本人录屏> --claim C-01 --source-ref <录屏来源> --crop 32,24,64,48 --in-ms 500 --out-ms 2500
+python scripts/ingest_recording.py --project <本地项目> --derive-from <原件ID> --in-ms 1000 --out-ms 2500 --redact 16,12,16,16
+```
+
+裁切、遮挡使用偶数像素，遮挡是裁切后的坐标；目前仅支持已明确归一化、零起点、正方像素、无旋转、
+恒定帧率录屏。未知或变帧时钟阻断，不自动补帧。派生只有静音画轨，旁白仍走独立已审音源。
+完整观看准确的派生片后，由本人填写输出中的 `unapproved_review_template`（建议本地权利记录路径）：
+具名、时间、实际媒体许可，完整审片、隐私清除、事实语境保留和画面使用权；不可代签或自动填 true。
+
+```sh
+python scripts/ingest_recording.py --project <本地项目> --register-cut <派生ID> --review-evidence receipts/recording-derivatives/<派生ID>.review.json
+```
+
+已登记派生 ID 才能填入原 asset-map 与同一事实的 SOURCE 镜头，原件、旁路别名、原件音轨不能入镜。
+源/事实/审核/转换参数与真实派生改变即失效。真实本人录屏和完整审核仍必需，不授权发布。
+
+
+#### AB06 本地图库 B-roll 选镜（Draft #423）
+
+先声明本期 B_ROLL 的 context/transition、SOURCE 及用途，后查候选；不触发外部请求。
+只接收本人已合法取得的本地静音文件和真实官方来源身份：
+
+```sh
+python scripts/make_content.py broll --project <本地项目> --action plan --shot-id <镜头ID> --seconds 1 --kind video --keyword "<镜头用途>"
+python scripts/make_content.py broll --project <本地项目> --action import --file <本地静音片.mp4> --provider pexels_videos --provider-id <来源ID> --source-url <官方源页> --author "<作者>" --license Pexels-License --shot-id <镜头ID> --seconds 1
+python scripts/make_content.py broll --project <本地项目> --action review --asset-id <素材ID> --shot-id <镜头ID> --seconds 1
+python scripts/make_content.py broll --project <本地项目> --action select --asset-id <素材ID> --shot-id <镜头ID> --seconds 1 --review-evidence <项目内审核路径>
+```
+
+完整观看实际素材后由真实审核人填写未批准权利模板，核实第三方许可、关联语境、无误导背书及独立素材原样分发。
+禁止代签、原声、补帧循环/重复库存视频和冒充 proof/demo，实测画幅、字节及片段时长须与本期用途一致；
+更新现有 asset-map 及作者分镜，未选库存不影响当前成片。更换素材、用途、权利及镜头重新核验。
+真实图库API与自动下载仍阻断；本地测试不替代真实供应商权益或平台验收。
+
+#### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
+
+`account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).
+
+#### AB07 local ASR / 本地口播检测 (Draft #423)
+
+For current accounts, prepare the one reviewed local runtime and the exact permitted `reviewed-input.wav` plus `reviewed-narration.json` using [ASR-BACKCHECK](ASR-BACKCHECK.md). `make_content check` enforces both; the current cue helper can provide unsigned local-ASR source material. No online TTS/ASR or native-shot sound is enabled. Actual complete-video listening remains independently signed. The current A/B plan includes account `dna_role`; actual verified recording share and measured static holds are hard gates, and the creator reviews any default composition drift. Do not call a silent clip or typed receipt a publishable work.
+
+Final A/B-roll handoff: see [SPEC §9–10](SPEC-VIDEO-AROLL-BROLL.md). Use the existing project-local reviewed narration and exact offline detector before formal composition; arbitrary/natively mixed source audio cannot replace it. Native speaking-camera audio requires an authorized continuous original plus real synchronization acceptance. Five platform types / eight account targets have local/manual workflow contracts only; verified native drafts 0/5 and live targets 0/8. Owner performs the native editing/publish, then supplies actual identifiable URL/time and same-age observations. No automatic website, upload, publication, paid or interaction action is enabled.

@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-25. Video-chain candidate #423: existing CI-wired `test_platform_adapt.py`, `test_visual_qc_states.py`, `test_qc_verdict.py`, `test_m5_evidence.py` and `test_windows_paths.py` now cover real separate silent platform-cut diagnostics, removal of a slot marker, concurrent QCs and fresh contact sheets. Silent fixtures and mocked stages do not verify audio, Huashu, aesthetic quality or live publishing.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >
@@ -210,3 +211,9 @@ Existing test_shared_copy.py covers reviewed native artifact export, replay, dra
 Existing test_editorial_workspace_series.py covers local lifecycle mapping, due windows, scope mismatch and read-only workflow check. Synthetic only.
 
 #215: FI per-video 30–300s, planning default 90s; generated Easel profile digest updated only (historical installed snapshot unchanged); other accounts and approvals preserved. `python tests/test_fi_duration_policy.py` is CI-wired.
+
+Native QC regression: `python tests/test_bilibili_native_qc.py` measures silent MP4/MKV with non-zero timestamps, a real short primary picture inside a longer two-track container, and preservation of a previous final when the required audio track is absent. Separate mocked timestamp/sample responses test the audio tail decision; no audible material or provider call is required. They are not proof of real native-bed mixing or listening. Those cases need authorized media and human review.
+
+`test_windows_paths.py::test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs` uses an actual subprocess which exits 0 without writing, actual silent MP4 fixtures, two same-name projects, identical-byte repeated attempts, and source/storyboard mutations. The same adapter can then promote new bytes with or without a separate candidate directory. M5 evidence tests reject a missing or mismatched current-attempt receipt. These are engineering fixtures, not a platform upload or proof of aesthetic quality.
+
+Transaction regression uses two real local processes and silent MP4 to prove nonblocking exclusion, process-exit rollback detection, recovery of prior final/approval/QC and retention of failed bytes. M5 final-chain fixtures force required-avatar errors/incomplete output and changed QC/visual/review identities; none may reach a successful handoff. Separate tests reject horizontal media before the portrait-only avatar postprocessor, reject an empty-success QC, and verify native-horizontal visual-gate arguments against simulated CLI results. Actual audio/native bookend assembly, complete Huashu runtime, Windows host and platform acceptance remain independent.

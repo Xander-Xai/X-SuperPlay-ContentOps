@@ -81,44 +81,70 @@ def _graphic_stage(receipts: Path) -> tuple[str, str]:
     return "GRAPHIC_REVIEW_INCOMPLETE", "inspect or rebuild the local graphic package and preview"
 
 
-def _project_stage(project: Path) -> Dict[str, Any]:
-    """Classify a project by the receipts it actually wrote."""
+def _project_stage(project: Path, metrics_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Use the same current video authority as the adaptation index and CLI."""
     receipts = project / "receipts"
     final = project / "final"
-    stage, next_action = "UNKNOWN", "check project layout"
-    review = _read_json(receipts / "human-review.json")
-    m5 = _read_json(receipts / "m5-run.json")
-    metrics = _read_json(receipts / "metrics-review.json")
-    has_mp4 = final.is_dir() and any(final.glob("*.mp4"))
     has_graphic = (project / "graphic-input.json").is_file() or any((receipts / f).exists()
                       for f in ("bundle-handoff-graphic_text.json", "graphic-package.json", "graphic-preview.md"))
-    graphic = _graphic_stage(receipts) if has_graphic else None
-    if metrics is not None:
-        stage, next_action = "REVIEWED", "write the next brief from this review"
-    elif review is not None and str(review.get("state")) == "PENDING_FOUNDER_REVIEW":
-        stage, next_action = "AWAITING_REVIEW", "human watches the film and fills human-review.json"
-    elif review is not None and review.get("decision") in {"APPROVE", "APPROVED"}:
-        stage, next_action = "APPROVED", "pack with video_deliver.py, publish by hand"
-    elif graphic is not None and graphic[0] == "AWAITING_REVIEW":
-        stage, next_action = graphic
-    elif has_mp4:
-        stage, next_action = "RENDERED", "run qc then write human-review.json"
-    elif m5 is not None:
-        stage, next_action = "IN_PRODUCTION", "resume make_content.py for this project"
-    elif graphic is not None:
-        stage, next_action = graphic
-    return {"project": project.name, "stage": stage, "next": next_action}
+    from contentops.platforms.adaptation import is_video_slot_project, plan
+    import yaml
+    try:
+        config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+        if not isinstance(config, dict):
+            config = {}
+    except (OSError, ValueError, yaml.YAMLError):
+        config = {}
+    slot = is_video_slot_project(project, config)
+    if not slot and (receipts / "platform-adaptation.json").is_file():
+        try:
+            adaptation = plan(project, repo_root=ROOT)
+            slots = adaptation.get("video_slots") or {}
+            if slots:
+                return {"project":project.name,"stage":"VIDEO_MOTHER","slot_count":len(slots),
+                        "next":"查看各独立平台项目的唯一当前状态；母项目不直接代替子槽交付"}
+        except (OSError, ValueError, TypeError):
+            pass
+    has_video = slot or any((receipts / name).exists() for name in (
+        "produce-video.json", "m5-run.json", "video-delivery.json", "human-review.json"))
+    has_video = has_video or (final.is_dir() and any(final.glob("*.mp4")))
+    if has_video and (slot or not has_graphic):
+        from video_deliver import inspect_video_status
+        current = inspect_video_status(project, metrics_dir=metrics_dir)
+        return {"project":project.name, "stage":current.get("workflow_stage","BLOCKED"),
+                "next":current.get("next","核查当前视频阻断"), "kind":"VIDEO",
+                "account":current.get("account"), "platform_ids":current.get("platform_ids", []),
+                "reason": current.get("reason"), "local_handoff_ready":current.get("local_handoff_ready",False),
+                "publication": [{"platform_id":x["platform_id"],"state":x["publication"]["state"],
+                                 "metrics":x["metrics"]["state"],"windows":x["metrics"].get("windows",{})}
+                                for x in current.get("targets",[])],
+                "publish_authorized":False}
+    if has_graphic:
+        stage, next_action = _graphic_stage(receipts)
+        return {"project": project.name, "stage": stage, "next": next_action}
+    # A metrics file by itself neither identifies a video nor proves publication.
+    return {"project": project.name, "stage": "UNKNOWN", "next": "check project layout"}
 
 
-def _projects(root: Path, limit: int = 40) -> List[Dict[str, Any]]:
-    if not root.is_dir():
-        return []
+def _projects(root: Path, limit: int = 40, metrics_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+    from contentops.easel.path_safety import is_linklike
+    from contentops.paths import workspace_root
+    roots = [root / "_local", root] if root.name == "projects" else [root]
+    if root.resolve() == DEFAULT_PROJECTS.resolve():
+        roots.insert(0, workspace_root(ROOT))
+    seen = set()
     out = []
-    for child in sorted(root.iterdir()):
-        if child.is_dir() and not child.name.startswith("_") and (child / "receipts").is_dir():
-            out.append(_project_stage(child))
-        if len(out) >= limit:
-            break
+    for directory in roots:
+        if is_linklike(directory) or not directory.is_dir():
+            continue
+        for child in sorted(directory.iterdir()):
+            if (is_linklike(child) or not child.is_dir() or child.name.startswith("_")
+                    or not (child / "receipts").is_dir() or child.resolve() in seen):
+                continue
+            seen.add(child.resolve())
+            out.append(_project_stage(child, metrics_dir))
+            if len(out) >= limit:
+                return out
     return out
 
 
@@ -259,12 +285,12 @@ def _style_samples_summary() -> Dict[str, Any]:
 
 
 def build(data_dir: Path, projects_root: Path, *, graphic_manifest=None,
-          graphic_metrics_dir=None, graphic_feedback_dir=None) -> Dict[str, Any]:
+          graphic_metrics_dir=None, graphic_feedback_dir=None, video_metrics_dir=None) -> Dict[str, Any]:
     return {
         "schema": "contentops.ops-brief/v1",
         "date": date.today().isoformat(),
         "editorial": _editorial_queue(data_dir),
-        "projects": _projects(projects_root),
+        "projects": _projects(projects_root, metrics_dir=video_metrics_dir),
         "platforms": _platforms(),
         "graphic_matrix": _graphic_matrix(graphic_manifest, graphic_metrics_dir, graphic_feedback_dir),
         "channel_health": _channel_health(),
@@ -285,7 +311,8 @@ def _next_steps(brief: Dict[str, Any]) -> List[str]:
         for item in items[:3]:
             steps.append(f"[{decision}] {item.get('topic')} — {hint}")
     for project in brief["projects"]:
-        if project["stage"] in ("AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED"):
+        if project.get("kind") == "VIDEO" or project["stage"] in (
+                "AWAITING_REVIEW", "GRAPHIC_REVIEW_INCOMPLETE", "RENDERED", "APPROVED"):
             steps.append(f"[{project['stage']}] {project['project']} — {project['next']}")
     for todo in _graphic_todos(brief.get("graphic_matrix") or {}):
         steps.append(todo)
@@ -393,6 +420,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--graphic-manifest", help="daily manifest under projects/_local")
     parser.add_argument("--graphic-metrics-dir", type=Path)
     parser.add_argument("--graphic-feedback-dir", type=Path)
+    parser.add_argument("--video-metrics-dir", type=Path, help="explicit authorized same-age video metrics directory")
     parser.add_argument("--html", default="", help="also write a static html page")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -405,7 +433,8 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError):
                 pass
     brief = build(args.data_dir, args.projects, graphic_manifest=args.graphic_manifest,
-                  graphic_metrics_dir=args.graphic_metrics_dir, graphic_feedback_dir=args.graphic_feedback_dir)
+                  graphic_metrics_dir=args.graphic_metrics_dir, graphic_feedback_dir=args.graphic_feedback_dir,
+                  video_metrics_dir=args.video_metrics_dir)
     if args.json:
         print(json.dumps(brief, ensure_ascii=False, indent=2))
     else:

@@ -17,7 +17,8 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
-> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420）。X Articles 长文新增 `wechatsync:x` 仅草稿同步通道（`draft_only: true`，含防重与回读，绝不发布），短推文仍为 `MANUAL_ONLY`；`graphic-platforms.yaml` 新增 `rules_provenance` 时效与 `compliance` 合规台账；新增只读 `platform_delivery.py health` 预检；知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与实账号未回读边界（`NOT_RUN`）不变。
+> 最后验证：2026-12-25。VIDEO 注册项共用平台适配、STRICT 制作和本地交接。B站指标仍独立；没有任何视频目标因此取得外部草稿通道。
+> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，已合入 `main` @ `bf1a62f2`）。X Articles 长文新增 `wechatsync:x` 仅草稿同步通道（`draft_only: true`，含防重与回读，绝不发布），短推文仍为 `MANUAL_ONLY`；`graphic-platforms.yaml` 新增 `rules_provenance` 时效与 `compliance` 合规台账；新增只读 `platform_delivery.py health` 预检；知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与实账号未回读边界（`NOT_RUN`）不变。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。
 >
 > 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。
@@ -124,7 +125,7 @@ Easel v0.3.0（当前生产固定版本，`bb3c8ff`；v0.2.1 为回滚树）声�
 |---|---|
 | 上游已声明 | 抖音、小红书、B站、视频号、公众号、知乎 |
 | 上游未覆盖 | CSDN、YouTube、X |
-| 仅上游、组合之外 | 快手 —— 按设计不建本地行 |
+| 规格专属本地适配（Draft #423） | 快手 —— 1024 已声明本地原生槽；没有注册账号或已验证平台交付行 |
 
 九个平台中有六个被上游声明。这是关于 Easel 的事实，永远不是对九平台范围的限制：
 CSDN、YouTube、X 是 ContentOps 自己的原生工作，不是需要被解释掉的缺口。ADR-016 让

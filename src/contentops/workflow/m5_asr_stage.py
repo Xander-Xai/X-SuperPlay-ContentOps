@@ -24,13 +24,9 @@ def stage_asr_backcheck(
     sha256: Callable[[Path], str],
     text_sha: Callable[[str], str],
     write_json: Callable[[Path, Dict[str, Any]], None],
+    repo_root: Path | None = None,
 ) -> Dict[str, Any]:
     """Transcribe narration for detection only; preserve the M5 gate contract."""
-    runner = transcriber
-    if runner is None:
-        from contentops.media.asr_siliconflow import transcribe
-        runner = lambda path: transcribe(path)  # noqa: E731 - one-line binding
-
     audio = Path(narration.get("audio") or "assets/voice/narration.wav")
     if not audio.is_absolute():
         audio = project / audio
@@ -42,13 +38,36 @@ def stage_asr_backcheck(
     if not expected.strip():
         raise blocked_error("ASR backcheck has no spoken script to compare against")
 
-    result = backcheck_speech(
-        audio, expected,
-        transcriber=runner,
-        provider="siliconflow",
-    )
-
     account = declared_account(config)
+    local_detector = None
+    cue_findings = None
+    if account and transcriber is None:
+        from contentops.media import asr_local
+        from contentops.media.asr_backcheck import AsrResult, compare_transcript, compare_cue_windows, ordered_token_similarity
+        try:
+            actual = asr_local.transcribe(project, repo_root or Path(__file__).resolve().parents[3],
+                                          script, account, narration_audio=audio, narration=narration)
+            local_detector = actual.evidence
+            result = compare_transcript(expected, actual.text, provider="whisper.cpp-local", model=actual.model,
+                                        capabilities=actual.capabilities)
+            cue_findings = compare_cue_windows(script, narration["lines"], actual.segments)
+            ordered = ordered_token_similarity(expected, actual.text)
+            if ordered < .85:
+                result.issues.append("possible whole-narration word-order mismatch")
+            if any(row["status"] != "TEXT_TIMING_PLAUSIBLE" for row in cue_findings):
+                result.issues.append("cue alignment requires exact human listening; see cue findings")
+            if result.issues and result.status != "SKIPPED":
+                result.status = "DETECTED_PROBLEM"
+            if local_detector.get("execution") != "LOCAL_DETECTOR_EXECUTED":
+                result.status = "SKIPPED"
+                result.detail = "LOCAL_ASR_TEST_ONLY: injected execution is not actual detector evidence"
+        except Exception as exc:
+            # Never reveal source paths, raw transcript, secrets or external tool stdout.
+            detail = str(exc).split(":", 1)[0] if isinstance(exc, asr_local.LocalAsrBlocked) else type(exc).__name__
+            result = AsrResult(status="SKIPPED", provider="whisper.cpp-local", detail=detail)
+    else:
+        result = backcheck_speech(audio, expected, transcriber=transcriber,
+                                  provider="injected-detector" if transcriber is not None else None)
     blocked = bool(account) and result.status == "SKIPPED"
 
     receipt = {
@@ -63,6 +82,12 @@ def stage_asr_backcheck(
         "audio_bytes": audio.stat().st_size,
         "expected_sha256": text_sha(expected),
         "status": result.status,
+        "manual_listening_required": True,
+        "detector_execution": "TEST_ONLY" if transcriber is not None else (local_detector or {}).get("execution", "NOT_RUN"),
+        **({"local_detector": local_detector, "cue_findings": cue_findings,
+            "narration_receipt_sha256": sha256(project / "receipts/narration.json")}
+           if local_detector is not None and (project / "receipts/narration.json").is_file() else {}),
+        **({"network_called": False} if transcriber is None else {}),
         "coverage": result.coverage,
         "issues": result.issues,
         "missing": result.missing,
@@ -79,7 +104,7 @@ def stage_asr_backcheck(
         raise blocked_error(
             "ASR backcheck produced no usable evidence "
             f"({result.detail or 'unknown reason'}); an account-bound project "
-            "cannot enter human review without it. Set SILICONFLOW_API_KEY and "
-            "re-run, or treat this render as diagnostic only."
+            "cannot enter automated review without it. Keep the output diagnostic "
+            "and request authorized local detector input and manual listening; configuration alone cannot enable online ASR."
         )
     return receipt

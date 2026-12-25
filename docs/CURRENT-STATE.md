@@ -2,7 +2,8 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
-> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, based on `main` @ `63b46a20`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
+> Last verified: 2026-12-25 (`bf1a62f2`). Video-chain candidate #423, not main: native target scaffolding and current-file QC ownership have been exercised offline, with separate 1920x1080 Bilibili and portrait Douyin/Channels/Xiaohongshu diagnostic files according to the account. No real platform, human listening or works-quality acceptance is claimed.
+> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, now merged at `main` @ `bf1a62f2`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.
 
 ## What runs
@@ -32,6 +33,13 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
 
+### Git — 2026-12-25
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `bf1a62f2` |
+| Video candidate | Draft #423, not merged |
+
 ### Git — 2026-12-24
 
 | Item | Verification baseline |
@@ -43,3 +51,11 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `dc1620d5` |
+
+Draft #423 additionally verifies an explicit HyperFrames local-export import into the existing M5 timeline, two native six-second silent shots. No approved general renderer or complete work is claimed. Main remains separately identified above.
+
+**Draft #423 AB08（未进入 main）**：统一 `make_content.py run --mode STRICT` 正式视频入口，旧三种直接生产停用；当前研究、账号与独立平台槽一致。1024 含快手五个本地目标、未来智能三个，YouTube 无账号。实测画轨采用当前账号45–60／30–300秒约束。无真实草稿、上传、发表或运营验收；详见 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。
+
+**Draft #423 AB07（未进入 main）**：本地 whisper.cpp 固定源和多语模型/当前源音权益与指纹、独立检测、精确真人听审、实际录屏割合/构图角色/静态时长/最终音轨验证已接当前工程门。本云未安装模型/CLI，无有声真实验收；未发配置、权重或私材，无线上检测。
+
+**Draft #423 AB07/09 最终移交（未进入 main）**：当前所有显式镜头重算实际 cue 时窗，正式合成及复核只接受本项目获权配音、同源检测、字幕及已审核支持音轨；native/KEEP 拒绝。五平台、八账号目标本地制作/人工交接及同龄回填合同已列于 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。原声 A-roll 未支持；自动草稿0/5、真实平台0/8。无新素材及合法实际音源/检测器、真人审片与账号实测，不能宣称全部完成。

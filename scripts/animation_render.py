@@ -1081,6 +1081,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                                     "error": decision.get("detail")},
                       "decision": decision}, 0 if decision.get("state") == "READY" else 1)
     try:
+        if args.backend == "hyperframes":
+            if args.purpose == "test":
+                raise ValueError("HYPERFRAMES_IMPORT_IS_VISUAL_SUPPORT_ONLY: use an isolated diagnostic project")
+            from contentops.media.hyperframes_import import import_clip
+            from contentops.paths import resolve_project
+            from contentops.workflow.m5_transaction import VideoTransactionError
+            try:
+                result = import_clip(resolve_project(str(args.project)), ROOT, args.spec,
+                                     placement_id=args.placement_id, asset_id=args.asset_id,
+                                     account_id=args.account, run=hidden_run)
+            except (VideoTransactionError, RuntimeError, TypeError, KeyError) as exc:
+                raise ValueError("HYPERFRAMES_IMPORT_BLOCKED") from exc
+            return _emit(result, 0)
         return render(
             args.project, Path(args.spec),
             placement_id=args.placement_id, asset_id=args.asset_id,

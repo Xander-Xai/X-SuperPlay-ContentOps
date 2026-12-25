@@ -31,6 +31,7 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
     if str(_candidate) not in sys.path:
         sys.path.insert(0, str(_candidate))
 
+from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
 from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
@@ -51,43 +52,40 @@ GENERATED_SOURCE_TYPES = {"generated", "ai_generated", "stock", "title_card"}
 
 
 def _account_slug(project: Path) -> str:
-    """The account a project declares, or ``""`` when it declares none.
-
-    The measured duration gate is a hard failure for an A/B project and a
-    warning for the historical samples, so this value decides a severity. A
-    missing YAML parser must not silently turn the gate into a pass, so there is
-    a single-line fallback for the one scalar this needs.
-    """
-    path = Path(project) / "project.yaml"
-    if not path.is_file():
-        return ""
-    try:
-        import yaml  # type: ignore
-
-        document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return str(document.get("account_slug") or "").strip()
-    except ImportError:
-        pass
-    except ValueError:
-        return ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("account_slug:"):
-            return line.split(":", 1)[1].strip().strip('"').strip("'")
-    return ""
+    from contentops.accounts import project_scalar
+    return project_scalar(project, "account_slug")
 
 
 def duration_check(project: Path, duration: float) -> dict:
-    """Use measured ffprobe duration, not a caller-supplied target."""
+    """Grade measured actual media against the account-owned window.
+
+    A project cannot choose its own passing duration by editing target data.
+    Legacy unbound samples retain the generic advisory range only.
+    """
     import math
-    slug = _account_slug(project)
-    upper = 300.0 if slug == "x-superplay-future-intelligence" else MAX_DURATION
-    valid = math.isfinite(duration) and MIN_DURATION <= duration <= upper
-    severity = "PASS" if valid else "WARN"
-    if not math.isfinite(duration) or (slug == "x-superplay-future-intelligence" and duration > upper):
-        severity = "FAIL"
-    return {"id": "duration_range", "ok": valid, "severity": severity,
-            "value_sec": round(duration, 2) if math.isfinite(duration) else None,
-            "expected_range_sec": [MIN_DURATION, upper]}
+    from contentops.accounts import read_project_config, load_named_account, video_duration_range
+    known = False
+    invalid = False
+    lower, upper = MIN_DURATION, MAX_DURATION
+    if (project / "project.yaml").exists() or (project / "project.yaml").is_symlink():
+        try:
+            config = read_project_config(project)
+            slug = config.get("account_slug") or config.get("account_id")
+            if slug:
+                known = True
+                if config.get("account_slug") and config.get("account_id") not in (None, "", slug):
+                    raise ValueError("ACCOUNT_CONFLICT")
+                lower, upper = video_duration_range(load_named_account(ROOT, slug))
+        except (OSError, ValueError, RuntimeError, TypeError):
+            invalid = True
+    finite = isinstance(duration, (int, float)) and not isinstance(duration, bool) and math.isfinite(duration)
+    valid = finite and not invalid and lower <= duration <= upper
+    return {"id": "duration_range", "ok": valid,
+            "severity": "PASS" if valid else "FAIL" if invalid or known or not finite else "WARN",
+            "value_sec": round(duration, 2) if finite else None,
+            "expected_range_sec": [lower, upper],
+            "basis": "account-dna-measured/v1" if known and not invalid else
+                     "unresolved" if invalid else "legacy-generic-advisory"}
 
 
 def _real_source_floor(project: Path) -> tuple[float, str, str]:
@@ -116,8 +114,8 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     mode = ""
     if slug:
         try:
-            profile = json.loads((ROOT / "config" / "accounts" / f"{slug}.json")
-                                 .read_text(encoding="utf-8"))
+            from contentops.accounts import load_named_account
+            profile = load_named_account(ROOT, slug)
             mode = str((profile.get("evidence") or {}).get("mode") or "").upper()
         except (OSError, ValueError):
             mode = ""
@@ -146,10 +144,111 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     return MIN_REAL_SOURCE_RATIO, "UNRESOLVED", content_type
 
 
+def current_video_quality_required(project: Path) -> bool:
+    """New account production, not old standalone diagnostic shots."""
+    return bool(_account_slug(project)) and any((project / path).is_file() for path in (
+        "receipts/production-intent.json", "00_brief/brief.json", "receipts/narration.json"))
+
+
+def account_composition_checks(project: Path, sb: dict, measured: dict, picture_s: float, *,
+                               profile: dict) -> list[dict]:
+    """Grade actual selected visible intervals, not a plan's advertised percentages.
+
+    Role classes must be explicitly authored, and match real selected media.
+    The inherited evidence floor is hard. Other ±8pp mix departures invite
+    a separately recorded human editorial reason, rather than forcing every
+    subject into the same look; they never count as an exact DNA mix pass.
+    """
+    import math
+    from contentops.media.claim_coverage import composition_policy_errors, CAPTURE_SPELLINGS
+    from contentops.workflow.replication import COMPOSITION_TOLERANCE_PCT
+    mode = (profile.get("evidence") or {}).get("mode")
+    expected = (profile.get("visual") or {}).get("composition") or {}
+    targets = {row.get("role"):row.get("pct") for row in expected.get("segments") or [] if isinstance(row, dict)}
+    rows = sb.get("shots") or []
+    intervals = measured.get("intervals") or []
+    proven_recordings = set(measured.get("reviewed_recording_shots") or [])
+    reasons = composition_policy_errors(mode, expected.get("segments") or [])
+    if not (math.isfinite(picture_s) and picture_s > 0 and len(rows) == len(intervals) and rows):
+        reasons.append("actual selected shot intervals are unavailable")
+    if sb.get("ab_roll_policy") != "CURRENT_EXPLICIT":
+        reasons.append("current typed A/B placements required")
+    totals = {key:0.0 for key in targets}
+    unknown = 0.0
+    recording_seconds = 0.0
+    prior = 0.0
+    for row, iv in zip(rows, intervals):
+        shot_id, role = row.get("shot_id"), row.get("dna_role")
+        start, end = iv.get("start"), iv.get("end")
+        if (iv.get("shot_id") != shot_id or not all(type(v) in (int,float) and math.isfinite(v) for v in (start,end))
+                or start < prior - .002 or end <= start or end > picture_s + .002):
+            reasons.append("selected intervals overlap or do not bind the current picture")
+            continue
+        prior = end
+        seconds = end - start
+        kind = str(iv.get("kind") or "").lower()
+        actual_recording = (shot_id in proven_recordings and iv.get("real") is True and row.get("motion_mode") == "SOURCE"
+                            and (row.get("source_window") or {}).get("kind") == "VIDEO" and row.get("audio_mode") == "dub")
+        if actual_recording:
+            recording_seconds += seconds
+        is_video = bool(row.get("video")) and (row.get("source_window") or {}).get("kind") == "VIDEO"
+        is_still = bool(row.get("image")) and not row.get("video")
+        role_matches = {
+            "screen_recording_evidence": actual_recording,
+            "vector_animation": is_video and bool(row.get("generated") or kind in {"generated_video", "motion", "vector_animation"})
+                                and kind != "stock" and row.get("visual_role") in {"explain", "context", "transition"},
+            "code_snapshot": is_still and iv.get("real") is True and kind in CAPTURE_SPELLINGS and bool(row.get("evidence_ref")),
+            "metric_chart": (is_still or is_video) and bool(row.get("claim") and row.get("evidence_ref"))
+                            and kind not in {"stock", "real_recording"} and row.get("visual_role") in {"proof", "explain"},
+            "comparison_card": is_still and kind != "stock" and row.get("visual_role") == "explain",
+        }
+        if role not in targets or not role_matches.get(role, False):
+            unknown += seconds
+            reasons.append(f"{shot_id}: missing or incompatible dna_role")
+        else:
+            totals[role] += seconds
+    # Bookends/undeclared time never count as a verified recording or role.
+    shares = {key:round(seconds / picture_s * 100, 2) for key,seconds in totals.items()} if picture_s>0 else {}
+    unknown += max(0.0, picture_s - sum(totals.values()) - unknown) if picture_s>0 else 0.0
+    role_ok = not reasons
+    capture_target = float(targets.get("screen_recording_evidence") or 0) / 100.0
+    recording_ok = (mode != "EVIDENCE_LED" or capture_target <= 0 or recording_seconds + .001 >= picture_s * capture_target)
+    drift = [key for key,pct in targets.items() if type(pct) in (int,float) and abs(shares.get(key,0)-pct)>COMPOSITION_TOLERANCE_PCT]
+    return [{"id":"account_dna_roles", "ok":role_ok,"severity":"PASS" if role_ok else "FAIL",
+             "detail":"actual source class, authored role and visible span; semantic meaning still needs review",
+             "problems":reasons,"unclassified_s":round(unknown,3)},
+            {"id":"account_verified_recording_duration", "ok":recording_ok,"severity":"PASS" if recording_ok else "FAIL",
+             "measured_seconds":round(recording_seconds,3),"picture_seconds":round(picture_s,3),
+             "required_seconds":round(picture_s*capture_target,3),"applicable":mode=="EVIDENCE_LED" and capture_target>0,
+             "detail":"only actual approved recording derivatives count; screenshots and generated motion cannot fill this allocation"},
+            {"id":"account_composition_mix", "ok":role_ok and not drift,"severity":"INFO", "actual_pct":shares,
+             "target_pct":targets,"tolerance_pp":COMPOSITION_TOLERANCE_PCT,"drift":drift,
+             "editorial_review_required":bool(drift),"detail":"dynamic content may depart from default mix only through current named editorial review"}]
+
+
+def account_static_hold(path: Path, *, profile: dict, picture_s: float) -> dict:
+    """Use the existing visual measurement, not clip-engine stall limits."""
+    import math
+    from contentops.media.video_qc import measure_video, MIN_SAMPLE_INTERVAL_SECONDS, MAX_ANALYSIS_FRAMES
+    limit = (profile.get("retention") or {}).get("max_static_hold_s")
+    result = measure_video(path)
+    value = result.longest_freeze_run_s
+    interval = max(MIN_SAMPLE_INTERVAL_SECONDS, picture_s / MAX_ANALYSIS_FRAMES)
+    # A sample interval is the uncertainty around the measured same-frame run.
+    valid = (type(limit) in (int,float) and math.isfinite(limit) and limit > 0
+             and type(value) in (int,float) and math.isfinite(value) and result.analysed_frames >= 2
+             and result.decodable is True and result.duration_s is not None and abs(result.duration_s - picture_s) <= .15)
+    ok = bool(valid and value + interval <= limit + .002)
+    return {"id":"account_static_hold", "ok":ok, "severity":"PASS" if ok else "FAIL",
+            "estimated_longest_s":value, "sampling_interval_s":round(interval,4), "max_s":limit,
+            "sampled_frames":result.analysed_frames,
+            "detail":"measured retained-frame estimate, not a subjective quality verdict or generic 1.5s stall rule"}
+
+
 def audio_is_not_silence(path: Path) -> dict:
     """Measure loudness so a silent track can't pass as 'has voice'."""
     r = hidden_run(
-        ["ffmpeg", "-i", str(path), "-af", "volumedetect",
+        ["ffmpeg", "-nostdin", "-v", "info", "-xerror", "-i", str(path), "-map", "0:a:0", "-af", "volumedetect",
          "-f", "null", "-"],
         timeout=120,
     )
@@ -167,7 +266,7 @@ def audio_is_not_silence(path: Path) -> dict:
         except Exception:
             return None
     mean_db, peak_db = _db(mean or ""), _db(peak or "")
-    ok = peak_db is not None and peak_db > -50.0
+    ok = r.returncode == 0 and peak_db is not None and peak_db > -50.0
     return {"ok": ok, "mean_volume_db": mean, "max_volume_db": peak,
             "threshold_db": -50.0}
 
@@ -248,9 +347,8 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
     if not manifest.is_file():
         return EXPECTED_W, EXPECTED_H, "9:16"
     try:
-        import yaml  # type: ignore
-
-        document = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        from contentops.accounts import read_project_config
+        document = read_project_config(project)
         if not isinstance(document, dict):
             raise ValueError("project.yaml must be a mapping")
         target = document.get("target") or {}
@@ -456,7 +554,7 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
         if not expected_sha or _file_sha256(path) != expected_sha:
             return {**row, "code": "MEDIA_CHANGED_BEFORE_DECODE"}
         result = hidden_run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(path),
-                             "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"],
+                             "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-"],
                             capture_output=True, timeout=900)
         if result.returncode != 0:
             return {**row, "code": "FULL_DECODE_FAILED", "returncode": result.returncode}
@@ -470,29 +568,27 @@ def _native_full_decode(path: Path, expected_sha: str) -> dict:
 
 
 def qc(project: Path, target: str = "") -> dict:
-    project = project.resolve()
-    # --video selects which render to grade: an engine name ("easel",
-    # "fallback") or an explicit .mp4 filename. A bare slug used to resolve to
-    # a non-existent path and then overwrite a CURRENT PASS receipt with a
-    # two-check FAIL. Refuse the ambiguous target instead of writing anything.
-    if target and not (target in {"easel", "fallback"}
-                       or target.lower().endswith(".mp4")):
-        return {"state": "BLOCKED", "overall": "FAIL",
-                "reason": (f"QC_TARGET_INVALID: {target!r} is neither an engine name "
-                           "nor an .mp4 filename; no receipt was written")}
+    """Use the same grading core in M5 and in the standalone diagnostic CLI."""
+    from contentops.workflow.m5_transaction import quality, VideoTransactionError
+
+    try:
+        with quality(project, target) as (video, receipts, diagnostic):
+            return _qc(project.resolve(), video, receipts, diagnostic)
+    except (VideoTransactionError, OSError) as exc:
+        return {"state": "BLOCKED", "overall": "FAIL", "reason": str(exc),
+                "production_ready": False, "publish_authorized": False}
+
+
+def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     try:
         expected_w, expected_h, expected_aspect = _expected_canvas(project)
     except ValueError as exc:
         return {"state": "BLOCKED", "overall": "FAIL", "reason": str(exc)}
-    if target:
-        filename = target if target.lower().endswith(".mp4") else f"{target}.mp4"
-        final = project / "final" / filename
-    else:
-        easel_vid = project / "final" / "easel.mp4"
-        final = easel_vid if easel_vid.exists() else project / "final" / "final.mp4"
-    target_name = Path(target).stem if target else final.stem
-    receipts = project / "receipts"
-    receipts.mkdir(parents=True, exist_ok=True)
+    target_name = final.stem
+
+    def emit(checks, *, graded_video_sha256=None):
+        return _emit(project, checks, target_name, receipts=receipts,
+                     diagnostic=diagnostic, graded_video_sha256=graded_video_sha256)
 
     checks = [{"id": "_video", "ok": True, "severity": "INFO", "path": str(final)}]
 
@@ -517,17 +613,15 @@ def qc(project: Path, target: str = "") -> dict:
             "severity": "FAIL",
             "msg": f"final.mp4 not found at {final}",
         })
-        return _emit(project, checks, target_name)
+        return emit(checks)
 
     # 2) file size
-    native_sha = ""
-    if expected_aspect == "16:9":
-        try:
-            native_sha = _file_sha256(final)
-        except OSError:
-            checks.append({"id": "native_output_hash", "ok": False, "severity": "FAIL"})
-            return _emit(project, checks, target_name)
-    size = final.stat().st_size
+    try:
+        input_sha = _file_sha256(final)
+        size = final.stat().st_size
+    except OSError:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL"})
+        return emit(checks)
     checks.append({
         "id": "file_size", "ok": size >= MIN_FILE_BYTES,
         "severity": "FAIL" if size < MIN_FILE_BYTES else "PASS",
@@ -543,23 +637,27 @@ def qc(project: Path, target: str = "") -> dict:
         "severity": "FAIL" if not parse_ok else "PASS",
     })
     if not parse_ok:
-        return _emit(project, checks, target_name)
+        return emit(checks)
 
     streams = meta.get("streams", [])
-    fmt = meta.get("format", {})
-    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    video = primary_video_stream(meta) or {}
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    coverage = video_timeline_check(final, meta)
+    checks.append(coverage)
+    if not coverage["ok"]:
+        return emit(checks)
 
     width = video.get("width", 0)
     height = video.get("height", 0)
-    duration = float(fmt.get("duration", "0"))
+    duration = coverage["media_end_s"] - coverage["media_start_s"]
+    picture_duration = coverage["video_end_s"] - coverage["video_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
         int(width or 0), int(height or 0), expected_w, expected_h, expected_aspect))
 
     # 6) duration
-    checks.append(duration_check(project, duration))
+    checks.append(duration_check(project, picture_duration))
 
     # 7) video codec
     vcodec = video.get("codec_name", "")
@@ -569,11 +667,12 @@ def qc(project: Path, target: str = "") -> dict:
         "value": vcodec,
     })
 
-    # 8) audio present
-    has_audio = bool(audio)
+    # 8) current account production needs one actual audible mixed track.
+    quality_required = current_video_quality_required(project)
+    has_audio = bool(audio) and (not quality_required or sum(s.get("codec_type") == "audio" for s in streams) == 1)
     checks.append({
         "id": "audio_present", "ok": has_audio,
-        "severity": "WARN" if not has_audio else "PASS",
+        "severity": ("FAIL" if quality_required else "WARN") if not has_audio else "PASS",
     })
 
     # 9) audio codec
@@ -655,7 +754,7 @@ def qc(project: Path, target: str = "") -> dict:
     # hard failure for a project that declares an account (A/B) and a warning
     # for the historical samples, which predate the rule and are not re-graded
     # retroactively.
-    measured = check_real_source_duration(project, output_duration_s=duration,
+    measured = check_real_source_duration(project, output_duration_s=picture_duration,
                                           min_ratio=real_floor)
     required = evidence_mode in {"EXPLANATORY", "EVIDENCE_LED"}
     if measured["state"] == RSD_PASS:
@@ -681,6 +780,23 @@ def qc(project: Path, target: str = "") -> dict:
                  "provenance remain separately required"),
     })
 
+    if quality_required:
+        from contentops.accounts import load_named_account
+        from contentops.media.storyboard_adapter import current_roll_authority
+        try:
+            profile = load_named_account(ROOT, _account_slug(project))
+            script_data = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
+            if not current_roll_authority(project, ROOT, script_data):
+                raise ValueError("CURRENT_AB_ROLL_REQUIRED")
+            checks.extend(account_composition_checks(project,sb,measured,picture_duration,profile=profile))
+            checks.append(account_static_hold(final, profile=profile, picture_s=picture_duration))
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError):
+            checks.append({"id":"account_dna_roles", "ok":False,"severity":"FAIL",
+                           "detail":"current account and actual typed storyboard evidence required"})
+        from assemble_easel import _looped_bgm_span
+        audio_span = _looped_bgm_span(final, env=dict(os.environ), picture=coverage) if has_audio else {"ok":False,"code":"NARRATION_AUDIO_STREAM_REQUIRED"}
+        checks.append({**audio_span,"id":"narration_audio_timeline", "severity":"PASS" if audio_span.get("ok") else "FAIL"})
+
     missing_prov = [i for i, s in enumerate(shots)
                     if not s.get("source") or not s.get("source_type")]
     checks.append({
@@ -701,7 +817,7 @@ def qc(project: Path, target: str = "") -> dict:
         vol = audio_is_not_silence(final)
         checks.append({
             "id": "voice_not_silence", "ok": vol["ok"],
-            "severity": "WARN" if not vol["ok"] else "PASS",
+            "severity": ("FAIL" if quality_required else "WARN") if not vol["ok"] else "PASS",
             "max_volume_db": vol["max_volume_db"],
             "mean_volume_db": vol["mean_volume_db"],
         })
@@ -733,10 +849,21 @@ def qc(project: Path, target: str = "") -> dict:
                 if str(asset.get("type") or "").lower() not in REAL_SOURCE_TYPES:
                     continue
                 rel = asset.get("repo_path")
-                target = (ROOT / rel) if rel else (project / str(asset.get("path") or ""))
-                if rel or asset.get("path"):
-                    if target.is_file():
+                from contentops.media.recording_derivative import (raw_recording, recording_path,
+                                                                   derivative_recording, verify_registered)
+                from contentops.media.media_paths import checked_asset_path
+                if raw_recording(asset):
+                    continue
+                try:
+                    target = checked_asset_path(rel,repo_root=ROOT,project_root=project) if rel else project / str(asset.get("path") or "")
+                    if derivative_recording(asset):
+                        verify_registered(project,ROOT,asset,require_ledger=True)
+                    elif recording_path(target,project):
+                        continue
+                    if (rel or asset.get("path")) and target.is_file():
                         declared += 1
+                except (OSError,ValueError,RuntimeError,KeyError,TypeError):
+                    continue
         except (OSError, ValueError):
             declared = 0
     checks.append({
@@ -773,11 +900,19 @@ def qc(project: Path, target: str = "") -> dict:
     })
 
     if expected_aspect == "16:9":
-        checks.append(_native_full_decode(final, native_sha))
-    return _emit(project, checks, target_name)
+        checks.append(_native_full_decode(final, input_sha))
+    try:
+        current = _file_sha256(final) == input_sha
+    except OSError:
+        current = False
+    if not current:
+        checks.append({"id": "graded_video_identity", "ok": False, "severity": "FAIL",
+                       "code": "MEDIA_CHANGED_DURING_QC"})
+    return emit(checks, graded_video_sha256=input_sha if current else None)
 
 
-def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
+def _emit(project: Path, checks: list[dict], target_name: str = "", *,
+          receipts: Path, diagnostic: bool, graded_video_sha256: str | None = None) -> dict:
     severity_rank = {"FAIL": 3, "WARN": 2, "INFO": 1, "PASS": 0}
     overall = "PASS"
     for c in checks:
@@ -798,6 +933,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
         "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "video": checks[0].get("_video", "") if checks else "",
         "overall": overall,
+        "graded_video_sha256": graded_video_sha256,
         "checks": [{k: v for k, v in c.items() if not k.startswith("_")} for c in checks],
     }
 
@@ -808,7 +944,7 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
     # contract instead of two vocabularies for the same verdict.
     from contentops.media.qc_canonical import canonical_qc_report
 
-    graded_video = target_name if "." in target_name else f"{target_name}.mp4"
+    graded_video = Path(checks[0]["path"]).name if checks and checks[0].get("path") else f"{target_name}.mp4"
     canonical = canonical_qc_report(
         out,
         repo_root=ROOT,
@@ -820,13 +956,19 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
                          else relative_label(project))
     out = canonical
 
+    if diagnostic:
+        out.update({"diagnostic_only": True, "production_ready": False,
+                    "publish_authorized": False,
+                    "receipt_scope": "project://" + receipts.relative_to(project).as_posix()})
     suffix = f"-{target_name}" if target_name else ""
-    json_path = project / "receipts" / f"qc-report{suffix}.json"
-    md_path = project / "receipts" / f"qc-report{suffix}.md"
+    json_path = receipts / f"qc-report{suffix}.json"
+    md_path = receipts / f"qc-report{suffix}.md"
     json_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
 
     lines = [f"# QC Report — {project.name}", "", f"**Video**: `{target_name}`", "", f"**Overall**: `{overall}`", ""]
     lines.append(f"**Checked at**: {out['checked_at']}")
+    if out.get("graded_video_sha256"):
+        lines.append(f"**Graded video SHA-256**: `{out['graded_video_sha256']}`")
     lines.append("")
     lines.append("| Check | Status | Severity | Detail |")
     lines.append("|---|---|---|---|")
@@ -838,7 +980,6 @@ def _emit(project: Path, checks: list[dict], target_name: str = "") -> dict:
         lines.append(f"| {c['id']} | {status} | {sev} | {detail} |")
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    print(json.dumps(out, indent=2, ensure_ascii=False))
     return out
 
 
@@ -862,6 +1003,9 @@ def _md_value(value, project: Path):
 
 
 def main() -> int:
+    # This CLI emits UTF-8 JSON even when piped from a legacy console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("project", help="project dir, e.g. projects/easel-review")
     p.add_argument("--video", default="",
@@ -869,7 +1013,8 @@ def main() -> int:
     args = p.parse_args()
     project = resolve_project(args.project)
     result = qc(project, target=args.video)
-    return 1 if result.get("overall") == "FAIL" else 0
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 1 if result.get("state") == "BLOCKED" or result.get("overall") == "FAIL" else 0
 
 
 if __name__ == "__main__":

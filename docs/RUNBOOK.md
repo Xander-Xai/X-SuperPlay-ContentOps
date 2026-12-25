@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-25. Use platforms.py route, project adaptation, STRICT production, then video_deliver.py plan/pack for just the selected platform. Supply this episode’s signed script/platform-copy.json. See [the platform matrix §4](DUAL-LINE-PLATFORM-MATRIX.md). Local packaging is not account access.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
 > Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
@@ -132,8 +133,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 opinion and `--confirm`; there is no `--force`. Editing any research artifact
 after signing makes the receipt `STALE`. This is the 8th VIDEO / 6th
 GRAPHIC_TEXT gate in `production_gates.py`, and `copy_review.py --approve`
-refuses to record a copy decision without it. Direct `m5_production.py` /
-`produce_video.py` runs remain diagnostic and outside the gate, as before.
+refuses to record a copy decision without it. Formal production is only `make_content.py run --mode STRICT`; direct M5 CLI is pronunciation-check only, and the direct producer accepts explicit local diagnostic mode only.
 
 ## 4. Prepare source assets
 
@@ -159,11 +159,7 @@ projects/my-video/
 
 ## 4.1 Stable production entry (required for real production)
 
-`produce_video.py` and `m5_production.py` are low-level/diagnostic paths. They
-do not require an account, an approved copy, an asset shortfall decision or a
-bookend decision. A run that skips those steps still renders, but silently
-degrades to Windows SAPI, no digital human and
-`receipts/motion-stage.json: NOT_CONFIGURED`.
+`make_content.py run --mode STRICT` is the sole formal entry. Direct `produce_video.py` accepts only explicitly local `--diagnostic --mode AUTO/REVIEW`, without credentials, online narration/avatar generation or overwriting approved production. Direct M5 CLI is read-only pronunciation checking. The old audio-first, evidence-package and motion-film producers are retired; their records remain.
 
 Use the single stable entry. It asks seven gates, records the answers, and writes
 the load-bearing `account_slug` block that makes account DNA drive the cloned
@@ -200,7 +196,8 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  `SILICONFLOW_API_KEY` for the account-bound ASR backcheck, the Huashu runtime
+  independently authorized ASR detector evidence for account-bound production
+  (explicit owner-reviewed pinned local Whisper runtime plus existing authorized narration; missing inputs block, no key authorizes audio upload), the Huashu runtime
   and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
@@ -270,11 +267,11 @@ Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
 QC is not publishing permission (ADR-005).
 
-The `asr_backcheck` stage transcribes the narration and compares it with the
-spoken script. With no `SILICONFLOW_API_KEY` it reports `SKIPPED` — that is not a
-pass. A coverage failure blocks human review; a pass never approves anything. See
-[ASR-BACKCHECK.md](ASR-BACKCHECK.md) for the model id, endpoint override and the
-comparison rules.
+The default `asr_backcheck` stage reports `SKIPPED`, with no network request,
+even when a provider key exists. Account-bound production blocks before new
+voice/provider work; the required detector still needs an independently
+accepted local or authorized route. A transcript never approves pronunciation
+or production. See [ASR-BACKCHECK.md](ASR-BACKCHECK.md).
 
 To explicitly import a local folder of images or videos for a preview, pass
 `--assets`:
@@ -501,7 +498,7 @@ python scripts\platform_adapt.py plan --project projects\my-video --platform bil
 python scripts\video_deliver.py plan   --project projects\my-video
 python scripts\video_deliver.py pack   --project projects\my-video --thumbnails
 python scripts\video_deliver.py status --project projects\my-video
-python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url>
+python scripts\video_deliver.py record --project projects\my-video --platform douyin --url <real-url> --confirmed-by <name> --published-at <ISO-time> --artifact-sha256 <sha256> --confirm
 python scripts\platform_delivery.py list
 python scripts\graphic_brief.py --help
 python scripts\gzh_deliver.py --help
@@ -589,12 +586,23 @@ V1 does **not** auto-publish, and neither does the delivery layer. Open the
 render in `final/` — the V1 engine writes `final/easel.mp4` (plus
 `final/fallback.mp4` when the diagnostic engine ran), and the gated production
 path (`make_content.py` → `produce_video.py` / `m5_production.py`) writes
-`final/<slug>.mp4`. Review it, then either upload through each platform's
-creator UI yourself and run
-`video_deliver.py record --platform <id> --url <real-url>`, or run
-`video_deliver.py dispatch` with an operator grant and record the URL afterwards.
-`video_deliver.py pack` accepts the first non-`before` `*.mp4` in `final/`, so it
-does not depend on the file name. A tool exit is not a publication; the URL is.
+`final/<slug>.mp4`. For each independently prepared account/platform slot, review the exact current
+video, contact sheet and platform copy. Complete the existing human-review scorecard
+with a named reviewer/time, all eight scores, total >= 80, no hard fail,
+decision and state APPROVED, and production_ready true. Never copy old approval
+or fill digests by hand. The program checks the selected current STRICT output,
+technical/visual evidence and source/Bundle/copy identities; old or changed receipts
+need renewed review.
+
+Use `video_deliver.py pack --thumbnails` for the local package, then the native editor
+yourself. `video_deliver.py status`, the mother adaptation index and `ops_brief.py`
+read the same authority and show the next action, not a separate stage counter.
+After genuine manual publication, use `record` with all arguments shown above;
+it records named operator evidence only, not network readback. An unrecognized
+share link or unsupported work URL form requires manual reconciliation. Existing
+unknown or stale delivery/publication evidence must be checked before any retry.
+The optional `status --metrics-dir` reads the existing authorized same-age index;
+missing observations stay UNKNOWN. Never infer publication from a tool exit.
 
 ## 7.1 X daily operations
 
@@ -876,3 +884,181 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+**Inspect media coverage before handoff.** `qc_video.py --video <name>.mp4` and `video_deliver.py plan/pack/status` re-read actual picture timestamps; `VIDEO_TIMELINE_INCOMPLETE` requires a new render, not a longer container header. For a declared music/native-bed mix, incomplete or missing timed audio blocks before replacing the existing final, also after subtitle burn. An intentionally mute storyboard remains mute. The native-bed mixer takes existing declared source files only; its listening and permission checks are separate.
+
+For `UPSTREAM_CURRENT_RUN_OUTPUT_REQUIRED`, do not reuse the old runtime `outputs/<topic>/final.mp4`: the renderer returned but did not create this attempt's file. Restore only missing declared inputs or rerun normally; the adapter keeps the prior project final and previously existing historical intermediate. For `COMPOSE_INPUT_CHANGED` or `M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED`, reopen the current storyboard/selected material and start a new run; no old review is transferred. `compose.json` includes the successful attempt ID, exact used-input digests and promoted output digest. Only this attempt's temporary intermediates are cleaned.
+
+When VIDEO_PROJECT_BUSY, another cooperating local writer or packer owns this project; do not start duplicates or delete its lock. VIDEO_PRODUCTION_RECOVERY_REQUIRED means an interrupted producer was detected: rerun the original producer after reviewing intended inputs; it restores the previous canonical edition before any new work. Old/advisory receipt versions lacking the final-identity binding require a current complete run. An avatar-native-horizontal refusal requires a separately approved portrait/no-bookend choice or genuinely implemented native landscape bookends, never turning a requested feature silently off. Independent QC now uses the same project lock; preserve the separate diagnostic/approved-edition boundary.
+
+### Evidence-led visual design (video, before a formal render)
+
+After the existing pre-copy research and creator-Grill Me approval, decide
+what each beat teaches or proves. A concept explanation can use an original
+mathematical diagram with trusted definitions and reproducible values; a tool
+experiment uses its actual source/command output or a rights-cleared recording,
+not an invented UI. Keep the account DNA and the same visual objects across
+related steps. Use a separate native horizontal/vertical layout only where
+declared; never stretch or blur a portrait slide into native landscape.
+
+For an internal visual-treatment diagnostic, an explicitly provisioned pinned
+HyperFrames 0.8.222 can use its own `init --skip-skills --skip-transcribe`,
+local fonts and GSAP, `check` with key times, and `render --format png-sequence`
+with no audio inputs. Encode only those actual frames with `-an` if a silent
+review file is needed. Draft #423 connects the explicit, independently supplied
+short export to the existing M5 motion/asset/storyboard chain: choose
+`motion.backend: hyperframes`, an explicit `motion.shot_plan` and the import
+contract in [Animation specification](PRD-ANIMATION-SKILLS-INTEGRATION.en.md).
+The adapter verifies bytes, sources, rights declarations, native dimensions
+and silent 30fps frames; it does not execute HTML or attest to the export's
+renderer. The current media-use pin supplies no general video execution grant. Do not create an unreviewed competing production path, call
+TTS/music/effects, or run arbitrary downloaded compositions; keep the project
+local and separate from publication. Check actual decoded phone-width frames,
+math glyphs, transitions, evidence overlays and visual dwell time before
+asking a human to judge. A missing installed runtime is BLOCKED.
+
+When `AUTO_MOTION_SEMANTIC_TOO_DENSE` occurs, use the already supported
+`visual_shots` arrangement to give each named operation its own timed beat,
+or an explicitly planned trusted-definition math clip. Auto motion no longer
+maps attention/Transformer text to unrelated LoRA, quantization or VRAM labels;
+it cannot infer an attention matrix or a Q→K→V process from a list of names.
+The current Manim/Remotion clip paths still require real native-landscape
+capability verification before being selected for a Bilibili native slot.
+
+
+### Draft #423: cue preparation and exact listening
+
+For a newly allocated video platform slot or shared-Bundle video, after Grill Me,
+research and copy review, inspect every cue in the existing reviewed
+`script/lines.json` (or the legacy direct `script/script.json`). Record
+`pronunciation: []` if no exception was identified, otherwise e.g.
+`[{"anchor":"这一行","reading":"zhè yì háng","reason":"matrix row"}]`.
+“行走 / xíng” has its own cue, never a global replacement. Anchors must occur
+once in the spoken string and cannot overlap; the narration and written caption
+are not rewritten. Technical names and versions may use the same scoped rule.
+
+For subtitles, record `caption_zh` and `caption_en` in the reviewed beat;
+the bridge builds the single-line combined caption as `中文 / English`.
+A specifically reviewed single-language exception is `caption_exception`
+plus the one available language. Drafts must not be truncated or rendered in
+a tiny font; shorten/split the beat and re-review if the target native layout
+cannot fit. Both supplementary language SRTs use the same measured timeline.
+Every cue has exactly one positive, ordered, nonoverlapping interval, and the
+strict combined ASS burn refuses overlap/collapse/line wraps. No claim of
+translation accuracy or mobile legibility is made by these mechanical checks.
+
+`make_content.py answer --narration existing` selects an explicit local recording
+at `assets/voice/reviewed-input.wav` and related metadata at
+`receipts/reviewed-narration.json` (project-local, do not commit). Its existing
+receipt format requires `sha256`, `text_sha256` and measured `lines` with
+matching `line_id`, `start`, `duration`. For a declared special reading,
+`m5_production.py <project> --check-pronunciation --narration-audio <file> --narration-receipt <file>`
+prints the exact review material (not an approval); a real listener must supply
+`pronunciation_review` containing the returned review material, method
+`HUMAN_LISTENING`, decision `ACCEPTED`, name and timezone-aware `reviewed_at`.
+Never invent reviewer identity, audio or listen time. SAPI/MiniMax have no
+verified cue override in this candidate; declared special readings block both
+providers rather than silently guessing. Changing cue, timing, actual audio
+or current subtitle tracks invalidates the prior applicable proof. This is the
+binding/checking mechanism, not an acoustic correction or approval of a real
+voice.
+
+Until the independently authorized detector path is supplied, account production
+remains blocked even with a valid named listening receipt; these are distinct
+gates. Existing historical scenes without this opt-in remain readable as
+historical evidence, not newly verified work.
+
+
+### Draft #423 A/B-roll placement contract (SPEC)
+
+See [SPEC-VIDEO-AROLL-BROLL.md](SPEC-VIDEO-AROLL-BROLL.md). The reviewed
+`script/lines.json` may carry an ordered `visual_shots` alongside narration
+beats. For a new native video platform slot, declare each placement's unique
+shot ID, cue ID, primary/supplementary role (`roll: A_ROLL | B_ROLL`),
+`visual_role: proof | demo | explain | context | transition`,
+`motion_mode: SOURCE | ANIMATE` and why it matters (`visual_focus`). Keep
+the asset mapping in the existing `script/asset-map.json`; the bridge must
+carry the exact authored shots. A faceless technical explanation can have a
+continuous A-roll diagram; B-roll is optional when it would add no value.
+A stock clip may supply context or transition only, never act as the primary
+visual or claim evidence. Proof requires current factual evidence support,
+an actual asset permitted for display, and matching claims. The old intake
+crop declaration does not prove the real source is redacted. In this batch,
+SOURCE is kept unchanged and ANIMATE is the only requested rendering subset;
+only actual current selected media can populate the final storyboard. Actual
+video source windows are checked from decoded frames before assembly; a
+short clip must not be padded as a longer demonstration. Explicit visual
+clips use the reviewed narration spine (dub), not accidental source audio.
+An asset, current source window or reviewed shot change invalidates handoff.
+This is a local engineering contract. Physical silent recording derivatives
+are now connected in this Draft; authentic recordings, actual rights and
+human review, stock downloads, voiced works and platform acceptance remain
+separate owner-controlled checks.
+
+#### AB05 recording → reviewed visual (Draft #423)
+
+Use the existing private/local project for the target platform. The 1024
+account permits cropped recordings; Future Intelligence still forbids manual
+recordings. First admit the actual owner-supplied recording, with a verified
+current claim and what it shows; next materialize the selected crop and
+range, e.g.:
+
+```sh
+python scripts/ingest_recording.py --project <local-project> --file <owner-recording> --claim C-01 --source-ref <recorded-source> --crop 32,24,64,48 --in-ms 500 --out-ms 2500
+python scripts/ingest_recording.py --project <local-project> --derive-from <raw-id> --in-ms 1000 --out-ms 2500 --redact 16,12,16,16
+```
+
+Coordinates are even pixels (redactions relative to the cropped frame).
+Use an explicitly prepared non-rotated, square-pixel, zero-origin CFR
+recording; unknown/variable timing is blocked in this contract. The
+derivative is silent; the project narration remains the separate spine.
+Preview the exact complete clip and inspect the returned `unapproved_review_template`;
+the creator fills the existing rights-review record at the suggested local path:
+real reviewer/date, actual media license and complete privacy, semantic
+context and inclusion-rights confirmations. Never auto-fill true. Then:
+
+```sh
+python scripts/ingest_recording.py --project <local-project> --register-cut <derived-id> --review-evidence receipts/recording-derivatives/<derived-id>.review.json
+```
+
+Use the admitted derived ID in the existing asset map and a SOURCE
+placement for its reviewed claim. No raw image, no original recording audio,
+no alternate filename pretending to be reviewed. Changed source/claim,
+privacy review, recipe or rendered bytes invalidates the existing authority.
+Real footage and complete author review are still required; this does not
+authorize publishing.
+
+
+#### AB06 offline stock B-roll selection (Draft #423)
+
+Author a current B_ROLL context/transition SOURCE shot before seeking a
+supplement. Plan without external requests, then provide an independently
+lawfully obtained local silent clip/image and its exact public source identity:
+
+```sh
+python scripts/make_content.py broll --project <local-project> --action plan --shot-id <shot> --seconds 1 --kind video --keyword "<visual purpose>"
+python scripts/make_content.py broll --project <local-project> --action import --file <local-silent.mp4> --provider pexels_videos --provider-id <source-id> --source-url <official-page> --author "<credited creator>" --license Pexels-License --shot-id <shot> --seconds 1
+python scripts/make_content.py broll --project <local-project> --action review --asset-id <asset-id> --shot-id <shot> --seconds 1
+python scripts/make_content.py broll --project <local-project> --action select --asset-id <asset-id> --shot-id <shot> --seconds 1 --review-evidence <project-local-review>
+```
+
+The reviewer fills the returned unapproved rights template only after
+watching the whole actual clip, confirming third-party rights, relevant
+placement and absence of misleading endorsement/standalone distribution.
+No auto-signing, source audio, padding, repeated stock video or proof/demo
+substitution; actual layout, bytes and window must match. The canonical
+asset-map and authored shot are updated together; pending unused inventory
+does not change the current film. A changed clip, cue, rights or selection
+revokes the handoff. Real provider API access and downloading are blocked in
+this release; offline tests and manually supplied material are not a live
+provider or platform acceptance.
+
+#### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
+
+`account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).
+
+#### AB07 local ASR / 本地口播检测 (Draft #423)
+
+For current accounts, prepare the one reviewed local runtime and the exact permitted `reviewed-input.wav` plus `reviewed-narration.json` using [ASR-BACKCHECK](ASR-BACKCHECK.md). `make_content check` enforces both; the current cue helper can provide unsigned local-ASR source material. No online TTS/ASR or native-shot sound is enabled. Actual complete-video listening remains independently signed. The current A/B plan includes account `dna_role`; actual verified recording share and measured static holds are hard gates, and the creator reviews any default composition drift. Do not call a silent clip or typed receipt a publishable work.
+
+Final A/B-roll handoff: see [SPEC §9–10](SPEC-VIDEO-AROLL-BROLL.md). Use the existing project-local reviewed narration and exact offline detector before formal composition; arbitrary/natively mixed source audio cannot replace it. Native speaking-camera audio requires an authorized continuous original plus real synchronization acceptance. Five platform types / eight account targets have local/manual workflow contracts only; verified native drafts 0/5 and live targets 0/8. Owner performs the native editing/publish, then supplies actual identifiable URL/time and same-age observations. No automatic website, upload, publication, paid or interaction action is enabled.

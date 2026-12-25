@@ -138,7 +138,7 @@ def verify_delivery_grant(grant: dict[str, Any], *, video_sha256: str,
     if str(grant.get("video_sha256") or "").strip() != video_sha256:
         reasons.append("GRANT_DIGEST_MISMATCH")
     scope = grant.get("scope")
-    if scope is not None and str(scope) != "draft_only":
+    if scope != "draft_only":
         reasons.append("GRANT_SCOPE_NOT_DRAFT")
     if grant.get("publish_authorized") is True:
         reasons.append("GRANT_CLAIMS_PUBLISH_AUTHORITY")
@@ -255,6 +255,7 @@ def authorize(
     package_state: str,
     publish_authorized_claim: bool = False,
     execute_requested: bool = False,
+    draft_requested: bool = False,
     grant: dict[str, Any] | None = None,
     cookie_ready: bool = True,
     cookie_expected: str = "",
@@ -289,6 +290,20 @@ def authorize(
     reasons: list[str] = []
     conditions: list[str] = []
 
+    # CLI options describe vendor capabilities, not a verified platform/account
+    # grant. In the current registry no video target has an accepted draft path.
+    from .registry import load_platforms
+
+    registry = load_platforms(Path(__file__).resolve().parents[3])
+    registered = registry.get(platform_id)
+    if not (registered and registered.publish_mode == "DRAFT_ONLY"
+            and registered.draft_support == "WEIGHT_PLATFORM_DRAFT"):
+        reasons.append("PLATFORM_DRAFT_NOT_VERIFIED: use local package and manual editor")
+    if (not draft_requested or not video_specs.spec(platform_id).get("supports_draft")
+            or (grant or {}).get("scope") != "draft_only"):
+        reasons.append("DRAFT_ONLY_BOUNDARY: a draft grant can never authorize immediate publication")
+    if package_state != "READY_FOR_HANDOFF":
+        reasons.append("PACKAGE_NOT_READY: current approval and QC required")
     if not entry.get("execute"):
         reasons.append("NO_EXECUTION_GRANT: 授权文件未对本站点开启 execute")
         conditions.append("grant.platforms.%s.execute=true" % platform_id)
@@ -336,6 +351,43 @@ def resolve_category(
     return "", "unresolved"
 
 
+def canonical_video_url(platform_id: str, url: str) -> str | None:
+    """Offline recognition of known direct work links, never a remote readback.
+
+    Core video IDs follow the existing metric-intake/backfill contracts.
+    Short/share URLs have no locally proven work identity. No request is
+    made to expand links or read a platform.
+    """
+    import re
+    from urllib.parse import urlsplit
+
+    try:
+        value = urlsplit(str(url or "").strip())
+        if (value.scheme != "https" or value.username or value.password
+                or value.port is not None or value.fragment or not value.hostname):
+            return None
+        host, path = value.hostname, value.path.rstrip("/")
+    except (ValueError, TypeError):
+        return None
+    if platform_id == "bilibili" and host == "www.bilibili.com" and re.fullmatch(r"/video/BV[0-9A-Za-z]{10}", path):
+        return "https://"+host+path
+    if platform_id == "douyin" and host == "www.douyin.com" and re.fullmatch(r"/video/[0-9]{1,24}", path):
+        return "https://"+host+path
+    if (platform_id == "xiaohongshu_video" and host == "www.xiaohongshu.com"
+            and re.fullmatch(r"/(?:explore|discovery/item)/[0-9a-f]{24}", path)):
+        return "https://"+host+"/explore/"+path.split("/")[-1]
+    if platform_id == "youtube" and host == "youtu.be" and re.fullmatch(r"/[A-Za-z0-9_-]{11}", path):
+        return "https://"+host+path
+    # Official Kuaishou docs show /short-video/<encrypted video ID>. This is
+    # conservative local direct-URL syntax recognition, never live readback.
+    if (platform_id == "kuaishou" and host == "www.kuaishou.com"
+            and re.fullmatch(r"/short-video/[A-Za-z0-9]{8,32}", path)):
+        return "https://"+host+path
+    # Channels still lacks an independently documented direct public-work
+    # identity in this local contract. Never expand a shared link automatically.
+    return None
+
+
 def record_publication(
     platform_id: str,
     url: str,
@@ -375,17 +427,25 @@ def record_publication(
             "reasons": [f"URL_HOST_MISMATCH: {host or '空'} 不属于 {platform_id}（应为 {'/'.join(allowed)}）"],
         }
 
+    canonical = canonical_video_url(platform_id, candidate)
+    if canonical is None:
+        return {"accepted": False, "state": REFUSED,
+                "reasons": ["VIDEO_WORK_URL_UNVERIFIED: provide a direct work URL, not a homepage or short/share link"]}
+    import math
     snapshot: dict[str, Any] = {}
     if metrics:
         for key, value in metrics.items():
             if isinstance(value, (int, float)) and not isinstance(value, bool):
+                if not math.isfinite(value) or value < 0:
+                    return {"accepted": False, "state": REFUSED,
+                            "reasons": ["VIDEO_METRIC_INVALID: count must be finite and non-negative"]}
                 snapshot[str(key)] = value
 
     return {
         "accepted": True,
         "state": URL_RECORDED,
         "platform_id": platform_id,
-        "url": candidate,
+        "url": canonical,
         "host": host,
         "metrics": snapshot,
         "metrics_note": (

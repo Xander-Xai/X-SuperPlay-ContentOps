@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> 最后验证：2026-12-22。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。本页中英验证日相同。
+> 最后验证：2026-12-25。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 与 `docs/SPEC-VIDEO-AROLL-BROLL.md` 是已跟踪的非 Tier-1 契约；两者均进入文档索引及 `config/docs/doc-freshness.json`。A/B-roll 映射含已有录屏、派生、M5 及图库路径。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。本页中英验证日相同。
 
 > 本仓库如何防止文档说谎。规则是机械的，不是口号：每份被跟踪的文档都写明它是在哪一天
 > 对着哪个提交核验的，而一旦它描述的代码在那之后发生变更，CI 就会失败。
@@ -163,3 +163,5 @@ python scripts/check_doc_freshness.py --json
 - **每月：** 对着 GitHub 实时状态完整重读一遍 Tier-1 文档集 —— 2026-11-12 那一轮
   （issue、PR、分支、tag、保护规则、CI、套件数量）就是模板。
 - **每季度：** 删除不再值得保留的文档。删除优先于扩展。
+
+AB07: `ASR-BACKCHECK.md` 与 A/B-roll SPEC 的代码追溯已纳入本地 ASR adapter、M5 ASR 与当前审签/选片门（2026-12-25，Draft #423）。

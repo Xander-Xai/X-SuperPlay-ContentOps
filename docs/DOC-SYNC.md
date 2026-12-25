@@ -2,7 +2,7 @@
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> Last verified: 2026-12-22. `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` is a tracked non-Tier-1 contract. A code move under its globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
+> Last verified: 2026-12-25. Both `docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` and `docs/SPEC-VIDEO-AROLL-BROLL.md` are tracked non-Tier-1 contracts; their code paths are registered in `config/docs/doc-freshness.json` and both appear in the documentation index. The A/B-roll entry includes the existing recording, derivative, M5, stock-media and local ASR/quality paths. A code move under their globs after this date fails `check_doc_freshness.py`. The Chinese mirror of this page carries the same date.
 
 > How this repository keeps its documents from lying. The rule is mechanical, not
 > aspirational: a tracked doc carries the date it was verified against, and CI
@@ -170,3 +170,10 @@ worse than a red one, because it moves the lie into the machine-checked column.
   is the template.
 - **Quarterly:** delete documents that no longer earn their place. Delete before
   Expand.
+
+
+The video A/B-roll SPEC track also covers the stock-selection adapter, its
+canonical authoring/preflight/production entry points and current-review input
+identity. An unselected candidate is not a production or publication claim.
+
+AB07: `ASR-BACKCHECK.md` 与 A/B-roll SPEC 的代码追溯已纳入本地 ASR adapter、M5 ASR 与当前审签/选片门（2026-12-25，Draft #423）。

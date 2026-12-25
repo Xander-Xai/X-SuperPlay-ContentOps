@@ -83,6 +83,26 @@ def build_design(*, brief: Dict[str, Any], account: Dict[str, Any], platform: st
     intent = brief.get("intent") if isinstance(brief.get("intent"), dict) else {}
     _require_human_approval(brief, intent)
 
+    authority = None
+    current_account = intent.get("account_id")
+    if brief.get("schema") == "contentops.content-brief/v1" or current_account:
+        supplied = account.get("slug") or account.get("account_id")
+        if supplied != current_account or intent.get("target_pipeline") != "VIDEO":
+            raise WorkflowError("DESIGN_ACCOUNT_OR_LINE_MISMATCH", "approved brief and selected VIDEO account must agree")
+        from contentops.accounts import load_named_account, account_kind, VIDEO
+        try:
+            authority = load_named_account(ROOT, current_account)
+            if account_kind(authority) != VIDEO:
+                raise ValueError("VIDEO_ACCOUNT_REQUIRED")
+        except (OSError, ValueError, TypeError) as exc:
+            raise WorkflowError("DESIGN_ACCOUNT_OR_LINE_MISMATCH", str(exc)) from None
+    if authority is not None:
+        requested_profile = account.get("profile") or {}
+        if not isinstance(requested_profile, dict) or requested_profile.get("account_id", current_account) != current_account:
+            raise WorkflowError("DESIGN_ACCOUNT_OR_LINE_MISMATCH", "supplied profile belongs to another account")
+        # The profile passed by a caller is not an editable authority for a signed brief.
+        profile = authority.get("profile") or {}
+        account = {**authority, "profile": {**profile, "account_id": current_account}}
     audience = validate_audience(plan_audience(account, brief))
     route = brief.get("route") if isinstance(brief.get("route"), dict) else {}
     strategy = validate_strategy(choose_strategy(
@@ -90,7 +110,7 @@ def build_design(*, brief: Dict[str, Any], account: Dict[str, Any], platform: st
         intent.get("evidence_status") or "verification_required",
         has_real_material=bool(intent.get("source_artifact_refs")),
     ))
-    constraints = constraints_for(platform, ROOT / "config" / "registry" / "platforms.json")
+    constraints = constraints_for(platform, ROOT / "config" / "registry" / "platforms.json", account=authority)
     target = validate_target(
         {"aspect_ratio": constraints["aspect_ratio"], "duration_target_sec": target_sec},
         constraints,
@@ -104,8 +124,8 @@ def build_design(*, brief: Dict[str, Any], account: Dict[str, Any], platform: st
         "platform": constraints,
         "target": target,
         "duration": duration,
-        "production_ready": False,
-        "note": "design plan only; script, copy review and human gate follow",
+        "production_ready": False, "publish_authorized": False,
+        "note": "design plan only; actual cue timings, script, native slots and human gate follow",
     }
 
 

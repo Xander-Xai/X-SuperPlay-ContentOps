@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> 最后验证：2026-12-25。正式质检 PASS 绑定所选文件的实际字节。可解码、真实显示画幅符合要求，仅是技术检查，不代替镜头与听审、真人审核或平台验收。
 > 最后验证：2026-12-13——未新增评分项；失败或未知的付费请求不能被静默重建，成功状态只有在产物已持久化（原生 T2A）或任务引用完好（H3）时才会记录。
 > 最后验证：2026-12-12（整合分支）——未新增质量评分项；三项硬门行为收紧：被人审拒绝的派生素材在 derived 短路前判为 `REJECTED`；媒体类型按文件核验（图片嗅探 / ffprobe），错标文件不能通过；每个证据 beat 写自己的回执。
 > 最后验证：2026-12-11（P0 安全分支）——未新增质量评分项；防重复计费（P0-07）与仅消费 approved Bundle（V7）属于硬性生产门，不进入评分。
@@ -21,11 +22,21 @@ translation_status: synced
 
 | 门控 | 要求 |
 |---|---|
-| 分辨率 | ≥1080p |
+| 分辨率与画幅 | 默认 1080×1920、9:16；明确声明 B 站原生横版时为 1920×1080、16:9，裁切或模糊补边不能冒充原生版 |
 | 帧率 | ≥30fps |
 | 音频 | 48kHz / 立体声 |
 | 时长 | ≤5min（短视频标准） |
 | 字幕 | 正确显示，无遮挡 |
+
+本轮视频链候选（#423）使生产与两个 QC 入口复用同一项目 OS 锁。M5 在
+同进程对当前成片质检，校验函数返回与新落盘回执一致。若项目已经持有生产或
+真人审核回执，独立质检在 `work/video-transactions/quality/` 留单独诊断证据，
+不改写正式回执。并发写入拒绝；生产异常退出后须先恢复才允许再次质检。
+
+接触表仅由本次抽帧生成并在替换前实际解码，保留原画幅比例；逐镜头图片
+按尝试独立存放，不覆盖上一版审片材料。缺失镜头抽帧或当前接触表不得标
+视觉 PASS。诊断失败如实记录，不能拿旧 PASS 顶替。本地静音工程诊断不等于
+真人听审、视觉审美或真实平台展示验收。
 
 ## 仅用于测试的视频时长策略
 
@@ -201,3 +212,40 @@ TEST_VIDEO_DURATION_POLICY:
 就意味着合成与来源证明对同一个文件存在分歧。
 
 #215：Future Intelligence 按单片选择 30–300 秒，默认策划目标 90 秒，实测超过 300 秒硬 FAIL；其他账号及禁止手动录屏、证据审核和发布边界不变。旧回执不追溯改写。
+
+### 成片时间覆盖检查
+主显示画轨（不含封面）必须以实际解码帧时刻覆盖媒体首尾。0.12 秒仅用于常规编码/帧舍入，不允许借容器时长或解码成功掩盖缺失片尾。显式启用且未静音的循环音乐，或带完整原声底轨的原声镜头/旁白/伴奏混合，还要求最终候选的实际解码音帧覆盖画面。刻意静音、无循环底音的短旁白不触发该音轨门。烧字幕之后以及无字幕直出均在原子替换之前验证；打包时重测所选实际文件，不信任旧版回执。无法取得时刻数据则阻断。冻结引擎未变，原声混合只消费已有且获权的声明素材。时长合格不代表读音、声音听感、字幕可读性或作品审美合格。
+
+**本次运行身份。** 完整的历史视频不能证明重新渲染成功。Easel 适配层每次独占新的临时候选目录，拒绝 exit 0 却没有本次新普通文件；有效渲染计划及实际使用素材以 SHA-256 绑定，原子替换前重验候选成片和输入未变化。既有 M5 compose 回执也须与晋升后的实际文件和当前分镜摘要相符。这并不代表同项目并行的完整生产事务或各平台独立分版已验收。
+
+**生产事务与最终成片身份。** 正式生产、直接 M5/普通合成与本地打包共同使用一个非阻塞项目锁（复用已有 OS 锁）。本地已忽略的 work/video-transactions 日志保存上一规范成片、QC/视觉产物及人审/生产回执；失败或进程中断的变化文件留存，下一写入前恢复旧版。首次失败而无历史生产回执时保留明确 BLOCKED 且未渲染的回执。头像书签当前仅验竖版：声明横向原生目标时在供应商前阻断，不静默取消。后处理实际成片、主体与片头片尾指纹、技术/视觉质检及待本人审片必须一致。新鲜 QC 还要求当前子进程输出、落盘报告和实际成片一致，不信 exit0。只证明身份与本地恢复，不代表听感和作品审美。外部文件编辑器及机器断电的全量持久性不在本次协作锁验收内。
+
+
+当前技术报告、视觉门、接触表、后处理实际成片及八项人工评分共用同一审核判定。须具名与带时区时间、总分至少80、明确无硬伤及 APPROVED 决策/状态；待审模板绝不是审批。技术与视觉证据、母源/Bundle/文案及最终成片摘要变动使旧签审失效。独立 QC 现已协作锁保护，诊断不覆盖规范证据。本地审片批准不授权公开发布。
+
+
+### 视觉与语义审查（沿用原评分卡）
+动效必须确实表达正确关系，而非只判“有动画”。检查实际解码关键帧中的
+根号、上下标等公式符号；渲染器 exit0 也可能漏掉关键字形。按教学节点与转场
+抽取原生尺寸和手机缩屏画面，核对来源身份、数值贡献及中间状态、文字停留时长；
+无新信息的动表格不证明质量。保留工具警告，再做独立冷审。静音视觉预演不
+覆盖真人听审、中英文字幕同步及原生平台验收。维持原100分评分与发布边界。
+
+HyperFrames 本地动效导入：原生真实画幅、静音实际帧、来源和当前分镜身份、完整解码、实测时间轴是技术前置，生成镜头只做解释，不代替事实或真人审美/听审。
+
+
+**Draft #423 逐句质量门。** 新 Bundle/平台槽要求逐句判音、已审双语单行字幕或具体单语例外。严格字幕拒掉句/错序、非有限值/重叠/超实际音轨/百分秒归零、换行或缩字过关。特殊读音须绑定当前本地音频、口播、逐句时钟及具名有时间的真实听审；ASR 文字或供应商 key 都不能替代。线上 ASR 默认阻断。纯文本/SRT 回归不等于真人听感、声学纠音、手机可读性或发布批准。
+
+
+**A/B-roll（Draft #423）。** 经审核的同一口播与镜头语义必须贯通桥接、素材/事实用途、SOURCE保留/ANIMATE选择、实测源画轨、分镜和当前交付。图库仅补镜，不得冒充实测，真实证据绑定本期事实。无声横竖诊断只证明选片、顺序和时钟，不代表真人听审、 native 原声或作品发布。
+
+**录屏派生（AB05，Draft #423）。** 原件仅保留私有溯源，实际入镜必须是已执行裁切、裁时、遮挡且静音的实体派生，
+有真实逐帧时序和画面校验、同一账号与事实、独立具名完整隐私与权利审查。原件别名、过期审核、不符画面与时序阻断；
+不以夹具代替本人审片，不授权自动发布。
+
+
+**本期图库补镜（AB06，Draft #423）。** 实际本地静音图/视频、官方来源、具名权益、本期有意义的补镜用途和原生画幅/实测时间窗，在选片、合成与交付重新绑定。不作事实 proof/demo 或主镜；拒来源别名、错媒体字段、撤权、重复片、镜头错序/错窗、实际合成时长超过批准窗。未选 pending 库存不算当前影片输入。静音几何夹具不是实际图库权益或真人作品验收。
+
+### AB07 — current video only (Draft #423) / 当前正式视频门
+
+Current account video requires the actual authorized local narration from the signed source, current offline detector evidence and the exact final video's named human listening. No ASR output approves voice naturalness or pronunciation. Single decoded non-silent final audio track and full timeline coverage are hard gates; no native A-roll sound is claimed. Actual typed A/B placements must retain the account's `dna_role`; 1024 requires verified reviewed physical recording derivatives for ≥70% of actual picture time, not just screenshot shares. Real visual frame sampling uses the DNA max static hold (1024 10 s / Future Intelligence 14 s), with measured uncertainty. Default ±8 pp role mix departures are recorded for specific human editorial review against current QC, not a forced universal style. These are existing-account quality constraints, not a new numerical aesthetics score. Actual human work, runtime and platform evidence remain pending. See [专项 SPEC](SPEC-VIDEO-AROLL-BROLL.md).

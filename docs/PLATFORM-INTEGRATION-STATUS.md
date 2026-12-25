@@ -11,7 +11,8 @@
 >
 > Last regenerated from the registry: 2026-12-08, `main` at `7afd0c9d` — the
 > registry still has 9 rows, one `INTEGRATED` (`x`) and eight `PLANNED`.
-> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
+> Last verified: 2026-12-25. Registered VIDEO rows point to the shared adaptation, STRICT producer and offline package. Bilibili metrics remain separate. None has a verified external draft channel.
+> Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, merged at `main` @ `bf1a62f2`). X Articles long-form drafts now support draft-only sync via `wechatsync:x` (`draft_only: true`, anti-replay + readback, never publishes), while X short posts remain `MANUAL_ONLY`; `graphic-platforms.yaml` adds `rules_provenance` and `compliance` metadata; `platform_delivery.py health` adds offline pre-flight channel readiness; Zhihu records `native_format: markdown` with `sync_input_format: html`; Weibo renders headings/code/tables and pre-uploads inline images; CSDN/Zhihu linearize tables for mobile and tighten container-scoped image readback; Juejin uses `.runtime/juejin-browser`; WeChatSync enforces extension `>= 2.0.11`. Registry statuses (`1 INTEGRATED / 8 PLANNED`) and live-readback honesty (`NOT_RUN`) remain unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Registry stays 9 rows: 1 `INTEGRATED` (`x`) and 8 `PLANNED`. `wechatsync:x` has `draft_only: false` (`NO_DRAFT_CHANNEL`). Juejin channel is `playwright:juejin`. Live account readback is `NOT_RUN`.
 >
 > Last verified: 2026-12-21, baseline `07f10311`. Zhihu and CSDN now have platform-specific delivery code (`zhihu_deliver.py`, `csdn_deliver.py`). The registry remains 9 rows at `PLANNED` (`ACCOUNT_NOT_PUBLIC`) and the publication count remains 0. `PLATFORM_CODE_ABSENT` no longer applies to those two rows.
@@ -136,7 +137,7 @@ modules).
 |---|---|
 | Named upstream | douyin, xiaohongshu, bilibili, wechat_channels, wechat_official_account, zhihu |
 | Not covered upstream | csdn, youtube, x |
-| Upstream only, outside the portfolio | kuaishou — no local row, by design |
+| Spec-only local adaptation (Draft #423) | kuaishou — declared 1024 native local slot; no registered account or verified delivery row |
 
 Six of nine platforms are named upstream. That is a fact about Easel, never a
 limit on the nine-platform scope: CSDN, YouTube and X are native ContentOps

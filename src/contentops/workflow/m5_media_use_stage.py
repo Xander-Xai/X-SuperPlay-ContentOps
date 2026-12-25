@@ -233,3 +233,95 @@ def stage_media_use(
     })
     return {"state": "OK", "assets": discovered, "audio": audio,
             "count": len(discovered) + len(audio["sfx"]) + (1 if audio["bgm"] else 0)}
+
+
+def current_project_audio_path(project: Path, root: Path, label: str, relative: str) -> Path:
+    """Accept only the exact project-local artifact, never an arbitrary audio file."""
+    from contentops.paths import relative_label
+    from contentops.workflow.m5_transaction import _safe
+    path = _safe(project, relative)
+    if (not path.is_file() or not path.resolve().is_relative_to(project.resolve())
+            or label not in {"project://" + relative, relative_label(path,root)}):
+        raise ValueError("CURRENT_PROJECT_AUDIO_PATH_REQUIRED")
+    return path
+
+
+def current_support_audio(project: Path, root: Path, config: dict, board: dict) -> dict | None:
+    """Verify only existing local media-use audio, its actual placement and rights.
+
+    The previously resolved/imported track remains in the same asset contract.
+    Recheck at composition and at current review; no provider or network work.
+    """
+    import hashlib
+    import math
+    from contentops.workflow.m5_transaction import _safe
+    from contentops.media.rights_gate import validate_request_rights
+    from contentops.media.storyboard_adapter import _media_sha
+
+    settings = config.get("media_use")
+    active = isinstance(settings,dict) and settings.get("enabled") is True
+    requests = [row for row in settings.get("requests",[]) if isinstance(row,dict)
+                and row.get("kind") in AUDIO_MEDIA_KINDS] if active else []
+    if not requests and not board.get("bgm") and not board.get("sfx"):
+        return None
+    if (not active or settings.get("mode","local-only")!="local-only"
+            or any(settings.get(k) for k in ("allow_network","allow_paid","allow_cross_project_reuse"))):
+        raise ValueError("CURRENT_SUPPORT_AUDIO_LOCAL_RIGHTS_REQUIRED")
+    stage_path = _safe(project,"receipts/media-use-stage.json")
+    raw = stage_path.read_bytes()
+    stage = json.loads(raw.decode("utf-8"))
+    if (stage.get("schema")!="contentops.m5-media-use/v1" or stage.get("mode")!="local-only"
+            or any(stage.get(k) is not False for k in ("network","paid","cross_project"))):
+        raise ValueError("CURRENT_SUPPORT_AUDIO_LOCAL_RIGHTS_REQUIRED")
+    rows=[row for row in stage["results"] if row.get("kind") in AUDIO_MEDIA_KINDS]
+    if ([row.get("id") for row in rows]!=[row.get("id") for row in requests]
+            or len({row.get("id") for row in rows})!=len(rows)
+            or sum(row.get("kind")=="bgm" for row in rows)>1
+            or sum(row.get("kind")=="bgm" for row in rows)!=bool(board.get("bgm"))
+            or sum(row.get("kind")=="sfx" for row in rows)!=len(board.get("sfx") or [])):
+        raise ValueError("CURRENT_SUPPORT_AUDIO_SELECTION_CHANGED")
+    if type(board.get("sfx",[])) is not list:
+        raise ValueError("CURRENT_SUPPORT_AUDIO_SELECTION_CHANGED")
+    results=[]
+    sfx_index=0
+    for request,row in zip(requests,rows):
+        kind=row["kind"]
+        rights=validate_request_rights(request,project)
+        if (request.get("kind")!=kind or row.get("state")!="IMPORTED"
+                or row.get("provider_call") is not False or row.get("evidence_capable") is not False
+                or row.get("rights")!=rights or row.get("license")!=rights["license_id"]
+                or row.get("attribution")!=rights["attribution"]):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_RIGHTS_CHANGED")
+        if kind=="bgm":
+            label,volume=board.get("bgm"),board.get("bgm_volume")
+            at=None
+        else:
+            placement=board["sfx"][sfx_index];sfx_index+=1
+            label,volume,at=placement.get("file"),placement.get("volume"),placement.get("at")
+            if (type(at) not in (int,float) or not math.isfinite(at)
+                    or at!=row.get("at") or at!=media_sfx_at(request,row["id"],blocked_error=ValueError)):
+                raise ValueError("CURRENT_SUPPORT_AUDIO_PLACEMENT_CHANGED")
+        if (type(volume) not in (int,float) or volume!=row.get("volume") or
+                volume!=media_volume(request,row["id"],.25 if kind=="bgm" else .9,blocked_error=ValueError)):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_PLACEMENT_CHANGED")
+        if not isinstance(row.get("path"),str) or not row["path"].startswith("project://"):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_PATH_REQUIRED")
+        relative=row["path"].removeprefix("project://")
+        path=current_project_audio_path(project,root,label,relative)
+        if _media_sha(path)!=row.get("sha256"):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_BYTES_CHANGED")
+        mirror=_safe(project,row["receipt_ref"])
+        sidecar=_safe(project,relative+".receipt.json")
+        import_raw=mirror.read_bytes()
+        imported=json.loads(import_raw.decode("utf-8"))
+        if (sidecar.read_bytes()!=import_raw or imported.get("schema")!="contentops.media-import/v1"
+                or imported.get("output_sha256")!=row.get("sha256")
+                or imported.get("project_relative_path")!=relative or imported.get("imported_kind")!=kind
+                or imported.get("license")!=row.get("license") or imported.get("attribution")!=row.get("attribution")
+                or imported.get("bytes")!=path.stat().st_size or imported.get("provider_call") is not False
+                or imported.get("cross_project_reuse") is not False):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_IMPORT_CHANGED")
+        results.append({"kind":kind,"path":row["path"],"sha256":row["sha256"],"volume":volume,
+                        "at":at,"import_receipt_sha256":hashlib.sha256(import_raw).hexdigest(),
+                        "rights_review_sha256":rights["review_evidence_sha256"]})
+    return {"stage_receipt_sha256":hashlib.sha256(raw).hexdigest(),"tracks":results}

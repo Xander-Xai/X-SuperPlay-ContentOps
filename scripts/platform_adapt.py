@@ -30,6 +30,7 @@ from contentops.platforms.adaptation import (  # noqa: E402
     RECEIPT,
     AdaptationError,
     plan,
+    prepare_video_slots,
     write_receipt,
 )
 
@@ -76,20 +77,34 @@ def main(argv: list[str] | None = None) -> int:
                           help="只看这些平台（可重复）；缺省为账号声明的全部平台")
     plan_cmd.add_argument("--json", action="store_true", help="输出完整计划 JSON")
     plan_cmd.add_argument("--no-write", action="store_true", help="只计算，不写回执")
+    prepare_cmd = sub.add_parser("prepare", help="prepare separate native local projects from the approved mother")
+    prepare_cmd.add_argument("--project", required=True)
+    prepare_cmd.add_argument("--platform", action="append", default=[])
+    prepare_cmd.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     project = Path(args.project).expanduser()
     if not project.is_dir():
         print(f"项目目录不存在：{project}", file=sys.stderr)
         return 2
+    from contentops.workflow.m5_transaction import packaging, VideoTransactionError
+    from contentops.media.checkout_guard import DirtyCheckoutError
+    no_write = getattr(args, "no_write", False)
     try:
-        payload = plan(project, repo_root=ROOT, platforms=args.platform or None)
-    except AdaptationError as exc:
-        print(f"请求无效：{exc}", file=sys.stderr)
+        if args.command == "prepare":
+            payload = prepare_video_slots(project, root=ROOT, platforms=args.platform or None)
+        else:
+            with packaging(project, write=not no_write):
+                payload = plan(project, repo_root=ROOT, platforms=args.platform or None)
+                if not no_write:
+                    write_receipt(project, payload)
+    except (AdaptationError, VideoTransactionError, DirtyCheckoutError, OSError, ValueError) as exc:
+        if args.json:
+            print(json.dumps({"status": "BLOCKED", "reason": str(exc),
+                              "production_ready": False, "publish_authorized": False}, ensure_ascii=False))
+        else:
+            print(f"请求无效：{exc}", file=sys.stderr)
         return 2
-
-    if not args.no_write:
-        write_receipt(project, payload)
 
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -97,7 +112,9 @@ def main(argv: list[str] | None = None) -> int:
         _print_table(payload)
         print("")
         print(f"status: {payload['status']} ({payload['reason_code']})")
-        if not args.no_write:
+        for pid, slot in (payload.get("video_slots") or {}).items():
+            print(f"{pid}: {slot['project_slug']} ({slot['resolution']}, {slot['state']})")
+        if not no_write:
             print(f"receipt: {(project / RECEIPT).as_posix()}")
     return 0 if payload["status"] == PLANNED else 1
 

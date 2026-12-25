@@ -66,8 +66,8 @@ GATES = (
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset")
-NARRATION_CHOICES = ("minimax-clone", "sapi")
-MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
+NARRATION_CHOICES = ("minimax-clone", "sapi", "existing")
+MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "hyperframes", "none")
 YES_NO = ("yes", "no")
 
 
@@ -104,13 +104,13 @@ def resolve_account(value: str, root: Path = ROOT) -> str:
     if not value or not isinstance(value, str):
         raise GateError("ACCOUNT_REQUIRED", "no account was named for this run")
     slug = ACCOUNT_ALIASES.get(value.strip(), value.strip())
-    dna = root / "config" / "accounts" / f"{slug}.json"
-    payload = _read_json(dna)
-    if payload is None:
-        raise GateError("ACCOUNT_DNA_MISSING", f"no account DNA at {dna}")
-    if payload.get("schema") != "contentops.account-dna/v2":
-        raise GateError("ACCOUNT_DNA_MALFORMED",
-                        f"{dna} is not contentops.account-dna/v2")
+    from contentops.accounts import load_named_account, account_kind, VIDEO
+    try:
+        payload = load_named_account(root, slug)
+    except (OSError, ValueError, TypeError):
+        raise GateError("ACCOUNT_DNA_MISSING", "no matching trusted account DNA") from None
+    if account_kind(payload) != VIDEO:
+        raise GateError("ACCOUNT_DNA_MALFORMED", "account has no VIDEO DNA profile")
     return slug
 
 
@@ -120,9 +120,14 @@ def _yaml_top_level(text: str, key: str) -> Optional[str]:
 
 
 def _project_yaml_value(project: Path, key: str) -> Optional[str]:
-    text = (project / "project.yaml").read_text(encoding="utf-8")
-    match = re.search(rf"^{re.escape(key)}\s*:\s*(.+)$", text, re.MULTILINE)
-    return match.group(1).strip().strip('"\'') if match else None
+    from contentops.accounts import read_project_config
+    try:
+        value = read_project_config(project).get(key)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        raise GateError("PROJECT_CONFIG_INVALID", "project.yaml is unreadable, linked or ambiguous") from None
+    if value is not None and not isinstance(value, str):
+        raise GateError("PROJECT_CONFIG_INVALID", f"{key} must be an explicit string")
+    return value
 
 
 #: Tokens that explicitly disable motion. Shared by the gate and M5.
@@ -256,6 +261,21 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
                  root: Path = ROOT) -> Dict[str, Any]:
     """Record the human decisions. This never signs copy review on their behalf."""
     slug = resolve_account(account, root)
+    if (project / "project.yaml").exists() or (project / "project.yaml").is_symlink():
+        current = _project_yaml_value(project, "account_slug")
+        if current and current != slug:
+            raise GateError("ACCOUNT_CONFLICT", "the project's declared account differs from the answered intent")
+    from contentops.accounts import validate_video_identity
+    from contentops.workflow import preresearch
+    current_direction = preresearch._read_json(project / preresearch.INTENT_FILE) or {}
+    # This shared answer entry also serves graphics. Do not replace its
+    # established directional/rights gates with VIDEO-only approvals.
+    if delivery_format(current_direction.get("target_pipeline")) != "GRAPHIC_TEXT" and not (
+            not current_direction and (project / "draft.md").is_file() and not (project / "script/script.json").is_file()):
+        try:
+            validate_video_identity(project, slug)
+        except (OSError, ValueError, TypeError) as exc:
+            raise GateError("ACCOUNT_CONFLICT", str(exc)) from None
     if asset_policy not in ASSET_POLICIES:
         raise GateError("ASSET_POLICY_INVALID", f"choose one of {ASSET_POLICIES}")
     if bgm_policy not in BGM_POLICIES:
@@ -314,20 +334,29 @@ def write_intent(project: Path, *, account: str, asset_policy: str,
     return intent
 
 
-def asset_sufficiency(project: Path) -> Dict[str, Any]:
+def asset_sufficiency(project: Path,root: Path=ROOT) -> Dict[str, Any]:
     """Compare declared visuals with narration beats; never invent assets."""
     assets = _read_json(project / "sources" / "assets.json") or {}
     script = _read_json(project / "script" / "script.json") or {}
     rows = assets.get("assets") if isinstance(assets.get("assets"), list) else []
     lines = script.get("lines") if isinstance(script.get("lines"), list) else []
-    missing_ids = sorted({str(line.get("asset_id")) for line in lines
-                          if isinstance(line, dict) and line.get("asset_id")}
-                         - {str(row.get("id")) for row in rows if isinstance(row, dict)})
-    ok = bool(rows) and not missing_ids
-    return {"ok": ok, "asset_count": len(rows), "line_count": len(lines),
-            "undeclared_asset_ids": missing_ids,
-            "detail": "every narration beat has a declared asset" if ok
-                      else f"{len(missing_ids)} beat(s) have no declared asset"}
+    from contentops.media.stock_media import is_stock, is_pending_stock
+    from contentops.media.recording_derivative import raw_recording
+    from contentops.media.stock_selection import validate_plan
+    chosen=lines+(script.get("visual_shots") or [])
+    ids={str(line["asset_id"]) for line in chosen if isinstance(line,dict) and line.get("asset_id")}
+    usable=[row for row in rows if isinstance(row,dict) and not is_pending_stock(row)
+            and not raw_recording(row) and (not is_stock(row) or row.get("id") in ids)]
+    missing_ids=sorted(ids-{str(row.get("id")) for row in usable})
+    detail="every narration beat and selected visual has a declared usable asset"
+    try:
+        validate_plan(project,root,script) if lines else None
+    except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
+        return {"ok":False,"asset_count":len(usable),"line_count":len(lines),
+                "undeclared_asset_ids":missing_ids,"detail":str(exc).split(":")[0]}
+    ok=bool(usable) and not missing_ids
+    return {"ok":ok,"asset_count":len(usable),"line_count":len(lines),
+            "undeclared_asset_ids":missing_ids,"detail":detail if ok else f"{len(missing_ids)} beat(s)/visuals have no usable asset"}
 
 
 def _citation_links(text: str) -> Dict[str, str]:
@@ -487,13 +516,23 @@ def _graphic_validator_present(root: Path = ROOT) -> bool:
         return False
 
 
+def existing_narration_paths(project: Path) -> tuple[Path, Path]:
+    """Explicit project-local, user-provided recording plus the existing receipt format."""
+    from contentops.workflow.m5_transaction import _safe, VideoTransactionError
+    try:
+        return (_safe(project, "assets/voice/reviewed-input.wav"),
+                _safe(project, "receipts/reviewed-narration.json"))
+    except VideoTransactionError as exc:
+        raise GateError("NARRATION_SOURCE_UNSAFE", str(exc)) from None
+
+
 def runtime_readiness(project: Path, intent: Dict[str, Any],
                       root: Path = ROOT) -> Dict[str, Any]:
     """Can this machine actually execute the capabilities the gates just approved?
 
-    A green decision gate is not an executable run. The 2026-11-12 acceptance run
-    passed all six gates and then spent 89 seconds before M5 blocked on a missing
-    SILICONFLOW_API_KEY. This gate moves those failures forward, before any render.
+    A green decision gate is not an executable run. Account-specific detector
+    evidence requires the exact reviewed local source and verified offline runtime.
+    Credentials alone never enable online ASR or voice generation.
     """
     problems: List[str] = []
 
@@ -507,11 +546,72 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("narration=minimax-clone requires MINIMAX_SUBSCRIPTION_KEY "
                             "or MINIMAX_API_KEY (neither is configured)")
 
-    if intent.get("account_slug") and not _env_has("SILICONFLOW_API_KEY", root):
-        problems.append("an account-bound run forces the ASR backcheck, which requires "
-                        "SILICONFLOW_API_KEY (not configured)")
+    if intent.get("account_slug"):
+        from contentops.media.asr_local import load_runtime
+        try:
+            load_runtime(root)
+        except (OSError, ValueError, TypeError) as exc:
+            problems.append(str(exc))
+        if intent.get("narration") != "existing":
+            problems.append("ONLINE_ASR_BLOCKED: LOCAL_ASR_EXISTING_NARRATION_REQUIRED; no new provider invocation")
+    script = _read_json(project / "script/script.json")
+    source_only_roll = False
+    if isinstance(script, dict) and isinstance(script.get("lines"), list):
+        import yaml
+        import hashlib
+        from contentops.workflow.m5_pronunciation import plan, require_review
+        from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
+        from contentops.platforms.adaptation import is_video_slot_project
+        try:
+            from contentops.accounts import read_project_config
+            config = read_project_config(project)
+            required = is_video_slot_project(project, config)
+            from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError, validate_dub_audio_strategy
+            try:
+                validate_dub_audio_strategy(config)
+                active_roll = validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
+                source_only_roll = active_roll and all(row["motion_mode"] == "SOURCE" for row in script["visual_shots"])
+                from contentops.media.stock_selection import validate_plan as validate_stock_plan
+                validate_stock_plan(project,root,script)
+            except StoryboardContractError as exc:
+                raise ValueError(str(exc)) from None
+            plan(script, require_all=required)
+            rows = caption_rows(script, require_bilingual=required)
+            if rows is not None:
+                width, height = (int(part) for part in str((config.get("target") or {}).get("resolution")
+                                                            or "1080x1920").lower().split("x"))
+                validate_caption_width(rows, width, height)
+            provider = {"minimax-clone": "minimax", "sapi": "sapi",
+                        "existing": "existing"}.get(intent.get("narration"))
+            # No provider invocation. Only inspect the exact explicitly named local audio.
+            audio = receipt = None
+            if provider == "existing":
+                audio, receipt = existing_narration_paths(project)
+                import m5_production as m5
+                from contentops.workflow.m5_pronunciation import source_metadata, text_digest
+                meta, actual_sha, actual_duration = source_metadata(
+                    audio, receipt, sha256=m5._sha256, duration=m5._duration)
+                if meta.get("sha256") != actual_sha or meta.get("text_sha256") != text_digest(script):
+                    raise ValueError("LOCAL_NARRATION_SOURCE_STALE")
+                validate_timings(script, {"lines": meta.get("lines"),
+                                          "duration_s": actual_duration}, blocked_error=ValueError, require_ids=required or rows is not None)
+            else:
+                # A declared override refuses unverified provider paths prior to any provider.
+                import m5_production as m5
+            require_review(script, provider, audio, receipt,
+                           sha256=m5._sha256, duration=m5._duration, require_all=required)
+            if intent.get("account_slug"):
+                from contentops.media.asr_local import source_authority
+                if provider == "existing":
+                    source_authority(project, script, intent["account_slug"], source=audio, receipt=receipt)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+            problems.append("current narration/captions need attention: " + str(exc))
+    elif intent.get("narration") == "existing":
+        problems.append("existing narration requires the current script and reviewed input receipt")
+    if intent.get("account_slug") and not (isinstance(script, dict) and isinstance(script.get("lines"), list)):
+        problems.append("LOCAL_ASR_CURRENT_SCRIPT_REQUIRED; no automatic voice/provider work")
 
-    motion_backend = _effective_motion_backend(project, intent, root)
+    motion_backend = None if source_only_roll else _effective_motion_backend(project, intent, root)
     if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:
         if not (project / "sources" / "source-refs.json").is_file():
             problems.append("a motion backend needs sources/source-refs.json "
@@ -521,6 +621,32 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         if (normalize_backend(motion_backend) in HUASHU_BACKENDS
                 and not _motion_runtime_present(root)):
             problems.append("the Huashu motion runtime is not discoverable on this host")
+        # Read only the explicit shot plan and validate every imported shot
+        # before narration, avatar or any provider may execute. No HTML runs.
+        try:
+            import yaml
+            from contentops.media import hyperframes_import
+            from process_utils import hidden_run as motion_probe
+            config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+            if isinstance(config, dict):
+                motion_config = config.get("motion") or {}
+                if normalize_backend(motion_backend) == "hyperframes" or motion_config.get("shot_plan"):
+                    rows = hyperframes_import.planned_rows(project, config)
+                    if normalize_backend(motion_backend) == "hyperframes" and not rows:
+                        raise ValueError("HYPERFRAMES_EXPLICIT_SHOT_PLAN_REQUIRED")
+                    for row in rows:
+                        placement = str(row.get("placement_id") or row.get("id") or "")
+                        asset = str(row.get("asset_id") or placement)
+                        hyperframes_import.validate(
+                            project, root, str(row.get("spec") or ""), placement_id=placement,
+                            asset_id=asset, account_id=str(intent.get("account_slug") or ""),
+                            run=motion_probe)
+                        if intent.get("account_slug") == "x-superplay-1024":
+                            from animation_render import _has_other_recording
+                            if not _has_other_recording(project, asset):
+                                raise ValueError("HYPERFRAMES_MISSING_REAL_RECORDING")
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError) as exc:
+            problems.append("explicit local motion plan needs repair: " + str(exc))
 
     if intent.get("bgm_policy") == "local-asset":
         import os
@@ -742,7 +868,7 @@ def check_graphic(project: Path, intent: Dict[str, Any],
         add("account", slug == intent.get("account_slug"),
             f"DNA {slug}" if slug == intent.get("account_slug")
             else f"DNA resolves to {slug} but intent names {intent.get('account_slug')!r}")
-    except GateError as exc:
+    except (GateError, OSError, ValueError, TypeError) as exc:
         add("account", False, str(exc))
 
     review = _copy_review_state(project)
@@ -893,11 +1019,13 @@ def check(project: Path, *, root: Path = ROOT,
         slug = resolve_account(intent.get("account", ""), root)
         configured = _project_yaml_value(project, "account_slug") if (
             project / "project.yaml").is_file() else None
+        from contentops.accounts import validate_video_identity
+        validate_video_identity(project, slug, formal=True)
         ok = slug == intent.get("account_slug") and configured == slug
         add("account", ok,
             f"DNA {slug}; project.yaml account_slug={configured!r}" if ok
             else f"DNA resolves to {slug} but project.yaml has {configured!r}; re-run answer")
-    except GateError as exc:
+    except (GateError, OSError, ValueError, TypeError) as exc:
         add("account", False, str(exc))
 
     # 2. Copy review: hard human gate, independent of the brief-driven exemption.
@@ -911,7 +1039,7 @@ def check(project: Path, *, root: Path = ROOT,
     add("evidence_links", evidence["ok"], f"{evidence['state']}: {evidence['detail']}")
 
     # 4. Asset sufficiency, including the explicit MiniMax consent gate.
-    suff = asset_sufficiency(project)
+    suff = asset_sufficiency(project,root)
     policy = intent.get("asset_policy")
     if suff["ok"]:
         add("asset_sufficiency", True, suff["detail"])

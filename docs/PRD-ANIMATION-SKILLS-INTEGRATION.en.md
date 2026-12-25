@@ -2,7 +2,7 @@
 
 [简体中文](PRD-ANIMATION-SKILLS-INTEGRATION.md) | [English](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)
 
-> Last verified: 2026-11-17
+> Last verified: 2026-12-25 (Draft #423; local export import, not automated rendering)
 > Status: **P0 clip render + P3-A/P3-B implemented (one P3-B clip really exported).** Remotion short clips rendered locally and dispatched from M5. On 2026-11-17 Manim gained a single-contract capability extension, two parameterized templates (`math_formula_reveal` / `attention_matrix_flow`), an isolated-venv real render, and a TEST_ONLY e2e project. Manim is `IMPLEMENTED_NOT_VERIFIED`: installing the runtime and rendering locally is NOT VERIFIED; the capability matrix is promoted only by receipt-backed evidence. On the same day P3-B added two Motion Canvas templates and an adapter: official export still requires the editor, with no unattended-CLI claim. `mc-arch01` was really exported from the editor, imported through `--import-editor-export`, and checked by ffprobe/SHA/frames/QC; `mc-state01` remains `EDITOR_EXPORT_REQUIRED`. The backend matrix can show `VERIFIED` only from that real receipt, while publishing, production and human review stay closed; CI reports `REAL_MEDIA_NOT_RUN` when the external MP4 is absent. A DNA-driven 3s conflict `title_card` and a trusted render cache were added and verified locally on 2026-11-17.
 > A generated clip is not a screen recording and does not replace Founder review.
 
@@ -212,3 +212,43 @@ Regression (`tests/test_animation_cache_integrity.py`, 10 new tests, 21/21): A,B
 - The snapshot separates backend and template granularity: backend `motion-canvas` is `VERIFIED` from the `mc-arch01` receipt; at template level `mc-arch01` is `REAL_MEDIA_VERIFIED` while `mc-state01` remains `EDITOR_EXPORT_REQUIRED` and does not inherit another clip's evidence.
 - `tests/test_p3_motion_canvas.py` re-derives and compares the snapshot field by field when the external MP4 is present. In CI, without that MP4, it checks provenance, historical stages and governance fields only, and prints `REAL_MEDIA_NOT_RUN`. `production_ready`, `publish_authorized` and human review stay closed in every case.
 - Single merge path: PR #196 is the final squash integration. The commits from #193 and #195 are already present at their original SHAs; after merging, close those PRs as superseded rather than merging them again.
+
+## Local HyperFrames export import (Draft #423, 2026-12-25)
+
+An explicit M5 shot may select `hyperframes`. This does not install a runtime,
+execute HTML, authorize network access, generate voice/music, or sign a work.
+The pinned 0.8.222 media-use permission remains asset-operation-only.
+The project-local `motion/shot-plan.json` declares the exact placement and spec;
+`script/script.json` must have a matching explicit explanatory `visual_shots`
+entry (not a proof role). Use the existing `animation_render.py <project> --render
+--backend hyperframes --spec motion/shot.json --placement-id S1 --asset-id HF-S1
+--account <account>` to validate/import, or the same M5 stage. No alternate producer.
+
+The spec is `contentops.hyperframes-import/v1`: declare backend/runtime_version,
+project_id, account_slug, target (1920x1080 or 1080x1920), placement_id, asset_id,
+source_asset_id, claim_id, source_sha256 (claim's actual artifact-id → SHA map),
+context_sha256 (canonical sorted JSON SHA of the bound context returned by
+`hyperframes_import._context(..., bind=False)`), duration_s (2–8), purpose
+`visual_support`, rights `SELF_AUTHORED_COMPOSITION`, export {path,sha256} under
+`motion/exports/`, and composition_files. The latter is the complete
+`motion/composition/` file inventory with path, sha256, origin, license and
+source_url for licensed dependencies; include index.html, hyperframes.json and
+package-lock.json. Missing/changed files, wrong claimed evidence, another account,
+proof roles, unfamiliar permissions or unsupported media inputs are refused.
+External workspaces outside the existing repository-local evidence contract remain
+unsupported; do not copy private source data simply to meet this boundary.
+Render the actual layout with cleared local inputs; the import does not prove
+that the source code produced the exported MP4. It verifies real H.264 yuv420p,
+1:1 SAR, no rotation/attached cover/audio, 30fps constant timestamps, 2–8 seconds,
+all frames decode, SHA and current project/claim/shot identity. Current
+storyboard duration must match the actual clip; no clipping or padding hides
+semantic drift. Same bytes/rights and pending review feed the shared generated
+clip manifest; a failed import restores previous registration. Existing 1024
+recording-intake requirement and creator review remain mandatory.
+
+Engineering evidence on the candidate: real pinned tool independently rendered a
+native 1920×1080 and 1080×1920 six-second Q/K dot-product beat, each 180 frames and
+no sound, then the imported files reached actual M5 source, claim, asset and
+storyboard stages. Timings were deliberately diagnostic; narration, listening,
+human review, full composition and platform acceptance are NOT_RUN. Matrix state
+is LOCAL_EXPORT_REQUIRED, not a certified renderer or launch permission.

@@ -37,15 +37,30 @@ def stage_script(
     unused = ledger.require_used(cited)
     if unused:
         raise blocked_error(f"claims never appear in the script: {unused}")
+    from contentops.media.media_paths import checked_asset_path
+    from contentops.media.recording_derivative import derivative_recording, verify_registered
     for line in script["lines"]:
         asset = assets.get(line.get("asset_id"))
         if asset is None:
             raise blocked_error(
                 f"{line['id']}: asset_id {line.get('asset_id')!r} is not in sources/assets.json")
-        if not (repo_root / asset["repo_path"]).is_file():
-            raise blocked_error(f"{line['id']}: asset missing: {asset['repo_path']}")
+        try:
+            checked_asset_path(asset["repo_path"],repo_root=repo_root,project_root=project)
+        except (ValueError,OSError):
+            raise blocked_error(f"{line['id']}: asset missing or unsafe") from None
         if not str(line.get("narration") or "").strip():
             raise blocked_error(f"{line['id']}: narration is empty")
+    from contentops.media.storyboard_adapter import validate_script_visual_assets, StoryboardContractError
+    try:
+        validate_script_visual_assets(script, assets, claims=known)
+        from contentops.media.stock_selection import validate_plan
+        validate_plan(project,repo_root,script)
+        for row in script.get("visual_shots") or script["lines"]:
+            asset = assets[row["asset_id"]]
+            if derivative_recording(asset):
+                verify_registered(project,repo_root,asset,require_ledger=True)
+    except (StoryboardContractError, ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+        raise blocked_error(str(exc)) from None
     payload = {
         "schema": "contentops.m5-script-check/v1",
         "ok": True,

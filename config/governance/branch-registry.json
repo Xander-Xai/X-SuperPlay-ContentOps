@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-24T12:00:00+08:00",
+  "verified_at": "2026-12-25T05:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -534,8 +534,16 @@
       "pr": 420,
       "created": "2026-12-24",
       "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration",
-      "status": "active",
+      "status": "merged",
       "expires": "2027-01-23"
+    },
+    {
+      "name": "feat/video-reviewed-platform-chain",
+      "pr": 423,
+      "created": "2026-12-25",
+      "purpose": "unify offline video production and reviewed, topic-specific platform handoff; keep live writes blocked",
+      "status": "active",
+      "expires": "2027-01-24"
     }
   ]
 }

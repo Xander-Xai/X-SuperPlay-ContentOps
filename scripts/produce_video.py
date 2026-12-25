@@ -10,19 +10,13 @@ pinned Easel renderer. It does not approve copy or publish. A matching QC-
 passed run is reused by input digest.
 
 Stable production entry: use ``scripts/make_content.py run`` instead. That
-wrapper enforces the six production gates (account DNA, copy review, evidence
-links, asset sufficiency, H3 bookends, style/audio) and writes the load-bearing
-``account_slug`` block. Calling this script directly is a diagnostic path and
-does not guarantee those gates.
+wrapper enforces the account, copy, evidence, assets, audio and runtime
+gates. Direct CLI only offers explicitly selected local AUTO/REVIEW diagnostics,
+which cannot be promoted as a STRICT production.
 
 Usage:
-    python scripts/produce_video.py --project projects/my-project
-    python scripts/produce_video.py --project projects/my-project --mode REVIEW
-    python scripts/produce_video.py --project projects/my-project --force
-    python scripts/produce_video.py --account x-superplay-future-intelligence \
-        --topic "RAG 混合检索的工作原理" --mode AUTO
-    python scripts/produce_video.py --account x-superplay-1024 \
-        --source-url https://github.com/Xander-Xai/X-SuperPlay-ContentOps --mode AUTO
+    python scripts/make_content.py run --project projects/my-project --mode STRICT
+    python scripts/produce_video.py --project projects/my-project --mode REVIEW --diagnostic
 """
 from __future__ import annotations
 
@@ -133,6 +127,21 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
             json.dumps(manifest, ensure_ascii=False, sort_keys=True,
                        separators=(",", ":")) + "\n"
         ).encode("utf-8")
+    from contentops.media import stock_selection, stock_media
+    from contentops.media.media_paths import checked_asset_path
+    current_stock_ids = set()
+    if assets_path.is_file() or normalized_assets_manifest is not None:
+        try:
+            checked_manifest = json.loads(normalized_assets_manifest if normalized_assets_manifest is not None
+                                          else assets_path.read_text(encoding="utf-8"))
+            stock_projection = stock_selection.production_manifest_bytes(project, checked_manifest)
+            if stock_projection is not None:
+                normalized_assets_manifest = stock_projection
+                current_stock_ids = stock_selection.selected_ids(project)
+        except (ValueError, OSError, TypeError, AttributeError):
+            # Preserve original identity on malformed files; the existing
+            # production preflight rejects them rather than granting rights.
+            pass
     candidates = [
         project / "project.yaml",
         project / "00_brief" / "brief.json",
@@ -158,11 +167,26 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
                     and (asset.get("id") in local_source_ids
                          or asset.get("derived_from_asset_id") in local_source_ids)):
                 continue
+            if isinstance(asset, dict) and stock_media.is_stock(asset):
+                if asset.get("id") not in current_stock_ids:
+                    continue
+                for ref in (asset.get("source_provenance"), (asset.get("rights") or {}).get("review_evidence")):
+                    if ref:
+                        try:
+                            candidates.append(stock_selection._safe(project, ref))
+                        except (ValueError, OSError):
+                            pass
             reference = asset.get("repo_path") if isinstance(asset, dict) else None
             if reference:
-                candidate = (ROOT / str(reference)).resolve()
-                if _relative_to_root(candidate) is not None:
-                    candidates.append(candidate)
+                if str(reference).startswith("project://"):
+                    try:
+                        candidates.append(checked_asset_path(str(reference), repo_root=ROOT, project_root=project))
+                    except (ValueError, OSError):
+                        pass
+                else:
+                    candidate = (ROOT / str(reference)).resolve()
+                    if _relative_to_root(candidate) is not None:
+                        candidates.append(candidate)
     project_yaml = project / "project.yaml"
     if project_yaml.is_file():
         try:
@@ -182,12 +206,18 @@ def _input_digest(project: Path, *, assets_dir: Path | None = None,
             candidate = (ROOT / str(ref["path"])).resolve()
             if _relative_to_root(candidate) is not None:
                 candidates.append(candidate)
+    if (project / "00_brief/shared-content-bundle.json").is_file():
+        candidates.append(project / "00_brief/shared-content-bundle.json")
     digest = hashlib.sha256()
     for path in sorted(set(candidates), key=lambda p: p.as_posix()):
         root_relative = _relative_to_root(path.resolve())
         if root_relative is None:
-            continue
-        relative = root_relative.as_posix()
+            try:
+                relative = "project://" + path.resolve().relative_to(project.resolve()).as_posix()
+            except ValueError:
+                continue
+        else:
+            relative = root_relative.as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         if path.is_file():
@@ -269,6 +299,14 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     report_path = project / "receipts" / f"qc-report-{project.name}.json"
     visual_path = project / "receipts" / "visual-gate.json"
     if not video.is_file() or not report_path.is_file() or not visual_path.is_file():
+        return None
+    from contentops.workflow.m5_transaction import check_final
+    from contentops.workflow.m5_review_stage import current_quality_evidence
+    selected = f"project://final/{project.name}.mp4"
+    if not check_final(project, receipt.get("final_identity"), selected):
+        return None
+    quality = current_quality_evidence(project, selected, receipt.get("video_sha256"))
+    if not quality or receipt.get("quality_evidence") != quality:
         return None
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -593,274 +631,353 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         project = ROOT / project
     project = project.resolve()
     project_relative = _relative_to_root(project)
+    if project_relative is None:
+        from contentops.paths import trusted_project_root, relative_label
+        if trusted_project_root(project, ROOT) is not None:
+            project_relative = Path(relative_label(project, ROOT))
     if not project.is_dir() or project_relative is None:
-        raise ValueError("--project must be an existing project inside this repository")
+        raise ValueError("--project must be an existing project inside the repository or configured workspace")
+    def require_diagnostic_preserves_formal() -> None:
+        if mode == "STRICT":
+            return
+        try:
+            prior = json.loads((project / "receipts" / RECEIPT).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prior = {}
+        if isinstance(prior, dict) and prior.get("mode") == "STRICT" and prior.get("state") == "QC_PASSED":
+            raise ValueError("DIAGNOSTIC_CANNOT_OVERWRITE_FORMAL_VIDEO")
+    require_diagnostic_preserves_formal()
     # Stop before the first receipt is written. A dirty main checkout is the
     # reason earlier receipts were overwritten by the next experiment.
     _guard_checkout(project)
+    from contentops.workflow.m5_transaction import production, VideoTransactionError
     try:
-        project_config = m5_production._read_yaml(project / "project.yaml")
-    except Exception:
-        project_config = {}
-    narration_profile = m5_production._resolve_narration_defaults(project_config)
-    narration_provider = narration_provider or narration_profile.get("provider")
-    narration_voice = narration_voice or narration_profile.get("voice")
-    narration_model = narration_profile.get("model") or narration_model
-    avatar_profile = m5_production._load_digital_presenter_profile(project_config)
-    # The recorded production intent owns the per-project bookend decision. A
-    # signed no/no is an opt-out and must not be overridden by account DNA; a
-    # signed yes is a promise the run must keep or fail closed on.
-    try:
-        recorded_intent = json.loads(
-            (project / "receipts" / "production-intent.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        recorded_intent = None
-    intent_avatar_decision: bool | None = None
-    if isinstance(recorded_intent, dict):
-        intro = recorded_intent.get("avatar_intro")
-        outro = recorded_intent.get("avatar_outro")
-        if intro in {"yes", "no"} and outro in {"yes", "no"}:
-            intent_avatar_decision = intro == "yes" or outro == "yes"
-    if avatar_profile and intent_avatar_decision is not False:
-        avatar_provider = avatar_provider or avatar_profile.get("provider")
-        avatar_assets_dir = avatar_assets_dir or (
-            ROOT / str(avatar_profile.get("asset_dir") or "assert")
-        ).resolve()
-        avatar_intro_line = avatar_intro_line or avatar_profile.get("intro_line")
-        avatar_outro_line = avatar_outro_line or avatar_profile.get("outro_line")
-    if avatar_intro_video is not None or avatar_outro_video is not None:
-        avatar_provider = avatar_provider or "minimax-h3"
-    if assets_dir is not None:
-        from contentops.media.local_assets import LocalAssetError, import_local_assets
-        try:
-            import_local_assets(assets_dir, project, repo_root=ROOT)
-        except LocalAssetError as exc:
-            raise m5_production.M5Blocked(f"user asset import: {exc}") from None
-    if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
-        avatar_assets_dir = ROOT / "assert"
-    prepare_started_at, prepare_started_clock = _now(), time.monotonic()
-    try:
-        brief_preparation = _prepare_brief_inputs(
-            project, mode=mode, refresh_local_assets=assets_dir is not None)
-    except m5_production.M5Blocked as exc:
-        _record_brief_preparation_failure(project, mode, exc,
-                                          prepare_started_at, prepare_started_clock)
-        raise
-    digest = _input_digest(
-        project, assets_dir=assets_dir,
-        narration_provider=narration_provider,
-        narration_audio=narration_audio,
-        narration_receipt=narration_receipt,
-        narration_voice=narration_voice,
-        narration_model=narration_model,
-        temporary_narration_voice=temporary_narration_voice,
-        cost_budget_cny=cost_budget_cny,
-        avatar_provider=avatar_provider,
-        avatar_assets_dir=avatar_assets_dir,
-        avatar_quota_budget=avatar_quota_budget,
-        avatar_intro_line=avatar_intro_line,
-        avatar_outro_line=avatar_outro_line,
-        avatar_intro_video=avatar_intro_video,
-        avatar_outro_video=avatar_outro_video,
-        rerender_shots=rerender_shots,
-    )
-    receipt_path = project / "receipts" / RECEIPT
-    previous: dict[str, Any] = {}
-    if receipt_path.is_file():
-        try:
-            loaded = json.loads(receipt_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                previous = loaded
-        except (OSError, ValueError):
-            pass
-    history = list(previous.get("runs") or [])
-    previous_run_id = previous.get("run_id")
-    if previous_run_id and not any(item.get("run_id") == previous_run_id for item in history
-                                   if isinstance(item, dict)):
-        history.append(_run_summary(previous))
-    if (not force and not rerender_shots and mode == "AUTO"
-            and avatar_generation_choice != "no"):
-        prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
-        if prior:
-            reused = {**prior, "state": "QC_PASSED", "reused": True,
-                      "resumed_from_run_id": prior.get("run_id"),
-                      "run_id": str(uuid.uuid4()), "started_at": _now(),
-                      "finished_at": _now(), "elapsed_seconds": 0.0,
-                      "rendered": True, "technical_qc": "PASS",
-                      "visual_qc": prior.get("visual_qc"),
-                      "production_ready": False, "published": False}
-            history.append(_run_summary(reused))
-            reused["runs"] = history
-            receipt_path.write_text(json.dumps(reused, ensure_ascii=False, indent=2) + "\n",
-                                    encoding="utf-8")
-            return reused
-
-    run_id, started, start = str(uuid.uuid4()), _now(), time.monotonic()
-    avatar_confirmation = None
-    avatar_generation_confirmed = False
-    if avatar_provider == "minimax-h3":
-        avatar_confirmation = m5_production.confirm_avatar_generation(
-            project, provider=avatar_provider,
-            quota_budget=avatar_quota_budget, run_id=run_id,
-            reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
-                            or m5_production.has_reusable_avatar_pair(
-                                project, avatar_assets_dir or (ROOT / "assert"))),
-            human_choice=avatar_generation_choice,
-        )
-        avatar_generation_confirmed = (
-            avatar_confirmation.get("decision") == "CONFIRMED"
-        )
-        if not avatar_generation_confirmed:
-            if recorded_intent is not None:
-                # A production run whose signed intent asked for bookends must
-                # obtain a CONFIRMED interactive decision. Rejected/undecided
-                # fails closed instead of shipping a film without the opening.
-                raise m5_production.M5Blocked(
-                    "digital-human bookend decision "
-                    f"{avatar_confirmation.get('decision')}: the recorded intent "
-                    "asks for MiniMax H3 bookends, so the run cannot continue "
-                    "without an explicit CONFIRMED interactive decision")
-            # An unrecorded diagnostic run keeps the honest skip; it never
-            # reports production readiness.
-            avatar_provider = None
-            avatar_intro_video = None
-            avatar_outro_video = None
-    receipt: dict[str, Any] = {
-        "schema": "contentops.produce-video/v1",
-        "run_id": run_id,
-        # The receipt scanner permits a task identifier only when it is a
-        # one-way content digest; short digest prefixes look like provider IDs.
-        "task_id": digest,
-        "project": project_relative.as_posix(),
-        "input_sha256": digest,
-        "runs": history,
-        "mode": mode,
-        "state": "RUNNING",
-        "started_at": started,
-        "reused": False,
-        "rendered": False,
-        "technical_qc": "NOT_RUN",
-        "production_ready": False,
-        "external_provider_calls": 0,
-        "external_cost": 0,
-        "external_cost_reason": "finalized from provider receipts after the run",
-        "avatar_generation_consent": avatar_confirmation,
-        "human_review": "PENDING_FOUNDER_REVIEW",
-        "copy_review_required_for_render": mode == "STRICT",
-        "brief_preparation": brief_preparation,
-        "published": False,
-    }
-    output = project / "receipts" / RECEIPT
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    try:
-        if mode == "STRICT":
+        with production(project, slugs=(project.name,)):
+            require_diagnostic_preserves_formal()
+            project_config = m5_production._read_yaml(project / "project.yaml")
+            from contentops.media.storyboard_adapter import validate_dub_audio_strategy, StoryboardContractError
             try:
-                m5_production.copy_review.require_approved(project)
-            except m5_production.copy_review.CopyReviewRequired as exc:
-                raise m5_production.M5Blocked(f"copy review: {exc}") from None
-        build_options = {"require_copy_review": mode == "STRICT"}
-        if avatar_confirmation is not None:
-            build_options["avatar_use_decision"] = avatar_generation_confirmed
-        elif intent_avatar_decision is False:
-            # A recorded no/no must reach M5 as an opt-out, or M5 would
-            # re-enable bookends from account DNA.
-            build_options["avatar_use_decision"] = False
-        if (narration_provider is not None or narration_voice is not None
-                or narration_audio is not None or narration_receipt is not None
-                or temporary_narration_voice or cost_budget_cny != 0.0):
-            build_options.update({
-                "narration_provider": narration_provider,
-                "narration_audio": narration_audio,
-                "narration_receipt": narration_receipt,
-                "narration_voice": narration_voice,
-                "narration_model": narration_model,
-                "temporary_voice": temporary_narration_voice,
-                "cost_budget_cny": cost_budget_cny,
-            })
-        if (avatar_provider is not None or avatar_intro_video is not None
-                or avatar_outro_video is not None):
-            build_options.update({
-                "avatar_provider": avatar_provider or "minimax-h3",
-                "avatar_assets_dir": avatar_assets_dir,
-                "avatar_quota_budget": avatar_quota_budget,
-                "avatar_intro_line": avatar_intro_line,
-                "avatar_outro_line": avatar_outro_line,
-                "avatar_intro_video": avatar_intro_video,
-                "avatar_outro_video": avatar_outro_video,
-                "avatar_generation_confirmed": avatar_generation_confirmed,
-                "avatar_confirmation": avatar_confirmation,
-            })
-        if rerender_shots:
-            build_options["rerender_shots"] = tuple(dict.fromkeys(rerender_shots))
-        if assets_dir is not None:
-            build_options["assets_dir"] = assets_dir
-        m5_run = m5_production.build(project, **build_options)
-        receipt["m5_stages"] = m5_run.get("stages", {})
-        receipt["stage_timings_seconds"] = m5_run.get("stage_timings_seconds", {})
-        receipt["human_review"] = m5_run.get("human_review", "PENDING_FOUNDER_REVIEW")
-        video = project / "final" / f"{project.name}.mp4"
-        report_path = project / "receipts" / f"qc-report-{project.name}.json"
-        if not video.is_file() or not report_path.is_file():
-            raise m5_production.M5Blocked("M5 returned without a final video and QC receipt")
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-        from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
-        graded_target = f"project://final/{project.name}.mp4"
-        decision = judge_technical_qc(
-            report, has_audio=m5_production._has_audio(video),
-            account_bound=project_is_account_bound(project),
-            graded_target=graded_target,
-        )
-        if decision["blocked"]:
-            raise m5_production.M5Blocked(
-                f"technical QC did not pass ({decision['overall']}: {decision['reason']})"
-            )
-        technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
-        state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
-        receipt.update({"state": state, "video": graded_target,
-                        "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
-                        "rendered": True, "technical_qc": technical_qc,
-                        "historical_qc_exception": decision["historical_exception"],
-                        "visual_qc": (m5_run.get("stages", {}).get("visual_qc", {})
-                                      .get("state", "NOT_RUN")),
-                        "production_ready": False})
-    except m5_production.M5Blocked as exc:
-        receipt.update({"state": "BLOCKED", "failure_type": type(exc).__name__,
-                        "failure_reason": str(exc)[:1000]})
-        video = project / "final" / f"{project.name}.mp4"
-        visual_path = project / "receipts" / "visual-gate.json"
-        if video.is_file():
-            receipt["video_sha256"] = _hash_file(video)
-            receipt["rendered"] = True
-        if visual_path.is_file():
+                validate_dub_audio_strategy(project_config)
+            except StoryboardContractError as exc:
+                raise m5_production.M5Blocked(str(exc)) from None
+            from contentops.platforms.adaptation import is_video_slot_project
+            slot_required = is_video_slot_project(project, project_config)
+            if slot_required:
+                from contentops.platforms.adaptation import require_video_slot_inputs, AdaptationError
+                try:
+                    require_video_slot_inputs(project, ROOT)
+                except AdaptationError as exc:
+                    raise m5_production.M5Blocked(str(exc)) from None
+            if str(project_config.get("id") or project.name) != project.name:
+                raise m5_production.M5Blocked("VIDEO_PRODUCTION_TARGET_MISMATCH")
+            if mode == "STRICT" and project_config.get("account_slug"):
+                from contentops.accounts import validate_video_identity
+                validate_video_identity(project, project_config["account_slug"], formal=True)
+            narration_profile = m5_production._resolve_narration_defaults(project_config)
+            narration_provider = (narration_provider or (project_config.get("narration") or {}).get("provider")
+                                  or narration_profile.get("provider"))
+            if mode != "STRICT" and avatar_generation_choice == "no" and narration_provider not in {"sapi", "existing"}:
+                raise m5_production.M5Blocked("DIAGNOSTIC_OFFLINE_ONLY")
+            narration_voice = narration_voice or narration_profile.get("voice")
+            narration_model = narration_profile.get("model") or narration_model
+            avatar_profile = m5_production._load_digital_presenter_profile(project_config)
+            # The recorded production intent owns the per-project bookend decision. A
+            # signed no/no is an opt-out and must not be overridden by account DNA; a
+            # signed yes is a promise the run must keep or fail closed on.
             try:
-                visual = json.loads(visual_path.read_text(encoding="utf-8"))
-                receipt["visual_qc"] = visual.get("state", "BLOCKED")
-                receipt["visual_qc_receipt"] = visual_path.name
+                recorded_intent = json.loads(
+                    (project / "receipts" / "production-intent.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                pass
-        raise
-    except Exception as exc:
-        receipt.update({"state": "FAILED", "failure_type": type(exc).__name__,
-                        "failure_reason": str(exc)[:1000]})
-        raise
-    finally:
-        receipt["finished_at"] = _now()
-        receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
-        provider_usage = _provider_usage(
-            project, run_state=str(receipt.get("state") or "FAILED"),
-            requested_narration_provider=narration_provider,
-            requested_avatar_provider=("minimax-h3" if avatar_confirmation is not None else None),
-        )
-        receipt["provider_usage"] = provider_usage
-        receipt["external_provider_calls"] = provider_usage["provider_calls"]
-        receipt["external_provider_cache_hits"] = provider_usage["provider_cache_hits"]
-        receipt["provider_failures"] = provider_usage["provider_failures"]
-        receipt["external_cost"] = provider_usage["cash_cost_cny"]
-        receipt["external_cost_reason"] = provider_usage["cash_cost_reason"]
-        receipt["runs"].append(_run_summary(receipt))
-        output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return receipt
+                recorded_intent = None
+            intent_avatar_decision: bool | None = None
+            if isinstance(recorded_intent, dict):
+                intro = recorded_intent.get("avatar_intro")
+                outro = recorded_intent.get("avatar_outro")
+                if intro in {"yes", "no"} and outro in {"yes", "no"}:
+                    intent_avatar_decision = intro == "yes" or outro == "yes"
+            if avatar_profile and intent_avatar_decision is not False and avatar_generation_choice != "no":
+                avatar_provider = avatar_provider or avatar_profile.get("provider")
+                avatar_assets_dir = avatar_assets_dir or (
+                    ROOT / str(avatar_profile.get("asset_dir") or "assert")
+                ).resolve()
+                avatar_intro_line = avatar_intro_line or avatar_profile.get("intro_line")
+                avatar_outro_line = avatar_outro_line or avatar_profile.get("outro_line")
+            if avatar_intro_video is not None or avatar_outro_video is not None:
+                avatar_provider = avatar_provider or "minimax-h3"
+            if avatar_provider:
+                from contentops.workflow.m5_avatar_stage import require_portrait_target
+                require_portrait_target(project_config, m5_production.M5Blocked)
+            if assets_dir is not None:
+                from contentops.media.local_assets import LocalAssetError, import_local_assets
+                try:
+                    import_local_assets(assets_dir, project, repo_root=ROOT)
+                except LocalAssetError as exc:
+                    raise m5_production.M5Blocked(f"user asset import: {exc}") from None
+            if (avatar_provider or avatar_intro_video or avatar_outro_video) and avatar_assets_dir is None:
+                avatar_assets_dir = ROOT / "assert"
+            prepare_started_at, prepare_started_clock = _now(), time.monotonic()
+            try:
+                brief_preparation = _prepare_brief_inputs(
+                    project, mode=mode, refresh_local_assets=assets_dir is not None)
+            except m5_production.M5Blocked as exc:
+                _record_brief_preparation_failure(project, mode, exc,
+                                                  prepare_started_at, prepare_started_clock)
+                raise
+            current_script = m5_production._read_json_or_none(project / "script/script.json")
+            if isinstance(current_script, dict) and isinstance(current_script.get("lines"), list):
+                m5_production.check_cue_production_inputs(
+                    project, project_config, current_script, narration_provider,
+                    narration_audio, narration_receipt)
+            elif slot_required:
+                raise m5_production.M5Blocked("CURRENT_VIDEO_SCRIPT_REQUIRED")
+            if (isinstance(current_script, dict) and isinstance(current_script.get("lines"), list)
+                    and m5_production._declared_account(project_config)):
+                from contentops.media.asr_local import require_preflight
+                try:
+                    require_preflight(project, ROOT, current_script, m5_production._declared_account(project_config),
+                                      narration_provider, narration_audio, narration_receipt)
+                except (OSError, ValueError, TypeError) as exc:
+                    raise m5_production.M5Blocked(str(exc)) from None
+            digest = _input_digest(
+                project, assets_dir=assets_dir,
+                narration_provider=narration_provider,
+                narration_audio=narration_audio,
+                narration_receipt=narration_receipt,
+                narration_voice=narration_voice,
+                narration_model=narration_model,
+                temporary_narration_voice=temporary_narration_voice,
+                cost_budget_cny=cost_budget_cny,
+                avatar_provider=avatar_provider,
+                avatar_assets_dir=avatar_assets_dir,
+                avatar_quota_budget=avatar_quota_budget,
+                avatar_intro_line=avatar_intro_line,
+                avatar_outro_line=avatar_outro_line,
+                avatar_intro_video=avatar_intro_video,
+                avatar_outro_video=avatar_outro_video,
+                rerender_shots=rerender_shots,
+            )
+            receipt_path = project / "receipts" / RECEIPT
+            previous: dict[str, Any] = {}
+            if receipt_path.is_file():
+                try:
+                    loaded = json.loads(receipt_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        previous = loaded
+                except (OSError, ValueError):
+                    pass
+            history = list(previous.get("runs") or [])
+            previous_run_id = previous.get("run_id")
+            if previous_run_id and not any(item.get("run_id") == previous_run_id for item in history
+                                           if isinstance(item, dict)):
+                history.append(_run_summary(previous))
+            if (not force and not rerender_shots and mode == "AUTO"
+                    and avatar_generation_choice != "no"):
+                prior = _reusable(project, digest, require_avatar=avatar_provider == "minimax-h3")
+                cue_policy = isinstance(current_script, dict) and any(
+                    isinstance(line, dict) and any(k in line for k in ("pronunciation", "caption_zh", "caption_en"))
+                    for line in current_script.get("lines", []))
+                if prior and prior.get("mode") not in (None, "AUTO"):
+                    prior = None
+                if prior and (slot_required or cue_policy):
+                    from contentops.workflow.m5_review_stage import delivery_context
+                    current = delivery_context(project, ROOT)
+                    if current is None or prior.get("delivery_context") != current:
+                        prior = None
+                if prior:
+                    reused = {**prior, "mode": "AUTO", "state": "QC_PASSED", "reused": True,
+                              "resumed_from_run_id": prior.get("run_id"),
+                              "run_id": str(uuid.uuid4()), "started_at": _now(),
+                              "finished_at": _now(), "elapsed_seconds": 0.0,
+                              "rendered": True, "technical_qc": "PASS",
+                              "visual_qc": prior.get("visual_qc"),
+                              "production_ready": False, "published": False}
+                    history.append(_run_summary(reused))
+                    reused["runs"] = history
+                    receipt_path.write_text(json.dumps(reused, ensure_ascii=False, indent=2) + "\n",
+                                            encoding="utf-8")
+                    return reused
+
+            run_id, started, start = str(uuid.uuid4()), _now(), time.monotonic()
+            avatar_confirmation = None
+            avatar_generation_confirmed = False
+            if avatar_provider == "minimax-h3":
+                avatar_confirmation = m5_production.confirm_avatar_generation(
+                    project, provider=avatar_provider,
+                    quota_budget=avatar_quota_budget, run_id=run_id,
+                    reusable_clips=(bool(avatar_intro_video and avatar_outro_video)
+                                    or m5_production.has_reusable_avatar_pair(
+                                        project, avatar_assets_dir or (ROOT / "assert"))),
+                    human_choice=avatar_generation_choice,
+                )
+                avatar_generation_confirmed = (
+                    avatar_confirmation.get("decision") == "CONFIRMED"
+                )
+                if not avatar_generation_confirmed:
+                    if recorded_intent is not None:
+                        # A production run whose signed intent asked for bookends must
+                        # obtain a CONFIRMED interactive decision. Rejected/undecided
+                        # fails closed instead of shipping a film without the opening.
+                        raise m5_production.M5Blocked(
+                            "digital-human bookend decision "
+                            f"{avatar_confirmation.get('decision')}: the recorded intent "
+                            "asks for MiniMax H3 bookends, so the run cannot continue "
+                            "without an explicit CONFIRMED interactive decision")
+                    # An unrecorded diagnostic run keeps the honest skip; it never
+                    # reports production readiness.
+                    avatar_provider = None
+                    avatar_intro_video = None
+                    avatar_outro_video = None
+            receipt: dict[str, Any] = {
+                "schema": "contentops.produce-video/v1",
+                "run_id": run_id,
+                # The receipt scanner permits a task identifier only when it is a
+                # one-way content digest; short digest prefixes look like provider IDs.
+                "task_id": digest,
+                "project": project_relative.as_posix(),
+                "input_sha256": digest,
+                "runs": history,
+                "mode": mode,
+                "state": "RUNNING",
+                "started_at": started,
+                "reused": False,
+                "rendered": False,
+                "technical_qc": "NOT_RUN",
+                "production_ready": False,
+                "external_provider_calls": 0,
+                "external_cost": 0,
+                "external_cost_reason": "finalized from provider receipts after the run",
+                "avatar_generation_consent": avatar_confirmation,
+                "human_review": "PENDING_FOUNDER_REVIEW",
+                "copy_review_required_for_render": mode == "STRICT",
+                "brief_preparation": brief_preparation,
+                "published": False,
+            }
+            output = project / "receipts" / RECEIPT
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            try:
+                if mode == "STRICT":
+                    try:
+                        m5_production.copy_review.require_approved(project)
+                    except m5_production.copy_review.CopyReviewRequired as exc:
+                        raise m5_production.M5Blocked(f"copy review: {exc}") from None
+                build_options = {"require_copy_review": mode == "STRICT"}
+                if avatar_confirmation is not None:
+                    build_options["avatar_use_decision"] = avatar_generation_confirmed
+                elif intent_avatar_decision is False or (mode != "STRICT" and avatar_generation_choice == "no"):
+                    # A recorded no/no must reach M5 as an opt-out, or M5 would
+                    # re-enable bookends from account DNA.
+                    build_options["avatar_use_decision"] = False
+                if (narration_provider is not None or narration_voice is not None
+                        or narration_audio is not None or narration_receipt is not None
+                        or temporary_narration_voice or cost_budget_cny != 0.0):
+                    build_options.update({
+                        "narration_provider": narration_provider,
+                        "narration_audio": narration_audio,
+                        "narration_receipt": narration_receipt,
+                        "narration_voice": narration_voice,
+                        "narration_model": narration_model,
+                        "temporary_voice": temporary_narration_voice,
+                        "cost_budget_cny": cost_budget_cny,
+                    })
+                if (avatar_provider is not None or avatar_intro_video is not None
+                        or avatar_outro_video is not None):
+                    build_options.update({
+                        "avatar_provider": avatar_provider or "minimax-h3",
+                        "avatar_assets_dir": avatar_assets_dir,
+                        "avatar_quota_budget": avatar_quota_budget,
+                        "avatar_intro_line": avatar_intro_line,
+                        "avatar_outro_line": avatar_outro_line,
+                        "avatar_intro_video": avatar_intro_video,
+                        "avatar_outro_video": avatar_outro_video,
+                        "avatar_generation_confirmed": avatar_generation_confirmed,
+                        "avatar_confirmation": avatar_confirmation,
+                    })
+                if rerender_shots:
+                    build_options["rerender_shots"] = tuple(dict.fromkeys(rerender_shots))
+                if assets_dir is not None:
+                    build_options["assets_dir"] = assets_dir
+                m5_run = m5_production.build(project, **build_options)
+                receipt["m5_stages"] = m5_run.get("stages", {})
+                receipt["stage_timings_seconds"] = m5_run.get("stage_timings_seconds", {})
+                receipt["human_review"] = m5_run.get("human_review", "PENDING_FOUNDER_REVIEW")
+                video = project / "final" / f"{project.name}.mp4"
+                report_path = project / "receipts" / f"qc-report-{project.name}.json"
+                if not video.is_file() or not report_path.is_file():
+                    raise m5_production.M5Blocked("M5 returned without a final video and QC receipt")
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                from contentops.workflow.m5_transaction import check_final
+                from contentops.media.qc_canonical import matches_graded_video
+                from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
+                if not matches_graded_video(report, video):
+                    raise m5_production.M5Blocked("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
+                graded_target = f"project://final/{project.name}.mp4"
+                identity = m5_run.get("final_identity")
+                if not check_final(project, identity, graded_target):
+                    raise m5_production.M5Blocked("VIDEO_FINAL_IDENTITY_REQUIRED: rerun current complete production")
+                decision = judge_technical_qc(
+                    report, has_audio=m5_production._has_audio(video),
+                    account_bound=project_is_account_bound(project),
+                    graded_target=graded_target,
+                )
+                if decision["blocked"]:
+                    raise m5_production.M5Blocked(
+                        f"technical QC did not pass ({decision['overall']}: {decision['reason']})"
+                    )
+                technical_qc = "PASS" if decision["overall"] == "PASS" else "WARN"
+                state = "QC_PASSED" if technical_qc == "PASS" else "QC_WARN_HISTORICAL"
+                from contentops.workflow.m5_review_stage import delivery_context, current_quality_evidence
+                quality = current_quality_evidence(project, graded_target, _hash_file(video))
+                if not quality or m5_run.get("quality_evidence") != quality:
+                    raise m5_production.M5Blocked("VIDEO_FINAL_QUALITY_EVIDENCE_REQUIRED")
+                context = delivery_context(project, ROOT)
+                if slot_required and not context:
+                    raise m5_production.M5Blocked("VIDEO_SLOT_CONTEXT_CHANGED")
+                if m5_production._declared_account(project_config):
+                    from contentops.workflow.m5_review_stage import asr_context_ready
+                    if not context or not asr_context_ready(context):
+                        raise m5_production.M5Blocked("CURRENT_LOCAL_ASR_REQUIRED")
+                receipt.update({"state": state, "video": graded_target,
+                                "final_identity": identity,
+                                "quality_evidence": quality,
+                                "delivery_context": context,
+                                "video_sha256": _hash_file(video), "qc_receipt": report_path.name,
+                                "rendered": True, "technical_qc": technical_qc,
+                                "historical_qc_exception": decision["historical_exception"],
+                                "visual_qc": (m5_run.get("stages", {}).get("visual_qc", {})
+                                              .get("state", "NOT_RUN")),
+                                "production_ready": False})
+            except m5_production.M5Blocked as exc:
+                receipt.update({"state": "BLOCKED", "failure_type": type(exc).__name__,
+                                "failure_reason": str(exc)[:1000]})
+                receipt["rendered"] = False
+                receipt["technical_qc"] = "NOT_COMMITTED"
+                receipt["previous_edition"] = "RECOVERY_PROTECTED"
+                raise
+            except Exception as exc:
+                receipt.update({"state": "FAILED", "failure_type": type(exc).__name__,
+                                "failure_reason": str(exc)[:1000]})
+                raise
+            finally:
+                receipt["finished_at"] = _now()
+                receipt["elapsed_seconds"] = round(time.monotonic() - start, 3)
+                provider_usage = _provider_usage(
+                    project, run_state=str(receipt.get("state") or "FAILED"),
+                    requested_narration_provider=narration_provider,
+                    requested_avatar_provider=("minimax-h3" if avatar_confirmation is not None else None),
+                )
+                receipt["provider_usage"] = provider_usage
+                receipt["external_provider_calls"] = provider_usage["provider_calls"]
+                receipt["external_provider_cache_hits"] = provider_usage["provider_cache_hits"]
+                receipt["provider_failures"] = provider_usage["provider_failures"]
+                receipt["external_cost"] = provider_usage["cash_cost_cny"]
+                receipt["external_cost_reason"] = provider_usage["cash_cost_reason"]
+                receipt["runs"].append(_run_summary(receipt))
+                output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return receipt
+
+    except VideoTransactionError as exc:
+        raise m5_production.M5Blocked(str(exc)) from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -911,79 +1028,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--diagnostic", action="store_true",
                         help="skip the production-intent gate for a diagnostic render")
     parser.add_argument("--json", action="store_true")
-    # Credential resolution reads os.environ only. Load the gitignored .env once
-    # at the entry so a key pasted there actually reaches the ASR backcheck.
-    from contentops.media.credentials import load_local_env_file
-
-    load_local_env_file(ROOT / ".env")
     args = parser.parse_args(argv)
+    if not args.diagnostic or args.mode == "STRICT" or not args.project:
+        print(json.dumps({"state": "BLOCKED", "reason_code": "CANONICAL_VIDEO_ENTRY_REQUIRED",
+                          "reason": "Use content_route for a new topic and make_content.py run --mode STRICT "
+                                    "for formal production. Direct producer supports an explicit existing-project "
+                                    "AUTO/REVIEW diagnostic only.",
+                          "production_ready": False, "publish_authorized": False}, ensure_ascii=False),
+              file=sys.stderr)
+        return 4
+    if (args.narration_provider == "minimax" or args.avatar_provider or args.avatar_assets_dir
+            or args.avatar_quota_budget or args.avatar_intro_line or args.avatar_outro_line
+            or args.avatar_intro_video or args.avatar_outro_video or args.narration_voice
+            or args.temporary_narration_voice or args.cost_budget_cny != 0):
+        print(json.dumps({"state": "BLOCKED", "reason_code": "DIAGNOSTIC_OFFLINE_ONLY",
+                          "production_ready": False, "publish_authorized": False}), file=sys.stderr)
+        return 4
     try:
-        if args.project:
-            if args.topic or args.source_url or args.account:
-                parser.error("--project cannot be combined with --account, --topic, or --source-url")
-            project_path = Path(args.project)
-            if not project_path.is_absolute():
-                # ``projects/_local/<slug>`` may live in the external output
-                # root; resolve against the repository and redirect when the
-                # slug is there.
-                from contentops.paths import resolve_project
-
-                project_path = resolve_project(args.project)
-        else:
-            if not args.account or (not args.topic and not args.source_url):
-                parser.error("raw production needs --account and at least one of --topic or --source-url")
-            import raw_video_inputs
-            try:
-                project_path = raw_video_inputs.prepare_raw_project(
-                    account=args.account, topic=args.topic, source_urls=args.source_url)
-            except raw_video_inputs.RoutingError as exc:
-                raise ValueError(str(exc)) from None
-        # A production run is a STRICT run: formal copy review must have signed
-        # the copy before any render. AUTO/REVIEW are local preview modes and
-        # are only reachable through the explicit --diagnostic exemption.
-        if not args.diagnostic and args.mode != "STRICT":
-            print(json.dumps({
-                "state": "BLOCKED",
-                "reason": ("production runs must use --mode STRICT (formal copy review); "
-                           "pass --diagnostic for an ungated local preview"),
-                "reason_code": "STRICT_REQUIRED",
-            }, ensure_ascii=False), file=sys.stderr)
-            return 4
-        # Direct calls are a diagnostic path. Real production must have answered
-        # the account/copy/evidence/asset/bookend/style gates through
-        # scripts/make_content.py; without an intent this entry refuses instead
-        # of silently degrading to Windows SAPI and static cards.
-        if not args.diagnostic:
-            import production_gates
-            intent = production_gates.load_intent(project_path)
-            if intent is None:
-                print(json.dumps({
-                    "state": "BLOCKED",
-                    "reason": ("no receipts/production-intent.json; the stable entry is "
-                               "scripts/make_content.py run. Pass --diagnostic for an "
-                               "ungated diagnostic render."),
-                    "reason_code": "PRODUCTION_INTENT_MISSING",
-                }, ensure_ascii=False), file=sys.stderr)
-                return 4
-            # An intent is not executability. Without this check the driver's
-            # produce-video step (which calls this entry) would render for
-            # ~90 seconds before M5 blocked on a missing provider key.
-            readiness = production_gates.runtime_readiness(project_path, intent, ROOT)
-            if not readiness["ok"]:
-                print(json.dumps({
-                    "state": "BLOCKED",
-                    "reason": readiness["detail"],
-                    "reason_code": "PRODUCTION_RUNTIME_NOT_READY",
-                    "problems": readiness["problems"],
-                }, ensure_ascii=False), file=sys.stderr)
-                return 4
+        if args.topic or args.source_url or args.account:
+            parser.error("--project cannot be combined with --account, --topic, or --source-url")
+        project_path = Path(args.project)
+        if not project_path.is_absolute():
+            from contentops.paths import resolve_project
+            project_path = resolve_project(args.project)
         result = produce(project_path, force=args.force, mode=args.mode,
                          rerender_shots=tuple(args.rerender_shot),
-                         avatar_generation_choice=(None if args.avatar_generation_choice == "ask"
-                                                   else args.avatar_generation_choice),
+                         avatar_generation_choice="no",
                          assets_dir=(Path(args.assets).expanduser().resolve()
                                      if args.assets else None),
-                         narration_provider=args.narration_provider,
+                         narration_provider=args.narration_provider or "sapi",
                          narration_audio=(Path(args.narration_audio).expanduser().resolve()
                                           if args.narration_audio else None),
                          narration_receipt=(Path(args.narration_receipt).expanduser().resolve()

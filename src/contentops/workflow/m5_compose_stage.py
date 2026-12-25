@@ -2,9 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
+
+
+NEW_ATTEMPT = re.compile(r"^[0-9a-f]{32}$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def stage_compose(
@@ -22,6 +36,32 @@ def stage_compose(
     if previous_video.is_file() and not preserved_previous.exists():
         shutil.copy2(previous_video, preserved_previous)
     result = compose()
+    # A mere OK or an existing final path is not production evidence. The
+    # ordinary adapter must hand M5 the exact promoted attempt and its bytes.
+    if result.get("status") == "OK":
+        from contentops.easel.path_safety import is_linklike
+        attempt = result.get("compose_attempt")
+        storyboard = project / "script" / "storyboard.json"
+        try:
+            valid = (isinstance(attempt, dict)
+                     and NEW_ATTEMPT.fullmatch(str(attempt.get("run_id", "")))
+                     and attempt.get("returncode") == 0
+                     and attempt.get("upstream_output_state") == "CURRENT_ATTEMPT_FILE"
+                     and attempt.get("promotion") == "PROMOTED"
+                     and all(SHA256.fullmatch(str(attempt.get(key, ""))) for key in (
+                         "storyboard_sha256", "render_plan_sha256", "upstream_video_sha256",
+                         "output_sha256"))
+                     and not is_linklike(previous_video)
+                     and previous_video.is_file()
+                     and not is_linklike(storyboard) and storyboard.is_file()
+                     and _sha256(storyboard) == attempt["storyboard_sha256"]
+                     and logical_path(result.get("video")) == logical_path(previous_video)
+                     and _sha256(previous_video) == attempt["output_sha256"])
+        except (OSError, TypeError, ValueError):
+            valid = False
+        if not valid:
+            result = {**result, "status": "BLOCKED",
+                      "reason": "M5_COMPOSE_ATTEMPT_IDENTITY_REQUIRED"}
     # Resolve engine identity from the registry only when the adapter omitted it.
     engine_block = result.get("easel") or {}
     if not engine_block:
@@ -48,6 +88,7 @@ def stage_compose(
         "upstream": f"easel@{stamp}:skills/{upstream_suffix}",
         "easel": engine_block or None,
         "reason": result.get("reason"),
+        **{key: result.get(key) for key in ("video_timeline", "bgm_timeline", "audio_mix", "compose_attempt")},
     }
     receipt = {key: value for key, value in receipt.items() if value is not None}
     write_json(project / "receipts" / "compose.json", receipt)

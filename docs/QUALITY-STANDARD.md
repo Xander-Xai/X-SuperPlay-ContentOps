@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-25. A canonical PASS now identifies the selected file bytes. A decodable file and a matching display ratio are technical checks, not an editorial, listening, or platform acceptance.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.
 > Last verified: 2026-12-11 (P0 security branch) — added no new quality criterion; duplicate-billing prevention (P0-07) and approved-only Bundle consumption (V7) are hard production gates, not score items.
@@ -17,13 +18,30 @@
 |---|---|
 | File exists | final.mp4 present, > 100KB |
 | ffprobe parses | valid container |
-| Resolution | 1080×1920 |
-| Aspect ratio | 9:16 |
+| Resolution | 1080×1920 default; 1920×1080 for an explicitly declared native Bilibili landscape cut |
+| Aspect ratio | actual 9:16 or the explicitly selected native 16:9 target; an arbitrary crop or blurred carrier is not native |
 | Duration | 30–120 seconds by default; Future Intelligence 30–300 seconds (hard ceiling) |
 | Video codec | H.264 |
 | Audio codec | AAC |
 | Audio present | non-silent (volumedetect) |
 | Subtitles | burned in or subtitle stream |
+
+The video-chain candidate (#423) uses one project-level OS lock for
+production and both QC entry points. M5 grades the current output in-process
+and compares the returned verdict with its freshly written receipt. A
+standalone regrade on a project holding production or human-review receipts
+writes separate diagnostic evidence under `work/video-transactions/quality/`
+and cannot silently replace those receipts. Concurrent runs refuse, and an
+interrupted production must recover before either QC CLI can write again.
+
+Contact sheets are built from newly extracted frames and decoded before
+replacement, preserving the selected canvas proportions. Individual shot
+images are kept per attempt rather than overwriting older review materials.
+Missing shot samples or a missing current sheet do not constitute a visual pass.
+A fresh diagnostic FAIL is reported as FAIL, not as an old PASS. Actual
+narration, audio balance, visual quality and platform display still require the
+corresponding real media and human acceptance; synthetic silent diagnostics
+do not satisfy those gates.
 
 ## Content (automated + human)
 
@@ -301,3 +319,49 @@ the registry, but `BLOCKED` at the gate, would mean composition and provenance
 disagree about the same file.
 
 #215: Future Intelligence per-video range 30–300s; default planning target 90s, measured over 300s hard FAIL. Other accounts, recording and approval boundaries unchanged. Historical receipts are not rewritten.
+
+### Decoded timeline checks (video delivery)
+A selected primary display stream (never an attached cover) must have decoded frame timestamps covering the media's actual head and end. The 0.12 s tolerance is for ordinary frame/export rounding, not a missing tail. A container duration or successful decode alone is not proof. For an explicitly non-muted looping music bed, or an explicit native-shot/voice/effect mix with a full native bed, the staged final must also have timed decoded audio frames through the picture interval. Deliberate silence and short narration without a declared bed do not invoke that audio-span gate. These checks run before the atomic replacement of a previous video, including after subtitle burn, and are repeated from actual selected bytes when packaging. Unknown spans block. The pinned renderer is unchanged; native-bed mixing consumes existing declared rights-cleared sources only. Span checks cannot establish intelligible pronunciation, appropriate music, subtitle readability or aesthetic quality.
+
+**Current-attempt identity.** A complete historical video is not proof of a new render. The Easel adapter allocates a fresh exclusive staging directory for each invocation, refuses exit-zero without a newly created regular file, binds the effective plan and actual used inputs by SHA-256, and checks that both the staged video and input hashes are unchanged at atomic promotion. The existing M5 compose receipt also requires the promoted current file and current storyboard hashes. It does not yet certify the whole concurrent project transaction or independent platform variants.
+
+**Production transaction and final identity.** Formal production, direct M5/ordinary composition and local delivery commands now cooperate on one nonblocking project lock (reuse the existing OS-lock primitive). The local ignored work/video-transactions journal snapshots the previous canonical final, QC/visual artifacts and human/production receipts; failed or interrupted attempts retain their changed artifacts and restore the previous edition before the next writer. A first failed production with no prior receipt keeps the explicitly blocked, non-rendered receipt. Bookends are currently portrait-only: an explicitly horizontal native target blocks before provider work; no silent opt-out. The selected postprocessed output, exact main body and intro/outro digests, technical/visual evidence and pending human-review receipt must agree. Fresh QC requires an actual child result matching the stored report and selected bytes, not exit-zero alone. This proves identity and local recovery, not listening or content quality. External writers and machine power-loss durability are not covered by this cooperative lock.
+
+
+The current technical report, visual gate, contact sheet, selected postprocessed media and all eight human-review scores are one approval predicate. A named reviewer, a timezone-aware review, total >=80, explicit no hard fail and APPROVED decision/state are required; the pending template is never approved. The exact QC, contact-sheet, current source/Bundle/copy and final video hashes are bound; changes revoke current handoff. Standalone QC is now cooperative and diagnostic grading cannot overwrite canonical evidence. Local package approval is not a public-publishing grant.
+
+
+### Visual-semantic review (same scorecard, no new metric)
+A diagram is judged by whether its motion communicates a true relation, not
+the presence of animation. Verify the actual current decoded frame, including
+math signs and sub/superscripts; a formula renderer can silently omit a radical
+even when its process exits zero. Use repeated native-size/phone-size frames
+at teaching beats and transitions. Check the visible source identities, actual
+contributions and intermediate states, and how long important text remains
+readable. A moving table without a new fact is not quality evidence. Retain
+tool warnings and obtain cold review; silent visual treatments remain outside
+human voice, bilingual subtitle sync and platform acceptance. The existing
+100-point scorecard and publication boundary remain unchanged.
+
+HyperFrames local imported motion: native size, silent real frames, source/claim and shot identity, full decode and measured planned duration are technical prerequisites. The clip is illustrative, not evidence, and still pending human review.
+
+
+**Draft #423 cue policy.** New Bundle/platform-slot projects require an explicit per-cue pronunciation plan and reviewed bilingual combined captions, or a concrete one-language exception. The strict subtitle path rejects dropped/reordered cues, nonfinite/overlapping/out-of-range intervals, centisecond collapse, actual text wrapping and font shrinking. Exact scoped reading overrides require the current local audio, script, timings, and named time-bound listening evidence; no ASR output or provider key can substitute. Default online ASR is stopped. Offline text/SRT results are not human hearing, acoustic correction, mobile legibility or publish approval.
+
+
+**Explicit A/B-roll (Draft #423).** The same reviewed semantic cue and visual plan must survive the bridge, asset-role/claim binding, SOURCE/ANIMATE selection, actual decoded source coverage, storyboard and current handoff. Only actual evidence may be a proof shot; unrelated stock stays supplementary. The native silent fixture demonstrates selection/order/timeline only, not auditory quality, native source audio or a published work.
+
+**Recording derivatives (AB05, Draft #423).** A raw intake is retained for
+private provenance only. A selected recording must be the actual reviewed
+silent physical crop/time/redaction of its immutable source (exact
+frame composition measured and verified), with current account and claim,
+and a separate named full-clip privacy and rights confirmation. Unregistered
+raw aliases, stale review or mismatched frame/timing evidence fail closed.
+No automatic publishing or actual creator-approval claim from fixtures.
+
+
+**Reviewed stock B-roll (AB06, Draft #423).** The actual local silent image/video, official source provenance, current named rights evidence, meaningful supplementary placement and exact native display/time window are bound before admission and again at composition/handoff. Stock cannot support factual proof/demo or replace the primary visual. Reject orphan aliases, wrong media type, stale review, unintended reuse, reordered/shifted cue, and an actual composer duration greater than the reviewed window. Unused pending inventory is not current film input. Silent geometric fixtures and synthetic receipts are program tests, never actual provider rights or creator/publishing quality.
+
+### AB07 — current video only (Draft #423) / 当前正式视频门
+
+Current account video requires the actual authorized local narration from the signed source, current offline detector evidence and the exact final video's named human listening. No ASR output approves voice naturalness or pronunciation. Single decoded non-silent final audio track and full timeline coverage are hard gates; no native A-roll sound is claimed. Actual typed A/B placements must retain the account's `dna_role`; 1024 requires verified reviewed physical recording derivatives for ≥70% of actual picture time, not just screenshot shares. Real visual frame sampling uses the DNA max static hold (1024 10 s / Future Intelligence 14 s), with measured uncertainty. Default ±8 pp role mix departures are recorded for specific human editorial review against current QC, not a forced universal style. These are existing-account quality constraints, not a new numerical aesthetics score. Actual human work, runtime and platform evidence remain pending. See [专项 SPEC](SPEC-VIDEO-AROLL-BROLL.md).

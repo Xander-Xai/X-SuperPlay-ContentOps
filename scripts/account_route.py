@@ -1,33 +1,12 @@
 #!/usr/bin/env python3
-"""One command that says which production pipeline this project uses, and why.
+"""Read-only account and project route to the single VIDEO production entry.
 
-Why this exists
----------------
-Two accounts share this repository and share the receipt/approval substrate, but
-they do not make the same film:
+Both video accounts share make_content -> produce_video -> M5. Their real
+evidence, recording permission, duration, composition and skill ownership
+remain distinct. A route is preparation, not a production/approval receipt.
+Legacy cut builders are historical diagnostics, never alternate producers.
 
-- ``x-superplay-1024`` is ``EVIDENCE_LED``: captures are the evidence, and the
-  account's composition is 70 % screen recording / 25 % vector / 5 % card.
-- ``x-superplay-future-intelligence`` is ``EXPLANATORY``: manual recording is
-  ``FORBIDDEN``, the picture budget is 70 % vector / 25 % code / 5 % metric, and
-  an episode runs 90--120 s.
-
-The DNA already declares all of that, including a ``skill_route`` table. What was
-missing was a way to ask "so which scripts do I run for *this* project?" without
-reading the runbook and remembering which of the two chains applies.
-``skill_route.py`` routes a deliverable to a *skill*; this routes a *project* to
-the ordered producer sequence its account's evidence mode implies.
-
-It is read-only. It resolves the DNA, prints the sequence, and refuses when the
-account cannot be resolved or its evidence mode has no declared pipeline. It does
-not run anything, does not spend, and never records approval.
-
-Usage
------
-    python scripts/account_route.py projects/easel-fi-audio-first
-    python scripts/account_route.py projects/easel-1024-proof --json
-
-Exit codes: 0 route resolved, 1 route refused, 2 usage.
+Usage: python scripts/account_route.py <project> --json
 """
 
 from __future__ import annotations
@@ -45,96 +24,58 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 SCHEMA = "contentops.account-route/v1"
 
-#: Which producers an evidence mode implies.
-#:
-#: The mode is the account's own word for how a film is made, so it -- not a
-#: project-level flag -- decides the chain. ``{project}`` expands to the project
-#: path as it was given on the command line.
-PIPELINES: Dict[str, Tuple[Dict[str, str], ...]] = {
-    "EVIDENCE_LED": (
-        {
-            "step": "cut-plan",
-            "command": "python scripts/audio_first_plan.py {project}",
-            "produces": "script/cut-plan.json + receipts/audio-first-plan.json",
-            "why": "sizes the windows from measured narration and records whether the "
-                   "cut lands inside the account's duration window; a plan authored by "
-                   "hand is allowed, but it still has to pass cut_qc",
-        },
-        {
-            "step": "capture-plan",
-            "command": "python scripts/recording_plan.py {project}",
-            "produces": "script/capture-plan.json",
-            "why": "turns each beat into a capture contract, and refuses a beat the "
-                   "account's recording policy forbids",
-        },
-        {
-            "step": "capture",
-            "command": "python scripts/capture_terminal_evidence.py "
-                       "{project}/script/capture-plan.json --dry-run",
-            "produces": "captured evidence",
-            "why": "only through an approved plan; the plan is the allowlist, and a "
-                   "capture is not proof until a person looks at it",
-        },
-        {
-            "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "build -> cover -> cut_qc -> review bundle in one pass; exits "
-                   "non-zero when QC fails",
-        },
-        {
-            "step": "qc",
-            "command": "python scripts/qc_video.py {project}",
-            "produces": "receipts/qc-report-easel.json",
-            "why": "technical QC; WARN is not a pass and never a human decision",
-        },
-    ),
-    "EXPLANATORY": (
-        {
-            "step": "plan",
-            "command": "python scripts/audio_first_plan.py {project}",
-            "produces": "script/cut-plan.json + receipts/audio-first-plan.json",
-            "why": "synthesise, measure, then size the windows; records whether the "
-                   "measured narration lands inside the account's duration window",
-        },
-        {
-            "step": "build",
-            "command": "python scripts/build_evidence_package.py {project}",
-            "produces": "final/easel.mp4 + receipts/qc-report.json + review bundle",
-            "why": "same packager as the evidence path: cover, cut_qc, review bundle",
-        },
-        {
-            "step": "qc",
-            "command": "python scripts/qc_video.py {project}",
-            "produces": "receipts/qc-report-easel.json",
-            "why": "technical QC; WARN is not a pass and never a human decision",
-        },
-    ),
+# Separate account-owned editorial/evidence obligations from executable
+# orchestration. No shell/provider command is run by this router.
+PREPARATION = {
+    "EVIDENCE_LED": [
+        "real executed evidence and the account's measured 70% source-time floor",
+        "recording only after consented capture preparation, physical crop/redaction and a named rights review",
+        "use ingest_recording.py for the reviewed visual derivative, not the raw capture or an old CutPlan",
+    ],
+    "EXPLANATORY": [
+        "documented, claim-bound source facts with original explanatory visuals",
+        "manual recording is forbidden; permitted cropped static evidence, code and explanatory motion only",
+        "retention, original analysis, display timing and evidence remain independently graded",
+    ],
 }
 
-#: Legitimate variants of a pipeline, never the default.
-ALTERNATIVES: Dict[str, Tuple[Dict[str, str], ...]] = {
-    "EVIDENCE_LED": (
-        {
-            "step": "motion_visual_support",
-            "command": "python scripts/huashu_motion_adapter.py {project} --preflight",
-            "why": "Huashu animation is optional explanatory B-roll only; it never replaces Recordly evidence or counts toward visible-source time",
-        },
-    ),
-    "EXPLANATORY": (
-        {
-            "step": "motion_visual_support",
-            "command": "python scripts/huashu_motion_adapter.py {project} --preflight",
-            "why": "Huashu animation fills only an explicitly mapped visual-support placement; the adapter keeps Copy Review and M5 gates",
-        },
-        {
-            "step": "motion",
-            "command": "python scripts/build_motion_film.py {project}",
-            "why": "when the picture is one continuous motion film instead of "
-                   "per-beat cards; it re-renders every clip and needs the external "
-                   "engine, whose runtime must verify before it is trusted",
-        },
-    ),
+
+def _step(step: str, *args: str, why: str, produces: str = "") -> dict:
+    argv = ["python", *args]
+    return {"step": step, "argv": argv, "command": " ".join(argv),
+            "produces": produces, "why": why}
+
+
+COMMON_PIPELINE = (
+    _step("research-check", "scripts/preresearch.py", "check", "--project", "{project}",
+          why="signed current source-first research must be complete before authoring"),
+    _step("creator-grill-check", "scripts/creator_grill.py", "check", "--project", "{project}",
+          why="the creator's own answers and human confirmation; never invent them"),
+    _step("intent", "scripts/make_content.py", "answer", "--project", "{project}",
+          "--account", "{account}", "--interactive",
+          why="record the current named production choices, separately from copy and media approval",
+          produces="receipts/production-intent.json"),
+    _step("preflight", "scripts/make_content.py", "check", "--project", "{project}",
+          why="all current source/copy/asset/voice/avatar/runtime gates; a blocker stays a blocker"),
+    _step("build", "scripts/make_content.py", "run", "--project", "{project}", "--mode", "STRICT",
+          why="the only formal VIDEO entry delegates to produce_video/M5 and actual technical/visual QC",
+          produces="selected final MP4 + current QC and pending human review"),
+    _step("delivery-status", "scripts/video_deliver.py", "status", "--project", "{project}", "--json",
+          why="only the current approved version may be packed; never uploads or authorises publication"),
+)
+MOTHER_PIPELINE = (
+    _step("native-target-plan", "scripts/platform_adapt.py", "plan", "--project", "{project}",
+          "--json", "--no-write", why="show each declared local target and explicitly unsupported/owner targets"),
+    _step("native-target-prepare", "scripts/platform_adapt.py", "prepare", "--project", "{project}", "--json",
+          why="after approved source/neutral Bundle, allocate independent platform projects; re-route each child",
+          produces="independent native video slots, no copied production approval"),
+)
+HISTORICAL_ENTRIES = {
+    "audio_first_plan.py": "RETIRED_PRODUCER; canonical M5 measures approved narration and cue windows",
+    "build_evidence_package.py": "RETIRED_PRODUCER; historical cut/cover/variant builders absent",
+    "build_motion_film.py": "RETIRED_PRODUCER; use the current selected motion and SOURCE/ANIMATE M5 chain",
+    "recording_plan.py": "historical read-only planning reference; current intake requires a reviewed physical derivative",
+    "cut_qc": "historical diagnostic; the current QC owns the technical verdict",
 }
 
 
@@ -218,110 +159,142 @@ def wechat_route(project: Path) -> Dict[str, Any]:
 
 
 def declared_account_slug(project: Path) -> Optional[str]:
-    """Read ``account_slug`` from project.yaml.
-
-    Mirrors ``cut_qc.account_dna_for`` on purpose: one rule for how a project
-    names its account, so a project cannot resolve differently in two places.
-    """
-    path = Path(project) / "project.yaml"
-    if not path.is_file():
-        return None
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip().startswith("account_slug:"):
-            value = line.split(":", 1)[1].strip().strip("'\"")
-            return value or None
-    return None
+    from contentops.accounts import project_scalar
+    return project_scalar(project, "account_slug") or None
 
 
 def load_dna(slug: str) -> Dict[str, Any]:
-    path = ROOT / "config" / "accounts" / f"{slug}.json"
-    if not path.is_file():
-        raise RouteBlocked("ACCOUNT_DNA_MISSING", str(path))
-    return json.loads(path.read_text(encoding="utf-8"))
+    from contentops.accounts import load_named_account
+    try:
+        return load_named_account(ROOT, slug)
+    except (OSError, ValueError, TypeError) as exc:
+        raise RouteBlocked("ACCOUNT_DNA_MISSING", f"no matching trusted DNA for {slug!r}") from None
 
 
 def route_for(dna: Dict[str, Any]) -> Dict[str, Any]:
-    """The pipeline a parsed DNA implies. Pure: no filesystem, no project path."""
+    """Pure plan; same canonical driver, distinct account obligations."""
     evidence = dna.get("evidence") or {}
     mode = str(evidence.get("mode") or "")
     if not mode:
         raise RouteBlocked("EVIDENCE_MODE_MISSING",
-                           f"{dna.get('slug')!r} declares no evidence.mode")
-    pipeline = PIPELINES.get(mode)
-    if pipeline is None:
-        raise RouteBlocked(
-            "EVIDENCE_MODE_UNMAPPED",
-            f"{dna.get('slug')!r} is {mode!r}, which has no declared pipeline; "
-            f"declared modes: {sorted(PIPELINES)}")
-    narrative = dna.get("narrative") or {}
+                           "account declares no VIDEO evidence.mode")
+    if mode not in PREPARATION:
+        raise RouteBlocked("EVIDENCE_MODE_UNMAPPED",
+                           f"{mode!r} has no supported VIDEO route; choose {sorted(PREPARATION)}")
+    from contentops.accounts import account_kind, VIDEO, video_duration_range
+    from contentops.platforms.video_package import targets, canonical_platform
+    from contentops.platforms.adaptation import CORE_VIDEO, unknown_video_declarations
+    if account_kind(dna) != VIDEO:
+        raise RouteBlocked("VIDEO_ACCOUNT_REQUIRED", "this is not a VIDEO account")
+    try:
+        span = video_duration_range(dna)
+    except ValueError as exc:
+        raise RouteBlocked("ACCOUNT_DURATION_REQUIRED", str(exc)) from None
+    if evidence.get("manual_recording") != (
+            "ALLOWED_CROPPED" if mode == "EVIDENCE_LED" else "FORBIDDEN"):
+        raise RouteBlocked("ACCOUNT_RECORDING_POLICY_INVALID", "account evidence and recording policy disagree")
+    unknown = unknown_video_declarations(dna)
+    if unknown:
+        raise RouteBlocked("VIDEO_TARGET_UNSUPPORTED", ",".join(unknown))
     visual = dna.get("visual") or {}
     return {
         "account_slug": dna.get("slug"),
         "evidence_mode": mode,
         "required_evidence_class": evidence.get("required_evidence_class"),
         "manual_recording": evidence.get("manual_recording"),
-        "duration_s": narrative.get("target_duration_s"),
+        "duration_s": list(span),
         "composition": (visual.get("composition") or {}).get("segments"),
-        "pipeline": [dict(step) for step in pipeline],
-        "alternatives": [dict(step) for step in ALTERNATIVES.get(mode, ())],
-        "skills": [
-            {"step": entry.get("step"), "skill": entry.get("skill"),
-             "script": entry.get("script")}
-            for entry in dna.get("skill_route") or []
+        "account_preparation": list(PREPARATION[mode]),
+        "pipeline": [dict(step) for step in COMMON_PIPELINE],
+        "alternatives": [],
+        "historical_reference": dict(HISTORICAL_ENTRIES),
+        "video_targets": [{"platform_id": pid,
+                           "native_slot_support": "LOCAL_ONLY" if pid in CORE_VIDEO else "UNSUPPORTED",
+                           "native_draft_verified": False, "live_platform_verification": "NOT_RUN"}
+                          for pid in targets(dna)],
+        "role_only_video_targets": [
+            {"platform_id": pid, "state": "NEEDS_OWNER_ACTION", "live_platform_verification": "NOT_RUN"}
+            for name in (dna.get("platform_roles") or {})
+            if (pid := canonical_platform(name))
+            and pid not in targets(dna)
         ],
+        "skills": [{"step": entry.get("step"), "skill": entry.get("skill"),
+                    "script": entry.get("script"), "scope": "editorial_or_stage_reference_not_an_entrypoint"}
+                   for entry in dna.get("skill_route") or []],
+        "production_ready": False, "publish_authorized": False,
     }
 
 
 def resolve(project: Path) -> Dict[str, Any]:
     if is_wechat_workspace(project):
         return wechat_route(project)
-    slug = declared_account_slug(project)
-    if not slug:
-        raise RouteBlocked(
-            "ACCOUNT_SLUG_MISSING",
-            f"{Path(project) / 'project.yaml'} declares no account_slug, so no "
-            "pipeline can be chosen; guessing one would be inventing the account")
+    from contentops.accounts import read_project_config
+    try:
+        config = read_project_config(project)
+    except (OSError, ValueError, RuntimeError, TypeError):
+        if not (project / "project.yaml").is_file():
+            raise RouteBlocked("ACCOUNT_SLUG_MISSING", "project.yaml has no declared VIDEO account") from None
+        raise RouteBlocked("ACCOUNT_CONFIG_INVALID", "project.yaml is unreadable, linked or ambiguous") from None
+    slug = config.get("account_slug")
+    if not isinstance(slug, str) or not slug:
+        raise RouteBlocked("ACCOUNT_SLUG_MISSING", "project.yaml declares no account_slug")
+    brief_path = project / "00_brief/brief.json"
+    if brief_path.is_file():
+        from contentops.routing.handoff import read_brief
+        brief = read_brief(project) or {}
+        intent = brief.get("intent") or {}
+        if (intent.get("target_pipeline") not in (None, "VIDEO")
+                or intent.get("account_id") not in (None, slug)):
+            raise RouteBlocked("BRIEF_ACCOUNT_OR_LINE_MISMATCH", "current brief does not belong to this VIDEO account")
     route = route_for(load_dna(slug))
-    project_text = str(Path(project).as_posix())
-    for group in ("pipeline", "alternatives"):
-        for step in route[group]:
-            step["command"] = step["command"].replace("{project}", project_text)
+    from contentops.platforms.adaptation import is_video_slot_project, video_slot_context, AdaptationError
+    is_slot = is_video_slot_project(project, config)
+    if is_slot:
+        try:
+            context = video_slot_context(project, ROOT)
+            if context is None:
+                raise AdaptationError("VIDEO_SLOT_UNBOUND")
+        except (OSError, ValueError, RuntimeError, TypeError):
+            raise RouteBlocked("VIDEO_SLOT_CONTEXT_CHANGED", "current independent slot/mother/Bundle must match") from None
+        route["scope"] = "NATIVE_PLATFORM_SLOT"
+        route["role_only_video_targets"] = []
+        route["video_targets"] = [row for row in route["video_targets"]
+                                  if row["platform_id"] == context["platform"]]
+    elif config.get("content_bundle") and (project / "00_brief/brief.json").is_file():
+        route["scope"] = "MOTHER_PREPARE_NATIVE_SLOTS"
+        route["pipeline"] = [dict(step) for step in MOTHER_PIPELINE]
+    else:
+        route["scope"] = "EXISTING_LOCAL_PROJECT"
+    project_text = Path(project).as_posix()
+    # Structured argv is the executable contract; quote display paths correctly.
+    import subprocess
+    for step in route["pipeline"]:
+        step["argv"] = [arg.replace("{project}", project_text).replace("{account}", slug)
+                        for arg in step["argv"]]
+        step["command"] = subprocess.list2cmdline(step["argv"])
+        if not (ROOT / step["argv"][1]).is_file():
+            raise RouteBlocked("CANONICAL_ROUTE_SCRIPT_MISSING", step["argv"][1])
     route = {"schema": SCHEMA, "project": project_text, **route}
     route["warnings"] = _warnings(route, Path(project))
     return route
 
 
 def _warnings(route: Dict[str, Any], project: Path) -> List[str]:
-    """Facts a caller would otherwise discover after spending money."""
-    warnings: List[str] = []
-    span = route.get("duration_s")
-    if span:
-        warnings.append(
-            f"the account owns a {float(span[0]):.0f}-{float(span[1]):.0f}s window; "
-            "a cut outside it fails account_duration at cut_qc")
-    if route.get("manual_recording") == "FORBIDDEN":
-        warnings.append(
-            "manual recording is FORBIDDEN for this account; a capture step is not "
-            "part of its pipeline")
-    for step in route["pipeline"]:
-        executable = step["command"].split()
-        if len(executable) > 1 and executable[0].startswith("python"):
-            script = ROOT / executable[1]
-            if not script.is_file():
-                warnings.append(f"route names a missing script: {executable[1]}")
-    # The producers need inputs this router does not create. Naming them here keeps
-    # "the route is right" from being mistaken for "this project is ready".
-    script_dir = project / "script"
-    for step in route["pipeline"]:
-        if "audio_first_plan.py" in step["command"] and not (script_dir / "lines.json").is_file():
-            warnings.append(
-                "the cut-plan step reads script/lines.json, which this project does "
-                "not have; either add it or author script/cut-plan.json by hand (it "
-                "still has to pass cut_qc)")
-        if "recording_plan.py" in step["command"] and not (script_dir / "storyboard.json").is_file():
-            warnings.append(
-                "the capture-plan step reads script/storyboard.json, which this "
-                "project does not have; a capture contract needs beats to attach to")
+    warnings = [
+        "This is an account/target plan, not readiness or an instruction to invoke a provider.",
+        "Copy, rights, lawful voice inputs, actual QC and named current review remain separate gates.",
+        "No current video platform draft/upload/publication is authorized here.",
+    ]
+    span = route["duration_s"]
+    warnings.append(f"account measured duration window {span[0]:.0f}-{span[1]:.0f}s; actual QC must fit it")
+    if route["manual_recording"] == "FORBIDDEN":
+        warnings.append("manual recording is FORBIDDEN for this account")
+    if route["scope"] == "MOTHER_PREPARE_NATIVE_SLOTS":
+        warnings.append("prepare each native child, then route that child; do not grade the mother as a platform film")
+    elif not (project / "script/lines.json").is_file() and not (project / "script/script.json").is_file():
+        warnings.append("script/lines.json or current script/script.json is missing: research and creator review first")
+    if not (project / "script/asset-map.json").is_file() and not (project / "sources/assets.json").is_file():
+        warnings.append("script/asset-map.json or current sources/assets.json is missing; choose lawful assets and A/B placements")
     return warnings
 
 
@@ -338,6 +311,10 @@ def _print_route(route: Dict[str, Any]) -> None:
         print("composition  " + ", ".join(
             f"{segment.get('role')} {segment.get('pct')}%" for segment in segments))
     print()
+    if route.get("scope"):
+        print(f"scope       {route['scope']}")
+    for requirement in route.get("account_preparation") or []:
+        print(f"  requirement: {requirement}")
     print("pipeline (in order):")
     for index, step in enumerate(route["pipeline"], start=1):
         print(f"  {index}. {step['step']:<13} {step['command']}")

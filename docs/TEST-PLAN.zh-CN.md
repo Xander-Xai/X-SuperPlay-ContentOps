@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-25。视频链候选 #423：复用 CI 已接线的 `test_platform_adapt.py`、`test_visual_qc_states.py`、`test_qc_verdict.py`、`test_m5_evidence.py`、`test_windows_paths.py`，验证四平台独立静音诊断、删除槽标记、并发质检及新接触表。静音 fixture 与模拟不验证实际声音、华叔、审美或真实发布。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
@@ -215,3 +216,9 @@ CI 还运行策略、文档、i18n、空白、子进程与 receipt-secret 检查
 已有 test_shared_copy.py 增加审核后原生文件导出、重放、草稿/素材篡改阻断及 HTML 转义回归；仅合成数据。
 
 已有 test_editorial_workspace_series.py 增加本地生命周期、回收窗口、范围不匹配及工作流只读检查；仅合成数据。
+
+原生 QC 回归：`python tests/test_bilibili_native_qc.py` 测无声 MP4/MKV 的非零时间戳、多画轨容器中的短主画轨、缺音轨时保护既有成片；另以明确模拟的音帧时刻/采样数量检验音轨尾部判断。不合成声音、不调用供应商，不把数据模拟当成真实原声混合或试听验收；此两项须有授权素材和真人审阅。
+
+`test_windows_paths.py::test_upstream_exit_zero_requires_new_attempt_and_binds_used_inputs` 实跑本地退出 0 却空写的子进程、真实无声 MP4、不同根同名项目、同字节合法重跑、分镜/素材途中变化；同时覆盖独立候选路径。M5 evidence 负例拒绝缺少或错绑的本次尝试回执。工程夹具不代表真实平台或审美验收。
+
+事务回归实跑两个本地进程与无声 MP4，验证非阻塞互斥、进程退出后发现中断、恢复上一成片/审批/QC、保存失败候选。M5 最后链路夹具强制头像后处理失败或未完成，以及质检/视觉/人审身份漂移，均不得成功交接。另验实际无声横版在仅竖版头像处理前拒绝、exit0 空写旧 QC 拒绝，以及横版视觉门参数模拟回执。真实音频/头像混合、完整 Huashu 运行时、Windows 实机与平台验收仍须单独测试。

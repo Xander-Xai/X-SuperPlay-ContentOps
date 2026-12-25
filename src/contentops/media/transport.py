@@ -90,7 +90,7 @@ def have_ffprobe() -> bool:
 HAVE_FFPROBE = have_ffprobe()
 
 
-def ffprobe_json(path: Path) -> Dict[str, Any]:
+def ffprobe_json(path: Path, *, input_args: tuple[str, ...] = ()) -> Dict[str, Any]:
     """Return ffprobe's JSON description of a media file.
 
     The single place ContentOps asks what a media file actually contains. Callers
@@ -113,6 +113,7 @@ def ffprobe_json(path: Path) -> Dict[str, Any]:
             "-print_format", "json",
             "-show_format",
             "-show_streams",
+            *input_args,
             str(path),
         ],
         timeout=120,

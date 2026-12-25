@@ -77,7 +77,8 @@ def _constant_frame_timing(stamps: List[float]) -> Optional[str]:
 
 
 def check_motion_sample(path: Path, *, probe: Dict[str, Any],
-                        expected_sha256: Optional[str] = None) -> Dict[str, Any]:
+                        expected_sha256: Optional[str] = None,
+                        target_size: tuple[int, int] = (TARGET_WIDTH, TARGET_HEIGHT)) -> Dict[str, Any]:
     """Check one short motion sample and return a structured result.
 
     ``probe`` is the ffprobe-derived mapping the CLI builds. It may instead be
@@ -97,10 +98,13 @@ def check_motion_sample(path: Path, *, probe: Dict[str, Any],
     if probe.get("error"):
         return _blocked(str(probe["error"]), str(probe.get("detail") or ""), digest)
 
-    if probe.get("width") != TARGET_WIDTH or probe.get("height") != TARGET_HEIGHT:
+    width, height = target_size
+    if target_size not in ((1080, 1920), (1920, 1080)):
+        return _blocked("SAMPLE_DIMENSIONS", "unsupported native target", digest)
+    if probe.get("width") != width or probe.get("height") != height:
         return _blocked(
             "SAMPLE_DIMENSIONS",
-            f"{probe.get('width')}x{probe.get('height')} is not {TARGET_WIDTH}x{TARGET_HEIGHT}",
+            f"{probe.get('width')}x{probe.get('height')} is not {width}x{height}",
             digest,
         )
     if str(probe.get("codec_name") or "").lower() not in _VIDEO_CODECS:
@@ -160,8 +164,8 @@ def check_motion_sample(path: Path, *, probe: Dict[str, Any],
         "path": str(sample),
         "sha256": digest,
         "duration_s": round(duration, 3),
-        "width": TARGET_WIDTH,
-        "height": TARGET_HEIGHT,
+        "width": width,
+        "height": height,
         "fps": TARGET_FPS,
         "frame_count": len(stamps),
         "audio": False,

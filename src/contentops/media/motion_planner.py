@@ -95,6 +95,12 @@ def _file_sha(path: Path) -> str:
 
 def _topic_kind(text: str) -> str:
     folded = str(text or "").casefold()
+    # Attention is not training/adaptation: previously the broad "model"
+    # grammar drew a pretrained backbone, LoRA adaptor and memory chart even
+    # for a self-attention explanation. Route the named mechanism first.
+    if re.search(r"self[\s-]*attention|\battention\b|注意力|"
+                 r"\bq\s*[,/、]\s*k\s*[,/、]\s*v\b", folded):
+        return "attention"
     if re.search(r"rag|检索|召回|retriev|rank|排序|融合|rrf", folded):
         return "retrieval"
     if re.search(r"agent|智能体|状态|工具调用|tool call", folded):
@@ -169,6 +175,60 @@ def _matching_ocr_regions(text: str, source: Mapping[str, Any],
     return [item[0] for item in ranked[:2]]
 
 
+# These are vocabulary selectors, not a substitute for a trusted formula or
+# author-defined visual story. Draw only concepts actually named by the line;
+# bare topic labels must never invent a data flow or a numeric example.
+_MODEL_VOCABULARY = (
+    (r"自注意力|self[\s-]*attention|注意力|\battention\b", "注意力", "network"),
+    (r"\bquery\b|查询向量|查询|\bq\b", "Query", "target"),
+    (r"\bkeys?\b|键向量|\bk\b", "Key", "stack"),
+    (r"\bvalues?\b|值向量|\bv\b", "Value", "stack"),
+    (r"点积|dot[\s-]*product", "点积", "gear"),
+    (r"缩放|\bscale[sd]?\b", "缩放", "gear"),
+    (r"\bsoftmax\b", "Softmax", "chart"),
+    (r"加权求和|加权和|weighted[\s-]*sum", "加权求和", "check"),
+    (r"\btoken[s]?\b|词元", "Token", "doc"),
+    (r"\bqlora\b", "QLoRA", "stack"),
+    (r"\blora\b", "LoRA", "stack"),
+    (r"低秩|low[\s-]*rank", "低秩", "stack"),
+    (r"量化|quantiz[a-z]*|\bnf4\b|\b4[\s-]*bit\b", "量化", "chart"),
+    (r"预训练|pre[\s-]*train[a-z]*", "预训练", "gear"),
+    (r"微调|fine[\s-]*tun[a-z]*", "微调", "gear"),
+    (r"显存|vram", "显存", "chart"),
+    (r"推理|inference", "推理", "gear"),
+    (r"(?<!预)训练|\btrain[a-z]*\b", "训练", "gear"),
+    (r"梯度|gradient", "梯度", "chart"),
+    (r"参数|parameter[s]?", "参数", "stack"),
+    (r"\btransformer\b", "Transformer", "gear"),
+    (r"模型|\bmodel[s]?\b", "模型", "gear"),
+)
+
+
+def _named_model_steps(text: str) -> List[tuple[str, str]]:
+    """Use explicit, ordered names only. Equations/relations need a typed spec."""
+    mentions = []
+    for pattern, label, icon in _MODEL_VOCABULARY:
+        match = re.search(pattern, text, flags=re.I)
+        if match:
+            mentions.append((match.start(), label, icon))
+    mentions.sort(key=lambda item: item[0])
+    unique = list(dict.fromkeys((label, icon) for _, label, icon in mentions))
+    # The subject name is already the shot's topic, not another step of the
+    # mechanism. Keep all actual named operations; do not silently truncate
+    # Softmax or another essential term to make a dense beat appear finished.
+    if _topic_kind(text) == "attention":
+        mechanisms = [item for item in unique if item[0] not in {"注意力", "Transformer", "模型"}]
+        if mechanisms:
+            unique = mechanisms
+        elif len(unique) > 1:
+            unique = [("注意力", "network")]
+    if len(unique) > 6:
+        raise MotionPlanError(
+            "AUTO_MOTION_SEMANTIC_TOO_DENSE: split the explicit visual_shots "
+            "or supply a definition-backed clip; refusing to omit named concepts")
+    return unique or [(_short_label(text, 16), "doc")]
+
+
 def _labelled_steps(kind: str, text: str) -> List[tuple[str, str]]:
     """Process labels a whiteboard shot can draw, derived from the spoken line."""
     if kind == "retrieval":
@@ -182,9 +242,8 @@ def _labelled_steps(kind: str, text: str) -> List[tuple[str, str]]:
         return [("客户端", "screen"), ("协议边界", "network"), ("服务端工具", "gear")]
     if kind == "metric":
         return [("来源指标", "chart"), ("对照口径", "target"), ("结论一条", "check")]
-    if kind == "model":
-        return [("预训练主干", "gear"), ("低秩适配器", "stack"),
-                ("量化与显存", "chart")]
+    if kind in {"model", "attention"}:
+        return _named_model_steps(text)
     if kind == "workflow":
         return [("真实来源", "doc"), ("人工复核", "check"), ("收据留痕", "stack")]
     return [("真实代码", "screen"), ("配置入口", "gear"), ("运行结果", "check")]
@@ -236,6 +295,18 @@ def _t2_cues(text: str, source_image: str, rects: Sequence[Mapping[str, Any]],
 
 def _t1_cues(text: str, kind: str) -> List[Dict[str, Any]]:
     """3b1b: one object at a time, each step transforming the previous one."""
+    if kind in {"model", "attention"}:
+        # A list of mentioned components is NOT a directed relation between
+        # them. In particular Q→K→V is a wrong attention diagram. This bounded
+        # conceptual cue must not insert a numerical matrix from prose; use
+        # a validated definition-backed math/attention clip for the actual
+        # computation. The adapter still needs a supported runtime.
+        terms = [name for name, _ in _named_model_steps(text)]
+        cues = [{"at": round(0.72 * index, 2), "kind": "equation", "text": label}
+                for index, label in enumerate(terms)]
+        cues.append({"at": round(len(terms) * 0.72 + 0.2, 2), "kind": "highlight",
+                     "data": {"target": "equation"}})
+        return cues
     if kind == "retrieval" and re.search(r"\bRRF\b", text, re.I):
         return [
             {"at": 0.0, "kind": "equation", "text": "rankᵢ(d)"},
@@ -388,7 +459,7 @@ def _grammar_for(account_id: str, role: str, kind: str, has_still: bool,
         return "t1_3b1b"
     if role == "transition" and "y3_whiteboard" in allowed:
         return "y3_whiteboard"
-    if kind in {"retrieval", "agent", "protocol"} and "t1_3b1b" in allowed:
+    if kind in {"retrieval", "agent", "protocol", "attention"} and "t1_3b1b" in allowed:
         return "t1_3b1b" if index % 2 == 0 else (
             "y3_whiteboard" if "y3_whiteboard" in allowed else "t1_3b1b")
     if "y3_whiteboard" in allowed:
@@ -811,6 +882,11 @@ def build_auto_plan(*, project: Path, account_id: str,
         placement = str(line.get("id") or "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,50}", placement):
             raise MotionPlanError(f"AUTO_MOTION_PLACEMENT_INVALID: {placement!r}")
+        # Explicit SOURCE cutaways retain their existing material. The splitting
+        # above includes every placement in the shared timeline, so skipping a
+        # renderer does not redistribute its duration among other clips.
+        if line.get("roll") and line.get("motion_mode") == "SOURCE":
+            continue
         source_asset_id = str(line.get("asset_id") or "")
         text = str(line.get("visual_focus") or line.get("narration")
                    or line.get("caption") or "").strip()

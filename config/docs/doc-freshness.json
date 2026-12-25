@@ -83,6 +83,7 @@
       "doc": "docs/PRD-RECORDING-TO-PLATFORM.md",
       "code": [
         "src/contentops/media/recording_intake.py",
+        "src/contentops/media/recording_derivative.py",
         "scripts/ingest_recording.py",
         "config/accounts/",
         "config/platforms/video-platforms.yaml",
@@ -111,7 +112,13 @@
       "doc": "docs/ASR-BACKCHECK.md",
       "code": [
         "src/contentops/media/asr_backcheck.py",
-        "src/contentops/media/asr_siliconflow.py"
+        "src/contentops/media/asr_siliconflow.py",
+        "src/contentops/media/asr_local.py",
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_review_stage.py",
+        "scripts/production_gates.py",
+        "scripts/m5_production.py",
+        "scripts/produce_video.py"
       ]
     },
     {
@@ -153,6 +160,56 @@
         "config/platforms/",
         "config/registry/",
         "src/contentops/platforms/platform_audit.py"
+      ]
+    },
+    {
+      "doc": "docs/SPEC-VIDEO-AROLL-BROLL.md",
+      "code": [
+        "src/contentops/media/storyboard_adapter.py",
+        "src/contentops/script/m5_bridge.py",
+        "src/contentops/workflow/m5_motion_stage.py",
+        "src/contentops/workflow/m5_storyboard_stage.py",
+        "src/contentops/media/recording_intake.py",
+        "src/contentops/media/stock_media.py",
+        "src/contentops/media/stock_selection.py",
+        "scripts/make_content.py",
+        "scripts/production_gates.py",
+        "scripts/m5_production.py",
+        "scripts/produce_video.py",
+        "src/contentops/workflow/m5_review_stage.py",
+        "src/contentops/media/recording_derivative.py",
+        "src/contentops/media/media_paths.py",
+        "src/contentops/workflow/m5_asset_stage.py",
+        "src/contentops/workflow/m5_script_stage.py",
+        "scripts/ingest_recording.py",
+        "scripts/assemble_easel.py",
+        "scripts/qc_video.py",
+        "src/contentops/media/real_source_duration.py",
+        "src/contentops/media/video_qc.py",
+        "src/contentops/media/transport.py",
+        "src/contentops/accounts.py",
+        "src/contentops/platforms/adaptation.py",
+        "src/contentops/workflow/platform.py",
+        "scripts/account_route.py",
+        "scripts/design_router.py",
+        "scripts/brief_handoff.py",
+        "scripts/audio_first_plan.py",
+        "scripts/build_evidence_package.py",
+        "scripts/build_motion_film.py",
+        "scripts/graphic_workflow.py",
+        "src/contentops/platforms/registry.py",
+        "config/registry/platforms.json",
+        "config/platforms/video-platforms.yaml",
+        "src/contentops/platforms/video_delivery.py",
+        "src/contentops/platforms/video_package.py",
+        "src/contentops/publish/backfill.py",
+        "scripts/video_deliver.py",
+        "src/contentops/media/asr_local.py",
+        "src/contentops/media/asr_backcheck.py",
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_media_use_stage.py",
+        "scripts/video_metric_intake.py",
+        "scripts/platform_learning_loop.py"
       ]
     }
   ],

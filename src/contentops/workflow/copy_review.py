@@ -59,7 +59,7 @@ ASSET_MAP = Path("script") / "assets.json"
 #: ``*-output.txt``) are deliberately absent: they do not change the copy, and
 #: hashing them would expire a review over an unrelated edit.
 SOURCE_FILES = ("master.md", "lines.json", "script.json", "claims.json",
-                "claim-map.json", "assets.json", "cut-plan.json")
+                "claim-map.json", "assets.json", "cut-plan.json", "platform-copy.json")
 
 #: Committed inputs outside ``script/``. ``motion/timeline.json`` carries shot
 #: order and segment durations, so a hand edit to it changes the film without
@@ -103,11 +103,13 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
+def _copy_parts(project: Path, *, platform_text: bool = True) -> tuple[list[bytes], list[bytes]]:
     """Collect the historical video fingerprint and the untimed projection once."""
     script = project / "script"
     parts: List[bytes] = []
     for name in SOURCE_FILES:
+        if name == "platform-copy.json" and not platform_text:
+            continue
         source = script / name
         if source.is_file():
             parts.append(b"script\0" + name.encode("utf-8") + b"\0" + source.read_bytes())
@@ -139,6 +141,12 @@ def _copy_parts(project: Path) -> tuple[list[bytes], list[bytes]]:
                          + source.read_bytes())
     scoped = parts if timeline_index is None else parts[:timeline_index] + parts[timeline_index + 1:]
     return parts, scoped
+
+
+def film_fingerprint(project: Path) -> str:
+    """Delivery copy is reviewed separately; editing a title need not re-render an MP4."""
+    full, _ = _copy_parts(project, platform_text=False)
+    return _sha(b"\n".join(full))
 
 
 def copy_fingerprint(project: Path) -> str:

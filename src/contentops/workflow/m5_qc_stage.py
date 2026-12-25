@@ -12,8 +12,7 @@ def stage_qc(
     slug: str,
     *,
     repo_root: Path,
-    python_executable: Callable[[], str],
-    hidden_run: Callable[..., Any],
+    run_qc: Callable[..., Dict[str, Any]],
     has_audio: Callable[[Path], bool],
     write_json: Callable[[Path, Dict[str, Any]], None],
     blocked_error: type[Exception],
@@ -22,24 +21,27 @@ def stage_qc(
     from contentops.media.qc_canonical import (
         CURRENCY_CURRENT,
         canonical_qc_report,
+        matches_graded_video,
         render_canonical_qc_markdown,
     )
     from contentops.media.qc_verdict import judge_technical_qc, project_is_account_bound
 
-    proc = hidden_run(
-        [python_executable(), str(repo_root / "scripts" / "qc_video.py"), str(project),
-         "--video", f"{slug}.mp4"],
-        cwd=str(repo_root), timeout=900,
-    )
+    # Call the same QC core in-process. The enclosing production ContextVar
+    # owns the lock; an independently invoked CLI cannot borrow this scope.
+    emitted = run_qc(project, target=f"{slug}.mp4")
+    if not isinstance(emitted, dict) or emitted.get("state") == "BLOCKED" or emitted.get("diagnostic_only"):
+        raise blocked_error("QC_PROCESS_FAILED: " + str(emitted.get("reason", "no current verdict") if isinstance(emitted, dict) else "no current verdict"))
     report_path = project / "receipts" / f"qc-report-{slug}.json"
-    legacy_path = project / "receipts" / "qc-report.json"
-    if not report_path.is_file() and legacy_path.is_file():
-        report_path = legacy_path
-    if not report_path.is_file():
-        raise blocked_error(f"qc produced no report: {(proc.stderr or proc.stdout)[-300:]}")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise blocked_error("QC_PROCESS_NO_CURRENT_REPORT: no usable fresh receipt") from None
+    if emitted != report:
+        raise blocked_error("QC_PROCESS_NO_CURRENT_REPORT: retained receipt is not a new verdict")
     video = project / "final" / f"{slug}.mp4"
     graded_target = f"project://final/{slug}.mp4"
+    if report.get("overall") in ("PASS", "WARN") and not matches_graded_video(report, video):
+        raise blocked_error("QC_VIDEO_IDENTITY_REQUIRED: rerun QC on the current rendered bytes")
     audio = has_audio(video)
     canonical = canonical_qc_report(
         report, repo_root=repo_root, project_root=project,

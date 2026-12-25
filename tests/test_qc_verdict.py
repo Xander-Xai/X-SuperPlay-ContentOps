@@ -7,6 +7,7 @@ or publish a video.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import tempfile
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from contentops.media.qc_verdict import judge_technical_qc  # noqa: E402
 
 import m5_production  # noqa: E402
+import qc_video  # noqa: E402
 
 TESTS = []
 
@@ -112,7 +114,7 @@ def test_historical_warn_is_kept_and_named():
 def test_stage_qc_preserves_pass_receipt_without_approving():
     slug = "historical-pass"
     original_has_audio = m5_production._has_audio
-    original_hidden_run = m5_production.hidden_run
+    original_qc = qc_video.qc
     try:
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / slug
@@ -122,17 +124,17 @@ def test_stage_qc_preserves_pass_receipt_without_approving():
             report_path = project / "receipts" / f"qc-report-{slug}.json"
             report_path.write_text(json.dumps({
                 "overall": "PASS", "graded_target": f"project://final/{slug}.mp4",
+                "graded_video_sha256": hashlib.sha256(b"not-a-video").hexdigest(),
                 "checks": [],
             }), encoding="utf-8")
             m5_production._has_audio = lambda _video: True
-            m5_production.hidden_run = lambda *_args, **_kwargs: type(
-                "R", (), {"returncode": 0, "stdout": "", "stderr": ""},
-            )()
+            qc_video.qc = lambda *_args, **_kwargs: json.loads(report_path.read_text(encoding="utf-8"))
 
             result = m5_production.stage_qc(project, slug)
             saved = json.loads(report_path.read_text(encoding="utf-8"))
             assert result["report"] == saved
             assert saved["overall"] == "PASS"
+            assert saved["graded_video_sha256"] == hashlib.sha256(b"not-a-video").hexdigest()
             assert saved["m5_checks"]["blocked"] is False
             assert saved["production_ready"] is False
             assert saved["publish_authorized"] is False
@@ -140,14 +142,14 @@ def test_stage_qc_preserves_pass_receipt_without_approving():
             print("[ok] stage_qc preserves PASS while leaving approval false")
     finally:
         m5_production._has_audio = original_has_audio
-        m5_production.hidden_run = original_hidden_run
+        qc_video.qc = original_qc
 
 
 @test
 def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
     slug = "acct-warn"
     original_has_audio = m5_production._has_audio
-    original_hidden_run = m5_production.hidden_run
+    original_qc = qc_video.qc
     try:
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / slug
@@ -159,17 +161,18 @@ def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
             )
             report_path = project / "receipts" / f"qc-report-{slug}.json"
             report_path.write_text(
-                json.dumps({"overall": "WARN", "checks": []}), encoding="utf-8",
+                json.dumps({"overall": "WARN", "checks": [],
+                            "graded_video_sha256": hashlib.sha256(b"not-a-video").hexdigest()}),
+                encoding="utf-8",
             )
             m5_production._has_audio = lambda _video: True
-            m5_production.hidden_run = lambda *_args, **_kwargs: type(
-                "R", (), {"returncode": 0, "stdout": "", "stderr": ""},
-            )()
+            qc_video.qc = lambda *_args, **_kwargs: json.loads(report_path.read_text(encoding="utf-8"))
             try:
                 m5_production.stage_qc(project, slug)
             except m5_production.M5Blocked:
                 saved = json.loads(report_path.read_text(encoding="utf-8"))
                 assert saved["overall"] == "WARN", saved
+                assert saved["m5_checks"]["reason"] == "QC_WARN_ACCOUNT_BOUND"
                 assert saved.get("production_ready") is not True
                 assert saved.get("publish_authorized") is not True
                 print("[ok] stage_qc blocks account WARN without rewriting it")
@@ -177,7 +180,58 @@ def test_stage_qc_blocks_an_account_warn_and_preserves_the_receipt():
             raise AssertionError("account WARN was released by stage_qc")
     finally:
         m5_production._has_audio = original_has_audio
-        m5_production.hidden_run = original_hidden_run
+        qc_video.qc = original_qc
+
+
+
+@test
+def test_stage_qc_blocks_stale_bytes_and_failed_process_without_rewriting():
+    slug = "qc-recovery"
+    with tempfile.TemporaryDirectory() as directory:
+        project = Path(directory) / slug
+        (project / "receipts").mkdir(parents=True)
+        (project / "final").mkdir()
+        video = project / "final" / f"{slug}.mp4"
+        video.write_bytes(b"new local video fixture")
+        receipt = project / "receipts" / f"qc-report-{slug}.json"
+        payload = {"overall": "PASS", "graded_target": f"project://final/{slug}.mp4",
+                   "checks": []}
+        from unittest.mock import patch
+
+        for digest, returncode, expected in (
+            (None, 0, "QC_VIDEO_IDENTITY_REQUIRED"),
+            (hashlib.sha256(b"old fixture").hexdigest(), 0, "QC_VIDEO_IDENTITY_REQUIRED"),
+            (hashlib.sha256(video.read_bytes()).hexdigest(), 1, "QC_PROCESS_FAILED"),
+        ):
+            report = dict(payload)
+            if digest is not None:
+                report["graded_video_sha256"] = digest
+            raw = json.dumps(report)
+            receipt.write_text(raw, encoding="utf-8")
+            completed = report if returncode == 0 else {"state": "BLOCKED", "reason": "failed grade"}
+            with patch.object(qc_video, "qc", return_value=completed), \
+                    patch.object(m5_production, "_has_audio", return_value=True):
+                try:
+                    m5_production.stage_qc(project, slug)
+                except m5_production.M5Blocked as error:
+                    assert expected in str(error), error
+                else:
+                    raise AssertionError("stale video or failed process did not block")
+            assert receipt.read_text(encoding="utf-8") == raw
+        # Even unchanged bytes and a zero exit code cannot turn an old
+        # receipt into proof of a new grading invocation.
+        report = {**payload, "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+        raw = json.dumps(report)
+        receipt.write_text(raw, encoding="utf-8")
+        with patch.object(qc_video, "qc", return_value={"overall": "PASS"}):
+            try:
+                m5_production.stage_qc(project, slug)
+            except m5_production.M5Blocked as exc:
+                assert "QC_PROCESS_NO_CURRENT_REPORT" in str(exc)
+            else:
+                raise AssertionError("retained QC passed on an empty invocation")
+        assert receipt.read_text(encoding="utf-8") == raw
+    print("[ok] stale QC and failed rerun are blocked without rewriting the receipt")
 
 
 def main() -> int:

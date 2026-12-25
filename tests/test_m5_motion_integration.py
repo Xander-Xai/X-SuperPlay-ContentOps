@@ -567,7 +567,7 @@ def test_unified_producer_passes_selected_media_into_m5():
                     "human_review": "PENDING_FOUNDER_REVIEW"}
         with (mock.patch.object(sys, "argv", [
                   "produce_video.py", "--project", "projects/demo", "--assets",
-                  str(assets_dir), "--diagnostic", "--json"]),
+                  str(assets_dir), "--diagnostic", "--mode", "REVIEW", "--json"]),
               mock.patch.object(produce_video, "produce", return_value=expected) as run):
             assert produce_video.main() == 0
             assert run.call_args.kwargs["assets_dir"] == assets_dir.resolve()
@@ -915,10 +915,19 @@ def test_avatar_bookend_composition_preserves_the_main_only_render():
             Path(command[-1]).write_bytes(b"combined")
             return SimpleNamespace(returncode=0, stderr="")
 
-        with mock.patch.object(m5_production, "hidden_run", side_effect=fake_ffmpeg):
+        def promoted(candidate, destination, *, env, require_audio_span, measured, input_identities):
+            assert require_audio_span and len(input_identities) == 4
+            candidate.replace(destination)
+            measured["promoted_video_sha256"] = hashlib.sha256(destination.read_bytes()).hexdigest()
+            return None
+        with mock.patch.object(m5_production, "hidden_run", side_effect=fake_ffmpeg), \
+                mock.patch("contentops.workflow.m5_avatar_stage._portrait_media"), \
+                mock.patch("assemble_easel._promote_render", side_effect=promoted):
             result = m5_production._compose_avatar_bookends(project, "demo", avatar, video)
         assert video.read_bytes() == b"combined"
-        assert (final / "demo-main-only.mp4").read_bytes() == b"main-only"
+        assert (final / "demo-main-only.mp4").read_bytes() == b"stale-body-from-prior-run"
+        assert (project / result["main_only"].removeprefix("project://")).read_bytes() == b"main-only"
+        assert result["base_sha256"] == hashlib.sha256(b"main-only").hexdigest()
         assert result["state"] == "COMPOSED"
         filt = calls[0][calls[0].index("-filter_complex") + 1]
         assert "concat=n=3:v=1:a=1" in filt
@@ -1059,8 +1068,13 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
             build_options.append(options)
             local_assets.import_local_assets(options["assets_dir"], target, repo_root=root)
             (target / "final").mkdir(parents=True, exist_ok=True)
-            (target / "final" / "demo-project.mp4").write_bytes(b"rendered bytes")
-            report = {"overall": "PASS", "graded_target": "project://final/demo-project.mp4"}
+            video = target / "final" / "demo-project.mp4"
+            video.write_bytes(b"rendered bytes")
+            report = {
+                "overall": "PASS",
+                "graded_target": "project://final/demo-project.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+            }
             (target / "receipts").mkdir(exist_ok=True)
             (target / "receipts" / "qc-report-demo-project.json").write_text(
                 json.dumps(report), encoding="utf-8")
@@ -1071,8 +1085,18 @@ def test_producer_reuses_current_qc_pass_without_rebuilding():
                     target / "final" / "demo-project.mp4"),
                 "contact_sheet": "project://receipts/visual-contact-sheet.png",
             }), encoding="utf-8")
+            story = target / "script/storyboard.json"
+            story.write_text('{"shots":[]}', encoding="utf-8")
+            identity = {"schema": "contentops.video-final-identity/v1", "compose_attempt": "a"*32,
+                        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+                        "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                        "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
+                        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+            from test_video_platforms import _quality_receipt_fixture
+            quality = _quality_receipt_fixture(target, video)
             return {"stages": {"compose": {"state": "OK"}, "qc": {"overall": "PASS"},
                                "visual_qc": {"state": "PASS"}},
+                    "final_identity": identity, "quality_evidence": quality,
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
         produce_video.ROOT = Path(str(root).swapcase()) if sys.platform == "win32" else root
@@ -1137,8 +1161,19 @@ def test_producer_review_mode_renders_local_draft_for_review():
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(json.dumps({
                 "graded_target": f"project://final/{target.name}.mp4",
+                "graded_video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
                 "overall": "PASS"}), encoding="utf-8")
+            story = target / "script/storyboard.json"
+            story.write_text('{"shots":[]}', encoding="utf-8")
+            identity = {"schema": "contentops.video-final-identity/v1", "compose_attempt": "a"*32,
+                        "storyboard_sha256": hashlib.sha256(story.read_bytes()).hexdigest(),
+                        "base_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                        "avatar_state": "NOT_REQUESTED", "target": f"project://final/{target.name}.mp4",
+                        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest()}
+            from test_video_platforms import _quality_receipt_fixture
+            quality = _quality_receipt_fixture(target, video)
             return {"stages": {"visual_qc": {"state": "PASS"}},
+                    "final_identity": identity, "quality_evidence": quality,
                     "stage_timings_seconds": {"motion": 1.0},
                     "human_review": "PENDING_FOUNDER_REVIEW"}
 
@@ -1728,6 +1763,25 @@ def test_motion_plan_splits_a_semantic_segment_by_visual_weights():
                 for shot in shots] == [4.0, 4.0]
 
 
+def test_ab_roll_auto_motion_skips_real_source_without_expanding_other_windows():
+    with tempfile.TemporaryDirectory() as temp:
+        project=Path(temp)
+        dna=json.loads((ROOT/"config/accounts/x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        rows=[{"shot_id":"A","segment_id":"SEG","asset_id":"original","visual_role":"explain",
+               "roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Main original","duration_weight":1},
+              {"shot_id":"B","segment_id":"SEG","asset_id":"sketch","visual_role":"explain",
+               "roll":"B_ROLL","motion_mode":"ANIMATE","visual_focus":"混合检索候选与RRF融合","duration_weight":2},
+              {"shot_id":"C","segment_id":"SEG","asset_id":"original","visual_role":"explain",
+               "roll":"A_ROLL","motion_mode":"SOURCE","visual_focus":"Return to original","duration_weight":1}]
+        result=motion_planner.build_auto_plan(project=project,account_id="x-superplay-future-intelligence",
+                account_dna=dna,script={"lines":[{"id":"SEG","asset_id":"original",
+                    "narration":"混合检索候选与RRF融合"}],"visual_shots":rows},
+                narration={"lines":[{"line_id":"SEG","start":0.0,"duration":8.0}]},source_assets={})
+        shots=result["plan"]["shots"]
+        assert [row["placement_id"] for row in shots]==["B"]
+        assert shots[0]["duration_s"]==4.0
+
+
 def test_huashu_motion_auto_film_keeps_a_local_source_screenshot():
     import huashu_motion_backend
 
@@ -1900,6 +1954,49 @@ def test_future_intelligence_auto_plan_derives_protocol_flow_from_named_terms():
             "工具 → 结果"]
         assert spec["cues"][-1]["kind"] == "highlight"
         assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
+
+
+def test_auto_plan_attention_names_only_concepts_in_the_current_explanation():
+    # A real compiler execution, no renderer, speech or provider. Prior to
+    # this regression the model whiteboard drew LoRA/quantization for attention.
+    with tempfile.TemporaryDirectory() as temp:
+        project = Path(temp)
+        dna = json.loads((ROOT / "config/accounts/x-superplay-future-intelligence.json").read_text(encoding="utf-8"))
+        line = "Transformer 的 Self-Attention 用 Query 和 Key 做点积，缩放后 Softmax。"
+        result = motion_planner.build_auto_plan(
+            project=project, account_id="x-superplay-future-intelligence", account_dna=dna,
+            script={"lines":[{"id":"P-01","asset_id":"source-01","narration":line}]},
+            narration={"lines":[{"start":0.0,"duration":5.0}]},source_assets={})
+        shot = result["plan"]["shots"][0]
+        spec = json.loads((project/shot["spec"]).read_text(encoding="utf-8"))
+        assert shot["semantic_class"] == "attention"
+        assert spec["grammar"] == "t1_3b1b"
+        labels = [cue.get("text") for cue in spec["cues"] if cue["kind"]=="equation"]
+        assert labels == ["Query","Key","点积","缩放","Softmax"], labels
+        assert all("→" not in value and "LoRA" not in value and "量化" not in value for value in labels)
+        assert "Value" not in labels  # it was not named in this line
+        assert max(cue["at"] for cue in spec["cues"]) < spec["duration"]
+
+
+def test_generic_model_grammar_does_not_invent_quantization_or_adapters():
+    for line, expected, forbidden in (
+        ("LoRA 通过低秩适配器微调模型。", {"LoRA","低秩","微调","模型"}, {"量化","显存","预训练"}),
+        ("Transformer 推理处理 token 的表示。", {"Transformer","推理","Token"}, {"LoRA","低秩","量化","预训练"}),
+        ("QLoRA 采用 4-bit 量化。", {"QLoRA","量化"}, {"预训练","显存"}),
+    ):
+        assert motion_planner._topic_kind(line)=="model"
+        labels={label for label,_ in motion_planner._labelled_steps("model",line)}
+        assert expected <= labels and not forbidden & labels, (line,labels)
+    assert motion_planner._topic_kind("RAG 查询检索向量")== "retrieval"
+    assert motion_planner._topic_kind("Self-Attention computes Softmax") == "attention"
+    assert "LoRA" not in {label for label,_ in motion_planner._labelled_steps(
+        "model","低秩矩阵分解的模型参数。")}
+    try:
+        motion_planner._labelled_steps("attention","注意力 Query Key Value 点积 缩放 Softmax 加权求和")
+    except motion_planner.MotionPlanError as exc:
+        assert "TOO_DENSE" in str(exc)
+    else:
+        raise AssertionError("the automatic planner must not silently drop a named operation")
 
 
 def test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold():
@@ -2461,7 +2558,9 @@ def test_runtime_readiness_checks_the_effective_motion_backend():
         with mock.patch.object(gates, "_motion_runtime_present", return_value=False), \
                 mock.patch.object(gates, "_env_has", return_value=True):
             readiness = gates.runtime_readiness(project, intent, ROOT)
-        assert readiness["ok"], readiness
+        assert not readiness["ok"] and any("ONLINE_ASR_BLOCKED" in problem
+                                           for problem in readiness["problems"]), readiness
+        assert not any("Huashu" in problem for problem in readiness["problems"])
 
 
 def test_an_ad_hoc_motion_backend_that_disagrees_with_dna_is_refused():
@@ -2515,8 +2614,184 @@ def test_produce_video_cli_requires_strict_for_a_production_run():
         assert run.call_count == 1
 
 
+def test_direct_diagnostic_rejects_paid_provider_before_produce():
+    with mock.patch.object(produce_video, "produce") as run:
+        assert produce_video.main(["--project", "no-project-created", "--mode", "REVIEW",
+                                   "--diagnostic", "--narration-provider", "minimax",
+                                   "--avatar-provider", "minimax-h3"]) == 4
+        run.assert_not_called()
+
+
+def test_direct_diagnostic_preserves_prior_formal_receipt():
+    with tempfile.TemporaryDirectory(dir=ROOT / "projects") as tmp:
+        project = Path(tmp)
+        receipt = project / "receipts" / produce_video.RECEIPT
+        receipt.parent.mkdir(parents=True)
+        original = b'{"mode":"STRICT","state":"QC_PASSED"}'
+        receipt.write_bytes(original)
+        with mock.patch.object(produce_video.m5_production, "build") as run:
+            assert produce_video.main(["--project", str(project), "--mode", "REVIEW", "--diagnostic"]) == 4
+            run.assert_not_called()
+        assert receipt.read_bytes() == original
+
+
+def _hyperframes_local_project(project: Path, target: str, clip: Path,
+                                *, duration: float = 2.0):
+    """Isolated declared local export. Test input is not a published work."""
+    from contentops.media import hyperframes_import as hf
+    import shutil
+    from PIL import Image
+    account = "x-superplay-future-intelligence"
+    relative = lambda path: path.relative_to(ROOT).as_posix()
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    def write(name, data):
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return path
+    project.mkdir(parents=True, exist_ok=True)
+    config = {"id": project.name, "account_slug": account,
+              "target": {"resolution": target},
+              "motion": {"backend": "hyperframes", "shot_plan": "motion/shot-plan.json"}}
+    proof = project / "sources" / "calculation.md"
+    proof.parent.mkdir(parents=True, exist_ok=True)
+    proof.write_text("For q=(1,2) and three stated keys, dot products are 1, 2, 3.",
+                     encoding="utf-8")
+    write("sources/source-refs.json", {"schema": "contentops.m5-source-refs/v1", "refs": [
+        {"id": "E1", "type": "local_experiment", "path": relative(proof),
+         "title": "Independent toy calculation", "permission": "CREATED_BY_OWNER", "sha256": sha(proof)}]})
+    write("script/claims.json", {"schema": "contentops.claim-ledger/v1", "claims": [
+        {"id": "C1", "text": "Toy dot products", "artifacts": ["E1"],
+         "quotes": ["dot products are 1, 2, 3"]}]})
+    still = project / "assets" / "source.png"
+    still.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (16, 16), (20, 45, 65)).save(still)
+    write("sources/assets.json", {"schema": "contentops.m5-source-assets/v1", "assets": [
+        {"id": "A1", "type": "DIAGRAM", "repo_path": relative(still),
+         "permission": "CREATED_BY_OWNER", "sha256": sha(still), "evidence_capable": False}]})
+    script = {"schema": m5_production.SCRIPT_SCHEMA,
+              "lines": [{"id": "P1", "asset_id": "A1", "claim": "C1",
+                         "narration": "点积计算得到一、二、三。", "caption": "点积"}],
+              "visual_shots": [{"shot_id": "S1", "segment_id": "P1",
+                                "asset_id": "A1", "visual_role": "explain",
+                                "evidence_ref": "C1", "duration_weight": 1}]}
+    write("script/script.json", script)
+    write("motion/shot-plan.json", {"shots": [
+        {"placement_id": "S1", "asset_id": "HF-S1", "source_asset_id": "A1",
+         "backend": "hyperframes", "spec": "motion/shot.json", "duration_s": duration}]})
+    write("project.yaml", config)
+    composition = project / "motion" / "composition"
+    composition.mkdir(parents=True)
+    (composition / "index.html").write_text("<html>fixture not executed</html>", encoding="utf-8")
+    for name in ("hyperframes.json", "package-lock.json"):
+        (composition / name).write_text("{}", encoding="utf-8")
+    output = project / "motion" / "exports" / "clip.mp4"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(clip, output)
+    files = [{"path": part.relative_to(project).as_posix(), "sha256": sha(part),
+              "origin": "SELF_AUTHORED", "license": "SELF_AUTHORED"}
+             for part in sorted(composition.rglob("*")) if part.is_file()]
+    raw = {"schema": hf.SCHEMA, "backend": "hyperframes", "runtime_version": hf.VERSION,
+           "project_id": project.name, "account_slug": account, "target": target,
+           "placement_id": "S1", "asset_id": "HF-S1", "source_asset_id": "A1",
+           "claim_id": "C1", "source_sha256": {"E1": sha(proof)},
+           "purpose": "visual_support", "rights": "SELF_AUTHORED_COMPOSITION",
+           "composition_files": files, "export": {"path": output.relative_to(project).as_posix(),
+                                                    "sha256": sha(output)}, "duration_s": duration}
+    raw["context_sha256"] = hf._canonical_sha(hf._context(
+        project, ROOT, raw, "S1", "HF-S1", account, bind=False))
+    spec = write("motion/shot.json", raw)
+    return config, script, spec, output
+
+
+def test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_inputs():
+    """True silent diagnostic media; neither real platform nor human approval."""
+    import shutil
+    from process_utils import hidden_run
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        print("[skip] ffmpeg/ffprobe unavailable")
+        return
+
+    def refuses(call, substring):
+        try:
+            call()
+        except (ValueError, RuntimeError) as exc:
+            assert substring in str(exc), exc
+        else:
+            raise AssertionError(f"expected refusal {substring}")
+
+    local = ROOT / "projects" / "_local"
+    local.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=local) as folder:
+        root = Path(folder)
+        for target in ("1920x1080", "1080x1920"):
+            video = root / (target + ".mp4")
+            cmd = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                   "testsrc2=size=" + target + ":rate=30:duration=2", "-an",
+                   "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-y", str(video)]
+            proc = hidden_run(cmd, timeout=60)
+            assert proc.returncode == 0 and video.is_file(), proc.stderr
+            project = root / target
+            config, script, spec, output = _hyperframes_local_project(project, target, video)
+            narration = {"lines": [{"line_id": "P1", "start": 0, "duration": 2.0}],
+                         "duration_s": 2.0, "voice_provider": "unrun-test-timing"}
+            state = m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                narration=narration)
+            assert state == {"state": "OK", "backend": "hyperframes", "shots": 1}, state
+            assets = m5_production.stage_assets(project)
+            assert assets["HF-S1"]["generated"] and not assets["HF-S1"]["evidence_capable"]
+            board = m5_production.stage_storyboard(project, config, script, narration, {}, assets)
+            assert board["storyboard"]["size"] == target
+            assert board["storyboard"]["shots"][0]["video"] == output.relative_to(ROOT).as_posix()
+            assert board["storyboard"]["generated_visuals"]["asset_ids"] == ["HF-S1"]
+            receipt = project / "receipts" / "hyperframes-S1.json"
+            saved = receipt.read_bytes()
+            old_source = (project / "sources/assets.json").read_bytes()
+            old_board = board["path"].read_bytes()
+            assert not json.loads(saved)["production_ready"]
+            assert not json.loads(saved)["runtime_render_verified"]
+            from contentops.workflow.m5_review_stage import delivery_context
+            context = delivery_context(project, ROOT)
+            assert context and context["source_authority"]["hyperframes_imports"]
+            html = project / "motion/composition/index.html"
+            old_html = html.read_bytes()
+            html.write_bytes(old_html + b" changed")
+            assert delivery_context(project, ROOT) is None, "stale composition must revoke handoff context"
+            html.write_bytes(old_html)
+            assert delivery_context(project, ROOT) == context
+            long = {**narration, "lines": [{**narration["lines"][0], "duration": 3.0}],
+                    "duration_s": 3.0}
+            refuses(lambda: m5_production.stage_storyboard(project, config, script, long, {}, assets),
+                    "duration no longer matches")
+            original = spec.read_bytes()
+            raw = json.loads(original)
+            raw["target"] = "1080x1920" if target == "1920x1080" else "1920x1080"
+            spec.write_text(json.dumps(raw), encoding="utf-8")
+            refuses(lambda: m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                        narration=narration), "NATIVE_TARGET_MISMATCH")
+            spec.write_bytes(original)
+            proof = project / "sources/calculation.md"
+            evidence = proof.read_bytes()
+            proof.write_bytes(evidence + b" changed")
+            refuses(lambda: m5_production.stage_storyboard(project, config, script, narration, {}, assets),
+                    "stale")
+            proof.write_bytes(evidence)
+            export = output.read_bytes()
+            output.write_bytes(export + b"changed")
+            refuses(lambda: m5_production.stage_motion(project, config, script, require_copy_review=True,
+                                                        narration=narration), "INPUT_HASH_MISMATCH")
+            output.write_bytes(export)
+            assert receipt.read_bytes() == saved
+            assert (project / "sources/assets.json").read_bytes() == old_source
+            assert board["path"].read_bytes() == old_board
+        assert animation_backend.preflight("hyperframes", {})["code"] == "LOCAL_EXPORT_REQUIRED"
+        cap = animation_backend.capability_matrix(ROOT)["backends"]["hyperframes"]
+        assert cap["export_mode"] == "LOCAL_EXPORT_IMPORT_ONLY" and not cap["render_verified"]
+
+
 def main() -> int:
-    tests = (test_visual_gate_states_are_fail_closed_and_never_approve_publication,
+    tests = (test_hyperframes_native_import_reaches_m5_storyboard_and_rejects_stale_inputs,
+             test_visual_gate_states_are_fail_closed_and_never_approve_publication,
              test_a_declared_bookend_decision_must_be_confirmed,
              test_produce_refuses_an_undecided_bookend_before_building,
              test_a_recorded_no_bookend_decision_is_honoured_not_failed,
@@ -2574,8 +2849,11 @@ def main() -> int:
              test_six_parameterized_huashu_templates_emit_the_declared_contract,
              test_parameterized_templates_reject_untrusted_inputs,
              test_motion_plan_splits_a_semantic_segment_by_visual_weights,
+             test_ab_roll_auto_motion_skips_real_source_without_expanding_other_windows,
              test_future_intelligence_auto_plan_explains_rrf_with_rank_contributions,
              test_future_intelligence_auto_plan_does_not_compare_raw_retrieval_scores,
+             test_auto_plan_attention_names_only_concepts_in_the_current_explanation,
+             test_generic_model_grammar_does_not_invent_quantization_or_adapters,
              test_auto_plan_pads_sub_two_second_narration_with_a_visual_hold,
              test_1024_auto_plan_requires_and_carries_real_source_stills,
              test_1024_uses_ocr_matched_screenshot_region_for_camera_motion,
