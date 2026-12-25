@@ -123,6 +123,17 @@ def delivery_context(project: Path, root: Path) -> dict | None:
                 authority["ab_roll_placements"] = rolls
                 if slot is not None:
                     authority["ab_roll_plan_state"] = "CURRENT_EXPLICIT"
+        # New/current work cannot reuse a historical SKIPPED or injected detector
+        # receipt. Keep pre-existing legacy review contexts distinguishable.
+        if (slot is not None or (project / "receipts/production-intent.json").is_file()
+                or (project / "00_brief/brief.json").is_file() or (project / "receipts/narration.json").is_file()):
+            authority["local_asr_gate"] = {"state": "REQUIRED"}
+            if isinstance(script, dict) and isinstance(script.get("lines"), list):
+                from contentops.media.asr_local import current_authority, LocalAsrBlocked
+                try:
+                    authority["local_asr_gate"] = current_authority(project, script, account)
+                except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError):
+                    pass
         motion = data.get("motion") or {}
         source_only = isinstance(script, dict) and bool(script.get("visual_shots")) and all(
             row.get("roll") and row.get("motion_mode") == "SOURCE" for row in script["visual_shots"])
@@ -147,6 +158,24 @@ def roll_context_ready(context: dict) -> bool:
     return (authority.get("ab_roll_plan_state") == "CURRENT_EXPLICIT"
             and isinstance(authority.get("ab_roll_placements"), dict)
             and bool(authority["ab_roll_placements"]))
+
+
+def asr_context_ready(context: dict) -> bool:
+    gate = (context.get("source_authority") or {}).get("local_asr_gate")
+    return gate is None or (isinstance(gate, dict) and gate.get("state") == "CURRENT")
+
+
+def local_audio_review_ready(review: dict, context: dict, video_sha: str) -> bool:
+    gate = (context.get("source_authority") or {}).get("local_asr_gate")
+    if gate is None:  # historical unbound evidence stays historical
+        return True
+    listened = review.get("local_audio_review") or {}
+    return (asr_context_ready(context) and listened.get("method") == "HUMAN_LISTENING"
+            and listened.get("decision") == "ACCEPTED" and listened.get("reviewer") == review.get("reviewer")
+            and listened.get("asr_receipt_sha256") == gate.get("receipt_sha256")
+            and listened.get("audio_sha256") == (gate.get("source") or {}).get("audio_sha256")
+            and listened.get("video_sha256") == video_sha
+            and isinstance(listened.get("notes"), str) and bool(listened["notes"].strip()))
 
 
 def platform_text_digest(project: Path) -> str | None:
@@ -181,6 +210,16 @@ def current_quality_evidence(project: Path, target: str, video_sha: str) -> dict
         qc, gate, visual = (json.loads(paths[name].read_text(encoding="utf-8"))
                            for name in ("technical_qc", "visual_gate", "visual_qc"))
         hashes = {name + "_sha256": _sha(path) for name, path in paths.items()}
+        # New account formal outputs must carry the actual speech span/signal
+        # and independently measured A/B quality gates, not old QC labels.
+        from qc_video import current_video_quality_required
+        if current_video_quality_required(project):
+            required_ids = {"audio_present", "voice_not_silence", "narration_audio_timeline", "account_dna_roles",
+                            "account_verified_recording_duration", "account_static_hold"}
+            by_id = {row.get("id"): row for row in qc.get("checks", []) if isinstance(row, dict)}
+            if not all(by_id.get(key, {}).get("ok") is True for key in required_ids) or "account_composition_mix" not in by_id:
+                return None
+
         if (not isinstance(qc, dict) or qc.get("schema") != QC_CANONICAL_SCHEMA
                 or qc.get("currency") != CURRENCY_CURRENT or qc.get("overall") not in {"PASS", "WARN"}
                 or qc.get("graded_target") != target or qc.get("graded_video_sha256") != video_sha
@@ -239,7 +278,20 @@ def current_human_review(project: Path, root: Path, *, video: Path,
         context = delivery_context(project, root)
         if context and not roll_context_ready(context):
             return {**pending, "reason": "AB_ROLL_PLAN_REQUIRED"}
+        if context and not asr_context_ready(context):
+            return {**pending, "reason": "CURRENT_LOCAL_ASR_REQUIRED"}
+        if context and not local_audio_review_ready(review, context, digest):
+            return {**pending, "reason": "CURRENT_AUDIO_HUMAN_LISTENING_REQUIRED"}
         proof = current_quality_evidence(project, target, digest)
+        if proof and (context.get("source_authority") or {}).get("local_asr_gate"):
+            qpath = _safe(project, f"receipts/qc-report-{video.stem}.json")
+            quality = json.loads(qpath.read_text(encoding="utf-8"))
+            composition = next((row for row in quality.get("checks",[]) if row.get("id")=="account_composition_mix"), {})
+            if composition.get("editorial_review_required"):
+                rationale = review.get("composition_review") or {}
+                if not (rationale.get("reviewer") == review.get("reviewer") and rationale.get("decision") == "ACCEPTED_CREATOR_VARIATION"
+                        and rationale.get("qc_sha256") == _sha(qpath) and isinstance(rationale.get("notes"),str) and rationale["notes"].strip()):
+                    return {**pending,"reason":"ACCOUNT_COMPOSITION_EDITORIAL_REVIEW_REQUIRED"}
         identity = review.get("final_identity")
         if (not context or not proof or review.get("quality_evidence") != proof
                 or review.get("delivery_context") != context
@@ -325,6 +377,16 @@ def stage_review(
         "decision": None,
         "note": "Complete all eight scores, total >=80, no hard fail, named reviewer, time and APPROVED decision/state. This template is not an approval.",
     }
+    if context and isinstance((context.get("source_authority") or {}).get("local_asr_gate"), dict):
+        asr = context["source_authority"]["local_asr_gate"]
+        payload["local_audio_review"] = {"method": "HUMAN_LISTENING", "decision": None, "reviewer": None,
+            "asr_receipt_sha256": asr.get("receipt_sha256"), "audio_sha256": (asr.get("source") or {}).get("audio_sha256"),
+            "video_sha256": video_sha, "detector_status": asr.get("status"), "notes": None}
+    mix = next((row for row in report.get("checks",[]) if row.get("id")=="account_composition_mix"), {})
+    if mix.get("editorial_review_required"):
+        from contentops.workflow.m5_transaction import _safe, _sha
+        payload["composition_review"] = {"reviewer":None,"decision":None,
+            "qc_sha256":_sha(_safe(project,f"receipts/qc-report-{slug}.json")),"notes":None}
     if revoked:
         payload["review_revoked_reason"] = (
             "BUNDLE_CHANGED" if bundle_sha is not None and revoked.get("bundle_sha256") != bundle_sha

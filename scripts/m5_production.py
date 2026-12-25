@@ -560,7 +560,7 @@ def stage_asr_backcheck(project: Path, config: Dict[str, Any],
     return m5_asr_stage.stage_asr_backcheck(
         project, config, script, narration, transcriber=transcriber,
         blocked_error=M5Blocked, declared_account=_declared_account,
-        sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
+        sha256=_sha256, text_sha=_text_sha, write_json=_write_json, repo_root=ROOT,
     )
 
 
@@ -925,7 +925,12 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
                 check_cue_production_inputs(project, config, _load_script(project), provider,
                                             narration_audio, narration_receipt)
                 if _declared_account(config) and not skip_compose:
-                    raise M5Blocked("ONLINE_ASR_BLOCKED: required detector unavailable; no automatic voice/provider work")
+                    from contentops.media.asr_local import require_preflight, LocalAsrBlocked
+                    try:
+                        require_preflight(project, ROOT, _load_script(project), _declared_account(config),
+                                          provider, narration_audio, narration_receipt)
+                    except (OSError, ValueError, TypeError) as exc:
+                        raise M5Blocked(str(exc)) from None
             elif is_video_slot_project(project, config):
                 raise M5Blocked("CURRENT_VIDEO_SCRIPT_REQUIRED")
             avatar_profile = _load_digital_presenter_profile(config)
@@ -1016,6 +1021,13 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             stages["script"] = {"lines": script["lines"]}
             narration_voice = narration_voice or narration_defaults.get("voice")
             narration_model = narration_model or narration_defaults.get("model") or "speech-2.8-hd"
+            if _declared_account(config) and not skip_compose:
+                from contentops.media.asr_local import require_preflight
+                try:
+                    require_preflight(project, ROOT, script["script"], _declared_account(config),
+                                      provider, narration_audio, narration_receipt)
+                except (OSError, ValueError, TypeError) as exc:
+                    raise M5Blocked(str(exc)) from None
             narration = run_stage("narration", stage_narration, project, script["script"],
                                   provider=provider, narration_audio=narration_audio,
                                   narration_receipt=narration_receipt,
@@ -1190,6 +1202,17 @@ def main() -> int:
             from contentops.platforms.adaptation import is_video_slot_project
             current = plan(script, require_all=is_video_slot_project(project, _read_yaml(project/"project.yaml")))
             proof = None
+            asr_material = None
+            if args.narration_audio and args.narration_receipt:
+                from contentops.media.asr_local import source_review_material
+                # The existing read-only helper returns unsigned material for
+                # the one current source review, without auto-approving rights.
+                if _declared_account(_read_yaml(project/"project.yaml")):
+                    try:
+                        asr_material = source_review_material(project, script, _declared_account(_read_yaml(project/"project.yaml")),
+                            audio=Path(args.narration_audio), receipt=Path(args.narration_receipt))
+                    except (OSError, ValueError, TypeError, KeyError):
+                        asr_material = {"state":"LOCAL_ASR_SOURCE_MATERIAL_BLOCKED"}
             if current["requires_listening"] and (args.narration_audio or args.narration_receipt):
                 previous, actual_sha, actual_duration = source_metadata(
                     args.narration_audio, args.narration_receipt, sha256=_sha256, duration=_duration)
@@ -1200,7 +1223,7 @@ def main() -> int:
                               "production_ready": False, "publish_authorized": False}))
             return 4
         print(json.dumps({"state": current["state"], "plan_sha256": current["plan_sha256"],
-                          "cues": current["cues"], "review_material": proof,
+                          "cues": current["cues"], "review_material": proof, "local_asr_review_material": asr_material,
                           "production_ready": False, "publish_authorized": False}, ensure_ascii=False))
         return 0
     print(json.dumps({"state": "BLOCKED", "code": "M5_INTERNAL_STAGE_ONLY",

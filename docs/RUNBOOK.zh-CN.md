@@ -109,8 +109,7 @@ python scripts\m5_production.py projects\m5-easel-pin
 旁白使用离线 Windows SAPI 语音，不调用任何联网 TTS。运行始终停在
 `PENDING_FOUNDER_REVIEW`，`production_ready: false` —— QC 通过不等于允许发布。
 
-`asr_backcheck` 默认离线返回 `SKIPPED`，即使已配置 key 也不向外发送语音。账号绑定的正式制作
-在新语音/供应商调用前因 `ONLINE_ASR_BLOCKED` 阻断，需独立验收本地或获权检测路径。
+`asr_backcheck` 默认不向任何线上服务发送音频；当前账号正式制作只在实际受审本地 Whisper 运行时及既有获权口播路径齐全时执行，缺项明确阻断。
 文字转写不能证明读音或成品质量。见 [ASR-BACKCHECK.md](ASR-BACKCHECK.md)。
 
 ### M5 本地用户素材预览
@@ -746,3 +745,7 @@ python scripts/make_content.py broll --project <本地项目> --action select --
 #### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
 
 `account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).
+
+#### AB07 local ASR / 本地口播检测 (Draft #423)
+
+For current accounts, prepare the one reviewed local runtime and the exact permitted `reviewed-input.wav` plus `reviewed-narration.json` using [ASR-BACKCHECK](ASR-BACKCHECK.md). `make_content check` enforces both; the current cue helper can provide unsigned local-ASR source material. No online TTS/ASR or native-shot sound is enabled. Actual complete-video listening remains independently signed. The current A/B plan includes account `dna_role`; actual verified recording share and measured static holds are hard gates, and the creator reviews any default composition drift. Do not call a silent clip or typed receipt a publishable work.

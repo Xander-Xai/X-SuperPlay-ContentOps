@@ -46,5 +46,51 @@ class DurationTests(unittest.TestCase):
             self.assertEqual(qc_video.duration_check(p, 20)["severity"], "WARN")
 
 
+
+class VisualQualityTests(unittest.TestCase):
+    """Source role classification and actual *silent* visual diagnostics, never publishable works."""
+    def test_verified_recording_floor_cannot_be_satisfied_by_screenshot_or_stock(self):
+        from contentops.accounts import load_named_account
+        profile = load_named_account(ROOT,"x-superplay-1024")
+        rows = [{"shot_id":"rec", "dna_role":"screen_recording_evidence","motion_mode":"SOURCE",
+                 "audio_mode":"dub","video":"capture", "source_window":{"kind":"VIDEO"},"visual_role":"proof"},
+                {"shot_id":"anim","dna_role":"vector_animation","motion_mode":"ANIMATE","video":"animation",
+                 "source_window":{"kind":"VIDEO"},"visual_role":"explain","generated":True},
+                {"shot_id":"card","dna_role":"comparison_card","image":"card","visual_role":"explain"}]
+        measured = {"intervals":[{"shot_id":"rec","start":0,"end":35,"kind":"real_recording","real":True},
+                                  {"shot_id":"anim","start":35,"end":47.5,"kind":"generated_video","real":False},
+                                  {"shot_id":"card","start":47.5,"end":50,"kind":"diagram","real":False}],
+                    "reviewed_recording_shots":["rec"]}
+        board={"ab_roll_policy":"CURRENT_EXPLICIT","shots":rows}
+        real={c["id"]:c for c in qc_video.account_composition_checks(Path('.'),board,measured,50,profile=profile)}
+        self.assertTrue(real["account_dna_roles"]["ok"]); self.assertTrue(real["account_verified_recording_duration"]["ok"])
+        self.assertTrue(real["account_composition_mix"]["ok"])
+        measured["reviewed_recording_shots"]=[]
+        measured["intervals"][0]["kind"]="real_screenshot"
+        false={c["id"]:c for c in qc_video.account_composition_checks(Path('.'),board,measured,50,profile=profile)}
+        self.assertFalse(false["account_verified_recording_duration"]["ok"])
+        self.assertFalse(false["account_dna_roles"]["ok"])
+        # A declared label cannot magically supply proof or composition time.
+        self.assertEqual(false["account_verified_recording_duration"]["measured_seconds"],0)
+
+    def test_actual_static_picture_hold_uses_account_limit_not_generic_stall(self):
+        import shutil
+        from process_utils import hidden_run
+        from contentops.accounts import load_named_account
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("actual silent visual diagnostic needs FFmpeg")
+        profile=load_named_account(ROOT,"x-superplay-1024")
+        with tempfile.TemporaryDirectory() as temp:
+            for duration,expected in ((4,True),(12,False)):
+                film=Path(temp)/f"hold-{duration}.mp4"
+                proc=hidden_run(["ffmpeg","-v","error","-nostdin","-f","lavfi","-i",f"color=c=blue:s=320x180:r=10:d={duration}",
+                                 "-an","-c:v","libx264","-threads","1",str(film)],timeout=30)
+                self.assertEqual(proc.returncode,0)
+                result=qc_video.account_static_hold(film,profile=profile,picture_s=duration)
+                self.assertEqual(result["ok"],expected,result)
+                self.assertGreaterEqual(result["sampled_frames"],2)
+                # The actual no-audio file cannot satisfy final audible track gate.
+                self.assertFalse(qc_video.audio_is_not_silence(film)["ok"])
+
 if __name__ == "__main__":
     unittest.main()

@@ -197,7 +197,7 @@ and `receipts/make-content.json`.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
   independently authorized ASR detector evidence for account-bound production
-  (currently `ONLINE_ASR_BLOCKED`; a key alone never authorizes audio upload), the Huashu runtime
+  (explicit owner-reviewed pinned local Whisper runtime plus existing authorized narration; missing inputs block, no key authorizes audio upload), the Huashu runtime
   and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
@@ -1056,3 +1056,7 @@ provider or platform acceptance.
 #### AB08 — 唯一正式视频入口 / Canonical video entry (Draft #423)
 
 `account_route.py` → `make_content.py answer/check/run --mode STRICT` (internal produce_video/M5) → `video_deliver.py` local manual handoff. An approved shared Bundle + brief is a mother, not a platform film: `platform_adapt.py plan/prepare` gives independent native children. 1024 has five declared local targets including Kuaishou; Future Intelligence has three (Bilibili native horizontal). Kuaishou remains spec-only; YouTube is unassigned. No verified video draft or external posting; actual audio/listening, production quality, owner and platform validation remain blocked/NOT_RUN. See [SPEC](SPEC-VIDEO-AROLL-BROLL.md).
+
+#### AB07 local ASR / 本地口播检测 (Draft #423)
+
+For current accounts, prepare the one reviewed local runtime and the exact permitted `reviewed-input.wav` plus `reviewed-narration.json` using [ASR-BACKCHECK](ASR-BACKCHECK.md). `make_content check` enforces both; the current cue helper can provide unsigned local-ASR source material. No online TTS/ASR or native-shot sound is enabled. Actual complete-video listening remains independently signed. The current A/B plan includes account `dna_role`; actual verified recording share and measured static holds are hard gates, and the creator reviews any default composition drift. Do not call a silent clip or typed receipt a publishable work.

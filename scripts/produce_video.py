@@ -725,6 +725,14 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                     narration_audio, narration_receipt)
             elif slot_required:
                 raise m5_production.M5Blocked("CURRENT_VIDEO_SCRIPT_REQUIRED")
+            if (isinstance(current_script, dict) and isinstance(current_script.get("lines"), list)
+                    and m5_production._declared_account(project_config)):
+                from contentops.media.asr_local import require_preflight
+                try:
+                    require_preflight(project, ROOT, current_script, m5_production._declared_account(project_config),
+                                      narration_provider, narration_audio, narration_receipt)
+                except (OSError, ValueError, TypeError) as exc:
+                    raise m5_production.M5Blocked(str(exc)) from None
             digest = _input_digest(
                 project, assets_dir=assets_dir,
                 narration_provider=narration_provider,
@@ -784,10 +792,6 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                                             encoding="utf-8")
                     return reused
 
-            if (isinstance(current_script, dict) and isinstance(current_script.get("lines"), list)
-                    and m5_production._declared_account(project_config)):
-                raise m5_production.M5Blocked(
-                    "ONLINE_ASR_BLOCKED: required detector unavailable; no automatic voice/provider work")
             run_id, started, start = str(uuid.uuid4()), _now(), time.monotonic()
             avatar_confirmation = None
             avatar_generation_confirmed = False
@@ -924,6 +928,10 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
                 context = delivery_context(project, ROOT)
                 if slot_required and not context:
                     raise m5_production.M5Blocked("VIDEO_SLOT_CONTEXT_CHANGED")
+                if m5_production._declared_account(project_config):
+                    from contentops.workflow.m5_review_stage import asr_context_ready
+                    if not context or not asr_context_ready(context):
+                        raise m5_production.M5Blocked("CURRENT_LOCAL_ASR_REQUIRED")
                 receipt.update({"state": state, "video": graded_target,
                                 "final_identity": identity,
                                 "quality_evidence": quality,

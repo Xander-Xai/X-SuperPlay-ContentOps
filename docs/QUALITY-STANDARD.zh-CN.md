@@ -245,3 +245,7 @@ HyperFrames 本地动效导入：原生真实画幅、静音实际帧、来源�
 
 
 **本期图库补镜（AB06，Draft #423）。** 实际本地静音图/视频、官方来源、具名权益、本期有意义的补镜用途和原生画幅/实测时间窗，在选片、合成与交付重新绑定。不作事实 proof/demo 或主镜；拒来源别名、错媒体字段、撤权、重复片、镜头错序/错窗、实际合成时长超过批准窗。未选 pending 库存不算当前影片输入。静音几何夹具不是实际图库权益或真人作品验收。
+
+### AB07 — current video only (Draft #423) / 当前正式视频门
+
+Current account video requires the actual authorized local narration from the signed source, current offline detector evidence and the exact final video's named human listening. No ASR output approves voice naturalness or pronunciation. Single decoded non-silent final audio track and full timeline coverage are hard gates; no native A-roll sound is claimed. Actual typed A/B placements must retain the account's `dna_role`; 1024 requires verified reviewed physical recording derivatives for ≥70% of actual picture time, not just screenshot shares. Real visual frame sampling uses the DNA max static hold (1024 10 s / Future Intelligence 14 s), with measured uncertainty. Default ±8 pp role mix departures are recorded for specific human editorial review against current QC, not a forced universal style. These are existing-account quality constraints, not a new numerical aesthetics score. Actual human work, runtime and platform evidence remain pending. See [专项 SPEC](SPEC-VIDEO-AROLL-BROLL.md).

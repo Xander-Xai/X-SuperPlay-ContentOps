@@ -292,3 +292,32 @@ def backcheck_speech(
         status="SKIPPED",
         detail="ONLINE_ASR_BLOCKED: no independently authorized audio transfer and cost; manual listening required",
     )
+
+
+def ordered_token_similarity(expected: str, actual: str) -> float:
+    """Order-preserving text diagnostic, retaining the established normalization."""
+    from difflib import SequenceMatcher
+    token_pattern = re.compile(_LATIN_TOKEN_RE.pattern + "|" + _CJK_RE.pattern)
+    left = token_pattern.findall(_normalise(expected))
+    right = token_pattern.findall(_normalise(actual))
+    return round(SequenceMatcher(None, left, right, autojunk=False).ratio(), 4) if left else 0.0
+
+
+def compare_cue_windows(script: dict, timing: list[dict], segments: list[dict]) -> list[dict]:
+    """Detection only: avoid pretending a segment spanning two cues is aligned."""
+    findings = []
+    for line, measured in zip(script["lines"], timing):
+        start = round(float(measured["start"]) * 1000)
+        end = start + round(float(measured["duration"]) * 1000)
+        overlapping = [seg for seg in segments if seg["end_ms"] > start and seg["start_ms"] < end]
+        # A segment meaningfully extends beyond the cue; do not apportion its text by character count.
+        cross = [seg for seg in overlapping if seg["start_ms"] < start - 120 or seg["end_ms"] > end + 120]
+        found = " ".join(seg["text"] for seg in overlapping)
+        score = token_overlap(line["narration"], found) if found else 0.0
+        ordered = ordered_token_similarity(line["narration"], found) if found else 0.0
+        status = ("NO_CUE_TRANSCRIPT" if not overlapping else "AMBIGUOUS_CROSS_CUE" if cross
+                  else "POSSIBLE_CUE_WORD_OR_ORDER_MISMATCH" if score < .85 or ordered < .85
+                  else "TEXT_TIMING_PLAUSIBLE")
+        findings.append({"line_id": line["id"], "start_ms": start, "end_ms": end,
+                         "status": status, "coverage": score, "ordered_similarity": ordered})
+    return findings

@@ -400,15 +400,18 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
             code, plan = run("platform_adapt.py", "plan", "--project", first, "--json", "--no-write")
             assert code == 0 and all(x["state"] == "PREPARED" for x in plan["video_slots"].values()), plan
 
-            # Exercise the independent current delivery slots via real CLI files.
-            # Review/quality attestations below are explicitly synthetic; the
-            # MP4s are real but silent diagnostics, not publishable productions.
+            # Exercise independent real silent placements, then prove that a
+            # legacy synthetic QC/review fixture cannot replace the new
+            # exact local ASR and final audible-track authority. The general
+            # package/status/record compatibility tests retain their positive
+            # legacy fixture; a native CURRENT slot now must fail without audio.
             from test_precopy_research import _valid_artifacts
             from test_creator_grill import VALID_GRILL_MD
             from test_video_platforms import _select_media, _quality_receipt_fixture, _fixture_binding
             from contentops.workflow import creator_grill, preresearch, copy_review
+            from contentops.workflow.m5_review_stage import asr_context_ready, current_quality_evidence
             from datetime import datetime, timezone
-            import ops_brief
+            import ops_brief, shutil, qc_video
             saved = {}
             for pid in ("bilibili", "douyin"):
                 child, video, digest = chosen[pid]
@@ -421,14 +424,12 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 (child / "script/platform-copy.json").write_text(json.dumps({pid: {
                     "title":"Synthetic local " + pid, "description":"Independent delivery identity diagnostic",
                     "hashtags":["git", "AI", "engineering"]}}), encoding="utf-8")
-                # A previously signed new-slot fixture with no reviewed A/B plan
-                # must no longer authorize the handoff, even with a same-context
-                # synthetic QC receipt. Preserve the original positive test by
-                # constructing an explicit, real *silent diagnostic* placement.
-                assert _select_media(child, video) == digest
+                # Simulate the prior historical technical receipt only during fixture
+                # creation; every real CLI below uses the actual current gates.
+                with patch.object(qc_video,"current_video_quality_required",return_value=False):
+                    assert _select_media(child, video) == digest
                 code, old = run("video_deliver.py", "status", "--project", child)
                 assert code != 0 and old["workflow_stage"] == "BLOCKED", old
-                import shutil
                 source = child / "assets/ab-fixture.mp4"
                 source.parent.mkdir(exist_ok=True)
                 shutil.copyfile(video,source)
@@ -438,7 +439,7 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 script={"schema":m5_production.SCRIPT_SCHEMA,"lines":[{"id":"fixture-cue","asset_id":"fixture",
                         "narration":"Silent engineering fixture","caption":"Silent diagnostic","claim":None}],
                         "visual_shots":[{"shot_id":"fixture-shot","segment_id":"fixture-cue","asset_id":"fixture",
-                         "visual_role":"explain","roll":"A_ROLL","motion_mode":"SOURCE",
+                         "visual_role":"explain","roll":"A_ROLL","motion_mode":"SOURCE","dna_role":"vector_animation",
                          "visual_focus":"Diagnostic frame selection"}]}
                 (child/"script/script.json").write_text(json.dumps(script),encoding="utf-8")
                 (child/"script/claims.json").write_text(json.dumps({"claims":[]}),encoding="utf-8")
@@ -448,69 +449,49 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                            "voice_provider":"existing"}
                 m5_production.stage_motion(child,config,script,require_copy_review=False,narration=narration)
                 m5_production.stage_storyboard(child,config,script,narration,{}, {"fixture":asset})
-                assert roll_context_ready(delivery_context(child,ROOT))
+                context=delivery_context(child,ROOT)
+                assert roll_context_ready(context) and not asr_context_ready(context)
+                assert json.loads((child/"script/storyboard.json").read_text())["shots"][0]["dna_role"]=="vector_animation"
                 copy_review.decide(child, status_value="APPROVED", reviewer="TEST_FIXTURE", opinion="synthetic review", reviewed_at="2026-12-24T00:00:00Z")
-                assert _select_media(child, video) == digest
-                prod_path = child / "receipts/produce-video.json"
-                production = json.loads(prod_path.read_text(encoding="utf-8"))
-                if pid == "bilibili":
-                    production["quality_evidence"] = _quality_receipt_fixture(child, video,
-                        {"checks":[{"id":"native_storyboard_source_geometry","ok":True}]})
-                    prod_path.write_text(json.dumps(production), encoding="utf-8")
+                with patch.object(qc_video,"current_video_quality_required",return_value=False):
+                    assert _select_media(child, video) == digest
+                    prod_path = child / "receipts/produce-video.json"
+                    production = json.loads(prod_path.read_text(encoding="utf-8"))
+                    if pid == "bilibili":
+                        production["quality_evidence"] = _quality_receipt_fixture(child, video,
+                            {"checks":[{"id":"native_storyboard_source_geometry","ok":True}]})
+                        prod_path.write_text(json.dumps(production), encoding="utf-8")
                 reviewpath = child / "receipts/human-review.json"
                 review = {**_fixture_binding(child), "decision":"APPROVED", "reviewer":"TEST_FIXTURE_NOT_OWNER",
                           "reviewed_at":"2026-12-24T00:00:00Z", "video_target":production["video"],
                           "video_sha256":digest}
-                reviewpath.write_text(json.dumps({**review,"state":"PENDING_FOUNDER_REVIEW",
-                    "production_ready":False,"scores":None}), encoding="utf-8")
-                code, pending = run("video_deliver.py", "status", "--project", child)
-                assert code != 0 and pending["workflow_stage"] == "AWAITING_VIDEO_REVIEW", pending
                 reviewpath.write_text(json.dumps(review), encoding="utf-8")
+                assert current_quality_evidence(child,production["video"],digest) is None
+                code, pending = run("video_deliver.py", "status", "--project", child)
+                assert code != 0 and pending["workflow_stage"] == "BLOCKED", pending
                 code, pack = run("video_deliver.py", "pack", "--project", child, "--thumbnails", "--tid", "231")
-                assert code == 0 and pack["state"] == "READY_FOR_HANDOFF", pack
-                code, current = run("video_deliver.py", "status", "--project", child)
-                assert code == 0 and current["workflow_stage"] == "LOCAL_HANDOFF_READY", current
-                assert current["platform_ids"] == [pid] and not current["publish_authorized"]
-                assert ops_brief._project_stage(child)["stage"] == current["workflow_stage"]
-                assert ad.plan(child, repo_root=ROOT)["status"] != ad.BLOCKED
-                files = [child/"06_delivery/video-package.json", child/f"06_delivery/{pid}.json",
-                         child/"receipts/video-delivery.json", reviewpath]
-                saved[pid] = {path:path.read_bytes() for path in files}
+                assert code != 0 and "CURRENT_LOCAL_ASR_REQUIRED" in str(pack), pack
+                assert not (child/"06_delivery/video-package.json").exists()
+                assert ops_brief._project_stage(child)["stage"] == pending["workflow_stage"]
+                code, diagnostic = run("video_deliver.py", "plan", "--project", child,"--diagnostic-video",video.name)
+                assert code == 0 and diagnostic["state"]=="DIAGNOSTIC_ONLY" and diagnostic["publish_authorized"] is False
+                saved[pid] = {path:path.read_bytes() for path in (video, reviewpath, prod_path, child/"script/storyboard.json")}
             assert all(path.read_bytes() == value for path,value in saved["bilibili"].items())
-            code, current = run("platform_adapt.py", "plan", "--project", first, "--json", "--no-write")
-            assert code == 0, current
+            code,current = run("platform_adapt.py", "plan", "--project", first, "--json", "--no-write")
+            assert code==0,current
             for pid in ("bilibili","douyin"):
-                assert current["video_slots"][pid]["state"] == "LOCAL_HANDOFF_READY", current["video_slots"][pid]
-                assert current["video_slots"][pid]["video_sha256"] == chosen[pid][2]
+                assert current["video_slots"][pid]["state"] == "BLOCKED", current["video_slots"][pid]
             assert ops_brief._project_stage(first)["stage"] == "VIDEO_MOTHER"
             assert chosen["bilibili"][0].name in {row["project"] for row in ops_brief._projects(workspace)}
             douyin, _, digest = chosen["douyin"]
-            rowpath = douyin/"06_delivery/douyin.json"
-            rowpath.write_text("{}", encoding="utf-8")
-            code, stale = run("video_deliver.py","status","--project",douyin)
-            assert code != 0 and stale["workflow_stage"] == "NEEDS_LOCAL_PACK", stale
-            assert ops_brief._project_stage(douyin)["stage"] == stale["workflow_stage"]
-            rowpath.write_bytes(saved["douyin"][rowpath])
-            assert run("video_deliver.py","status","--project",douyin)[1]["workflow_stage"] == "LOCAL_HANDOFF_READY"
-            assert all(path.read_bytes() == value for path,value in saved["bilibili"].items())
-            # An old review/metrics receipt by itself cannot prove publication.
-            (douyin/"receipts/metrics-review.json").write_text("{}", encoding="utf-8")
-            assert ops_brief._project_stage(douyin)["stage"] == "LOCAL_HANDOFF_READY"
-            # Synthetic local record only. No real URL lookup, upload or account action.
-            published_at = datetime.now(timezone.utc).isoformat()
+            (douyin/"receipts/metrics-review.json").write_text("{}",encoding="utf-8")
+            assert ops_brief._project_stage(douyin)["stage"] == "BLOCKED"
             args = ("--platform","douyin","--url","https://www.douyin.com/video/1234567890123456789",
-                    "--confirmed-by","TEST_FIXTURE_NOT_OWNER","--published-at",published_at,
+                    "--confirmed-by","TEST_FIXTURE_NOT_OWNER","--published-at",datetime.now(timezone.utc).isoformat(),
                     "--artifact-sha256",digest)
             assert run("video_deliver.py","record","--project",douyin,*args)[0] != 0
             assert run("video_deliver.py","record","--project",bili,*args,"--confirm")[0] != 0
-            code, recorded = run("video_deliver.py","record","--project",douyin,*args,"--confirm")
-            assert code == 0 and recorded["state"] == "PUBLISHED_OPERATOR_RECORDED", recorded
-            code, observed = run("video_deliver.py","status","--project",douyin)
-            assert code == 0 and observed["workflow_stage"] == "PUBLICATION_RECORDED", observed
-            assert observed["targets"][0]["metrics"]["state"] == "UNKNOWN"
-            assert not observed["targets"][0]["publication"]["live_verified"]
-            assert run("video_deliver.py","record","--project",douyin,*args,"--confirm")[1]["state"] == "ALREADY_RECORDED"
-            assert ops_brief._project_stage(douyin)["stage"] == "PUBLICATION_RECORDED"
+            assert run("video_deliver.py","record","--project",douyin,*args,"--confirm")[0] != 0
             assert run("video_deliver.py","dispatch","--project",douyin)[0] != 0
             assert all(path.read_bytes() == value for path,value in saved["bilibili"].items())
 

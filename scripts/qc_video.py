@@ -144,10 +144,111 @@ def _real_source_floor(project: Path) -> tuple[float, str, str]:
     return MIN_REAL_SOURCE_RATIO, "UNRESOLVED", content_type
 
 
+def current_video_quality_required(project: Path) -> bool:
+    """New account production, not old standalone diagnostic shots."""
+    return bool(_account_slug(project)) and any((project / path).is_file() for path in (
+        "receipts/production-intent.json", "00_brief/brief.json", "receipts/narration.json"))
+
+
+def account_composition_checks(project: Path, sb: dict, measured: dict, picture_s: float, *,
+                               profile: dict) -> list[dict]:
+    """Grade actual selected visible intervals, not a plan's advertised percentages.
+
+    Role classes must be explicitly authored, and match real selected media.
+    The inherited evidence floor is hard. Other ±8pp mix departures invite
+    a separately recorded human editorial reason, rather than forcing every
+    subject into the same look; they never count as an exact DNA mix pass.
+    """
+    import math
+    from contentops.media.claim_coverage import composition_policy_errors, CAPTURE_SPELLINGS
+    from contentops.workflow.replication import COMPOSITION_TOLERANCE_PCT
+    mode = (profile.get("evidence") or {}).get("mode")
+    expected = (profile.get("visual") or {}).get("composition") or {}
+    targets = {row.get("role"):row.get("pct") for row in expected.get("segments") or [] if isinstance(row, dict)}
+    rows = sb.get("shots") or []
+    intervals = measured.get("intervals") or []
+    proven_recordings = set(measured.get("reviewed_recording_shots") or [])
+    reasons = composition_policy_errors(mode, expected.get("segments") or [])
+    if not (math.isfinite(picture_s) and picture_s > 0 and len(rows) == len(intervals) and rows):
+        reasons.append("actual selected shot intervals are unavailable")
+    if sb.get("ab_roll_policy") != "CURRENT_EXPLICIT":
+        reasons.append("current typed A/B placements required")
+    totals = {key:0.0 for key in targets}
+    unknown = 0.0
+    recording_seconds = 0.0
+    prior = 0.0
+    for row, iv in zip(rows, intervals):
+        shot_id, role = row.get("shot_id"), row.get("dna_role")
+        start, end = iv.get("start"), iv.get("end")
+        if (iv.get("shot_id") != shot_id or not all(type(v) in (int,float) and math.isfinite(v) for v in (start,end))
+                or start < prior - .002 or end <= start or end > picture_s + .002):
+            reasons.append("selected intervals overlap or do not bind the current picture")
+            continue
+        prior = end
+        seconds = end - start
+        kind = str(iv.get("kind") or "").lower()
+        actual_recording = (shot_id in proven_recordings and iv.get("real") is True and row.get("motion_mode") == "SOURCE"
+                            and (row.get("source_window") or {}).get("kind") == "VIDEO" and row.get("audio_mode") == "dub")
+        if actual_recording:
+            recording_seconds += seconds
+        is_video = bool(row.get("video")) and (row.get("source_window") or {}).get("kind") == "VIDEO"
+        is_still = bool(row.get("image")) and not row.get("video")
+        role_matches = {
+            "screen_recording_evidence": actual_recording,
+            "vector_animation": is_video and bool(row.get("generated") or kind in {"generated_video", "motion", "vector_animation"})
+                                and kind != "stock" and row.get("visual_role") in {"explain", "context", "transition"},
+            "code_snapshot": is_still and iv.get("real") is True and kind in CAPTURE_SPELLINGS and bool(row.get("evidence_ref")),
+            "metric_chart": (is_still or is_video) and bool(row.get("claim") and row.get("evidence_ref"))
+                            and kind not in {"stock", "real_recording"} and row.get("visual_role") in {"proof", "explain"},
+            "comparison_card": is_still and kind != "stock" and row.get("visual_role") == "explain",
+        }
+        if role not in targets or not role_matches.get(role, False):
+            unknown += seconds
+            reasons.append(f"{shot_id}: missing or incompatible dna_role")
+        else:
+            totals[role] += seconds
+    # Bookends/undeclared time never count as a verified recording or role.
+    shares = {key:round(seconds / picture_s * 100, 2) for key,seconds in totals.items()} if picture_s>0 else {}
+    unknown += max(0.0, picture_s - sum(totals.values()) - unknown) if picture_s>0 else 0.0
+    role_ok = not reasons
+    capture_target = float(targets.get("screen_recording_evidence") or 0) / 100.0
+    recording_ok = (mode != "EVIDENCE_LED" or capture_target <= 0 or recording_seconds + .001 >= picture_s * capture_target)
+    drift = [key for key,pct in targets.items() if type(pct) in (int,float) and abs(shares.get(key,0)-pct)>COMPOSITION_TOLERANCE_PCT]
+    return [{"id":"account_dna_roles", "ok":role_ok,"severity":"PASS" if role_ok else "FAIL",
+             "detail":"actual source class, authored role and visible span; semantic meaning still needs review",
+             "problems":reasons,"unclassified_s":round(unknown,3)},
+            {"id":"account_verified_recording_duration", "ok":recording_ok,"severity":"PASS" if recording_ok else "FAIL",
+             "measured_seconds":round(recording_seconds,3),"picture_seconds":round(picture_s,3),
+             "required_seconds":round(picture_s*capture_target,3),"applicable":mode=="EVIDENCE_LED" and capture_target>0,
+             "detail":"only actual approved recording derivatives count; screenshots and generated motion cannot fill this allocation"},
+            {"id":"account_composition_mix", "ok":role_ok and not drift,"severity":"INFO", "actual_pct":shares,
+             "target_pct":targets,"tolerance_pp":COMPOSITION_TOLERANCE_PCT,"drift":drift,
+             "editorial_review_required":bool(drift),"detail":"dynamic content may depart from default mix only through current named editorial review"}]
+
+
+def account_static_hold(path: Path, *, profile: dict, picture_s: float) -> dict:
+    """Use the existing visual measurement, not clip-engine stall limits."""
+    import math
+    from contentops.media.video_qc import measure_video, MIN_SAMPLE_INTERVAL_SECONDS, MAX_ANALYSIS_FRAMES
+    limit = (profile.get("retention") or {}).get("max_static_hold_s")
+    result = measure_video(path)
+    value = result.longest_freeze_run_s
+    interval = max(MIN_SAMPLE_INTERVAL_SECONDS, picture_s / MAX_ANALYSIS_FRAMES)
+    # A sample interval is the uncertainty around the measured same-frame run.
+    valid = (type(limit) in (int,float) and math.isfinite(limit) and limit > 0
+             and type(value) in (int,float) and math.isfinite(value) and result.analysed_frames >= 2
+             and result.decodable is True and result.duration_s is not None and abs(result.duration_s - picture_s) <= .15)
+    ok = bool(valid and value + interval <= limit + .002)
+    return {"id":"account_static_hold", "ok":ok, "severity":"PASS" if ok else "FAIL",
+            "estimated_longest_s":value, "sampling_interval_s":round(interval,4), "max_s":limit,
+            "sampled_frames":result.analysed_frames,
+            "detail":"measured retained-frame estimate, not a subjective quality verdict or generic 1.5s stall rule"}
+
+
 def audio_is_not_silence(path: Path) -> dict:
     """Measure loudness so a silent track can't pass as 'has voice'."""
     r = hidden_run(
-        ["ffmpeg", "-i", str(path), "-af", "volumedetect",
+        ["ffmpeg", "-nostdin", "-v", "info", "-xerror", "-i", str(path), "-map", "0:a:0", "-af", "volumedetect",
          "-f", "null", "-"],
         timeout=120,
     )
@@ -165,7 +266,7 @@ def audio_is_not_silence(path: Path) -> dict:
         except Exception:
             return None
     mean_db, peak_db = _db(mean or ""), _db(peak or "")
-    ok = peak_db is not None and peak_db > -50.0
+    ok = r.returncode == 0 and peak_db is not None and peak_db > -50.0
     return {"ok": ok, "mean_volume_db": mean, "max_volume_db": peak,
             "threshold_db": -50.0}
 
@@ -566,11 +667,12 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         "value": vcodec,
     })
 
-    # 8) audio present
-    has_audio = bool(audio)
+    # 8) current account production needs one actual audible mixed track.
+    quality_required = current_video_quality_required(project)
+    has_audio = bool(audio) and (not quality_required or sum(s.get("codec_type") == "audio" for s in streams) == 1)
     checks.append({
         "id": "audio_present", "ok": has_audio,
-        "severity": "WARN" if not has_audio else "PASS",
+        "severity": ("FAIL" if quality_required else "WARN") if not has_audio else "PASS",
     })
 
     # 9) audio codec
@@ -652,7 +754,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     # hard failure for a project that declares an account (A/B) and a warning
     # for the historical samples, which predate the rule and are not re-graded
     # retroactively.
-    measured = check_real_source_duration(project, output_duration_s=duration,
+    measured = check_real_source_duration(project, output_duration_s=picture_duration,
                                           min_ratio=real_floor)
     required = evidence_mode in {"EXPLANATORY", "EVIDENCE_LED"}
     if measured["state"] == RSD_PASS:
@@ -678,6 +780,23 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
                  "provenance remain separately required"),
     })
 
+    if quality_required:
+        from contentops.accounts import load_named_account
+        from contentops.media.storyboard_adapter import current_roll_authority
+        try:
+            profile = load_named_account(ROOT, _account_slug(project))
+            script_data = json.loads((project / "script/script.json").read_text(encoding="utf-8"))
+            if not current_roll_authority(project, ROOT, script_data):
+                raise ValueError("CURRENT_AB_ROLL_REQUIRED")
+            checks.extend(account_composition_checks(project,sb,measured,picture_duration,profile=profile))
+            checks.append(account_static_hold(final, profile=profile, picture_s=picture_duration))
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError):
+            checks.append({"id":"account_dna_roles", "ok":False,"severity":"FAIL",
+                           "detail":"current account and actual typed storyboard evidence required"})
+        from assemble_easel import _looped_bgm_span
+        audio_span = _looped_bgm_span(final, env=dict(os.environ), picture=coverage) if has_audio else {"ok":False,"code":"NARRATION_AUDIO_STREAM_REQUIRED"}
+        checks.append({**audio_span,"id":"narration_audio_timeline", "severity":"PASS" if audio_span.get("ok") else "FAIL"})
+
     missing_prov = [i for i, s in enumerate(shots)
                     if not s.get("source") or not s.get("source_type")]
     checks.append({
@@ -698,7 +817,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         vol = audio_is_not_silence(final)
         checks.append({
             "id": "voice_not_silence", "ok": vol["ok"],
-            "severity": "WARN" if not vol["ok"] else "PASS",
+            "severity": ("FAIL" if quality_required else "WARN") if not vol["ok"] else "PASS",
             "max_volume_db": vol["max_volume_db"],
             "mean_volume_db": vol["mean_volume_db"],
         })

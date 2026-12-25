@@ -163,3 +163,5 @@ python scripts/check_doc_freshness.py --json
 - **每月：** 对着 GitHub 实时状态完整重读一遍 Tier-1 文档集 —— 2026-11-12 那一轮
   （issue、PR、分支、tag、保护规则、CI、套件数量）就是模板。
 - **每季度：** 删除不再值得保留的文档。删除优先于扩展。
+
+AB07: `ASR-BACKCHECK.md` 与 A/B-roll SPEC 的代码追溯已纳入本地 ASR adapter、M5 ASR 与当前审签/选片门（2026-12-25，Draft #423）。

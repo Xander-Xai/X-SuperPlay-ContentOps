@@ -55,3 +55,5 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 Draft #423 additionally verifies an explicit HyperFrames local-export import into the existing M5 timeline, two native six-second silent shots. No approved general renderer or complete work is claimed. Main remains separately identified above.
 
 **Draft #423 AB08（未进入 main）**：统一 `make_content.py run --mode STRICT` 正式视频入口，旧三种直接生产停用；当前研究、账号与独立平台槽一致。1024 含快手五个本地目标、未来智能三个，YouTube 无账号。实测画轨采用当前账号45–60／30–300秒约束。无真实草稿、上传、发表或运营验收；详见 [SPEC](SPEC-VIDEO-AROLL-BROLL.md)。
+
+**Draft #423 AB07（未进入 main）**：本地 whisper.cpp 固定源和多语模型/当前源音权益与指纹、独立检测、精确真人听审、实际录屏割合/构图角色/静态时长/最终音轨验证已接当前工程门。本云未安装模型/CLI，无有声真实验收；未发配置、权重或私材，无线上检测。

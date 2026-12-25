@@ -1,9 +1,9 @@
 # ASR Backcheck
 
-> Last verified: 2026-12-25, Draft #423 (not main). Reuses the offline-default
-> protection of unmerged #332; only injected test transcripts and protocol
-> transports have been exercised in this candidate. Real ASR, voice listening
-> and account publishing have not run.
+> Last verified: 2026-12-25, Draft #423 (not main), AB07. Explicit pinned
+> local detector adapter and current review gate verified by offline protocol /
+> metadata fixtures only. The Dot host has no installed Whisper executable or
+> model; no actual audio transcription, voice listening or account publishing ran.
 
 > A detector, never a judge. It can report a problem; it can never approve a video.
 
@@ -23,25 +23,40 @@ The comparison target is the narration text, never the on-screen subtitle text.
 The pronunciation lexicon rewrites how a token is spoken, so a subtitle-shaped
 expectation would report a false problem on a correct reading.
 
-## Offline default and authorization
+## Offline default and explicit local detector
 
-The public SiliconFlow adapter and the default M5 stage refuse online
-transcription before credential lookup, reading any external endpoint or sending
-audio. A key in the environment, an approved script, a TTS budget and human
-listening are **not** independent permission to transfer the creator's audio
-or incur ASR charges. The gate returns `SKIPPED`, `network_called: false`,
-`manual_listening_required: true`. It does not manufacture a transcript.
-Account-bound production is `ONLINE_ASR_BLOCKED` before any new media/provider
-work. A historical unbound diagnostic can retain its skip evidence without
-claiming a publishable result.
+The public SiliconFlow adapter and default unbound diagnostic still refuse all online ASR before credential lookup or audio transfer. A key, approved script, TTS budget or listening review is not permission to send audio. Account-bound formal production may use the **explicitly reviewed local source and detector** below; absent either, it is `LOCAL_ASR_RUNTIME_REQUIRED`, `LOCAL_ASR_SOURCE_RIGHTS_REQUIRED` or another precise fail-closed prerequisite, never a passing skip. Online ASR and automatic generation do not become enabled by installing a detector.
 
-A future actual local detector or per-purpose, processor, exact-audio and
-cost-authorized service needs independent acceptance. `transcriber=` on an
-in-process test is an injection seam, not a user CLI permission. The preserved
-protocol helper is exercised only by a fake opener. No live request or retry is
-authorized by this change. The following historic model and request notes
-describe previous research only; no current capability, price or eligibility
-is implied.
+### Selection and one-time local installation (owner action)
+
+- [whisper.cpp v1.9.6 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6), exact [source commit](https://github.com/ggml-org/whisper.cpp/commit/96ec4d9823e9d0211944172da35f9f29134af990), [MIT](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/LICENSE); [pinned CLI contract](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/examples/cli/README.md) accepts a local model/audio path, fixed language, JSON and output stem. This is a maintained CPU-capable option without a new Python inferencing stack. [Multilingual small model](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) is 488 MB, MIT, pinned by its published SHA-256 below; not `.en`, not `for-tests-*`. [Whisper's model card](https://github.com/openai/whisper/blob/main/model-card.md) documents hallucinations and language limitations; no actual recognition accuracy or time is established here.
+- Do not use the current Easel ASR helper unchanged: the [fixed upstream source](https://github.com/ZJU-REAL/Easel/blob/bb3c8ff0463f36c202454d74171682ba6e470cb1/skills/shared/scripts/asr.py) initiates a proxy/model resolution and its usual path can download missing weights. [Faster Whisper](https://github.com/SYSTRAN/faster-whisper) is a capable backup only when the entire local model/tokenizer/runtime and no-download path are independently verified. No Easel pin changes or new ASR engine.
+- Owner installs a reviewed **official** CPU CLI distribution (or builds exact source) on their computer, without credentials; retain only executable and reviewed runtime dependency files in ignored `.runtime/local-asr/bin/`; place exact `ggml-small.bin` in `.runtime/local-asr/`. Reuse installed FFmpeg, no bundled duplicate. Compute file SHA-256 on local machine (e.g. PowerShell `Get-FileHash -Algorithm SHA256`); verify public model hash and trusted build provenance, then have a named operator review and save the ignored runtime manifest. The adapter neither installs/downloads packages nor reads `.env`. No generic executable path or arbitrary arguments.
+
+Example **unsigned template** `.runtime/local-asr/runtime.json`; placeholders do not authorize anything:
+
+```json
+{
+  "schema": "contentops.local-whisper-runtime/v1",
+  "version": "1.9.6",
+  "source_revision": "96ec4d9823e9d0211944172da35f9f29134af990",
+  "license": "MIT",
+  "offline_only": true,
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "bin_sha256": {"whisper-cli.exe": "<actual SHA256; include every reviewed DLL/file in bin>"},
+  "model_sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+  "ffmpeg_sha256": "<actual SHA256 of the installed ffmpeg executable>"
+}
+```
+
+Use `whisper-cli` instead of `.exe` on Linux. Exact inventory and source/model/installer review are necessary. A host restriction on network access can add defense in depth; the adapter itself launches no network command, prompt, translation or downloader and supplies a minimal environment. Actual run verifies CLI version, snapshots the approved exact WAV, normalizes a temporary local copy to 16 kHz mono PCM with the reviewed FFmpeg, rejects invalid/silent/truncated audio or wrong duration, and requires a new nonempty ordered timestamped JSON rather than an exit code. The approved original remains unchanged. Language is explicitly chosen by the owner, currently `zh` or `en`; there is no auto translation or pronunciation substitution.
+
+### Per-episode source authorization (reuse review, not a new ledger)
+
+Select `make_content.py answer --narration existing`. Put the actual authorized source WAV in `assets/voice/reviewed-input.wav` and the existing measured cue receipt at `receipts/reviewed-narration.json` under the private local project; keep both out of Git. Supply actual source `sha256`, `text_sha256`, exact unique `lines` (`line_id`, `start`, `duration`) and the existing `pronunciation_review` when required. The existing read-only `m5_production.py <project> --check-pronunciation --narration-audio <reviewed-input.wav> --narration-receipt <reviewed-narration.json>` can return unsigned `local_asr_review_material` for its exact current bytes. Have the owner complete its source type (owner original/authorized narrator/authorized synthesized narration), `rights_basis`, `language`, `local_analysis: true`, `work_use: true`, named `reviewer` and timezone-aware `reviewed_at`, and put the original fingerprint fields together in `local_asr_authorization`. For a non-owner narrator or authorized synthesized voice, also bind the relevant actual permission/licence evidence with `rights_evidence: project://...` and exact `rights_evidence_sha256`; a label or software licence is not voice permission. The actual file, exact account/cue/text/time/rights hashes and independent local analysis consent are all checked; editing any revokes old evidence. `track_role: DUB_NARRATION` deliberately does **not** claim native A-roll video/audio synchronization, third-party voice rights, or external sharing. No automatic TTS/voice clone or original video sound insertion is enabled by this contract.
+
+The normal `make_content check/run → produce_video → M5 asr_backcheck` uses the same authority. `transcriber=` and process injection are only test seams; mock returns are `TEST_ONLY`, never detector proof for current selection. The detector checks actual source timings and text order; segments spanning cues are deliberately marked ambiguous rather than splitting text by character count. `DETECTED_PROBLEM` records findings and may proceed to review, but neither it nor `NO_PROBLEM_DETECTED` proves pronunciation, actual spoken intent, emotional delivery or final synchronization. Before handoff the owner completes the current `local_audio_review` (listening to actual complete final video, ASR receipt/audio/video hashes, named reviewer, accepted decision and notes). No prior or changed receipt can substitute. In particular different readings of “这一行” need human listening, even when recognized characters agree.
 
 ## Historic model comparison
 
@@ -93,9 +108,8 @@ that path exists for historical samples, not as a way around the gate.
 
 ## Receipt
 
-The default M5 stage writes the existing `receipts/asr-backcheck.json` with
-logical audio references; exact audio and expected-text SHA-256, when an
-explicit local recording is inspected; `status: SKIPPED`, `role: DETECTOR_ONLY`,
+The M5 stage writes the existing `receipts/asr-backcheck.json` with
+logical audio references; exact audio and expected-text SHA-256, current source, runtime, actual narration receipt, interval and transcript-output identities, cue findings and execution provenance when the local detector really runs; `status: SKIPPED` when unavailable, `role: DETECTOR_ONLY`,
 `can_approve_quality: false`, `network_called: false`,
 `manual_listening_required: true`, `production_ready: false`,
 `publish_authorized: false`. No coverage number is invented. Account-bound
@@ -109,7 +123,4 @@ character equality cannot prove that “这一行” was spoken háng instead of
 
 ## Boundaries
 
-ASR is not wired into the rights gate, the publisher or the evidence layer. It
-consumes no `SourceArtifact` and produces no claim. Removing it entirely would
-reduce the amount of evidence available for review; it would not change what may
-be published.
+ASR consumes no `SourceArtifact` and produces no factual claim. The current local source permission, detector receipt and actual final listening gate are part of current-video selection, not publishing authority. A historical unbound diagnostic may retain no-detector evidence without becoming a new publishable work.

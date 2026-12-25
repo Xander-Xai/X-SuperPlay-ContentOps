@@ -135,7 +135,7 @@ MOTION_MODES = {"SOURCE", "ANIMATE"}
 # by this cut contract. An explicit request must not disappear at the bridge.
 VISUAL_SHOT_FIELDS = {"shot_id", "segment_id", "asset_id", "visual_role", "evidence_ref",
                       "duration_weight", "variation", "caption", "visual_focus", "roll",
-                      "motion_mode", "style_variant", "animation_type", "animation", "audio_mode"}
+                      "motion_mode", "style_variant", "animation_type", "animation", "audio_mode", "dna_role"}
 
 
 def validate_roll_plan(lines: Sequence[Dict[str, Any]],
@@ -173,6 +173,8 @@ def validate_roll_plan(lines: Sequence[Dict[str, Any]],
                 or not isinstance(focus, str) or not focus.strip()):
             raise StoryboardContractError("AB_ROLL_SHOT_INVALID: each shot needs a unique id, asset, role, roll, motion mode and purpose")
         ids.add(shot_id)
+        if "dna_role" in row and (not isinstance(row["dna_role"], str) or not row["dna_role"].strip()):
+            raise StoryboardContractError("AB_ROLL_DNA_ROLE_INVALID")
         if roll == "A_ROLL":
             if role in {"context", "transition"}:
                 raise StoryboardContractError("AB_ROLL_PRIMARY_REQUIRED: a context/transition insert is not the main visual")
@@ -422,6 +424,7 @@ def build_shots(*,
                 "duration": round(duration * weight / sum(weights), 3),
                 "duration_s": round(duration * weight / sum(weights), 3),
                 **({"roll": row["roll"], "motion_mode": row["motion_mode"]} if explicit_roll else {}),
+                **({"dna_role": row["dna_role"]} if explicit_roll and "dna_role" in row else {}),
                 **{key: asset[key] for key in ("generated", "evidence_capable") if key in asset},
             }
             if video:
@@ -552,7 +555,7 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
     for plan, shot in zip(planned, shots):
         shot_id = plan["shot_id"]
         selected = motion[shot_id] if shot_id in expected else plan["asset_id"]
-        if (any(shot.get(key) != plan.get(key) for key in ("segment_id","visual_role","roll","motion_mode"))
+        if (any(shot.get(key) != plan.get(key) for key in ("segment_id","visual_role","roll","motion_mode","dna_role"))
                 or (shot.get("video") and shot.get("audio_mode") != "dub")
                 or shot.get("asset_id") != selected or selected not in assets):
             raise StoryboardContractError("AB_ROLL_STORYBOARD_STALE")

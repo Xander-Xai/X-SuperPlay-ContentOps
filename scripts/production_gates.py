@@ -531,8 +531,8 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
     """Can this machine actually execute the capabilities the gates just approved?
 
     A green decision gate is not an executable run. Account-specific detector
-    evidence is currently unavailable without a legitimate independent audio
-    transfer and cost grant. Credentials alone never enable it.
+    evidence requires the exact reviewed local source and verified offline runtime.
+    Credentials alone never enable online ASR or voice generation.
     """
     problems: List[str] = []
 
@@ -547,12 +547,13 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                             "or MINIMAX_API_KEY (neither is configured)")
 
     if intent.get("account_slug"):
-        # A credential is not independent permission to transfer the creator's
-        # voice or spend. Keep the required detector closed until a legitimate
-        # local/authorized evidence path is chosen.
-        problems.append("ONLINE_ASR_BLOCKED: account-bound production needs detector evidence; "
-                        "independent audio transfer and cost authorization is not implemented")
-
+        from contentops.media.asr_local import load_runtime
+        try:
+            load_runtime(root)
+        except (OSError, ValueError, TypeError) as exc:
+            problems.append(str(exc))
+        if intent.get("narration") != "existing":
+            problems.append("ONLINE_ASR_BLOCKED: LOCAL_ASR_EXISTING_NARRATION_REQUIRED; no new provider invocation")
     script = _read_json(project / "script/script.json")
     source_only_roll = False
     if isinstance(script, dict) and isinstance(script.get("lines"), list):
@@ -597,10 +598,16 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
                 import m5_production as m5
             require_review(script, provider, audio, receipt,
                            sha256=m5._sha256, duration=m5._duration, require_all=required)
+            if intent.get("account_slug"):
+                from contentops.media.asr_local import source_authority
+                if provider == "existing":
+                    source_authority(project, script, intent["account_slug"], source=audio, receipt=receipt)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
             problems.append("current narration/captions need attention: " + str(exc))
     elif intent.get("narration") == "existing":
         problems.append("existing narration requires the current script and reviewed input receipt")
+    if intent.get("account_slug") and not (isinstance(script, dict) and isinstance(script.get("lines"), list)):
+        problems.append("LOCAL_ASR_CURRENT_SCRIPT_REQUIRED; no automatic voice/provider work")
 
     motion_backend = None if source_only_roll else _effective_motion_backend(project, intent, root)
     if motion_backend and motion_backend.strip().lower() not in MOTION_DISABLED:

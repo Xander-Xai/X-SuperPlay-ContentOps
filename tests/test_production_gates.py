@@ -335,7 +335,8 @@ class EntrypointTests(FixtureCase):
         with mock.patch("produce_video.produce") as producer, redirect_stdout(io.StringIO()) as stream:
             self.assertEqual(make_content.main(["run","--project",str(self.project)]),4)
             producer.assert_not_called()
-            self.assertIn("ONLINE_ASR_BLOCKED",stream.getvalue())
+            self.assertIn("LOCAL_ASR_RUNTIME_REQUIRED",stream.getvalue())
+            self.assertIn("PRONUNCIATION_NEEDS_HUMAN",stream.getvalue())
             self.assertIn("PRONUNCIATION_NEEDS_HUMAN",stream.getvalue())
         audio, receipt = gates.existing_narration_paths(self.project)
         with mock.patch.object(gates,"runtime_readiness",

@@ -112,7 +112,13 @@
       "doc": "docs/ASR-BACKCHECK.md",
       "code": [
         "src/contentops/media/asr_backcheck.py",
-        "src/contentops/media/asr_siliconflow.py"
+        "src/contentops/media/asr_siliconflow.py",
+        "src/contentops/media/asr_local.py",
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_review_stage.py",
+        "scripts/production_gates.py",
+        "scripts/m5_production.py",
+        "scripts/produce_video.py"
       ]
     },
     {
@@ -197,7 +203,10 @@
         "src/contentops/platforms/video_delivery.py",
         "src/contentops/platforms/video_package.py",
         "src/contentops/publish/backfill.py",
-        "scripts/video_deliver.py"
+        "scripts/video_deliver.py",
+        "src/contentops/media/asr_local.py",
+        "src/contentops/media/asr_backcheck.py",
+        "src/contentops/workflow/m5_asr_stage.py"
       ]
     }
   ],
