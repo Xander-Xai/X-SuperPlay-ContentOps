@@ -223,6 +223,14 @@ def check_manual_handoff_history(project: Path, content_id: str) -> None:
     folder = resolve_inside(base, f"deliveries/{content_id}")
     if folder is None:
         raise ValueError("LOCAL_DELIVERY_PATH_INVALID")
+    # The historical #420 bridge wrote this source before reserving/sending.
+    # A crash may leave the exact source and an attempt marker but no project
+    # receipt. Its existence is NOT proof of submission (it can be a dry-run),
+    # and equally is not proof of absence. Do not grant a new current handoff
+    # until the owner checks the old native draft; local dry-run stays available.
+    old_source = folder / "x-article-sync.md"
+    if old_source.exists() or old_source.is_symlink():
+        raise ValueError("X_PRIOR_DRAFT_RECONCILIATION_REQUIRED")
     for name in ("x-delivery-receipt.json", "x-article-draft-receipt.json"):
         path = folder / name
         if path.is_symlink():
