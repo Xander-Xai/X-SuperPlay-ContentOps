@@ -457,6 +457,8 @@ def _media_sha(path: Path) -> str:
 
 def composer_duration(shot: Dict[str,Any]) -> float:
     """One actual visible span; Easel consumes duration, not duration_s."""
+    if shot.get("duration") is None:
+        raise StoryboardContractError("AB_ROLL_COMPOSER_DURATION_MISMATCH")
     values=[shot.get(name) for name in ("duration","duration_s") if shot.get(name) is not None]
     if (not values or any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in values)
             or (len(values)==2 and abs(values[0]-values[1])>.001)):

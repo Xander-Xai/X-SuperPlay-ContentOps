@@ -511,6 +511,7 @@ class ActualStockPlacementTests(unittest.TestCase):
                 self.assertEqual(duration_check(project,repo_root=root,output_duration_s=2)["real_source_duration_ratio"],0)
                 _raises("WINDOW_EXCEEDS",ss.verify_selected_shot,project,root,{**shot,"duration_s":1.6,"duration":1.6,"end":2.6})
                 _raises("COMPOSER_DURATION_MISMATCH",ss.verify_selected_shot,project,root,{**shot,"duration":60.0})
+                _raises("COMPOSER_DURATION_MISMATCH",ss.verify_selected_shot,project,root,{k:v for k,v in shot.items() if k!="duration"})
                 _raises("DISPLAY_KIND_MISMATCH",ss.verify_selected_shot,project,root,{**shot,"video":None,"audio_mode":None})
                 _raises("ILLUSTRATIVE",ss.verify_selected_shot,project,root,{**shot,"visual_role":"proof"})
                 _raises("ILLUSTRATIVE",ss.verify_selected_shot,project,root,{**shot,"roll":"A_ROLL"})

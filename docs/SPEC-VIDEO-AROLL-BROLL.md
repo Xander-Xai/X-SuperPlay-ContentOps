@@ -60,7 +60,7 @@
 
 `--action import` 只接受已合法取得的明确本地文件：当前 provider/id/官方源页/作者/许可与实际字节；每个文件真实解码，实际单幅图或静音单主视频、方像素、原生横竖画幅（不低于项目目标）、实际帧跨度覆盖最大可见时长，无原声、附带流、拉伸、循环或冻结。公开图库免费许可绝不自动证明当前肖像/第三方权利或本期用途。保留原文件，内容寻址注册候选，不可用 pending 审核替代实际许可。重复相同来源/文件不覆盖原有权利记录，冲突拒绝。未选用候选不混入当前资产和成片指纹。
 
-`--action review` 返回未批准模板；由真实具名审核者确认源/第三方使用许可、观看完整文件、准确归属、无误导/暗示背书、与主体合成有实质增量、符合本期语境。签审绑定精确字节、来源回执、实际帧/尺寸、账号/目标、cue/shot/视觉目的及最大窗口；`--action select` 核验现有审核、更新唯一当前作者分镜及映射，桥接、M5 素材/分镜/实际合成前、交付人审重新校验。不允许图库担当 proof/demo/主镜或生成动画输入，不允许将同图库视频反复循环/跨 cue 重用；需要另有正确的局部镜头则须重新规划及真实可审选片。实际 composer 时钟和当前有序 cue 镜头须一致；超长度/错类型/错位/别名/撤权均阻断，保留已完成旧片。
+`--action review` 返回未批准模板；由真实具名审核者确认源/第三方使用许可、观看完整文件、准确归属、无误导/暗示背书、与主体合成有实质增量、符合本期语境。签审绑定精确字节、来源回执、实际帧/尺寸、账号/目标、cue/shot/视觉目的及最大窗口；`--action select` 核验现有审核、更新唯一当前作者分镜及映射，桥接、M5 素材/分镜/实际合成前、交付人审重新校验。不允许图库担当 proof/demo/主镜或生成动画输入，不允许将同图库视频反复循环/跨 cue 重用；需要另有正确的局部镜头则须重新规划及真实可审选片。实际 composer 使用的 duration 必须真实存在，若同时声明 duration_s 则须一致；实际 composer 时钟和当前有序 cue 镜头须一致；超长度/错类型/错位/别名/撤权均阻断，保留已完成旧片。
 
 一手依据：[Pexels API](https://www.pexels.com/api/documentation/)、[Pexels License](https://www.pexels.com/license/)、[Pexels API key FAQ](https://help.pexels.com/hc/en-us/articles/900004904026-How-do-I-get-an-API-key)（2026-12-25 核验显示暂停新 key 发放，不代表旧 key 撤销）；[Pixabay API](https://pixabay.com/api/docs/)、[Pixabay License](https://pixabay.com/service/license-summary/)。Pexels 搜索视频不传 popular-only duration 参数，Pixabay 图像 orientation=vertical/horizontal、视频无此参数；所有候选版本本地筛选，广告尺寸与实际不混同。遵循真实人需检索/24h 缓存/来源展示等官方限制，不采用批量采集或无权独立分发。现行真实 API transport、ambient key、DNS 下载默认停用；只保留明确离线测试注入和已有合法本地素材，线上授权、频率/额度消耗、真实下载均 NOT_RUN/BLOCKED。不引入其他供应商绕开。
 
