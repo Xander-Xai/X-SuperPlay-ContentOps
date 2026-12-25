@@ -447,6 +447,8 @@ def test_prepare_same_brief_bundle_creates_independent_native_platform_projects(
                 config=yaml.safe_load((child/"project.yaml").read_text(encoding="utf-8"))
                 narration={"duration_s":1.0,"lines":[{"line_id":"fixture-cue","start":0.0,"duration":1.0}],
                            "voice_provider":"existing"}
+                (child/"receipts/narration.json").write_text(json.dumps(
+                    {"schema":"contentops.m5-narration/v1",**narration}),encoding="utf-8")
                 m5_production.stage_motion(child,config,script,require_copy_review=False,narration=narration)
                 m5_production.stage_storyboard(child,config,script,narration,{}, {"fixture":asset})
                 context=delivery_context(child,ROOT)

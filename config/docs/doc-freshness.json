@@ -206,7 +206,10 @@
         "scripts/video_deliver.py",
         "src/contentops/media/asr_local.py",
         "src/contentops/media/asr_backcheck.py",
-        "src/contentops/workflow/m5_asr_stage.py"
+        "src/contentops/workflow/m5_asr_stage.py",
+        "src/contentops/workflow/m5_media_use_stage.py",
+        "scripts/video_metric_intake.py",
+        "scripts/platform_learning_loop.py"
       ]
     }
   ],

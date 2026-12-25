@@ -655,6 +655,11 @@ def produce(project: Path, *, force: bool = False, mode: str = "AUTO",
         with production(project, slugs=(project.name,)):
             require_diagnostic_preserves_formal()
             project_config = m5_production._read_yaml(project / "project.yaml")
+            from contentops.media.storyboard_adapter import validate_dub_audio_strategy, StoryboardContractError
+            try:
+                validate_dub_audio_strategy(project_config)
+            except StoryboardContractError as exc:
+                raise m5_production.M5Blocked(str(exc)) from None
             from contentops.platforms.adaptation import is_video_slot_project
             slot_required = is_video_slot_project(project, project_config)
             if slot_required:

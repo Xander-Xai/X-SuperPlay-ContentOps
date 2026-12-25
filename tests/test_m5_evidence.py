@@ -1375,6 +1375,7 @@ def test_ab_roll_actual_native_source_windows_and_motion_selection():
             result=m5_production.stage_motion(work,config,script,require_copy_review=False,narration=narration)
             assert result["shots"]==1
             assert render.call_count==1 and "s3" in render.call_args.args[0]
+        _write(work/"receipts/narration.json",json.dumps({"schema":"contentops.m5-narration/v1",**narration}))
         board=m5_production.stage_storyboard(work,config,script,narration,{},assets)["storyboard"]
         assert [s["asset_id"] for s in board["shots"]]==["main","context","animated"]
         assert [s["roll"] for s in board["shots"]]==["A_ROLL","B_ROLL","A_ROLL"]
@@ -1383,6 +1384,17 @@ def test_ab_roll_actual_native_source_windows_and_motion_selection():
         assert all(s["source_window"]["decoded_frames"]==12 for s in board["shots"])
         authority=current_roll_authority(work,ROOT,script)
         assert list(authority)==["s1","s2","s3"]
+        # A non-stock source cut is also controlled by the measured narration
+        # timeline. Internally consistent spans cannot move to another cue.
+        altered=copy.deepcopy(board)
+        altered["shots"][0].update(duration=.8,duration_s=.8,end=.8)
+        altered["shots"][1].update(duration=1.2,duration_s=1.2,start=.8)
+        _write(work/"script/storyboard.json",json.dumps(altered))
+        assert "CURRENT_CUE_INTERVAL_CHANGED" in _raises(StoryboardContractError,current_roll_authority,work,ROOT,script)
+        native=copy.deepcopy(board);native["shots"][0]["audio_mode"]="native"
+        _write(work/"script/storyboard.json",json.dumps(native))
+        assert "NATIVE_AROLL_UNSUPPORTED" in _raises(StoryboardContractError,current_roll_authority,work,ROOT,script)
+        _write(work/"script/storyboard.json",json.dumps(board))
         # A real diagnostic sequence consumes exactly the selected silent clips;
         # this is an FFmpeg timeline check, not an Easel/vocal production.
         output=work/"diagnostic.mp4"

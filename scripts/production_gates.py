@@ -563,10 +563,12 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
         from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
         from contentops.platforms.adaptation import is_video_slot_project
         try:
-            config = yaml.safe_load((project / "project.yaml").read_text(encoding="utf-8")) or {}
+            from contentops.accounts import read_project_config
+            config = read_project_config(project)
             required = is_video_slot_project(project, config)
-            from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError
+            from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError, validate_dub_audio_strategy
             try:
+                validate_dub_audio_strategy(config)
                 active_roll = validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
                 source_only_roll = active_roll and all(row["motion_mode"] == "SOURCE" for row in script["visual_shots"])
                 from contentops.media.stock_selection import validate_plan as validate_stock_plan

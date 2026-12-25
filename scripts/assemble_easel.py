@@ -592,6 +592,72 @@ def _promote_render(candidate: Path, final: Path, *, env: dict,
     return None
 
 
+def _current_audio_and_rolls(project: Path, board: dict, out_name: str) -> dict | None:
+    """Actual composer may not reinterpret the approved cue or audio identity.
+
+    Explicit silent diagnostics can still inspect visual-only sources. They
+    never qualify as the canonical spoken production or a platform handoff.
+    """
+    from contentops.accounts import read_project_config
+    from contentops.workflow.m5_transaction import _safe
+    from contentops.media.storyboard_adapter import (
+        validate_dub_audio_strategy, validate_roll_plan, current_roll_authority,
+    )
+    from contentops.workflow.m5_media_use_stage import current_project_audio_path, current_support_audio
+    config_path=project/"project.yaml"
+    config=read_project_config(project) if config_path.exists() or _linklike(config_path) else {}
+    validate_dub_audio_strategy(config)
+    account=config.get("account_slug") or config.get("account_id")
+    source=_safe(project,"script/script.json")
+    script=json.loads(source.read_text(encoding="utf-8")) if source.is_file() else None
+    typed=board.get("ab_roll_policy")=="CURRENT_EXPLICIT" or any(
+        shot.get("roll") or shot.get("motion_mode") for shot in board.get("shots") or [])
+    planned=isinstance(script,dict) and validate_roll_plan(script.get("lines") or [],script.get("visual_shots"))
+    if not (typed or planned or account or config.get("video_slot")):
+        return None  # historical unbound diagnostic adapter
+    if any(shot.get("audio_mode") not in (None,"dub") or (shot.get("video") and shot.get("audio_mode")!="dub")
+           for shot in board.get("shots") or []):
+        raise ValueError("NATIVE_AROLL_UNSUPPORTED")
+    if board.get("audio_strategy") not in (None,"DUB_NARRATION"):
+        raise ValueError("NATIVE_AROLL_UNSUPPORTED")
+    diagnostic=(out_name=="diagnostic" and project.name!=out_name and not any(
+        board.get(k) for k in ("narration","subtitle","bgm","sfx"))
+        and not any(shot.get("caption") for shot in board.get("shots") or []))
+    if (planned or board.get("ab_roll_policy")=="CURRENT_EXPLICIT"):
+        if not planned or json.loads(_safe(project,"script/storyboard.json").read_text(encoding="utf-8"))!=board:
+            raise ValueError("AB_ROLL_CURRENT_STORYBOARD_CHANGED")
+        rolls=current_roll_authority(project,ROOT,script)
+        if not rolls:
+            raise ValueError("AB_ROLL_CURRENT_STORYBOARD_REQUIRED")
+    elif not diagnostic and (typed or config.get("video_slot")):
+        raise ValueError("AB_ROLL_CURRENT_STORYBOARD_REQUIRED")
+    else:
+        rolls=None
+    if diagnostic:
+        settings=config.get("media_use")
+        if isinstance(settings,dict) and settings.get("enabled") is True and any(
+                isinstance(row,dict) and row.get("kind") in {"bgm","sfx"} for row in settings.get("requests",[])):
+            raise ValueError("CURRENT_SUPPORT_AUDIO_SELECTION_CHANGED")
+        return {"scope":"SILENT_DIAGNOSTIC_ONLY","rolls":rolls}
+    if not isinstance(account,str) or not isinstance(script,dict):
+        raise ValueError("CURRENT_LOCAL_NARRATION_REQUIRED")
+    from contentops.accounts import validate_video_identity
+    validate_video_identity(project,account,formal=True)
+    audio=current_project_audio_path(project,ROOT,board.get("narration"),"assets/voice/narration.wav")
+    from contentops.media.asr_local import current_authority
+    asr=current_authority(project,script,account)
+    # The exact subtitle track must correspond to this same script and cue clock.
+    subtitle=current_project_audio_path(project,ROOT,board.get("subtitle"),"assets/captions/default.srt")
+    from contentops.workflow.m5_subtitles_stage import current_caption_authority
+    captions=current_caption_authority(project,script,_hash_file)
+    if captions is not None and board.get("subtitle_policy")!="BILINGUAL_SINGLE_LINE":
+        raise ValueError("CURRENT_BILINGUAL_SUBTITLE_POLICY_REQUIRED")
+    support=current_support_audio(project,ROOT,config,board)
+    return {"scope":"DUB_NARRATION","rolls":rolls,"asr":asr,
+            "narration_sha256":_hash_file(audio),"subtitle_sha256":_hash_file(subtitle),
+            "captions":captions,"support":support}
+
+
 def _run_impl(project: Path, out_name: str = "easel", *,
               workbench_runtime: bool = False, candidate_dir: Path | None = None,
               candidate_storyboard: dict | None = None) -> dict:
@@ -615,6 +681,15 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             raise ValueError("storyboard must be an object")
     except (OSError, UnicodeError, ValueError, TypeError):
         return {"status": "BLOCKED", "stage": "storyboard", "reason": "storyboard is unreadable"}
+    authored_board=json.loads(source_bytes.decode("utf-8"))
+    from contentops.media.storyboard_adapter import StoryboardContractError
+    try:
+        audio_authority=_current_audio_and_rolls(project,authored_board,out_name)
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, StoryboardContractError) as exc:
+        code=str(exc).split(":",1)[0]
+        return {"status":"BLOCKED","stage":"current_audio_timeline",
+                "reason":code if re.fullmatch(r"[A-Z][A-Z0-9_]{4,100}",code)
+                else "CURRENT_A_B_TIMELINE_OR_AUDIO_UNVERIFIED"}
     # Keep valid Chinese output names but never let an output name escape final/.
     if (not isinstance(out_name, str) or not out_name
             or any(item in out_name for item in ("/", "\\", ":", "\0"))
@@ -641,6 +716,10 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     run_id = uuid.uuid4().hex
     run = {"run_id": run_id, "storyboard_sha256": source_digest,
            "upstream_output_state": "NOT_RUN", "promotion": "NOT_RUN", "intermediate_retained": False}
+    if audio_authority is not None:
+        run["audio_scope"]=audio_authority["scope"]
+        run["audio_timeline_sha256"]=hashlib.sha256(json.dumps(audio_authority,
+            sort_keys=True,ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
     with tempfile.TemporaryDirectory(dir=candidate_dir) as td, ExitStack() as output_cleanup:
         # Never read the legacy fixed final.mp4, even on exit 0. Each invocation
         # gets an exclusively allocated directory, for both runtime paths and
@@ -680,7 +759,55 @@ def _run_impl(project: Path, out_name: str = "easel", *,
         from contentops.media.stock_selection import verify_selected_shot as verify_stock_shot, verify_board as verify_stock_board
         from contentops.media.media_paths import checked_asset_path, is_logical_path
         try:
-            authored_board=json.loads(source_bytes.decode("utf-8"))
+            if audio_authority and candidate_storyboard is not None:
+                # Candidate-path normalization must not change shot order,
+                # timing, audio mode, selected media, or canvas settings.
+                from contentops.media.media_paths import checked_asset_path
+                skip={"narration","bgm","bgm_volume","sfx","subtitle","shots"}
+                if ({k:v for k,v in sb.items() if k not in skip}!=
+                        {k:v for k,v in authored_board.items() if k not in skip}
+                        or len(sb.get("shots",[]))!=len(authored_board.get("shots",[]))):
+                    raise ValueError("CURRENT_CANDIDATE_PLAN_CHANGED")
+                for index,(authored,rendered) in enumerate(zip(authored_board["shots"],sb["shots"])):
+                    if ({k:v for k,v in authored.items() if k not in {"video","image"}}!=
+                            {k:v for k,v in rendered.items() if k not in {"video","image"}}):
+                        raise ValueError("CURRENT_CANDIDATE_SHOT_CHANGED")
+                    # The composer prefers video over image. Comparing only
+                    # the authored primary field would permit adding an
+                    # unapproved alternative and silently switch media kinds.
+                    for key in ("video","image"):
+                        if (key in authored)!=(key in rendered):
+                            raise ValueError("CURRENT_CANDIDATE_SOURCE_CHANGED")
+                        if not authored.get(key):
+                            if authored.get(key)!=rendered.get(key):
+                                raise ValueError("CURRENT_CANDIDATE_SOURCE_CHANGED")
+                            continue
+                        actual=checked_asset_path(authored[key],repo_root=ROOT,project_root=project)
+                        value=rendered[key]
+                        if (value!=authored[key] and (not isinstance(value,str) or not Path(value).is_absolute()
+                                                    or Path(value).resolve()!=actual.resolve())):
+                            raise ValueError("CURRENT_CANDIDATE_SOURCE_CHANGED")
+                        no_sub["shots"][index][key]=str(actual)
+            if audio_authority:
+                for key in ("narration","bgm","bgm_volume","sfx"):
+                    no_sub.pop(key,None)
+            if audio_authority and audio_authority["scope"]=="SILENT_DIAGNOSTIC_ONLY":
+                sub_rel=None
+            if audio_authority and audio_authority["scope"]=="DUB_NARRATION":
+                no_sub["narration"]=str(project/"assets/voice/narration.wav")
+                sub_rel=str(project/"assets/captions/default.srt")
+                # Use the exact verified local audio tracks, not user-supplied
+                # absolute paths from an execution or candidate board.
+                from contentops.workflow.m5_transaction import _safe
+                sfx=[]
+                for track in (audio_authority.get("support") or {}).get("tracks",[]):
+                    actual=str(_safe(project,track["path"].removeprefix("project://")))
+                    if track["kind"]=="bgm":
+                        no_sub["bgm"],no_sub["bgm_volume"]=actual,track["volume"]
+                    else:
+                        sfx.append({"file":actual,"at":track["at"],"volume":track["volume"]})
+                if sfx:
+                    no_sub["sfx"]=sfx
             contains_stock=verify_stock_board(project,ROOT,authored_board)
             if contains_stock and not sub_rel and has_captions:
                 raise ValueError("STOCK_REVIEWED_TIMELINE_CAPTION_TRACK_REQUIRED")
@@ -726,12 +853,15 @@ def _run_impl(project: Path, out_name: str = "easel", *,
                     return {"status": "BLOCKED", "stage": "native_audio",
                             "reason": f"shot {index} requests native audio but no audio stream was found"}
         try:
-            bound = [("storyboard", storyboard, source_digest), *_render_inputs(no_sub, sb, project)]
+            bound = [("storyboard", storyboard, source_digest), *_render_inputs(no_sub, {**sb,"subtitle":sub_rel}, project)]
         except (OSError, ValueError, TypeError, AttributeError):
             return {"status": "BLOCKED", "stage": "input_binding",
                     "reason": "COMPOSE_INPUT_UNVERIFIED", "compose_attempt": run}
         run["input_media"] = [{"slot": slot, "sha256": sha} for slot, _, sha in bound]
         generated_subtitle = None
+        if audio_authority is not None and not sub_rel and has_captions:
+            return {"status":"BLOCKED","stage":"current_audio_timeline",
+                    "reason":"CURRENT_EXPLICIT_CAPTION_TRACK_REQUIRED","compose_attempt":run}
         if not sub_rel and has_captions:
             generated_subtitle = Path(td) / "shot-captions.srt"
             try:
@@ -800,6 +930,13 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             if not current_upstream:
                 return {"status": "BLOCKED", "stage": "output_validation",
                         "reason": "UPSTREAM_ATTEMPT_OUTPUT_CHANGED", "compose_attempt": run}
+            try:
+                current_audio=_current_audio_and_rolls(project,authored_board,out_name)
+                if current_audio!=audio_authority:
+                    raise ValueError("audio or cue context changed")
+            except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, StoryboardContractError):
+                return {"status":"BLOCKED","stage":"current_audio_timeline",
+                        "reason":"CURRENT_A_B_TIMELINE_OR_AUDIO_CHANGED","compose_attempt":run}
             refusal = _promote_render(staged, final, env=env, require_audio_span=require_audio_span,
                                       measured=measured, input_identities=bound)
             run["promotion"] = "BLOCKED" if refusal else "PROMOTED"

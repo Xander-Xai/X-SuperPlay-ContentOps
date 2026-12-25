@@ -487,9 +487,10 @@ def check_cue_production_inputs(project: Path, config: Dict[str, Any],
     from contentops.platforms.adaptation import is_video_slot_project
     from contentops.workflow.m5_pronunciation import plan, require_review, source_metadata, text_digest
     from contentops.workflow.m5_subtitles_stage import caption_rows, validate_caption_width, validate_timings
-    from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError
+    from contentops.media.storyboard_adapter import validate_roll_plan, StoryboardContractError, validate_dub_audio_strategy
     required = is_video_slot_project(project, config)
     try:
+        validate_dub_audio_strategy(config)
         validate_roll_plan(script["lines"], script.get("visual_shots"), required="video_slot" in config)
         from contentops.media.stock_selection import validate_plan as validate_stock_plan
         validate_stock_plan(project,ROOT,script)
@@ -884,6 +885,11 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     from contentops.workflow.m5_transaction import production, VideoTransactionError
     try:
         declared = _read_yaml(project / "project.yaml")
+        from contentops.media.storyboard_adapter import validate_dub_audio_strategy, StoryboardContractError
+        try:
+            validate_dub_audio_strategy(declared)
+        except StoryboardContractError as exc:
+            raise M5Blocked(str(exc)) from None
         expected_slug = str(declared.get("id") or project.name)
         with production(project, slugs=(project.name, expected_slug)):
             context = RunContext(clock=time.monotonic)

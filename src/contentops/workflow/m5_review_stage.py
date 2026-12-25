@@ -45,6 +45,11 @@ def delivery_context(project: Path, root: Path) -> dict | None:
         config = project / "project.yaml"
         from contentops.accounts import read_project_config, load_named_account, account_kind, VIDEO, video_duration_range
         data = read_project_config(project)
+        from contentops.media.storyboard_adapter import validate_dub_audio_strategy, StoryboardContractError
+        try:
+            validate_dub_audio_strategy(data)
+        except StoryboardContractError:
+            return None
         account = data.get("account_slug")
         from contentops.accounts import validate_video_identity
         validate_video_identity(project, account, formal=True)
@@ -128,10 +133,40 @@ def delivery_context(project: Path, root: Path) -> dict | None:
         if (slot is not None or (project / "receipts/production-intent.json").is_file()
                 or (project / "00_brief/brief.json").is_file() or (project / "receipts/narration.json").is_file()):
             authority["local_asr_gate"] = {"state": "REQUIRED"}
+            board=None
+            from contentops.workflow.m5_media_use_stage import current_support_audio, current_project_audio_path
+            from contentops.workflow.m5_transaction import _safe
+            board_path=_safe(project,"script/storyboard.json")
+            if board_path.is_file():
+                board=json.loads(board_path.read_text(encoding="utf-8"))
+                if (board.get("audio_strategy") not in (None,"DUB_NARRATION") or any(
+                        shot.get("audio_mode") not in (None,"dub") or (shot.get("video") and shot.get("audio_mode")!="dub")
+                        for shot in board.get("shots") or [])):
+                    return None
+                authority["audio_contract"]="DUB_NARRATION_CURRENT"
+                support=current_support_audio(project,root,data,board)
+                if support is not None:
+                    authority["support_audio"]=support
+                # Prepared/silent diagnostics keep the local gate REQUIRED.
+                # Current composed works must select the actual authorized tracks.
+                for field,relative,key in (
+                        ("narration","assets/voice/narration.wav","selected_narration_sha256"),
+                        ("subtitle","assets/captions/default.srt","selected_subtitle_sha256")):
+                    if board.get(field):
+                        try:
+                            authority[key]=sha(current_project_audio_path(project,root,board[field],relative))
+                        except (OSError,ValueError,RuntimeError,TypeError):
+                            authority[key]=None
             if isinstance(script, dict) and isinstance(script.get("lines"), list):
                 from contentops.media.asr_local import current_authority, LocalAsrBlocked
                 try:
-                    authority["local_asr_gate"] = current_authority(project, script, account)
+                    local_gate = current_authority(project, script, account)
+                    if (board is None or
+                            authority.get("selected_narration_sha256") != local_gate["source"]["audio_sha256"]
+                            or not authority.get("selected_subtitle_sha256")
+                            or (captions is not None and board.get("subtitle_policy")!="BILINGUAL_SINGLE_LINE")):
+                        raise ValueError("CURRENT_A_B_AUDIO_SUBTITLE_REQUIRED")
+                    authority["local_asr_gate"] = local_gate
                 except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError):
                     pass
         motion = data.get("motion") or {}

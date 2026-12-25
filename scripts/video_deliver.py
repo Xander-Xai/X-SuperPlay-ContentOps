@@ -943,10 +943,20 @@ def _publication_status(project: Path, platform: str, summary: dict) -> dict:
                     or record.get("package_receipt_ref") != "receipts/video-delivery.json"
                     or video_delivery.canonical_video_url(platform, record.get("post_url")) != record.get("post_url")):
                 return {**state, "state": "UNBOUND_OR_STALE", "reason": "VIDEO_PUBLICATION_RECONCILE"}
+            # A historical timestamp without its original UTC offset cannot
+            # safely define an observation cohort. The generic legacy parser
+            # otherwise silently assigns UTC to a naive local time.
+            import platform_learning_loop as learning
+            publication_time=learning._date(record.get("published_at"))
+            confirmed_time=learning._date(record.get("confirmed_at"))
+            checked = record.get("readback") or {}
+            checked_time=learning._date(checked.get("checked_at")) if checked else None
+            if (publication_time is None or confirmed_time is None or confirmed_time < publication_time
+                    or (checked and (checked_time is None or checked_time < publication_time))):
+                return {**state,"state":"UNBOUND_OR_STALE","reason":"VIDEO_PUBLICATION_TIMEZONE_RECONCILE"}
             # Reuse the same named-person / timestamp / URL validation, without writing.
             backfill._validate(record | {"artifact_sha256": summary["video_sha256"]},
                                now=datetime.now(timezone.utc))
-            checked = record.get("readback") or {}
             if checked.get("status") in {"FAILED", "UNAVAILABLE"}:
                 return {**state, "state": "READBACK_UNCONFIRMED", "reason": "VIDEO_PUBLICATION_RECONCILE"}
             return {"state": "PUBLISHED_MANUAL_READBACK_RECORDED" if (

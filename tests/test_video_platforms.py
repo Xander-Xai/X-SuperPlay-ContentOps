@@ -1006,6 +1006,14 @@ def test_topic_specific_five_platform_handoff_and_stale_copy():
                 _,status=_cli(project,"status","--platforms","kuaishou")
                 assert status["targets"][0]["publication"]["live_verified"] is False
                 assert status["targets"][0]["metrics"]["state"]=="UNKNOWN"
+                receipt_path=project/recorded["receipt"]
+                original_receipt=receipt_path.read_bytes()
+                naive=json.loads(original_receipt);naive["published_at"]="2026-12-24T05:12:00"
+                receipt_path.write_text(json.dumps(naive),encoding="utf-8")
+                _,stale=_cli(project,"status","--platforms","kuaishou")
+                assert stale["targets"][0]["publication"]["state"]=="UNBOUND_OR_STALE"
+                assert stale["targets"][0]["metrics"]["state"]=="UNKNOWN"
+                receipt_path.write_bytes(original_receipt)
                 assert _cli(project,"dispatch","--platforms","kuaishou","--execute")[0]!=0
         # Compatibility entry must call the same packer, not a global platform list or uploader.
         from process_utils import hidden_run

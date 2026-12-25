@@ -518,6 +518,52 @@ def check_roll_media_window(shot: Dict[str, Any], asset: Dict[str, Any], repo_ro
     return result
 
 
+def validate_dub_audio_strategy(config: Dict[str, Any]) -> None:
+    """Current video supports one DUB_NARRATION track, not native/KEEP audio."""
+    for section in (config, config.get("narration"), config.get("target"), config.get("audio")):
+        if isinstance(section, dict) and "audio_strategy" in section:
+            if section["audio_strategy"] != "DUB_NARRATION":
+                raise StoryboardContractError("NATIVE_AROLL_UNSUPPORTED: use an authorized, reviewed local narration")
+
+
+def verify_current_board_timing(project: Path, script: Dict[str, Any], board: Dict[str, Any]) -> dict:
+    """All typed placements share the actual cue timeline, not only stock shots."""
+    import json
+    from contentops.workflow.m5_transaction import _safe
+    from contentops.workflow.m5_subtitles_stage import validate_timings
+    from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
+    try:
+        raw = _safe(project, "receipts/narration.json").read_bytes()
+        narration = json.loads(raw.decode("utf-8"))
+        if narration.get("schema") != "contentops.m5-narration/v1":
+            raise ValueError("schema")
+    except (OSError, ValueError, RuntimeError, TypeError, AttributeError):
+        raise StoryboardContractError("AB_ROLL_CURRENT_NARRATION_TIMING_REQUIRED") from None
+    validate_timings(script,narration,blocked_error=StoryboardContractError,require_ids=True)
+    first,last=narration["lines"][0],narration["lines"][-1]
+    if first["start"]>.05 or narration["duration_s"]-last["start"]-last["duration"]>.05:
+        raise StoryboardContractError("AB_ROLL_TIMELINE_HEAD_TAIL_UNCOVERED")
+    expected=[{"shot_id":row["shot_id"],"segment_id":row["segment_id"],
+               "duration_weight":row.get("duration_weight",1.)} for row in script["visual_shots"]]
+    align_shots_to_narration(expected,narration["lines"],blocked_error=StoryboardContractError)
+    shots=board.get("shots") or []
+    if [row.get("shot_id") for row in shots]!=[row["shot_id"] for row in expected]:
+        raise StoryboardContractError("AB_ROLL_CURRENT_SHOT_ORDER_CHANGED")
+    result={}
+    for actual,planned in zip(shots,expected):
+        duration=composer_duration(actual)
+        if (actual.get("segment_id")!=planned["segment_id"]
+                or abs(duration-planned["duration"])>.001
+                or actual.get("start")!=planned["start"] or actual.get("end")!=planned["end"]):
+            raise StoryboardContractError("AB_ROLL_CURRENT_CUE_INTERVAL_CHANGED")
+        if (actual.get("video") and actual.get("audio_mode")!="dub"
+                or actual.get("audio_mode") not in (None,"dub")):
+            raise StoryboardContractError("NATIVE_AROLL_UNSUPPORTED")
+        result[planned["shot_id"]]={k:planned[k] for k in ("segment_id","start","end","duration")}
+        result[planned["shot_id"]]["narration_receipt_sha256"]=hashlib.sha256(raw).hexdigest()
+    return result
+
+
 def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any]) -> Dict[str, Any] | None:
     """Recheck the same A/B placements and bytes during current handoff selection."""
     import json
@@ -533,9 +579,9 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
     if len(assets) != len(manifest["assets"]):
         raise StoryboardContractError("AB_ROLL_ASSET_DUPLICATE")
     validate_script_visual_assets(script, assets, claims={row["id"]:row for row in claims["claims"]})
-    from contentops.media.stock_selection import validate_plan, verify_board_timing
+    from contentops.media.stock_selection import validate_plan
     validate_plan(project,repo_root,script)
-    verify_board_timing(project,script,board)
+    timing = verify_current_board_timing(project,script,board)
     planned = script["visual_shots"]
     shots = board.get("shots") or []
     if ([row.get("shot_id") for row in shots] != [row["shot_id"] for row in planned]
@@ -568,7 +614,8 @@ def current_roll_authority(project: Path, repo_root: Path, script: Dict[str, Any
         source_sha = _media_sha(_roll_media_file(repo_root, str(source.get("repo_path") or ""),project))
         if source_sha != source.get("sha256"):
             raise StoryboardContractError("AB_ROLL_MEDIA_IDENTITY_CHANGED")
-        output[shot_id] = {"selected": selected, "planned_source_sha256": source_sha, "window": measured}
+        output[shot_id] = {"selected": selected, "planned_source_sha256": source_sha, "window": measured,
+                           "timeline": timing[shot_id]}
         from contentops.media.recording_derivative import verify_selected_shot
         recording = verify_selected_shot(project,repo_root,shot)
         if recording is not None:

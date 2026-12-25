@@ -98,7 +98,7 @@ def stage_storyboard(
     align: Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], List[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Build the M5 storyboard while preserving evidence, motion and audio gates."""
-    from contentops.media.storyboard_adapter import StoryboardContractError, build_shots, validate_roll_plan
+    from contentops.media.storyboard_adapter import StoryboardContractError, build_shots, validate_roll_plan, validate_dub_audio_strategy
     from contentops.workflow.m5_subtitles_stage import validate_timings, caption_rows, validate_caption_width
     # Preserve test/legacy diagnostic plans that have no real measured audio total;
     # production stage_subtitles always verifies it before calling here.
@@ -107,6 +107,7 @@ def stage_storyboard(
                          require_ids=any("pronunciation" in line or "caption_zh" in line or "caption_en" in line
                                          for line in script["lines"]))
     try:
+        validate_dub_audio_strategy(config)
         explicit_roll = validate_roll_plan(script["lines"], script.get("visual_shots"),
                                            required="video_slot" in config)
         bilingual_rows = caption_rows(script)
@@ -274,7 +275,8 @@ def stage_storyboard(
         "image_motion": "static",
         "pad_mode": "trim",
         "shots": shots,
-        "narration": f"{relative_label(project)}/assets/voice/narration.wav",
+        "narration": ("project://assets/voice/narration.wav" if explicit_roll else
+                      f"{relative_label(project)}/assets/voice/narration.wav"),
         "subtitle": f"{relative_label(project)}/assets/captions/default.srt",
         "engine": "easel",
         "voice_provider": (f"{narration.get('voice_provider', narration.get('engine', 'unknown'))}"

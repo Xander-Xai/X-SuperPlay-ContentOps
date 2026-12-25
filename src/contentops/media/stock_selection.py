@@ -578,27 +578,11 @@ def verify_board_timing(project: Path,script: dict,board: dict) -> None:
     if not any(shot.get("stock_review") or STOCK_ID.fullmatch(str(shot.get("asset_id") or ""))
                for shot in shots):
         return
-    from contentops.workflow.m5_subtitles_stage import validate_timings
-    from contentops.workflow.m5_storyboard_stage import align_shots_to_narration
-    from contentops.media.storyboard_adapter import composer_duration, StoryboardContractError
-    narration=_read(_safe(project,"receipts/narration.json"))
-    if narration.get("schema")!="contentops.m5-narration/v1":
-        _fail("STOCK_CURRENT_NARRATION_TIMING_REQUIRED")
-    validate_timings(script,narration,blocked_error=StockSelectionError,require_ids=True)
-    expected=[{"shot_id":row["shot_id"],"segment_id":row["segment_id"],
-               "duration_weight":row.get("duration_weight",1.)} for row in script["visual_shots"]]
-    align_shots_to_narration(expected,narration["lines"],blocked_error=StockSelectionError)
-    if [s.get("shot_id") for s in shots]!=[s["shot_id"] for s in expected]:
-        _fail("STOCK_CURRENT_SHOT_ORDER_CHANGED")
-    for actual,planned in zip(shots,expected):
-        try:
-            duration=composer_duration(actual)
-        except StoryboardContractError as exc:
-            _fail(str(exc))
-        if (actual.get("segment_id")!=planned["segment_id"]
-                or abs(duration-planned["duration"])>.001
-                or actual.get("start")!=planned["start"] or actual.get("end")!=planned["end"]):
-            _fail("STOCK_CURRENT_CUE_INTERVAL_CHANGED")
+    from contentops.media.storyboard_adapter import verify_current_board_timing, StoryboardContractError
+    try:
+        verify_current_board_timing(project,script,board)
+    except StoryboardContractError as exc:
+        _fail(str(exc).replace("AB_ROLL_CURRENT_", "STOCK_CURRENT_"))
 
 
 def verify_board(project: Path,root: Path,board: dict) -> bool:

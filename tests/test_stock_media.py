@@ -587,6 +587,7 @@ class ActualStockPlacementTests(unittest.TestCase):
                     assemble_easel,"hidden_run",side_effect=upstream):
                 rendered=assemble_easel.run(project,"diagnostic")
                 self.assertEqual(rendered["status"],"OK",rendered)
+                self.assertEqual(rendered["compose_attempt"]["audio_scope"],"SILENT_DIAGNOSTIC_ONLY")
                 final=project/"final/diagnostic.mp4";before=sm.sha_file(final)
                 self.assertEqual(len(ffprobe_json(final)["streams"]),1)
                 from contentops.workflow.m5_review_stage import delivery_context
@@ -611,7 +612,16 @@ class ActualStockPlacementTests(unittest.TestCase):
                 shifted=json.loads(json.dumps(board));shifted["shots"][1].update(start=.8,end=1.8)
                 _write(project/"script/storyboard.json",shifted)
                 self.assertEqual(assemble_easel.run(project,"diagnostic")["status"],"BLOCKED")
+                _write(project/"script/storyboard.json",{**board,"narration":"project://assets/elsewhere.wav"})
+                self.assertEqual(assemble_easel.run(project,"diagnostic")["status"],"BLOCKED")
+                native_mode=json.loads(json.dumps(board));native_mode["shots"][0]["audio_mode"]="native"
+                _write(project/"script/storyboard.json",native_mode)
+                self.assertEqual(assemble_easel.run(project,"diagnostic")["status"],"BLOCKED")
                 _write(project/"script/storyboard.json",board)
+                config_file=project/"project.yaml";cfg_bytes=config_file.read_bytes()
+                config_file.write_bytes(cfg_bytes+b"\naudio_strategy: KEEP\n")
+                self.assertEqual(assemble_easel.run(project,"diagnostic")["status"],"BLOCKED")
+                config_file.write_bytes(cfg_bytes)
                 review=json.loads((project/review_ref).read_text())
                 review["stock_clip"]["meaningful_combined_work_confirmed"]=False;_write(project/review_ref,review)
                 refused=assemble_easel.run(project,"diagnostic")
