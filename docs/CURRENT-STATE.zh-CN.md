@@ -11,6 +11,7 @@ translation_status: synced
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。视频预检 `evidence_links` 门禁新增 `_video_source_bytes`：按证据包记录的摘要复核本地授权 ClaimLedger 来源的当前字节，在生产前报告 `EVIDENCE_SOURCE_STALE`、`EVIDENCE_SOURCE_INVALID` 或 `EVIDENCE_SOURCE_MISSING`，不改写稿件审核记录。这是离线文件一致性检查，不等于事实相关性、稿审或发布通过。
+> 最后验证：2026-12-26（`fix/300-reviewed-video-selection`，PR #334，Refs #300，已合入 `main` @ `01d89150`）。`video_deliver.py` 只打包并交接严格生产记录指定的成片，且要求当前 PASS 的 QC 绑定同一实测 SHA-256；缺片、同路径替换或旧包均拒绝，模糊补边横版只供诊断，交接前须有绑定精确 `video_target` / `video_sha256` 的具名人审决定。不授予发布权限。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增图文交付的按账号浏览器 profile 隔离与登录身份校验；基于 skill 模板与内置参考原文的 `codex → minimax → html` 生图路由及 `knowledge-comic` 技能卡；预览/尝试回执与已验证回执分开写入（`write_delivery_receipt`）；`platform_delivery.py status` 与自检改按 `workflow_routes` 核对七平台路由。平台实跑验收仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（PR #368 `fix/remotion-preflight-browser-readiness`）。Remotion 预检仅当所选的本地浏览器在探测超时内返回可识别的浏览器版本时才视为可用；只核验本地浏览器可用性，不代表已渲染或已授权。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。恢复 #332 的受限离线旁白回检边界：默认不启动线上服务或 MiniMax CLI；缺少检测证据记为 `SKIPPED` 并要求人工复听，账号绑定自动审核在无证据时于渲染前停止。未发生真实外发、凭据、扣费或发布。
@@ -19,6 +20,7 @@ translation_status: synced
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `224c2066`）。`scripts/assemble_easel.py` 为 SRT/镜头字幕基础字号新增可选 `--sub-size`，保留默认值与作者 ASS 样式，并在渲染前拒绝非法或冲突取值。仅本地测试，不代表平台或真人验收。
 
+> 最后验证：2026-12-26（#311 离线候选）。受保护的 `main` @ `bf1a62f2`；#311 是隔离离线候选，不是引擎实测。
 > 最后验证：2026-12-20，`main` @ `1d1d78def970f4dc62b6d1c6e6362f7e3d8bde7e`（仅文档的 #356；[CI 50511190476](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/actions/runs/50511190476) 三项通过）。#292 候选新增离线取材建议，未合入、未上平台。
 
 ## 已有能力
@@ -55,6 +57,13 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 | 项目 | 核对基线 |
 | --- | --- |
 | 默认分支 | `main` @ `2f5d5987` |
+
+### 强制重渲动效镜头 — 2026-12-26（#311 离线候选）
+
+| 项目 | 核实值 |
+| --- | --- |
+| 默认分支 | `main` @ `bf1a62f2`（远端只读核对） |
+| 候选 | 指定镜头强制重渲，离线 FFmpeg 和适配器测试；未作真实引擎实测。 |
 
 ### Git — 2026-12-24
 
