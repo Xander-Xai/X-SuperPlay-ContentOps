@@ -310,17 +310,24 @@ During the M5 chain, `stage_bgm_library` selects one usable track, copies the
 audio and its rights record into `projects/<slug>/assets/bgm/`, registers the
 row as `bgm-<id>` in `sources/assets.json` and writes
 `receipts/bgm-library-stage.json`. A fixed `bgm_library.volume` is refused:
-after narration exists, `stage_bgm_library_mix` measures the staged narration
-and the imported track with `contentops.media.audio.measure_audio`, applies the
-existing `bgm_planner.build_mix_plan` gain math so the track's measured
-integrated loudness is the narration's minus the catalog's
+after narration exists, `stage_bgm_library_mix` derives the program window from
+the measured narration record (last line end, or the narration duration when
+lines are absent) and measures the staged narration and the imported track over
+that window with `contentops.media.audio.measure_audio`: the track is looped at
+the input when shorter and truncated at the window end, matching the pinned
+Easel BGM placement (looped source, output bounded by the project video
+duration). It applies the existing `bgm_planner.build_mix_plan` gain math so
+the track's measured integrated loudness is the narration's minus the catalog's
 `max_db_below_voice` (at least `18 dB`), and writes
-`receipts/bgm-library-mix.json` with the measured values, gain and linear
-`bgm_volume`. Missing, silent or invalid measurements fail closed. The
+`receipts/bgm-library-mix.json` with the measured values, the program window,
+gain and linear `bgm_volume`. Missing, silent or invalid measurements, an
+unknown window or an unbound/tampered narration or BGM digest fail closed. The
 storyboard stage writes that computed `bgm_volume`, and the pinned Easel
 assembler preserves it as a static `bgm` gain under narration. This is a
-measured source-track target, not a render/auditory acceptance; final-mix
-loudness and native-audio/avatar paths remain unverified. `runtime_readiness`
+measured source-track target over the narration window, not a render/auditory
+acceptance; final-mix loudness and paths beyond that window (native dialogue,
+post-processed H3 avatar bookends) remain unverified and stay an explicit owner
+decision. `runtime_readiness`
 fails closed (exit 4) when `bgm=library` has no usable local track or enabled
 block, and when `project.yaml` still enables the library for a `none` or
 `local-asset` answer. The library cannot be combined with a `media_use` BGM

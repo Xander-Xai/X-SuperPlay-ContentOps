@@ -13,11 +13,17 @@ copies that track and its review record into the project, registers it in
 
 No fixed volume is accepted: the gain must be derived after the actual
 narration exists. ``stage_bgm_library_mix`` measures the staged narration and
-the imported track with ``contentops.media.audio.measure_audio``, applies the
-existing ``bgm_planner.build_mix_plan`` gain math for the catalog's
-``max_db_below_voice`` (at least 18 dB), records the measured values in
-``receipts/bgm-library-mix.json`` and returns the linear ``bgm_volume`` for the
-pinned Easel storyboard. Missing, silent or invalid measurements fail closed.
+the imported track over the assembled narration program window with
+``contentops.media.audio.measure_audio``: the track is looped at the input when
+shorter than the window and truncated at the window's end, matching how the
+pinned Easel places a BGM source (looped, output bounded by the project video
+duration). It applies the existing ``bgm_planner.build_mix_plan`` gain math
+for the catalog's ``max_db_below_voice`` (at least 18 dB), records the measured
+values in ``receipts/bgm-library-mix.json`` and returns the linear
+``bgm_volume`` for the pinned Easel storyboard. Missing, silent, invalid or
+unknowable windows fail closed. The path beyond the narration window (native
+dialogue, post-processed H3 avatar bookends, final mix) is not claimed and
+stays an explicit owner decision.
 
 No download, network or paid call happens here. A missing file, a missing or
 refused/unbound rights record, or a conflicting BGM source blocks the run
@@ -27,6 +33,7 @@ instead of silently dropping the requested music.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
@@ -189,6 +196,64 @@ def stage_bgm_library(
     }
 
 
+def _finite_number(value: Any) -> bool:
+    return (not isinstance(value, bool) and isinstance(value, (int, float))
+            and math.isfinite(float(value)))
+
+
+def _program_window_s(narration: Mapping[str, Any], *,
+                      blocked_error: type[Exception]) -> tuple[float, str]:
+    """Return the assembled narration program window in seconds and its basis.
+
+    The M5 storyboard aligns shots to the measured narration lines; the last
+    line end is the assembled program length and the last shot end. Without
+    lines, the measured narration duration is the only known bound. A missing
+    or inconsistent window blocks instead of guessing one.
+    """
+    limit = narration.get("duration_s")
+    limit_s: Optional[float] = None
+    if limit is not None:
+        if not _finite_number(limit) or float(limit) <= 0:
+            raise blocked_error(
+                "bgm library mix: narration duration_s must be a finite positive number")
+        limit_s = float(limit)
+    lines = narration.get("lines")
+    if lines is not None:
+        if (not isinstance(lines, list) or not lines
+                or any(not isinstance(row, Mapping) for row in lines)):
+            raise blocked_error(
+                "bgm library mix: narration lines are missing or invalid; "
+                "the effective playback window cannot be determined")
+        last_end = 0.0
+        for row in lines:
+            start, duration = row.get("start"), row.get("duration")
+            if (not _finite_number(start) or not _finite_number(duration)
+                    or float(start) < 0 or float(duration) <= 0):
+                raise blocked_error(
+                    "bgm library mix: narration line timing is invalid; "
+                    "the effective playback window cannot be determined")
+            end = float(start) + float(duration)
+            if not math.isfinite(end):
+                raise blocked_error(
+                    "bgm library mix: narration line timing is invalid; "
+                    "the effective playback window cannot be determined")
+            last_end = max(last_end, end)
+        if limit_s is not None and last_end > limit_s + 0.001:
+            raise blocked_error(
+                "bgm library mix: narration program window exceeds the measured "
+                "narration duration")
+        window = min(last_end, limit_s) if limit_s is not None else last_end
+        if not math.isfinite(window) or window <= 0:
+            raise blocked_error(
+                "bgm library mix: narration program window is not positive")
+        return round(window, 3), "narration_lines_timeline_end"
+    if limit_s is None:
+        raise blocked_error(
+            "bgm library mix: narration has no measured duration or line timings; "
+            "the effective playback window is unknown")
+    return round(limit_s, 3), "narration_duration_s"
+
+
 def stage_bgm_library_mix(
     project: Path,
     config: Mapping[str, Any],
@@ -200,11 +265,14 @@ def stage_bgm_library_mix(
     write_json: Any,
     measure: Any = None,
 ) -> Dict[str, Any]:
-    """Measure real narration and imported BGM, then derive ``bgm_volume``.
+    """Measure real narration and the placed BGM window, then derive ``bgm_volume``.
 
-    This seam runs only after the narration stage has written its audio. It
-    keeps manual/media_use mix behaviour untouched: only the library BGM path
-    is measured and rewritten with a computed volume.
+    This seam runs only after the narration stage has written its audio. The
+    program window comes from the measured narration record (last line end, or
+    the narration duration when lines are absent); the imported track is
+    measured over that window looped and truncated like the pinned Easel BGM
+    placement. It keeps manual/media_use mix behaviour untouched: only the
+    library BGM path is measured and rewritten with a computed volume.
     """
     if bgm_library.get("state") != "OK":
         return {"state": bgm_library.get("state", "DISABLED"),
@@ -242,16 +310,46 @@ def stage_bgm_library_mix(
         raise blocked_error(
             "bgm library mix: imported BGM bytes do not match the registered asset sha256")
 
+    window_s, window_basis = _program_window_s(narration, blocked_error=blocked_error)
+
     meter = measure or measure_audio
     try:
-        voice_metrics = meter(narration_path)
-        track_metrics = meter(bgm_path)
+        voice_metrics = meter(narration_path, window_s=window_s, loop=False)
+        track_metrics = meter(bgm_path, window_s=window_s, loop=True)
     except blocked_error:
         raise
     except Exception as exc:  # noqa: BLE001 - a failed meter must fail closed
         raise blocked_error(
             f"bgm library mix: audio measurement failed ({type(exc).__name__}): {exc}"
         ) from None
+
+    measured_voice_source = getattr(voice_metrics, "source_duration_s", None)
+    if measured_voice_source is None:
+        measured_voice_source = getattr(voice_metrics, "duration_s", None)
+    if (not _finite_number(measured_voice_source)
+            or window_s > float(measured_voice_source) + 0.05):
+        raise blocked_error(
+            "bgm library mix: narration program window exceeds the measured "
+            "narration audio duration")
+    track_source = getattr(track_metrics, "source_duration_s", None)
+    if track_source is None:
+        track_source = getattr(track_metrics, "duration_s", None)
+    looped = getattr(track_metrics, "looped", None)
+    if looped is None:
+        looped = bool(_finite_number(track_source)
+                      and window_s > float(track_source) + 1e-6)
+    program_window = {
+        "duration_s": round(window_s, 3),
+        "basis": window_basis,
+        "scope": "narration_program_timeline",
+        "track_source_duration_s": (round(float(track_source), 3)
+                                    if _finite_number(track_source) else None),
+        "track_looped": bool(looped),
+        "track_play_mode": ("looped_and_truncated" if looped else "truncated"),
+        "engine_behavior": (
+            "pinned Easel loops the BGM source and bounds the output by the "
+            "project video duration"),
+    }
 
     track_meta = bgm_library.get("track") if isinstance(bgm_library.get("track"), Mapping) else {}
     asset_meta = bgm_library.get("asset") if isinstance(bgm_library.get("asset"), Mapping) else {}
@@ -269,7 +367,11 @@ def stage_bgm_library_mix(
             "asset_id": asset_meta.get("id") or bgm_audio.get("id"),
         },
         "bgm": {"repo_path": bgm_audio.get("repo_path"), "sha256": bgm_sha},
-        "narration": {"path": narration_rel, "sha256": narration_actual},
+        "narration": {
+            "path": narration_rel, "sha256": narration_actual,
+            "program_window_s": round(window_s, 3),
+        },
+        "program_window": program_window,
         "max_db_below_voice": mix["max_db_below_voice"],
         "voice_integrated_lufs": mix["voice_integrated_lufs"],
         "track_integrated_lufs": mix["track_integrated_lufs"],
@@ -294,6 +396,11 @@ def stage_bgm_library_mix(
                 "docs/adr/ADR-008-media-use-adapter.md: storyboard accepts bgm and "
                 "bgm_volume; defaults mirror upstream 0.25 (BGM) / 0.9 (SFX) and "
                 "there is no per-track fade field",
+                "pinned Easel v0.3.0 (bb3c8ff) auto-short-video/scripts/assemble.py: "
+                "numeric bgm_volume goes to an FFmpeg volume filter, the BGM source "
+                "loops, the mix is not normalized, and output is bounded by the "
+                "project video duration (observed; the pinned source is not checked "
+                "in here)",
             ],
             "unverified_from_checked_in_sources": [
                 "that upstream bgm_volume is a linear amplitude multiplier rather "
@@ -305,15 +412,23 @@ def stage_bgm_library_mix(
             "duck_plan_not_applied": mix["duck"],
         },
         "enforcement": {
-            "scope": "measured_source_track_integrated_lufs_target",
-            "target_rule": ("track integrated LUFS <= narration integrated LUFS - "
-                            "max_db_below_voice"),
+            "scope": "measured_source_track_in_program_window_integrated_lufs_target",
+            "target_rule": (
+                "track integrated LUFS over the placed program window "
+                "(looped/truncated as the pinned Easel plays it) <= narration "
+                "integrated LUFS over the same window - max_db_below_voice"),
+            "program_window_s": round(window_s, 3),
+            "program_window_basis": window_basis,
             "minimum_required_db": mix["max_db_below_voice"],
             "measured_margin_db": mix["measured_margin_db"],
             "final_mix_measured": False,
+            "effective_playback_window_known": False,
             "not_verified": [
                 "rendered mix loudness, style or auditory balance",
-                "native-audio shots or H3 avatar bookends outside the narration measurement",
+                "the effective playback window when native-dialogue shots or "
+                "post-processed H3 avatar bookends extend or replace audio beyond "
+                "the measured narration program window; the 18 dB margin is not "
+                "claimed there",
                 "engine-side normalization or filtering beyond the checked-in "
                 "bgm_volume contract",
             ],
@@ -321,11 +436,14 @@ def stage_bgm_library_mix(
                 "state": "REQUIRED_IF_FINAL_MIX_IS_THE_ACCEPTANCE_BAR",
                 "detail": (
                     "This receipt bounds the measured source track against the measured "
-                    "narration under the assumed linear bgm_volume convention. If the "
-                    "18 dB rule must hold in the rendered mix, including native-audio "
-                    "shots, H3 avatar bookends, upstream linear-scale meaning or mixing "
-                    "order, that needs a pinned-engine measurement or mixer decision; "
-                    "it is not claimed here."
+                    "narration over the assembled narration program window, using the "
+                    "pinned Easel loop/truncate placement and the assumed linear "
+                    "bgm_volume convention. The final program window is not known at "
+                    "this post-narration seam: if native-dialogue shots or "
+                    "post-processed H3 avatar bookends extend or replace audio beyond "
+                    "that window, or if the 18 dB rule must hold in the rendered mix, "
+                    "an owner decision or pinned-engine measurement is required; it is "
+                    "not claimed here."
                 ),
             },
         },
@@ -353,6 +471,7 @@ def stage_bgm_library_mix(
         "state": "OK",
         "audio": {"bgm": audio_bgm},
         "mix": mix,
+        "program_window": program_window,
         "track": bgm_library.get("track"),
         "receipt": "receipts/bgm-library-mix.json",
     }

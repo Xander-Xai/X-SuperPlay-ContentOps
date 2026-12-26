@@ -24,9 +24,10 @@ Importing happens per project: the selected audio and its review record are
 copied into ``<project>/assets/bgm/`` and registered in
 ``<project>/sources/assets.json`` so the pinned assembler can verify them.
 After narration exists, ``compute_voice_margin_mix`` uses the existing
-``bgm_planner`` gain math and measured loudness to derive the linear
-``bgm_volume`` for the ``max_db_below_voice`` target (at least 18 dB); no
-fixed percentage is accepted.
+``bgm_planner`` gain math and loudness measured over the placed narration
+program window (looped/truncated as the pinned Easel plays it), deriving the
+linear ``bgm_volume`` for the ``max_db_below_voice`` target (at least 18 dB);
+no fixed percentage is accepted.
 """
 
 from __future__ import annotations
@@ -367,6 +368,9 @@ def _measurement_summary(measurement: Any) -> Dict[str, Any]:
         "true_peak_db": getattr(measurement, "true_peak_db", None),
         "peak_db": getattr(measurement, "peak_db", None),
         "loudness_range_lu": getattr(measurement, "loudness_range_lu", None),
+        "window_s": getattr(measurement, "window_s", None),
+        "source_duration_s": getattr(measurement, "source_duration_s", None),
+        "looped": getattr(measurement, "looped", None),
     }
 
 
@@ -424,8 +428,11 @@ def compute_voice_margin_mix(
     values). Checked-in sources do not state the upstream mixing formula, so
     the mix receipt records that assumption and the final-mix limit explicitly.
     The planner may clamp an upward gain to its true-peak ceiling, which only
-    moves the track further below the voice. Missing, silent or invalid
-    measurements fail closed; no fixed percentage fallback exists.
+    moves the track further below the voice. Pass measurements taken over the
+    placed program window (see ``contentops.media.audio.measure_audio``) so the
+    reported integrated LUFS describes what the pinned Easel actually plays.
+    Missing, silent or invalid measurements fail closed; no fixed percentage
+    fallback exists.
     """
     if not _finite_number(max_db_below_voice):
         raise blocked_error("bgm library mix: max_db_below_voice must be a finite number")
@@ -481,6 +488,12 @@ def compute_voice_margin_mix(
         "gain_basis": plan["gain_basis"],
         "loudness_checks": list(plan["loudness_checks"]),
         "duck": plan["duck"],
+        "window": {
+            "voice_s": getattr(voice, "window_s", None),
+            "track_s": getattr(track, "window_s", None),
+            "track_source_duration_s": getattr(track, "source_duration_s", None),
+            "track_looped": getattr(track, "looped", None),
+        },
         "voice": _measurement_summary(voice),
         "track": _measurement_summary(track),
     }

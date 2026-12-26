@@ -11,7 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 现为 25 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略与 M5 构建集成；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 现为 28 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略、M5 构建集成，以及有效节目窗口：合成校准音证明响亮的开头与短曲循环边缘在循环/截断放置下仍保持 18 dB 余量（用独立的 ffmpeg ebur128 校验，仅在缺少 ffmpeg/ffprobe 时跳过），而未知或不一致的旁白窗口会阻断；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
 > 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
@@ -124,7 +124,7 @@ python tests/test_media_convergence.py
 | M5 证据 | `tests/test_m5_evidence.py` | 22 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
-| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 25 | 是 |
+| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 28 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 22 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |

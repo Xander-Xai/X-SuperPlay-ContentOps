@@ -5,7 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `1ee47d5c`). `tests/test_bgm_library.py` is now 25 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal and `audio_sha256` binding, deterministic selection, project import/conflict, the M5 stage, measured post-narration gain math (18 dB target, silence/invalid refusal, true-peak clamp), re-answer/interactive gate policy and M5 build integration; `tests/test_gitignore_evidence_policy.py` is 20 checks and covers every supported audio suffix and rights sidecar under the owned library and project-local output. No real audio, rights clearance, render or publication, and no final-mix auditory claim.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `1ee47d5c`). `tests/test_bgm_library.py` is now 28 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal and `audio_sha256` binding, deterministic selection, project import/conflict, the M5 stage, measured post-narration gain math (18 dB target, silence/invalid refusal, true-peak clamp), re-answer/interactive gate policy, M5 build integration, and the effective program window: synthetic calibration tones prove a loud prefix and a short-loop edge keep the 18 dB margin over the looped/truncated placement (independent ffmpeg ebur128 oracle, skipped only when ffmpeg/ffprobe are absent), while an unknown or inconsistent narration window blocks; `tests/test_gitignore_evidence_policy.py` is 20 checks and covers every supported audio suffix and rights sidecar under the owned library and project-local output. No real audio, rights clearance, render or publication, and no final-mix auditory claim.
 > Last verified: 2026-12-26 (#312, PR #351). `tests/test_video_platforms.py` covers primary display-stream selection after an attached 1:1 cover and blocks a file with only attached artwork; synthetic metadata fixtures keep the check offline.
 > Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
@@ -150,7 +150,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Governance ledger | `tests/test_governance_ledger.py` | list-driven | yes |
 | M5 motion integration | `tests/test_m5_motion_integration.py` | 65 | yes |
 | M5 media-use workflow | `tests/test_m5_media_use_workflow.py` | list-driven | yes |
-| Operator BGM library | `tests/test_bgm_library.py` | 25 | yes |
+| Operator BGM library | `tests/test_bgm_library.py` | 28 | yes |
 | M5 media traceability | `tests/test_m5_media_traceability.py` | list-driven | yes |
 | Platform registry | `tests/test_platform_registry.py` | 22 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |

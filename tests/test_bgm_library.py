@@ -6,15 +6,18 @@ no network and no download: all audio bytes are tiny synthetic fixtures.
 
 from __future__ import annotations
 
+import array
 import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
 import uuid
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -64,17 +67,59 @@ def _write_usable_track(root: Path, track_id: str, filename: str,
     return body
 
 
+def _write_tone_wav(path: Path, seconds: float, amplitude, *, sample_rate: int = 48000):
+    """Write a mono 16-bit synthetic calibration tone (never music)."""
+    def amp_at(t):
+        return amplitude(t) if callable(amplitude) else float(amplitude)
+
+    frames = array.array("h", (
+        int(max(-1.0, min(1.0, amp_at(i / sample_rate)
+                          * math.sin(2 * math.pi * 440.0 * i / sample_rate))) * 32767)
+        for i in range(int(round(seconds * sample_rate)))
+    ))
+    if sys.byteorder == "big":
+        frames.byteswap()
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(frames.tobytes())
+    return path
+
+
+def _ebur128_integrated(args, *, timeout: int = 120) -> float:
+    """Independent ffmpeg ebur128 reading of the placed window (test oracle)."""
+    from process_utils import hidden_run
+    result = hidden_run(
+        ["ffmpeg", "-hide_banner", "-nostdin", *args,
+         "-af", "ebur128=peak=true", "-f", "null", "-"],
+        timeout=timeout)
+    values = re.findall(r"I:\s*(-?[\d.]+)\s*LUFS", result.stderr or "")
+    if result.returncode != 0 or not values:
+        raise AssertionError(f"ebur128 did not report loudness: {result.stderr[-300:]}")
+    return float(values[-1])
+
+
 def _measure_stub(voice_lufs=-16.0, track_lufs=-10.0, *,
                   voice_peak=-2.1, track_peak=-3.1,
                   track_true_peak=-3.0, voice_duration=5.0, track_duration=30.0):
-    def measure(path):
+    def measure(path, *, window_s=None, loop=False):
         if path.name == "narration.wav":
+            duration = voice_duration if window_s is None else min(window_s, voice_duration)
             return AudioMeasurements(
-                duration_s=voice_duration, integrated_lufs=voice_lufs,
-                true_peak_db=-2.0, peak_db=voice_peak, loudness_range_lu=4.0)
+                duration_s=duration, integrated_lufs=voice_lufs,
+                true_peak_db=-2.0, peak_db=voice_peak, loudness_range_lu=4.0,
+                window_s=window_s, source_duration_s=voice_duration,
+                looped=(False if window_s is not None else None))
+        if window_s is None:
+            duration, looped = track_duration, None
+        else:
+            duration = window_s if loop else min(window_s, track_duration)
+            looped = bool(loop and track_duration < window_s)
         return AudioMeasurements(
-            duration_s=track_duration, integrated_lufs=track_lufs,
-            true_peak_db=track_true_peak, peak_db=track_peak, loudness_range_lu=5.0)
+            duration_s=duration, integrated_lufs=track_lufs,
+            true_peak_db=track_true_peak, peak_db=track_peak, loudness_range_lu=5.0,
+            window_s=window_s, source_duration_s=track_duration, looped=looped)
     return measure
 
 
@@ -757,6 +802,167 @@ class M5BuildIntegrationTests(unittest.TestCase):
         self.assertTrue(bgm["repo_path"].endswith("assets/bgm/the-king.mp3"))
         self.assertTrue((project / "receipts" / "bgm-library-mix.json").is_file())
         self.assertFalse(result["production_ready"])
+
+
+class ProgramWindowMixTests(unittest.TestCase):
+    """Effective window of the pinned Easel BGM placement, not the whole file."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library_root = Path(self.tmp.name) / "library"
+        self.manifest = Path(self.tmp.name) / "catalog.json"
+        self.manifest.write_text(json.dumps({
+            "schema": lib.LIBRARY_SCHEMA,
+            "local_root": "assert/bgm",
+            "max_db_below_voice": 18,
+            "tracks": [{"id": "the-king", "title": "The king"}],
+        }), encoding="utf-8")
+        parent = ROOT / "projects" / "_local"
+        parent.mkdir(parents=True, exist_ok=True)
+        self.project = parent / f"bgm-window-test-{uuid.uuid4().hex[:10]}"
+        (self.project / "sources").mkdir(parents=True)
+        self.addCleanup(lambda: shutil.rmtree(self.project, ignore_errors=True))
+        (self.project / "sources" / "assets.json").write_text(
+            json.dumps({"schema": lib.ASSET_MANIFEST_SCHEMA, "assets": []}),
+            encoding="utf-8")
+
+    def _import_track(self, track_wav: Path):
+        self.library_root.mkdir(parents=True, exist_ok=True)
+        body = track_wav.read_bytes()
+        target = self.library_root / "the-king.wav"
+        target.write_bytes(body)
+        (self.library_root / "the-king.rights.json").write_text(
+            json.dumps(_rights_record(hashlib.sha256(body).hexdigest())),
+            encoding="utf-8")
+        return stage_mod.stage_bgm_library(
+            self.project, {"id": self.project.name,
+                           "bgm_library": {"enabled": True, "track": "the-king"}},
+            repo_root=ROOT, blocked_error=ValueError,
+            write_json=m5._write_json, relative_label=_repo_label,
+            library_manifest=self.manifest, library_root=self.library_root)
+
+    def _write_narration(self, seconds: float, *, lines=None, duration_s=None):
+        voice = self.project / "assets" / "voice" / "narration.wav"
+        voice.parent.mkdir(parents=True, exist_ok=True)
+        _write_tone_wav(voice, seconds, 0.2)
+        data = voice.read_bytes()
+        record = {"audio": "assets/voice/narration.wav",
+                  "sha256": hashlib.sha256(data).hexdigest()}
+        if duration_s is not None:
+            record["duration_s"] = duration_s
+        if lines is not None:
+            record["lines"] = lines
+        return record
+
+    def _mix(self, bgm_library, narration, **kwargs):
+        return stage_mod.stage_bgm_library_mix(
+            self.project, {"id": self.project.name},
+            bgm_library=bgm_library, narration=narration, repo_root=ROOT,
+            blocked_error=ValueError, write_json=m5._write_json, **kwargs)
+
+    def _require_ffmpeg(self):
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("ffmpeg and ffprobe are required for the placed-window mix check")
+
+    def _assert_placed_window_margin(self, *, narration_seconds, track_wav,
+                                     placed_prefix, expect_looped, expect_mode,
+                                     track_source_seconds):
+        self._require_ffmpeg()
+        bgm_library = self._import_track(track_wav)
+        narration = self._write_narration(
+            narration_seconds,
+            lines=[{"line_id": "s1", "start": 0.0, "duration": narration_seconds}],
+            duration_s=narration_seconds)
+        mixed = self._mix(bgm_library, narration)
+        mix = mixed["mix"]
+        receipt = json.loads(
+            (self.project / "receipts" / "bgm-library-mix.json").read_text(encoding="utf-8"))
+        window = receipt["program_window"]
+        self.assertEqual(window["duration_s"], narration_seconds)
+        self.assertEqual(window["basis"], "narration_lines_timeline_end")
+        self.assertEqual(window["track_looped"], expect_looped)
+        self.assertEqual(window["track_play_mode"], expect_mode)
+        self.assertEqual(window["track_source_duration_s"], track_source_seconds)
+        self.assertAlmostEqual(mix["volume"], 10 ** (mix["gain_db"] / 20.0), places=10)
+
+        narration_wav = self.project / "assets" / "voice" / "narration.wav"
+        bgm_wav = ROOT / mixed["audio"]["bgm"]["repo_path"]
+        voice_lufs = _ebur128_integrated(["-i", str(narration_wav)])
+        placed_lufs = _ebur128_integrated(
+            [*placed_prefix, str(bgm_wav), "-t", f"{narration_seconds:.3f}"])
+        whole_lufs = _ebur128_integrated(["-i", str(bgm_wav)])
+        placed_margin = voice_lufs - (placed_lufs + mix["gain_db"])
+        # The fixture discriminates: a whole-file measurement derives a gain
+        # that misses 18 dB inside the placed program window.
+        whole_file_gain = voice_lufs - 18.0 - whole_lufs
+        whole_file_placed_margin = voice_lufs - (placed_lufs + whole_file_gain)
+        # Green: the placed program window keeps the 18 dB margin.
+        self.assertGreaterEqual(placed_margin, 18.0 - 0.05)
+        self.assertGreaterEqual(mix["measured_margin_db"], 18.0)
+        self.assertLess(whole_file_placed_margin, 17.5)
+
+    def test_loud_prefix_uses_the_placed_prefix_not_the_whole_track(self):
+        track = Path(self.tmp.name) / "loud-prefix.wav"
+        _write_tone_wav(track, 10.0, lambda t: 0.3 if t < 2.0 else 0.1)
+        self._assert_placed_window_margin(
+            narration_seconds=2.0, track_wav=track, placed_prefix=["-i"],
+            expect_looped=False, expect_mode="truncated", track_source_seconds=10.0)
+
+    def test_short_track_loop_uses_the_looped_and_truncated_window(self):
+        track = Path(self.tmp.name) / "short-loop.wav"
+        _write_tone_wav(track, 4.0, lambda t: 0.35 if t < 1.0 else 0.12)
+        self._assert_placed_window_margin(
+            narration_seconds=6.0, track_wav=track,
+            placed_prefix=["-stream_loop", "-1", "-i"],
+            expect_looped=True, expect_mode="looped_and_truncated",
+            track_source_seconds=4.0)
+
+    def test_program_window_comes_from_lines_or_duration_and_blocks_when_unknown(self):
+        track = Path(self.tmp.name) / "tiny.wav"
+        track.write_bytes(b"synthetic-track-bytes")
+        bgm_library = self._import_track(track)
+        narration = self._write_narration(5.0, duration_s=5.0)
+
+        calls = []
+
+        def recording_measure(path, *, window_s=None, loop=False):
+            calls.append((path.name, window_s, loop))
+            return _measure_stub(track_lufs=-10.0, voice_duration=5.0,
+                                 track_duration=30.0)(path, window_s=window_s, loop=loop)
+
+        mixed = self._mix(bgm_library, narration, measure=recording_measure)
+        self.assertEqual(calls, [("narration.wav", 5.0, False), ("the-king.wav", 5.0, True)])
+        self.assertEqual(mixed["program_window"]["duration_s"], 5.0)
+        self.assertEqual(mixed["program_window"]["basis"], "narration_duration_s")
+
+        calls.clear()
+        lined = self._write_narration(
+            5.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 2.0}], duration_s=5.0)
+        lined_mix = self._mix(bgm_library, lined, measure=recording_measure)
+        self.assertEqual(calls, [("narration.wav", 2.0, False), ("the-king.wav", 2.0, True)])
+        self.assertEqual(lined_mix["program_window"]["duration_s"], 2.0)
+        self.assertEqual(lined_mix["program_window"]["basis"], "narration_lines_timeline_end")
+
+        # Unknown or inconsistent windows fail closed instead of guessing.
+        no_window = dict(narration)
+        no_window.pop("duration_s")
+        bad_lines = self._write_narration(
+            5.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 0.0}], duration_s=5.0)
+        past_duration = self._write_narration(
+            5.0, lines=[{"line_id": "s1", "start": 4.0, "duration": 2.0}], duration_s=5.0)
+        longer_than_audio = self._write_narration(
+            2.0, lines=[{"line_id": "s1", "start": 0.0, "duration": 4.0}], duration_s=4.0)
+        for label, record, voice_duration in (
+                ("no window", no_window, 5.0),
+                ("bad lines", bad_lines, 5.0),
+                ("past duration", past_duration, 5.0),
+                ("longer than audio", longer_than_audio, 2.0)):
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    self._mix(bgm_library, record, measure=_measure_stub(
+                        track_lufs=-10.0, voice_duration=voice_duration,
+                        track_duration=10.0))
 
 
 if __name__ == "__main__":
