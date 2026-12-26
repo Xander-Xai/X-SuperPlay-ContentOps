@@ -26,6 +26,14 @@
       "expires": null
     },
     {
+      "name": "chore/branch-lifecycle-closeouts-20261226",
+      "pr": 432,
+      "created": "2026-12-26",
+      "purpose": "record PR #425 as merged, archive superseded branch entries, and restore historical review dates on archived entries; merged via PR #432",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "archive/minimax-wt-snapshot-20261110",
       "pr": null,
       "created": "2026-11-10",
@@ -37,8 +45,8 @@
       "name": "feat/199-real-delivery-20261118",
       "pr": 210,
       "created": "2026-11-18",
-      "purpose": "Issue #199 engineering subset salvaged to main via PR #242 (native 16:9 QC, account-DNA schema dispatch, Easel YAML export, real-source duration hardening); PR #210 remains OPEN and the TEST_ONLY sample is retained on this branch. #199 real-media/Founder acceptance remains open",
-      "status": "active",
+      "purpose": "Original Issue #199 delivery branch with TEST_ONLY sample; PR #210 closed superseded by merged #242 (e5ce0cae) and #245 (f427de35); Issue #199 stays open; remote original head 76c9840 retained",
+      "status": "archived",
       "expires": "2027-01-17"
     },
     {
@@ -61,8 +69,8 @@
       "name": "feat/harness-governance",
       "pr": 232,
       "created": "2026-11-27",
-      "purpose": "DESCOPED_RECOMMENDED: parallel task/skill harness plus freeform-HTML graphic templates and a Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. Owner approval required to close the PR",
-      "status": "active",
+      "purpose": "PR #232 closed as descoped as recorded in merged #243 (115d56a3), no acceptance claim; remote original head c590bfda retained. The branch and its 14-file worktree patch are preserved in the closeout archive (harness-uncommitted-20261209); unique items not on main include content_value.py (fabricated-first-person guard), creative_review.py and the six graphic templates. The parallel task/skill harness plus freeform-HTML graphic templates and Huashu Motion video director conflict with the current EngineRouter + cards.json architecture and with Dev Workbench/AgentGovernance ownership; do not merge wholesale",
+      "status": "archived",
       "expires": "2027-01-08"
     },
     {
@@ -125,8 +133,8 @@
       "name": "fix/215-fi-duration-policy",
       "pr": 218,
       "created": "2026-11-26",
-      "purpose": "Original Future Intelligence duration branch; superseded by the merged re-cut fix/215-fi-duration-policy-v2 (#239). PR #218 stays OPEN pending Owner approval to close the superseded record",
-      "status": "active",
+      "purpose": "Original Future Intelligence duration branch; PR #218 closed superseded by merged #239 (d6a3f68b); remote original head 091ce48 retained",
+      "status": "archived",
       "expires": "2027-01-17"
     },
     {
@@ -541,8 +549,8 @@
       "name": "feat/graphic-account-isolation-image-strategy",
       "pr": 425,
       "created": "2026-12-26",
-      "purpose": "isolate per-account WeChatSync/Juejin browser profiles with logged-in identity checks, route every graphic asset kind through codex -> minimax -> html with vendored skill references and knowledge-comic card, and separate preview/attempt delivery receipts from verified receipts",
-      "status": "active",
+      "purpose": "isolate per-account WeChatSync/Juejin browser profiles with logged-in identity checks, route every graphic asset kind through codex -> minimax -> html with vendored skill references and knowledge-comic card, and separate preview/attempt delivery receipts from verified receipts; merged via PR #425 (squash 2f5d5987); old remote ref auto-removed",
+      "status": "merged",
       "expires": "2027-01-25"
     },
     {
@@ -551,6 +559,14 @@
       "created": "2026-12-26",
       "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
       "status": "archived",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/426-perf-only-governed",
+      "pr": 429,
+      "created": "2026-12-26",
+      "purpose": "performance-only candidate for #426: cache per-process image-strategy YAML parsing keyed by file mtime/size with explicit save invalidation and deep-copy results, prefer libyaml CSafeLoader for graphic/video spec loads, and lazy-import PIL in image_router; draft PR #429 at c02235c2; status=merged records the branch disposition on landing per the schema note, conditional on PR #429 actually landing on main",
+      "status": "merged",
       "expires": "2027-01-25"
     },
     {
