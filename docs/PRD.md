@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). No requirement state changed; graphic delivery now verifies the logged-in account identity and writes preview/attempt receipts under separate filenames. `DRAFT_ONLY` and manual publication boundaries are unchanged.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). New graphic briefs and daily manifests require `creator-grill` alongside `precopy-research` (co-signable with copy approval); historical signed packages keep prior gate sets. `DRAFT_ONLY` and manual publication boundaries unchanged.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Only platform-specific runners handle graphic handoff. X requires manual publication. An account listed in `allowed_accounts` still needs authorization.
 >

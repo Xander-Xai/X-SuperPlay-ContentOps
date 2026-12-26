@@ -41,6 +41,16 @@ from urllib.parse import urlsplit
 SPEC_RELATIVE = Path("config") / "platforms" / "graphic-platforms.yaml"
 SCHEMA = "contentops.graphic-platforms/v1"
 
+GRAPHIC_DELIVERY_SCRIPTS = {
+    "wechat_article": "gzh_deliver.py",
+    "zhihu": "zhihu_deliver.py",
+    "csdn": "csdn_deliver.py",
+    "juejin": "juejin_deliver.py",
+    "toutiao": "toutiao_deliver.py",
+    "weibo": "weibo_deliver.py",
+    "x": "x_deliver.py",
+}
+
 # Fields a platform record must carry. Missing ones are a spec bug, not a
 # runtime surprise, so they are checked once at load time.
 REQUIRED_FIELDS = (
@@ -116,6 +126,9 @@ def load_specs() -> dict[str, Any]:
             if ch["kind"] not in ("api", "browser_bridge"):
                 raise SpecError(f"{pid} 的通道 kind 只能是 api / browser_bridge")
         platforms[pid] = row
+
+    if platforms.keys() != GRAPHIC_DELIVERY_SCRIPTS.keys():
+        raise SpecError("图文平台规格与交付入口名单不一致")
 
     return {
         "schema": raw["schema"],
@@ -229,10 +242,6 @@ def requirements(platform_id: str) -> list[str]:
             if item not in out:
                 out.append(str(item))
     return out
-
-
-def can_publish_via_api(platform_id: str) -> bool:
-    return any(ch["kind"] == "api" for ch in channels(platform_id))
 
 
 def weighted_len(text: str, platform_id: str) -> int:
@@ -740,6 +749,7 @@ def capability_matrix() -> list[dict[str, Any]]:
     for pid in platform_ids():
         row = spec(pid)
         r = rules(pid)
+        available = channels(pid)
         rows.append(
             {
                 "platform_id": pid,
@@ -751,8 +761,9 @@ def capability_matrix() -> list[dict[str, Any]]:
                 "needs_cover": r["needs_cover"],
                 "cover_ratio": r["cover_ratio"],
                 "recommended_tags": r["recommended_tags"],
-                "channels": [ch["id"] for ch in channels(pid)],
-                "api_publish_path": can_publish_via_api(pid),
+                "channels": [ch["id"] for ch in available],
+                "api_publish_path": False,
+                "api_draft_path": any(ch["kind"] == "api" and ch.get("draft_only") for ch in available),
                 "requires": requirements(pid),
                 "compliance": compliance(pid),
                 "rules_provenance": rules_provenance(pid),

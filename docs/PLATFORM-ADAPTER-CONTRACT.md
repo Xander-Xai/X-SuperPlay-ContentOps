@@ -221,7 +221,7 @@ Rules:
 | xiaohongshu | `xiaohongshu_video` (no image row) | `VIDEO` | `PLANNED` | `UPSTREAM_DECLARED` | rights unresolved; the image line belongs to VIDEO (spec `excluded`) |
 | bilibili | `bilibili` | `VIDEO` | `PLANNED` | `UPSTREAM_DECLARED` | account not bound; public counters readable into a receipt |
 | wechat_channels | `shipinhao` | `VIDEO` | `PLANNED` | `UPSTREAM_DECLARED` | account not bound; `video_deliver.py` pack only |
-| wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `UPSTREAM_DECLARED` | rights unresolved; `wechat_draft.py` can stop at a draft |
+| wechat_official_account | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `UPSTREAM_DECLARED` | rights unresolved, `gzh_deliver.py` stops at draft readback |
 | zhihu | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `UPSTREAM_DECLARED` | native adapter required; the graphic bridge targets it, no successful draft run is recorded |
 | csdn | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `ABSENT` | native adapter required; the graphic bridge targets it, no successful draft run is recorded |
 | youtube | `youtube` | `VIDEO` | `PLANNED` | `ABSENT` | account not bound; `video_deliver.py` pack only |

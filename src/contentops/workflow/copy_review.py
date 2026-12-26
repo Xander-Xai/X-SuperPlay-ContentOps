@@ -415,6 +415,7 @@ DELIVERY_COPY_FILES = (Path("brief.json"), Path("article.md"), Path("weibo-post.
 DELIVERY_RECORD = Path("receipts") / "delivery-copy-review.json"
 BATCH_REVIEW_SCHEMA = "contentops.batch-review/v1"
 BATCH_REVIEW_RECORD = Path("receipts") / "batch-review.json"
+DELIVERY_REVIEW_PROFILE = "delivery-semantic/v2"
 
 #: Brief fields whose change alters editorial meaning (and therefore must
 #: invalidate a human review). Formatting/meta tweaks such as tag ordering,
@@ -447,14 +448,13 @@ def delivery_copy_fingerprint(project: Path) -> str:
     project = Path(project)
     parts: List[bytes] = []
     relative_files = list(DELIVERY_COPY_FILES)
-    posts_dir = project / "posts"
-    if posts_dir.is_dir():
+    for folder in ("posts", "longform"):
         relative_files.extend(
-            path.relative_to(project) for path in sorted(posts_dir.glob("*.json")) if path.is_file()
+            path.relative_to(project) for path in sorted((project / folder).glob("*.json")) if path.is_file()
         )
     for relative in relative_files:
         source = project / relative
-        if source.is_file():
+        if source.is_file() and project.resolve() in source.resolve().parents:
             parts.append(b"delivery\0" + relative.as_posix().encode("utf-8") + b"\0"
                          + source.read_bytes())
     return _sha(b"\n".join(parts))
@@ -476,42 +476,10 @@ def _hash_local_asset(project: Path, ref: Any) -> Optional[str]:
     return None
 
 
-def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
-    """Fingerprint the editorial *meaning* of a delivery target.
-
-    Includes:
-    - ``article.md`` with line endings and trailing spaces normalized (preserves
-      headings, prose, links, and image references);
-    - semantic fields from ``brief.json`` / ``weibo-post.json`` (excludes tag
-      order, JSON whitespace, and build metadata);
-    - SHA-256 digests of local cover and inline image files that exist on disk.
-    """
+def _legacy_delivery_semantic_fingerprint(project: Path, brief: Dict[str, Any]) -> str:
+    """Reproduce the recorded v1 digest for previously reviewed inputs."""
     project = Path(project).resolve()
-    meta: Dict[str, Any] = {}
-    if isinstance(brief, dict):
-        meta = dict(brief)
-    else:
-        for rel in (Path("brief.json"), Path("weibo-post.json")):
-            candidate = project / rel
-            if candidate.is_file():
-                try:
-                    loaded = json.loads(candidate.read_text(encoding="utf-8"))
-                    if isinstance(loaded, dict):
-                        meta = loaded
-                        break
-                except (OSError, ValueError):
-                    pass
-        if not meta:
-            posts_dir = project / "posts"
-            if posts_dir.is_dir():
-                for candidate in sorted(posts_dir.glob("*.json")):
-                    try:
-                        loaded = json.loads(candidate.read_text(encoding="utf-8"))
-                    except (OSError, ValueError):
-                        continue
-                    if isinstance(loaded, dict):
-                        meta = loaded
-                        break
+    meta = brief
 
     semantic_meta: Dict[str, Any] = {}
     for key in DELIVERY_SEMANTIC_FIELDS:
@@ -529,7 +497,7 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
     if isinstance(post_copy, dict) and isinstance(post_copy.get("parts"), list):
         article_text = "\n".join(str(part) for part in post_copy["parts"])
     article_path = project / str(meta.get("article_path") or "article.md")
-    if not article_text and article_path.is_file():
+    if not article_text and project in article_path.resolve().parents and article_path.is_file():
         raw_lines = article_path.read_text(encoding="utf-8").replace("\r\n", "\n").splitlines()
         article_text = "\n".join(line.rstrip() for line in raw_lines).strip()
 
@@ -560,6 +528,67 @@ def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]]
     return _sha(_canonical(payload))
 
 
+def delivery_semantic_fingerprint(project: Path, brief: Optional[Dict[str, Any]] = None) -> str:
+    """Bind the selected copy, the delivery format and every referenced visual."""
+    from contentops.platforms import graphic_brief
+
+    project = Path(project).resolve()
+    doc = brief if isinstance(brief, dict) else graphic_brief.delivery_copy_metadata(project)
+    fields = DELIVERY_SEMANTIC_FIELDS + (
+        "format", "post_format", "subtitle", "alt_text", "sources_note", "body",
+        "originality_claim", "claim_original", "original_claim", "ai_generated",
+    )
+    metadata = {key: doc[key] for key in fields if key in doc}
+    metadata["platform"] = graphic_brief.delivery_platform(doc)
+    for key in ("image", "images", "media"):
+        if key in doc:
+            entries = doc[key] if isinstance(doc[key], list) else [doc[key]]
+            metadata[key] = [
+                {field: item[field] for field in ("path", "alt", "alt_text", "role", "section") if field in item}
+                if isinstance(item, dict) else item for item in entries
+            ]
+    text = graphic_brief.delivery_copy_text(project, doc)
+    body = "\n".join(line.rstrip() for line in text.splitlines()).strip()
+    return _sha(_canonical({
+        "profile": DELIVERY_REVIEW_PROFILE,
+        "meta": metadata,
+        "article": body,
+        "assets": [(ref, _hash_local_asset(project, ref))
+                   for ref in graphic_brief.delivery_image_refs(project, doc)],
+    }))
+
+
+def _review_match(project: Path, record: Dict[str, Any], doc: Dict[str, Any],
+                  semantic_sha: str, exact_sha: str) -> Optional[str]:
+    profile = record.get("semantic_profile")
+    expected = record.get("semantic_sha256")
+    if profile:
+        return "semantic" if profile == DELIVERY_REVIEW_PROFILE and expected == semantic_sha else None
+
+    from contentops.platforms import graphic_brief
+
+    # Legacy decisions did not bind longform copy or newly discovered media.
+    refs = graphic_brief.delivery_image_refs(project, doc)
+    body = doc.get("body")
+    if isinstance(body, dict) or doc.get("media"):
+        return None
+    if expected:
+        declared = {graphic_brief._norm_cover(doc.get("cover")),
+                    graphic_brief._norm_cover(doc.get("image"))}
+        declared.update(item["path"] for item in graphic_brief._norm_images(doc.get("images")))
+        if not doc.get("cover"):
+            default_cover = next((ref for ref in ("assets/cover-235.png", "assets/cover-16x9.png",
+                                                  "assets/cover-169.png") if (project / ref).is_file()), "")
+            declared.add(default_cover)
+        if set(refs).issubset(declared) and expected == _legacy_delivery_semantic_fingerprint(project, doc):
+            return "legacy_semantic"
+        return None
+    if (not refs and doc.get("article_path") in (None, "", "article.md")
+            and record.get("copy_sha256") == exact_sha):
+        return "exact"
+    return None
+
+
 def _batch_review_candidates(project: Path, brief: Optional[Dict[str, Any]] = None,
                              root: Optional[Path] = None) -> List[Path]:
     project = Path(project).resolve()
@@ -579,10 +608,13 @@ def _batch_review_candidates(project: Path, brief: Optional[Dict[str, Any]] = No
 
 def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
                          brief: Optional[Dict[str, Any]] = None,
+                         research_sha256: Optional[str] = None,
                          root: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     project = Path(project).resolve()
     repo_root = Path(root).resolve() if root is not None else None
     for candidate in _batch_review_candidates(project, brief=brief, root=root):
+        if repo_root is not None and repo_root in project.parents and repo_root not in candidate.resolve().parents:
+            continue
         if not candidate.is_file():
             continue
         try:
@@ -621,16 +653,15 @@ def _lookup_batch_review(project: Path, *, semantic_sha: str, exact_sha: str,
         if matched is None:
             continue
         entry_status = str(matched.get("status") or doc.get("status"))
-        sha_ok = (
-            (matched.get("semantic_sha256") and matched.get("semantic_sha256") == semantic_sha)
-            or (matched.get("copy_sha256") and matched.get("copy_sha256") == exact_sha)
-        )
-        if not sha_ok:
+        bound_research = matched.get("research_sha256")
+        research_changed = bool(bound_research and research_sha256 != bound_research)
+        if research_changed or _review_match(project, matched, brief or {}, semantic_sha, exact_sha) is None:
             return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
                     "reviewed_sha256": matched.get("semantic_sha256") or matched.get("copy_sha256"),
                     "reviewed_at": reviewed_at, "reviewer": reviewer,
-                    "detail": "the target copy changed after batch review"}
+                    "detail": ("the approved research changed after batch review" if research_changed else
+                               "the target copy changed after batch review")}
         if entry_status != "APPROVED":
             return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                     "scope": "batch", "copy_sha256": exact_sha, "semantic_sha256": semantic_sha,
@@ -648,15 +679,20 @@ def delivery_review_status(
     project: Path,
     brief: Optional[Dict[str, Any]] = None,
     *,
+    research_sha256: Optional[str] = None,
     root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """The review gate for a delivery project's ``brief.json`` + ``article.md``."""
+    from contentops.platforms import graphic_brief
+
     project = Path(project)
+    doc = brief if isinstance(brief, dict) else graphic_brief.delivery_copy_metadata(project.resolve())
     fingerprint = delivery_copy_fingerprint(project)
-    semantic_sha = delivery_semantic_fingerprint(project, brief=brief)
+    semantic_sha = delivery_semantic_fingerprint(project, brief=doc)
     path = project / DELIVERY_RECORD
     batch_hit = _lookup_batch_review(
-        project, semantic_sha=semantic_sha, exact_sha=fingerprint, brief=brief, root=root)
+        project, semantic_sha=semantic_sha, exact_sha=fingerprint, brief=doc,
+        research_sha256=research_sha256, root=root)
     remedy = (
         f"python scripts/copy_review.py --delivery {project.as_posix()} "
         "--approve --reviewer <name> --opinion \"<what you decided>\" --confirm"
@@ -706,16 +742,18 @@ def delivery_review_status(
                 "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
                 "detail": "the delivery review record needs a named reviewer, a written "
                           "opinion and a review time"}
-    exact_match = record.get("copy_sha256") == fingerprint
-    semantic_match = (bool(record.get("semantic_sha256"))
-                      and record.get("semantic_sha256") == semantic_sha)
-    if not (exact_match or semantic_match):
+    match = _review_match(project, record, doc, semantic_sha, fingerprint)
+    bound_research = record.get("research_sha256")
+    research_changed = bool(bound_research and bound_research != research_sha256)
+    if match is None or research_changed:
         return {"schema": GATE_SCHEMA, "ok": False, "state": "STALE",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
                 "reviewed_sha256": record.get("copy_sha256"),
                 "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
                 "reviewed_at": reviewed_at,
-                "remedy": remedy, "detail": "the delivery copy changed after it was reviewed"}
+                "remedy": remedy,
+                "detail": ("the approved research changed after review" if research_changed else
+                           "the delivery copy changed after it was reviewed")}
     if record["status"] != "APPROVED":
         return {"schema": GATE_SCHEMA, "ok": False, "state": "CHANGES_REQUESTED",
                 "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
@@ -727,13 +765,14 @@ def delivery_review_status(
     return {"schema": GATE_SCHEMA, "ok": True, "state": "APPROVED",
             "copy_sha256": fingerprint, "semantic_sha256": semantic_sha,
             "scope": "delivery", "source_record": DELIVERY_RECORD.as_posix(),
-            "match_mode": "exact" if exact_match else "semantic",
+            "match_mode": match,
             "reviewer": record.get("reviewer"),
             "opinion": record.get("opinion"), "reviewed_at": record.get("reviewed_at")}
 
 
 def decide_delivery(project: Path, *, status_value: str, reviewer: str, opinion: str,
-                    reviewed_at: str) -> Dict[str, Any]:
+                    reviewed_at: str, brief: Optional[Dict[str, Any]] = None,
+                    research_sha256: Optional[str] = None) -> Dict[str, Any]:
     """Record a human decision bound to the delivery copy fingerprint."""
     if status_value not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
@@ -749,13 +788,16 @@ def decide_delivery(project: Path, *, status_value: str, reviewer: str, opinion:
         "opinion": opinion.strip(),
         "reviewed_at": reviewed_at,
         "copy_sha256": delivery_copy_fingerprint(project),
-        "semantic_sha256": delivery_semantic_fingerprint(project),
+        "semantic_profile": DELIVERY_REVIEW_PROFILE,
+        "semantic_sha256": delivery_semantic_fingerprint(project, brief=brief),
         "files": {
             relative.as_posix(): _sha((Path(project) / relative).read_bytes())
             for relative in DELIVERY_COPY_FILES
             if (Path(project) / relative).is_file()
         },
     }
+    if research_sha256:
+        record["research_sha256"] = research_sha256
     path = Path(project) / DELIVERY_RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -771,9 +813,12 @@ def decide_batch(
     opinion: str,
     reviewed_at: str,
     research_sha256: Optional[str] = None,
+    research_by_account: Optional[Dict[str, str]] = None,
     root: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Record one signed human decision covering all active targets in a batch."""
+    from contentops.platforms import graphic_brief
+
     if status_value not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
     if not reviewer.strip():
@@ -791,15 +836,20 @@ def decide_batch(
         proj_path = Path(rel_project)
         resolved = (proj_path.resolve() if proj_path.is_absolute()
                     else ((repo_root / proj_path).resolve() if repo_root else (batch_dir / proj_path).resolve()))
+        content_id = str(item.get("content_id") or "")
+        brief = graphic_brief.delivery_copy_metadata(resolved, platform=platform, content_id=content_id)
         key = f"{platform}:{account}" if platform and account else rel_project
         entry: Dict[str, Any] = {
             "platform": platform,
             "account": account,
             "project": rel_project,
-            "status": str(item.get("status") or status_value),
+            "status": status_value,
             "copy_sha256": delivery_copy_fingerprint(resolved),
-            "semantic_sha256": delivery_semantic_fingerprint(resolved),
+            "semantic_profile": DELIVERY_REVIEW_PROFILE,
+            "semantic_sha256": delivery_semantic_fingerprint(resolved, brief=brief),
         }
+        if research_by_account and research_by_account.get(account):
+            entry["research_sha256"] = research_by_account[account]
         target_map[key] = entry
     record = {
         "schema": BATCH_REVIEW_SCHEMA,

@@ -36,6 +36,7 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
 
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
 from contentops.platforms import (  # noqa: E402
+    account_profiles,
     delivery_gate,
     draft_attempts,
     graphic_brief,
@@ -125,8 +126,7 @@ def _write_receipt(project: Path, payload: Dict[str, Any]) -> Path:
     path = _receipt_file(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     clean = graphic_brief.sanitize_receipt(payload, project)
-    path.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return path
+    return graphic_brief.write_delivery_receipt(path, clean)
 
 
 def _relative_artifacts(paths: Dict[str, Path], project: Path) -> Dict[str, str]:
@@ -358,11 +358,18 @@ def cmd_preflight(project: Path) -> int:
     return 0 if ok else 1
 
 
-def cmd_login(hold_seconds: int) -> int:
+def cmd_login(hold_seconds: int, account: str = "") -> int:
     from playwright.sync_api import sync_playwright
 
+    try:
+        profile_dir = account_profiles.wechatsync_profile_dir(account) if str(account or "").strip() else None
+    except ValueError as exc:
+        _emit({"ok": False, "command": "login", "reason": str(exc)})
+        return 2
     with sync_playwright() as pw:
-        with wcs_bridge.bridge_session(pw, open_url="https://weibo.com/login.php") as session:
+        with wcs_bridge.bridge_session(
+            pw, open_url="https://weibo.com/login.php", profile_dir=profile_dir
+        ) as session:
             print(
                 f"WEIBO_LOGIN_WINDOW_OPEN: 请在打开的浏览器窗口中扫码登录微博目标账号（等待最多 {hold_seconds}s）。",
                 flush=True,
@@ -544,7 +551,8 @@ def cmd_publish(
     if regen_cover or regen_images:
         _ensure_weibo_assets(project, regen_cover=regen_cover, regen_images=regen_images, image_mode=image_mode)
     checked = _validate_project(project, require_upstream_review=require_upstream_review)
-    upstream_gate = str(checked["upstream"].get("status") or "NOT_CONFIGURED")
+    upstream = checked["upstream"]
+    upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
     account_slug = str(checked.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG)
     claim = bool((checked.get("post") or {}).get("publish_authorized"))
 
@@ -672,6 +680,8 @@ def cmd_publish(
     import contextlib
 
     def _run_with_session(active_session: Dict[str, Any]):
+        if upstream.get("required"):
+            wcs_bridge.require_delivery_account(active_session, PLATFORM, account_slug)
         auth_res = wcs_bridge.run_cli(["auth", "weibo"], timeout_ms=20_000, token=active_session["token"])
         auth_info = wcs_bridge.parse_auth_result(auth_res["stdout"])
         if not auth_info["logged_in"] or not auth_res["bridge_connected"]:
@@ -803,7 +813,10 @@ def cmd_publish(
             from playwright.sync_api import sync_playwright
 
             with sync_playwright() as pw:
-                with wcs_bridge.bridge_session(pw, open_url="https://card.weibo.com/article/v5/editor") as active_session:
+                profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
+                with wcs_bridge.bridge_session(
+                    pw, open_url="https://card.weibo.com/article/v5/editor", profile_dir=profile_dir
+                ) as active_session:
                     early_rc, parsed, readback, readback_png = _run_with_session(active_session)
         if early_rc is not None:
             return early_rc
@@ -850,6 +863,7 @@ def cmd_publish(
         upstream_gate=upstream_gate,
         warnings=[w.as_dict() for w in validation.warnings],
         extra={
+            "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
             "command": "publish",
             "ok": True,
             "content_id": post.get("content_id"),
@@ -877,12 +891,14 @@ def cmd_verify(project: Path, url: Optional[str]) -> int:
         url = str(data.get("draft_url") or "")
     post = weibo_draft.load_weibo_project(project)
     title = str(post.get("title") or "").strip()
+    account_slug = str(post.get("account_slug") or weibo_draft.DEFAULT_ACCOUNT_SLUG).strip()
     readback_png = project / "deliveries" / str(post.get("content_id") or "weibo-001") / "weibo-backend-verify.png"
 
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
-        with wcs_bridge.bridge_session(pw, open_url="about:blank") as session:
+        profile_dir = account_profiles.wechatsync_profile_dir(account_slug) if account_slug else None
+        with wcs_bridge.bridge_session(pw, open_url="about:blank", profile_dir=profile_dir) as session:
             editor_state = _launch_browser_readback(session["context"], url, readback_png)
             readback = weibo_draft.readback_check(title, editor_state)
 
@@ -912,6 +928,8 @@ def main(argv: Optional[list[str]] = None, *, session: Optional[Dict[str, Any]] 
 
     p_login = sub.add_parser("login")
     p_login.add_argument("--hold", type=int, default=300)
+    p_login.add_argument("--account", default="",
+                         help="Account slug; selects its isolated WeChatSync profile")
 
     p_pack = sub.add_parser("pack")
     p_pack.add_argument("--project", required=True, type=Path)
@@ -965,7 +983,7 @@ def main(argv: Optional[list[str]] = None, *, session: Optional[Dict[str, Any]] 
     if args.cmd == "preflight":
         return cmd_preflight(args.project.resolve())
     if args.cmd == "login":
-        return cmd_login(args.hold)
+        return cmd_login(args.hold, getattr(args, "account", ""))
     if args.cmd == "pack":
         return cmd_pack(
             args.project.resolve(),

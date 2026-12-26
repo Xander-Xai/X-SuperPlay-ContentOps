@@ -117,7 +117,7 @@ def test_batch_deliver_four_stage_single_session(tmp_path: Path, monkeypatch) ->
     monkeypatch.setattr(batch_deliver, "MODULES", fake_modules)
 
     @contextlib.contextmanager
-    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False):
+    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
         events.append("bridge:open")
         try:
             yield {"token": "tok-123", "ext_id": "ext", "context": object()}
@@ -305,7 +305,7 @@ def test_batch_deliver_reads_daily_manifest_for_both_accounts(capsys, tmp_path: 
 
     rc = batch_deliver.main(["--manifest", str(manifest_path)])
 
-    receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((batch / "batch-delivery-preview.json").read_text(encoding="utf-8"))
     assert rc == 0
     assert receipt["status"] == "DRY_RUN_READY"
     assert len(receipt["selected"]) == 14
@@ -379,3 +379,84 @@ def test_batch_deliver_preserves_redacted_diagnostics_on_failure(capsys, tmp_pat
     assert "upstream_review" in diag["stdout_tail"]
     assert "super-secret-value" not in diag["stdout_tail"]
     assert "<redacted>" in diag["stdout_tail"]
+
+
+def _bridge_identity_fixture(tmp_path: Path, monkeypatch):
+    root, batch, manifest_path = _seed_planned_manifest(tmp_path, monkeypatch)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for row in manifest["targets"]:
+        if row["platform"] == "zhihu":
+            row["platform_account"] = "1024" if row["account"] == "x-superplay-1024" else "未来智能"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    invoked: list[tuple[str, bool]] = []
+    profiles: list = []
+
+    def _stub(argv, *, session=None):
+        invoked.append(("exec" if "--execute" in argv else "dry", session is not None))
+        return 0
+
+    monkeypatch.setattr(batch_deliver, "MODULES", {"zhihu": types.SimpleNamespace(main=_stub)})
+
+    @contextlib.contextmanager
+    def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
+        profiles.append(profile_dir)
+        yield {"token": "tok-123", "ext_id": "ext", "context": object()}
+
+    monkeypatch.setattr(wcs_bridge, "bridge_session", _fake_bridge)
+    monkeypatch.setattr(wcs_bridge, "ensure_playwright_browsers_path", lambda *a, **k: None)
+
+    fake_pw_mod = types.ModuleType("playwright.sync_api")
+
+    @contextlib.contextmanager
+    def _fake_sync_pw():
+        yield object()
+
+    fake_pw_mod.sync_playwright = _fake_sync_pw
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", fake_pw_mod)
+    return batch, manifest_path, invoked, profiles
+
+
+def test_batch_deliver_execute_blocks_mismatched_bridge_account(capsys, tmp_path: Path, monkeypatch) -> None:
+    batch, manifest_path, invoked, profiles = _bridge_identity_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(wcs_bridge, "probe_logged_in_accounts", lambda _ctx, _ext: {
+        "知乎": {"logged_in": True, "username": "X超玩·未来智能", "status": "X超玩·未来智能"},
+    })
+
+    rc = batch_deliver.main([
+        "--manifest", str(manifest_path), "--account", "x-superplay-1024",
+        "--platforms", "zhihu", "--confirm-account", "zhihu:1024", "--execute",
+    ])
+
+    receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
+    item = receipt["results"][0]
+    assert rc == 2
+    assert item["ok"] is False
+    assert item["execute"]["error"].startswith("ACCOUNT_IDENTITY_MISMATCH")
+    assert item["account_confirmed"] is False
+    assert item["account_confirmation"]["machine_verified"] is False
+    assert item["account_confirmation"]["observed_handle"] == "X超玩·未来智能"
+    assert profiles and profiles[0].name == "wechatsync-browser-1024"
+    assert invoked == [("dry", False)]
+
+
+def test_batch_deliver_execute_records_machine_verified_bridge_account(capsys, tmp_path: Path, monkeypatch) -> None:
+    batch, manifest_path, invoked, profiles = _bridge_identity_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(wcs_bridge, "probe_logged_in_accounts", lambda _ctx, _ext: {
+        "知乎": {"logged_in": True, "username": "X超玩·1024", "status": "X超玩·1024"},
+    })
+
+    rc = batch_deliver.main([
+        "--manifest", str(manifest_path), "--account", "x-superplay-1024",
+        "--platforms", "zhihu", "--confirm-account", "zhihu:1024", "--execute",
+    ])
+
+    receipt = json.loads((batch / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
+    item = receipt["results"][0]
+    assert rc == 0
+    assert item["ok"] is True
+    assert item["account_confirmed"] is True
+    assert item["account_confirmation"]["machine_verified"] is True
+    assert item["account_confirmation"]["method"] == "wechatsync_popup_probe"
+    assert item["account_confirmation"]["observed_handle"] == "X超玩·1024"
+    assert profiles and profiles[0].name == "wechatsync-browser-1024"
+    assert invoked == [("dry", False), ("exec", True)]

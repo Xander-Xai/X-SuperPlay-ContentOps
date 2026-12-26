@@ -76,103 +76,13 @@ def _read_style_audit(
     content_id: str = "",
     master_article: Optional[Path] = None,
     shared_master_configured: bool = False,
+    brief: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Read-only style audit with stable deterministic blockers."""
-    from contentops.platforms import platform_audit
+    """Read-only style audit with deterministic review blockers."""
+    from contentops.platforms import graphic_brief, platform_audit
 
-    text = ""
-    title = ""
-    brief_metadata: Optional[Dict[str, Any]] = None
-    target_keywords: Optional[list[str]] = None
-    longform_data: Optional[Dict[str, Any]] = None
-    if track == "graphic":
-        brief_file = project / "brief.json"
-        if brief_file.is_file():
-            try:
-                parsed_brief = json.loads(brief_file.read_text(encoding="utf-8"))
-                if isinstance(parsed_brief, dict):
-                    nested_meta = parsed_brief.get("metadata") if isinstance(parsed_brief.get("metadata"), dict) else {}
-                    brief_metadata = {**nested_meta, **parsed_brief}
-                    title = str(parsed_brief.get("title") or "").strip()
-                    if not platform:
-                        platform = str(parsed_brief.get("platform") or "").strip()
-                    raw_keywords = parsed_brief.get("target_keywords")
-                    if raw_keywords is None:
-                        raw_keywords = nested_meta.get("target_keywords")
-                    if raw_keywords is None:
-                        raw_keywords = parsed_brief.get("keywords")
-                    if raw_keywords is None:
-                        raw_keywords = nested_meta.get("keywords")
-                    if isinstance(raw_keywords, str) and raw_keywords.strip():
-                        target_keywords = [
-                            part.strip()
-                            for part in re.split(r"[,，、;；\s]+", raw_keywords)
-                            if part.strip()
-                        ]
-                    elif isinstance(raw_keywords, list):
-                        target_keywords = [str(part).strip() for part in raw_keywords if str(part).strip()]
-            except (OSError, ValueError):
-                pass
-        article = project / "article.md"
-        if article.is_file():
-            text = article.read_text(encoding="utf-8", errors="replace")
-        if not platform and (project / "posts").is_dir():
-            platform = "x"
-        copy_format = "article" if platform != "x" else "text"
-        if platform == "x":
-            preferred = project / "posts" / f"{content_id}.json" if content_id else None
-            posts = [preferred] if preferred is not None and preferred.is_file() else []
-            if not posts:
-                posts = sorted((project / "posts").glob("*.json")) if (project / "posts").is_dir() else []
-            if posts:
-                try:
-                    data = json.loads(posts[-1].read_text(encoding="utf-8"))
-                    if isinstance(data, dict):
-                        account_slug = account_slug or str(data.get("account_slug") or "")
-                        title = title or str(data.get("title") or "").strip()
-                        if target_keywords is None:
-                            raw_kw = data.get("target_keywords") or data.get("keywords")
-                            if isinstance(raw_kw, list):
-                                target_keywords = [str(k).strip() for k in raw_kw if str(k).strip()]
-                    parts = (data.get("post_copy") or {}).get("parts") if isinstance(data, dict) else None
-                    text = "\n".join(str(part) for part in parts) if isinstance(parts, list) else str(
-                        (data.get("text") or data.get("body") or "") if isinstance(data, dict) else "")
-                except (OSError, ValueError):
-                    pass
-            else:
-                lf_preferred = project / "longform" / f"{content_id}.json" if content_id else None
-                longforms = [lf_preferred] if lf_preferred is not None and lf_preferred.is_file() else []
-                if not longforms:
-                    longforms = sorted((project / "longform").glob("*.json")) if (project / "longform").is_dir() else []
-                if longforms:
-                    try:
-                        data = json.loads(longforms[-1].read_text(encoding="utf-8"))
-                        if isinstance(data, dict):
-                            longform_data = data
-                            account_slug = account_slug or str(data.get("account_slug") or "")
-                            title = title or str(data.get("title") or "").strip()
-                            if target_keywords is None:
-                                raw_kw = data.get("target_keywords") or data.get("keywords")
-                                if isinstance(raw_kw, list):
-                                    target_keywords = [str(k).strip() for k in raw_kw if str(k).strip()]
-                            title_line = str(data.get("title") or "").strip()
-                            sections = ((data.get("body") or {}).get("sections") or [])
-                            blocks = [title_line] if title_line else []
-                            for sec in sections:
-                                if isinstance(sec, dict):
-                                    blocks.append(f"{sec.get('heading') or ''}\n{sec.get('body') or sec.get('text') or ''}".strip())
-                            text = "\n\n".join(b for b in blocks if b)
-                            copy_format = "article"
-                    except (OSError, ValueError):
-                        pass
-                elif text:
-                    copy_format = "article"
-        if not title and text:
-            for line in text.splitlines():
-                if line.startswith("# "):
-                    title = line[2:].strip()
-                    break
-    else:
+    if track != "graphic":
+        text = ""
         script_json = project / "script" / "script.json"
         master_md = project / "script" / "master.md"
         if script_json.is_file():
@@ -181,55 +91,52 @@ def _read_style_audit(
                 lines = [str(row.get("narration") or "") for row in (data.get("lines") or []) if isinstance(row, dict)]
                 text = "\n".join(line for line in lines if line.strip())
             except (OSError, ValueError):
-                text = ""
+                pass
         elif master_md.is_file():
             text = master_md.read_text(encoding="utf-8", errors="replace")
-        copy_format = "video"
+        audit = platform_audit.audit_copy_style(text, account_slug=account_slug, copy_format="video", root=ROOT)
+        return {**audit, "track": track, "gate_blockers": audit["internal_leak_blockers"]}
 
-    audit = platform_audit.audit_copy_style(text, account_slug=account_slug, copy_format=copy_format, root=ROOT)
-    audit["track"] = track
-    if track == "graphic":
-        compliance_metadata = brief_metadata if brief_metadata is not None else longform_data
-        audit["platform_compliance"] = platform_audit.audit_platform_compliance(
-            platform, title, text, metadata=compliance_metadata,
-        )
-        audit["search_readiness"] = platform_audit.audit_search_readiness(
-            platform, title, text, keywords=target_keywords,
-        )
-    if track == "graphic" and platform != "x":
+    doc = brief if isinstance(brief, dict) else graphic_brief.delivery_copy_metadata(
+        project, platform=platform, content_id=content_id,
+    )
+    doc = dict(doc)
+    if platform and not doc.get("platform"):
+        doc["platform"] = platform
+    if account_slug and not doc.get("account_slug"):
+        doc["account_slug"] = account_slug
+    body = graphic_brief.delivery_copy_text(project, doc)
+    audit, compliance = graphic_brief.delivery_copy_audit(project, doc, root=ROOT)
+    nested = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    keywords = doc.get("target_keywords") or nested.get("target_keywords") or doc.get("keywords") or nested.get("keywords")
+    if isinstance(keywords, str):
+        keywords = [part for part in re.split(r"[,，、;；\s]+", keywords) if part]
+    search = platform_audit.audit_search_readiness(
+        graphic_brief.delivery_platform(doc), str(doc.get("title") or ""), body,
+        keywords=keywords if isinstance(keywords, list) else None,
+    )
+    blockers = [*audit["internal_leak_blockers"], *compliance["blockers"]]
+    if graphic_brief.delivery_platform(doc) != "x":
         if master_article and master_article.is_file():
             parity = platform_audit.audit_reference_link_parity(
-                master_article.read_text(encoding="utf-8", errors="replace"), text,
-            ) if text else {"ok": True, "missing_urls": []}
+                master_article.read_text(encoding="utf-8", errors="replace"), body,
+            )
             parity["state"] = "CHECKED"
-            audit["reference_link_parity"] = parity
+            if not parity["ok"]:
+                blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity['missing_urls'])}")
         elif shared_master_configured:
-            audit["reference_link_parity"] = {
-                "state": "MISSING", "ok": False, "missing_urls": [],
-            }
+            parity = {"state": "MISSING", "ok": False, "missing_urls": []}
+            blockers.append("SHARED_MASTER_ARTICLE_MISSING")
         else:
-            audit["reference_link_parity"] = {
-                "state": "NOT_CONFIGURED", "ok": True, "missing_urls": [],
-            }
-    gate_blockers = list(audit.get("internal_leak_blockers") or [])
-    compliance = audit.get("platform_compliance")
-    if isinstance(compliance, dict):
-        for blocker in compliance.get("blockers") or []:
-            if blocker in {"TOUTIAO_AI_ORIGINAL_CONFLICT", "OUTBOUND_CONTACT_SOLICITATION"}:
-                if blocker not in gate_blockers:
-                    gate_blockers.append(blocker)
-    parity = audit.get("reference_link_parity")
-    if isinstance(parity, dict) and parity.get("state") == "MISSING":
-        gate_blockers.append("SHARED_MASTER_ARTICLE_MISSING")
-    elif isinstance(parity, dict) and not parity.get("ok"):
-        gate_blockers.append(f"REFERENCE_LINKS_MISSING:{len(parity.get('missing_urls') or [])}")
-    audit["gate_blockers"] = gate_blockers
-    return audit
+            parity = {"state": "NOT_CONFIGURED", "ok": True, "missing_urls": []}
+        audit["reference_link_parity"] = parity
+    return {**audit, "track": track, "platform_compliance": compliance, "search_readiness": search,
+            "gate_blockers": list(dict.fromkeys(blockers))}
 
 
 def _handle_batch(args: argparse.Namespace) -> int:
     from contentops.platforms import graphic_brief
-    from contentops.workflow import creator_grill, preresearch, shared_copy
+    from contentops.workflow import creator_grill, preresearch
     import graphic_daily
 
     manifest_path = Path(args.batch)
@@ -358,10 +265,14 @@ def _handle_batch(args: argparse.Namespace) -> int:
         research_shas[account] = str(res.get("artifacts_sha256") or "")
 
     style_audits: Dict[str, Any] = {}
+    target_briefs: Dict[str, Dict[str, Any]] = {}
     for target in active_targets:
         target_project = graphic_daily.private_path(ROOT, str(target["project"]))
         key = f"{target['platform']}:{target['account']}"
-        metadata = shared_copy.document(graphic_daily.target_metadata(target_project, target))
+        metadata = graphic_brief.delivery_copy_metadata(
+            target_project, platform=target["platform"], content_id=target["content_id"],
+        )
+        target_briefs[key] = metadata
         master_article = graphic_brief.resolve_shared_master_article(
             target_project, metadata, root=ROOT,
         )
@@ -376,9 +287,10 @@ def _handle_batch(args: argparse.Namespace) -> int:
             content_id=str(target.get("content_id") or ""),
             master_article=master_article,
             shared_master_configured=shared_master_configured,
+            brief=metadata,
         )
         style_audits[key] = audit
-        if audit.get("gate_blockers"):
+        if audit.get("gate_blockers") and not args.request_changes:
             payload = {"project": args.batch, "action": "BLOCKED", "state": "BLOCKED",
                        "code": "COPY_AUDIT_BLOCKED", "target": key,
                        "detail": "; ".join(audit["gate_blockers"])}
@@ -409,6 +321,7 @@ def _handle_batch(args: argparse.Namespace) -> int:
             reviewed_at=reviewed_at,
             research_sha256=json.dumps(research_shas, sort_keys=True) if len(research_shas) > 1
             else next(iter(research_shas.values()), None),
+            research_by_account=research_shas,
             root=ROOT,
         )
         payload = {
@@ -428,16 +341,11 @@ def _handle_batch(args: argparse.Namespace) -> int:
     all_ok = True
     for t in active_targets:
         tp = graphic_daily.private_path(ROOT, str(t["project"]))
-        st = copy_review.delivery_review_status(tp, root=ROOT)
-        st = dict(st)
         key = f"{t['platform']}:{t['account']}"
-        st["style_audit"] = style_audits.get(key) or _read_style_audit(
-            tp,
-            track="graphic",
-            account_slug=str(t.get("account") or ""),
-            platform=str(t.get("platform") or ""),
-            content_id=str(t.get("content_id") or ""),
+        st = copy_review.delivery_review_status(
+            tp, brief=target_briefs[key], research_sha256=research_shas[t["account"]], root=ROOT,
         )
+        st["style_audit"] = style_audits[key]
         if st["style_audit"].get("gate_blockers"):
             st["ok"] = False
             st["state"] = "COPY_AUDIT_BLOCKED"
@@ -469,8 +377,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("project", nargs="?", default="", help="project directory under projects/<slug>")
     parser.add_argument("--delivery", action="store_true",
                         help="check or sign receipts/delivery-copy-review.json (supports nested projects/_local/<batch>/targets/<platform>)")
+    parser.add_argument("--id", default="", help="select the X content ID in a --delivery project")
     parser.add_argument("--batch", default="",
-                        help="daily-manifest.json path to check or sign one batch-review.json across active Chinese graphic targets")
+                        help="daily-manifest.json path to check or sign one batch-review.json across active graphic targets")
     parser.add_argument("--exclude", default="",
                         help="comma-separated platforms to exclude from --batch signing")
     parser.add_argument("--check", action="store_true",
@@ -498,6 +407,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("a review decision requires --opinion with a written rationale")
     if not has_decision and (args.reviewer or args.opinion or args.confirm):
         parser.error("--reviewer, --opinion and --confirm require a decision flag")
+    if args.id and (not args.delivery or args.batch):
+        parser.error("--id requires --delivery for a single target")
 
     if args.batch:
         return _handle_batch(args)
@@ -512,28 +423,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             from contentops.platforms import graphic_brief
             from contentops.workflow import creator_grill, preresearch
 
-            brief_doc = None
-            brief_file = project / "brief.json"
-            if brief_file.is_file():
-                try:
-                    brief_doc = json.loads(brief_file.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    brief_doc = None
-            account_slug = str((brief_doc or {}).get("account_slug") or "")
-            platform = str((brief_doc or {}).get("platform") or "")
+            brief_doc = graphic_brief.delivery_copy_metadata(
+                project, platform="x" if args.id else "", content_id=args.id,
+            )
             style_audit = _read_style_audit(
                 project,
                 track="graphic",
-                account_slug=account_slug,
-                platform=platform,
-                content_id=str((brief_doc or {}).get("content_id") or ""),
                 master_article=graphic_brief.resolve_shared_master_article(project, brief_doc, root=ROOT),
+                shared_master_configured=graphic_brief.shared_master_article_configured(project, brief_doc, root=ROOT),
+                brief=brief_doc,
             )
+            research_base = graphic_brief.resolve_research_project(project, brief_doc, root=ROOT)
+            research = preresearch.check(research_base)
             if has_decision:
                 if args.approve and style_audit.get("gate_blockers"):
                     raise ValueError("COPY_AUDIT_BLOCKED: " + "; ".join(style_audit["gate_blockers"]))
-                research_base = graphic_brief.resolve_research_project(project, brief_doc, root=ROOT)
-                research = preresearch.check(research_base)
                 if not research["ok"] and not preresearch.can_co_sign_with_copy(research):
                     raise ValueError(
                         f"PRECOPY_RESEARCH_REQUIRED: {research['state']}: {research['detail']}")
@@ -542,6 +446,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     if not grill.get("ok"):
                         raise ValueError(
                             f"CREATOR_GRILL_REQUIRED: {grill.get('status')}: {'; '.join(grill.get('blockers') or [])}")
+                if args.approve:
+                    writing = graphic_brief.writing_context_state(project, brief_doc, root=ROOT)
+                    if not writing["ok"]:
+                        raise ValueError("WRITING_CONTEXT_REQUIRED: " + "; ".join(writing["blockers"]))
                 status_value = "APPROVED" if args.approve else "CHANGES_REQUESTED"
                 reviewed_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
                 if args.approve and not research["ok"] and preresearch.can_co_sign_with_copy(research):
@@ -558,9 +466,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     reviewer=args.reviewer,
                     opinion=args.opinion,
                     reviewed_at=reviewed_at,
+                    brief=brief_doc,
+                    research_sha256=research.get("artifacts_sha256"),
                 )
                 action = "APPROVAL_RECORDED" if args.approve else "CHANGES_REQUESTED_RECORDED"
-            gate = copy_review.delivery_review_status(project, brief=brief_doc, root=ROOT)
+            gate = copy_review.delivery_review_status(
+                project, brief=brief_doc, research_sha256=research.get("artifacts_sha256"), root=ROOT,
+            )
         else:
             style_audit = _read_style_audit(project, track="video")
             if has_decision:

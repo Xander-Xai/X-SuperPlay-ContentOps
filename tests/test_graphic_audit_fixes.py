@@ -190,9 +190,13 @@ class GraphicAuditFixesTests(unittest.TestCase):
             csdn_dir = root / "csdn"
             csdn_dir.mkdir()
             (csdn_dir / "article.md").write_text("# Test\n\nBody\n", encoding="utf-8")
+            executed = []
 
             def _stub(argv, *, session=None):
-                return 2 if "--execute" in argv else 0
+                if "--execute" in argv:
+                    executed.append(session)
+                    return 2
+                return 0
 
             fake_pw_mod = types.ModuleType("playwright.sync_api")
 
@@ -203,7 +207,7 @@ class GraphicAuditFixesTests(unittest.TestCase):
             fake_pw_mod.sync_playwright = _fake_sync_pw
 
             @contextlib.contextmanager
-            def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False):
+            def _fake_bridge(pw, *, open_url="about:blank", refresh_token=False, profile_dir=None):
                 yield {"token": "tok", "ext_id": "ext", "context": object()}
 
             with patch.object(batch_deliver, "MODULES", {"csdn": types.SimpleNamespace(main=_stub)}), \
@@ -212,6 +216,8 @@ class GraphicAuditFixesTests(unittest.TestCase):
                     patch.dict(sys.modules, {"playwright.sync_api": fake_pw_mod}):
                 rc = batch_deliver.main(["--root", str(root), "--platforms", "csdn", "--execute"])
             self.assertEqual(rc, 2)
+            self.assertEqual(len(executed), 1)
+            self.assertIsNotNone(executed[0])
             receipt = json.loads((root / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
             fb = receipt["results"][0]["manual_fallback"]
             self.assertIsNotNone(fb)

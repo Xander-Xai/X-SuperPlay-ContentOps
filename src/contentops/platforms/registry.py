@@ -388,77 +388,65 @@ def validate_registry(root: Path) -> List[str]:
 
 
 _SCRIPT_EFFECTS = {
-    "wechat_draft.py": "draft",
     "wechat_metrics.py": "metrics",
     "bilibili_metrics.py": "public_metrics",
-    "x_post.py": "manual_package",
-    "x_deliver.py": "manual_package",
-    "gzh_deliver.py": "draft",
-    "zhihu_deliver.py": "draft",
-    "csdn_deliver.py": "draft",
     "video_deliver.py": "upload-video",
 }
 
 
 def workflow_routes(root: Path, platform_id: str = "") -> List[Dict[str, Any]]:
-    """Point each platform at the tracked command named by its registry owner.
+    """Describe tracked routes and their independent registry evidence status."""
+    from . import graphic_specs
 
-    The owner field is the only route table. This function never runs a command,
-    never sets production_ready, and never declares a skill. A row whose owner
-    names no existing script is connected=false.
-    """
+    root = Path(root)
     platforms = load_platforms(root)
-    wanted = [platform_id] if platform_id else list(platforms)
-    if platform_id and platform_id not in platforms:
+    try:
+        graphic_ids = graphic_specs.platform_ids()
+    except graphic_specs.SpecError as exc:
+        raise RegistryError("GRAPHIC_SPEC_UNAVAILABLE", str(exc)) from exc
+    known_platforms = dict.fromkeys((*platforms, *graphic_ids))
+    if platform_id and platform_id not in known_platforms:
         raise RegistryError("PLATFORM_UNKNOWN", platform_id)
+    wanted = [platform_id] if platform_id else known_platforms
     routes: List[Dict[str, Any]] = []
     for name in wanted:
-        entry = platforms[name]
+        entry = platforms.get(name)
         commands = []
-        for part in entry.owner.split(","):
+        delivery_script = graphic_specs.GRAPHIC_DELIVERY_SCRIPTS.get(name)
+        delivery_exists = bool(delivery_script and (root / "scripts" / delivery_script).is_file())
+        if delivery_exists:
+            commands.append({
+                "script": f"scripts/{delivery_script}",
+                "effect": "manual_package_or_draft" if name == "x" else "draft",
+                "requires_execute": True,
+            })
+        for part in entry.owner.split(",") if entry else ():
             script = part.strip()
             if not script.startswith("scripts/") or not script.endswith(".py"):
                 continue
-            if not (Path(root) / script).is_file():
+            if not (root / script).is_file():
                 continue
             effect = _SCRIPT_EFFECTS.get(Path(script).name, "describe")
+            if delivery_script and effect != "metrics":
+                continue
             commands.append({
                 "script": script,
                 "effect": effect,
-                "requires_execute": effect != "manual_package",
+                "requires_execute": True,
             })
-        if not commands and (Path(root) / "scripts" / "graphic_deliver.py").is_file():
-            from . import graphic_specs
-            try:
-                bridged = any(
-                    channel.get("kind") == "browser_bridge"
-                    for channel in graphic_specs.channels(name)
-                )
-            except (graphic_specs.SpecError, KeyError):
-                bridged = False
-            if bridged:
-                script_path = (
-                    "scripts/csdn_deliver.py"
-                    if name == "csdn" and (Path(root) / "scripts" / "csdn_deliver.py").is_file()
-                    else "scripts/graphic_deliver.py"
-                )
-                commands.append({
-                    "script": script_path,
-                    "effect": "draft",
-                    "requires_execute": True,
-                })
         routes.append({
             "schema": "contentops.platform-workflow-route/v1",
             "platform_id": name,
-            "status": entry.status,
-            "publish_mode": entry.publish_mode,
-            "metrics": entry.metrics,
+            "registry_row": entry is not None,
+            "status": entry.status if entry else "UNREGISTERED",
+            "publish_mode": entry.publish_mode if entry else "NOT_IMPLEMENTED",
+            "metrics": entry.metrics if entry else "NONE",
             "commands": commands,
-            "connected": bool(commands),
+            "connected": delivery_exists if delivery_script else bool(commands),
             "publish_authorized": False,
             "production_ready": False,
             "skill_declared": False,
-            "not_claimed": entry.not_claimed,
+            "not_claimed": entry.not_claimed if entry else "Delivery specification only; no registry acceptance.",
         })
     return routes
 

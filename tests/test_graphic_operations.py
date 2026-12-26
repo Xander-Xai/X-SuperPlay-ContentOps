@@ -1,5 +1,7 @@
 import json
 import sys
+import csv
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -76,6 +78,36 @@ class GraphicOperationsTest(unittest.TestCase):
             self.assertEqual(target["publication_status"], "PUBLISHED_RECEIPT_RECORDED")
             self.assertEqual(target["workflow"]["stage"], "AWAITING_PUBLISHED_AT")
             self.assertEqual(target["metric_windows"], {})
+
+    def test_x_longform_report_and_timed_backfill_reconcile(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = batch()
+            row = next(r for r in plan["targets"] if r["platform"] == "x")
+            row.update(project="projects/_local/batch/x", content_id="x-unit", content_format="article")
+            project = root / row["project"]
+            native = project / "longform/x-unit.json"
+            native.parent.mkdir(parents=True)
+            native_record = {"content_id": row["content_id"], "account_slug": row["account"],
+                             "status": operations.x_tables.PENDING_STATUS, "status_url": URLS["x"],
+                             "publication_reported_at": STAMP, "publication_evidence": "USER_REPORTED_UNVERIFIED"}
+            native.write_text(json.dumps(native_record), encoding="utf-8")
+            with patch.object(operations.x_account, "account_for", return_value={
+                "slug": row["account"], "publication": {"handle": "review_test"},
+            }):
+                target = lambda report: next(t for t in report["targets"] if t["content_id"] == "x-unit")
+                pending = target(operations.report(plan, [], [], [], STAMP, root=root))
+                self.assertEqual(pending["workflow"]["stage"], "AWAITING_PUBLISHED_AT")
+                operations.backfill.record_backfill({
+                    "platform": "x", "content_id": row["content_id"], "account_handle": "review_test",
+                    "post_url": URLS["x"], "confirmed_by": "Fixture", "published_at": PUBLISHED,
+                }, project / "receipts/publish_backfill", now=learning._date(STAMP))
+                timed = target(operations.report(plan, [], [], [], STAMP, root=root))
+                self.assertEqual(timed["workflow"]["stage"], "AWAITING_METRICS")
+                native_record["status_url"] = URLS["x"].replace("99", "222")
+                native.write_text(json.dumps(native_record), encoding="utf-8")
+                conflict = target(operations.report(plan, [], [], [], STAMP, root=root))
+                self.assertEqual(conflict["workflow"]["stage"], "RECONCILE_PUBLICATION")
 
     def test_manifest_daily_brief_reconciles_receipt_and_keeps_blockers(self):
         with TemporaryDirectory() as tmp:
@@ -215,6 +247,57 @@ class GraphicOperationsTest(unittest.TestCase):
             p, [snapshot(p, observed_at="2026-12-21T13:00:00+08:00")], learning._date(STAMP), *operations.KPI["x"])
         self.assertEqual(lifecycle["windows"]["T+24H"], "INVALID_SNAPSHOT")
         self.assertEqual(samples, [])
+
+    def test_metrics_review_binds_backfill_scope_and_current_observations(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            plan = batch()
+            row = plan["targets"][0]
+            row.update(project="projects/_local/batch/target", content_id="fixture-1",
+                       content_format="article", experiment_id="exp-one")
+            manifest = root / "projects/_local/batch/daily-manifest.json"
+            receipt_root = root / row["project"] / "receipts/publish_backfill"
+            operation = post(row["platform"], row["account"], row["content_id"])
+            operations.backfill.record_backfill({
+                "platform": row["platform"], "content_id": row["content_id"],
+                "account_handle": row["platform_account"], "post_url": operation["post_url"],
+                "confirmed_by": "Fixture", "published_at": operation["published_at"],
+            }, receipt_root, now=learning._date(STAMP))
+            manifest.write_text(json.dumps(plan), encoding="utf-8")
+            directory = root / ".local/native-metrics"
+            directory.mkdir(parents=True)
+            readings = snapshot(operation)
+
+            def write_readings():
+                with (directory / "metric-snapshots.csv").open("w", newline="", encoding="utf-8") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=learning.SNAPSHOT_COLUMNS)
+                    writer.writeheader()
+                    writer.writerow(readings)
+
+            write_readings()
+            later = (learning._date(STAMP) + timedelta(days=9)).isoformat()
+            pending = operations.load_report(plan, directory, None, later, root=root)["targets"][0]
+            self.assertEqual(pending["metric_windows"], {
+                "T+24H": "ORGANIC_OBSERVATION_RECORDED", "T+72H": "WINDOW_MISSED", "T+7D": "WINDOW_MISSED",
+            })
+            self.assertEqual(pending["workflow"]["stage"], "AWAITING_METRICS_REVIEW")
+            self.assertEqual(pending["metrics"]["groups"][0]["sample_count"], 1)
+            with patch.object(daily, "plan", return_value=plan):
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    daily.metrics_review(root, manifest, row["platform"], row["account"], "Fixture",
+                                         "https://example.org/wrong", pending["metric_windows"],
+                                         metrics_dir=directory, as_of=later, confirm=True)
+                daily.metrics_review(root, manifest, row["platform"], row["account"], "Fixture",
+                                     operation["post_url"], pending["metric_windows"],
+                                     metrics_dir=directory, as_of=later, confirm=True)
+            recorded = json.loads(manifest.read_text(encoding="utf-8"))
+            verified = operations.load_report(recorded, directory, None, later, root=root)["targets"][0]
+            self.assertEqual(verified["workflow"]["stage"], "REVIEWED")
+            readings["views_or_reads"] = "150"
+            write_readings()
+            revised = operations.load_report(recorded, directory, None, later, root=root)["targets"][0]
+            self.assertEqual(revised["metric_windows"], pending["metric_windows"])
+            self.assertEqual(revised["workflow"]["stage"], "AWAITING_METRICS_REVIEW")
 
     def test_weibo_comment_source_accepts_public_id_query_only(self):
         row = {"account": daily.ACCOUNTS[0], "platform": "weibo", "topic": "agent", "reviewer": "fixture",

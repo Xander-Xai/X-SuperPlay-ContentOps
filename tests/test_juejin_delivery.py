@@ -11,6 +11,7 @@ from contentops.platforms.juejin_delivery import (
     DEFAULT_PROFILE_DIR,
     extract_local_markdown_images,
     find_ai_cliches,
+    juejin_draft_readback_ok,
     render_juejin_preview_html,
     validate_juejin_package,
 )
@@ -123,7 +124,7 @@ def test_juejin_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> Non
     finally:
         juejin_deliver.delivery_gate.authorize_delivery = old
     assert rc == 2
-    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "delivery_gate"
 
 
@@ -169,9 +170,9 @@ def test_juejin_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path:
         draft_attempts.ATTEMPT_ROOT = tmp_path / "attempts"
         with contextlib.redirect_stdout(io.StringIO()):
             first_rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
-            first = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+            first = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
             second_rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover), "--execute"])
-            second = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+            second = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     finally:
         juejin_deliver.probe_juejin_login = saved["probe"]
         juejin_deliver.push_juejin_draft = saved["push"]
@@ -218,7 +219,7 @@ def test_juejin_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> Non
     with contextlib.redirect_stdout(io.StringIO()):
         rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED"
     assert receipt["failed_stage"] == "brief_check"
     assert any(b.startswith("ACCOUNT_NOT_ALLOWED") for b in receipt["blockers"])
@@ -228,7 +229,7 @@ def test_juejin_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> Non
     with contextlib.redirect_stdout(io.StringIO()):
         rc = juejin_deliver.main(["--project", str(tmp_path), "--cover", str(cover)])
     assert rc == 2
-    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert any(b.startswith("PUBLISH_AUTHORIZED_CLAIM_REFUSED") for b in receipt["blockers"])
     assert receipt["published"] is False
 
@@ -240,9 +241,25 @@ def test_juejin_blocks_legacy_x_account_and_publish_claim(tmp_path: Path) -> Non
             "--project", str(tmp_path), "--cover", str(cover), "--require-upstream-review",
         ])
     assert rc == 2
-    receipt = json.loads((tmp_path / "juejin-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((tmp_path / "juejin-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert receipt["failed_stage"] == "upstream_review"
     assert receipt["upstream_gate"] == "BLOCKED"
+
+
+def test_reconcile_readback_accepts_existing_draft_without_tags() -> None:
+    readback = {
+        "title": "Orca 值不值得装？",
+        "dom_md_len": 5200,
+        "cover_image": "https://cdn.example/cover.webp",
+        "brief_content": "digest",
+        "category_id": "6809637773935378440",
+        "tag_ids": [],
+    }
+    assert juejin_draft_readback_ok(readback, title="Orca 值不值得装？", min_md_len=5000) is True
+    assert juejin_draft_readback_ok(
+        {**readback, "title": "other"}, title="Orca 值不值得装？", min_md_len=5000) is False
+    assert juejin_draft_readback_ok(
+        {**readback, "cover_image": ""}, title="Orca 值不值得装？", min_md_len=5000) is False
 
 
 if __name__ == "__main__":
@@ -258,6 +275,7 @@ if __name__ == "__main__":
         ("test_juejin_execute_refuses_when_delivery_gate_denies", test_juejin_execute_refuses_when_delivery_gate_denies, True),
         ("test_juejin_execute_routes_through_draft_attempt_and_blocks_replay", test_juejin_execute_routes_through_draft_attempt_and_blocks_replay, True),
         ("test_juejin_blocks_legacy_x_account_and_publish_claim", test_juejin_blocks_legacy_x_account_and_publish_claim, True),
+        ("test_reconcile_readback_accepts_existing_draft_without_tags", test_reconcile_readback_accepts_existing_draft_without_tags, False),
     ]:
         if needs_tmp:
             with tempfile.TemporaryDirectory() as td:

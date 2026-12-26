@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -93,18 +94,21 @@ def test_codex_wins_without_hitting_minimax_or_html(tmp_path: Path) -> None:
     assert receipt["dimensions"] == [1600, 900]
 
 
-def test_diagram_defaults_to_html_directly(tmp_path: Path) -> None:
+def test_diagram_walks_same_codex_minimax_html_chain(tmp_path: Path) -> None:
     cfg = _copy_config(tmp_path)
     out = tmp_path / "arch.png"
     called: list[str] = []
+
+    def _fail(provider):
+        def _run(**kw):
+            called.append(provider)
+            return {"ok": False, "code": f"{provider.upper()}_FAILED", "detail": "test"}
+        return _run
 
     def _ok_html(**kw):
         called.append("html")
         _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
         return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "local_zero_cost"}
-
-    def _unexpected(**_kw):
-        raise AssertionError("diagrams must not hit AI image generators in auto mode")
 
     receipt = image_router.generate_graphic_image(
         platform="csdn",
@@ -112,11 +116,12 @@ def test_diagram_defaults_to_html_directly(tmp_path: Path) -> None:
         prompt="StateGraph with GovernedChatOpenAI",
         out_path=out,
         config_path=cfg,
-        runners={"codex": _unexpected, "minimax": _unexpected, "html": _ok_html},
+        runners={"codex": _fail("codex"), "minimax": _fail("minimax"), "html": _ok_html},
     )
-    assert called == ["html"]
+    assert called == ["codex", "minimax", "html"]
+    assert receipt["requested_order"] == ["codex", "minimax", "html"]
     assert receipt["provider_used"] == "html"
-    assert receipt["fallback_triggered"] is False
+    assert receipt["fallback_triggered"] is True
 
 
 def test_rejected_strategy_is_skipped_and_record_outcome_persists(tmp_path: Path) -> None:
@@ -177,14 +182,16 @@ def test_visual_review_binds_to_image_digest_and_invalidates_on_edit(tmp_path: P
         _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
         return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "local_zero_cost"}
 
+    def _fail(**kw):
+        return {"ok": False, "code": "TEST_FAIL", "detail": "test"}
+
     image_router.generate_graphic_image(
         platform="zhihu",
-        asset_kind="cover",
-        prompt="Clean cover",
+        asset_kind="diagram",
+        prompt="Clean diagram card",
         out_path=out,
         config_path=cfg,
-        mode="html",
-        runners={"html": _ok_html},
+        runners={"codex": _fail, "minimax": _fail, "html": _ok_html},
     )
     before = image_router.visual_review_state(out)
     assert before is not None and not before["ok"] and before["status"] == "NOT_REVIEWED"
@@ -246,3 +253,298 @@ def test_html_fallback_absorbs_wide_cover_1x1_safe_zone() -> None:
     assert image_router.find_forbidden_image_labels(standard) == []
     assert image_router._skill_for_html_asset("cover", "tech-diagram-card", cfg) == "editorial-light-cover"
     assert image_router._skill_for_html_asset("diagram", "tech-diagram-card", cfg) == "tech-diagram-card"
+
+
+def test_ai_first_cover_cannot_be_shortcut_to_html(tmp_path: Path) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "cover.png"
+    called: list[str] = []
+
+    def _ok(provider: str):
+        def _run(**kw):
+            called.append(provider)
+            _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+            return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "test"}
+        return _run
+
+    receipt = image_router.generate_graphic_image(
+        platform="wechat_article",
+        asset_kind="cover",
+        prompt="Cover",
+        out_path=out,
+        mode="html",
+        config_path=cfg,
+        runners={"codex": _ok("codex"), "minimax": _ok("minimax"), "html": _ok("html")},
+    )
+    assert called == ["codex"]
+    assert receipt["provider_used"] == "codex"
+    assert receipt["requested_order"] == ["codex", "minimax", "html"]
+    assert receipt["expected_order"] == ["codex", "minimax", "html"]
+    assert receipt["override_requested"] is True
+    assert receipt["override_applied"] is False
+
+
+def test_provider_order_override_ignored_for_cover(tmp_path: Path) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "cover.png"
+    called: list[str] = []
+
+    def _fail(**kw):
+        called.append("codex")
+        return {"ok": False, "code": "CODEX_FAILED", "detail": "test"}
+
+    def _ok_minimax(**kw):
+        called.append("minimax")
+        _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+        return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "test"}
+
+    receipt = image_router.generate_graphic_image(
+        platform="wechat_article",
+        asset_kind="cover",
+        prompt="Cover",
+        out_path=out,
+        provider_order=["html"],
+        config_path=cfg,
+        runners={"codex": _fail, "minimax": _ok_minimax, "html": _fail},
+    )
+    assert called == ["codex", "minimax"]
+    assert receipt["provider_used"] == "minimax"
+    assert receipt["requested_order"] == ["codex", "minimax", "html"]
+    assert receipt["fallback_triggered"] is True
+
+
+def test_legacy_html_bypass_receipt_is_rejected_by_gate(tmp_path: Path) -> None:
+    import hashlib
+
+    out = tmp_path / "cover.png"
+    _write_fake_png(out)
+    digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    receipt = {
+        "schema": image_router.RECEIPT_SCHEMA,
+        "ok": True,
+        "platform": "wechat_article",
+        "asset_kind": "cover",
+        "mode": "html",
+        "requested_order": ["html"],
+        "provider_used": "html",
+        "strategy_id": "editorial-light-swiss-html",
+        "sha256": digest,
+        "dimensions": [1600, 900],
+    }
+    out.with_suffix(".png.receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+    review = {
+        "schema": image_router.VISUAL_REVIEW_SCHEMA,
+        "status": "APPROVED",
+        "image_sha256": digest,
+        "reviewer": "Owner",
+        "opinion": "looks fine",
+        "reviewed_at": "2026-12-25T00:00:00Z",
+    }
+    out.with_suffix(f".png.review-{digest}.json").write_text(json.dumps(review), encoding="utf-8")
+    state = image_router.visual_review_state(out)
+    assert state is not None
+    assert state["ok"] is False
+    assert state["status"] == "PROVIDER_CHAIN_BYPASSED"
+    assert state["chain_policy"]["status"] == "PROVIDER_CHAIN_BYPASSED"
+    try:
+        image_router.record_visual_review(out, reviewer="Owner", opinion="x", status="APPROVED")
+    except ValueError as exc:
+        assert "PROVIDER_CHAIN_BYPASSED" in str(exc)
+    else:
+        raise AssertionError("bypassed receipt must not be reviewable")
+
+
+def test_legit_auto_fallback_passes_chain_policy(tmp_path: Path) -> None:
+    cfg = _copy_config(tmp_path)
+    out = tmp_path / "cover.png"
+
+    def _fail(**kw):
+        return {"ok": False, "code": "X", "detail": "fail"}
+
+    def _ok_html(**kw):
+        _write_fake_png(kw["out_path"], (kw["width"], kw["height"]))
+        return {"ok": True, "dimensions": [kw["width"], kw["height"]], "billing": "local_zero_cost"}
+
+    image_router.generate_graphic_image(
+        platform="zhihu",
+        asset_kind="cover",
+        prompt="Cover",
+        out_path=out,
+        config_path=cfg,
+        runners={"codex": _fail, "minimax": _fail, "html": _ok_html},
+    )
+    image_router.record_visual_review(out, reviewer="Owner", opinion="ok", status="APPROVED")
+    state = image_router.visual_review_state(out)
+    assert state["ok"] is True
+    assert state["status"] == "APPROVED"
+    assert state["chain_policy"]["status"] == "SATISFIED"
+
+
+def test_windows_cmd_shim_resolves_to_direct_node_entry(tmp_path: Path) -> None:
+    from contentops.media import transport
+
+    root = tmp_path / "npm-global"
+    dist = root / "node_modules" / "mmx-cli" / "dist"
+    dist.mkdir(parents=True)
+    entry = dist / "mmx.mjs"
+    entry.write_text("// stub", encoding="utf-8")
+    node = root / "node.exe"
+    node.write_bytes(b"")
+    shim = root / "mmx.cmd"
+    shim.write_text("@echo off\n", encoding="utf-8")
+
+    direct = transport._direct_launcher_after_cmd_shim(str(shim))
+    assert direct == [str(node), str(entry)]
+    assert transport._direct_launcher_after_cmd_shim(str(root / "mmx")) is None
+
+
+def test_minimax_provider_uses_out_dir_and_reads_canonical_path(tmp_path: Path, monkeypatch) -> None:
+    import process_utils
+
+    out = tmp_path / "cover.png"
+
+    def fake_hidden_run(cmd, **kw):
+        assert "--out" not in cmd
+        assert "--out-dir" in cmd
+        work = Path(cmd[cmd.index("--out-dir") + 1])
+        src = work / "image-deadbeef00000000.jpg"
+        _write_fake_png(src, (800, 400))
+
+        class _Proc:
+            returncode = 0
+            stdout = json.dumps({"canonical_path": str(src)})
+            stderr = ""
+
+        return _Proc()
+
+    monkeypatch.setattr(process_utils, "hidden_run", fake_hidden_run)
+    monkeypatch.setattr(image_router.shutil, "which", lambda name: "mmx" if name == "mmx" else None)
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-only-not-a-credential")
+
+    res = image_router._run_minimax_provider(
+        prompt="p", out_path=out, width=1600, height=900, skill_hint="",
+    )
+    assert res["ok"] is True
+    assert res["billing"] == "minimax_mplan_included_only"
+    assert out.is_file()
+    assert not list(tmp_path.glob(".mmx-tmp-*"))
+
+
+def test_cover_overlay_html_carries_exact_title_text() -> None:
+    cfg = image_router.load_strategy_config()
+    html_doc = image_router._render_cover_overlay_html(
+        image_data_uri="data:image/png;base64,AAAA",
+        title="Orca 值不值得装？",
+        subtitle="15 篇一线记录的 5 个真坑与一笔 Token 账",
+        kicker="AI 新物种 · Orca",
+        width=1800,
+        height=766,
+        visual=cfg.get("visual_defaults") or {},
+        skill_hint=image_router._load_skill_hint("editorial-light-cover", cfg),
+    )
+    assert "Orca 值不值得装？" in html_doc
+    assert "15 篇一线记录的 5 个真坑与一笔 Token 账" in html_doc
+    assert "AI 新物种 · Orca" in html_doc
+    assert "data:image/png;base64,AAAA" in html_doc
+    assert image_router.find_forbidden_image_labels(html_doc) == []
+
+
+def test_diagram_overlay_html_carries_exact_title_and_subtitle() -> None:
+    cfg = image_router.load_strategy_config()
+    html_doc = image_router._render_cover_overlay_html(
+        image_data_uri="data:image/png;base64,AAAA",
+        title="别人踩过的 5 个真坑",
+        subtitle="活动中心吞回复 · 默认完全访问 · 卸载残留 Hook",
+        kicker="图 1 · 翻车点",
+        width=1600,
+        height=900,
+        visual=cfg.get("visual_defaults") or {},
+        skill_hint=image_router._load_skill_hint("tech-diagram-card", cfg),
+        asset_kind="diagram",
+    )
+    assert "别人踩过的 5 个真坑" in html_doc
+    assert "活动中心吞回复" in html_doc
+    assert "图 1 · 翻车点" in html_doc
+    assert "data:image/png;base64,AAAA" in html_doc
+    assert image_router.find_forbidden_image_labels(html_doc) == []
+    # Every asset kind now expects the AI-first chain.
+    for kind in ("cover", "diagram", "table", "code_card", "illustration", "scene", "comic"):
+        assert image_router.expected_provider_order(kind, cfg) == ["codex", "minimax", "html"]
+
+
+def test_comic_skill_wired_and_all_skill_directives_fit_minimax_budget() -> None:
+    cfg = image_router.load_strategy_config()
+    comic_template = image_router._skill_prompt_template("knowledge-comic", cfg)
+    comic_refs = image_router._skill_references("knowledge-comic", cfg)
+    assert comic_template
+    assert comic_refs["files"]
+    assert "four beats" in comic_refs["directives"]
+    filled = image_router._apply_skill_template(comic_template, "test story")
+    assert "test story" in filled
+    for skill, prompt in (
+        ("editorial-light-cover", "test cover"),
+        ("article-illustrator-rules", "test illustration"),
+        ("tech-diagram-card", "test diagram"),
+        ("knowledge-comic", "test story"),
+    ):
+        template = image_router._skill_prompt_template(skill, cfg)
+        refs = image_router._skill_references(skill, cfg)
+        assert template, skill
+        assert refs["files"], skill
+        composed = image_router._compose_skill_prompt(
+            template=template, prompt=prompt, directives=refs["directives"], limit=1450,
+        )
+        assert refs["directives"][:40] in composed, skill
+        assert len(composed) <= 1450, skill
+
+
+def test_skill_card_full_text_and_prompt_template_reach_ai_prompt() -> None:
+    cfg = image_router.load_strategy_config()
+    skill_id = image_router._skill_for_html_asset("cover", "article-illustrator-rules", cfg)
+    assert skill_id == "editorial-light-cover"
+    hint = image_router._load_skill_hint(skill_id, cfg)
+    assert "AI 无字底图 Prompt 模板" in hint
+    prompt_template = image_router._skill_prompt_template(skill_id, cfg)
+    assert "no text" in prompt_template.lower()
+    assert "negative space" in prompt_template.lower()
+    filled = image_router._apply_skill_template(prompt_template, "Orca 值不值得装？")
+    assert "Orca 值不值得装？" in filled
+    assert "<主题视觉隐喻>" not in filled
+    # Skill provenance is recorded for audit.
+    assert image_router._skill_rel_path(skill_id, cfg) == "config/graphic/skills/editorial-light-cover.md"
+    assert len(image_router._skill_sha256(skill_id, cfg) or "") == 64
+
+
+def test_vendored_skill_references_are_injected_into_ai_prompt_and_match_manifest() -> None:
+    cfg = image_router.load_strategy_config()
+    refs = image_router._skill_references("editorial-light-cover", cfg)
+    assert len(refs["files"]) >= 8
+    assert all(len(f["sha256"]) == 64 for f in refs["files"])
+    assert "Reference rules" in refs["directives"]
+    assert refs["rules_file"] == "config/graphic/skills/references/compiled/cover-directives.md"
+    template = image_router._skill_prompt_template("editorial-light-cover", cfg)
+    composed = image_router._compose_skill_prompt(
+        template=template, prompt="主题隐喻", directives=refs["directives"],
+        extra="Keep left 40% clean for headline overlay.", limit=1450,
+    )
+    assert "Reference rules" in composed
+    assert "主题隐喻" in composed
+    assert len(composed) <= 1450
+    # Real cover call shape: filled template + directives + canvas line stays in budget.
+    real = image_router._compose_skill_prompt(
+        template=template,
+        prompt="一个人面对五条并行的机器臂工作台，其中一条机器臂被卷曲变长的 Token 账单缠住，桌上只留下一把钥匙",
+        directives=refs["directives"],
+        extra="Canvas target: 1800x766 (cover).",
+        limit=1450,
+    )
+    assert refs["directives"][:40] in real
+    assert len(real) <= 1450
+
+    manifest_path = image_router.ROOT / "config/graphic/skills/references/manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["files"]
+    for item in manifest["files"]:
+        path = image_router.ROOT / "config/graphic/skills/references" / item["local_path"]
+        assert path.is_file(), item["local_path"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"]

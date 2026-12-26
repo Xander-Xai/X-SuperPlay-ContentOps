@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-24T12:00:00+08:00",
+  "verified_at": "2026-12-26T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -109,7 +109,7 @@
       "name": "feat/233-unified-production-rebuild",
       "pr": null,
       "created": "2026-12-03",
-      "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 unpushed commits in the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. This entry records local work preserved for review, not a merged or remote branch; disposition tied to the #232 decision",
+      "purpose": "ARCHIVED SNAPSHOT (HOLD, no PR): 10 commits from the contentops-rebuild worktree; a larger superset of the descoped #232 harness/design-system/director initiative. Pushed to origin as an archive backup branch on 2026-12-26 (previously local-only); not merged; disposition tied to the #232 decision",
       "status": "archived",
       "expires": "2027-02-09"
     },
@@ -533,9 +533,25 @@
       "name": "feat/x-articles-wechatsync-draft",
       "pr": 420,
       "created": "2026-12-24",
-      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration",
-      "status": "active",
+      "purpose": "sync X Articles long-form drafts via wechatsync:x browser bridge with anti-replay guard, readback verification, and Stage 3 batch_deliver integration; merged via PR #420 (squash bf1a62f2)",
+      "status": "merged",
       "expires": "2027-01-23"
+    },
+    {
+      "name": "feat/graphic-account-isolation-image-strategy",
+      "pr": 425,
+      "created": "2026-12-26",
+      "purpose": "isolate per-account WeChatSync/Juejin browser profiles with logged-in identity checks, route every graphic asset kind through codex -> minimax -> html with vendored skill references and knowledge-comic card, and separate preview/attempt delivery receipts from verified receipts",
+      "status": "active",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "archive/easel-v030-only-20261220",
+      "pr": null,
+      "created": "2026-12-26",
+      "purpose": "archive salvage of stash@{0} (2de1864a, 2026-12-20) from the retired feat/x-editorial-v1 branch: unmerged v0.3.0-only Easel engine refactor (remove v0.2.1 rollback paths, slim assemble_easel/easel_engine/resolve_easel, update docs/tests) plus the untracked research/easel-capability-usage-backlog-2026-12-20.md note; deliberate archive, no PR, not merged into main",
+      "status": "archived",
+      "expires": "2027-01-25"
     }
   ]
 }

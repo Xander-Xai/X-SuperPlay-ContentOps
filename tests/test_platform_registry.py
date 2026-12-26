@@ -210,12 +210,24 @@ def test_no_platform_claims_a_verified_host_capability_yet():
 
 
 def test_workflow_routes_connect_tracked_commands_without_publish():
+    from contentops.platforms import graphic_specs
+
     routes = {item["platform_id"]: item for item in workflow_routes(ROOT)}
+    registry = load_platforms(ROOT)
+    assert set(routes) == set(registry) | set(graphic_specs.platform_ids())
+    for platform_id, script in graphic_specs.GRAPHIC_DELIVERY_SCRIPTS.items():
+        route = routes[platform_id]
+        assert route["connected"] is True
+        assert route["registry_row"] is (platform_id in registry)
+        if platform_id not in registry:
+            assert route["status"] == "UNREGISTERED"
+        assert [item["script"] for item in route["commands"] if item["effect"] != "metrics"] == [
+            f"scripts/{script}",
+        ]
+        assert workflow_routes(ROOT, platform_id) == [route]
     wechat = routes["wechat_article"]
-    assert wechat["connected"] is True
     assert {item["script"] for item in wechat["commands"]} == {
         "scripts/gzh_deliver.py",
-        "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
     }
     bilibili = routes["bilibili"]
@@ -226,21 +238,12 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
         "scripts/video_deliver.py",
     ]
     assert routes["xiaohongshu_video"]["publish_authorized"] is False
-    assert [item["script"] for item in routes["zhihu"]["commands"]] == [
-        "scripts/zhihu_deliver.py",
-    ]
-    assert routes["csdn"]["connected"] is True
-    assert [item["script"] for item in routes["csdn"]["commands"]] == [
-        "scripts/csdn_deliver.py",
-    ]
     for item in routes.values():
         assert item["publish_authorized"] is False
         assert item["production_ready"] is False
         assert item["skill_declared"] is False
         for command in item["commands"]:
-            if command["script"] in {"scripts/graphic_deliver.py", "scripts/csdn_deliver.py"}:
-                continue
-            assert command["script"] in load_platforms(ROOT)[item["platform_id"]].owner
+            assert command["script"] not in {"scripts/graphic_deliver.py", "scripts/wechat_draft.py"}
 
 
 def test_precanonical_candidates_are_not_executable():
@@ -285,12 +288,79 @@ def test_graphic_status_carries_the_registry_route():
     assert route["platform_id"] == "wechat_article"
     assert {item["script"] for item in route["commands"]} == {
         "scripts/gzh_deliver.py",
-        "scripts/wechat_draft.py",
         "scripts/wechat_metrics.py",
     }
     assert route["publish_authorized"] is False
     assert payload["production_ready"] is False
     assert payload["publish_authorized"] is False
+
+
+def test_aggregate_status_lists_seven_routes_without_probing_xiaohongshu():
+    import argparse
+    import types
+    from unittest.mock import patch
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import platform_delivery
+    from contentops.platforms import graphic_specs
+
+    with patch.object(platform_delivery, "hidden_run", return_value=types.SimpleNamespace(
+        returncode=0, stdout='{"state": "DESCRIBE_ONLY"}',
+    )) as run, patch.object(platform_delivery, "_emit") as emit:
+        assert platform_delivery.cmd_status(argparse.Namespace(output=None)) == 0
+    payload = emit.call_args.args[0]
+    assert {route["platform_id"] for route in payload["graphic_routes"]} == set(graphic_specs.platform_ids())
+    assert payload["registry"]["total_rows"] == len(load_platforms(ROOT))
+    assert list(payload["workflows"]) == ["gzh", "x"]
+    assert [call.args[0][-2] for call in run.call_args_list] == ["gzh", "x"]
+    assert platform_delivery._bridge_adapter("wechat_article") == ""
+    assert platform_delivery._bridge_adapter("juejin") == ""
+    assert platform_delivery._bridge_adapter("x") == "x"
+    capabilities = {item["platform_id"]: item for item in payload["adapter"]["capability_matrix"]}
+    assert all(item["api_publish_path"] is False for item in capabilities.values())
+    assert capabilities["wechat_article"]["api_draft_path"] is True
+    assert capabilities["x"]["channels"] == ["wechatsync:x"]
+    assert {"juejin", "toutiao", "weibo"}.isdisjoint(platform_delivery.mc.EXTRA_DELIVERY_CHANNELS)
+
+
+def test_bridge_auth_uses_selected_profile_and_filters_diagnostics():
+    import argparse
+    from contextlib import contextmanager, nullcontext
+    import types
+    from unittest.mock import patch
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import platform_delivery
+
+    scope = []
+
+    @contextmanager
+    def session(_pw, *, profile_dir):
+        scope.append(profile_dir)
+        print("hidden browser diagnostic")
+        yield {"token": "synthetic"}
+
+    api = types.ModuleType("playwright.sync_api")
+    api.Error = RuntimeError
+    api.sync_playwright = lambda: nullcontext(object())
+    slug = "x-superplay-1024"
+    args = argparse.Namespace(platforms="x,juejin,unknown", account=slug, timeout=7000, output=None)
+    with patch.dict(sys.modules, {"playwright.sync_api": api}), patch.object(
+        platform_delivery, "CLI_ENTRY", REGISTRY_DIR / "platforms.json",
+    ), patch.object(platform_delivery.wcs_bridge, "bridge_session", session), patch.object(
+        platform_delivery.wcs_bridge, "run_cli", return_value={
+            "stdout": '{"isAuthenticated": true, "username": "hidden account"}',
+            "stderr": "hidden output", "returncode": 0, "bridge_connected": True,
+        },
+    ) as run, patch.object(platform_delivery, "_emit") as emit:
+        assert platform_delivery.cmd_auth(args) == 1
+    assert scope == [platform_delivery.account_profiles.wechatsync_profile_dir(slug)]
+    run.assert_called_once_with(["auth", "x"], token="synthetic", timeout_ms=7000)
+    payload = emit.call_args.args[0]
+    assert payload["probed"] == payload["logged_in"] == 1
+    assert payload["network_called"] is True
+    assert [row["state"] for row in payload["results"]] == ["LOGGED_IN", "NO_BRIDGE_CHANNEL", "UNKNOWN_PLATFORM"]
+    assert "hidden" not in json.dumps(payload)
 
 
 def test_video_workflow_lists_every_video_platform_without_publish():
@@ -355,6 +425,8 @@ def main() -> int:
         test_precanonical_candidates_are_not_executable,
         test_unknown_platform_route_is_refused,
         test_graphic_status_carries_the_registry_route,
+        test_aggregate_status_lists_seven_routes_without_probing_xiaohongshu,
+        test_bridge_auth_uses_selected_profile_and_filters_diagnostics,
         test_video_workflow_lists_every_video_platform_without_publish,
     )
     failures = []

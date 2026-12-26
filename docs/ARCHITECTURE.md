@@ -3,6 +3,7 @@
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds `src/contentops/platforms/account_profiles.py` for per-account browser profiles and logged-in identity matching; `image_router` loads the skill card, vendored references and compiled directives into prompts and HTML rule checks; `graphic_brief.write_delivery_receipt` separates preview/attempt receipts from verified ones.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `src/contentops/graphic/image_router.py`, `src/contentops/graphic/browser_runtime.py`, `src/contentops/workflow/creator_grill.py`, `scripts/batch_deliver.py`, and `scripts/draft_attempts.py`; isolates Juejin profile from WeChatSync and keeps legacy bulk/dispatch fail-closed.
 > Last verified: 2026-12-22, PR #404 (`28e1ef58`). Legacy bulk and dispatch paths preserve gate refusals and block allowed drafts before transport. `graphic_specs` reads `pack_projection` separately from `native_format` and exposes `allowed_accounts`.
 >

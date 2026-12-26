@@ -39,8 +39,7 @@ def _probe_wechatsync(root: Path) -> dict[str, Any]:
     ext_dir = root / ".runtime" / "wechatsync-ext"
     profile_dir = root / ".runtime" / "wechatsync-browser"
     cli_entry = root / ".runtime" / "multichannel-tools" / "node_modules" / "@wechatsync" / "cli" / "dist" / "index.js"
-    token_file = root / ".runtime" / "wechatsync-token.txt"
-    config_file = root / ".runtime" / "wechatsync-config" / "config.json"
+    runtime_dir = root / ".runtime"
 
     ext_ok = False
     ext_version = ""
@@ -55,9 +54,9 @@ def _probe_wechatsync(root: Path) -> dict[str, Any]:
     playwright_ok = _module_available("playwright")
     chromium_ok = bool(wcs_bridge._resolve_chromium_executable())
     profile_ok = profile_dir.is_dir()
-    token_cached = bool(token_file.is_file() and token_file.read_text(encoding="utf-8", errors="ignore").strip())
-    if not token_cached and config_file.is_file():
-        token_cached = '"token"' in config_file.read_text(encoding="utf-8", errors="ignore")
+    token_cached = (runtime_dir / "wechatsync-token.txt").is_file() or any(
+        candidate.is_file() for candidate in runtime_dir.glob("wechatsync-token-*.txt")
+    )
 
     blockers: list[str] = []
     if not ext_ok:

@@ -334,6 +334,12 @@ jobs:
       - name: Run daily batch delivery tests
         run: python -m pytest tests/test_batch_deliver.py -q
 
+      - name: Run account profile isolation tests
+        run: python -m pytest tests/test_account_profiles.py -q
+
+      - name: Run WeChat bridge channel tests
+        run: python -m pytest tests/test_gzh_bridge_channel.py -q
+
       - name: Run workflow review-link tests
         run: python -m pytest tests/test_workflow_review_links.py -q
 

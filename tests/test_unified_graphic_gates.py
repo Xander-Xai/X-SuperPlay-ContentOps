@@ -232,7 +232,7 @@ def test_weibo_pack_includes_non_null_gate(tmp_path: Path) -> None:
     )
     rc = weibo_deliver.main(["pack", "--project", str(wb_dir)])
     assert rc == 0
-    receipt = json.loads((wb_dir / "receipts" / "weibo-delivery-receipt.json").read_text(encoding="utf-8"))
+    receipt = json.loads((wb_dir / "receipts" / "weibo-delivery-receipt-preview.json").read_text(encoding="utf-8"))
     assert isinstance(receipt.get("gate"), dict)
     assert receipt["gate"]["outcome"] == "DRAFT_ONLY"
     assert receipt["upstream_gate"] == "APPROVED"
@@ -253,7 +253,7 @@ def test_gzh_missing_validator_allows_preview_but_blocks_execute(tmp_path: Path)
     with patch.object(gzh_deliver, "VALIDATOR", missing), patch.object(gzh_deliver, "WRAP_PREVIEW", missing):
         rc_dry = gzh_deliver.main(["--project", str(proj)])
         assert rc_dry == 0
-        dry_receipt = json.loads((proj / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        dry_receipt = json.loads((proj / "gzh-delivery-receipt-preview.json").read_text(encoding="utf-8"))
         assert dry_receipt["status"] == "PREVIEW_ONLY"
         assert dry_receipt["validator_status"] == "MISSING"
         assert dry_receipt["execute_allowed"] is False
@@ -263,7 +263,7 @@ def test_gzh_missing_validator_allows_preview_but_blocks_execute(tmp_path: Path)
 
         rc_exec = gzh_deliver.main(["--project", str(proj), "--execute"])
         assert rc_exec == 2
-        exec_receipt = json.loads((proj / "gzh-delivery-receipt.json").read_text(encoding="utf-8"))
+        exec_receipt = json.loads((proj / "gzh-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
         assert exec_receipt["failed_stage"] == "html_validate"
 
 
@@ -341,7 +341,7 @@ def test_x_deliver_sanitizes_receipt_and_enforces_flags(tmp_path: Path) -> None:
     assert receipt["status"] == "AWAITING_HUMAN_REVIEW"
     assert receipt["handoff_ready"] is False
     assert receipt["gate"]["outcome"] == "MANUAL_ONLY"
-    disk = json.loads((proj / "deliveries" / "20261223-x" / "x-delivery-receipt.json").read_text(encoding="utf-8"))
+    disk = json.loads((proj / "deliveries" / "20261223-x" / "x-delivery-receipt-attempt.json").read_text(encoding="utf-8"))
     assert str(proj.resolve()) not in json.dumps(disk, ensure_ascii=False)
     assert disk["preview_html"].startswith("project://")
 
@@ -355,12 +355,12 @@ def test_copy_review_cli_accepts_nested_delivery_path() -> None:
             assert resolved == sample.resolve()
 
 
-def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: Path) -> None:
+def test_graphic_operations_requires_verified_delivery_after_batch_review(tmp_path: Path) -> None:
     research_dir = tmp_path / "projects" / "_local" / "b1" / "research"
     target_dir = tmp_path / "projects" / "_local" / "b1" / "targets" / "csdn"
     _seed_research(research_dir, approve=True)
     _seed_target(target_dir, "csdn", "../../research")
-    (target_dir / "csdn-delivery-receipt.json").write_text(
+    (target_dir / "csdn-delivery-receipt-preview.json").write_text(
         json.dumps({
             "platform": "csdn",
             "account_slug": "x-superplay-future-intelligence",
@@ -393,8 +393,7 @@ def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: P
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/b1/research",
     )
-    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["stage"] == "AWAITING_DELIVERY", wf
 
 
 def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -> None:
@@ -533,16 +532,6 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         "post_copy": {"parts": ["Concise verified X post."]},
     }, ensure_ascii=False), encoding="utf-8")
     (target_dir / "deliveries" / "20261224-x").mkdir(parents=True, exist_ok=True)
-    (target_dir / "deliveries" / "20261224-x" / "x-delivery-receipt.json").write_text(json.dumps({
-        "schema": "contentops.x-deliver/v1",
-        "platform": "x",
-        "content_id": "20261224-x",
-        "account_slug": "x-superplay-future-intelligence",
-        "status": "AWAITING_MANUAL_PUBLISH",
-        "executed": True,
-        "verdict": "READY",
-        "published": False,
-    }), encoding="utf-8")
     copy_review.decide_batch(
         tmp_path / "projects" / "_local" / "bx",
         [{
@@ -564,12 +553,41 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         "content_id": "20261224-x",
         "status": "READY_TO_BUILD",
     }
+    version = copy_review.delivery_review_status(target_dir, root=tmp_path)
+    receipt_path = target_dir / "deliveries" / "20261224-x" / "x-delivery-receipt.json"
+    package = target_dir / "receipts" / "x-package-20261224-x.json"
+    package.parent.mkdir(exist_ok=True)
+    package.write_text(json.dumps({
+        "content_id": row["content_id"], "account_slug": row["account"],
+        "status": "AWAITING_MANUAL_PUBLISH", "verdict": "READY",
+    }), encoding="utf-8")
+    receipt = {
+        "schema": "contentops.x-deliver/v1", "platform": "x", "content_id": row["content_id"],
+        "account_slug": row["account"], "status": "READY", "executed": True, "verdict": "READY",
+        "published": False, "publish_authorized": False, "package_receipt": "project://receipts/x-package-20261224-x.json",
+        "reviewed_semantic_sha256": version["semantic_sha256"],
+    }
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    wf = graphic_operations.target_workflow(
+        tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
+        research_project="projects/_local/bx/research",
+    )
+    assert wf["stage"] == "CONFIRM_HANDOFF_VERSION", wf
+    assert wf["copy_sha256"] == version["copy_sha256"], wf
+    row["handoff_review"] = {**wf, "reviewer": "FixtureReviewer"}
     wf = graphic_operations.target_workflow(
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/bx/research",
     )
     assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["handoff_source"] == "HANDOFF_REVIEW", wf
+    receipt["reviewed_semantic_sha256"] = "a" * 64
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    wf = graphic_operations.target_workflow(
+        tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
+        research_project="projects/_local/bx/research",
+    )
+    assert wf == {"stage": "RECONCILE_DELIVERY", "reasons": ["DELIVERY_COPY_VERSION_MISMATCH"]}
 
 
 def test_preview_mode_rejects_image_regeneration_across_all_deliverers(tmp_path: Path) -> None:
