@@ -550,22 +550,8 @@ TESTS = (
 
 
 def main() -> int:
-    failures = []
-    for fn in TESTS:
-        try:
-            fn()
-            print(f"[ok] {fn.__name__}")
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        return 1
-    print(f"\nAll {len(TESTS)} compose lock/recovery tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, "compose lock/recovery")
 
 
 if __name__ == "__main__":

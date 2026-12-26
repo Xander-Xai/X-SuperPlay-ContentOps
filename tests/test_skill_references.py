@@ -297,6 +297,23 @@ class WorktreeLocalStoreIsolationTests(unittest.TestCase):
         self.assertEqual(record["host_scan"]["status"], "SKIPPED")
         self.assertEqual(record["host_scan"]["reason"], "store_absent")
 
+    def test_env_override_store_is_labelled_env_not_shared(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo, home, local, shared = self._tree(Path(raw))
+            env_store = Path(raw) / "env-store"
+            env_store.mkdir()
+            self._write_skill(env_store, "Run `python scripts/ghost.py`.\n")
+            with mock.patch.object(csr, "ROOT", repo), \
+                    mock.patch.dict("os.environ", {"CONTENTOPS_SKILL_STORE": str(env_store)}):
+                roots = csr.store_roots(home=home)
+                record = csr.build_record(_status(), roots=roots)
+        failures = record["failures"]
+        codes = {failure["code"] for failure in failures}
+        self.assertIn("UNDOCUMENTED_REFERENCE", codes)
+        detail = next(f["detail"] for f in failures if f["code"] == "UNDOCUMENTED_REFERENCE")
+        self.assertIn("(env store)", detail)
+        self.assertNotIn("(shared store)", detail)
+
     def test_json_record_reports_both_roots_when_present(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             repo, home, local, shared = self._tree(Path(raw))

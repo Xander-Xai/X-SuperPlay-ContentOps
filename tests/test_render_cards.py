@@ -374,6 +374,7 @@ def test_live_render_if_the_runtime_is_available():
         return
     if shutil.which("node") is None:
         print("     [skip] node is not on PATH")
+        return
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)

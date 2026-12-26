@@ -9,7 +9,7 @@
 > Status: reference — 2026-11-12.
 
 > Last verified: 2026-12-27 — Draft #370's optional storyboard advice consumes current M5 inputs without adding a lifecycle stage, use receipt or human approval.
-> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) ? No lifecycle stage changed; Issue #258 adds honest test/check reporting (SKIP separate from PASS) and read-only worktree-local skill-store priority in the verification baseline. Host-wide sync is `NOT_RUN`.
+> Last verified: 2026-12-27 (Issue #258, `fix/258-ci-skill-baseline`) — No lifecycle stage changed; Issue #258 adds honest test/check reporting (SKIP separate from PASS) and read-only worktree-local skill-store priority in the verification baseline. Host-wide sync is `NOT_RUN`.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). The compose receipt can carry a `bgm_timeline` span check for declared looping BGM without claiming acoustic or human acceptance.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Forced motion remains in the existing render stage; cached, rendered and blocked outcomes are distinct.

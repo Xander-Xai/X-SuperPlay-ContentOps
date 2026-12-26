@@ -96,26 +96,32 @@ def host_scan_state(roots: list[dict[str, object]]) -> dict[str, str]:
     return {"status": "SKIPPED", "reason": "store_absent"}
 
 
-def _stores_for_check(roots: list[dict[str, object]]) -> tuple[Path | None, Path | None]:
-    """Split resolved roots into (store, local_store) for check()."""
+def _stores_for_check(roots: list[dict[str, object]]) -> tuple[Path | None, Path | None, str]:
+    """Split resolved roots into (store, local_store, store_source) for check()."""
     store: Path | None = None
     local_store: Path | None = None
+    store_source = "shared"
     for root in roots:
-        source = root["source"]
+        source = str(root["source"])
         path = Path(root["path"])
         if source == "local":
             local_store = path
         elif store is None:
             store = path
-    return store, local_store
+            store_source = source
+    return store, local_store, store_source
 
 
-def _ordered_stores(store: Path | None, local_store: Path | None) -> list[tuple[str, Path]]:
+def _ordered_stores(
+    store: Path | None,
+    local_store: Path | None,
+    store_source: str = "shared",
+) -> list[tuple[str, Path]]:
     ordered: list[tuple[str, Path]] = []
     if local_store is not None and Path(local_store).is_dir():
         ordered.append(("local", Path(local_store)))
     if store is not None and Path(store).is_dir():
-        ordered.append(("shared", Path(store)))
+        ordered.append((store_source, Path(store)))
     return ordered
 
 
@@ -145,10 +151,11 @@ def check(
     store: Path | None,
     *,
     local_store: Path | None = None,
+    store_source: str = "shared",
 ) -> tuple[list[dict], list[dict]]:
     failures: list[dict] = []
     warnings: list[dict] = []
-    ordered = _ordered_stores(store, local_store)
+    ordered = _ordered_stores(store, local_store, store_source)
 
     for skill in status.get("skills", []):
         skill_id = skill.get("id", "<unknown>")
@@ -241,8 +248,9 @@ def check(
 
 def build_record(status: dict, roots: list[dict[str, object]] | None = None) -> dict:
     resolved = store_roots() if roots is None else roots
-    store, local_store = _stores_for_check(resolved)
-    failures, warnings = check(status, store, local_store=local_store)
+    store, local_store, store_source = _stores_for_check(resolved)
+    failures, warnings = check(
+        status, store, local_store=local_store, store_source=store_source)
     host_scan = host_scan_state(resolved)
     primary = resolved[0] if resolved else None
     return {

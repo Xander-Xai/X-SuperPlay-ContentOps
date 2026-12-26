@@ -198,7 +198,11 @@ class DevCheckClassificationTests(unittest.TestCase):
 
 class HonestReportingMigrationTests(unittest.TestCase):
     MIGRATED_SUITES = (
+        "tests/test_account_dna.py",
         "tests/test_checkout_guard.py",
+        "tests/test_easel_bootstrap_guard.py",
+        "tests/test_manim_integration.py",
+        "tests/test_m5_compose_recovery.py",
         "tests/test_easel_pins.py",
         "tests/test_enhanced_golden.py",
         "tests/test_gitignore_evidence_policy.py",
@@ -227,6 +231,80 @@ class HonestReportingMigrationTests(unittest.TestCase):
                 re.search(r'print\(f?"\\n?All \{len\(', source),
                 f"{rel} still prints an unconditional All N passed line",
             )
+
+    def test_newly_migrated_suites_detect_their_environment_skips(self) -> None:
+        checks = {
+            "tests/test_account_dna.py": (
+                "[skip] Easel catalog absent",
+                'print("Easel catalog absent',
+            ),
+            "tests/test_m5_compose_recovery.py": (
+                "[skip] ffmpeg unavailable",
+                "All {len(TESTS)}",
+            ),
+            "tests/test_easel_bootstrap_guard.py": (
+                "[skip] native syntax parse",
+                "SKIPPED (neither bash nor PowerShell available)",
+            ),
+            "tests/test_manim_integration.py": (
+                "[skip]",
+                "availability] manim real render BLOCKED",
+            ),
+        }
+        for rel, (required, forbidden) in checks.items():
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn(required, source, f"{rel} must emit a harness-visible skip marker")
+            self.assertNotIn(forbidden, source, f"{rel} still hides/skips without the harness contract")
+
+    def test_migrated_skip_capable_suites_report_honest_summaries(self) -> None:
+        from process_utils import hidden_run, python_executable
+
+        for rel in (
+            "tests/test_account_dna.py",
+            "tests/test_m5_compose_recovery.py",
+            "tests/test_easel_bootstrap_guard.py",
+            "tests/test_manim_integration.py",
+        ):
+            result = hidden_run(
+                [python_executable(), rel], cwd=str(ROOT), timeout=300,
+            )
+            self.assertEqual(result.returncode, 0, f"{rel}: {result.stderr}")
+            summary_line = (result.stdout or "").strip().splitlines()[-1]
+            self.assertNotIn("All account DNA tests passed.", summary_line)
+            self.assertRegex(
+                summary_line,
+                r"(?:passed|skipped|failed|NOT_RUN|executed)",
+                f"{rel} did not print an honest harness summary: {summary_line}",
+            )
+            if summary_line.startswith("All "):
+                self.assertIn("0 skipped", summary_line, summary_line)
+                self.assertIn("executed", summary_line, summary_line)
+            else:
+                self.assertNotIn("All ", summary_line)
+
+    def test_english_docs_use_clean_em_dash_and_current_state_names_main(self) -> None:
+        for rel in (
+            "README.en.md",
+            "docs/ARCHITECTURE.md",
+            "docs/CONTENT-LIFECYCLE-STAGES.md",
+            "docs/DEVELOPMENT-PLAN.md",
+            "docs/PRD.md",
+        ):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn(") ? ", source, f"{rel} has a mojibake em dash")
+            self.assertIn(") \u2014 ", source, f"{rel} lost the #258 em-dash line")
+        for rel in ("docs/CURRENT-STATE.md", "docs/CURRENT-STATE.zh-CN.md"):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("d631ab4e", source, f"{rel} must record main @ d631ab4e")
+            baseline = source.split("2026-12-27", 1)[1][:600]
+            self.assertIn("d631ab4e", baseline, f"{rel} 2026-12-27 baseline SHA is stale")
+
+    def test_render_cards_node_skip_returns_before_the_live_render(self) -> None:
+        source = (ROOT / "tests" / "test_render_cards.py").read_text(encoding="utf-8")
+        marker = 'if shutil.which("node") is None:'
+        self.assertIn(marker, source)
+        block = source.split(marker, 1)[1][:160]
+        self.assertIn("return", block, "node skip must stop before live rendering")
 
     def test_test_basic_reports_executed_and_skipped_counts(self) -> None:
         source = (ROOT / "scripts" / "test_basic.py").read_text(encoding="utf-8")
