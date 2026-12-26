@@ -30,9 +30,16 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
+import console_io  # noqa: E402
 import x_post  # noqa: E402
 from contentops.graphic import browser_runtime, image_router  # noqa: E402
-from contentops.platforms import delivery_gate, graphic_brief, x_article_sync  # noqa: E402
+from contentops.platforms import (  # noqa: E402
+    delivery_gate,
+    delivery_runner,
+    graphic_brief,
+    graphic_preflight,
+    x_article_sync,
+)
 from contentops.publish import (  # noqa: E402
     build_package,
     load_post,
@@ -313,24 +320,29 @@ def _deliver_article_draft(
         publish_claim = bool(record.get("publish_authorized"))
     elif brief_file.is_file() and article_file.is_file():
         brief = graphic_brief.load_delivery_brief(project, "x")
-        validation = graphic_brief.validate_delivery_brief(brief, "x", project)
+        preflight = graphic_preflight.evaluate_preflight(
+            project,
+            "x",
+            brief,
+            require_upstream=require_upstream_review or execute or require_ready,
+            research_project=research_project,
+        )
+        validation = preflight.validation
         if not validation.ok:
             raise x_post.Refusal("BRIEF_BLOCKED", "; ".join(validation.blockers))
-        writing_context = graphic_brief.writing_context_state(project, {**brief, "platform": "x"})
+        writing_context = preflight.writing_context
         if not writing_context.get("ok"):
             raise x_post.Refusal(
                 "WRITING_CONTEXT_REQUIRED",
                 "; ".join(writing_context.get("blockers") or [writing_context.get("status") or "WRITING_CONTEXT_REQUIRED"]),
             )
-        image_evidence = graphic_brief.image_review_evidence(project, brief)
+        image_evidence = preflight.image_evidence
         if not image_evidence.get("ok"):
             raise x_post.Refusal(
                 "IMAGE_VISUAL_REVIEW_REQUIRED",
                 "; ".join(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"]),
             )
-        upstream = graphic_brief.upstream_review_state(
-            project, brief, require=require_upstream_review or execute or require_ready, research_project=research_project,
-        )
+        upstream = preflight.upstream
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         if (require_upstream_review or upstream.get("required")) and not upstream.get("ok"):
             raise x_post.Refusal(
@@ -348,7 +360,7 @@ def _deliver_article_draft(
         md_path, local_assets = x_article_sync.prepare_x_article_markdown(
             title=title,
             subtitle=str(brief.get("digest") or "").strip(),
-            markdown_text=article_file.read_text(encoding="utf-8"),
+            markdown_text=preflight.copy_text or article_file.read_text(encoding="utf-8"),
             project_dir=project,
             out_path=out_dir / "x-article-sync.md",
         )
@@ -362,7 +374,7 @@ def _deliver_article_draft(
             "short 280-char posts remain manual handoff packages",
         )
 
-    gate_decision = delivery_gate.authorize_delivery(
+    gate_decision = delivery_runner.authorize_delivery(
         "x",
         mode="draft",
         publish_authorized_claim=publish_claim,
@@ -445,7 +457,13 @@ def _deliver_article_draft(
         "reviewed_semantic_sha256": graphic_brief.reviewed_semantic_sha256(upstream),
         "gate": sync_res.get("gate"),
     }
-    disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
+    disk_receipt = graphic_brief.sanitize_receipt(
+        receipt,
+        project,
+        image_evidence=image_evidence,
+        writing_context=writing_context,
+        content_id=content_id,
+    )
     graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
     if not sync_res.get("ok"):
         raise x_post.Refusal(
@@ -673,14 +691,64 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
         "package_receipt": package_receipt,
     }
     if execute:
-        disk_receipt = graphic_brief.sanitize_receipt(receipt, project)
+        disk_receipt = graphic_brief.sanitize_receipt(
+            receipt,
+            project,
+            image_evidence=image_evidence,
+            writing_context=writing_context,
+            content_id=content_id,
+        )
         graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
     return receipt
 
 
+def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
+    project = Path(request.project_dir).resolve()
+    base_receipt = delivery_runner.canonical_receipt_path("x", project, content_id=request.content_id)
+    try:
+        receipt = deliver(
+            project,
+            request.content_id,
+            execute=request.execute,
+            require_upstream_review=request.require_upstream_review,
+            require_ready=request.require_ready,
+            sync_article_draft=request.x_article_sync,
+            session=request.session,
+        )
+    except x_post.Refusal as refusal:
+        err_payload = {
+            "schema": SCHEMA,
+            "ok": False,
+            "code": refusal.code,
+            "detail": refusal.detail,
+            "issues": [i.as_dict() for i in refusal.issues],
+        }
+        if request.emit:
+            print(json.dumps(err_payload, indent=2, ensure_ascii=False))
+        attempt_path = base_receipt.with_name(f"{base_receipt.stem}-attempt{base_receipt.suffix}")
+        return delivery_runner.DeliveryResult(
+            platform="x",
+            returncode=1,
+            ok=False,
+            receipt=err_payload,
+            receipt_path=attempt_path if attempt_path.is_file() else base_receipt,
+            failed_stage=refusal.code,
+            reason=refusal.detail,
+        )
+    actual_path = graphic_brief.delivery_receipt_destination(base_receipt, receipt)
+    if request.emit:
+        print(json.dumps(receipt, indent=2, ensure_ascii=False))
+    return delivery_runner.DeliveryResult(
+        platform="x",
+        returncode=0,
+        ok=True,
+        receipt=receipt,
+        receipt_path=actual_path,
+    )
+
+
 def main(argv: Optional[List[str]] = None, *, session: Optional[Dict[str, Any]] = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    console_io.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="X project directory")
     parser.add_argument("--id", required=True, dest="content_id", help="Post content_id")

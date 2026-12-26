@@ -1149,3 +1149,175 @@ def test_evaluate_preflight_enforces_all_fail_closed_gates(tmp_path: Path) -> No
         )
         assert not rep_grill.ok
         assert "CREATOR_GRILL_REQUIRED:STALE" in rep_grill.blockers, rep_grill.blockers
+
+
+def test_delivery_runner_preflight_gate_attempt_and_receipt_separation(tmp_path: Path) -> None:
+    from collections import Counter
+    from contentops.platforms import delivery_runner, draft_attempts
+
+    with _seed_full_preflight_fixture(tmp_path) as (repo, _batch, _research, target, brief):
+        outcome = delivery_runner.run_preflight(
+            target, "csdn", require_upstream=True, root=repo,
+        )
+        assert outcome.ok is True, outcome
+        assert outcome.report is not None and outcome.report.ok is True
+        assert outcome.account_slug == "x-superplay-future-intelligence"
+        assert outcome.upstream_gate == "APPROVED"
+
+        allowed_gate = delivery_runner.authorize_delivery(
+            "csdn", blockers=[], publish_authorized_claim=False,
+        )
+        assert allowed_gate.allowed is True
+        refused_gate = delivery_runner.authorize_delivery(
+            "csdn", blockers=[], publish_authorized_claim=True,
+        )
+        assert refused_gate.allowed is False
+
+        # Non-regen image check reuses preflight report with zero disk reads
+        read_bytes_counts: Counter[str] = Counter()
+        read_text_counts: Counter[str] = Counter()
+        orig_read_bytes = Path.read_bytes
+        orig_read_text = Path.read_text
+
+        def spy_read_bytes(self, *args, **kwargs):
+            read_bytes_counts[self.name] += 1
+            return orig_read_bytes(self, *args, **kwargs)
+
+        def spy_read_text(self, *args, **kwargs):
+            read_text_counts[self.name] += 1
+            return orig_read_text(self, *args, **kwargs)
+
+        with (
+            patch.object(Path, "read_bytes", spy_read_bytes),
+            patch.object(Path, "read_text", spy_read_text),
+        ):
+            img_cached = delivery_runner.check_regen_image_review(
+                target, brief, regenerated=False, preflight=outcome.report, root=repo,
+            )
+            fail_res = delivery_runner.write_failure_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                stage="hard_gate",
+                reason="TEST_BLOCK",
+                extra={"raw_path": str(target / "article.md")},
+                account_slug=outcome.account_slug,
+                gate=refused_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+            dry_res = delivery_runner.write_success_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                status="DRY_RUN_READY",
+                account_slug=outcome.account_slug,
+                gate=allowed_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+            verified_res = delivery_runner.write_success_receipt(
+                "csdn",
+                target,
+                schema="contentops.csdn-deliver/v1",
+                status="DRAFT_VERIFIED",
+                extra={"readback": {"ok": True}},
+                account_slug=outcome.account_slug,
+                gate=allowed_gate.to_dict(),
+                upstream_gate=outcome.upstream_gate,
+                preflight=outcome.report,
+                root=repo,
+                emit=False,
+            )
+
+        assert img_cached["ok"] is True and img_cached["status"] == "APPROVED"
+        assert sum(read_bytes_counts.values()) == 0, read_bytes_counts
+        assert sum(read_text_counts.values()) == 0, read_text_counts
+
+        assert fail_res.returncode == 2 and fail_res.ok is False
+        assert fail_res.receipt_path == target / "csdn-delivery-receipt-attempt.json"
+        assert fail_res.receipt_path.is_file()
+        assert fail_res.receipt["status"] == "BLOCKED"
+        assert fail_res.receipt["failed_stage"] == "hard_gate"
+        assert fail_res.receipt["raw_path"] == "project://article.md"
+        assert fail_res.receipt["image_review_gate"] == "APPROVED"
+        assert fail_res.receipt["writing_context_gate"] == "READY"
+
+        assert dry_res.returncode == 0 and dry_res.ok is True
+        assert dry_res.receipt_path == target / "csdn-delivery-receipt-preview.json"
+        assert dry_res.receipt_path.is_file()
+
+        assert verified_res.returncode == 0 and verified_res.ok is True
+        assert verified_res.receipt_path == target / "csdn-delivery-receipt.json"
+        assert verified_res.receipt_path.is_file()
+
+        # Regenerated image check re-reads from disk
+        img_regen = delivery_runner.check_regen_image_review(
+            target, brief, regenerated=True, preflight=outcome.report, root=repo,
+        )
+        assert img_regen["ok"] is True and img_regen["status"] == "APPROVED"
+
+        # draft_attempts precheck helper
+        attempt_store = tmp_path / "attempts"
+        article_path = target / "article.md"
+        cover_path = target / "assets" / "cover-16x9.png"
+        with patch.object(draft_attempts, "ATTEMPT_ROOT", attempt_store):
+            assert delivery_runner.check_existing_attempt(
+                platform="csdn",
+                account=outcome.account_slug,
+                title=brief["title"],
+                cover=cover_path,
+                article=article_path,
+            ) is None
+            draft_attempts.submit_platform_draft_once(
+                platform="csdn",
+                account=outcome.account_slug,
+                article=article_path,
+                title=brief["title"],
+                cover=cover_path,
+                assets=[],
+                send=lambda: {"returncode": 0, "stdout": "ok"},
+            )
+            prior = delivery_runner.check_existing_attempt(
+                platform="csdn",
+                account=outcome.account_slug,
+                title=brief["title"],
+                cover=cover_path,
+                article=article_path,
+            )
+            assert isinstance(prior, dict) and "attempt_id" in prior
+
+
+def test_graphic_delivery_scripts_consolidate_configure_stdio() -> None:
+    scripts = (
+        "batch_deliver.py",
+        "gzh_deliver.py",
+        "zhihu_deliver.py",
+        "csdn_deliver.py",
+        "juejin_deliver.py",
+        "toutiao_deliver.py",
+        "weibo_deliver.py",
+        "x_deliver.py",
+        "wechat_draft.py",
+        "platform_delivery.py",
+        "gzh_workflow_run.py",
+        "gzh_wechat_sdk_adapter.py",
+    )
+    for name in scripts:
+        text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        assert "def _configure_stdio(" not in text, f"{name} still defines duplicate _configure_stdio()"
+        assert "console_io.configure_stdio" in text, f"{name} must use console_io.configure_stdio"
+
+
+def test_all_seven_deliverers_expose_run_delivery_entrypoint() -> None:
+    import batch_deliver
+
+    assert len(batch_deliver.MODULES) == 7
+    for platform_id, mod in batch_deliver.MODULES.items():
+        assert callable(getattr(mod, "run_delivery", None)), (
+            f"{platform_id} module ({mod.__name__}) must expose callable run_delivery(request)"
+        )
