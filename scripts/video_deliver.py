@@ -634,8 +634,10 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
         rows = package.get("platforms") or []
         recorded = [r["platform_id"] for r in rows]
         allowed = video_package.targets(current_account)
-        if (package.get("account") != current_account.get("slug") or not set(recorded) <= set(allowed)):
-            raise DeliverySelectionError("STALE_VIDEO_PLATFORM_SCOPE: account or eligible platforms changed")
+        if (not recorded or package.get("account") != current_account.get("slug")
+                or not set(recorded) <= set(allowed)):
+            raise DeliverySelectionError(
+                "STALE_VIDEO_PLATFORM_SCOPE: run pack for the current account platforms")
         if args.command == "status" and getattr(args, "platforms", "") and (
                 _requested_targets(current_account, args.platforms) != recorded):
             raise DeliverySelectionError("VIDEO_PACKAGE_SCOPE_CHANGED: run pack for the requested subset")
