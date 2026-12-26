@@ -12,6 +12,11 @@ Two failure modes are refused here:
 - the recorded hashes no longer match the files on disk, so the receipt would
   describe a shot that is not the shot in the film.
 
+``--verify-speech`` records the presenter speech check on the current offline
+boundary: online ASR is disabled, so no audio is transferred and the check
+records ``SKIPPED`` with manual listening required. Machine detection never
+replaces human listening.
+
 Run:
     python scripts/presenter_opening.py projects/easel-fi-what-is-agent --check
     python scripts/presenter_opening.py projects/easel-fi-what-is-agent --verify-speech --write
@@ -131,10 +136,13 @@ def problems(contract: Optional[Dict[str, Any]], project: Path,
 
 
 def speech_verdict(wav: Path, text: str, *, cli: Optional[str] = None) -> Dict[str, Any]:
-    """Ask MiniMax ASR what the file actually says, and compare.
+    """Record the presenter speech check on the current manual-listening boundary.
 
-    A detector only: this can say the words are wrong, never that the delivery
-    is good. ``SKIPPED`` means the tool was unavailable, which is never PASS.
+    Online ASR is disabled, so the default path performs no audio transfer or
+    credential lookup and returns ``SKIPPED`` with manual listening required.
+    ``cli`` is accepted only for backward compatibility and never starts an
+    external tool. A detector can flag words, never approve delivery, and
+    ``SKIPPED`` is never PASS.
     """
     from contentops.media.asr_backcheck import backcheck_speech
 
@@ -143,11 +151,11 @@ def speech_verdict(wav: Path, text: str, *, cli: Optional[str] = None) -> Dict[s
 
 def apply_verdict(voice: Dict[str, Any], verdict: Dict[str, Any],
                   *, verified_on: str) -> bool:
-    """Fold an ASR verdict into the presenter block. Returns whether it changed.
+    """Fold a speech-check verdict into the presenter block. Returns whether it changed.
 
-    Only ``NO_PROBLEM_DETECTED`` flips the flag. A skipped or failed check is
-    recorded as evidence and leaves the line unverified, because "we could not
-    check" and "the words are right" are different facts.
+    Only ``NO_PROBLEM_DETECTED`` flips the flag. The default offline/manual check
+    is ``SKIPPED`` and leaves the line unverified with manual listening required,
+    because "we could not check" and "the words are right" are different facts.
     """
     block = voice.get("presenter")
     if not isinstance(block, dict):
@@ -205,7 +213,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--check", action="store_true",
                         help="verify the declared opening against the timeline and files")
     parser.add_argument("--verify-speech", action="store_true",
-                        help="transcribe the opening with MiniMax ASR and compare it")
+                        help="record the opening speech check; online ASR is disabled, "
+                             "so no audio is transferred and manual listening is required "
+                             "(records SKIPPED)")
     parser.add_argument("--write", action="store_true",
                         help="persist the verdict into receipts/voice-lines.json")
     parser.add_argument("--variant", default="eras")
