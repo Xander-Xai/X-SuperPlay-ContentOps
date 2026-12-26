@@ -6,6 +6,7 @@
 
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (#301 timed subtitle evidence, based on `main` @ `01d89150`). M5 validates per-line subtitle intervals in a single lane with 80% coverage; final QC accepts only a matching decoded subtitle track or version-bound Easel burn evidence bound to current SRT/ASS and MP4 bytes, from `compose.json` or an output-bound sidecar. No publication authority.
 > Last verified: 2026-12-26 (#311 offline candidate). See the #311 single-placement rerender and failure recovery instructions below.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `01d89150`). See "Local subtitle size" for the optional per-render SRT/shot-caption setting.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
@@ -915,6 +916,12 @@ Series planning: `python scripts/editorial_series.py schedule --help` and the ex
 Manual native copy export: native_editorial_draft.py approve then export (see EDITORIAL-OPS.md); exact-preview human attestation and current evidence/assets required; no publishing.
 
 Local lifecycle: editorial_lifecycle.py init/status; optional editorial_workspace.py --metrics-dir .local/platform-learning shows the same view. See EDITORIAL-OPS.md.
+
+### Verify subtitles on the final video (#301)
+
+M5 keeps a single narration-caption lane. Each script line needs a nonempty cue and an ordered, nonoverlapping timing inside the actual narration. Older receipts with no line IDs can be matched positionally only with equal counts; current receipts carry IDs. Coverage is the duration of written cue intervals divided by total narration duration (including pauses), with the existing 80% minimum. Failed validation leaves the previous SRT and its receipt intact.
+
+Final QC requires declared subtitles to have a matching decoded text/timing track or Easel burn evidence bound to the current subtitle bytes (SRT or authored ASS) and final MP4 bytes. That evidence is accepted from the M5 composition receipt or an output-bound sidecar written beside the MP4, and the sidecar must name the exact graded MP4 path. A plain bright band, a different track, an old receipt, or a mismatched sidecar never proves subtitles. If editing or concatenation changes the MP4 or subtitle bytes, the old burn evidence cannot approve it. Findings do not replace human review of readability or sync to speech.
 
 ### Force rerender of a motion placement (#311)
 

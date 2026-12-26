@@ -196,6 +196,8 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
 
         for mode in ("upstream", "burn", "decode", "replace", "success", "without_subtitles"):
             final.write_bytes(b"previously reviewed")
+            sidecar = final.with_suffix(final.suffix + ".subtitle-burn.json")
+            sidecar.unlink(missing_ok=True)
             storyboard.write_text(json.dumps({"shots": [{}], **(
                 {} if mode == "without_subtitles" else {"subtitle": "captions.ass"}
             )}), encoding="utf-8")
@@ -230,7 +232,16 @@ def test_compose_preserves_final_on_failed_burn_or_decode():
             else:
                 assert result["status"] == "BLOCKED", (mode, result)
                 assert final.read_bytes() == b"previously reviewed", (mode, final)
-            assert list(final.parent.iterdir()) == [final], (mode, list(final.parent.iterdir()))
+            if mode == "success":
+                assert sidecar.is_file(), (mode, list(final.parent.iterdir()))
+                saved = json.loads(sidecar.read_text(encoding="utf-8"))
+                assert saved["subtitle_burn_evidence"]["video_sha256"] == (
+                    assembler.hashlib.sha256(b"burned composition").hexdigest()), saved
+                expected = {final, sidecar}
+            else:
+                assert not sidecar.exists(), (mode, list(final.parent.iterdir()))
+                expected = {final}
+            assert set(final.parent.iterdir()) == expected, (mode, list(final.parent.iterdir()))
 
         assert verifier_called == ["decode", "replace", "success", "without_subtitles"]
 

@@ -12,6 +12,7 @@ translation_status: synced
 
 > 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#301 定时字幕证据，基于 `main` @ `01d89150`）。M5 在单字幕轨校验逐行字幕时段与 80% 覆盖率；最终 QC 只接受解码匹配的字幕轨或同时绑定当前 SRT/ASS 与 MP4 字节的 Easel 烧录证据，可来自 `compose.json` 或与成片绑定的 sidecar。不授予发布权限。
 > 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
@@ -641,6 +642,12 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 验证最终视频字幕（#301）
+
+M5 单旁白字幕逐行要求非空文本和有序、不重叠、位于实际旁白内的时间段。只有旧收据全部缺行 ID 且行数完全一致才按位置匹配。覆盖率是实际写出的字幕时段并集除以含停顿的旁白总时长，沿用 80% 下限；校验失败不覆盖旧字幕和收据。
+
+最终 QC 对明确要求的字幕需解码出匹配的正文和时间，或读取同时绑定当前字幕字节（SRT 或人工编写的 ASS）与最终 MP4 字节的 Easel 烧录证据。证据可来自 M5 合成收据，或写在 MP4 旁且绑定输出路径的 sidecar；sidecar 必须指向本次评分的确切 MP4 路径。亮底带、其他字幕轨、旧收据或不匹配的 sidecar 均不能通过。编辑或拼接改变 MP4 或字幕字节后不能继承旧烧录证明；可读性、真实口播同步仍需人工核验。
 
 ### 强制重渲一个动效镜头（#311）
 

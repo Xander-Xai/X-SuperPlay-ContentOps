@@ -680,6 +680,14 @@
       "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/301-current-subtitle-evidence",
+      "pr": 336,
+      "created": "2026-12-19",
+      "purpose": "timed subtitle evidence for #301: bind real subtitle intervals and current output evidence; draft PR #336; status=merged records the branch disposition on landing per the schema note, conditional on PR #336 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
