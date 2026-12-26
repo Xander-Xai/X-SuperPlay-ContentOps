@@ -7,6 +7,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from workflow_fixtures import legacy_transport_unit_authority  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
@@ -136,6 +138,7 @@ def test_csdn_theme_renders_preview() -> None:
     assert "CSDN 主链路实测" in preview_html and "code-lang" in preview_html
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     import json
     from contentops.platforms.delivery_gate import Decision, REFUSED
@@ -163,6 +166,7 @@ def test_csdn_execute_refuses_when_delivery_gate_denies(tmp_path: Path) -> None:
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -253,6 +257,7 @@ def test_csdn_execute_routes_through_draft_attempt_and_blocks_replay(tmp_path: P
     assert any((tmp_path / "attempts").iterdir())
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_attach_enforces_extension_version_gate(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -364,9 +369,11 @@ def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -
         sys.modules["playwright"] = None
         sys.modules["playwright.sync_api"] = None
         with contextlib.redirect_stdout(io.StringIO()):
-            rc = csdn_deliver.main([
-                "--project", str(tmp_path), "--regen-cover", "--execute",
-            ])
+            # Direct CLI execute is refused at the formal boundary; the
+            # internal runtime still refuses a denied regen before Playwright.
+            rc = csdn_deliver._deliver(
+                project_dir=tmp_path, regen_cover=True, execute=True, emit=False,
+            ).returncode
     finally:
         csdn_deliver._render_cover_if_needed = old_render
         csdn_deliver.delivery_gate.authorize_delivery = old_gate
@@ -386,6 +393,7 @@ def test_csdn_regen_cover_gate_denied_never_imports_playwright(tmp_path: Path) -
     assert receipt["failed_stage"] == "delivery_gate"
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
     import contextlib
     import io
@@ -475,6 +483,7 @@ def test_csdn_attach_execute_marks_draft_unverified(tmp_path: Path) -> None:
     assert receipt["platform"] == "csdn"
 
 
+@legacy_transport_unit_authority("csdn")
 def test_csdn_image_preupload_blocks_before_sync(tmp_path: Path) -> None:
     import contextlib
     import io

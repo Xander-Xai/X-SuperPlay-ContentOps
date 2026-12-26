@@ -545,6 +545,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Expected platform account alias; refuse --execute when the logged-in account differs")
     args = parser.parse_args(argv)
 
+    if args.execute:
+        if delivery_gate.refuse_unreviewed_execute(
+                PLATFORM, args.project, regenerate=args.regen_cover or args.regen_images):
+            return 2
+
     if (args.regen_cover or args.regen_images) and not args.execute:
         parser.error("image generation is not allowed in preview mode; use scripts/graphic_image.py generate")
     if args.reconcile_draft and not args.execute:

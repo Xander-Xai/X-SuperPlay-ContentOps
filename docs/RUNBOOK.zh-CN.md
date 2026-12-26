@@ -486,7 +486,17 @@ python scripts\graphic_studio.py --help
   `machine_verified: true` 与实际账号名；对仅由操作者确认的通道（公众号 API、X 手动）保留 `machine_verified: false`。
   平台预演模式拒绝 `--regen-cover` / `--regen-images`；先运行
   `graphic_image.py generate`，完成绑定图片摘要的人工目视验收，再运行交付且不带重新生成参数。
-  执行模式显式重新生成后，图片验收门会阻断草稿创建，需先完成验收再重新交付。不要使用 `graphic_deliver.py --all`。
+  非 X 原生脚本直接 `--execute` 在读取任何文件或凭证前即拒绝（`FORMAL_DRAFT_AUTHORITY_REQUIRED`），
+  原生 CLI 只准备本地预演。正式非 X 草稿只从当前日清单批量入口进入：先打开真实本地预演
+  （`*-delivery-receipt-preview.json` 及其成品文件），用
+  `graphic_daily.py handoff-review --manifest <path> --platform <id> --account <slug> --reviewer <姓名> --confirm`
+  独立具名签认该目标，再运行
+  `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account platform:actual_handle --confirmed-by <姓名> --execute`。
+  正式执行消费该已签预演，在同一进程范围内复核当前清单、源文、选中图片与精确标题/封面，并拒绝
+  `--regen-cover` / `--regen-images`（`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`）；成品被改动时报
+  `CURRENT_REVIEWED_ARTIFACT_CHANGED`。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`
+  与直接运行 `node scripts/wcs_upload_images.cjs` 均在传输前拒绝；Node 上传器只作为桥接的内部标准输入库。
+  不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
   `login --then-deliver` 被拒绝。
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；

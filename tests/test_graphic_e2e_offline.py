@@ -59,6 +59,7 @@ from contentops.platforms import (  # noqa: E402
     wechat_draft as wechat_draft_mod,
 )
 from contentops.workflow import copy_review, creator_grill, preresearch  # noqa: E402
+from test_graphic_visual_evidence import signed_asset  # noqa: E402
 
 ACCOUNT_SLUG = "x-superplay-1024"
 ALL_PLATFORMS = (
@@ -293,6 +294,15 @@ def _seed_platform_target(
             encoding="utf-8",
         )
         _write_png(target_dir / "assets" / f"{content_id}.png", 1600, 900)
+        image_asset = signed_asset(
+            target_dir,
+            target_dir / "assets" / f"{content_id}.png",
+            role="illustration",
+            origin="deterministic_raster",
+            alt="深色工程卡片，展示研究、拷问、写作上下文与七平台离线回执核验链路。",
+            synthetic=True,
+        )
+        image_asset["placement_anchor"] = "把七平台图文门禁压成一条不到 5 秒的离线回归"
         wc = _write_real_writing_context(target_dir, ACCOUNT_SLUG, "x")
         post = {
             "schema": "contentops.x-post/v2",
@@ -339,7 +349,7 @@ def _seed_platform_target(
                 ]
             },
             "image_brief": "深色工程卡片：七平台离线门禁闭环",
-            "image": {"path": f"assets/{content_id}.png"},
+            "image": image_asset,
             "image_status": "generated",
             "alt_text": "深色工程卡片，展示研究、拷问、写作上下文与七平台离线回执核验链路。",
             "prompt_ref": "",
@@ -371,6 +381,7 @@ def _seed_platform_target(
                 "opinion": "Synthetic E2E fixture review; offline handoff only",
             },
             "upstream": {"source_project": research_rel},
+            "visual_evidence_required": True,
             "creator_grill_required": True,
             "upstream_review_required": True,
             "writing_context_required": True,
@@ -400,12 +411,25 @@ def _seed_platform_target(
     cover_dims = (1800, 766) if platform == "wechat_article" else (1600, 900)
     _write_png(target_dir / "assets" / cover_name, *cover_dims)
     _write_png(target_dir / "assets" / "fig1.png", 1600, 900, (32, 54, 72))
+    cover_asset = signed_asset(
+        target_dir, target_dir / "assets" / cover_name, role="cover",
+        origin="deterministic_raster", alt="七平台离线门禁结构图", synthetic=True,
+    )
+    diagram_asset = signed_asset(
+        target_dir, target_dir / "assets" / "fig1.png", role="diagram",
+        origin="deterministic_raster", alt="七平台离线门禁结构图", synthetic=True,
+    )
+    diagram_asset["placement_anchor"] = "都会在真正触碰外部平台之前直接拦截"
 
     extra: dict[str, Any] = {
         "content_id": content_id,
         "upstream": {"source_project": research_rel},
         "category": "人工智能",
         "tags": ["AI编程", "工程门禁", "自动化"],
+        "visual_evidence_required": True,
+        "cover": f"assets/{cover_name}",
+        "cover_evidence": cover_asset,
+        "images": [diagram_asset],
     }
     if platform == "zhihu":
         extra["ai_assistance"] = "yes"
@@ -414,8 +438,6 @@ def _seed_platform_target(
             {
                 "lead": "把七平台门禁固化成脚本回执，先离线验证再推草稿。",
                 "feed_post": f"离线 5 秒跑通七平台图文门禁：未审图、漏链接、元数据泄漏一律提前拦下。参考 {REF_URL_1} #AI实测# #工程门禁#",
-                "cover": f"assets/{cover_name}",
-                "images": [{"path": "assets/fig1.png", "alt": "七平台离线门禁结构图"}],
             }
         )
 
@@ -553,8 +575,8 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
 
     # Build a real daily-manifest.json validated by graphic_daily.validate/plan.
     manifest = graphic_daily.template("2026-12-26")
-    # Explicit historical fixture, not a current visual-evidence approval.
-    manifest["required_gates"] = ["creator_grill"]
+    # The formal batch scope requires the current creator-grill + visual
+    # evidence manifest gates.
     manifest["source"] = {"mode": "USER_TOPIC", "reference": ARTICLE_TITLE}
     manifest["editorial"][ACCOUNT_SLUG] = {
         "topic": ARTICLE_TITLE,
@@ -681,15 +703,20 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
     fake_pw_mod.sync_playwright = _fake_sync_pw
 
     def _fake_preupload(paths: list[Path], *, platform: str = "", **_kwargs: Any) -> dict[str, Any]:
+        from contentops.platforms import delivery_gate
+
         host = {
             "zhihu": "pic1.zhimg.com",
             "csdn": "img-blog.csdnimg.cn",
             "weibo": "wx1.sinaimg.cn",
         }.get(platform, "cdn.example.com")
-        return {
-            "ok": True,
-            "uploads": {str(Path(p).resolve()): f"https://{host}/fake-{i}.png" for i, p in enumerate(paths, 1)},
-        }
+        uploads = {str(Path(p).resolve()): f"https://{host}/fake-{i}.png" for i, p in enumerate(paths, 1)}
+        # Only the transport is faked; the current formal scope still records
+        # which approved local image each exact CDN URL belongs to.
+        scope_platform = wcs_bridge.scope_platform(platform)
+        for path_str, url in uploads.items():
+            delivery_gate.register_uploaded_url(scope_platform, Path(path_str), url)
+        return {"ok": True, "uploads": uploads}
 
     def _fake_run_cli(args: list[str], **_kwargs: Any) -> dict[str, Any]:
         if args and args[0] == "auth":
@@ -775,6 +802,13 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
             "cover_src": "https://wx1.sinaimg.cn/fake-cover.png",
         }
 
+    def _fake_toutiao_upload(_page: Any, img_file: Path) -> str:
+        from contentops.platforms import delivery_gate
+
+        url = "https://p3-sign.toutiaoimg.com/fake-1.png"
+        delivery_gate.register_uploaded_url("toutiao", img_file, url)
+        return url
+
     def _fake_juejin_push(*, readback_screenshot: Path, **_kw: Any) -> dict[str, Any]:
         _write_png(readback_screenshot, 640, 360)
         return {
@@ -817,7 +851,7 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
             patch.object(csdn_deliver, "verify_csdn_draft_readback", _fake_csdn_readback),
             patch.object(toutiao_deliver, "_render_preview_png", lambda _h, dst: _write_png(dst, 640, 360)),
             patch.object(toutiao_deliver, "_probe_toutiao_auth", lambda _c, page=None: {"logged_in": True, "err_no": 0, "user_id": "1024", "screen_name": "X超玩·1024"}),
-            patch.object(toutiao_deliver, "_upload_image_to_toutiao", lambda _p, _f: "https://p3-sign.toutiaoimg.com/fake-1.png"),
+            patch.object(toutiao_deliver, "_upload_image_to_toutiao", _fake_toutiao_upload),
             patch.object(toutiao_deliver, "run_cli", _fake_run_cli),
             patch.object(toutiao_deliver, "_verify_draft_readback", _fake_toutiao_readback),
             patch.object(weibo_deliver, "_launch_browser_readback", _fake_weibo_readback),
@@ -838,6 +872,15 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
         assert batch_preview["bridge_sessions_opened"] == 0, batch_preview
         assert not (batch_dir / "batch-delivery-receipt.json").exists()
 
+        # 1b) Independent named human handoff review of each non-X local preview.
+        for pid in ALL_PLATFORMS:
+            if pid == "x":
+                continue
+            accepted = graphic_daily.handoff_review(
+                tmp_root, manifest_path, pid, ACCOUNT_SLUG, "Fixture Handoff Reviewer", confirm=True,
+            )
+            assert accepted["handoff_review"]["handoff_kind"] == "LOCAL_PREVIEW"
+
         # 2) batch_deliver --execute across all 4 stages with real deliverers
         confirm_args: list[str] = []
         for pid in ALL_PLATFORMS:
@@ -845,7 +888,8 @@ def test_e2e_seven_platform_dry_run_and_batch_execute_with_real_gates(tmp_path: 
         out_exec = io.StringIO()
         with contextlib.redirect_stdout(out_exec):
             rc_batch_exec = batch_deliver.main(
-                ["--manifest", str(manifest_path), "--account", ACCOUNT_SLUG, *confirm_args, "--execute"]
+                ["--manifest", str(manifest_path), "--account", ACCOUNT_SLUG, *confirm_args,
+                 "--confirmed-by", "Fixture Human", "--execute"]
             )
         assert rc_batch_exec == 0, out_exec.getvalue()
         batch_receipt = json.loads((batch_dir / "batch-delivery-receipt.json").read_text(encoding="utf-8"))
@@ -1052,9 +1096,12 @@ def test_negative_toutiao_unreviewed_generated_image_fails_closed(tmp_path: Path
     buf = io.StringIO()
     with patch.object(toutiao_deliver.image_router, "ensure_cover", _fake_regen_cover), \
          contextlib.redirect_stdout(buf):
-        rc = toutiao_deliver.main(
-            ["--project", str(target_dir), "--require-upstream-review", "--skip-preview-png", "--execute", "--regen-cover"]
-        )
+        # Direct CLI execute is refused at the formal boundary; the internal
+        # runtime must still fail closed on an unreviewed regenerated image.
+        rc = toutiao_deliver._deliver(
+            project_dir=target_dir, require_upstream_review=True, skip_preview_png=True,
+            execute=True, regen_cover=True, emit=False,
+        ).returncode
 
     assert rc == 2, f"Expected fail-closed exit code 2, got {rc}: {buf.getvalue()}"
     attempt = target_dir / "toutiao-delivery-receipt-attempt.json"
@@ -1064,7 +1111,8 @@ def test_negative_toutiao_unreviewed_generated_image_fails_closed(tmp_path: Path
     receipt = json.loads(attempt.read_text(encoding="utf-8"))
     assert receipt["status"] == "BLOCKED", receipt
     assert receipt["failed_stage"] == "image_review", receipt
-    assert "IMAGE_VISUAL_REVIEW_REQUIRED" in str(receipt.get("reason") or ""), receipt
+    assert ({"VISUAL_BYTES_CHANGED", "VISUAL_HUMAN_REVIEW_REQUIRED", "IMAGE_VISUAL_REVIEW_REQUIRED"}
+            & set(receipt.get("blockers") or [])), receipt
     assert isinstance(receipt.get("gate"), dict) and receipt["gate"].get("outcome") == "REFUSED", receipt
     _assert_sanitized_receipt(receipt, tmp_root=tmp_path, label="toutiao-image-review-blocked")
 

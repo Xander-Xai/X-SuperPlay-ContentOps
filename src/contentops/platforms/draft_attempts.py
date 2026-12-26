@@ -220,6 +220,21 @@ def submit_platform_draft_once(*, platform, account, article, title, send, cover
     """Call send once on reviewed inputs. Return its original result only on confirmation."""
     if not account.strip():
         raise ValueError("An account is required")
+    # The production wrapper cannot be used to reserve a marker or execute
+    # a provider outside the current reviewed batch authority. X Articles keep
+    # their own manual-policy path; the generic low-level attempt primitive
+    # remains independently testable with a caller-supplied synthetic callback.
+    if str(platform).strip().casefold() != "x":
+        from contentops.platforms import delivery_gate
+        scope = delivery_gate.require_formal_draft(platform)
+        if scope.stamp.get("account") != account:
+            raise delivery_gate.DraftAuthorityError("FORMAL_DRAFT_ACCOUNT_NOT_CURRENT")
+        delivery_gate.require_transport_file(platform, article, source=platform == "juejin")
+        delivery_gate.require_transport_title(platform, title)
+        if cover is not None:
+            delivery_gate.require_cover_file(platform, cover)
+        for asset in assets:
+            delivery_gate.require_transport_file(platform, asset, visual=True)
 
     def capture():
         nonlocal result
