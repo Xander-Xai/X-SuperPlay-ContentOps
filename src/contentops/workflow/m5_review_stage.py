@@ -23,6 +23,9 @@ def stage_review(
 ) -> Dict[str, Any]:
     """Write a pending human-review receipt bound to the current Bundle."""
     report = qc["report"]
+    video_target = f"project://final/{slug}.mp4"
+    video_sha = (report.get("graded_video_sha256")
+                 if report.get("graded_target") == video_target else None)
     fails = [c["id"] for c in report.get("checks", []) if c.get("severity") == "FAIL"]
     warns = [c["id"] for c in report.get("checks", []) if c.get("severity") == "WARN"]
     bundle_id = (bundle or {}).get("bundle_id")
@@ -32,9 +35,12 @@ def stage_review(
     # old review is revoked rather than left standing next to fresh evidence.
     previous = read_json_or_none(project / "receipts" / "human-review.json")
     revoked = None
-    if previous and bundle_sha is not None:
+    if previous:
         reviewed = previous.get("reviewer") or previous.get("decision")
-        if reviewed and previous.get("bundle_sha256") != bundle_sha:
+        bundle_changed = bundle_sha is not None and previous.get("bundle_sha256") != bundle_sha
+        video_changed = previous.get("video_sha256") and (
+            previous.get("video_target") != video_target or previous["video_sha256"] != video_sha)
+        if reviewed and (bundle_changed or video_changed):
             revoked = previous
 
     voice_check = next((check for check in report.get("checks", [])
@@ -45,6 +51,8 @@ def stage_review(
     payload = {
         "project": relative_label(project),
         "video": f"{relative_label(project)}/final/{slug}.mp4",
+        "video_target": video_target,
+        "video_sha256": video_sha,
         "engine": "easel",
         "voice_quality": voice_quality,
         "bundle_id": bundle_id,
@@ -62,7 +70,9 @@ def stage_review(
         "note": "scores are null until a human fills them; this file is not an approval",
     }
     if revoked:
-        payload["review_revoked_reason"] = "BUNDLE_CHANGED"
+        payload["review_revoked_reason"] = (
+            "BUNDLE_CHANGED" if bundle_sha is not None and revoked.get("bundle_sha256") != bundle_sha
+            else "VIDEO_CHANGED_OR_UNBOUND")
         payload["revoked_review"] = {
             key: revoked.get(key)
             for key in ("reviewer", "reviewed_at", "decision", "bundle_sha256")

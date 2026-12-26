@@ -626,6 +626,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/300-reviewed-video-selection",
+      "pr": 334,
+      "created": "2026-12-19",
+      "purpose": "reviewed video selection for #300: pack and handoff pinned to the STRICT production target and its CURRENT PASS QC SHA-256, named human review bound to the exact video_target/video_sha256, missing/replaced/stale selections refused, blurred horizontal carrier diagnostic-only; draft PR #334; status=merged records the branch disposition on landing per the schema note, conditional on PR #334 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/remotion-preflight-browser-readiness",
       "pr": 368,
       "created": "2026-12-20",
