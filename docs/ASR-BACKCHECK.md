@@ -1,115 +1,54 @@
 # ASR Backcheck
 
-> Last verified: 2026-11-10 with the feature on `main` (`9bb66ce`, PR #150);
-> the gate has not been exercised with a real `SILICONFLOW_API_KEY` since.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `bf1a62f2`). Synthetic audio, fake transports and local tests only; no live audio transfer or provider call.
 
-> A detector, never a judge. It can report a problem; it can never approve a video.
+The narration backcheck is a detector, not an approval. It compares detector evidence
+with the spoken narration, not subtitle spelling. It can flag omitted or repeated words
+and coverage problems; it does not decide pronunciation quality, naturalness, pacing,
+or whether a video is fit to publish. Machine detection never replaces final human
+listening.
 
-## What it does
+## Default production boundary
 
-`scripts/m5_production.py::stage_asr_backcheck` transcribes the narration track and
-compares the transcript against the **spoken** script with a multiset coverage
-measure (`src/contentops/media/asr_backcheck.py`). It exists to catch failures that
-are objectively wrong — dropped words, repeated words, mangled numbers, flattened
-proper nouns, split technical vocabulary.
+No online detector is authorized by default. The production path neither calls the
+external ASR adapter nor starts a MiniMax CLI fallback. Setting environment
+credentials or an endpoint is not approval. The public `asr_siliconflow.transcribe`
+entry fails closed with `ONLINE_ASR_BLOCKED` before reading audio, credentials or the
+environment, and supplies no network opener. A missing detector yields `SKIPPED`, not
+a passing result. The caller records `manual_listening_required: true` and
+`network_called: false` for the default path; an account-bound automated run stops at
+the missing-evidence gate and `runtime_readiness` reports `ONLINE_ASR_BLOCKED` before
+render. A legacy unbound project can remain diagnostic only.
 
-It deliberately does not judge naturalness, emotion, pacing or publishability. A
-transcript that reads perfectly can accompany audio nobody wants to publish; that
-stays human review.
+The injected transcriber and the private fake-transport helper are test/integration
+seams, not an installed local production engine or an online enable switch. The
+offline unit suite uses synthetic data and fake transport; it does not verify a real
+provider, model, voice, quality, cost, or rights.
 
-The comparison target is the narration text, never the on-screen subtitle text.
-The pronunciation lexicon rewrites how a token is spoken, so a subtitle-shaped
-expectation would report a false problem on a correct reading.
+## Outcomes and unknown results
 
-## Configuration
+Allowed in a fully offline fake-transport test: synthetic request/response protocol
+paths still record `DETECTOR_ONLY` and `can_approve_quality: false`. Denied on the
+public path: `ONLINE_ASR_BLOCKED`, with no path, credential, environment or transport
+lookup. Unknown outcome: a fake transport timeout/connection error or 5xx is not
+retried; it returns `UNAVAILABLE` asking for reconciliation before another attempt.
+Receipts record `SKIPPED` when evidence is absent.
 
-| Variable | Purpose | Default |
-|---|---|---|
-| `SILICONFLOW_API_KEY` | credential. Read from the environment only | none — absent means `SKIPPED` |
-| `SILICONFLOW_ASR_MODEL` | model id | `XingChenAGI/XingChenASR-V3.2` |
-| `SILICONFLOW_ASR_ENDPOINT` | overrides the published endpoint for a staging smoke | `https://api.siliconflow.cn/v1/audio/transcriptions` |
+## Before an online route can be enabled
 
-There is no configuration file for these. The key is never written to a receipt, a
-log line, a CLI argument or an exception message; `asr_siliconflow.redact()` exists
-so a caller that must echo an error can do so without leaking it.
+Use separate trusted grants for sending the audio and consuming service quota or
+money. Both must bind the current actual audio bytes/version, designated processor,
+purpose, validity window and approved cost scope. A TTS grant, API key, prior
+receipt, or configuration flag does not supply either grant. A transfer with an
+unknown result must be reconciled rather than repeated automatically.
 
-## Model choice
+Not implemented in this bounded change: a trusted online grant issuer binding those
+fields, real unknown-result reconciliation, a production local detector, or live
+provider/platform acceptance. Online operation remains disabled; #320 stays open.
 
-`XingChenAGI/XingChenASR-V3.2`, on the free tier. The reasoning, and what is still
-unproven:
+## Evidence and review
 
-| Candidate | Verdict | Why |
-|---|---|---|
-| `XingChenAGI/XingChenASR-V3.2` | **selected** | free; no speaker labels; best mixed-language technical-term recall of the free set |
-| `XingChenAGI/XingChenASR-V3.2-Ultra` | rejected | same accuracy on short mixed-language audio at roughly 6x the latency; its dialect/long-meeting strengths do not apply to single-speaker TTS narration |
-| `XingChenAGI/XingChenASR-Diarize-V3.0` | rejected | speaker labels enter the transcript and manufacture phantom coverage gaps |
-| `XingChenAGI/XingChenGSR-V1.0` | rejected | thinnest published documentation and community evidence of the set |
-| `FunAudioLLM/CosyVoice2-0.5B` | rejected | text-to-speech, not recognition |
-| `FunAudioLLM/SenseVoiceSmall` | rejected as primary | fuses English terms (`GitHub` → `gitthub`), which is the exact failure mode this detector reports |
-| `Qwen/Qwen3-ASR-1.7B` | comparison baseline only | most accurate in third-party short-audio testing, but metered (~CNY 0.79/hour) and would add a billing gate to a detector |
-
-Evidence level: the ranking above rests on one third-party short-utterance
-comparison, not on this repository's own measurements. The following are therefore
-**unproven** and must not be described as verified until a real run says so:
-
-1. whether `/v1/audio/transcriptions` accepts the `XingChen*` model ids — the
-   vendor's endpoint documentation enumerates only `SenseVoiceSmall` and
-   `TeleSpeechASR`, while the free-tier pricing page lists the `XingChen*` family;
-2. behaviour on a full two-to-three minute narration rather than a 7-second clip;
-3. rate limiting on the free tier.
-
-## Contract of the provider call
-
-`POST /v1/audio/transcriptions`, `multipart/form-data`, fields `file` and `model`,
-`Authorization: Bearer <key>`. Upload ceiling 50 MB and 1 hour, enforced locally
-before the request so an oversized input fails loudly instead of as a server 413.
-
-The 200 body guarantees only `text`. Timestamps, segments and language are treated
-as optional: present and well-formed they are recorded as capabilities; absent the
-request still succeeds and the receipt says `timestamps: false`. A missing optional
-field is never a failure and never a pass.
-
-## Outcomes and what each one gates
-
-| Status | Meaning | Account-bound project |
-|---|---|---|
-| `NO_PROBLEM_DETECTED` | transcript covers the script | proceeds to review; nothing approved |
-| `DETECTED_PROBLEM` | the audio may say something else | proceeds to review **with the finding recorded** — interpreting a misread word is a human judgement |
-| `SKIPPED` | no evidence was obtained | **blocked before compose** |
-
-`SKIPPED` blocks because "no evidence" and "no problem found" must never look the
-same in a receipt. A project with no `account_slug` records the skip and continues;
-that path exists for historical samples, not as a way around the gate.
-
-## Receipt
-
-`projects/<slug>/receipts/asr-backcheck.json`, logical paths only:
-
-```json
-{
-  "schema": "contentops.asr-backcheck/v1",
-  "provider": "siliconflow",
-  "model": "XingChenAGI/XingChenASR-V3.2",
-  "capabilities": {"text": true, "timestamps": false, "language": false},
-  "role": "DETECTOR_ONLY",
-  "can_approve_quality": false,
-  "audio": "project://assets/voice/narration.wav",
-  "audio_sha256": "...",
-  "status": "NO_PROBLEM_DETECTED",
-  "coverage": 0.97,
-  "issues": [],
-  "missing": [],
-  "excess": [],
-  "account_bound": true,
-  "blocks_human_review": false,
-  "production_ready": false,
-  "publish_authorized": false
-}
-```
-
-## Boundaries
-
-ASR is not wired into the rights gate, the publisher or the evidence layer. It
-consumes no `SourceArtifact` and produces no claim. Removing it entirely would
-reduce the amount of evidence available for review; it would not change what may
-be published.
+The receipt can record the current logical audio path, digest and bytes, detection
+state, manual-listening requirement and the default `network_called: false` marker.
+It never sets production readiness or publication authorization. Keep actual audio
+and non-public provider records out of shared changes.

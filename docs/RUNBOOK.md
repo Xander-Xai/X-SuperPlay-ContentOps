@@ -5,6 +5,7 @@
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Documents per-account browser profiles, `--account` / `--expect-account` identity checks, `platform_delivery.py auth`, preview/attempt receipt files, `juejin_deliver.py --reconcile-draft`, and the `gzh_workflow_run.py` / `x_longform.py --sync-draft` forwarding entries.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `bf1a62f2`). Account-bound automation does not proceed using missing ASR evidence, and a credential is not permission to transmit narration.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py --manifest`, `scripts/creator_grill.py`, `scripts/graphic_image.py`, and audited retry `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`. `copy_review.py --batch` includes `x` and co-signs eligible research.
 > Updated: 2026-12-24. Graphic batch review/execute now consume the shared plan, image checks and writing-context receipt; `scaffold`, `handoff-review` and `metrics-review` have explicit preview/confirm flows. Code changes were not runtime-tested in this pass; live platform identity/readback remain unverified.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical graphic commands are `graphic_brief.py` and the seven `*_deliver.py` entries plus `x_longform.py`. `graphic_deliver.py` and `dispatch` are fail-closed. `graphic_daily.py plan` is read-only.
@@ -201,8 +202,8 @@ and `receipts/make-content.json`.
   `script/master.md`, and `evidence_links` counts them.
 - `runtime_readiness` fails when a chosen capability cannot execute on this
   host: `MINIMAX_SUBSCRIPTION_KEY` / `MINIMAX_API_KEY` for the cloned voice,
-  `SILICONFLOW_API_KEY` for the account-bound ASR backcheck, the Huashu runtime
-  and `sources/source-refs.json` for motion, and
+  detector evidence for account-bound ASR (the online detector is not enabled),
+  the Huashu runtime and `sources/source-refs.json` for motion, and
   `CONTENTOPS_MEDIA_USE_RUNTIME_LOCK` for a local BGM track.
 - `--asset-policy minimax-authorized` is refused at `answer` time while ADR-014
   holds or no subscription key exists, instead of recording an option that can
@@ -271,11 +272,12 @@ Narration is the offline Windows SAPI voice; no network TTS is called. The run
 always ends at `PENDING_FOUNDER_REVIEW` with `production_ready: false` — a green
 QC is not publishing permission (ADR-005).
 
-The `asr_backcheck` stage transcribes the narration and compares it with the
-spoken script. With no `SILICONFLOW_API_KEY` it reports `SKIPPED` — that is not a
-pass. A coverage failure blocks human review; a pass never approves anything. See
-[ASR-BACKCHECK.md](ASR-BACKCHECK.md) for the model id, endpoint override and the
-comparison rules.
+The `asr_backcheck` stage compares detector evidence with the spoken script.
+Without a detector it records `SKIPPED` and asks for manual listening; it does
+not send narration to an online provider or silently choose an online CLI.
+Account-bound automation still stops when detector evidence is absent.
+Listening in the diagnostic path is not a way to clear that gate, and no
+detector can approve the result. See [the ASR boundary](ASR-BACKCHECK.md).
 
 To explicitly import a local folder of images or videos for a preview, pass
 `--assets`:
