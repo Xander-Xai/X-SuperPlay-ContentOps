@@ -319,8 +319,9 @@ integrated loudness is the narration's minus the catalog's
 `bgm_volume`. Missing, silent or invalid measurements fail closed. The
 storyboard stage writes that computed `bgm_volume`, and the pinned Easel
 assembler preserves it as a static `bgm` gain under narration. This is a
-measured source-track target, not a render/auditory acceptance; final-mix
-loudness and native-audio/avatar paths remain unverified. `runtime_readiness`
+measured source-track target, not a render/auditory acceptance; rendered `18 dB`
+including original audio (native-audio shots) and H3 avatar bookends is `NOT_RUN` and
+tracked under #437. `runtime_readiness`
 fails closed (exit 4) when `bgm=library` has no usable local track or enabled
 block, and when `project.yaml` still enables the library for a `none` or
 `local-asset` answer. The library cannot be combined with a `media_use` BGM

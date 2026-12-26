@@ -170,8 +170,8 @@ M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利�
 `bgm_planner.build_mix_plan` 增益计算，使曲目实测综合响度等于旁白减去曲库的
 `max_db_below_voice`（至少 `18 dB`），并写入 `receipts/bgm-library-mix.json`（实测值、增益与线性
 `bgm_volume`）。缺失、静音或无效测量失败关闭。分镜阶段写入计算得到的 `bgm_volume`，钉死的 Easel
-合成器将其作为旁白下的静态 `bgm` 增益保留。这是基于实测源轨的目标，不是渲染或试听验收；最终混音
-响度与原生音频/数字人片头片尾路径仍未验证。`bgm=library` 没有可用本地曲目或未启用的配置块时，
+合成器将其作为旁白下的静态 `bgm` 增益保留。这是基于实测源轨的目标，不是渲染或试听验收；包含原始音频（原生音频镜头）与 H3 数字人片头片尾的渲染后
+18 dB 为 `NOT_RUN`，由 #437 跟踪。`bgm=library` 没有可用本地曲目或未启用的配置块时，
 以及 `none`/`local-asset` 方案下 `project.yaml` 仍启用曲库时，`runtime_readiness` 会失败关闭（退出码 4）。
 曲库不能与 `media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
 本地曲库音频与 `<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。

@@ -311,6 +311,10 @@ def stage_bgm_library_mix(
             "minimum_required_db": mix["max_db_below_voice"],
             "measured_margin_db": mix["measured_margin_db"],
             "final_mix_measured": False,
+            "rendered_18db_status": "NOT_RUN",
+            "rendered_18db_scope": (
+                "rendered 18 dB including original audio (native-audio shots) and "
+                "H3 avatar bookends; not measured here, tracked under #437"),
             "not_verified": [
                 "rendered mix loudness, style or auditory balance",
                 "native-audio shots or H3 avatar bookends outside the narration measurement",

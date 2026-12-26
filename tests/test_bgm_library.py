@@ -403,6 +403,14 @@ class StageTests(unittest.TestCase):
             mix_receipt["enforcement"]["owner_decision"]["state"],
             "REQUIRED_IF_FINAL_MIX_IS_THE_ACCEPTANCE_BAR")
         self.assertFalse(mix_receipt["enforcement"]["final_mix_measured"])
+        self.assertEqual(
+            mix_receipt["enforcement"]["rendered_18db_status"], "NOT_RUN")
+        self.assertIn(
+            "#437", mix_receipt["enforcement"]["rendered_18db_scope"])
+        self.assertIn(
+            "original audio",
+            mix_receipt["enforcement"]["rendered_18db_scope"])
+        self.assertIn("H3", mix_receipt["enforcement"]["rendered_18db_scope"])
 
         storyboard = m5.stage_storyboard(
             self.project, config, script, narration, {"lines": []}, assets,
