@@ -10,6 +10,7 @@
 > Last verified: 2026-12-26 (#311 offline candidate). Check target-only flag, stale/reused refusal, failure restore, sibling bytes and current digest. FFmpeg fixtures do not substitute for Remotion runtime acceptance.
 > Last verified: 2026-12-26 (`fix/300-reviewed-video-selection`, PR #334, Refs #300). `tests/test_video_platforms.py` encodes and fully decodes two synthetic clips offline, then checks exact receipt selection across renamed/reordered files, stale or missing outputs, diagnostic-only variants and the named human review; `tests/test_m5_bundle_handoff.py` covers review revocation when the bound video bytes change. No uploader or platform run.
 > Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 8 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, plus staging/decode/promotion that preserves the prior final on failure.
+> Last verified: 2026-12-26 (Draft PR #376, Refs #294, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 10 checks: the #374/#431/#364 adapter checks plus the declared looping-BGM span gate, which blocks before the reviewed final is replaced. Real synthetic-media tests cover a short audio tail, late start, missing audio, minor AAC drift, and intentional no-BGM cases; a missing subtitle cannot hide that gate.
 > Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
@@ -91,7 +92,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Script smoke | `scripts/test_basic.py` | 12 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
-| Windows paths | `tests/test_windows_paths.py` | 8 | yes |
+| Windows paths | `tests/test_windows_paths.py` | 10 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
