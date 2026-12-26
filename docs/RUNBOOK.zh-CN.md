@@ -455,8 +455,12 @@ python scripts/check_skill_references.py --json
 V1 与交付层都**不自动发布**。成片在 `final/` 下：V1 引擎写 `final/easel.mp4`
 （跑过诊断引擎时另有 `final/fallback.mp4`）；受门禁的生产路径
 （`make_content.py` → `produce_video.py` / `m5_production.py`）写
-`final/<slug>.mp4`。`video_deliver.py pack` 取 `final/` 下第一个非 `before` 的
-`*.mp4`，因此不依赖文件名。人工上传后执行
+`final/<slug>.mp4`。`video_deliver.py pack` 只选严格生产记录中明确指定的成片，要求当前 QC 的目标和
+SHA-256 与该文件一致，不按名称寻找备份。缺片、同名替换、QC 不符或旧包均需重新
+核对。可以先离线打包供本人审阅，但 handoff 前必须在已有 human-review.json 记录
+绑定当前 video_target / video_sha256 的具名决定；只认路径的旧审核须复审。模糊补边的
+横版只供诊断，不能替代需要独立审核的横版成片。未审稿件只用 plan --diagnostic-video
+<文件名.mp4> 做只读检查，不生成衍生文件或进入交付。人工上传后执行
 `python scripts\video_deliver.py record --project projects\my-video --platform <id> --url <真实URL>`
 登记；工具退出码不是发布，URL 才是。
 
