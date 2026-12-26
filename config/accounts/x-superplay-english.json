@@ -1,5 +1,6 @@
 {
   "schema": "contentops.x-account/v1",
+  "legacy_alias_of": "x-superplay-1024",
   "slug": "x-superplay-english",
   "account": "X · SuperPlay (one bilingual account)",
   "language": "multi",
@@ -287,8 +288,8 @@
   "publication": {
     "mode": "MANUAL_ONLY",
     "requires_status_url": true,
-    "handle": null,
-    "handle_status": "UNKNOWN",
+    "handle": "XanderShi_",
+    "handle_status": "CONFIRMED",
     "post_status_enum": [
       "draft",
       "scheduled",
@@ -296,7 +297,7 @@
       "failed"
     ],
     "api": "not_implemented",
-    "rule": "The workflow emits a publish package a person posts by hand. No X API call and no credentials in this repository. The handle is genuinely unknown until the first real status URL teaches it; recording it from that URL is allowed, guessing it is not."
+    "rule": "The workflow emits a publish package a person posts by hand. No X API call and no credentials in this repository. The handle was recorded from the first real status URL on 2026-12-20 (https://x.com/XanderShi_/status/2134507000465969495); guessing a handle is not allowed."
   },
   "cadence": {
     "original_posts_per_week": [

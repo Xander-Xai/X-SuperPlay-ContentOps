@@ -257,7 +257,7 @@ def build_handoff(
         blockers.append("HOST_CAPABILITY_UNVERIFIED")
 
     state = READY_VIDEO if content_format == VIDEO else READY_GRAPHIC
-    return {
+    handoff = {
         "schema": HANDOFF_SCHEMA,
         "bundle_id": bundle.get("bundle_id"),
         "bundle_sha256": bundle_digest(bundle),
@@ -281,6 +281,10 @@ def build_handoff(
         "created_at": _now(),
         "note": "A handoff is a plan. It is not a produced work, a review or a publication.",
     }
+    if content_format == GRAPHIC_TEXT:
+        handoff["required_gates"] = ["creator_grill"]
+        handoff["creator_grill_required"] = True
+    return handoff
 
 
 def handoff_filename(content_format: str) -> str:

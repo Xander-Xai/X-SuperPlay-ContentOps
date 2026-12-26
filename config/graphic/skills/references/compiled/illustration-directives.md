@@ -1,0 +1,1 @@
+Reference rules (ian-xiaohei + baoyu-article-illustrator): one image = one core action or structure; pure white background, thin wobbly black ink lines, flat soft colour blocks; 3-5 objects and at least two visible relationships; subject 45-60%, 35%+ whitespace; orange arrows, red problems only, blue secondary notes; never a PPT layout or a lone object.

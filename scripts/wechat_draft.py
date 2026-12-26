@@ -36,6 +36,7 @@ import ipaddress
 import json
 import re
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -46,12 +47,15 @@ for candidate in (ROOT / "src", ROOT / "scripts", ROOT / "vendor" / "wechatpy"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import load_account  # noqa: E402
-from contentops.platforms import wechat_draft  # noqa: E402
+from contentops.platforms import delivery_gate, wechat_draft  # noqa: E402
+
+ATTEMPT_ROOT = ROOT / ".runtime" / "wechat-official-draft-attempts"
 
 #: WeChat answers this for an IP that is not on the account's whitelist.
 IP_NOT_WHITELISTED = "40164"
 #: Wrong or missing credential.
 BAD_CREDENTIALS = "40001"
+DEFAULT_WECHAT_ENV = ROOT / ".private" / "wechat.env"
 
 
 def _configure_stdio() -> None:
@@ -156,13 +160,22 @@ def _sha256_file(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return _run_transport(argv)
+
+
+def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("preflight", "plan", "publish", "verify"))
+    parser.add_argument("command", choices=("preflight", "probe", "plan", "publish", "verify"))
     parser.add_argument("--article", default="", help="JSON: title/content/digest/source_url")
+    parser.add_argument("--html", default="", help="optional HTML body file (overrides/supplies content)")
     parser.add_argument("--account", default="", help="account DNA slug (default from article)")
     parser.add_argument("--cover", default="", help="cover image path (permanent material)")
-    parser.add_argument("--env", default="", help="credential file (KEY=VALUE), out of repo")
+    parser.add_argument(
+        "--env",
+        default="",
+        help="credential file (KEY=VALUE); defaults to .private/wechat.env when present",
+    )
     parser.add_argument("--media-id", default="", help="existing draft media_id (verify)")
     parser.add_argument("--out", default="", help="receipt path (publish)")
     parser.add_argument("--open-comment", action="store_true")
@@ -170,12 +183,41 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--execute", action="store_true", help="actually call WeChat")
     args = parser.parse_args(argv)
 
+    if args.command == "publish" and not delivery:
+        _emit({"status": "BLOCKED", "reason": "DEPRECATED_ENTRY_POINT: use scripts/gzh_deliver.py --execute"})
+        return 2
+
+    env_path = Path(args.env) if args.env else (DEFAULT_WECHAT_ENV if DEFAULT_WECHAT_ENV.is_file() else None)
+
     if args.command == "preflight":
-        env = _parse_env(Path(args.env)) if args.env else {}
-        result = wechat_draft.preflight(env)
+        env = _parse_env(env_path) if env_path else {}
+        result = wechat_draft.preflight(env, account_slug=args.account)
         _emit({"schema": "contentops.wechat-preflight/v1", **result,
                "endpoints": wechat_draft.DRAFT_ENDPOINTS})
         return 0 if result["ok"] else 2
+
+    if args.command == "probe":
+        env = _parse_env(env_path) if env_path else {}
+        preflight = wechat_draft.preflight(env, account_slug=args.account)
+        if not preflight["ok"]:
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
+                   "reason": "PREFLIGHT_FAILED", "preflight": preflight})
+            return 2
+        appid_key, secret_key = wechat_draft.credential_keys_for(args.account)
+        WeChatClient = _import_client()
+        try:
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
+            token_data = client.fetch_access_token()
+            expires_in = int((token_data or {}).get("expires_in") or 0)
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "OK",
+                   "ip_whitelist": "ALLOWED", "expires_in": expires_in,
+                   "secrets_echoed": False, "checked_at": _stamp()})
+            return 0
+        except Exception as exc:  # noqa: BLE001
+            _emit({"schema": "contentops.wechat-probe/v1", "status": "BLOCKED",
+                   "reason": _wechat_error(exc), "secrets_echoed": False,
+                   "checked_at": _stamp()})
+            return 2
 
     if not args.article:
         _emit({"status": "BLOCKED", "reason": "--article 必填：本脚本只消费已审定的文章 JSON"})
@@ -186,7 +228,17 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"status": "BLOCKED", "reason": f"文章不存在 {article_file}"})
         return 1
     article = json.loads(article_file.read_text(encoding="utf-8"))
-    dna = _load_account({**article, **({"account_slug": args.account} if args.account else {})})
+    html_base_dir = article_file.parent
+    if args.html:
+        html_file = Path(args.html)
+        if not html_file.is_file():
+            _emit({"status": "BLOCKED", "reason": f"HTML 文件不存在 {html_file}"})
+            return 1
+        article["content"] = html_file.read_text(encoding="utf-8")
+        html_base_dir = html_file.parent
+    account_slug = str(args.account or article.get("account_slug") or article.get("account") or "").strip()
+    dna = _load_account({**article, **({"account_slug": account_slug} if account_slug else {})})
+    appid_key, secret_key = wechat_draft.credential_keys_for(account_slug)
 
     cover = Path(args.cover) if args.cover else None
     if cover and not cover.is_file():
@@ -215,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         })
         return 0 if shaped["state"] == "READY_FOR_DRAFT" else 2
 
-    env = _parse_env(Path(args.env)) if args.env else {}
-    preflight = wechat_draft.preflight(env)
+    env = _parse_env(env_path) if env_path else {}
+    preflight = wechat_draft.preflight(env, account_slug=account_slug)
     if not preflight["ok"]:
         _emit({"status": "BLOCKED", "reason": "PREFLIGHT_FAILED", "preflight": preflight})
         return 2
@@ -230,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         WeChatClient = _import_client()
         try:
-            client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
+            client = WeChatClient(env[appid_key].strip(), env[secret_key].strip())
             fetched = client.draft.get(args.media_id)
         except Exception as exc:  # noqa: BLE001
             _emit({"status": "BLOCKED", "reason": _wechat_error(exc)})
@@ -251,7 +303,14 @@ def main(argv: list[str] | None = None) -> int:
                "reason": "publish 会真实创建草稿，需显式 --execute（并确认封面与内容已审定）"})
         return 1
 
-    WeChatClient = _import_client()
+    shaped = wechat_draft.build_articles(
+        article, dna, thumb_media_id="<cover-upload-id>" if cover else "",
+        open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
+    )
+    if shaped["state"] != "READY_FOR_DRAFT":
+        _emit({"status": "BLOCKED", "issues": shaped["issues"]})
+        return 2
+
     receipt: dict[str, Any] = {
         "schema": "contentops.wechat-draft/v1",
         "command": "publish",
@@ -262,32 +321,129 @@ def main(argv: list[str] | None = None) -> int:
         "secrets_echoed": False,
     }
 
+    # Defence in depth: the unified entry (gzh_deliver.py) already ran the
+    # shared brief gate, but the transport itself must never accept a
+    # publish_authorized claim or a platform refusal.
+    gate = delivery_gate.authorize_delivery(
+        "wechat_article",
+        blockers=[],
+        publish_authorized_claim=bool(article.get("publish_authorized")),
+        mode="draft",
+    )
+    receipt["gate"] = gate.to_dict()
+    if not gate.allowed:
+        receipt["status"] = "BLOCKED"
+        receipt["reason"] = "; ".join(gate.reasons)
+        _write_receipt(receipt, args)
+        _emit(receipt)
+        return 2
+
+    def report_prior_attempt(marker: Path) -> int:
+        receipt["attempt_sha256"] = marker.name
+        active_marker = marker
+        try:
+            authorization = json.loads(
+                (marker / wechat_draft.RETRY_AUTH_FILE).read_text(encoding="utf-8"))
+            retry_marker = marker / "retries" / str(authorization.get("retry_id") or "")
+            if retry_marker.is_dir() and not retry_marker.is_symlink():
+                active_marker = retry_marker
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        prior = wechat_draft.load_attempt(active_marker)
+        if prior is None:
+            receipt.update(status="RECONCILIATION_REQUIRED",
+                           reason="已有草稿尝试但无可核回执；请人工对账，不重新上传或创建")
+        else:
+            _, media_id = prior
+            receipt.update(status="EXISTING_DRAFT_ID", media_id=media_id,
+                           reason="已保存草稿 ID；请另行授权后用 verify 读取，不重新创建")
+        _write_receipt(receipt, args)
+        _emit(receipt)
+        return 2
+    claimed = False
     try:
-        client = WeChatClient(env["WECHAT_1_APPID"].strip(), env["WECHAT_1_APPSECRET"].strip())
-        thumb_id = ""
-        if cover:
-            with cover.open("rb") as handle:
-                material = client.material.add(media_type="image", media_file=handle)
-            thumb_id = str(material.get("media_id") or "")
-            receipt["cover"] = {"sha256": _sha256_file(cover), "media_id": thumb_id}
+        raw_html = str(article.get("content") or article.get("body") or "")
+        local_refs = wechat_draft.extract_local_image_refs(raw_html)
+        resolved_inline: list[tuple[str, Path]] = []
+        for ref in local_refs:
+            candidate = Path(ref)
+            if not candidate.is_absolute():
+                rel_to_html = (html_base_dir / ref).resolve()
+                candidate = rel_to_html if rel_to_html.is_file() else (ROOT / ref).resolve()
+            if not candidate.is_file():
+                receipt["status"] = "BLOCKED"
+                receipt["reason"] = f"INLINE_IMAGE_MISSING: 正文插图不存在 {ref}"
+                _write_receipt(receipt, args)
+                _emit(receipt)
+                return 2
+            resolved_inline.append((ref, candidate))
 
-        shaped = wechat_draft.build_articles(
-            article, dna, thumb_media_id=thumb_id,
-            open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
-        )
-        receipt["state_before_draft"] = shaped["state"]
-        receipt["issues"] = shaped["issues"]
-        if shaped["state"] != "READY_FOR_DRAFT":
-            receipt["status"] = "BLOCKED"
-            receipt["reason"] = "本地成稿未通过（缺封面或正文为空），未调用 draft/add"
-            _write_receipt(receipt, args)
-            _emit(receipt)
-            return 2
+        appid = env[appid_key].strip()
+        with tempfile.TemporaryDirectory() as staging:
+            def snapshot(source: Path, index: int) -> Path:
+                target = Path(staging) / (str(index) + source.suffix)
+                target.write_bytes(source.read_bytes())
+                return target
 
-        created = client.draft.add(articles=[shaped["article"]])
-        media_id = str(created.get("media_id") or "")
-        receipt["media_id"] = media_id
-        receipt["content_digest"] = shaped["content_digest"]
+            cover = snapshot(cover, 0)
+            resolved_inline = [(ref, snapshot(path, i)) for i, (ref, path)
+                               in enumerate(resolved_inline, 1)]
+            identity = dict(shaped["article"])
+            if resolved_inline:
+                identity["inline_sha256"] = [_sha256_file(path) for _, path in resolved_inline]
+            marker = wechat_draft.attempt_path(ATTEMPT_ROOT, appid, identity, _sha256_file(cover))
+            receipt["attempt_id"] = marker.name[:16]
+            receipt["attempt_sha256"] = marker.name
+            marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            attempt_marker = wechat_draft.claim_attempt(marker)
+            if attempt_marker is None:
+                return report_prior_attempt(marker)
+            marker = attempt_marker
+            claimed = True
+            WeChatClient = _import_client()
+            client = WeChatClient(appid, env[secret_key].strip())
+            if resolved_inline:
+                url_map: dict[str, str] = {}
+                uploaded_inline: list[dict[str, str]] = []
+                for ref, img_path in resolved_inline:
+                    with img_path.open("rb") as handle:
+                        cdn_url = str(client.media.upload_image(handle) or "").strip()
+                    if not cdn_url:
+                        raise RuntimeError(f"INLINE_IMAGE_UPLOAD_EMPTY: {ref}")
+                    url_map[ref] = cdn_url
+                    uploaded_inline.append({"ref": ref, "sha256": _sha256_file(img_path), "url": cdn_url})
+                article["content"] = wechat_draft.rewrite_image_urls(raw_html, url_map)
+                receipt["inline_images"] = uploaded_inline
+
+            thumb_id = ""
+            if cover:
+                with cover.open("rb") as handle:
+                    material = client.material.add(media_type="image", media_file=handle)
+                thumb_id = material.get("media_id")
+                if not wechat_draft.valid_media_id(thumb_id):
+                    raise ValueError("invalid cover media ID")
+                receipt["cover"] = {"sha256": _sha256_file(cover), "media_id": thumb_id}
+
+            shaped = wechat_draft.build_articles(
+                article, dna, thumb_media_id=thumb_id,
+                open_comment=args.open_comment, fans_only_comment=args.fans_only_comment,
+            )
+            receipt["state_before_draft"] = shaped["state"]
+            receipt["issues"] = shaped["issues"]
+            if shaped["state"] != "READY_FOR_DRAFT":
+                receipt["status"] = "BLOCKED"
+                receipt["reason"] = "本地成稿未通过（缺封面或正文为空），未调用 draft/add"
+                _write_receipt(receipt, args)
+                _emit(receipt)
+                return 2
+
+            created = client.draft.add(articles=[shaped["article"]])
+            media_id = created.get("media_id")
+            if not wechat_draft.valid_media_id(media_id):
+                raise ValueError("invalid draft media ID")
+            wechat_draft.save_attempt(marker, thumb_id, media_id)
+            receipt["media_id"] = media_id
+            receipt["content_digest"] = shaped["content_digest"]
 
         fetched = client.draft.get(media_id)
         items = fetched.get("news_item") or []
@@ -297,7 +453,11 @@ def main(argv: list[str] | None = None) -> int:
         receipt["note"] = "只创建草稿，未群发；真实发布需在公众号后台人工确认"
     except Exception as exc:  # noqa: BLE001
         receipt["status"] = "BLOCKED"
-        receipt["reason"] = _wechat_error(exc)
+        if claimed:
+            receipt["status"] = "RECONCILIATION_REQUIRED"
+            receipt["reason"] = "公众号草稿尝试结果未确认；请人工对账，不重新上传或创建"
+        else:
+            receipt["reason"] = _wechat_error(exc)
 
     receipt["finished_at"] = _stamp()
     _write_receipt(receipt, args)
