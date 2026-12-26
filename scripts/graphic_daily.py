@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.graphic_article_images import article_image_refs  # noqa: E402
 from contentops.graphic import visual_evidence  # noqa: E402
-from contentops.platforms import graphic_brief, graphic_specs  # noqa: E402
+from contentops.platforms import account_profiles, graphic_brief, graphic_specs  # noqa: E402
 import console_io  # noqa: E402
 from contentops.workflow import copy_review, creator_grill, preresearch, shared_copy  # noqa: E402
 
@@ -917,8 +917,10 @@ def formal_draft_authority(root, manifest_path, manifest_sha256, *, platform, ac
         raise ValueError("TARGET_IDENTITY_MISMATCH")
     if not is_named_human(confirmed_by):
         raise ValueError("NAMED_HUMAN_DRAFT_CONFIRMATION_REQUIRED")
-    if (not isinstance(observed_handle, str) or not row["platform_account"].strip()
-            or observed_handle.strip().casefold() != row["platform_account"].strip().casefold()):
+    if (not isinstance(observed_handle, str) or not observed_handle.strip()
+            or not row["platform_account"].strip()
+            or not account_profiles.identity_matches_confirmed(
+                account, platform, row["platform_account"].strip(), observed_handle.strip(), root=root)):
         raise ValueError("PLATFORM_ACCOUNT_IDENTITY_MISMATCH")
     if not {"creator_grill", "visual_evidence"}.issubset(manifest.get("required_gates") or []):
         raise ValueError("CURRENT_MANIFEST_GATES_REQUIRED")
