@@ -356,9 +356,134 @@ class AudioLibraryIndexTests(unittest.TestCase):
         self.lib = self.root / "audio_library"
         (self.lib / "bgm").mkdir(parents=True)
 
+    def _write_rights_record(self, name, *, license_id, synthetic):
+        rights_dir = self.lib / "rights"
+        rights_dir.mkdir(exist_ok=True)
+        (rights_dir / name).write_text(json.dumps({
+            "schema": "contentops.media-rights-review/v1",
+            "license_id": license_id,
+            "source_url": "local-generated",
+            "reviewed_by": "Founder",
+            "reviewed_at": "2026-10-31",
+            "attribution": "",
+            "synthetic": synthetic,
+        }), encoding="utf-8")
+        return f"rights/{name}"
+
     def _write_manifest(self, rows):
         (self.lib / "manifest.json").write_text(
             json.dumps({"bgm_tracks": rows}), encoding="utf-8")
+
+    def test_evidence_only_rights_disposition_is_not_usable(self):
+        _tiny_wav(self.lib / "bgm" / "doc.wav")
+        _tiny_wav(self.lib / "bgm" / "owned.wav")
+        doc_digest = hashlib.sha256(
+            (self.lib / "bgm" / "doc.wav").read_bytes()).hexdigest()
+        owned_digest = hashlib.sha256(
+            (self.lib / "bgm" / "owned.wav").read_bytes()).hexdigest()
+        self._write_manifest([
+            {"id": "bgm-evidence", "file": "bgm/doc.wav", "sha256": doc_digest,
+             "type": "REAL_DOCUMENT", "evidence_use": "CLAIM_VERIFICATION",
+             "usage_scope": "CLAIM_VERIFICATION_ONLY",
+             "evidence_capable": True, "moods": ["focused"]},
+            {"id": "bgm-owned", "file": "bgm/owned.wav", "sha256": owned_digest,
+             "permission": "OWNED", "license": "OWNED-BY-OPERATOR",
+             "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "READY")
+        self.assertEqual(index["usable_count"], 1)
+        self.assertEqual(index["total_count"], 2)
+        by_id = {row["asset_id"]: row for row in index["tracks"]}
+        self.assertEqual(by_id["bgm-evidence"]["rights_state"], "EVIDENCE_ONLY")
+        self.assertFalse(by_id["bgm-evidence"]["usable"])
+        self.assertTrue(any(
+            "evidence-only" in reason
+            for reason in by_id["bgm-evidence"]["reasons"]))
+        self.assertEqual(by_id["bgm-owned"]["rights_state"], "CLEARED_LOCAL")
+        self.assertTrue(by_id["bgm-owned"]["usable"])
+        selection = bgm.select_track(index, account_slug="x-superplay-1024")
+        self.assertEqual(selection["state"], "SELECTED")
+        self.assertEqual(selection["selected"]["asset_id"], "bgm-owned")
+
+    def test_canonical_synthetic_rights_metadata_is_rejected(self):
+        _tiny_wav(self.lib / "bgm" / "generated.wav")
+        digest = hashlib.sha256(
+            (self.lib / "bgm" / "generated.wav").read_bytes()).hexdigest()
+        synthetic_evidence = self._write_rights_record(
+            "synthetic-true.rights.json",
+            license_id="OWNED-GENERATED-LOCAL", synthetic=True)
+        generated_evidence = self._write_rights_record(
+            "synthetic-false.rights.json",
+            license_id="OWNED-GENERATED-LOCAL", synthetic=False)
+        self._write_manifest([
+            {"id": "bgm-declared-synthetic", "file": "bgm/generated.wav",
+             "sha256": digest, "moods": ["focused"],
+             "rights": {"schema": "contentops.media-rights/v1",
+                        "license_id": "OWNED-GENERATED-LOCAL",
+                        "review_evidence": synthetic_evidence,
+                        "source_url": "local-generated",
+                        "reviewed_by": "Founder",
+                        "reviewed_at": "2026-10-31",
+                        "synthetic": True}},
+            {"id": "bgm-generated-license", "file": "bgm/generated.wav",
+             "sha256": digest, "moods": ["focused"],
+             "rights": {"schema": "contentops.media-rights/v1",
+                        "license_id": "OWNED-GENERATED-LOCAL",
+                        "review_evidence": generated_evidence,
+                        "source_url": "local-generated",
+                        "reviewed_by": "Founder",
+                        "reviewed_at": "2026-10-31",
+                        "synthetic": False}},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["usable_count"], 0)
+        by_id = {row["asset_id"]: row for row in index["tracks"]}
+        for asset_id in ("bgm-declared-synthetic", "bgm-generated-license"):
+            with self.subTest(asset_id=asset_id):
+                self.assertEqual(by_id[asset_id]["rights_state"],
+                                 "REJECTED_SYNTHETIC")
+                self.assertFalse(by_id[asset_id]["usable"])
+
+    def test_malformed_manifests_fail_closed_in_structured_form(self):
+        cases = {
+            "invalid utf-8": b"\xff\xfe\x00",
+            "invalid json": b"{not json",
+            "root is list": b"[]",
+            "root is string": b'"tracks"',
+            "entry is not object": json.dumps(
+                {"bgm_tracks": ["bgm/real.wav"]}).encode("utf-8"),
+            "path is not string": json.dumps({"bgm_tracks": [
+                {"file": 7, "moods": ["focused"]}]}).encode("utf-8"),
+            "permission is not string": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "permission": 7}]}).encode("utf-8"),
+            "license is not string": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "license": 7}]}).encode("utf-8"),
+            "synthetic is not boolean": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "synthetic": "false"}]}).encode(
+                    "utf-8"),
+            "moods is not string or list": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "moods": 5}]}).encode("utf-8"),
+            "moods entry is not string": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "moods": [5]}]}).encode("utf-8"),
+            "rights is not object": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav", "rights": "approved"}]}).encode(
+                    "utf-8"),
+            "rights field is not string": json.dumps({"bgm_tracks": [
+                {"file": "bgm/real.wav",
+                 "rights": {"license_id": 7}}]}).encode("utf-8"),
+        }
+        for label, payload in cases.items():
+            with self.subTest(case=label):
+                (self.lib / "manifest.json").write_bytes(payload)
+                index = bgm.index_audio_library(self.lib, measure=_measure)
+                self.assertEqual(index["schema"], bgm.SCHEMA)
+                self.assertEqual(index["state"], "INVALID_MANIFEST")
+                self.assertEqual(index["tracks"], [])
+                self.assertEqual(index["usable_count"], 0)
+                self.assertEqual(index["total_count"], 0)
+                self.assertTrue(index["reason"])
 
     def test_index_rejects_synthetic_pending_missing_and_sha_mismatch(self):
         _tiny_wav(self.lib / "bgm" / "real.wav")

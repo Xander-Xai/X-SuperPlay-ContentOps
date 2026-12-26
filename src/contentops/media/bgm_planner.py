@@ -39,7 +39,11 @@ from contentops.media.audio import (
     AudioMeasurements,
     measure_audio,
 )
-from contentops.media.rights_gate import RightsError, validate_declared_asset
+from contentops.media.rights_gate import (
+    RightsError,
+    license_policy,
+    validate_declared_asset,
+)
 
 SCHEMA = "contentops.bgm-plan/v1"
 MANIFEST_SCHEMA = "contentops.m5-assets/v1"
@@ -147,6 +151,8 @@ def _moods_from(row: Mapping[str, Any], path: Path) -> List[str]:
     raw = row.get("moods") or row.get("mood") or []
     if isinstance(raw, str):
         raw = [raw]
+    elif not isinstance(raw, (list, tuple)):
+        raw = []
     declared = [str(m).strip().lower() for m in raw if str(m).strip()]
     if not declared:
         declared = [token for token in re.split(r"[^a-z]+", path.stem.lower())
@@ -179,6 +185,19 @@ def _is_within(path: Path, root: Path) -> bool:
     return True
 
 
+def _disposition_is_synthetic(disposition: Mapping[str, Any]) -> bool:
+    """Whether canonical Rights Gate metadata marks the audio synthetic."""
+    if disposition.get("synthetic") is True:
+        return True
+    license_id = str(disposition.get("license_id") or "").strip()
+    if not license_id:
+        return False
+    try:
+        return bool(license_policy(license_id).get("synthetic_allowed"))
+    except RightsError:
+        return False
+
+
 def _assess_local_track(
     record: TrackRecord,
     row: Mapping[str, Any],
@@ -189,11 +208,17 @@ def _assess_local_track(
 ) -> None:
     """Shared fail-closed verification for one local BGM track record.
 
-    The canonical Rights Gate decides clearance; a manifest string is never
-    copied into ``rights_state``. A track only becomes ``usable`` after the
-    audio exists, its bytes match any declared digest, and
-    ``validate_declared_asset`` accepts the row.
+    The canonical Rights Gate decides clearance through its structured
+    disposition. A manifest's self-declared ``rights_state`` is never trusted,
+    and a row flagged synthetic cannot become usable. A track only becomes
+    ``usable`` after the audio exists, its bytes match any declared digest, and
+    ``validate_declared_asset`` returns a disposition that authorizes media use
+    and is not evidence-only or synthetic/generated.
     """
+    if row.get("synthetic"):
+        record.rights_state = "REJECTED_SYNTHETIC"
+        record.reasons.append("reject: synthetic wave cannot serve as real BGM")
+        return
     candidate = record.path
     if not candidate.is_file():
         record.reasons.append("reject: audio file missing")
@@ -214,10 +239,30 @@ def _assess_local_track(
     record.sha256 = actual
 
     try:
-        validate_declared_asset(dict(row), rights_root)
+        disposition = validate_declared_asset(dict(row), rights_root)
     except RightsError as exc:
         record.rights_state = "PENDING_HUMAN_REVIEW"
         record.reasons.append(f"reject: rights gate refused: {exc}")
+        return
+    except (OSError, ValueError, TypeError) as exc:
+        record.rights_state = "PENDING_HUMAN_REVIEW"
+        record.reasons.append(f"reject: rights gate could not read the row: {exc}")
+        return
+    if not isinstance(disposition, Mapping):
+        record.rights_state = "PENDING_HUMAN_REVIEW"
+        record.reasons.append(
+            "reject: rights gate returned no structured disposition")
+        return
+    if disposition.get("evidence_only") or disposition.get("media_use_authorized") is False:
+        record.rights_state = "EVIDENCE_ONLY"
+        record.reasons.append(
+            "reject: rights gate disposition is evidence-only; "
+            "media use is not authorized")
+        return
+    if _disposition_is_synthetic(disposition):
+        record.rights_state = "REJECTED_SYNTHETIC"
+        record.reasons.append(
+            "reject: canonical rights metadata marks this audio synthetic or generated")
         return
     record.rights_state = "CLEARED_LOCAL"
 
@@ -296,6 +341,54 @@ def index_local_tracks(project_dir: Path, *,
     }
 
 
+_LIBRARY_ROW_STRING_FIELDS = (
+    "id", "path", "file", "sha256", "license", "license_id", "author",
+    "source_url", "permission", "type", "evidence_use", "usage_scope",
+)
+_LIBRARY_ROW_BOOL_FIELDS = ("synthetic", "evidence_capable")
+_LIBRARY_RIGHTS_STRING_FIELDS = (
+    "schema", "license_id", "review_evidence", "source_url", "reviewed_by",
+    "reviewed_at", "attribution",
+)
+_LIBRARY_RIGHTS_BOOL_FIELDS = ("synthetic", "rights_reviewed")
+
+
+def _library_row_problem(row: Any) -> Optional[str]:
+    """Return why a manifest ``bgm_tracks`` entry is malformed, or ``None``."""
+    if not isinstance(row, Mapping):
+        return "audio library manifest bgm_tracks entries must be JSON objects"
+    for key in _LIBRARY_ROW_STRING_FIELDS:
+        value = row.get(key)
+        if value is not None and not isinstance(value, str):
+            return f"audio library manifest {key} must be a string"
+    for key in _LIBRARY_ROW_BOOL_FIELDS:
+        value = row.get(key)
+        if value is not None and not isinstance(value, bool):
+            return f"audio library manifest {key} must be a boolean"
+    moods = row.get("moods") if row.get("moods") is not None else row.get("mood")
+    if moods is not None:
+        if isinstance(moods, str):
+            pass
+        elif isinstance(moods, (list, tuple)) and all(
+                isinstance(m, str) for m in moods):
+            pass
+        else:
+            return "audio library manifest moods must be a string or a list of strings"
+    rights = row.get("rights")
+    if rights is not None:
+        if not isinstance(rights, Mapping):
+            return "audio library manifest rights must be an object"
+        for key in _LIBRARY_RIGHTS_STRING_FIELDS:
+            value = rights.get(key)
+            if value is not None and not isinstance(value, str):
+                return f"audio library manifest rights.{key} must be a string"
+        for key in _LIBRARY_RIGHTS_BOOL_FIELDS:
+            value = rights.get(key)
+            if value is not None and not isinstance(value, bool):
+                return f"audio library manifest rights.{key} must be a boolean"
+    return None
+
+
 def index_audio_library(
     library_dir: Path,
     *,
@@ -310,13 +403,18 @@ def index_audio_library(
     ``library_dir``; synthetic placeholders and unlicensed rows are refused.
 
     Trust boundary: ``library_dir/manifest.json`` is self-declared, so a row's
-    own ``rights_state`` string is never trusted or copied. Every row must
-    pass the canonical ``contentops.media.rights_gate.validate_declared_asset``
-    contract (an owned permission or a complete ``rights`` block with review
-    evidence inside ``library_dir``) and hash-verify its bytes against the
-    manifest ``sha256``; rows that omit ``sha256`` or fail the gate stay
-    ``PENDING_HUMAN_REVIEW`` and are never usable. A non-list
-    ``bgm_tracks`` value fails closed as ``INVALID_MANIFEST``.
+    own ``rights_state`` string is never trusted or copied. Every row's
+    clearance is the structured disposition returned by the canonical
+    ``contentops.media.rights_gate.validate_declared_asset`` contract (an owned
+    permission or a complete ``rights`` block with review evidence inside
+    ``library_dir``), and its bytes must match the manifest ``sha256``. Only a
+    media-use-authorized, non-synthetic disposition becomes ``CLEARED_LOCAL``
+    and usable; an evidence-only disposition stays ``EVIDENCE_ONLY``, synthetic
+    or generated audio stays ``REJECTED_SYNTHETIC``, and rows that omit
+    ``sha256`` or fail the gate stay ``PENDING_HUMAN_REVIEW``. Malformed
+    manifests (invalid UTF-8 or JSON, a non-object root, a non-list
+    ``bgm_tracks`` or non-object entry, or wrong field types) fail closed as
+    ``INVALID_MANIFEST``.
     """
     lib = Path(library_dir).resolve()
     base: Dict[str, Any] = {
@@ -331,11 +429,20 @@ def index_audio_library(
     if not manifest_path.is_file():
         return {**base, "reason": f"audio library manifest absent: {manifest_path}"}
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        manifest_text = manifest_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        return {**base, "state": "INVALID_MANIFEST",
+                "reason": f"audio library manifest is not valid UTF-8: {exc}"}
+    except OSError as exc:
         return {**base, "reason": f"audio library manifest unreadable: {exc}"}
+    try:
+        manifest = json.loads(manifest_text)
+    except json.JSONDecodeError as exc:
+        return {**base, "state": "INVALID_MANIFEST",
+                "reason": f"audio library manifest is not valid JSON: {exc}"}
     if not isinstance(manifest, Mapping):
-        return {**base, "reason": "audio library manifest must be a JSON object"}
+        return {**base, "state": "INVALID_MANIFEST",
+                "reason": "audio library manifest must be a JSON object"}
     raw_tracks = manifest.get("bgm_tracks", [])
     if not isinstance(raw_tracks, list):
         return {
@@ -343,16 +450,21 @@ def index_audio_library(
             "state": "INVALID_MANIFEST",
             "reason": "audio library manifest bgm_tracks must be a list",
         }
+    for row in raw_tracks:
+        problem = _library_row_problem(row)
+        if problem is not None:
+            return {**base, "state": "INVALID_MANIFEST", "reason": problem}
 
     meter = measure or measure_audio
     records: List[TrackRecord] = []
     for row in raw_tracks:
-        if not isinstance(row, Mapping):
-            continue
         rel = str(row.get("path") or row.get("file") or "").strip()
         if not rel or not rel.lower().endswith(AUDIO_SUFFIXES):
             continue
-        candidate = (lib / rel).resolve()
+        try:
+            candidate = (lib / rel).resolve()
+        except (OSError, ValueError):
+            continue
         if not _is_within(candidate, lib):
             continue
         record = TrackRecord(
@@ -364,11 +476,6 @@ def index_audio_library(
             source_url=str(row.get("source_url") or ""),
             moods=_moods_from(row, candidate),
         )
-        if row.get("synthetic"):
-            record.rights_state = "REJECTED_SYNTHETIC"
-            record.reasons.append("reject: synthetic wave cannot serve as real BGM")
-            records.append(record)
-            continue
         _assess_local_track(record, row, rights_root=lib, meter=meter,
                             require_sha256=True)
         records.append(record)
