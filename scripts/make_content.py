@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """The single stable entry point for content production.
 
 Every conditional capability in this repository (account DNA, voice clone,
@@ -65,28 +65,28 @@ def _ask(prompt: str, choices, default: str = "") -> str:
 
 def _answers_from_args(args, project: Path) -> Dict[str, Any]:
     interactive = bool(args.interactive)
-    account = args.account or (_ask("涓哄摢涓处鍙峰埗浣滃唴瀹?,
+    account = args.account or (_ask("为哪个账号制作内容",
                                     ("explorer", "thinktank"), "") if interactive else "")
     policy = args.asset_policy or (_ask(
-        "鏈绱犳潗涓嶈冻锛屾槸鍚﹂噰鐢?MiniMax 鐢熸垚棰濆鍥剧墖/瑙嗛锛?
-        "锛坰upplement=琛ラ噰璇佹嵁 / local-free=鏈湴鍏嶈垂绱犳潗 / minimax-authorized=鎺堟潈鐢熸垚锛?,
+        "本次素材不足，是否采用 MiniMax 生成额外图片/视频？"
+        "（supplement=补采证据 / local-free=本地免费素材 / minimax-authorized=授权生成）",
         gates.ASSET_POLICIES, "supplement") if interactive else "")
-    intro = args.avatar_intro or (_ask("鏄惁鍔犲叆鏁板瓧浜虹墖澶?, gates.YES_NO, "no")
+    intro = args.avatar_intro or (_ask("是否加入数字人片头", gates.YES_NO, "no")
                                   if interactive else "")
-    outro = args.avatar_outro or (_ask("鏄惁鍔犲叆鏁板瓧浜虹墖灏?, gates.YES_NO, "no")
+    outro = args.avatar_outro or (_ask("是否加入数字人片尾", gates.YES_NO, "no")
                                   if interactive else "")
-    narration = args.narration or (_ask("鏃佺櫧闊宠壊", gates.NARRATION_CHOICES,
+    narration = args.narration or (_ask("旁白音色", gates.NARRATION_CHOICES,
                                         "minimax-clone") if interactive else "")
-    motion = args.motion or (_ask("鍔ㄦ晥鍚庣", gates.MOTION_CHOICES,
+    motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "huashu-art-motion") if interactive else "")
-    bgm = args.bgm or (_ask("鏄惁鍔犲叆鏈湴 BGM锛堥渶 media-use runtime lock锛?,
+    bgm = args.bgm or (_ask("是否加入本地 BGM（需 media-use runtime lock）",
                             gates.BGM_POLICIES, "none") if interactive else "none")
-    reviewer = args.reviewer or (_ask("鏈 gate 鐢辫皝纭锛堝叿鍚嶏級", (), "")
+    reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
-    opinion = args.opinion or (_ask("纭鐞嗙敱锛堜功闈級", (), "") if interactive else "")
+    opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")
     quota = args.avatar_quota_budget
     if not quota and (intro == "yes" or outro == "yes"):
-        quota = _ask("H3 閰嶉棰勭畻锛堟瘡鐗?7pp锛屼袱鐗?14pp锛?, (), "14") if interactive else ""
+        quota = _ask("H3 配额预算（每片 7pp，两片 14pp）", (), "14") if interactive else ""
     return {
         "account": account, "asset_policy": policy,
         "avatar_intro": intro, "avatar_outro": outro,
@@ -173,7 +173,6 @@ def cmd_check(args) -> int:
         report["production_gates_ok"] = report["ok"]
         report["ok"] = report["production_gates_ok"] and advice["state"] != "BLOCKED"
     console_io.emit_json(report, indent=2)
-
     return 0 if report["ok"] else BLOCKED_EXIT
 
 

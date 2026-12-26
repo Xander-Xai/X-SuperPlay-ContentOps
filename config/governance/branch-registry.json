@@ -594,6 +594,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/256-bootstrap-rollback-guard",
+      "pr": 436,
+      "created": "2026-12-26",
+      "purpose": "#256 AC1 rollback-root bootstrap guard: fail closed before bootstrap touches rollback runtime and route bootstrap entrypoints through guarded resolver; draft PR #436 (Refs #256)",
+      "status": "active",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/visual-material-advice",
       "pr": 370,
       "created": "2026-12-26",

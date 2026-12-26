@@ -324,7 +324,9 @@ class EntrypointTests(FixtureCase):
         self._answer()
         args = SimpleNamespace(project=str(self.project), visual_advice=True)
         # Exercise the real original gates; the advisory itself is covered by the S4 CLI suite.
-        with mock.patch("contentops.workflow.visual_route.storyboard_advice",
+        ready = {"ok": True, "detail": "test seam", "problems": []}
+        with mock.patch.object(gates, "runtime_readiness", return_value=ready), \
+                mock.patch("contentops.workflow.visual_route.storyboard_advice",
                         return_value={"state": "BLOCKED", "production_ready": False}), \
                 redirect_stdout(io.StringIO()) as stream:
             code = make_content.cmd_check(args)
