@@ -45,9 +45,11 @@ def stage_compose(
         "status": result.get("status"),
         "video": logical_path(result.get("video")),
         "subtitles_burned": result.get("subtitles_burned"),
+        "subtitle_burn_evidence": result.get("subtitle_burn_evidence"),
         "upstream": f"easel@{stamp}:skills/{upstream_suffix}",
         "easel": engine_block or None,
         "reason": result.get("reason"),
+        "bgm_timeline": result.get("bgm_timeline"),
     }
     receipt = {key: value for key, value in receipt.items() if value is not None}
     write_json(project / "receipts" / "compose.json", receipt)

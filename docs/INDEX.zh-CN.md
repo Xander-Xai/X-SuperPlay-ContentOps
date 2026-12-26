@@ -6,20 +6,18 @@ translation_status: synced
 
 # 文档索引
 
-> 2026-11-09 架构重构审查（未合并分支）：[完整架构审计与分阶段改造](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md)。试验能力不得视作 main 已完成或已发布。
-
 [English](INDEX.md) | [简体中文](INDEX.zh-CN.md)
 
-> 单一导航中心。一个事实，一个归属。其他文档链接，不复制。
+> 按要解决的问题查找文档。各类信息的维护归属见[文档治理](DOC-SYNC.zh-CN.md#文档归属与生命周期)。
 
 ## 快速入门
 
 1. [README.md](../README.md) — 仓库入口
-2. [CURRENT-STATE.md](CURRENT-STATE.md) — 当前运行状态
+2. [当前状态](CURRENT-STATE.zh-CN.md) — 当前能力、验收边界与核验依据
 3. [ARCHITECTURE.md](ARCHITECTURE.md) — 系统边界
 4. [PRD.md](PRD.md) — 产品需求
 5. [RUNBOOK.md](RUNBOOK.md) — 可执行命令
-6. [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md) — M0–M6 里程碑
+6. [开放任务](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) · [Pull requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) — 当前任务与评审状态
 7. [QUALITY-STANDARD.md](QUALITY-STANDARD.md) — 质量门控
 8. [TEST-PLAN.md](TEST-PLAN.md) — 测试策略
 
@@ -27,7 +25,7 @@ translation_status: synced
 
 - [SOURCE-ARTIFACT-CONTRACT.md](SOURCE-ARTIFACT-CONTRACT.md)
 - [MEDIA-PROVIDER-CONTRACT.md](MEDIA-PROVIDER-CONTRACT.md)
-- [PLATFORM-INTEGRATION-STATUS.md](PLATFORM-INTEGRATION-STATUS.md) —— 本分支在各平台实际能做什么；GitHub 作为证据基础设施；Easel 覆盖范围
+- [平台集成状态](PLATFORM-INTEGRATION-STATUS.zh-CN.md) — 平台能力、配置状态与接入阻碍
 - [EASEL-CAPABILITY-INVENTORY.md](EASEL-CAPABILITY-INVENTORY.md) —— Easel 能力盘点：上游已声明 / 已接入 / 已执行 / 允许生产
 - [PLATFORM-ADAPTER-CONTRACT.md](PLATFORM-ADAPTER-CONTRACT.md) —— 交付层适配器接口；不建第二套注册表，不建第二套生产引擎
 - [CONTENT-LIFECYCLE-STAGES.md](CONTENT-LIFECYCLE-STAGES.md) —— 有序生命周期阶段、归属、当前状态与回执
@@ -41,32 +39,35 @@ translation_status: synced
 
 - [X-LOCAL-LEARNING-LOOP.md](X-LOCAL-LEARNING-LOOP.md) — X 本地运营唯一执行手册（V2.0-R1，2026-12-07）：本地指标导入、人工复核，不创设新配额或发布权限
 - [X-DISCUSSION-CANDIDATES.md](X-DISCUSSION-CANDIDATES.md) — 本地人工打分的热帖/灵感候选；不访问 X 网络
+- [X-AGENT-RUNBOOK.md](X-AGENT-RUNBOOK.md) — X Personal Agent 机制映射（入口为 `x_deliver.py` / `x_post.py` / `x_daily.py`；长文兄弟记录为 `x_longform.py`）；不记录实例
 - [Interaction V1](../skills/x-organic-growth-operator/references/interaction-v1.md) — X 互动的权威筛选参考（REPLY_DRAFT / OBSERVE / SKIP、默认一条草稿、MANUAL_ONLY）；由宿主加载的 Skill 位于 [skills/x-organic-growth-operator/](../skills/x-organic-growth-operator/SKILL.md) 与 [skills/x-high-engagement-copywriter/](../skills/x-high-engagement-copywriter/SKILL.md)
 - [PLATFORM-LOCAL-LEARNING-LOOP.md](PLATFORM-LOCAL-LEARNING-LOOP.md) — 跨平台本地反馈闭环（仅本地试点；未导入真实指标）
 - [METRICS-REVIEW.md](METRICS-REVIEW.md) — 发布后人工导入指标；不登录、不抓取、不估算
-- [OVERSEAS-CHANNEL-CANDIDATES-20261111.md](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — **提案 / 不可执行**：海外渠道研究目录
 - [EDITORIAL-OPS.md](EDITORIAL-OPS.md) — 本地运营策划与公开学习/构建成果接入口径
-
-## 动效素材（草案）
-
-- [motion-asset-handoff-draft.md](motion-asset-handoff-draft.md) — **草案，未实现、未授权**：外部动效素材交接合同
-- [motion-source-rights-ledger-20261102.md](motion-source-rights-ledger-20261102.md) — **草案 / 未清权**：动效素材来源权利台账
+- [头条号 1024 交付记录](TOUTIAO-1024-DELIVERY.md) — 账号专项排查记录，现行授权和验收查平台交付 Spec
 
 
 ## 上游
 
 - [UPSTREAM-EASEL.md](UPSTREAM-EASEL.md) — Easel 固定版本策略
-- TrendRadar 固定版本：`runtime/trendradar.lock.json`（v6.11.0，commit `ceabb027`），位于 `.runtime/trendradar/v6.11.0/`，记录在 `docs/CURRENT-STATE.md` —— 暂无独立策略文档
+- [TrendRadar 锁文件](../runtime/trendradar.lock.json) — 固定的上游版本
 
-## 里程碑计划
+## 现行交付与验收
 
-- [PRD-EASEL-V030-FOUNDATION.md](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— Easel v0.3.0 底座接入：先换发动机再换驾驶舱、M0–M4、发布分级 —— **Proposed，等待 Founder 批准**
+- [SPEC-PLATFORM-DELIVERY-AUTOMATION.md](SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — Spec v1.0 现行契约：七个图文入口、简报/回执/账号锁，以及基于规则的 GitHub 治理
+- [SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md](SPEC-GRAPHIC-7PLATFORM-REMEDIATION.md) — 七平台图文工作流整改 Spec、验收标准（AC-01~AC-14）与进度台账
+- [DUAL-LINE-PLATFORM-MATRIX.md](DUAL-LINE-PLATFORM-MATRIX.md) — 图文（7 平台）+ 视频（6 平台）双线一页式架构指南：共用底座 vs 逐平台定制矩阵
+- [视频实跑验收](REAL-DELIVERY-ACCEPTANCE.md) — #199 双账号原生视频验收流程与证据
 - [PRD-RECORDING-TO-PLATFORM.md](PRD-RECORDING-TO-PLATFORM.md)（[EN](PRD-RECORDING-TO-PLATFORM.en.md)）— 录屏优先交付：手动录屏成为证据、双账号分叉、平台变体、发布分级 —— **R1 已落地，R2–R4 未开始**
 - [PRD-ANIMATION-SKILLS-INTEGRATION.md](PRD-ANIMATION-SKILLS-INTEGRATION.md)（[EN](PRD-ANIMATION-SKILLS-INTEGRATION.en.md)）— 短镜头后端接在 Easel 时间线上：Remotion P0 已渲染，Motion Canvas 与 Manim 为 BLOCKED，账号证据规则不放宽
-- [CONVERGENCE-REQUIREMENTS-2026-11-01.md](CONVERGENCE-REQUIREMENTS-2026-11-01.md) — 文档 / Skill / 分支 / 上游固定版本收敛 —— **2026-11-01 获批；步骤 3–5 后已落地**
-- [M4-H3-PLAN.md](M4-H3-PLAN.md) — M4 MiniMax H3 视频（Issue #22）—— **已实现**
-- [M4.5-MEDIA-CONVERGENCE-PLAN.md](M4.5-MEDIA-CONVERGENCE-PLAN.md) — M4.5 媒体收敛（Issue #27）—— **已实现**
-- [m5-baseline/m5-characterization-2026-11-10.md](m5-baseline/m5-characterization-2026-11-10.md) —— M5 结构性重构必须保持的通过计数（#140 slice 1）
+
+## 提案与草案
+
+- [知识库与分析 Spec](SPEC-KNOWLEDGE-AND-ANALYTICS.md) — 已发布资产归档、可移植 Markdown 与衍生分析
+- [AI 内容运营计划](PLAN-AI-CONTENT-OPS.md) — 外部对标与制作到运营的分期验收
+- [Easel 工作台接入 PRD](PRD-EASEL-V030-FOUNDATION.md)（[EN](PRD-EASEL-V030-FOUNDATION.en.md)）— 工作台采用与审批边界
+- [海外渠道候选](OVERSEAS-CHANNEL-CANDIDATES-20261111.md) — 海外渠道研究
+- [动效交接草案](motion-asset-handoff-draft.md) · [动效素材权利台账](motion-source-rights-ledger-20261102.md) — 交接草案与待清权记录
 
 ## 治理
 
@@ -130,7 +131,14 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 
 - [../research/README.md](../research/README.md) — 研究索引和归档
 
-## 审计
+## 历史记录与审计
+
+- [2026-12-22 当前状态冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [English](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) — 原始核验与回执记录，固定在已验证的提交
+- [开发计划](DEVELOPMENT-PLAN.zh-CN.md) — 原生产里程碑和现行验收入口
+- [收敛需求](CONVERGENCE-REQUIREMENTS-2026-11-01.md) · [M4 H3 计划](M4-H3-PLAN.md) · [M4.5 媒体收敛计划](M4.5-MEDIA-CONVERGENCE-PLAN.md) — 早期交付计划
+- [Enhanced Golden](ENHANCED-GOLDEN-PLAN.md) — 2026 年 10 月 A/B/C/D 实验方案
+- [M5 特征基线](m5-baseline/m5-characterization-2026-11-10.md) · [基线数据](m5-baseline/m5-characterization-2026-11-10.json) — #140 的日期基线
+- [2026-11-09 架构重构审查](CONTENTOPS-ARCHITECTURE-REFACTOR-2026-11-09.zh-CN.md) — 当时分支的重构提案与评估
 
 - [AUDIT-REPORT.md](AUDIT-REPORT.md) — **历史快照**：仓库审计（2026-10-03），不代表当前状态
 - [ARCHITECTURE-AUDIT-2026-11-10.md](ARCHITECTURE-AUDIT-2026-11-10.md) —— **历史快照**（2026-11-10）：当时从输入到输出的子系统地图

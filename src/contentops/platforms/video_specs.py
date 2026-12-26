@@ -102,7 +102,8 @@ def load_specs() -> dict[str, Any]:
     path = spec_path()
     if not path.is_file():
         raise SpecError(f"视频平台规格表缺失：{path}")
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw = yaml.load(path.read_text(encoding="utf-8"),
+                    Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     if not isinstance(raw, dict):
         raise SpecError("视频平台规格表根节点必须是映射")
     if raw.get("schema") != SCHEMA:

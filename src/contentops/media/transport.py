@@ -60,11 +60,37 @@ __all__ = [
 CLI_ENV_VAR = "CONTENTOPS_MINIMAX_CLI"
 
 
+def _direct_launcher_after_cmd_shim(shim: str) -> Optional[list[str]]:
+    """Return a [node, entry.mjs] argv that bypasses a Windows ``.cmd`` shim.
+
+    npm installs ``mmx.cmd`` next to ``node_modules/mmx-cli``. Running through
+    cmd.exe re-parses the argument string, so prompts containing newlines,
+    quotes or cmd metacharacters silently truncate the following flags (observed
+    live: ``mmx`` ignored ``--width/--height/--out`` and wrote ``image_001.jpg``
+    into the cwd). Launching Node with the entry script directly on the process
+    boundary keeps every argument intact.
+    """
+    path = Path(shim)
+    if path.suffix.lower() not in {".cmd", ".bat"}:
+        return None
+    root = path.parent
+    entries = sorted((root / "node_modules").glob("mmx-cli/dist/*.mjs"))
+    if not entries:
+        return None
+    node = root / "node.exe"
+    node_bin = str(node) if node.is_file() else shutil.which("node")
+    if not node_bin:
+        return None
+    return [node_bin, str(entries[0])]
+
+
 def resolve_cli() -> Any:
     """Absolute path to the official CLI launcher.
 
     On Windows the npm install produces ``mmx.cmd`` shims that CreateProcess
-    cannot resolve from a bare ``mmx``, so resolution happens once here.
+    cannot resolve from a bare ``mmx``, so resolution happens once here. When
+    the shim's package layout is recognizable, the underlying Node entry script
+    is returned as an argv prefix so prompts never pass through cmd.exe.
     """
     override = os.environ.get(CLI_ENV_VAR, "").strip()
     if override:
@@ -78,7 +104,12 @@ def resolve_cli() -> Any:
             ):
                 return parsed
         return override
-    return shutil.which("mmx")
+    found = shutil.which("mmx")
+    if found:
+        direct = _direct_launcher_after_cmd_shim(found)
+        if direct:
+            return direct
+    return found
 
 
 def have_ffprobe() -> bool:

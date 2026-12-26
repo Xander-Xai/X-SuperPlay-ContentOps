@@ -35,7 +35,10 @@ Usage
     python scripts/check_doc_freshness.py --json
     python scripts/check_doc_freshness.py --today 2026-11-12
 
-Exit codes: 0 pass, 1 stale/unclassified/parse error, 2 config error.
+Exit codes: 0 pass, 1 stale/unclassified/parse error or Git execution failure,
+2 config error. ``--report-only`` suppresses findings-driven exit codes only; a
+Git execution failure still exits 1 because an unreadable history is not a
+healthy report.
 """
 
 from __future__ import annotations
@@ -55,6 +58,32 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG_REL = "config/docs/doc-freshness.json"
 HEADER_WINDOW = 40  # lines scanned for the verification marker
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+GIT_DIAGNOSTIC_LIMIT = 400
+
+
+def _bounded_diagnostic(text: str | None, limit: int = GIT_DIAGNOSTIC_LIMIT) -> str:
+    """Collapse Git output into one bounded line for a failure message."""
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return "(no output)"
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[:limit].rstrip() + " [truncated]"
+
+
+class GitExecutionError(RuntimeError):
+    """A Git query cannot be trusted, so freshness cannot be verified."""
+
+    def __init__(self, command: str, returncode: int | None, output: str = ""):
+        self.command = command
+        self.returncode = returncode
+        self.output = _bounded_diagnostic(output)
+        status = f"exit {returncode}" if returncode is not None else "could not start"
+        super().__init__(
+            f"GIT EXECUTION FAILED: {command} ({status}); documentation freshness "
+            f"cannot be verified: {self.output}"
+        )
+
 
 # A verification date is written in the author's local time zone, while CI runs on
 # UTC. An author in UTC+8 writing the file at 04:00 local time is one calendar day
@@ -218,6 +247,19 @@ def _mirror_of(rel: str) -> str:
     return check_i18n._mirror_rel(rel) if mirror.exists() else ""
 
 
+def _run_git(args: list[str], *, label: str, timeout: float) -> Any:
+    """Run a Git query; any execution failure raises instead of looking empty."""
+    try:
+        result = hidden_run(["git", "-C", str(ROOT), *args], timeout=timeout)
+    except Exception as exc:  # noqa: BLE001 - a gate that cannot run git fails closed
+        raise GitExecutionError(label, None, str(exc)) from exc
+    if result.returncode != 0:
+        raise GitExecutionError(
+            label, result.returncode, result.stderr or result.stdout or ""
+        )
+    return result
+
+
 def _is_shallow() -> bool:
     """True when the checkout has truncated history.
 
@@ -225,9 +267,10 @@ def _is_shallow() -> bool:
     staleness verdict there is an artefact of the clone, not a fact about the
     docs. Say that explicitly instead of reporting a bogus STALE.
     """
-    result = hidden_run(
-        ["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
-        capture_output=True, text=True, timeout=30,
+    result = _run_git(
+        ["rev-parse", "--is-shallow-repository"],
+        label="git rev-parse --is-shallow-repository",
+        timeout=30,
     )
     return (result.stdout or "").strip() == "true"
 
@@ -238,13 +281,11 @@ def _changes_since(paths: list[str], since: str) -> list[tuple[str, str, str]]:
     The comparison is a plain string compare on ISO dates, not ``git --since``
     timezone arithmetic: the doc states a date, so the check compares dates.
     """
-    result = hidden_run(
-        ["git", "-C", str(ROOT), "log", "-n", "200", "--format=%h|%cs|%s",
-         "--", *paths],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+    result = _run_git(
+        ["log", "-n", "200", "--format=%h|%cs|%s", "--", *paths],
+        label="git log",
+        timeout=60,
     )
-    if result.returncode != 0:
-        return []
     rows: list[tuple[str, str, str]] = []
     for line in (result.stdout or "").splitlines():
         parts = line.split("|", 2)
@@ -266,7 +307,8 @@ def load_config() -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Documentation freshness checker")
     parser.add_argument("--report-only", action="store_true",
-                        help="never fail: print findings and exit 0 (local use only)")
+                        help="print findings and exit 0 for them (local use only); "
+                             "a git execution failure still exits non-zero")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--today", default=None,
                         help="override today's date (YYYY-MM-DD) for tests")
@@ -279,8 +321,14 @@ def main(argv: list[str] | None = None) -> int:
 
     import check_i18n
 
-    shallow = _is_shallow()
-    findings = evaluate(tracks, _read_text, _mirror_of, _changes_since, today)
+    git_failed = False
+    try:
+        shallow = _is_shallow()
+        findings = evaluate(tracks, _read_text, _mirror_of, _changes_since, today)
+    except GitExecutionError as exc:
+        git_failed = True
+        shallow = False
+        findings = [Finding("ERROR", "repository", str(exc))]
     findings += coverage_gaps(check_i18n.TIER1_DOCS, tracks, exempt)
     if shallow and not args.report_only:
         findings.append(Finding(
@@ -308,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"\ndoc-freshness: {len(stale)} stale, {len(errors)} error(s)")
 
-    if args.report_only:
+    if args.report_only and not git_failed:
         return 0
     return 1 if findings else 0
 

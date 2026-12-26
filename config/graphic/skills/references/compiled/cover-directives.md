@@ -1,0 +1,1 @@
+Reference rules (baoyu-cover + baoyu-infographic + ian-xiaohei): build a complete scene, never an empty minimal poster: one focal action plus 3-5 objects with foreground/midground/background; lock one style (flat editorial, bold-graphic, technical-schematic, watercolor, hand-drawn-edu); subject 45-60%, clean left space for the headline; concrete material, hex colour and position.

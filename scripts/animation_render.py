@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from subprocess import TimeoutExpired
 from typing import Any, Dict, List, Mapping, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +134,42 @@ def _browser() -> Optional[str]:
     return None
 
 
+_BROWSER_VERSION = re.compile(
+    r"(?:Google Chrome(?: for Testing)?|Chromium|Chrome Headless Shell|"
+    r"HeadlessChrome|Microsoft Edge) [0-9]+(?:[.][0-9]+){2,3}(?:[ \t][^\r\n]*)?",
+    re.IGNORECASE,
+)
+
+
+def _browser_has_version(candidate: Optional[str]) -> bool:
+    """Probe the selected local browser without exposing its path or granting render access."""
+    if not candidate:
+        return False
+    # GUI Chrome/Edge on Windows do not reliably print --version. Read the PE
+    # product metadata, without starting a browser/profile. This is identity
+    # evidence only; actual renderer startup remains a separate check.
+    if sys.platform == "win32" and Path(candidate).name.lower() != "chrome-headless-shell.exe":
+        command = [
+            "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+            "$v=[Diagnostics.FileVersionInfo]::GetVersionInfo($env:CONTENTOPS_PROBE_EXE);"
+            "Write-Output ($v.ProductName+' '+$v.ProductVersion)",
+        ]
+        options = {"env": {**os.environ, "CONTENTOPS_PROBE_EXE": str(candidate)}}
+    else:
+        command = [str(candidate), "--version"]
+        options = {}
+    try:
+        result = hidden_run(command, timeout=5, **options)
+    except (OSError, TimeoutExpired):
+        return False
+    # Echoed loader diagnostics (including host paths) are not a browser
+    # version and must never become part of the user's portable receipt.
+    return (result.returncode == 0 and any(
+        _BROWSER_VERSION.fullmatch(line.strip())
+        for line in (result.stdout or "").splitlines()
+    ))
+
+
 def environment_probe(backend: str) -> Dict[str, Any]:
     lock = REMOTION_ROOT / "package-lock.json"
     pinned = None
@@ -169,7 +206,7 @@ def environment_probe(backend: str) -> Dict[str, Any]:
     return {
         "node": _which("node"),
         "ffmpeg": _which("ffmpeg"),
-        "browser": _browser() is not None,
+        "browser": _browser_has_version(_browser()),
         "node_modules": CLI.is_file(),
         "pinned_version": pinned or REMOTION_VERSION,
         "installed_cli_version": cli_version,
@@ -477,7 +514,7 @@ def _normalize(source: Path, target: Path) -> None:
 
 
 def _emit(payload: Dict[str, Any], code: int) -> int:
-    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.write(json.dumps(payload, ensure_ascii=True) + "\n")
     return code
 
 
@@ -758,7 +795,7 @@ def _repair_cache_registration(*, project: Path, final: Path, sidecar_payload: M
 
 
 def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
-           account_id: str, purpose: str) -> int:
+           account_id: str, purpose: str, force_render: bool = False) -> int:
     project = project.resolve()
     spec_file = spec_path if spec_path.is_absolute() else project / spec_path
     try:
@@ -853,8 +890,6 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     browser = _browser()
     work = project / "work" / "animation"
     work.mkdir(parents=True, exist_ok=True)
-    props_path = work / f"{asset_id}.props.json"
-    raw_mp4 = work / f"{asset_id}.raw.mp4"
     final = project / "assets" / "generated" / "remotion" / f"{asset_id}.mp4"
     sidecar = final.with_name(final.name + ".receipt.json")
     fingerprint = clip_fingerprint(
@@ -875,7 +910,7 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
     # on disk still hash to the recorded value AND the sample still passes QC.
     # A filename match alone is never enough; any DNA/params/source/version
     # change produces a different fingerprint and falls through to a render.
-    cached = _trusted_cache_hit(sidecar, final, fingerprint, asset_id)
+    cached = None if force_render else _trusted_cache_hit(sidecar, final, fingerprint, asset_id)
     if cached is not None:
         expected = _expected_registration(project, final, asset_id, placement_id,
                                           fingerprint, cached["sha256"], template)
@@ -926,61 +961,67 @@ def render(project: Path, spec_path: Path, *, placement_id: str, asset_id: str,
             "sha256": cached["sha256"],
             "fingerprint": fingerprint,
         }, 0)
-    public_temp = None
-    public_dir = None
-    public_video = None
-    source_in_seconds = float(raw.get("source_in_seconds") or 0.0)
-    if template == "recording_mark" and trusted_recording:
+    final.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.parent) as scratch:
+        props_path = Path(scratch) / "props.json"
+        raw_mp4 = Path(scratch) / "raw.mp4"
+        normalized = Path(scratch) / "checked.mp4"
+        public_temp = None
+        public_dir = None
+        public_video = None
+        source_in_seconds = float(raw.get("source_in_seconds") or 0.0)
+        if template == "recording_mark" and trusted_recording:
+            try:
+                public_temp, public_dir, public_video = _stage_recording_public(
+                    project, Path(trusted_recording["resolved_path"]),
+                    str(trusted_recording.get("sha256") or ""),
+                    crop=None if trusted_recording.get("test_plate") else trusted_recording.get("crop"),
+                )
+            except (OSError, ValueError) as exc:
+                return _emit(_blocked_execution({"state": "BLOCKED", "code": "RECORDING_PATH",
+                                                 "detail": str(exc)}), 1)
+        prop_payload = _composition_props(
+            spec, purpose, palette, video=public_video, source_in_seconds=source_in_seconds,
+        )
+        props_path.write_text(json.dumps(prop_payload, ensure_ascii=False), encoding="utf-8")
+        command = [
+            "node", str(CLI), "render", "src/index.tsx", spec["composition"], str(raw_mp4),
+            "--props", str(props_path),
+            "--codec", "h264",
+            "--pixel-format", "yuv420p",
+            "--muted",
+            "--overwrite",
+        ]
+        if public_dir is not None:
+            command.extend(["--public-dir", str(public_dir)])
+        if browser:
+            command.extend(["--browser-executable", browser, "--gl", "angle"])
         try:
-            public_temp, public_dir, public_video = _stage_recording_public(
-                project, Path(trusted_recording["resolved_path"]),
-                str(trusted_recording.get("sha256") or ""),
-                crop=None if trusted_recording.get("test_plate") else trusted_recording.get("crop"),
-            )
-        except (OSError, ValueError) as exc:
-            return _emit(_blocked_execution({"state": "BLOCKED", "code": "RECORDING_PATH",
-                                             "detail": str(exc)}), 1)
-    prop_payload = _composition_props(
-        spec, purpose, palette, video=public_video, source_in_seconds=source_in_seconds,
-    )
-    props_path.write_text(json.dumps(prop_payload, ensure_ascii=False), encoding="utf-8")
-    command = [
-        "node", str(CLI), "render", "src/index.tsx", spec["composition"], str(raw_mp4),
-        "--props", str(props_path),
-        "--codec", "h264",
-        "--pixel-format", "yuv420p",
-        "--muted",
-        "--overwrite",
-    ]
-    if public_dir is not None:
-        command.extend(["--public-dir", str(public_dir)])
-    if browser:
-        command.extend(["--browser-executable", browser, "--gl", "angle"])
-    try:
-        proc = hidden_run(command, cwd=str(REMOTION_ROOT), timeout=600)
-    finally:
-        if public_temp is not None:
-            public_temp.cleanup()
-    log_path = work / f"{asset_id}.render.log"
-    log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""), encoding="utf-8")
-    if proc.returncode != 0 or not raw_mp4.is_file():
-        detail = (proc.stderr or proc.stdout or "remotion render failed")
-        head = detail.strip().splitlines()
-        summary = " | ".join(line.strip() for line in head if line.strip())[:500]
-        return _emit(_blocked_execution({
-            "state": "BLOCKED",
-            "code": "RENDER_FAILED",
-            "detail": summary or "remotion render failed",
-        }), 1)
-    _normalize(raw_mp4, final)
-    probe = _ffprobe(final)
-    checked = check_motion_sample(final, probe=probe)
-    if checked.get("state") != "TECHNICALLY_CHECKED":
-        return _emit(_blocked_execution({
-            "state": "BLOCKED",
-            "code": "SAMPLE_QC",
-            "detail": checked.get("reason"),
-        }), 1)
+            proc = hidden_run(command, cwd=str(REMOTION_ROOT), timeout=600)
+        finally:
+            if public_temp is not None:
+                public_temp.cleanup()
+        log_path = work / f"{asset_id}.render.log"
+        log_path.write_text((proc.stdout or "") + "\n" + (proc.stderr or ""), encoding="utf-8")
+        if proc.returncode != 0 or not raw_mp4.is_file():
+            detail = (proc.stderr or proc.stdout or "remotion render failed")
+            head = detail.strip().splitlines()
+            summary = " | ".join(line.strip() for line in head if line.strip())[:500]
+            return _emit(_blocked_execution({
+                "state": "BLOCKED",
+                "code": "RENDER_FAILED",
+                "detail": summary or "remotion render failed",
+            }), 1)
+        _normalize(raw_mp4, normalized)
+        probe = _ffprobe(normalized)
+        checked = check_motion_sample(normalized, probe=probe)
+        if checked.get("state") != "TECHNICALLY_CHECKED":
+            return _emit(_blocked_execution({
+                "state": "BLOCKED",
+                "code": "SAMPLE_QC",
+                "detail": checked.get("reason"),
+            }), 1)
+        normalized.replace(final)
     logical = f"project://assets/generated/remotion/{asset_id}.mp4"
     spec_logical = "project://" + spec_file.resolve().relative_to(project).as_posix()
     receipt = build_receipt(
@@ -1066,6 +1107,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Render one animation clip")
     parser.add_argument("project", type=Path)
     parser.add_argument("--render", action="store_true")
+    parser.add_argument("--force-render", action="store_true", help="bypass only this shot cache")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--backend", default="remotion")
     parser.add_argument("--spec", default="")
@@ -1084,7 +1126,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return render(
             args.project, Path(args.spec),
             placement_id=args.placement_id, asset_id=args.asset_id,
-            account_id=args.account, purpose=args.purpose,
+            account_id=args.account, purpose=args.purpose, force_render=args.force_render,
         )
     except (OSError, ValueError, AnimationError) as exc:
         code = getattr(exc, "code", "RENDER_FAILED")

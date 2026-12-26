@@ -489,7 +489,7 @@ def score(directory, candidate, votes):
             "scored": votes, "external_action": "none", "publish_authorized": False}
 
 
-def prepare_handoff(directory, report, ident, reviewer, confirmed):
+def prepare_handoff(directory, report, ident, reviewer, confirmed, *, x_project=None):
     """Create an explicit router command; never execute it or approve research."""
     directory = local_dir(directory)
     if not confirmed or not reviewer.strip():
@@ -498,6 +498,26 @@ def prepare_handoff(directory, report, ident, reviewer, confirmed):
     if len(matches) != 1 or matches[0]["decision"] not in {"CANDIDATE", "LOW_COST_VALIDATION"}:
         raise ValueError("candidate is not eligible for handoff")
     q = matches[0]
+    is_x = str(q.get("platform") or "").strip().lower() == "x"
+    if is_x:
+        project = str(x_project) if x_project is not None else "projects/x-growth-en"
+        argv = ["python", "scripts/x_daily.py", "start-topic",
+                "--project", project, "--topic", q["angle"],
+                "--candidate-id", ident]
+        if str(q.get("hook") or "").strip():
+            argv.extend(["--content-angle", str(q["hook"]).strip()])
+        for url in q["source_urls"]:
+            argv.extend(["--source-url", url])
+        result = {"schema": "contentops.editorial-handoff/v1",
+                  "status": "READY_FOR_HUMAN_ROUTING",
+                  "reviewer": reviewer, "candidate_id": ident, "argv": argv,
+                  "route_target": "x_daily.start_topic",
+                  "route_mode": "USER_TOPIC",
+                  "source_urls": list(q["source_urls"]),
+                  "plan_sha256": hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+                  "production_ready": False, "publish_authorized": False}
+        write_atomic(directory, "editorial-handoff.json", json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+        return result
     notes = json.dumps({k: q[k] for k in ("id", "topic", "platform", "format",
                                             "audience", "hook", "cta", "series", "cost_lane")},
                        ensure_ascii=False)
@@ -508,6 +528,7 @@ def prepare_handoff(directory, report, ident, reviewer, confirmed):
         argv.extend(["--url", url])
     result = {"schema": "contentops.editorial-handoff/v1", "status": "READY_FOR_HUMAN_ROUTING",
               "reviewer": reviewer, "candidate_id": ident, "argv": argv,
+              "route_target": "content_route", "route_mode": "USER_TOPIC",
               "plan_sha256": hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
               "production_ready": False, "publish_authorized": False}
     write_atomic(directory, "editorial-handoff.json", json.dumps(result, ensure_ascii=False, indent=2) + "\n")
@@ -515,11 +536,13 @@ def prepare_handoff(directory, report, ident, reviewer, confirmed):
 
 
 
-def route(directory, report, ident, reviewer, confirmed, runner=None):
+def route(directory, report, ident, reviewer, confirmed, runner=None, *, x_project=None):
     """Explicitly create a topic-route run; never approve copy or production.
 
     A durable pending marker is created before execution. Ambiguous outcomes
-    require human reconciliation rather than automatic retries.
+    require human reconciliation rather than automatic retries. X candidates
+    use the existing X-specific USER_TOPIC entry (x_daily.start_topic) and
+    preserve the candidate ID, source links and ContentIntent.
     """
     from process_utils import hidden_run, python_executable
     directory = local_dir(directory)
@@ -529,24 +552,72 @@ def route(directory, report, ident, reviewer, confirmed, runner=None):
     path = safe_file(directory, name)
     if path.exists():
         raise ValueError("route already attempted; reconcile its receipt before any retry")
-    handoff = prepare_handoff(directory, report, ident, reviewer, confirmed)
-    argv = [python_executable(), str(ROOT / "scripts/content_route.py"),
-            *handoff["argv"][2:], "--json"]
+    q = next((q for q in report["queue"] if q["id"] == ident), None)
+    if q is None:
+        raise ValueError("candidate not found")
+    is_x = str(q.get("platform") or "").strip().lower() == "x"
+    handoff = prepare_handoff(directory, report, ident, reviewer, confirmed,
+                              x_project=x_project)
+    if is_x:
+        argv = [python_executable(), str(ROOT / "scripts/x_daily.py"),
+                *handoff["argv"][2:], "--json"]
+    else:
+        argv = [python_executable(), str(ROOT / "scripts/content_route.py"),
+                *handoff["argv"][2:], "--json"]
     receipt = {"schema": "contentops.editorial-route/v1", "status": "EXECUTION_PENDING",
                "candidate_id": ident, "reviewer": reviewer, "plan_sha256": handoff["plan_sha256"],
                "production_ready": False, "publish_authorized": False}
+    if is_x:
+        receipt.update(route_target="x_daily.start_topic", route_mode="USER_TOPIC",
+                       source_urls=list(q["source_urls"]))
     with path.open("x", encoding="utf-8") as f:
         json.dump(receipt, f, ensure_ascii=False, indent=2)
     try:
         result = (runner or hidden_run)(argv, cwd=str(ROOT), timeout=90)
         payload = json.loads(result.stdout)
-        q = next(q for q in report["queue"] if q["id"] == ident)
-        if not isinstance(payload, dict) or payload.get("account_id") != q["account"]:
-            raise ValueError("router result account mismatch or invalid output")
-        receipt.update(router_exit_code=result.returncode, router_run_id=payload.get("run_id"),
-                       router_state=payload.get("state"),
-                       status="ROUTED_FOR_HUMAN_REVIEW" if result.returncode == 0
-                       and payload.get("run_id") else "ROUTE_BLOCKED")
+        if is_x:
+            intent = payload.get("intent") if isinstance(payload, dict) else None
+            context = intent.get("route_context") if isinstance(intent, dict) else None
+            if (not isinstance(payload, dict)
+                    or payload.get("schema") != "contentops.x-daily-topic/v1"
+                    or payload.get("account_slug") != q["account"]
+                    or payload.get("route_mode") != "USER_TOPIC"
+                    or not payload.get("intent_id")
+                    or not isinstance(intent, dict)
+                    or not isinstance(context, dict)
+                    or intent.get("topic") != q["angle"]
+                    or intent.get("content_angle") != (str(q.get("hook") or "").strip() or None)
+                    or context.get("candidate_id") != ident
+                    or context.get("topic_origin") != "USER_INPUT"
+                    or list(intent.get("source_artifact_refs") or []) != list(q["source_urls"])
+                    or (context.get("detail") or {}).get("source") != "x_daily.start_topic"
+                    or (context.get("detail") or {}).get("candidate_id") != ident
+                    or intent.get("approval_status") != "pending"):
+                raise ValueError("X USER_TOPIC result mismatch or invalid output")
+            receipt.update(
+                router_exit_code=result.returncode,
+                router_intent_id=payload.get("intent_id"),
+                router_intent_digest=payload.get("intent_digest"),
+                router_state="CONTENT_INTENT_PENDING_REVIEW",
+                content_intent={
+                    "schema": intent.get("schema"),
+                    "route_mode": intent.get("route_mode"),
+                    "topic": intent.get("topic"),
+                    "content_angle": intent.get("content_angle"),
+                    "source_artifact_refs": list(intent.get("source_artifact_refs") or []),
+                    "candidate_id": context.get("candidate_id"),
+                    "approval_status": intent.get("approval_status"),
+                    "intent_id": payload.get("intent_id"),
+                    "intent_digest": payload.get("intent_digest"),
+                },
+                status="ROUTED_FOR_HUMAN_REVIEW" if result.returncode == 0 else "ROUTE_BLOCKED")
+        else:
+            if not isinstance(payload, dict) or payload.get("account_id") != q["account"]:
+                raise ValueError("router result account mismatch or invalid output")
+            receipt.update(router_exit_code=result.returncode, router_run_id=payload.get("run_id"),
+                           router_state=payload.get("state"),
+                           status="ROUTED_FOR_HUMAN_REVIEW" if result.returncode == 0
+                           and payload.get("run_id") else "ROUTE_BLOCKED")
     except Exception as exc:
         # No raw stdout/stderr or secrets in the receipt.
         receipt.update(status="RECONCILIATION_REQUIRED", error_type=type(exc).__name__)
@@ -570,6 +641,8 @@ def main(argv=None):
     parser.add_argument("--hook", default="")
     parser.add_argument("--candidate")
     parser.add_argument("--reviewer", default="")
+    parser.add_argument("--x-project", default=None,
+                        help="X project directory for the X-specific USER_TOPIC entry")
     parser.add_argument("--confirm", action="store_true")
     for dim in ("demand", "reach", "fit", "originality", "evidence", "commercial"):
         parser.add_argument("--" + dim, type=int, default=None)
@@ -607,11 +680,13 @@ def main(argv=None):
                 dashboard(args.data_dir, report)
                 print("READY: local editorial-workspace.html")
             elif args.command == "route":
-                receipt = route(args.data_dir, report, args.candidate, args.reviewer, args.confirm)
+                receipt = route(args.data_dir, report, args.candidate, args.reviewer,
+                                args.confirm, x_project=args.x_project)
                 print(receipt["status"])
                 return 0 if receipt["status"] == "ROUTED_FOR_HUMAN_REVIEW" else 1
             elif args.command == "handoff":
-                prepare_handoff(args.data_dir, report, args.candidate, args.reviewer, args.confirm)
+                prepare_handoff(args.data_dir, report, args.candidate, args.reviewer,
+                                args.confirm, x_project=args.x_project)
                 print("READY_FOR_HUMAN_ROUTING: local editorial-handoff.json")
             else:
                 save(args.data_dir, report)
