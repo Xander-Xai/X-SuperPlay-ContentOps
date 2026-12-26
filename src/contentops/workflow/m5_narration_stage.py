@@ -138,6 +138,8 @@ def stage_narration(
             f"narration provider {provider!r} is not reachable in this build; "
             f"refusing to fall back to the offline SAPI voice")
 
+    from contentops.workflow.m5_storyboard_stage import validate_script_visual_order
+    validate_script_visual_order(script, blocked_error=blocked_error)
     text = "\n".join(line["narration"] for line in script["lines"])
     digest = text_sha(text)
     target = project / "assets" / "voice" / "narration.wav"
@@ -352,6 +354,10 @@ def stage_narration(
             raise blocked_error(
                 "the narration receipt carries no usable per-line timings; subtitles "
                 "cannot be aligned to this audio")
+        from contentops.workflow.m5_storyboard_stage import validate_storyboard_inputs
+        measured_duration = round(duration(audio), 3)
+        validate_storyboard_inputs(script, {"lines": lines, "duration_s": measured_duration},
+                                   blocked_error=blocked_error)
         if audio.resolve() != target.resolve():
             shutil.copyfile(audio, target)
         payload = {
@@ -364,7 +370,7 @@ def stage_narration(
             "audio": target.relative_to(project).as_posix(),
             "sha256": sha256(target),
             "text_sha256": digest,
-            "duration_s": round(duration(target), 3),
+            "duration_s": measured_duration,
             "lines": lines,
             "quality_note": "reused narration bound to this script by its receipt",
             "source_receipt": receipt_path.as_posix(),
@@ -377,6 +383,8 @@ def stage_narration(
         shutil.rmtree(work)
     wavs = synthesize_windows_fn(script["lines"], work)
     timings = concat_with_pauses_fn(wavs, target, work)
+    if len(timings) != len(script["lines"]):
+        raise blocked_error("NARRATION_ALIGNMENT_INVALID: SAPI timing count differs from script")
     payload = {
         "schema": "contentops.m5-narration/v1",
         "engine": "windows_sapi",
@@ -389,7 +397,7 @@ def stage_narration(
         "text_sha256": digest,
         "duration_s": round(duration(target), 3),
         "lines": [{**timing, "line_id": line["id"]}
-                  for line, timing in zip(script["lines"], timings)],
+                  for line, timing in zip(script["lines"], timings, strict=True)],
         "quality_note": "local SAPI voice; robotic, not a production-grade voice track",
     }
     write_json(project / "receipts" / "narration.json", payload)

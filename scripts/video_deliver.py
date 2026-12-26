@@ -210,6 +210,14 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     }
 
 
+def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
+    try:
+        duration = float(stream.get("duration"))
+    except (TypeError, ValueError):
+        return fallback
+    return duration if 0 < duration < float("inf") else fallback
+
+
 def _probe(path: Path) -> dict[str, Any]:
     from qc_video import display_geometry, ffprobe_meta
     try:
@@ -225,6 +233,7 @@ def _probe(path: Path) -> dict[str, Any]:
         return {
             "path": str(path), "width": width, "height": height,
             "duration_s": seconds,
+            "video_duration_s": _stream_duration(stream, seconds),
             "size_bytes": int(fmt.get("size") or path.stat().st_size),
             "sha256": _sha256(path),
         }
@@ -339,26 +348,106 @@ def _horizontal_variant(video: Path, out_dir: Path) -> dict[str, Any]:
     }
 
 
-def _extract_thumbnails(video: Path, out_dir: Path, at_s: float) -> dict[str, str]:
-    """Crop a mechanical still per ratio. Never called a designed cover."""
+def _extract_thumbnails(video: Path, out_dir: Path, at_s: float,
+                        media: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+    """Fresh, content-bound stills; a successful exit without an image proves nothing."""
+    from tempfile import TemporaryDirectory
+    from PIL import Image
+
+    video_sha = media["sha256"]
+    evidence = {"state": "UNAVAILABLE", "video_sha256": video_sha, "requested_s": at_s, "images": {}}
+    limit = media.get("video_duration_s") or media["duration_s"]
+    if not 0 <= at_s < limit:
+        evidence["reason"] = "FRAME_OUTSIDE_VIDEO"
+        return {}, evidence
     if not shutil.which("ffmpeg"):
-        return {}
+        evidence["reason"] = "FFMPEG_UNAVAILABLE"
+        return {}, evidence
+
     out_dir.mkdir(parents=True, exist_ok=True)
-    written: dict[str, str] = {}
-    for ratio, value in THUMB_RATIOS.items():
-        target = out_dir / f"frame-{ratio.replace(':', 'x')}.png"
-        crop = (
-            f"crop='min(iw,ih*{value:.4f})':'min(ih,iw/{value:.4f})',"
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-        )
-        proc = hidden_run(
-            ["ffmpeg", "-y", "-ss", f"{max(at_s, 0.1):.3f}", "-i", str(video),
-             "-frames:v", "1", "-vf", crop, str(target)],
-            capture_output=True, text=True, timeout=180,
-        )
-        if proc.returncode == 0 and target.is_file():
+    # The entire batch sees a single stable source fingerprint. Keep unrelated
+    # renders and requested timestamps as history, not fallback candidates.
+    prefix = out_dir / video_sha / f"at-{at_s:.6f}"
+    if _sha256(video) != video_sha:
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: thumbnail source bytes changed")
+    fresh = {}
+    with TemporaryDirectory(dir=out_dir) as scratch:
+        for ratio, value in THUMB_RATIOS.items():
+            filename = f"frame-{ratio.replace(':', 'x')}.png"
+            staged = Path(scratch) / filename
+            crop = (
+                f"crop='min(iw,ih*{value:.4f})':'min(ih,iw/{value:.4f})',"
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
+            try:
+                proc = hidden_run(
+                    ["ffmpeg", "-nostdin", "-y", "-ss", f"{at_s:.6f}", "-i", str(video),
+                     "-map", "0:v:0", "-frames:v", "1", "-vf", crop,
+                     "-f", "image2", "-update", "1", str(staged)],
+                    capture_output=True, text=True, timeout=180,
+                )
+                if proc.returncode or not staged.is_file() or not staged.stat().st_size:
+                    continue
+                with Image.open(staged) as image:
+                    image.load()
+                    if image.format != "PNG" or min(image.size) <= 0:
+                        continue
+                    width, height = image.size
+                fresh[ratio] = (staged, _sha256(staged), width, height)
+            except (OSError, ValueError, TimeoutExpired):
+                continue
+        if _sha256(video) != video_sha:
+            raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: thumbnail source bytes changed")
+        if not fresh:
+            evidence["reason"] = "NO_CURRENT_FRAME"
+            return {}, evidence
+        prefix.mkdir(parents=True, exist_ok=True)
+        written = {}
+        for ratio, (staged, digest, width, height) in fresh.items():
+            target = prefix / staged.name
+            staged.replace(target)
             written[ratio] = str(target)
-    return written
+            evidence["images"][ratio] = {"sha256": digest, "width": width, "height": height}
+        evidence["state"] = "CURRENT" if len(fresh) == len(THUMB_RATIOS) else "PARTIAL_CURRENT"
+        return written, evidence
+
+
+def _verify_thumbnails(project: Path, package: dict[str, Any]) -> dict[str, str]:
+    thumbs = package.get("thumbnails") or {}
+    if not thumbs:
+        return {}
+    evidence = package.get("thumbnail_evidence") or {}
+    images = evidence.get("images") or {}
+    sha = package.get("video_sha256")
+    if (not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha)
+            or evidence.get("video_sha256") != sha
+            or evidence.get("state") not in {"CURRENT", "PARTIAL_CURRENT"}
+            or thumbs.keys() != images.keys()):
+        raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: repack thumbnails for this exact video")
+    try:
+        current = Path(package["video"])
+        if _sha256(current) != sha:
+            raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: selected video bytes changed; run pack again")
+        at_s = float(evidence["requested_s"])
+        current_anchor = _hook_end(project)
+        if not 0 <= at_s < float("inf"):
+            raise ValueError
+        if at_s != (current_anchor if current_anchor is not None else 0.0):
+            raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: the requested frame time changed; run pack again")
+        root = (project / DELIVERY_DIR / "thumbnails" / sha / f"at-{at_s:.6f}").resolve()
+        for ratio, path in thumbs.items():
+            if ratio not in THUMB_RATIOS:
+                raise ValueError
+            expected = root / f"frame-{ratio.replace(':', 'x')}.png"
+            item = Path(path).resolve()
+            if item != expected or _sha256(item) != images[ratio].get("sha256"):
+                raise ValueError
+    except DeliverySelectionError:
+        raise
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: a current frame changed; run pack again") from None
+    return thumbs
+
 
 
 def _category_sources(project: dict[str, Any], account: dict[str, Any]) -> tuple[str, str]:
@@ -426,6 +515,7 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
                 project_dir, video, selection, measured, requested)
         else:
             package.pop("variant_selection", None)
+        _verify_thumbnails(project_dir, package)
         return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
 
@@ -451,8 +541,10 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     delivery = project_dir / DELIVERY_DIR
     write_derivatives = getattr(args, "command", None) != "plan"
     thumbnails: dict[str, str] = {}
+    thumbnail_evidence = None
     if write_derivatives and getattr(args, "thumbnails", False):
-        thumbnails = _extract_thumbnails(video, delivery / "thumbnails", hook or 0.0)
+        thumbnails, thumbnail_evidence = _extract_thumbnails(
+            video, delivery / "thumbnails", hook if hook is not None else 0.0, media)
 
     horizontal: dict[str, Any] = {}
     if write_derivatives and getattr(args, "horizontal", False):
@@ -482,6 +574,8 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
             entry["state"] = "DIAGNOSTIC_ONLY"
     package["thumbnail_kind"] = "MECHANICAL_FRAME_CROP" if thumbnails else "NONE"
     package["thumbnails"] = thumbnails
+    if thumbnail_evidence is not None:
+        package["thumbnail_evidence"] = thumbnail_evidence
     if horizontal:
         package["horizontal"] = horizontal
     package["source_platforms"] = list(account.get("platforms") or [])
@@ -512,6 +606,8 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
         "thumbnail_kind": package.get("thumbnail_kind"),
+        "thumbnails": package.get("thumbnails") or {},
+        "thumbnail_evidence": package.get("thumbnail_evidence"),
         "horizontal": package.get("horizontal") or {},
         "publish_authorized": False,
         "production_ready": False,
@@ -565,6 +661,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
         if media["sha256"] != selection["sha256"]:
             raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
         variant = _validate_requested_variant(project_dir, video, selection, media, requested_variant)
+    thumbnails = _verify_thumbnails(project_dir, package)
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     grant_verified = True
     grant_reasons: list[str] = []
@@ -608,7 +705,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
             account=account_name,
             video=variant_file,
             metadata=entry["metadata"],
-            thumbnails=package.get("thumbnails") or {},
+            thumbnails=thumbnails,
             supplied_args=supplied,
             draft=bool(args.draft),
             headed=bool(args.headed),

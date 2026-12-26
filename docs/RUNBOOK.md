@@ -931,6 +931,12 @@ Use `produce_video.py --rerender-shot <placement-id>` with the usual project and
 
 A routine forced render or registration error restores the existing target and local indexes in the unified M5 path and aborts this run; old output is historical, not current success. This is a single-writer recovery scope, not a process-crash or concurrent-writer transaction. The Remotion adapter stages fresh output and rejects exit without a new file. Run local preflight first; absent pinned node_modules is a runtime blocker, not a render result.
 
+### Validate the narration-to-shot schedule (#318)
+
+M5 validates the ordered narration lane before storyboard or motion work. Each written line has a unique ID; a timed receipt with any IDs must match every line in its authored order, without duplicates, omissions, or mixed ID/position fallback. Unlabeled historical receipts may be read positionally only with exactly one valid time row per written line. Reused local audio is checked before replacing the current narration asset or receipt.
+
+Give each visual placement its own ID and keep placements grouped in script order. Multiple visual placements may support the same line in that group. Times must be finite and stay within measured audio; independently rounded times may differ by one millisecond at a boundary. Normal pauses between lines remain on the previous visual segment. The final visual ends with the last measured narration interval, not with unrelated tail silence. An invalid input stops rather than sorting, dropping or inventing an interval. Valid timings are not proof that the audio says the correct words, and still do not authorize a render, platform operation or approval.
+
 ### Restricted security triage (#314)
 
 | Evidence | What it proves | Who follows up |
@@ -947,3 +953,7 @@ The security maintainer assigns and rechecks open cases. Confirmed fixture excep
 `video_deliver.py plan --project <project> --variant horizontal` requires the already selected output to be a current, named-review-approved native 1920×1080 edit with native-source QC. It measures the actual display dimensions and checks that the file decodes; it never searches for an alternative. Likewise, an explicit `--variant vertical` refuses a selected landscape. For preview only, `plan --diagnostic-video <file.mp4> --variant horizontal` can inspect an unreviewed landscape and labels it diagnostic. With no variant flag, the existing exact-primary selection still applies. A blurred-pad carrier remains diagnostic; to deliver a different edit, produce and review that edit first. No publish authorization is implied.
 
 The orientation probe applies pixel aspect to coded width before display rotation. An explicit dispatch may decode again immediately before command planning; this intentionally does not rely on the cached package to prove current file readability.
+
+### Extract a frame from the current video revision (#325)
+
+Use `video_deliver.py pack --project <project> --thumbnails` to crop three mechanical, not designed, cover candidates from the current first-caption endpoint (or the start if none is recorded). If the time is outside the actual video track or FFmpeg produces no image, the package contains no cover from that attempt. The previous output remains historical. The package records source video SHA, requested time, and image SHA and dimensions. Status and dispatch reject stale or legacy thumbnail mappings without matching provenance; re-pack rather than reusing old cover paths. Changing the caption anchor requires re-packing even if the video bytes did not change. This offline operation does not prove that a platform accepted the cover.
