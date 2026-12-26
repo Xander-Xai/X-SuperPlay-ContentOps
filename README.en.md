@@ -1,237 +1,145 @@
+---
+translation_of: README.md
+language: en
+translation_status: synced
+---
+
 # X-SuperPlay-ContentOps
 
-> Evidence-first, multi-platform content operations runtime for Xander-Xai.
+> A multi-platform workflow for independent creators, from topic selection to post-publication review.
 
-[简体中文](README.md) | English
+[简体中文](README.md) · English
 
-> Last verified: 2026-12-19. A supported forced rerender bypasses only its selected motion placement and checks the resulting clip before completion.
-> Last verified: 2026-12-17 (X local candidate). Adds the private writing-experience loop and explicit identity and same-age feedback checks; the X handoff still needs human publication. See the [X local learning manual](docs/X-LOCAL-LEARNING-LOOP.md).
-> Last verified: 2026-12-13 (paid-request recovery). Billable MiniMax requests expose `scripts/paid_lease.py` (`list`/`orphans`/`status`/`orphan`/`claim`/`reconcile`); an orphaned RUNNING is reconciled only with a named operator, reason, evidence and source; native T2A records SUCCEEDED only after the audio is durably written; H3 transitions the lease before clearing its private record. No real paid call, render or publication.
-> Last verified: 2026-12-12 (M1 X daily-ops slice + P0 security closeout on `integration/m1-p0-20261212`). Adds a read-only X daily console (`scripts/x_daily.py` over `src/contentops/workflow/x_daily.py`, `MANUAL_ONLY`, never publishes or calls the X API): `status` summarises queue, candidates and missing inputs; `draft_post` binds a `ContentIntent` and refuses to reuse an approval for a changed topic; `draft_reply` is advisory; long-form is `NOT_SUPPORTED`. Remaining P0 guards: router transition table with named-human/input-hash approval binding, delivery blockers classified by permission, approved-only Bundle consumption, rejected-derived-asset ordering, file-verified media type, per-beat evidence receipts, fail-closed bookend, honoured `motion:none`, and a STRICT production default. No real paid call, publication or media render.
-> Last verified: 2026-12-11 (P0 security branch). Billable requests are now guarded by a cross-process durable lease (H3/Speech/Image/T2A); AMBIGUOUS is never retried; a Bundle must be `approved` before consumption; graphic/video delivery authorizes before any side effect. No real paid call, publication or media render.
-> Last verified: 2026-12-09, `main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4` (backlog closeout: #239–#244 merged; #208/#211/#215/#226 closed; #232 descoped pending Owner approval; no media rendered, nothing published).
-> 最后验证：2026-12-09，`main` @ `3fc3117c91d8ee417ba3d05daaa86d4f472916d4`（存量收口：#239–#244 已合并；#208/#211/#215/#226 已关闭；#232 descoped 待 Owner 批准；未渲染媒体、未发布）。
-> Last verified: 2026-12-08 on `main` @ `7afd0c9d6ee5acf5a32a9a045ee696a4378e30ff` (2026-12-08 11:45 +08:00, PR #236). This pass re-checked the test-suite count, CI step count, pinned engine, gate counts, skill declarations and platform registry. No media was re-rendered and nothing was published.
-> 最后验证：2026-12-08，`main` @ `7afd0c9d`。
+> Last verified: 2026-12-26 (#311 offline candidate). A supported forced rerender bypasses only its selected motion placement and checks the resulting clip before completion.
+> Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds per-account isolated browser profiles and logged-in identity checks (`account_profiles.py`, `platform_account_identities.json`); routes every graphic `asset_kind` through `codex -> minimax -> html` with vendored skill references and the new `knowledge-comic` card; separates preview/attempt receipts from verified receipts; replaces the self-test `x_api_sdk_available` check with `canonical_graphic_routes_tracked`. Registry statuses, live-readback `NOT_RUN` and manual publication boundaries are unchanged.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). The default online narration backcheck entry is disabled: missing detector evidence is `SKIPPED` with manual listening required, and account-bound automated runs stop without evidence. No live transfer, credential, spend or publication.
+> Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds `scripts/batch_deliver.py` (`--manifest`), `scripts/creator_grill.py`, `scripts/graphic_image.py`, and `scripts/draft_attempts.py supersede`; seven platforms keep their own `scripts/*_deliver.py` entries while legacy `graphic_deliver.py` and dispatch stay fail-closed. WeChatSync refuses extensions below `2.0.11`; Juejin defaults to `.runtime/juejin-browser`; registry and manual publication boundaries are unchanged.
+> Last verified: 2026-12-22, `main` @ `b23c3870`. Canonical handoff is `scripts/*_deliver.py` plus `x_longform.py`. Legacy bulk delivery and dispatch are fail-closed (`DEPRECATED_ENTRY_POINT`). X stays `MANUAL_ONLY`. Registry remains 1 `INTEGRATED` / 8 `PLANNED`. Live draft readback is `NOT_RUN`.
+>
+> Last verified: 2026-12-21, baseline `07f10311`. The seven graphic platforms each have one canonical `scripts/*_deliver.py` entry. The registry remains 9 rows (1 `INTEGRATED`: `x`; 8 `PLANNED`) and the publication count is 0.
 
-## 1. Positioning and value
+ContentOps turns topics, sources, and original material into reviewable articles and videos, prepares each platform handoff, and brings publication receipts and performance data into the next editorial cycle. The long-term goal is to automate the full lifecycle, validating each platform, account, and action in turn.
 
-ContentOps turns real business work (GitHub repos, experiments, research, audience feedback) into **traceable** video, graphic packs, WeChat articles and X posts. Each track has its own production gates, quality gates and human review. The runtime renders, validates and packages; it **does not publish** — delivery stops at a person who actually saw the result and records the URL.
+**The current publishing policy is manual.** X uses a manual handoff package, and WeChat Official Account has an authorization-gated draft workflow. Consult the [platform registry](config/registry/platforms.json) and [integration status](docs/PLATFORM-INTEGRATION-STATUS.md) for other channels. Draft readback, human publication, and performance review each require their own evidence.
 
-## 2. What it is, and what it is not
+## Workflow and dual-line architecture
 
-**It is:**
+Both production lines share one evidence layer, account DNA, and signed pre-copy research gate, diverge by medium during production, and fan out by platform spec at delivery. Every stage is gated and leaves a receipt.
 
-- A multi-track content production runtime: evidence → decision → production → gates → delivery → human.
-- An honest gate system: missing evidence, unreviewed copy, unclear asset rights or an unavailable runtime fail closed instead of silently degrading.
-- A receipt system: every run leaves verifiable evidence under `projects/<slug>/receipts/` (build, QC, runtime, human review).
+```mermaid
+flowchart TB
+    EXT["Strategy & Business Facts (external repos)<br/>X-SuperPlay-Strategy / OPC-Blueprint<br/>Content Bundle (status=approved) + read-only mirror"]
 
-**It is not:**
+    subgraph L0["Shared Evidence & Decision Base (Layer 0: once per topic)"]
+        E1["evidence/: SourceArtifact · ClaimLedger quote checks"]
+        E2["hotspots/ (15 sources) / topic → Account DNA → ContentIntent → Brief"]
+        E3["PRECOPY_RESEARCH signed gate (preresearch.py)"]
+        E4["Unified entry: make_content.py · production_gates.py"]
+        E1 --> E2 --> E3 --> E4
+    end
 
-- Not a social-platform account, a paid-customer CRM, a revenue source of truth, or an automatic publisher.
-- Not a fork or patch repository of Easel; upstream stays unmodified.
-- It grants no publishing right, account action or metric-collection authority on any platform.
-- It never treats code existence, a green CI run or a historical test film as film acceptance or real publication.
+    subgraph LG["GRAPHIC_TEXT + X Line (7 platforms)"]
+        G1["Shared: graphic_brief.py · platform_audit.py · delivery_gate · draft_attempts"]
+        G2["API draft: wechat_article (gzh_deliver.py → wechatpy:draft)"]
+        G3["Bridge: zhihu · csdn · toutiao · weibo (wechatsync)"]
+        G4["Direct editor: juejin (juejin_deliver.py → playwright:juejin)"]
+        G5["X manual track: x_deliver.py · x_longform.py · x_daily.py (MANUAL_ONLY)"]
+        G1 --> G2 & G3 & G4 & G5
+    end
 
-Public responsibility boundary: this repository defines technical responsibilities only; it claims no private portfolio, commercial operation, real publication volume or revenue. Core principles: adopt before build, ship before automate; measure before optimize, delete before expand; evidence before claim, contract before integration; quota before generation, quality before scale; runtime reality before documentation.
+    subgraph LV["VIDEO Line (6 platforms)"]
+        V1["M5 11 stages: m5_production.py + workflow/m5_*_stage.py"]
+        V2["Compose & QC: Easel v0.3.0 / Huashu · qc_video.py · ASR backcheck"]
+        V3["6-platform adapt: douyin · shipinhao · xiaohongshu_video · bilibili · kuaishou* · youtube"]
+        V1 --> V2 --> V3
+    end
 
-## 3. Real capabilities and limits
+    subgraph L3["Human Closure & Review (never auto-publishes)"]
+        O1["Human review → manual publish → human records real URL"]
+        O2["Metrics: wechat_metrics / bilibili_metrics (operator-gated) · offline CSV"]
+        O1 --> O2
+    end
 
-The table describes the `main` baseline. Code existence, historical renders and passing CI do not constitute film acceptance or publication.
-
-| Item | Layer | Status (verified 2026-12-08) |
-|---|---|---|
-| Easel runtime | `main` | **v0.3.0 is the production engine** (commit `bb3c8ff`, switched 2026-11-15; 1071 upstream baseline blobs plus the declared overlay, 1073 tree blobs total, see `runtime/easel-pins.json`). v0.2.1 is the rollback tree |
-| Stable production entry (`make_content.py`, `production_gates.py`) | `main` | Implemented: eight fail-closed VIDEO gates (including the signed pre-copy research gate) and six GRAPHIC_TEXT gates. Running `m5_production.py` / `produce_video.py` directly stays a *diagnostic* path and is not gate-checked |
-| Video pipeline (`run_v1.py`) | `main` | Implemented (`easel` + diagnostic `fallback`); `production_ready: false` |
-| M5 evidence-first chain (`m5_production.py`) | `main` | Implemented and integration-verified on `projects/m5-media-use`; optional ASR backcheck; `production_ready: false`, `PENDING_FOUNDER_REVIEW` |
-| Card and article rendering (`render_cards.py`, `render_article.py`) | `main` | Implemented: cards → PNG with a density audit; article HTML validated and preview-wrapped by the pinned Easel skills; a PASS is not an approval |
-| media-use adapter (HyperFrames) | `main` | Implemented; local-only, zero network/paid calls. Needs a host runtime lock — a clean checkout is `BLOCKED / MISSING_RUNTIME` by design |
-| MiniMax media | `main` | Speech, image and H3 video implemented; verified subsets are listed in CURRENT-STATE; `PENDING_FOUNDER_REVIEW` |
-| Skill routing / execution authorization | `main` | Implemented; `runtime/skill-registry.json` declares four capabilities: `media-use`, `x-superplay-huashu-motion`, `contentops-production-gates`, `contentops-remotion-clips`. The router never authorizes execution; every resolution carries `execution_authorized: false` |
-| Content router, account DNA, workflow gates | `main` | Implemented through PRs #114 and #118; 15 hotspot sources registered (one native search + fourteen list-only), both account DNAs open to all of them (#157). Hotspot and user-topic routes produce briefs; approval and copy review remain gated |
-| Video delivery (`video_deliver.py`) | `main` | Implemented: `plan` / `pack` / `status` build per-platform packs and thumbnails; `dispatch` needs an operator grant. An uploader exit 0 is recorded as `UPLOADER_EXIT_0`, never as publication |
-| Graphic delivery (`platform_delivery.py`, `graphic_deliver.py`) | `main` | Implemented: offline packs, then drafts only, through an external CLI across a process boundary. No `PUBLISHED` branch and no URL is ever written by code |
-| WeChat article | `main` render + draft path | HTML renders and validates; `wechat_draft.py` can stop at a real platform draft and `wechat_metrics.py` reads the data cube, both operator-gated and `DRAFT_ONLY`. The registry row stays `PLANNED`; Issue #56 rights remain unresolved |
-| Xiaohongshu | `main` video spec | VIDEO target only (`xiaohongshu_video`); the graphic workflow is explicitly excluded (2026-11-09 operator instruction). Account binding, rights and upload acceptance remain open (Issue #51) |
-| X | `main` manual-only editorial track | Editorial gate, manual package, URL recording and offline metric analysis exist; no publication API and no automatic metric collection. The V2.0-R1 parameters are on `main` (#234/#235, corrected by #236) |
-| Auto-publishing | — | **Not in scope** |
-| Publication record | — | No delivery receipt in this repository records a real platform URL (see `docs/CURRENT-STATE.md`; 2026-12-08: 0) |
-| Tests | `main` | 2026-12-09: 135 suites under `tests/test_*.py`, each wired into CI as a named step; the authoritative count is `git ls-files 'tests/test_*.py' \| wc -l`. Complete local gate: `python scripts/dev_check.py` |
-| Production ready | — | **No** — no track is `PRODUCTION_ACCEPTED` |
-
-**In progress, not yet on `main`:** the multi-engine router (`EngineRouter` + `config/engine_registry.json` + account-DNA `render.engine_policy`) and its template/token work live on the unmerged `refactor/p0-dna-multi-engine` branch and are **not** part of the `main` capability described here. The `integration/m1-p0-20261212` branch additionally carries the M1 X daily-ops console (`scripts/x_daily.py`, `MANUAL_ONLY`: read-only status, review, package, URL recording and offline metrics; never publishes) and the P0 security closeout, likewise not yet on `main`. Open PRs and issues live on GitHub; this README does not freeze live counts.
-
-## 4. High-level architecture
-
-One sentence: **source → evidence → decision → per-platform production → gates → delivery pack → human**. Each layer does one thing, and every shortcut across layers has a price.
-
-```text
-real sources                        Strategy
-GitHub repos / experiments /       direction · vocabulary · Bundle templates
-research / audience feedback
-                    │
-                    ▼
-┌─ EVIDENCE ───────────────────────────────────────────────┐
-│ SourceArtifact (permission) · ClaimLedger (quotes)       │
-│ Content Bundle (a plan, never a publication)             │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ DECISION ───────────────────────────────────────────────┐
-│ Router: hotspot (15 sources) / user topic                │
-│ → Account DNA → Brief → script / storyboard / design     │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ PRODUCTION (split per platform) ────────────────────────┐
-│ VIDEO   narration · subtitles · shots → Easel → QC       │
-│ GRAPHIC outline · draft → cards / HTML → validate        │
-│ X       manual editorial track → post/thread package     │
-│         (no render, no publish)                          │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ GATES ──────────────────────────────────────────────────┐
-│ make_content.py: 8 VIDEO / 6 GRAPHIC_TEXT gates          │
-│ copy review (fingerprint) · QC · ASR (detect only)       │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-┌─ DELIVERY (packs only, never publishes) ─────────────────┐
-│ video_deliver: per-platform pack + thumbnails            │
-│ platform_delivery / graphic_deliver: drafts only         │
-└──────────────────────────────────────────────────────────┘
-                    │
-                    ▼
-        human review → a person records the URL actually seen
+    EXT --> L0
+    E4 -->|"copy-to-graphic/v1"| G1
+    E4 -->|"copy-to-video/v1"| V1
+    G2 & G3 & G4 & G5 & V3 --> O1
 ```
 
-## 5. Quick start
+> Status truth: `config/registry/platforms.json` currently has **9 rows** (1 `INTEGRATED`: `x`; 8 `PLANNED`) and 0 published URLs. An uploader exit 0 records `UPLOADER_EXIT_0` only; overseas candidates `threads` / `instagram` / `facebook` remain `PRE_CANONICAL` in [channel-candidates.json](config/registry/channel-candidates.json) and are not read by runtime routing.
 
-```powershell
-python scripts\doctor.py                 # environment check
-python scripts\dev_check.py              # complete local gate
-python scripts\new_project.py --slug my-video --title "My Video"
-python scripts\make_content.py check --project projects\my-video
-python scripts\make_content.py run   --project projects\my-video --mode STRICT
-python scripts\qc_video.py projects\my-video
+## Platform matrix (`main` baseline)
+
+> **What does "Registry status" mean?** `config/registry/platforms.json` tracks **verified live-account evidence**, not whether code exists:
+> - **`INTEGRATED` (`MANUAL_ONLY`)**: `x` has a bound public account row (`x-superplay-english`) and is designed as a manual package, so offline tests satisfy integration.
+> - **`PLANNED` (`DRAFT_ONLY`)**: `wechat_article`, `zhihu`, `csdn`, etc. **already have complete delivery code and offline tests**, but remain `PLANNED` until a public account is bound and a real draft-readback receipt is committed.
+> - **`Delivery-only (unregistered)`**: `juejin`, `toutiao`, `weibo`, and `kuaishou` **also have complete delivery code and tests**, added as delivery channels (`registry_row: false`) without expanding the 9-row strategy registry.
+
+### Graphic / text platforms (7)
+
+| Platform | `platform_id` | Registry status | Line / format | Delivery channel | Key specs / notes |
+| --- | --- | --- | --- | --- | --- |
+| WeChat Official Account | `wechat_article` | `PLANNED` (`DRAFT_ONLY`) | `GZH_EDITORIAL` / HTML | `gzh_deliver.py` → `wechatpy:draft` | Title 64 / 25, `2.35:1` cover |
+| Zhihu | `zhihu` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `zhihu_deliver.py` → `wechatsync:zhihu` | Title 100 / 60, `16:9` cover |
+| CSDN | `csdn` | `PLANNED` (`DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `csdn_deliver.py` → `wechatsync:csdn` | Title 100 / 60, `16:9` cover |
+| X | `x` | `INTEGRATED` (`MANUAL_ONLY`) | `X_EDITORIAL` / Text | `x_deliver.py` manual package | **280 weighted chars**; optional `1600×900` + ALT |
+| Juejin | `juejin` | Delivery-only (unregistered, `DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / MD | `juejin_deliver.py` → `playwright:juejin` | Title 100 / 50, `16:9` cover; category and tags required |
+| Toutiao | `toutiao` | Delivery-only (unregistered, `DRAFT_ONLY`) | `ARTICLE_EDITORIAL` / HTML | `toutiao_deliver.py` → `wechatsync:toutiao` | Title 30 / 24, `16:9` cover |
+| Weibo | `weibo` | Delivery-only (unregistered, `DRAFT_ONLY`) | `GRAPHIC_TEXT` / HTML | `weibo_deliver.py` → `wechatsync:weibo` | Headline article: title hard 32, `16:9` cover |
+
+> `xiaohongshu_image` sits under `excluded` in `graphic-platforms.yaml` on `main` (Xiaohongshu belongs to the VIDEO line; see [integration status](docs/PLATFORM-INTEGRATION-STATUS.md)).
+
+### Video platforms (6)
+
+| Platform | `platform_id` | Registry status | Aspect / max duration / size | Title (hard/soft) | Cover / uploader |
+| --- | --- | --- | --- | --- | --- |
+| Douyin | `douyin` | `PLANNED` | 9:16 / ≤900s / ≤4GB | 55 / 30 | `3:4` req · `sau (douyin)` · needs `douyin_policy_ack` |
+| WeChat Channels | `shipinhao` | `PLANNED` | 9:16 / ≤1800s / ≤2GB | 22 / 16 | `3:4` req · `sau (tencent)` · **only `--draft` target** |
+| Xiaohongshu (video) | `xiaohongshu_video` | `PLANNED` | 9:16 / ≤300s / ≤1GB | 20 / 20 | `3:4` · `sau (xiaohongshu)` · rights open (#51) |
+| Bilibili | `bilibili` | `PLANNED` | 9:16 / ≤3600s / ≤8GB | 80 / 60 | `16:9` · `sau (bilibili)` · `--tid` required; public counters |
+| Kuaishou | `kuaishou` | Delivery-only (unregistered) | 9:16 / ≤600s / ≤2GB | 30 / 24 | `3:4` · `sau (kuaishou)` |
+| YouTube | `youtube` | `PLANNED` | 9:16 / ≤180s / ≤12GB | 100 / 70 | `16:9` · `sau (youtube)` · Shorts vertical window |
+
+## Layer entry points
+
+| Layer | Responsibility | Repository entry points |
+| --- | --- | --- |
+| Topic and evidence | Bind the account, content intent, sources, and research approval | [Routing](src/contentops/routing/) · [Content contracts](src/contentops/content_kernel/) |
+| Production | Produce reviewable article, video, and X editorial outputs | [make_content.py](scripts/make_content.py) · [Easel runtime](docs/UPSTREAM-EASEL.md) |
+| Review and handoff | Apply production gates, package for the platform, and check account permissions | [Production gates](scripts/production_gates.py) · [video_deliver.py](scripts/video_deliver.py) · [platform_delivery.py](scripts/platform_delivery.py) |
+| Operations | Record actual publication and review metrics by account and reporting window | [Operations loop](docs/PLATFORM-LOCAL-LEARNING-LOOP.md) · [Metrics review](docs/METRICS-REVIEW.md) |
+
+## Quick start
+
+Run these commands with Python from the repository root. They check the local registries, delivery configuration, and development gates.
+
+```bash
+python scripts/platforms.py check
+python scripts/gzh_deliver.py --help
+python scripts/x_deliver.py --help
+python scripts/zhihu_deliver.py --help
+python scripts/juejin_deliver.py --help
+python scripts/toutiao_deliver.py --help
+python scripts/csdn_deliver.py --help
+python scripts/weibo_deliver.py --help
+python scripts/x_longform.py --help
+python scripts/dev_check.py
 ```
 
-`make_content.py` is the gated production entry: it refuses to invoke a producer until every gate passes. Running `m5_production.py` / `produce_video.py` directly is a diagnostic path. Delivery commands are listed in [docs/RUNBOOK.md](docs/RUNBOOK.md); none of them publishes without an operator grant.
+Run `python scripts/platform_delivery.py status` to see the seven graphic routes and their registry evidence. `list`, `health` and `self-test` provide offline diagnostics. The legacy `graphic_deliver.py` and `platform_delivery.py dispatch` commands refuse delivery.
 
-## 6. X operations entry
+See the [runbook](docs/RUNBOOK.md) for production and delivery with real material. The [current state](docs/CURRENT-STATE.md) and linked receipts describe verified capabilities.
 
-- Project: `projects/x-growth-en/`, bound to the `x-superplay-english` account, `MANUAL_ONLY`.
-- Rules: X V2.0-R1 is on `main` (#234/#235, corrected by #236) — experimental cadence (2/day target, initial 0–3 range, Owner-adjustable), text-first default, general-interest-only short review, reward-mainline originality gate.
-- Real operating data lives only in a private directory outside this repository; the repository carries templates and structure without real metrics.
-- Execution boundary: no X publishing API, no automatic metric collection; publishing is a human action that records the real URL. This repository claims no publication volume, rewards or revenue.
-- Interaction triage: hand the agent a post, screenshot, search result or received replies; [Interaction V1](skills/x-organic-growth-operator/references/interaction-v1.md) plus the [Growth Operator](skills/x-organic-growth-operator/SKILL.md) and [Copywriter](skills/x-high-engagement-copywriter/SKILL.md) return `REPLY_DRAFT` / `OBSERVE` / `SKIP`; one same-language draft by default, and publishing stays manual.
+## Platform rollout and Orca Bot roadmap
 
-## 7. Video and graphic production entry points
+Roll out in order — **Architecture → Spec → Per-platform Dev → Real Verification & Tuning → Orca Bots** — verifying one platform at a time before expanding automation:
 
-| Goal | Command | Publishes? |
-|---|---|---|
-| Complete local gate | `python scripts/dev_check.py` | — |
-| Gated video/graphic production | `python scripts/make_content.py run --project <p> --mode STRICT` | No |
-| Diagnostic M5 run | `python scripts/m5_production.py <p>` | No |
-| Card / article render | `render_cards.py` / `render_article.py` | No |
-| Video delivery pack | `video_deliver.py plan` / `pack` / `status` | No |
-| Graphic delivery | `platform_delivery.py pack`, `graphic_deliver.py --all` | Drafts only |
-| WeChat draft | `wechat_draft.py` (operator grant) | Draft only |
-| Record a real URL | `video_deliver.py record --url <url>` | Records, never publishes |
+1. **One graphic entry per platform**: each platform uses its `scripts/*_deliver.py`. `graphic_deliver.py`, `gzh_workflow_run.py`, and `platform_delivery.py dispatch` cannot write drafts.
+2. **Graphic Orca Bots**: allow-lists name only those seven entries and stop at draft readback or a manual package.
+3. **M4 · Video line (primary next development focus)**: pick one eligible target (WeChat Channels `--draft` or Bilibili recommended) and run a real film through QC and handoff, then expand to Douyin / Xiaohongshu video / Kuaishou / YouTube.
+4. **M5 · Operations loop**: add a pausable review queue, publication receipts, and authorized metrics feeding the next topic cycle.
+5. **M6-Video · Video Orca Bots**: once a video platform passes real verification and tuning, enable its dedicated Orca Bot (gated entries only, stopping at human review, writing receipts).
 
-## 8. Agent collaboration entry
-
-- [AGENTS.md](AGENTS.md): core discipline, track boundaries and the closeout checklist.
-- [CLAUDE.md](CLAUDE.md): Claude Code startup protocol, commands and architecture constraints.
-- Skill routing: [scripts/skill_route.py](scripts/skill_route.py) + `runtime/skill-registry.json`. Only allowlisted capabilities resolve; a resolution never grants execution.
-- media-use: `src/contentops/media/media_use_adapter.py` is the only module that knows the skill exists; execution needs a trusted host lock and is blocked by default on a clean checkout.
-- Receipts: every run writes `projects/<slug>/receipts/`; no receipt means not done.
-
-## 9. Human approval, billing, rights and safety boundaries
-
-1. **Production does not publish.** Delivery produces packs and platform drafts; `PUBLISHED` does not exist in the delivery code path and a URL can only be recorded by a person. An uploader exit 0 is stored as `UPLOADER_EXIT_0`, not as publication.
-2. **Evidence before claim.** An LLM drafts, evidence verifies; QC PASS is not approval; `production_ready` stays `false` until a human-review receipt exists. Generated media is support material, never evidence (`generated=true`, `evidence_capable=false`).
-3. **Billing fails closed.** Subscription only, `allow_payg: false`; `billing_guard` before every call; one attempt, no automatic retry; quota is reported as an observed delta, never converted into a price.
-4. **Rights are a separate gate.** Xiaohongshu rights (#51) and WeChat rights (#56) remain unresolved; passing tests cannot erase copyright risk. Generated images still need per-image rights review and human confirmation.
-5. **No secrets in Git.** `.env`, credentials, browser sessions, `.verify-tmp/` and local provider research are never committed.
-6. **No automatic account action.** No automatic publishing, replies, metric collection or paid upgrade.
-
-## 10. Core directories and module responsibilities
-
-| Location | Responsibility |
-|---|---|
-| `src/contentops/evidence/` | `SourceArtifact`, `ClaimLedger`: where every claim comes from |
-| `src/contentops/content_kernel/` | Bundle validation + VIDEO / GRAPHIC_TEXT handoffs |
-| `src/contentops/routing/` | Routes (hotspot / user topic), account DNA, Brief, script and design stages |
-| `src/contentops/hotspots/` | Capability registry for 15 sources, fetch, dedup, quality, ranking |
-| `src/contentops/script/` | Copy drafting and its refusal paths |
-| `src/contentops/media/` | Media contracts, billing gate, providers, manifest, QC canonicalization, ASR backcheck, media-use adapter |
-| `src/contentops/workflow/` | Ordered stage contract and the human gate |
-| `src/contentops/easel/` | Host guard and step driver for the pinned Easel (upstream untouched) |
-| `src/contentops/platforms/` | The single platform registry + delivery-channel specs (video / graphic) |
-| `src/contentops/publish/` | X manual-only gate (no `PUBLISHED` branch) |
-| `src/contentops/graphic/` | Manual graphic package, cards, WeChat article (rendering is not approval) |
-| `src/contentops/gzh/` | WeChat runtime adapter (`VERIFY_ONLY`) |
-| `src/contentops/skills/` | Skill resolution, execution gate and authorization source |
-| `src/contentops/golden/` | Golden identity, evidence locks, review, A/B variants |
-| `scripts/` | Every CLI entry point + gate scripts (`check_*`, `dev_check`) |
-
-## 11. Engineering verification, CI and evidence
-
-- Complete local gate: `python scripts/dev_check.py` (repo policy, subprocess policy, skill references, docs, i18n, doc freshness, basic tests, `git diff --check`).
-- Tests: there is no pytest; each `tests/test_*.py` is a standalone script and must be wired into `.github/workflows/ci.yml` as a named step or it never runs. On 2026-12-09: 135 suites and 135 named Python CI steps. CI installs Pillow and ffmpeg; suites needing optional runtimes SKIP, so a green run can hide skipped coverage.
-- Documentation freshness: every tracked doc carries a verification date; a commit touching its mapped code after that date fails `scripts/check_doc_freshness.py` locally and in CI (rules in [docs/DOC-SYNC.md](docs/DOC-SYNC.md)).
-- Branch governance: `config/governance/branch-registry.json` is validated offline by `scripts/check_branch_registry.py --today <date>`; `expires` is a review date, not a deletion deadline.
-- Receipts: QC receipts cross `contentops.qc_canonical` (logical `project://`/`repo://` paths, explicit `currency` and `graded_target`); absolute host paths are never committed.
-- Branch protection: required checks `Tests (ubuntu-latest)`, `Tests (windows-latest)`, `Repo policy checks`; PR required; linear history; no force push; admin-enforced.
-
-## 12. Ecosystem and authoritative documentation
-
-**Cross-repo responsibilities:**
-
-- [X-SuperPlay-Strategy](https://github.com/Xander-Xai/X-SuperPlay-Strategy): the single source for growth strategy, platform vocabulary and the X SOP.
-- [X-SuperPlay-Daily-OS](https://github.com/Xander-Xai/X-SuperPlay-Daily-OS): daily/weekly plans and inbox.
-- [X-SuperPlay-Personal-OS](https://github.com/Xander-Xai/X-SuperPlay-Personal-OS): ecosystem index and role map.
-- [X-SuperPlay-Dev-Workbench](https://github.com/Xander-Xai/X-SuperPlay-Dev-Workbench): engineering methods and agent execution contract.
-- [X-SuperPlay-AgentGovernance](https://github.com/Xander-Xai/X-SuperPlay-AgentGovernance): local filesystem, cleanup and lifecycle governance.
-
-**Authoritative docs in this repository:**
-
-| Doc | Purpose |
-|---|---|
-| [docs/INDEX.md](docs/INDEX.md) | Navigation hub |
-| [docs/CURRENT-STATE.md](docs/CURRENT-STATE.md) | What runs today (single current-state source) |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System boundaries and component relationships |
-| [docs/PRD.md](docs/PRD.md) | Product requirements |
-| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Real executable commands |
-| [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Test inventory, CI wiring and the L0–L3 verification policy |
-| [docs/QUALITY-STANDARD.md](docs/QUALITY-STANDARD.md) | Quality gates |
-| [docs/PLATFORM-INTEGRATION-STATUS.md](docs/PLATFORM-INTEGRATION-STATUS.md) | Per-platform status (from the registry) |
-| [docs/DEFERRED-WORK.md](docs/DEFERRED-WORK.md) | Descoped/deferred work and reopening conditions |
-| [docs/DOC-SYNC.md](docs/DOC-SYNC.md) | Documentation freshness mechanism |
-| [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) | Easel pin policy |
-| [docs/adr/](docs/adr/) | Architecture and governance decision records |
-| [AGENTS.md](AGENTS.md) | AI agent execution discipline |
-
-## 13. Roadmap, limits and contributing
-
-- **Open work** is tracked in GitHub [Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) and [Pull Requests](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls); this README does not maintain live counts.
-- **Current non-goals:** autonomous platform publishing; comment scraping / ROI agent; autonomous digital-human product / AI short drama; metrics scraping / winner learning; n8n / OpenClaw total orchestration.
-- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md); every change goes through a PR, never a direct push to `main`.
-- **Maintainer and help:** maintained by Xander-Xai. Run `python scripts/doctor.py` first for environment or runtime problems; see [SECURITY.md](SECURITY.md) for security issues; open an issue for features and defects.
-
-## Appendix: Easel pin
-
-| Property | Value |
-|---|---|
-| Repo | https://github.com/ZJU-REAL/Easel |
-| Tag | v0.3.0 (production); v0.2.1 (rollback) |
-| Commit | `bb3c8ff0463f36c202454d74171682ba6e470cb1` |
-| Local path | `.runtime/easel-v030/`; rollback tree `.runtime/easel/` |
-| Source of truth | `runtime/easel-pins.json` — code reads its `active` engine instead of carrying a commit |
-| Lock file | `runtime/easel.lock.json` (derived from the pins) |
-| Upgrade | Requires Founder approval + regression suite; the upstream tag was force-replaced, so identity is commit + tree digest |
-
-See [docs/UPSTREAM-EASEL.md](docs/UPSTREAM-EASEL.md) for full policy.
+- [Platform rollout & Orca Bot Spec (Chinese)](docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md) — dual-line contracts, M1–M6 acceptance criteria, Orca Bot responsibilities, and GitHub governance.
+- [Architecture](docs/ARCHITECTURE.md) · [Platform integration status](docs/PLATFORM-INTEGRATION-STATUS.md) · [Documentation index](docs/INDEX.md).
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE).

@@ -142,8 +142,13 @@ def x_daily_panel(repo_root, project, review_id=None):
     queue = state.get("queue") or {}
     action = state.get("next_action") or {}
     missing = state.get("missing_inputs") or []
+    source = state.get("data_source") or {}
     rows = [
         "<p>MANUAL_ONLY · publish_authorized=false · api_used=false</p>",
+        "<p>Data source: " + e(source.get("kind"))
+        + " (real_operating_queue="
+        + e(str(bool(source.get("is_real_operating_queue"))).lower()) + ") · project "
+        + e(state.get("project")) + "</p>",
         "<p>Budget: " + e(budget.get("originals_per_day_target")) + " original(s)/day, "
         + e(budget.get("minutes_per_original_post")) + " min each, cap "
         + e(budget.get("max_original_posts_per_day")) + "</p>",

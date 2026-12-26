@@ -24,6 +24,7 @@ usable in a tree that has the X components without the vendor bundle.
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -91,6 +92,22 @@ AGE_WINDOWS = ("T+2H", "T+24H", "T+72H", "T+7D")
 PENDING_STATUS = "reported_published_url_pending"
 
 
+def _reported_longform(path: Path, content_id: str, url: str) -> bool:
+    """A long-form sibling may record a user-reported URL without becoming published."""
+    from contentops.publish.x_paths import resolve_inside
+    target = resolve_inside(path.parent.parent, f"longform/{content_id}.json")
+    if target is None or target.parent != (path.parent.parent / "longform").resolve():
+        return False
+    try:
+        record = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(record, dict) and record.get("schema") == "contentops.x-longform/v1"
+            and record.get("content_id") == content_id and record.get("status") == PENDING_STATUS
+            and record.get("publication_evidence") == "USER_REPORTED_UNVERIFIED"
+            and bool(url) and url == record.get("status_url"))
+
+
 def _read(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:
     if not path.is_file():
         return [], []
@@ -154,7 +171,9 @@ def verify_posts_table(path: Path, records: Sequence[str]) -> List[Issue]:
         if status not in POST_STATUSES:
             normalized = POST_STATUS_ALIASES.get(status)
             if normalized is None:
-                if status == PENDING_STATUS and content_id not in records:
+                if status == PENDING_STATUS and (
+                        content_id not in records
+                        or _reported_longform(path, content_id, row.get("x_post_url", ""))):
                     # A recorded claim with no record behind it. Honest, but it is a
                     # claim and nothing in this tree can verify it.
                     pass

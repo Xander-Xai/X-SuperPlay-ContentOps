@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Compose a V1 evidence-first short video from real source assets.
 
+Legacy / diagnostic V1 orchestrator (storyboard-driven). For gate-checked
+production (account DNA, pre-copy research, copy review, evidence links,
+asset sufficiency, bookends), use ``scripts/make_content.py run`` instead.
+
 Two engines, selected with --engine:
 
     easel     (default) Production path. Reads script/master.md + storyboard.json

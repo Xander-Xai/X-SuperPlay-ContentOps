@@ -1,0 +1,1 @@
+Reference rules (baoyu-comic + ian-xiaohei): one consistent main character; four beats (setup, conflict, turn, result); one action per panel with props and readable expressions; ligne-claire ink outlines, flat warm fills, one accent; 2px borders, 10px gutters; at most one short 4-6 char sound effect; light deadpan humour.

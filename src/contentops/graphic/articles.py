@@ -71,7 +71,11 @@ class ArticleTools:
 
     @classmethod
     def resolve(cls, runtime_root: Optional[Path] = None) -> "ArticleTools":
-        base = runtime_root or (Path(__file__).resolve().parents[3] / ".runtime" / "easel")
+        if runtime_root is None:
+            from ..easel import pins
+            base = pins.active_root(fallback=True)
+        else:
+            base = runtime_root
         from contentops.easel.skill_paths import resolve_skill_dir
         try:
             gzh_dir = resolve_skill_dir(base, "gzh-design")

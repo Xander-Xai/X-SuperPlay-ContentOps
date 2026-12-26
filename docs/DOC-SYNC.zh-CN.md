@@ -8,7 +8,7 @@ translation_status: synced
 
 [English](DOC-SYNC.md) | [简体中文](DOC-SYNC.zh-CN.md)
 
-> 最后验证：2026-11-16，分支 `feat/173-easel-m0-pin`。
+> 最后验证：2026-12-26。`docs/SPEC-PLATFORM-DELIVERY-AUTOMATION.md` 是已跟踪的非 Tier-1 契约。其映射代码在此日期之后变动时，`check_doc_freshness.py` 失败。Git 执行失败现在会以有界诊断失败关闭，`--report-only` 也不例外。本页中英验证日相同。
 
 > 本仓库如何防止文档说谎。规则是机械的，不是口号：每份被跟踪的文档都写明它是在哪一天
 > 对着哪个提交核验的，而一旦它描述的代码在那之后发生变更，CI 就会失败。
@@ -21,6 +21,18 @@ translation_status: synced
 没有检查失败。读者只会相信那份旧页面。
 
 "保持文档最新"这句话不是机制。**一个日期 + 一个会失败的检查**才是。
+
+## 文档归属与生命周期
+
+| 信息 | 维护来源 | 在这里更新什么 |
+| --- | --- | --- |
+| 导航与上手 | [README](../README.md) 和[索引](INDEX.zh-CN.md) | 入门步骤、文档入口及现行、提案、历史标识 |
+| 开放任务与评审 | [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 和 [PR](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pulls) | 实时状态、阻碍与处置。任务快照在 Git 之外按需重新生成。 |
+| 当前能力和运行现状 | [CURRENT-STATE](CURRENT-STATE.zh-CN.md)、平台状态与实际证据 | 维护简明能力与验收摘要；各平台状态由状态页和注册表维护，实跑结果引用回执。 |
+| 需求与执行 | 适用的 PRD/Spec、[运行手册](RUNBOOK.zh-CN.md)和[测试计划](TEST-PLAN.zh-CN.md) | Spec 定义范围与验收，运行手册维护可执行命令，测试计划记录验证方式。 |
+| 决策、研究与历史 | [索引里的决策、研究和历史记录](INDEX.zh-CN.md#历史记录与审计) | 保留已接受的决策和带日期的观察。链接替代条目，已有 Git 记录的旧状态使用固定提交链接。 |
+
+通过索引查找现行文档、提案与历史记录。提案通过后，在同一 PR 更新现行契约或决策及其索引入口。依赖页面链接维护来源。当前事实转为历史时，导航指向带日期的原始记录，保留稳定的证据链接。
 
 ## 契约
 
@@ -51,9 +63,9 @@ translation_status: synced
 | 文档 | 覆盖内容 |
 |---|---|
 | `README.md` / `README.en.md` | 仓库状态表、入口命令 |
-| `docs/CURRENT-STATE.md` | 当前跑什么、带日期的 Git 快照 |
+| `docs/CURRENT-STATE.md` | 当前能力、验收边界及历史入口 |
 | `docs/PLATFORM-INTEGRATION-STATUS.md` | 注册表记录、各平台阻断原因 |
-| `docs/DEVELOPMENT-PLAN.md` | 里程碑状态与退出标准 |
+| `docs/DEVELOPMENT-PLAN.md` | 原生产里程碑和现行验收入口 |
 | `docs/TEST-PLAN.md` | 套件清单与 CI 接线 |
 | `docs/RUNBOOK.md` | 可执行命令 |
 | `docs/ARCHITECTURE.md` | 边界、组件地图、规则 |
@@ -116,7 +128,7 @@ translation_status: synced
 
 | 命令 | 捕获什么 |
 |---|---|
-| `python scripts/check_doc_freshness.py` | 映射代码在文档日期之后有提交；中英成对日期不一致；日期比 UTC 运行日超前超过一天（允许一天，因为作者按本地时区写日期）；Tier-1 文档未分类 |
+| `python scripts/check_doc_freshness.py` | 映射代码在文档日期之后有提交；中英成对日期不一致；日期比 UTC 运行日超前超过一天（允许一天，因为作者按本地时区写日期）；Tier-1 文档未分类；Git 执行非零退出 |
 | `python scripts/check_i18n.py` | 缺镜像、缺 front matter、语言切换单向或断链、重复的中文 README |
 | `python scripts/check_docs.py` | 内部链接断裂、必备文档缺失、固定版本引用过时、密钥 |
 | `python scripts/check_governance_ledger.py` | CURRENT-STATE 中英与注册表的日期/SHA 漂移（离线） |
@@ -130,6 +142,11 @@ translation_status: synced
 python scripts/check_doc_freshness.py --report-only
 python scripts/check_doc_freshness.py --json
 ```
+
+只报告模式只压制由检查发现项触发的退出码。如果 Git 本身无法执行（例如
+`git log` 非零退出或缺少 Git），检查器会报告 `ERROR` 发现项，并且即使使用
+`--report-only` 也返回 1，因为无法读取历史并不等于健康报告。成功的空 Git 结果
+（例如没有提交触及映射路径）仍然是正常通过。
 
 只报告模式永远不能替代 CI 门禁。没人修的过期文档，否则就是默认结果。
 
