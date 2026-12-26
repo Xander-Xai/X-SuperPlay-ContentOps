@@ -459,7 +459,7 @@ class VideoSourceBytesTests(FixtureCase):
         source.write_text("First excerpt. Second excerpt. Revised.", encoding="utf-8")
         self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
         source.unlink()
-        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_INVALID")
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_MISSING")
         pack["items"][0]["sha256"] = "invalid"
         _write(self.project / "00_brief/evidence-pack.json", pack)
         self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_INVALID")
@@ -468,6 +468,52 @@ class VideoSourceBytesTests(FixtureCase):
         self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_MISSING")
         archive = copy_review.status(self.project)
         self.assertNotIn("EVIDENCE_SOURCE_MISSING", str(archive))
+
+    def _pinned_refs(self, digest, size):
+        sidecar = self.project / "sources/source-refs.json"
+        ref = json.loads(sidecar.read_text(encoding="utf-8"))["refs"][0]
+        ref["sha256"] = digest
+        ref["bytes"] = size
+        _write(sidecar, {"schema": "contentops.m5-source-refs/v1", "refs": [ref]})
+
+    def test_pinned_source_ref_digest_and_byte_drift_report_stale(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-pinned.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        original = source.read_bytes()
+        self._pinned_refs(hashlib.sha256(original).hexdigest(), len(original))
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
+        # Same size, different digest: the pinned sha256 drifted on disk.
+        same_size = original.replace(b"First excerpt.", b"First excerpt!")
+        self.assertEqual(len(same_size), len(original))
+        source.write_bytes(same_size)
+        pack["items"][0]["sha256"] = hashlib.sha256(same_size).hexdigest()
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+        # Pack and digest pin both follow the new bytes; only the pinned byte
+        # count is left behind, so that pin must also report STALE.
+        revised = same_size + b" Revised."
+        source.write_bytes(revised)
+        new_digest = hashlib.sha256(revised).hexdigest()
+        self._pinned_refs(new_digest, len(original))
+        pack["items"][0]["sha256"] = new_digest
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._approve()
+        self.assertEqual(gates.evidence_links(self.project, root=root)["state"], "EVIDENCE_SOURCE_STALE")
+
+    def test_evidence_pack_digest_case_is_normalized(self):
+        root = Path(self.tmp.name)
+        source = root / "synthetic-case.md"
+        source.write_text("First excerpt. Second excerpt.", encoding="utf-8")
+        pack = self._evidence(root, source)
+        digest = hashlib.sha256(source.read_bytes()).hexdigest().upper()
+        pack["items"][0]["sha256"] = digest
+        _write(self.project / "00_brief/evidence-pack.json", pack)
+        self._pinned_refs(digest, source.stat().st_size)
+        self._approve()
+        self.assertTrue(gates.evidence_links(self.project, root=root)["ok"])
 
     def test_actual_content_check_blocks_stale_video_source_even_after_fixture_copy_review(self):
         from process_utils import hidden_run

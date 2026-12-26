@@ -375,12 +375,38 @@ def _video_source_bytes(
             digest = rows[0].get("sha256")
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
                 return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source lacks a valid recorded digest")
-            # Keep the SourceArtifact builder's existing permission,
-            # repository containment and any pinned declaration checks.
-            artifact = build_artifacts([refs[key]], repo_root=root)[key]
+            digest = digest.lower()
+            ref = refs[key]
+            # A missing source file is distinct from a malformed ref; check
+            # existence before the builder so both states stay separate.
+            if all(name in ref for name in ("id", "type", "title", "path", "permission")):
+                target = (root / str(ref["path"])).resolve()
+                if target.is_relative_to(root.resolve()) and not target.is_file():
+                    return reject("EVIDENCE_SOURCE_MISSING", "a declared VIDEO source file is missing")
+            # Keep the SourceArtifact builder's permission and repository
+            # containment checks; strip the byte/digest pins here so pinned
+            # drift on an existing file reports STALE, not INVALID.
+            unpinned = {name: value for name, value in ref.items()
+                        if name not in ("sha256", "bytes")}
+            artifact = build_artifacts([unpinned], repo_root=root)[key]
             if not artifact.evidence_capable:
                 return reject("EVIDENCE_SOURCE_INVALID", "a referenced VIDEO source cannot back a claim")
-            if artifact.sha256 != digest.lower():
+            declared_sha = ref.get("sha256")
+            if declared_sha is not None:
+                if (not isinstance(declared_sha, str)
+                        or not re.fullmatch(r"[0-9a-fA-F]{64}", declared_sha)):
+                    return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source ref has an invalid declared sha256")
+                if declared_sha.lower() != artifact.sha256:
+                    return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the declared sha256")
+            declared_bytes = ref.get("bytes")
+            if declared_bytes is not None:
+                try:
+                    expected_bytes = int(declared_bytes)
+                except (TypeError, ValueError):
+                    return reject("EVIDENCE_SOURCE_INVALID", "a VIDEO source ref has an invalid declared byte count")
+                if expected_bytes != artifact.bytes:
+                    return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the declared byte count")
+            if artifact.sha256 != digest:
                 return reject("EVIDENCE_SOURCE_STALE", "a reviewed VIDEO source differs from the recorded bytes")
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RuntimeError, yaml.YAMLError):
         return reject("EVIDENCE_SOURCE_INVALID", "the current VIDEO source binding is malformed, unreadable or unresolved")
@@ -474,7 +500,7 @@ def evidence_links(project: Path, root: Path = ROOT, *, graphic: bool = False) -
                 aliases = {str(ref["url"])}
             if item["url"] not in aliases or not aliases.intersection(links):
                 return refuse("EVIDENCE_SOURCE_MISMATCH", f"script/master.md does not cite the registered source for {key}")
-            if item.get("sha256") != artifact.sha256:
+            if str(item.get("sha256") or "").lower() != artifact.sha256:
                 return refuse("EVIDENCE_SOURCE_STALE", f"registered bytes have changed for source {key}")
 
     review = copy_review.status(project)

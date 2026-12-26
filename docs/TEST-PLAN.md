@@ -6,7 +6,7 @@
 >
 
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
-> Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `920ebd2c`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 48 tests.
+> Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
@@ -106,7 +106,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
 | M5 evidence | `tests/test_m5_evidence.py` | 22 | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
-| Stable production gates | `tests/test_production_gates.py` | 48 | yes |
+| Stable production gates | `tests/test_production_gates.py` | 50 | yes |
 | Content router | `tests/test_content_router.py` | 63 | yes |
 | Hotspot sources | `tests/test_hotspot_sources.py` | 51 | yes |
 | Account DNA | `tests/test_account_dna.py` | 37 | yes |
