@@ -10,7 +10,9 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26 — 草稿 #370 新增按需只读检查 `python scripts/make_content.py check --project <dir> --visual-advice`；不审批、不渲染，建议阻断时返回 4，`production_gates_ok` 保留原门禁结果。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#311 离线候选）。见下方 #311 单镜头强制重渲及失败恢复说明。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
@@ -639,6 +641,12 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 强制重渲一个动效镜头（#311）
+
+用 `produce_video.py --rerender-shot <placement-id>` 加原有项目和模式参数。只绕指定镜头缓存，其他有效镜头照常复用。只有适配器确实执行而非复用，且具名镜头的项目收据与当前成品字节一致，M5 才记 `RENDERED`。Remotion 和两条既有 Huashu 支持该请求；Manim 与 Motion Canvas 不支持，渲染前停止。确定性渲染重新得到相同摘要并不表示没有执行。
+
+在统一 M5 路径中，常规重渲或注册失败保留/恢复原目标与现有索引，中止本轮，旧结果不是本轮完成。此恢复仅对单写者的常规异常有效，不是进程崩溃或多写入者事务。Remotion 强制尝试用独立临时文件，退出但没有新成品不会通过。缺固定版本 node_modules 属运行时阻断，不是渲染结果。
 
 ### 受限安全分流（#314）
 

@@ -162,6 +162,16 @@ def cmd_check(args) -> int:
     report = gates.check(project, root=ROOT)
     if lane is not None:
         report["editorial_lane"] = lane
+    if getattr(args, "visual_advice", False):
+        from contentops.workflow.visual_route import storyboard_advice
+
+        if gates._is_graphic_line(project):
+            advice = {"state": "NOT_APPLICABLE", "production_ready": False, "publish_authorized": False}
+        else:
+            advice = storyboard_advice(project, ROOT)
+        report["visual_advice"] = advice
+        report["production_gates_ok"] = report["ok"]
+        report["ok"] = report["production_gates_ok"] and advice["state"] != "BLOCKED"
     console_io.emit_json(report, indent=2)
     return 0 if report["ok"] else BLOCKED_EXIT
 
@@ -353,6 +363,7 @@ def build_parser():
     check = sub.add_parser("check", help="verify all production gates")
     common(check)
     check.add_argument("--lane", choices=("L1", "L2", "L3"), help="optional editorial cost scope")
+    check.add_argument("--visual-advice", action="store_true", help="also review M5 beat/asset choices locally; no rendering or grants")
     check.set_defaults(func=cmd_check)
 
     status = sub.add_parser("status", help="show intent and gate state")

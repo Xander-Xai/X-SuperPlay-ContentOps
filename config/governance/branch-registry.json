@@ -648,6 +648,38 @@
       "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
       "status": "merged",
       "expires": "2027-01-18"
+    },
+    {
+      "name": "fix/video-current-evidence-source-bytes",
+      "pr": 365,
+      "created": "2026-12-20",
+      "purpose": "Verify actual local VIDEO evidence source bytes without altering historical approval",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/294-video-picture-timeline-20261220",
+      "pr": 375,
+      "created": "2026-12-20",
+      "purpose": "Draft: reject incomplete decoded picture coverage in generated-asset and final video QC and write formal QC JSON as UTF-8 on legacy consoles, without relaxing freeze, source, approval, or delivery checks (issue #294).",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/visual-material-advice",
+      "pr": 370,
+      "created": "2026-12-26",
+      "purpose": "Read-only opt-in local material review in production preflight for #292; no rendering or new permissions.",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/311-force-selected-motion-shot",
+      "pr": 345,
+      "created": "2026-12-19",
+      "purpose": "Draft forced render bypass for selected motion clip only and receipt-bound outputs; caught failures keep existing reviewed files. Refs #311.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
