@@ -27,38 +27,57 @@ provider, model, voice, quality, cost, or rights.
 
 ## Explicit online egress and cost authorization
 
-An opt-in online request (`asr_online.opt_in: true` / explicit `online` request) must
-present a grant bound to all of:
+An opt-in online request (`asr_online.opt_in: true` / explicit `online` request,
+strict boolean `True` only) must present a grant bound to all of:
 
 - `audio_sha256`: exact digest of the current audio bytes
 - `processor`: named target external processor
 - `purpose`: explicit processing purpose
-- `expires_at`: non-expired UTC/ISO-8601 timestamp
+- `expires_at`: non-expired UTC/ISO-8601 timestamp with an explicit offset or `Z`
 - `cost_scope`: explicit ceilings (`max_requests`, `max_audio_bytes`, optional
   `max_cost_units`)
 
 `contentops.media.asr_egress_auth` validates these fields without credentials or
-network. A missing, malformed, expired, mismatched (current audio SHA-256, requested
-processor or purpose) or exceeded (request/byte/cost ceiling) grant fails closed
-before the credential loader is called and before any transport opener runs. The
-stage records an `ONLINE_ASR_DENIED` receipt with `network_called: false`,
+network. The current audio bytes are read **once**, hashed, and validated against the
+grant; those exact verified bytes are placed in the transport request body, and the
+receipt records the authorized digest and byte count rather than a separate re-read.
+A file swapped after validation therefore cannot change the uploaded payload.
+Missing, malformed, expired, naive-timestamp, mismatched (current audio SHA-256,
+requested processor or purpose) or exceeded (request/byte/cost ceiling) grants fail
+closed before the credential loader is called and before any transport opener runs.
+The stage records an `ONLINE_ASR_DENIED` receipt with `network_called: false`,
 `credentials_read: false`, `production_ready: false` and `publish_authorized: false`.
+Non-numeric usage inputs are denied as authorization errors, not raw exceptions, and
+denial receipts remain JSON-safe for datetime expiry values. Without explicit opt-in,
+a present grant is ignored and the default offline/manual path is unchanged.
+
+## Persistent cost usage and replay protection
+
+Every authorized transport invocation increments a persisted
+`receipts/asr-usage.json` ledger keyed by the grant digest (`requests_used`,
+`cost_units_used`, `attempts`). `max_requests` and `max_cost_units` are enforced against
+the persisted state, so a `max_requests: 1` grant cannot be replayed on a second call.
 A valid bound grant permits exactly one fake-transport call in offline tests and
-records the bound authorization summary on the receipt. Without explicit opt-in, a
-present grant is ignored and the default offline/manual path is unchanged.
+records the bound authorization summary on the receipt.
 
 ## Outcomes and unknown results
 
 Allowed in a fully offline fake-transport test: synthetic request/response protocol
 paths still record `DETECTOR_ONLY` and `can_approve_quality: false`. Denied on the
 public path: `ONLINE_ASR_BLOCKED`, with no path, credential, environment or transport
-lookup. An indeterminate online outcome (timeout, connection failure or 5xx) is never
-retried. The authorized stage records status `UNKNOWN`,
-`reconciliation_required: true`, `retry_blocked: true`, `acceptance_blocked: true`
-and writes `receipts/asr-reconciliation.json`. A later attempt, even with a valid
-grant, is refused before credential or transport until a named human calls
-`reconcile_unknown_asr(project, outcome=..., reviewer=...)`. Reconciling clears only
-the unknown-result block; the receipt still never sets production readiness or
+lookup. An indeterminate online outcome — timeout, connection failure, HTTP 5xx,
+`http.client` exception (`BadStatusLine`, `IncompleteRead`) or any other adapter
+`Exception` raised after authorization — is never retried. The authorized stage records
+status `UNKNOWN`, `reconciliation_required: true`, `retry_blocked: true`,
+`acceptance_blocked: true` and writes `receipts/asr-reconciliation.json`. A later
+attempt, even with a valid grant, is refused before credential or transport until a
+named human calls `reconcile_unknown_asr(project, outcome=..., reviewer=...)`.
+
+Reconciliation outcome semantics: `DELIVERED` keeps the attempt charged in
+`receipts/asr-usage.json`, so a bounded grant cannot be replayed after a delivered
+unknown; `NOT_DELIVERED` releases that reserved request/cost because the provider
+confirmed no delivery, while keeping the attempt count on record. Reconciling clears
+only the unknown-result block; the receipt still never sets production readiness or
 publication authorization.
 
 ## Human listening separation

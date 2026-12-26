@@ -9,6 +9,7 @@ evidence is never approval.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.error
 import urllib.request
@@ -71,11 +72,13 @@ class AsrTransportError(RuntimeError):
         *,
         status: Optional[int] = None,
         attempts: int = 1,
+        authorization: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.kind = kind
         self.detail = detail
         self.status = status
         self.attempts = attempts
+        self.authorization = authorization
         super().__init__(f"{kind}: {detail}")
 
 
@@ -216,48 +219,84 @@ def transcribe_authorized(
     timeout: float = 180.0,
     now: Optional[Any] = None,
     requests_used: int = 0,
+    recorded_requests_used: int = 0,
     estimated_cost_units: float = 0.0,
+    recorded_cost_units_used: float = 0.0,
+    before_transport: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> AuthorizedTranscription:
     """Run one explicitly authorized online transcription through a fake opener.
 
-    The grant is validated against the current audio digest, processor,
-    purpose, expiry and cost scope **before** the credential loader is called
-    and **before** the transport opener runs. Without ``opt_in`` the request
-    never reaches the transport. No network opener exists in this module.
+    The current audio bytes are read **once**, hashed, and validated together
+    with the grant, processor, purpose, expiry and persisted cost/usage state
+    **before** the credential loader is called and **before** the transport
+    opener runs. Those exact verified bytes are then placed in the request
+    body, so a file swap during credential lookup cannot change the payload.
+    Without ``opt_in`` the request never reaches the transport. No network
+    opener exists in this module.
     """
     if not opt_in:
         raise asr_egress_auth.EgressAuthorizationError(
             asr_egress_auth.ONLINE_ASR_NOT_OPTED_IN,
             "online ASR requires an explicit opt-in request",
         )
-    summary = asr_egress_auth.authorize_for_audio(
+    data = asr_egress_auth.read_audio_bytes(Path(audio_path))
+    summary = asr_egress_auth.authorize_bytes(
         grant,
-        Path(audio_path),
+        data,
         processor=processor,
         purpose=purpose,
         requests_used=requests_used,
+        recorded_requests_used=recorded_requests_used,
         estimated_cost_units=estimated_cost_units,
+        recorded_cost_units_used=recorded_cost_units_used,
         now=now,
     )
-    if opener is None:
-        raise AsrTransportError(
-            "ONLINE_ASR_BLOCKED",
-            "no authorized fake transport opener was supplied; no request was made",
+    try:
+        if opener is None:
+            raise AsrTransportError(
+                "ONLINE_ASR_BLOCKED",
+                "no authorized fake transport opener was supplied; no request was made",
+                authorization=summary,
+            )
+        if credential_loader is None:
+            raise AsrTransportError(
+                MISSING_CREDENTIAL,
+                "no credential loader was supplied; no request was made",
+                authorization=summary,
+            )
+        key = _resolve_key(credential_loader())
+        if (
+            hashlib.sha256(data).hexdigest() != summary["audio_sha256"]
+            or len(data) != summary["audio_bytes"]
+        ):
+            raise asr_egress_auth.EgressAuthorizationError(
+                asr_egress_auth.AUDIO_SHA_MISMATCH,
+                "authorized audio bytes do not match the request payload",
+                field="audio_sha256",
+            )
+        if before_transport is not None:
+            before_transport(summary)
+        transcription = _transcribe_with_test_transport(
+            Path(audio_path),
+            model=model,
+            api_key=key,
+            endpoint=endpoint,
+            timeout=timeout,
+            opener=opener,
+            audio_data=data,
         )
-    if credential_loader is None:
-        raise AsrTransportError(
-            MISSING_CREDENTIAL,
-            "no credential loader was supplied; no request was made",
-        )
-    key = _resolve_key(credential_loader())
-    transcription = _transcribe_with_test_transport(
-        Path(audio_path),
-        model=model,
-        api_key=key,
-        endpoint=endpoint,
-        timeout=timeout,
-        opener=opener,
-    )
+    except asr_egress_auth.EgressAuthorizationError:
+        raise
+    except AsrTransportError as exc:
+        if getattr(exc, "authorization", None) is None:
+            exc.authorization = summary
+        raise
+    except Exception as exc:
+        try:
+            setattr(exc, "authorization", summary)
+        except Exception:
+            pass
+        raise
     return AuthorizedTranscription(transcription=transcription, authorization=summary)
 
 
@@ -269,6 +308,7 @@ def _transcribe_with_test_transport(
     endpoint: Optional[str] = None,
     timeout: float = 180.0,
     opener: Callable[[urllib.request.Request, float], Tuple[int, bytes]],
+    audio_data: Optional[bytes] = None,
 ) -> Transcription:
     """Exercise an injected fake transport only. Raises :class:`AsrTransportError` on any doubt.
 
@@ -279,18 +319,32 @@ def _transcribe_with_test_transport(
         endpoint: optional fixture URL for constructing a test request.
         timeout: single simulated attempt timeout.
         opener: fake transport returning ``(status, body)``. No retries.
+        audio_data: already-verified bytes supplied by an authorized caller; when
+            present the file is never re-read for the request body.
     """
     audio = Path(audio_path)
-    if not audio.is_file():
-        raise AsrTransportError(REQUEST, "audio file does not exist")
-    size = audio.stat().st_size
-    if size <= 0:
-        raise AsrTransportError(REQUEST, "audio file is empty")
-    if size > MAX_FILE_BYTES:
-        raise AsrTransportError(
-            OVERSIZE,
-            f"audio is {size} bytes, above the {MAX_FILE_BYTES}-byte upload ceiling",
-        )
+    verified_bytes: Optional[bytes] = None
+    if audio_data is None:
+        if not audio.is_file():
+            raise AsrTransportError(REQUEST, "audio file does not exist")
+        size = audio.stat().st_size
+        if size <= 0:
+            raise AsrTransportError(REQUEST, "audio file is empty")
+        if size > MAX_FILE_BYTES:
+            raise AsrTransportError(
+                OVERSIZE,
+                f"audio is {size} bytes, above the {MAX_FILE_BYTES}-byte upload ceiling",
+            )
+    else:
+        verified_bytes = bytes(audio_data)
+        size = len(verified_bytes)
+        if size <= 0:
+            raise AsrTransportError(REQUEST, "audio file is empty")
+        if size > MAX_FILE_BYTES:
+            raise AsrTransportError(
+                OVERSIZE,
+                f"audio is {size} bytes, above the {MAX_FILE_BYTES}-byte upload ceiling",
+            )
 
     resolved_model = (
         model or DEFAULT_MODEL
@@ -309,7 +363,7 @@ def _transcribe_with_test_transport(
     body = _multipart(
         fields=fields,
         file_name=audio.name,
-        file_bytes=audio.read_bytes(),
+        file_bytes=verified_bytes if verified_bytes is not None else audio.read_bytes(),
         boundary=boundary,
     )
 
@@ -325,7 +379,7 @@ def _transcribe_with_test_transport(
     )
     try:
         status, raw = perform(request, timeout)
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except Exception:
         raise AsrTransportError(
             UNAVAILABLE, "transport outcome unknown; reconcile before another attempt", attempts=1
         ) from None

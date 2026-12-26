@@ -11,6 +11,7 @@ retry or acceptance until a named reconciliation resolves it.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import sys
 import tempfile
@@ -90,9 +91,11 @@ class FakeOpener:
     def __init__(self, responses):
         self.responses = list(responses)
         self.calls = []
+        self.requests = []
 
     def __call__(self, request, timeout):
         self.calls.append(request.full_url)
+        self.requests.append(request)
         response = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
         if isinstance(response, Exception):
             raise response
@@ -365,6 +368,263 @@ class UnknownOutcomeReconciliationTests(unittest.TestCase):
         self.assertEqual(creds.calls, 1)
         self.assertEqual(len(opener.calls), 1)
         self.assertFalse(receipt["production_ready"])
+
+
+class RegressionHardeningTests(unittest.TestCase):
+    def test_b1_audio_swap_after_validation_uploads_authorized_bytes(self):
+        swapped = b"RIFF" + b"\xff" * (len(AUDIO_BYTES) - 4)
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project)
+            audio = project / "assets" / "voice" / "narration.wav"
+
+            class SwappingCredentials(CredentialSpy):
+                def __call__(self):
+                    self.calls += 1
+                    audio.write_bytes(swapped)
+                    return self.value
+
+            creds = SwappingCredentials()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            receipt = _run_online(project, _online(grant), credential_loader=creds,
+                                  transport_opener=opener)
+            self.assertEqual(creds.calls, 1)
+            self.assertEqual(len(opener.calls), 1)
+            self.assertEqual(receipt["authorization"]["audio_sha256"],
+                             hashlib.sha256(AUDIO_BYTES).hexdigest())
+            self.assertEqual(receipt["audio_sha256"],
+                             hashlib.sha256(AUDIO_BYTES).hexdigest())
+            self.assertEqual(receipt["audio_bytes"], len(AUDIO_BYTES))
+            body = opener.requests[0].data or b""
+            self.assertIn(AUDIO_BYTES, body)
+            self.assertNotIn(swapped, body)
+
+    def test_h1_second_call_with_same_max_requests_1_grant_is_denied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project)
+            first = _run_online(
+                project, _online(grant),
+                credential_loader=CredentialSpy(),
+                transport_opener=FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))]))
+            self.assertEqual(first["status"], "NO_PROBLEM_DETECTED")
+            usage = json.loads((project / "receipts" / "asr-usage.json")
+                               .read_text(encoding="utf-8"))
+            self.assertEqual(usage["grants"][first["authorization"]["grant_id"]]
+                             ["requests_used"], 1)
+
+            creds = CredentialSpy()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_online(project, _online(grant), credential_loader=creds,
+                            transport_opener=opener)
+            self.assertIn(auth.COST_SCOPE_EXCEEDED, str(ctx.exception))
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+            receipt = _receipt(project)
+            self.assertEqual(receipt["status"], "ONLINE_ASR_DENIED")
+            self.assertEqual(receipt["authorization"]["reason"], auth.COST_SCOPE_EXCEEDED)
+            self.assertFalse(receipt["network_called"])
+            self.assertFalse(receipt["credentials_read"])
+
+    def test_h1_delivered_reconciliation_keeps_request_counted(self):
+        def timeout(_request, _timeout):
+            raise TimeoutError("synthetic timeout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project)
+            opener = FakeOpener([timeout])
+            with self.assertRaises(m5.M5Blocked) as first:
+                _run_online(project, _online(grant),
+                            credential_loader=CredentialSpy(), transport_opener=opener)
+            self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(first.exception))
+            resolved = stage.reconcile_unknown_asr(
+                project, outcome="DELIVERED", reviewer="Owner",
+                note="provider confirms the request was delivered")
+            self.assertEqual(resolved["resolution"]["outcome"], "DELIVERED")
+            usage = json.loads((project / "receipts" / "asr-usage.json")
+                               .read_text(encoding="utf-8"))
+            entry = usage["grants"][resolved.get("grant_id", next(iter(usage["grants"])))]
+            self.assertEqual(entry["requests_used"], 1)
+
+            creds = CredentialSpy()
+            retry = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_online(project, _online(grant), credential_loader=creds,
+                            transport_opener=retry)
+            self.assertIn(auth.COST_SCOPE_EXCEEDED, str(ctx.exception))
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(retry.calls, [])
+            self.assertEqual(_receipt(project)["status"], "ONLINE_ASR_DENIED")
+
+    def test_h1_not_delivered_reconciliation_releases_reserved_attempt(self):
+        def timeout(_request, _timeout):
+            raise TimeoutError("synthetic timeout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project)
+            with self.assertRaises(m5.M5Blocked):
+                _run_online(project, _online(grant),
+                            credential_loader=CredentialSpy(),
+                            transport_opener=FakeOpener([timeout]))
+            resolved = stage.reconcile_unknown_asr(
+                project, outcome="NOT_DELIVERED", reviewer="Owner",
+                note="provider confirms no delivery")
+            usage = json.loads((project / "receipts" / "asr-usage.json")
+                               .read_text(encoding="utf-8"))
+            entry = usage["grants"][next(iter(usage["grants"]))]
+            self.assertEqual(entry["requests_used"], 0)
+            self.assertEqual(resolved["resolution"]["usage_effect"],
+                             "released_reserved_attempt")
+            creds = CredentialSpy()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            receipt = _run_online(project, _online(grant), credential_loader=creds,
+                                  transport_opener=opener)
+            self.assertEqual(receipt["status"], "NO_PROBLEM_DETECTED")
+            self.assertEqual(creds.calls, 1)
+            self.assertEqual(len(opener.calls), 1)
+
+    def test_h1_cost_units_budget_persists_across_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project, cost_scope={"max_requests": 3,
+                                                "max_audio_bytes": 64 * 1024,
+                                                "max_cost_units": 0.5})
+            first = _run_online(
+                project, _online(grant, estimated_cost_units=0.3),
+                credential_loader=CredentialSpy(),
+                transport_opener=FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))]))
+            self.assertEqual(first["status"], "NO_PROBLEM_DETECTED")
+            creds = CredentialSpy()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_online(project, _online(grant, estimated_cost_units=0.3),
+                            credential_loader=creds, transport_opener=opener)
+            self.assertIn(auth.COST_SCOPE_EXCEEDED, str(ctx.exception))
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+
+    def test_h2_non_oserror_and_adapter_errors_record_unknown_and_block_retry(self):
+        def bad_status_line(_request, _timeout):
+            raise http.client.BadStatusLine("synthetic bad status line")
+
+        def adapter_runtime(_request, _timeout):
+            raise RuntimeError("synthetic adapter bug")
+
+        for label, raiser in (("bad_status_line", bad_status_line),
+                              ("adapter_runtime", adapter_runtime)):
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                project = _project(tmp)
+                grant = _grant(project)
+                creds = CredentialSpy()
+                opener = FakeOpener([raiser])
+                with self.assertRaises(m5.M5Blocked) as ctx:
+                    _run_online(project, _online(grant), credential_loader=creds,
+                                transport_opener=opener)
+                self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(ctx.exception))
+                self.assertEqual(creds.calls, 1)
+                self.assertEqual(len(opener.calls), 1)
+                receipt = _receipt(project)
+                self.assertEqual(receipt["status"], "UNKNOWN")
+                self.assertTrue(receipt["reconciliation_required"])
+                self.assertTrue(receipt["retry_blocked"])
+                self.assertTrue(receipt["acceptance_blocked"])
+                record = json.loads((project / "receipts" / "asr-reconciliation.json")
+                                    .read_text(encoding="utf-8"))
+                self.assertEqual(record["state"], "UNKNOWN")
+                self.assertFalse(record["reconciled"])
+                retry_creds = CredentialSpy()
+                retry = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+                with self.assertRaises(m5.M5Blocked) as retry_ctx:
+                    _run_online(project, _online(grant), credential_loader=retry_creds,
+                                transport_opener=retry)
+                self.assertIn("UNKNOWN_RECONCILIATION_REQUIRED", str(retry_ctx.exception))
+                self.assertEqual(retry_creds.calls, 0)
+                self.assertEqual(retry.calls, [])
+
+    def test_m1_datetime_expires_at_denial_receipt_is_json_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            grant = _grant(project, expires_at=datetime(2026, 12, 26, 16, 0,
+                                                        tzinfo=timezone.utc),
+                           audio_sha256="0" * 64)
+            creds = CredentialSpy()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                _run_online(project, _online(grant), credential_loader=creds,
+                            transport_opener=opener)
+            self.assertIn(auth.AUDIO_SHA_MISMATCH, str(ctx.exception))
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+            receipt = _receipt(project)
+            self.assertEqual(receipt["status"], "ONLINE_ASR_DENIED")
+            self.assertEqual(receipt["authorization"]["expires_at"],
+                             "2026-12-26T16:00:00+00:00")
+
+    def test_m2_naive_expires_at_is_rejected(self):
+        naive_values = ("2026-12-26T16:00:00", datetime(2026, 12, 26, 16, 0, 0))
+        for value in naive_values:
+            with self.subTest(expires_at=repr(value)), tempfile.TemporaryDirectory() as tmp:
+                project = _project(tmp)
+                grant = _grant(project, expires_at=value)
+                creds = CredentialSpy()
+                opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+                with self.assertRaises(m5.M5Blocked) as ctx:
+                    _run_online(project, _online(grant), credential_loader=creds,
+                                transport_opener=opener)
+                self.assertIn(auth.AUTHORIZATION_INVALID, str(ctx.exception))
+                self.assertEqual(creds.calls, 0)
+                self.assertEqual(opener.calls, [])
+                self.assertEqual(_receipt(project)["status"], "ONLINE_ASR_DENIED")
+
+    def test_m3_bad_numeric_types_raise_authorization_error_not_raw_typeerror(self):
+        cases = (("requests_used", {"requests_used": "1"}),
+                 ("estimated_cost_units", {"estimated_cost_units": "0.2"}))
+        for label, overrides in cases:
+            with self.subTest(field=label), tempfile.TemporaryDirectory() as tmp:
+                project = _project(tmp)
+                grant = _grant(project)
+                creds = CredentialSpy()
+                opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+                with self.assertRaises(m5.M5Blocked) as ctx:
+                    _run_online(project, _online(grant, **overrides),
+                                credential_loader=creds, transport_opener=opener)
+                self.assertIn(auth.AUTHORIZATION_INVALID, str(ctx.exception))
+                self.assertEqual(creds.calls, 0)
+                self.assertEqual(opener.calls, [])
+                self.assertEqual(_receipt(project)["status"], "ONLINE_ASR_DENIED")
+                with self.assertRaises(auth.EgressAuthorizationError):
+                    auth.validate_grant(
+                        grant, audio_sha256=grant["audio_sha256"],
+                        audio_bytes=len(AUDIO_BYTES), processor=PROCESSOR,
+                        purpose=PURPOSE, now=NOW, **overrides)
+
+    def test_l2_opt_in_requires_strict_true_boolean(self):
+        self.assertTrue(stage._is_online_opt_in({"opt_in": True}))
+        self.assertFalse(stage._is_online_opt_in({"opt_in": "false"}))
+        self.assertFalse(stage._is_online_opt_in({"opt_in": 1}))
+        self.assertTrue(stage._is_online_opt_in(True))
+        self.assertFalse(stage._is_online_opt_in("false"))
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _project(tmp)
+            creds = CredentialSpy()
+            opener = FakeOpener([(200, _body("这一集我们讲清楚混合专家模型的训练成本"))])
+            with self.assertRaises(m5.M5Blocked) as ctx:
+                stage.stage_asr_backcheck(
+                    project, _config("acct"), SCRIPT,
+                    {"audio": "assets/voice/narration.wav"},
+                    blocked_error=m5.M5Blocked,
+                    declared_account=lambda cfg: str(cfg.get("account_slug") or ""),
+                    sha256=_sha256, text_sha=_text_sha, write_json=_write_json,
+                    online={"opt_in": "false", "grant": _grant(project),
+                            "processor": PROCESSOR, "purpose": PURPOSE},
+                    credential_loader=creds, transport_opener=opener, now=NOW)
+            self.assertIn("ONLINE_ASR_BLOCKED", str(ctx.exception))
+            self.assertEqual(creds.calls, 0)
+            self.assertEqual(opener.calls, [])
+            self.assertEqual(_receipt(project)["status"], "SKIPPED")
 
 
 class DefaultOfflinePreservationTests(unittest.TestCase):
