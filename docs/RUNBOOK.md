@@ -56,7 +56,9 @@ Acquisition ladder: git clone (Strategy A) → release archive (Strategy B) → 
 Bootstrap targets the active engine's declared pin root (v0.3.0: `.runtime/easel-v030`)
 and fails closed before moving anything if that root collides with another declared
 engine such as the v0.2.1 rollback at `.runtime/easel`, or traverses a symlink/junction
-alias. The separate `bootstrap.ps1` / `bootstrap.sh` scripts are not covered by this guard.
+alias. `bootstrap.ps1` and `bootstrap.sh` run their toolchain and lock-file checks
+first, then delegate to `resolve_easel.py --bootstrap` and propagate its exit code,
+so both entrypoints share the same guard.
 
 ## 2. Verify Easel runtime
 

@@ -24,7 +24,7 @@ translation_status: synced
 
 Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（`ceabb027`）。实际可用性由本机已安装的运行时和授权配置决定。 [Easel 锁文件](../runtime/easel.lock.json) · [TrendRadar 锁文件](../runtime/trendradar.lock.json)
 
-`resolve_easel.py --bootstrap` 只以当前引擎声明的 pin 根目录为目标；若该目录与另一已声明引擎根目录（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过符号链接/junction 别名，则在任何改动之前失败关闭。该行为仅由合成夹具验证，不代表真实运行时结果；旧版 `bootstrap.ps1` / `bootstrap.sh` 不在保护范围内，且本次未对实机运行时执行重新引导。
+`resolve_easel.py --bootstrap` 只以当前引擎声明的 pin 根目录为目标；若该目录与另一已声明引擎根目录（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过符号链接/junction 别名，则在任何改动之前失败关闭。`bootstrap.ps1` / `bootstrap.sh` 完成既有工具链与锁文件检查后转交给同一受保护解析器，并透传其退出码。该行为仅由合成夹具、静态检查与仅解析的原生语法检查验证，不代表真实运行时结果；本次未对实机运行时执行重新引导。
 
 ## 实跑验收
 

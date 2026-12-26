@@ -18,7 +18,7 @@
 
 The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6.11.0` at `ceabb027`. Availability on a given host depends on its installed runtime and permitted configuration. [Easel lock](../runtime/easel.lock.json) · [TrendRadar lock](../runtime/trendradar.lock.json)
 
-`resolve_easel.py --bootstrap` targets the active engine's declared pin root and fails closed before mutation when that root overlaps another declared engine root (for example the v0.2.1 rollback at `.runtime/easel`) or traverses a symlink/junction alias. This is repository code behavior verified with synthetic fixtures only; the legacy `bootstrap.ps1` / `bootstrap.sh` scripts remain outside this guard and no live runtime re-bootstrap was performed.
+`resolve_easel.py --bootstrap` targets the active engine's declared pin root and fails closed before mutation when that root overlaps another declared engine root (for example the v0.2.1 rollback at `.runtime/easel`) or traverses a symlink/junction alias. `bootstrap.ps1` and `bootstrap.sh` perform their existing toolchain and lock-file checks and then delegate to the same guarded resolver, propagating its exit code. This is repository code behavior verified with synthetic fixtures, static checks and parse-only native syntax checks only; no live runtime re-bootstrap was performed.
 
 ## Live acceptance
 

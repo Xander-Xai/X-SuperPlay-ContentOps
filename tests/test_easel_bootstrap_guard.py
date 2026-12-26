@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -24,7 +26,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
 from contentops.easel import pins  # noqa: E402
+from process_utils import hidden_run  # noqa: E402
 import resolve_easel as rez  # noqa: E402
+
+WRAPPER_PS1 = ROOT / "scripts" / "bootstrap.ps1"
+WRAPPER_SH = ROOT / "scripts" / "bootstrap.sh"
 
 _REAL_LOAD = pins.load
 COMMIT_ROLLBACK = "a" * 40
@@ -377,6 +383,149 @@ def test_bootstrap_moves_only_broken_active_root_aside_and_keeps_rollback():
         assert after_meta["easel-runtime-v0.2.1.json"] == before_meta["easel-runtime-v0.2.1.json"]
     finally:
         fx.close()
+
+
+# --- entrypoint wrappers must delegate to the guarded resolver --------------
+# These are static text checks plus native parse-only syntax validation. The
+# wrappers are never invoked, so nothing here can clone, fetch, checkout, move
+# a runtime directory or switch an engine.
+
+def _wrapper_code(path: Path) -> str:
+    """Script text with comment-only lines removed (static checks only)."""
+    text = path.read_text(encoding="utf-8")
+    return "\n".join(
+        line for line in text.splitlines()
+        if not line.lstrip().startswith("#")
+    )
+
+
+def test_bootstrap_wrappers_delegate_acquisition_to_guarded_resolver():
+    cases = (
+        (
+            WRAPPER_PS1,
+            r"&\s*python\s+\$Resolver\s+--bootstrap",
+            (r"\$Resolver\s*=\s*Join-Path\s+\$Root\s+'scripts/resolve_easel\.py'",),
+            ("Require-Tool git", "Require-Tool ffmpeg", "Require-Tool ffprobe",
+             "Require-Tool python", "Require-Tool node",
+             "runtime/easel.lock.json", "ConvertFrom-Json"),
+        ),
+        (
+            WRAPPER_SH,
+            r'python3\s+"\$RESOLVER"\s+--bootstrap',
+            (r'RESOLVER="\$ROOT/scripts/resolve_easel\.py"',),
+            ("require_tool git", "require_tool ffmpeg", "require_tool ffprobe",
+             "require_tool python3", "require_tool node",
+             "runtime/easel.lock.json", "EXPECTED="),
+        ),
+    )
+    for path, invocation, resolver_defs, prerequisites in cases:
+        code = _wrapper_code(path)
+        inv = re.search(invocation, code, re.MULTILINE)
+        assert inv, f"{path.name} does not invoke the guarded resolver"
+        for pattern in resolver_defs:
+            assert re.search(pattern, code), f"{path.name} missing resolver path {pattern}"
+        for forbidden in (
+            r"\bgit\s+clone\b", r"\bgit\s+fetch\b", r"\bgit\s+checkout\b",
+            r"\bgit\s+rev-parse\b", r"\.runtime(?=[/\\]|$)",
+        ):
+            assert not re.search(forbidden, code), \
+                f"{path.name} still performs its own acquisition/path handling: {forbidden}"
+        for prereq in prerequisites:
+            idx = code.find(prereq)
+            assert idx != -1, f"{path.name} dropped prerequisite/check: {prereq}"
+            assert idx < inv.start(), f"{path.name} invokes resolver before {prereq}"
+        doctor = code.find("scripts/doctor.py")
+        assert doctor != -1 and doctor > inv.start(), \
+            f"{path.name} runs doctor before the guarded resolver"
+
+
+def test_bootstrap_wrappers_use_safe_root_and_propagate_exit_code():
+    ps_code = _wrapper_code(WRAPPER_PS1)
+    for pattern in (
+        r"\$ScriptDir\s*=\s*Split-Path -Parent \$MyInvocation\.MyCommand\.Path",
+        r"Resolve-Path -LiteralPath \(Join-Path \$ScriptDir '\.\.'\)",
+        r"\[System\.IO\.Path\]::IsPathRooted\(\$Root\)",
+        r"\[System\.IO\.Path\]::GetPathRoot\(\$Root\)",
+        r"Test-Path -LiteralPath \$Resolver -PathType Leaf",
+        r"Get-Content -LiteralPath \$Lock -Raw",
+        r"\$resolverExit\s*=\s*\$LASTEXITCODE",
+        r"exit \$resolverExit",
+    ):
+        assert re.search(pattern, ps_code), \
+            f"bootstrap.ps1 missing safe-root/exit rule: {pattern}"
+    ps_inv = re.search(r"&\s*python\s+\$Resolver\s+--bootstrap", ps_code)
+    ps_cap = re.search(r"\$resolverExit\s*=\s*\$LASTEXITCODE", ps_code)
+    ps_exit = re.search(r"exit \$resolverExit", ps_code)
+    assert ps_inv and ps_cap and ps_exit
+    assert ps_inv.end() < ps_cap.start() < ps_exit.start()
+    assert not re.search(r"&\s*python\s+['\"]?scripts[\\/]", ps_code)
+
+    sh_code = _wrapper_code(WRAPPER_SH)
+    for pattern in (
+        r'SCRIPT_DIR=.*BASH_SOURCE\[0\]',
+        r'ROOT=.*\$SCRIPT_DIR/\.\.',
+        r'-z "\$ROOT"',
+        r'"\$ROOT" == "/"',
+        r'-f "\$RESOLVER"',
+        r"python3 -c .*sys\.argv\[1\]",
+        r"\bstatus=\$\?",
+        r'exit "\$status"',
+    ):
+        assert re.search(pattern, sh_code), \
+            f"bootstrap.sh missing safe-root/exit rule: {pattern}"
+    sh_inv = re.search(r'python3\s+"\$RESOLVER"\s+--bootstrap', sh_code)
+    sh_else = re.search(r'else\s*\n\s*status=\$\?', sh_code)
+    sh_exit = re.search(r'exit "\$status"', sh_code)
+    assert sh_inv and sh_else and sh_exit
+    assert sh_inv.end() < sh_else.start() < sh_exit.start()
+    assert not re.search(r'(?m)^\s*python3?\s+["\']?scripts/', sh_code)
+    assert "'$LOCK'" not in sh_code, \
+        "bootstrap.sh must pass the lock path as an argument, not interpolate it into Python"
+
+
+def _find_native(name: str) -> str | None:
+    exe = shutil.which(name)
+    if exe:
+        return exe
+    if os.name == "nt" and name == "bash":
+        for candidate in (r"C:\Program Files\Git\bin\bash.exe",
+                          r"C:\Program Files\Git\usr\bin\bash.exe"):
+            if Path(candidate).is_file():
+                return candidate
+    return None
+
+
+def test_bootstrap_wrappers_parse_with_native_syntax_only():
+    parsed = []
+    bash_exe = _find_native("bash")
+    if bash_exe:
+        # `bash -n` parses without executing any command in the script.
+        result = hidden_run([bash_exe, "-n", WRAPPER_SH.as_posix()], timeout=30)
+        assert result.returncode == 0, \
+            f"bash -n failed: {result.stderr or result.stdout}"
+        parsed.append("bash")
+
+    ps_exe = _find_native("pwsh") or _find_native("powershell")
+    if ps_exe:
+        # Parser.ParseFile only parses the AST; it never runs the script.
+        script_path = str(WRAPPER_PS1).replace("'", "''")
+        command = (
+            "$tokens=$null;$errors=$null;"
+            f"[void][System.Management.Automation.Language.Parser]::ParseFile('{script_path}',"
+            "[ref]$tokens,[ref]$errors);"
+            "if($errors -and $errors.Count -gt 0){"
+            "$errors | ForEach-Object { Write-Output $_.Message }; exit 1 }"
+        )
+        result = hidden_run([ps_exe, "-NoLogo", "-NoProfile", "-NonInteractive",
+                             "-Command", command], timeout=60)
+        assert result.returncode == 0, \
+            f"PowerShell parser failed: {result.stdout or result.stderr}"
+        parsed.append("powershell")
+
+    if not parsed:
+        print("  native syntax parse: SKIPPED (neither bash nor PowerShell available)")
+    else:
+        print(f"  native syntax parse: {', '.join(parsed)}")
 
 
 TESTS = [value for name, value in sorted(globals().items())
