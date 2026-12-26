@@ -47,6 +47,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,28 +210,68 @@ def _production_selection(project_dir: Path) -> tuple[Path, dict[str, Any]]:
     }
 
 
+def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
+    try:
+        duration = float(stream.get("duration"))
+    except (TypeError, ValueError):
+        return fallback
+    return duration if 0 < duration < float("inf") else fallback
+
+
 def _probe(path: Path) -> dict[str, Any]:
-    if not shutil.which("ffprobe"):
-        raise SystemExit("BLOCKED: 找不到 ffprobe，无法真实测量成片参数")
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=width,height", "-show_entries", "format=duration,size",
-         "-of", "json", str(path)],
-        capture_output=True, text=True, timeout=120,
-    )
-    if proc.returncode != 0:
-        raise SystemExit(f"BLOCKED: ffprobe 失败：{(proc.stderr or '').strip()[:300]}")
-    payload = json.loads(proc.stdout or "{}")
-    stream = (payload.get("streams") or [{}])[0]
-    fmt = payload.get("format") or {}
-    return {
-        "path": str(path),
-        "width": int(stream.get("width") or 0),
-        "height": int(stream.get("height") or 0),
-        "duration_s": float(fmt.get("duration") or 0.0),
-        "size_bytes": int(fmt.get("size") or path.stat().st_size),
-        "sha256": _sha256(path),
-    }
+    from qc_video import display_geometry, ffprobe_meta
+    try:
+        payload = ffprobe_meta(path)
+        stream = next(s for s in payload.get("streams", []) if s.get("codec_type") == "video")
+        fmt = payload.get("format") or {}
+        coded_w, coded_h = display_geometry({**stream, "side_data_list": [], "tags": {}})
+        width, height = display_geometry({**stream, "width": coded_w, "height": coded_h,
+                                          "sample_aspect_ratio": "1:1"})
+        seconds = float(fmt.get("duration") or 0.0)
+        if width <= 0 or height <= 0 or not 0 < seconds < float("inf"):
+            raise ValueError
+        return {
+            "path": str(path), "width": width, "height": height,
+            "duration_s": seconds,
+            "video_duration_s": _stream_duration(stream, seconds),
+            "size_bytes": int(fmt.get("size") or path.stat().st_size),
+            "sha256": _sha256(path),
+        }
+    except (OSError, StopIteration, ValueError, TypeError, TimeoutExpired):
+        raise DeliverySelectionError("SELECTED_VIDEO_UNREADABLE: ffprobe could not measure the selected file") from None
+
+
+def _validate_requested_variant(project_dir: Path, video: Path, selection: dict[str, Any],
+                                media: dict[str, Any], requested: str | None) -> dict[str, Any] | None:
+    if not requested:
+        return None
+    from qc_video import _expected_canvas, _native_full_decode
+
+    width, height = media["width"], media["height"]
+    actual = "horizontal" if width > height else "vertical" if height > width else "square"
+    if requested != actual:
+        raise DeliverySelectionError(
+            f"VARIANT_SELECTION_REQUIRED: requested {requested}; selected file displays {width}x{height}; "
+            "no alternate file was selected")
+    if requested == "horizontal" and selection["scope"] != "DIAGNOSTIC_ONLY":
+        try:
+            is_native = _expected_canvas(project_dir) == (1920, 1080, "16:9")
+        except ValueError:
+            is_native = False
+        qc = _selection_record(project_dir / selection["qc_receipt"], "VARIANT_NATIVE_QC_REQUIRED")
+        native = any(row.get("id") == "native_storyboard_source_geometry" and row.get("ok") is True
+                     for row in qc.get("checks") or [] if isinstance(row, dict))
+        if not is_native or (width, height) != (1920, 1080) or not native:
+            raise DeliverySelectionError(
+                "VARIANT_NATIVE_QC_REQUIRED: select a native 1920x1080 output with its native source QC; "
+                "a padded carrier is diagnostic only")
+    if (selection["scope"] != "DIAGNOSTIC_ONLY" and _apply_review_state(
+            project_dir, {"video_selection": selection})["video_review"] != "APPROVED_CURRENT_VIDEO"):
+        raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve the requested exact output before planning handoff")
+    if not _native_full_decode(video, media["sha256"])["ok"]:
+        raise DeliverySelectionError("SELECTED_VIDEO_DECODE_FAILED: selected output did not decode completely")
+    return {"requested": requested, "actual": actual, "width": width, "height": height}
+
 
 
 def _srt_seconds(text: str) -> float | None:
@@ -307,26 +348,106 @@ def _horizontal_variant(video: Path, out_dir: Path) -> dict[str, Any]:
     }
 
 
-def _extract_thumbnails(video: Path, out_dir: Path, at_s: float) -> dict[str, str]:
-    """Crop a mechanical still per ratio. Never called a designed cover."""
+def _extract_thumbnails(video: Path, out_dir: Path, at_s: float,
+                        media: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+    """Fresh, content-bound stills; a successful exit without an image proves nothing."""
+    from tempfile import TemporaryDirectory
+    from PIL import Image
+
+    video_sha = media["sha256"]
+    evidence = {"state": "UNAVAILABLE", "video_sha256": video_sha, "requested_s": at_s, "images": {}}
+    limit = media.get("video_duration_s") or media["duration_s"]
+    if not 0 <= at_s < limit:
+        evidence["reason"] = "FRAME_OUTSIDE_VIDEO"
+        return {}, evidence
     if not shutil.which("ffmpeg"):
-        return {}
+        evidence["reason"] = "FFMPEG_UNAVAILABLE"
+        return {}, evidence
+
     out_dir.mkdir(parents=True, exist_ok=True)
-    written: dict[str, str] = {}
-    for ratio, value in THUMB_RATIOS.items():
-        target = out_dir / f"frame-{ratio.replace(':', 'x')}.png"
-        crop = (
-            f"crop='min(iw,ih*{value:.4f})':'min(ih,iw/{value:.4f})',"
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-        )
-        proc = hidden_run(
-            ["ffmpeg", "-y", "-ss", f"{max(at_s, 0.1):.3f}", "-i", str(video),
-             "-frames:v", "1", "-vf", crop, str(target)],
-            capture_output=True, text=True, timeout=180,
-        )
-        if proc.returncode == 0 and target.is_file():
+    # The entire batch sees a single stable source fingerprint. Keep unrelated
+    # renders and requested timestamps as history, not fallback candidates.
+    prefix = out_dir / video_sha / f"at-{at_s:.6f}"
+    if _sha256(video) != video_sha:
+        raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: thumbnail source bytes changed")
+    fresh = {}
+    with TemporaryDirectory(dir=out_dir) as scratch:
+        for ratio, value in THUMB_RATIOS.items():
+            filename = f"frame-{ratio.replace(':', 'x')}.png"
+            staged = Path(scratch) / filename
+            crop = (
+                f"crop='min(iw,ih*{value:.4f})':'min(ih,iw/{value:.4f})',"
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
+            try:
+                proc = hidden_run(
+                    ["ffmpeg", "-nostdin", "-y", "-ss", f"{at_s:.6f}", "-i", str(video),
+                     "-map", "0:v:0", "-frames:v", "1", "-vf", crop,
+                     "-f", "image2", "-update", "1", str(staged)],
+                    capture_output=True, text=True, timeout=180,
+                )
+                if proc.returncode or not staged.is_file() or not staged.stat().st_size:
+                    continue
+                with Image.open(staged) as image:
+                    image.load()
+                    if image.format != "PNG" or min(image.size) <= 0:
+                        continue
+                    width, height = image.size
+                fresh[ratio] = (staged, _sha256(staged), width, height)
+            except (OSError, ValueError, TimeoutExpired):
+                continue
+        if _sha256(video) != video_sha:
+            raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: thumbnail source bytes changed")
+        if not fresh:
+            evidence["reason"] = "NO_CURRENT_FRAME"
+            return {}, evidence
+        prefix.mkdir(parents=True, exist_ok=True)
+        written = {}
+        for ratio, (staged, digest, width, height) in fresh.items():
+            target = prefix / staged.name
+            staged.replace(target)
             written[ratio] = str(target)
-    return written
+            evidence["images"][ratio] = {"sha256": digest, "width": width, "height": height}
+        evidence["state"] = "CURRENT" if len(fresh) == len(THUMB_RATIOS) else "PARTIAL_CURRENT"
+        return written, evidence
+
+
+def _verify_thumbnails(project: Path, package: dict[str, Any]) -> dict[str, str]:
+    thumbs = package.get("thumbnails") or {}
+    if not thumbs:
+        return {}
+    evidence = package.get("thumbnail_evidence") or {}
+    images = evidence.get("images") or {}
+    sha = package.get("video_sha256")
+    if (not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha)
+            or evidence.get("video_sha256") != sha
+            or evidence.get("state") not in {"CURRENT", "PARTIAL_CURRENT"}
+            or thumbs.keys() != images.keys()):
+        raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: repack thumbnails for this exact video")
+    try:
+        current = Path(package["video"])
+        if _sha256(current) != sha:
+            raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: selected video bytes changed; run pack again")
+        at_s = float(evidence["requested_s"])
+        current_anchor = _hook_end(project)
+        if not 0 <= at_s < float("inf"):
+            raise ValueError
+        if at_s != (current_anchor if current_anchor is not None else 0.0):
+            raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: the requested frame time changed; run pack again")
+        root = (project / DELIVERY_DIR / "thumbnails" / sha / f"at-{at_s:.6f}").resolve()
+        for ratio, path in thumbs.items():
+            if ratio not in THUMB_RATIOS:
+                raise ValueError
+            expected = root / f"frame-{ratio.replace(':', 'x')}.png"
+            item = Path(path).resolve()
+            if item != expected or _sha256(item) != images[ratio].get("sha256"):
+                raise ValueError
+    except DeliverySelectionError:
+        raise
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        raise DeliverySelectionError("STALE_VIDEO_THUMBNAILS: a current frame changed; run pack again") from None
+    return thumbs
+
 
 
 def _category_sources(project: dict[str, Any], account: dict[str, Any]) -> tuple[str, str]:
@@ -385,6 +506,16 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
                 or package.get("video_sha256") != selection["sha256"]
                 or package.get("video") != str(video)):
             raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
+        requested = getattr(args, "variant", None)
+        if requested:
+            measured = _probe(video)
+            if measured["sha256"] != selection["sha256"]:
+                raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+            package["variant_selection"] = _validate_requested_variant(
+                project_dir, video, selection, measured, requested)
+        else:
+            package.pop("variant_selection", None)
+        _verify_thumbnails(project_dir, package)
         return _apply_review_state(project_dir, package)
     return pack(project_dir, args)
 
@@ -403,13 +534,17 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     media = _probe(video)
     if not diagnostic and media["sha256"] != selection["sha256"]:
         raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+    variant_selection = _validate_requested_variant(
+        project_dir, video, selection, media, getattr(args, "variant", None))
     hook = _hook_end(project_dir)
 
     delivery = project_dir / DELIVERY_DIR
     write_derivatives = getattr(args, "command", None) != "plan"
     thumbnails: dict[str, str] = {}
+    thumbnail_evidence = None
     if write_derivatives and getattr(args, "thumbnails", False):
-        thumbnails = _extract_thumbnails(video, delivery / "thumbnails", hook or 0.0)
+        thumbnails, thumbnail_evidence = _extract_thumbnails(
+            video, delivery / "thumbnails", hook if hook is not None else 0.0, media)
 
     horizontal: dict[str, Any] = {}
     if write_derivatives and getattr(args, "horizontal", False):
@@ -431,12 +566,16 @@ def pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
     package["video"] = media["path"]
     package["video_sha256"] = media["sha256"]
     package["video_selection"] = selection
+    if variant_selection:
+        package["variant_selection"] = variant_selection
     if diagnostic:
         package["state"] = "DIAGNOSTIC_ONLY"
         for entry in package.get("platforms") or []:
             entry["state"] = "DIAGNOSTIC_ONLY"
     package["thumbnail_kind"] = "MECHANICAL_FRAME_CROP" if thumbnails else "NONE"
     package["thumbnails"] = thumbnails
+    if thumbnail_evidence is not None:
+        package["thumbnail_evidence"] = thumbnail_evidence
     if horizontal:
         package["horizontal"] = horizontal
     package["source_platforms"] = list(account.get("platforms") or [])
@@ -464,8 +603,11 @@ def _write(project_dir: Path, package: dict[str, Any]) -> dict[str, Any]:
         "video_sha256": package.get("video_sha256"),
         "video_selection": package.get("video_selection"),
         "video_review": package.get("video_review"),
+        "variant_selection": package.get("variant_selection"),
         "media": package.get("media"),
         "thumbnail_kind": package.get("thumbnail_kind"),
+        "thumbnails": package.get("thumbnails") or {},
+        "thumbnail_evidence": package.get("thumbnail_evidence"),
         "horizontal": package.get("horizontal") or {},
         "publish_authorized": False,
         "production_ready": False,
@@ -508,6 +650,18 @@ def dispatch_exit_code(payload: dict[str, Any], execute_requested: bool) -> int:
 
 
 def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    requested_variant = getattr(args, "variant", None)
+    variant = package.get("variant_selection") or {}
+    if requested_variant:
+        video, selection = _production_selection(project_dir)
+        if (package.get("video_selection") != selection or package.get("video") != str(video)
+                or package.get("video_sha256") != selection["sha256"]):
+            raise DeliverySelectionError("STALE_VIDEO_PACKAGE: run pack for the selected version")
+        media = _probe(video)
+        if media["sha256"] != selection["sha256"]:
+            raise DeliverySelectionError("SELECTED_VIDEO_CHANGED: review and grade the current output")
+        variant = _validate_requested_variant(project_dir, video, selection, media, requested_variant)
+    thumbnails = _verify_thumbnails(project_dir, package)
     grant = video_delivery.load_grant(Path(args.grant) if args.grant else None)
     grant_verified = True
     grant_reasons: list[str] = []
@@ -529,9 +683,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
     results: list[dict[str, Any]] = []
 
     variant_file = str(package.get("video") or "")
-    if getattr(args, "variant", "vertical") == "horizontal":
-        raise DeliverySelectionError("VARIANT_SELECTION_REQUIRED: the blurred carrier is diagnostic only")
-    variant_note = "SELECTED_PRIMARY"
+    variant_note = variant.get("actual") or "SELECTED_PRIMARY"
 
     # The packer already resolved a category from project/DNA. A flag on this
     # invocation wins, because the operator is looking at the video right now.
@@ -553,7 +705,7 @@ def dispatch(project_dir: Path, package: dict[str, Any], args: argparse.Namespac
             account=account_name,
             video=variant_file,
             metadata=entry["metadata"],
-            thumbnails=package.get("thumbnails") or {},
+            thumbnails=thumbnails,
             supplied_args=supplied,
             draft=bool(args.draft),
             headed=bool(args.headed),
@@ -711,8 +863,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="extract mechanical frame stills per ratio (ffmpeg)")
     parser.add_argument("--horizontal", action="store_true",
                         help="derive a 1920x1080 blurred-pad carrier (labelled variant)")
-    parser.add_argument("--variant", choices=("vertical", "horizontal"), default="vertical",
-                        help="horizontal carriers are diagnostic; handoff requires a reviewed native output")
+    parser.add_argument("--variant", choices=("vertical", "horizontal"),
+                        help="require this orientation on the selected output; never choose an alternate file")
     parser.add_argument("--tid", default="", help="bilibili category id (human supplied)")
     parser.add_argument("--platforms", default="", help="comma separated subset")
     parser.add_argument("--platform", default="", help="single platform (login/check/record)")
@@ -751,10 +903,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.diagnostic_video and args.command != "plan":
             raise DeliverySelectionError("DIAGNOSTIC_ONLY: an unreviewed video is only available in plan")
-        if args.variant == "horizontal":
-            raise DeliverySelectionError(
-                "VARIANT_SELECTION_REQUIRED: the blurred carrier has no current reviewed version; "
-                "select a natively rendered output through STRICT production")
         package = _load_or_pack(project_dir, args)
         if args.command == "dispatch" and package.get("video_review") != "APPROVED_CURRENT_VIDEO":
             raise DeliverySelectionError("VIDEO_REVIEW_REQUIRED: approve this exact output before handoff")
@@ -770,6 +918,7 @@ def main(argv: list[str] | None = None) -> int:
             "state": package.get("state"),
             "media": package.get("media"),
             "video_selection": package.get("video_selection"),
+            "variant_selection": package.get("variant_selection"),
             "video_review": package.get("video_review"),
             "hook_s": package.get("hook_s"),
             "platforms": [
@@ -788,7 +937,12 @@ def main(argv: list[str] | None = None) -> int:
         _emit(summary)
         return 0 if summary["state"] == video_package.STATE_READY else 2
 
-    payload = dispatch(project_dir, package, args)
+    try:
+        payload = dispatch(project_dir, package, args)
+    except DeliverySelectionError as exc:
+        _emit({"state": "BLOCKED", "reason": str(exc),
+               "publish_authorized": False, "production_ready": False})
+        return DISPATCH_REFUSED_EXIT
     _emit(payload)
     return dispatch_exit_code(payload, bool(args.execute))
 

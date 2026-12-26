@@ -4,6 +4,7 @@
 
 > Last verified: 2026-12-26 (Draft #370 `fix/visual-material-advice` candidate, based on `main` @ `2f5d5987`). Adds opt-in read-only local storyboard material advice to `make_content.py check --visual-advice`; no render, rights grant or file write, and the Draft is not merged.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected `main` @ `2f5d5987`; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
+> Last verified: 2026-12-26 (#364 authored SRT overlap guard, merged with `main` @ `01d89150`). Direct assembly rejects overlapping or out-of-order authored SRT cues, and cues whose duration collapses on the ASS centisecond grid, before resolving or invoking the renderer; touching cues remain valid and #431 atomic compose promotion is unchanged. This is a local candidate result, not a production or live acceptance claim.
 > Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). The VIDEO preflight `evidence_links` gate adds `_video_source_bytes`: it rechecks the current bytes of locally authorized ClaimLedger sources against the evidence pack digest and reports `EVIDENCE_SOURCE_STALE`, `EVIDENCE_SOURCE_INVALID` or `EVIDENCE_SOURCE_MISSING` before production, without rewriting the copy-review record. This is an offline file-equality check, not proof of factual relevance, review or publication.
 > Last verified: 2026-12-26 (`fix/300-reviewed-video-selection`, PR #334, Refs #300; merged onto `main` @ `01d89150`). `video_deliver.py` packs and hands off only the final target named by the STRICT production receipt whose CURRENT PASS QC binds the measured video SHA-256; missing, replaced or stale selections are refused, the blurred horizontal carrier stays diagnostic-only, and handoff requires a named human-review decision bound to that exact `video_target` and `video_sha256`. No publication authority.
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). Adds per-account browser profile isolation and logged-in identity checks for graphic delivery, skill-driven `codex -> minimax -> html` image routing with a vendored reference corpus and `knowledge-comic` card, preview/attempt receipt separation (`write_delivery_receipt`), and route-based `platform_delivery.py status` / self-test checks. Live platform acceptance remains `NOT_RUN`.
@@ -15,6 +16,7 @@
 > Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `224c2066`). `scripts/assemble_easel.py` accepts an optional `--sub-size` for SRT/shot-caption base size, keeps the default and authored ASS styles, and refuses invalid or conflicting values before rendering. Local tests only; no platform or human acceptance.
 
 > Last verified: 2026-12-26 (#311 offline candidate). Protected `main` @ `bf1a62f2`; #311 is an isolated offline candidate, not a live engine result.
+> Last verified: 2026-12-19 — `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9`; Video composition now stages beside the destination, validates full decoding, then atomically replaces it. QC from an older or changed file is no longer valid for the workbench or strict producer. No editor/native acceptance was run.
 
 ## What runs
 
@@ -69,3 +71,9 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Item | Verification baseline |
 | --- | --- |
 | Default branch | `main` @ `dc1620d5` |
+
+### Git — 2026-12-19 video-candidate base (read-only remote verification)
+
+| Item | Observed |
+|---|---|
+| Default branch | `main` @ `f633d16bc5d03b873ec28db7f047eeffa1033ac9` |
