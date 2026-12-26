@@ -88,7 +88,7 @@ python tests/test_media_convergence.py
 | 七平台日计划 | `tests/test_graphic_daily.py` | 已接入 CI | 是 |
 | 人工发布回填 | `tests/test_graphic_operations.py` | 已接入 CI | 是 |
 | X 长文兄弟记录 | `tests/test_x_longform.py` | 已接入 CI | 是 |
-| 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
+| 脚本冒烟 | `scripts/test_basic.py` | 12 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
 | Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |

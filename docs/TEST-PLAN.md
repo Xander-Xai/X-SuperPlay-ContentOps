@@ -80,7 +80,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Seven-platform daily planner | `tests/test_graphic_daily.py` | CI-wired | yes |
 | Manual publication backfill | `tests/test_graphic_operations.py` | CI-wired | yes |
 | X longform sibling record | `tests/test_x_longform.py` | CI-wired | yes |
-| Script smoke | `scripts/test_basic.py` | 10 | yes |
+| Script smoke | `scripts/test_basic.py` | 12 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
 | Windows paths | `tests/test_windows_paths.py` | 6 | yes |
