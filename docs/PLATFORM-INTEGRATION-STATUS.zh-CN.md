@@ -1,4 +1,6 @@
 ---
+
+> 2026-12-22 · 图文七平台均支持双账号，共 14 个计划目标。Owner 确认 X 中文账号 `x-superplay-1024` 对应 `XanderShi_`，英文账号 `x-superplay-future-intelligence` 对应 `Xandersenai`。`x-superplay-english` 仅作 X 兼容别名，按 handle 查询归到 1024。真实验收仍为 `NOT_RUN`，视频双账号另列 `PLANNED`，小红书仅限视频。
 translation_of: docs/PLATFORM-INTEGRATION-STATUS.md
 language: zh-CN
 translation_status: synced
@@ -15,6 +17,11 @@ translation_status: synced
 >
 > 最后按注册表重生成：2026-12-08，`main` 的 `7afd0c9d`——注册表仍为 9 行，
 > 1 行 `INTEGRATED`（`x`）、8 行 `PLANNED`。
+> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。`graphic-platforms.yaml` 移除未使用的 `wechatsync:weixin` 与 `tweepy:api-v2` 通道；公众号 `wechatpy:draft` 改为 `account_credential_slot`；注册表公众号行以 `gzh_deliver.py` 为草稿入口；图文交付按账号解析浏览器 profile 并核对登录身份。注册表状态（`1 INTEGRATED / 8 PLANNED`）与实跑回读（`NOT_RUN`）不变。
+> 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420）。X Articles 长文新增 `wechatsync:x` 仅草稿同步通道（`draft_only: true`，含防重与回读，绝不发布），短推文仍为 `MANUAL_ONLY`；`graphic-platforms.yaml` 新增 `rules_provenance` 时效与 `compliance` 合规台账；新增只读 `platform_delivery.py health` 预检；知乎区分 `native_format: markdown` 与 `sync_input_format: html`；微博补齐标题/代码/表格渲染与正文内联图预上传；CSDN/知乎表格改为移动端列表并收紧正文容器图片回读；掘金使用 `.runtime/juejin-browser`；WeChatSync 校验扩展 `>= 2.0.11`。注册表状态（1 `INTEGRATED` / 8 `PLANNED`）与实账号未回读边界（`NOT_RUN`）不变。
+> 最后验证：2026-12-22，`main` @ `b23c3870`。注册表仍为 9 行：1 `INTEGRATED`（`x`）/ 8 `PLANNED`。`wechatsync:x` 的 `draft_only` 为 false（`NO_DRAFT_CHANNEL`）。掘金通道是 `playwright:juejin`。实账号回读为 `NOT_RUN`。
+>
+> 最后验证：2026-12-21，`main` 基线 `07f10311`。知乎与 CSDN 已有平台专属交付代码（`zhihu_deliver.py`、`csdn_deliver.py`）；注册表仍为 9 行、状态仍为 `PLANNED`（`ACCOUNT_NOT_PUBLIC`），发布计数仍为 0。`PLATFORM_CODE_ABSENT` 不再用于这两行。
 > 最后验证：2026-12-13（#259 合并后）。在 `main` 上复核 `delivery_gate.py` 与
 > `content_kernel/handoff.py`；按权限分级的 blocker 与 approved Bundle 门禁与下文一致。
 > 注册表仍为 9 行，1 个 `INTEGRATED`（`x`）、8 个 `PLANNED`；发布计数未变。此行记录
@@ -51,20 +58,17 @@ translation_status: synced
 | 小红书（视频） | `xiaohongshu_video` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED` |
 | B站 | `bilibili` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`PUBLISH_NOT_IMPLEMENTED`（公开计数可读入回执） |
 | 视频号 | `shipinhao` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC` |
-| 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`；`wechat_draft.py` 可停在草稿，适配器为 `VERIFY_ONLY` |
+| 公众号 | `wechat_article` | `GZH_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`、`RIGHTS_UNRESOLVED`，`gzh_deliver.py` 停在草稿回读，外部运行时诊断为 `VERIFY_ONLY` |
 | X | `x` | `X_EDITORIAL` | `INTEGRATED` | `MANUAL_ONLY` | `ABSENT` | — |
-| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `UPSTREAM_DECLARED` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC` |
-| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `PLATFORM_CODE_ABSENT`、`ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
+| 知乎 | `zhihu` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `UPSTREAM_DECLARED` | `ACCOUNT_NOT_PUBLIC`；代码在 `zhihu_deliver.py`，无已提交脱敏回执 |
+| CSDN | `csdn` | `ARTICLE_EDITORIAL` | `PLANNED` | `DRAFT_ONLY` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT`；代码在 `csdn_deliver.py`，无已提交脱敏回执 |
 | YouTube | `youtube` | `VIDEO` | `PLANNED` | `NOT_IMPLEMENTED` | `ABSENT` | `ACCOUNT_NOT_PUBLIC`、`EASEL_CAPABILITY_ABSENT` |
 
 `x` 是唯一非 `PLANNED` 的行，而且范围很窄：X 发帖闸门只打包并停在
 `AWAITING_MANUAL_PUBLISH`。没有任何分支返回 `PUBLISHED`，`PublishMode.API` 直接抛出，
 也不回收任何指标。这个闸门属于本仓库，不构成对其他任何 X 执行仓库的授权主张。
 
-`PLATFORM_CODE_ABSENT` 现在是例外而不是常态：每条内容线都有交付运行器
-（`video_deliver.py`、`platform_delivery.py`），`PLANNED` 由缺失的账号与未解决的权利
-造成，而不是缺代码。仍没有平台专属代码的两行是知乎与 CSDN；CSDN 与 YouTube 另外还缺少
-上游 Easel 能力。
+`PLATFORM_CODE_ABSENT` 不再用于知乎或 CSDN：两行都有交付脚本和离线测试。它们仍是 `PLANNED`，因为没有绑定公开账号，也没有已提交的脱敏草稿回执。发布计数仍是 0。
 
 ## 跨平台计划（2026-11-16）
 
@@ -82,16 +86,16 @@ translation_status: synced
 `config/platforms/graphic-platforms.yaml` 把图文线塑形并交接给七个平台。其中三个按设计
 没有注册表记录 —— 交付渠道不是平台状态：
 
-| 平台 | 注册表记录 | 渠道 |
-|---|---|---|
-| `wechat_article` | 有 | api、browser_bridge |
-| `zhihu` | 有 | browser_bridge（无官方写接口，只保留已登录态桥） |
-| `csdn` | 有 | browser_bridge |
-| `x` | 有 | api、browser_bridge |
-| `juejin` | **无** | browser_bridge |
-| `toutiao` | **无** | browser_bridge |
-| `weibo` | **无** | browser_bridge |
-| `xiaohongshu_image` | **无** —— 记在 `excluded` 下 | — |
+| 平台 | 注册表记录 | 权威入口 | 通道 | 允许账号 |
+|---|---|---|---|---|
+| `wechat_article` | 有，`PLANNED` | `scripts/gzh_deliver.py` | `wechatpy:draft` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `zhihu` | 有，`PLANNED` | `scripts/zhihu_deliver.py` | `wechatsync:zhihu` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `csdn` | 有，`PLANNED` | `scripts/csdn_deliver.py` | `wechatsync:csdn` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `x` | 有，`INTEGRATED`，`MANUAL_ONLY` | `scripts/x_deliver.py`、`scripts/x_longform.py` | 短推文：人工包（`MANUAL_ONLY`）；X Articles：`wechatsync:x`（`draft_only: true`，仅建草稿不发布） | 英文、1024、未来智能（不继承 handle） |
+| `juejin` | **无** | `scripts/juejin_deliver.py` | `playwright:juejin` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `toutiao` | **无** | `scripts/toutiao_deliver.py` | `wechatsync:toutiao` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `weibo` | **无** | `scripts/weibo_deliver.py` | `wechatsync:weibo` | `x-superplay-future-intelligence`、`x-superplay-1024` |
+| `xiaohongshu_image` | **无** —— `excluded` | — | — | — |
 
 `xiaohongshu_image` 已于 2026-11-09 按运营指令移出注册表并排除出图文线：整个小红书平台
 归 VIDEO 线。该排除记录在规格文件中，不是隐含约定。

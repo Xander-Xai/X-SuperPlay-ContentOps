@@ -261,6 +261,37 @@ def test_the_cli_has_no_execute_or_publish_command():
     print("[ok] 12. the CLI refuses execute/publish/approve")
 
 
+@test
+def test_legacy_workflow_runner_only_checks_the_trusted_contract():
+    import io
+    from contextlib import redirect_stdout
+    from unittest.mock import patch
+
+    import gzh_workflow_run
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = _root(temp)
+        lock = _lock(root)
+        receipt = root / "status.json"
+
+        def trusted_status(path, *, repo_root):
+            return status(path, lock_path=lock, repo_root=repo_root)
+
+        with redirect_stdout(io.StringIO()), patch.object(gzh_workflow_run, "status", trusted_status), patch(
+            "subprocess.Popen", side_effect=AssertionError("the diagnostic must not execute a script"),
+        ):
+            assert gzh_workflow_run.main([
+                "--workflow", str(root), "--output", str(receipt), "--python", "ignored",
+                "--wechat-env", "unused-test-input", "--article", "missing-test-input",
+            ]) == 0
+        result = json.loads(receipt.read_text(encoding="utf-8"))
+        assert result["state"] == VERIFIED
+        assert result["execution_authorized"] is False
+        assert result["publish_authorized"] is False
+        assert result["delivery_entry"] == "scripts/gzh_deliver.py"
+    print("[ok] 13. the legacy runner uses only trusted contract verification")
+
+
 def main() -> int:
     failures = []
     for fn in TESTS:
