@@ -71,6 +71,10 @@ projects/*/assets/captions/
 *.mov
 *.wav
 *.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
 *.png
 *.jpg
 *.jpeg
@@ -78,6 +82,16 @@ projects/*/assets/captions/
 *.webp
 *.srt
 *.ass
+
+# Local operator BGM library (Issue #437). Audio bytes and their
+# `contentops.media-rights-review/v1` rights sidecars stay on the host: the
+# owned library lives under `assert/` (ignored as a whole below) and each M5
+# run copies one track plus its `<id>.rights.json` into
+# `projects/<slug>/assets/bgm/`. That project-local copy is ignored as a whole
+# so every supported audio suffix (`*.wav`, `*.mp3`, `*.m4a`, `*.aac`,
+# `*.flac`, `*.ogg`) and the rights sidecar can never be committed.
+assert/bgm/
+projects/*/assets/bgm/
 
 # Experiment sandbox for production runs (`local_only`).
 #

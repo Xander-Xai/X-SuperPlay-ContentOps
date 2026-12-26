@@ -395,6 +395,21 @@ def stage_bgm_library(project: Path, config: Dict[str, Any], *,
     )
 
 
+def stage_bgm_library_mix(project: Path, config: Dict[str, Any], *,
+                          bgm_library: Dict[str, Any],
+                          narration: Dict[str, Any],
+                          measure: Any = None,
+                          library_manifest: Optional[Path] = None) -> Dict[str, Any]:
+    """Compatibility facade for the post-narration measured BGM gain stage."""
+    from contentops.workflow.m5_bgm_library_stage import stage_bgm_library_mix as run_mix
+
+    return run_mix(
+        project, config, bgm_library=bgm_library, narration=narration,
+        repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
+        measure=measure, library_manifest=library_manifest,
+    )
+
+
 def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Backward-compatible M5 asset stage using the existing evidence and rights gates."""
     from contentops.workflow.m5_asset_stage import stage_assets as verify_assets
@@ -907,7 +922,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             "title": bgm_library["track"]["title"],
             "selection": bgm_library["track"]["selection"],
             "asset_id": bgm_library["asset"]["id"],
-            "volume": bgm_library["audio"]["bgm"]["volume"],
+            "volume_policy": "measured_after_narration",
             "receipt": "receipts/bgm-library-stage.json",
         }
     else:
@@ -939,6 +954,22 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     stages["narration"] = {"duration_s": narration["duration_s"],
                            "engine": narration["engine"],
                            "provider": narration.get("voice_provider", provider)}
+    # The library BGM gain is derived from the actual narration audio and the
+    # imported track, never from a configured fixed percentage. Manual and
+    # media_use BGM paths are left untouched.
+    library_bgm = None
+    if bgm_library.get("state") == "OK":
+        bgm_mix = run_stage("bgm_library_mix", stage_bgm_library_mix, project, config,
+                            bgm_library=bgm_library, narration=narration)
+        stages["bgm_library_mix"] = {
+            "state": "OK",
+            "gain_db": bgm_mix["mix"]["gain_db"],
+            "volume": bgm_mix["mix"]["volume"],
+            "max_db_below_voice": bgm_mix["mix"]["max_db_below_voice"],
+            "measured_margin_db": bgm_mix["mix"]["measured_margin_db"],
+            "receipt": bgm_mix["receipt"],
+        }
+        library_bgm = bgm_mix["audio"]["bgm"]
     # ASR verifies the narration that will actually be heard. When compose is
     # skipped there is no render and nothing can enter review, so the backcheck is
     # not run and not faked: it is recorded as NOT_RUN, which is not a pass.
@@ -965,8 +996,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
     subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
     stages["subtitles"] = {"cues": subtitles["cues"]}
     storyboard_audio = {
-        "bgm": (bgm_library["audio"]["bgm"]
-                if bgm_library.get("state") == "OK" else media["audio"].get("bgm")),
+        "bgm": library_bgm if library_bgm is not None else media["audio"].get("bgm"),
         "sfx": list(media["audio"].get("sfx") or []),
     }
     storyboard = run_stage("storyboard", stage_storyboard, project, config,

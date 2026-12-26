@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import sys
@@ -15,6 +16,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,7 @@ import m5_production as m5  # noqa: E402
 import production_gates as gates  # noqa: E402
 import make_content  # noqa: E402
 from contentops.media import bgm_library as lib  # noqa: E402
+from contentops.media.audio import AudioMeasurements  # noqa: E402
 from contentops.paths import relative_label  # noqa: E402
 from contentops.workflow import m5_bgm_library_stage as stage_mod  # noqa: E402
 
@@ -34,7 +37,7 @@ FIVE_TITLES = ["The king", "Winning game", "Among the stars", "Lifetime", "Comin
 FIVE_IDS = ["the-king", "winning-game", "among-the-stars", "lifetime", "coming-days"]
 
 
-def _rights_record(**overrides):
+def _rights_record(audio_sha256=None, **overrides):
     record = {
         "schema": "contentops.media-rights-review/v1",
         "license_id": "OWNED-BY-OPERATOR",
@@ -44,6 +47,8 @@ def _rights_record(**overrides):
         "attribution": "operator-owned synthetic test track",
         "synthetic": False,
     }
+    if audio_sha256 is not None:
+        record["audio_sha256"] = audio_sha256
     record.update(overrides)
     return record
 
@@ -54,8 +59,23 @@ def _write_usable_track(root: Path, track_id: str, filename: str,
     body = data if data is not None else f"synthetic-{track_id}-audio".encode("utf-8")
     (root / filename).write_bytes(body)
     (root / f"{track_id}.rights.json").write_text(
-        json.dumps(_rights_record(), ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(_rights_record(hashlib.sha256(body).hexdigest()),
+                   ensure_ascii=False, indent=2), encoding="utf-8")
     return body
+
+
+def _measure_stub(voice_lufs=-16.0, track_lufs=-10.0, *,
+                  voice_peak=-2.1, track_peak=-3.1,
+                  track_true_peak=-3.0, voice_duration=5.0, track_duration=30.0):
+    def measure(path):
+        if path.name == "narration.wav":
+            return AudioMeasurements(
+                duration_s=voice_duration, integrated_lufs=voice_lufs,
+                true_peak_db=-2.0, peak_db=voice_peak, loudness_range_lu=4.0)
+        return AudioMeasurements(
+            duration_s=track_duration, integrated_lufs=track_lufs,
+            true_peak_db=track_true_peak, peak_db=track_peak, loudness_range_lu=5.0)
+    return measure
 
 
 def _repo_label(path: Path, repo_root: Path) -> str:
@@ -69,7 +89,6 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([row["title"] for row in catalog["tracks"]], FIVE_TITLES)
         self.assertEqual([row["id"] for row in catalog["tracks"]], FIVE_IDS)
         self.assertGreaterEqual(catalog["max_db_below_voice"], 18.0)
-        self.assertTrue(0.0 < catalog["default_volume"] <= 1.0)
         self.assertEqual(catalog["local_root"], "assert/bgm")
 
     def test_invalid_catalog_is_refused(self):
@@ -124,11 +143,33 @@ class ResolutionTests(unittest.TestCase):
         self.assertTrue(any("rights record missing" in p for p in row["problems"]))
         # A software licence cannot clear media; fail closed as well.
         (self.root / "lifetime.rights.json").write_text(
-            json.dumps(_rights_record(license_id="MIT")), encoding="utf-8")
+            json.dumps(_rights_record(hashlib.sha256(b"synthetic-lifetime").hexdigest(),
+                                      license_id="MIT")), encoding="utf-8")
         resolved = lib.resolve_library(self.catalog, ROOT, library_root=self.root)
         row = next(item for item in resolved["tracks"] if item["id"] == "lifetime")
         self.assertEqual(row["state"], lib.RIGHTS_PENDING)
         self.assertTrue(any("refused" in p for p in row["problems"]))
+
+    def test_rights_record_must_bind_the_current_audio_bytes(self):
+        body = _write_usable_track(self.root, "the-king", "The king.mp3")
+        self.assertEqual(
+            next(item for item in lib.resolve_library(
+                self.catalog, ROOT, library_root=self.root)["tracks"]
+                 if item["id"] == "the-king")["state"], lib.USABLE)
+        # A replacement file with the same name must not reuse the old approval.
+        (self.root / "The king.mp3").write_bytes(b"unreviewed-replacement-audio")
+        resolved = lib.resolve_library(self.catalog, ROOT, library_root=self.root)
+        row = next(item for item in resolved["tracks"] if item["id"] == "the-king")
+        self.assertEqual(row["state"], lib.RIGHTS_PENDING)
+        self.assertTrue(any("different audio bytes" in p for p in row["problems"]))
+        # Restore the reviewed bytes, then remove the binding field entirely.
+        (self.root / "The king.mp3").write_bytes(body)
+        (self.root / "the-king.rights.json").write_text(
+            json.dumps(_rights_record()), encoding="utf-8")
+        resolved = lib.resolve_library(self.catalog, ROOT, library_root=self.root)
+        row = next(item for item in resolved["tracks"] if item["id"] == "the-king")
+        self.assertEqual(row["state"], lib.RIGHTS_PENDING)
+        self.assertTrue(any("audio_sha256" in p for p in row["problems"]))
 
     def test_ambiguous_or_missing_files_are_refused(self):
         _write_usable_track(self.root, "the-king", "The king.mp3")
@@ -248,6 +289,13 @@ class ImportTests(unittest.TestCase):
             self._import("the-king")
         self.assertEqual(ctx.exception.code, "BGM_SOURCE_CHANGED")
 
+    def test_import_refuses_a_sidecar_that_stopped_binding_the_audio(self):
+        (self.library_root / "the-king.rights.json").write_text(
+            json.dumps(_rights_record("a" * 64)), encoding="utf-8")
+        with self.assertRaises(lib.BgmLibraryError) as ctx:
+            self._import("the-king")
+        self.assertEqual(ctx.exception.code, "BGM_RIGHTS_UNBOUND")
+
 
 class StageTests(unittest.TestCase):
     def setUp(self):
@@ -259,7 +307,6 @@ class StageTests(unittest.TestCase):
         self.manifest.write_text(json.dumps({
             "schema": lib.LIBRARY_SCHEMA,
             "local_root": "assert/bgm",
-            "default_volume": 0.18,
             "max_db_below_voice": 18,
             "tracks": [{"id": "the-king", "title": "The king"}],
         }), encoding="utf-8")
@@ -290,13 +337,27 @@ class StageTests(unittest.TestCase):
             library_manifest=self.manifest, library_root=self.library_root,
             **kwargs)
 
-    def test_stage_writes_receipt_and_storyboard_uses_bgm_volume(self):
+    def _write_narration(self, data=b"synthetic-narration-audio"):
+        voice = self.project / "assets" / "voice" / "narration.wav"
+        voice.parent.mkdir(parents=True, exist_ok=True)
+        voice.write_bytes(data)
+        return {"audio": "assets/voice/narration.wav",
+                "sha256": hashlib.sha256(data).hexdigest(), "duration_s": 5.0}
+
+    def _mix(self, bgm_library, narration, *, measure=None):
+        return stage_mod.stage_bgm_library_mix(
+            self.project, {"id": self.project.name},
+            bgm_library=bgm_library, narration=narration, repo_root=ROOT,
+            blocked_error=ValueError, write_json=m5._write_json,
+            measure=measure or _measure_stub())
+
+    def test_stage_writes_receipt_and_narration_gain_drives_storyboard_volume(self):
         config = {"id": self.project.name,
                   "bgm_library": {"enabled": True, "track": "the-king"}}
         result = self._stage(config)
         self.assertEqual(result["state"], "OK")
         bgm = result["audio"]["bgm"]
-        self.assertEqual(bgm["volume"], 0.18)
+        self.assertNotIn("volume", bgm)
         self.assertTrue(bgm["repo_path"].endswith("assets/bgm/the-king.mp3"))
         receipt_path = self.project / "receipts" / "bgm-library-stage.json"
         receipt_text = receipt_path.read_text(encoding="utf-8")
@@ -307,6 +368,8 @@ class StageTests(unittest.TestCase):
         self.assertFalse(receipt["production_ready"])
         self.assertEqual(receipt["human_review"], "PENDING_FOUNDER_REVIEW")
         self.assertEqual(receipt["selected_track"]["id"], "the-king")
+        self.assertEqual(receipt["mix_policy"]["max_db_below_voice"], 18.0)
+        self.assertNotIn("volume", receipt)
 
         assets = m5.stage_assets(self.project)
         self.assertIn("bgm-the-king", assets)
@@ -314,11 +377,87 @@ class StageTests(unittest.TestCase):
                              "narration": "fixture narration", "caption": "fixture",
                              "claim": None}]}
         narration = {"duration_s": 5.0, "lines": [{"start": 0.0, "duration": 5.0}]}
+        with self.assertRaises(m5.M5Blocked):
+            m5.stage_storyboard(
+                self.project, config, script, narration, {"lines": []}, assets,
+                media_audio=result["audio"])
+
+        mixed = self._mix(result, self._write_narration(),
+                          measure=_measure_stub(track_lufs=-10.0))
+        self.assertEqual(mixed["state"], "OK")
+        mix = mixed["mix"]
+        self.assertEqual(mix["gain_db"], -24.0)
+        self.assertAlmostEqual(mix["volume"], 0.06309573, places=6)
+        self.assertAlmostEqual(mix["volume"], 10 ** (-24.0 / 20.0), places=8)
+        self.assertEqual(mix["measured_margin_db"], 18.0)
+        self.assertEqual(mixed["audio"]["bgm"]["volume"], mix["volume"])
+        mix_receipt = json.loads(
+            (self.project / "receipts" / "bgm-library-mix.json").read_text(encoding="utf-8"))
+        self.assertEqual(mix_receipt["schema"], lib.MIX_SCHEMA)
+        self.assertEqual(mix_receipt["max_db_below_voice"], 18.0)
+        self.assertEqual(mix_receipt["measured_margin_db"], 18.0)
+        self.assertEqual(mix_receipt["gain_db"], -24.0)
+        self.assertFalse(mix_receipt["production_ready"])
+        self.assertEqual(mix_receipt["human_review"], "PENDING_FOUNDER_REVIEW")
+        self.assertEqual(
+            mix_receipt["enforcement"]["owner_decision"]["state"],
+            "REQUIRED_IF_FINAL_MIX_IS_THE_ACCEPTANCE_BAR")
+        self.assertFalse(mix_receipt["enforcement"]["final_mix_measured"])
+
         storyboard = m5.stage_storyboard(
             self.project, config, script, narration, {"lines": []}, assets,
-            media_audio=result["audio"])["storyboard"]
+            media_audio=mixed["audio"])["storyboard"]
         self.assertEqual(storyboard["bgm"], bgm["repo_path"])
-        self.assertEqual(storyboard["bgm_volume"], 0.18)
+        self.assertEqual(storyboard["bgm_volume"], mix["volume"])
+
+    def test_mix_uses_measured_loudness_and_refuses_fixed_or_invalid_gain(self):
+        config = {"id": self.project.name,
+                  "bgm_library": {"enabled": True, "track": "the-king"}}
+        result = self._stage(config)
+        narration = self._write_narration()
+        loud = self._mix(result, narration, measure=_measure_stub(track_lufs=-10.0))
+        quiet = self._mix(result, narration, measure=_measure_stub(track_lufs=-25.0))
+        self.assertNotEqual(loud["mix"]["volume"], quiet["mix"]["volume"])
+        self.assertEqual(quiet["mix"]["gain_db"], -9.0)
+        self.assertAlmostEqual(quiet["mix"]["volume"], 0.35481339, places=6)
+        self.assertEqual(quiet["mix"]["measured_margin_db"], 18.0)
+
+        # A hot track is clamped by the existing planner true-peak ceiling, which
+        # only makes it quieter than the 18 dB target.
+        clamped = self._mix(
+            result, narration,
+            measure=_measure_stub(track_lufs=-40.0, track_true_peak=0.0, track_peak=-0.1))
+        self.assertEqual(clamped["mix"]["gain_db"], -1.5)
+        self.assertEqual(clamped["mix"]["measured_margin_db"], 25.5)
+        self.assertTrue(any("clamped" in c for c in clamped["mix"]["loudness_checks"]))
+
+        failure_cases = {
+            "silent voice": _measure_stub(voice_lufs=None),
+            "silent track": _measure_stub(track_lufs=-80.0),
+            "nan voice": _measure_stub(voice_lufs=math.nan),
+            "zero duration": _measure_stub(voice_duration=0.0),
+        }
+        for label, measure in failure_cases.items():
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    self._mix(result, narration, measure=measure)
+
+        missing = dict(narration, audio="assets/voice/missing.wav")
+        with self.assertRaises(ValueError):
+            self._mix(result, missing)
+        wrong_hash = dict(narration, sha256="0" * 64)
+        with self.assertRaises(ValueError):
+            self._mix(result, wrong_hash)
+
+        def explode(path):
+            raise OSError("meter failed")
+        with self.assertRaises(ValueError):
+            self._mix(result, narration, measure=explode)
+
+        imported_audio = self.project / "assets" / "bgm" / "the-king.mp3"
+        imported_audio.write_bytes(b"unreviewed-replacement-after-import")
+        with self.assertRaises(ValueError):
+            self._mix(result, narration)
 
     def test_stage_refuses_conflicts_local_only_flags_and_bad_volume(self):
         with self.assertRaises(ValueError):
@@ -330,10 +469,52 @@ class StageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._stage({"bgm_library": {"enabled": True, "volume": 0}})
         with self.assertRaises(ValueError):
+            self._stage({"bgm_library": {"enabled": True, "volume": 0.5}})
+        with self.assertRaises(ValueError):
             self._stage({"bgm_library": {"enabled": True, "volume": "loud"}})
         self.assertEqual(self._stage({})["state"], "DISABLED")
         self.assertEqual(self._stage({"bgm_library": {"enabled": False}})["state"],
                          "DISABLED")
+
+
+class MixMathTests(unittest.TestCase):
+    def test_gain_comes_from_measured_lufs_and_the_18_db_margin(self):
+        voice = AudioMeasurements(integrated_lufs=-16.0, true_peak_db=-2.0, duration_s=5.0)
+        loud = AudioMeasurements(integrated_lufs=-10.0, true_peak_db=-3.0, duration_s=30.0)
+        quiet = AudioMeasurements(integrated_lufs=-25.0, true_peak_db=-4.0, duration_s=30.0)
+        loud_mix = lib.compute_voice_margin_mix(
+            voice, loud, max_db_below_voice=18.0, blocked_error=ValueError)
+        quiet_mix = lib.compute_voice_margin_mix(
+            voice, quiet, max_db_below_voice=18.0, blocked_error=ValueError)
+        self.assertEqual(loud_mix["target_track_lufs"], -34.0)
+        self.assertEqual(loud_mix["gain_db"], -24.0)
+        self.assertEqual(quiet_mix["gain_db"], -9.0)
+        self.assertAlmostEqual(loud_mix["volume"], 0.06309573, places=6)
+        self.assertAlmostEqual(quiet_mix["volume"], 10 ** (-9.0 / 20.0), places=8)
+        self.assertNotEqual(loud_mix["volume"], quiet_mix["volume"])
+        self.assertEqual(loud_mix["measured_margin_db"], 18.0)
+        self.assertEqual(quiet_mix["measured_margin_db"], 18.0)
+
+    def test_margin_below_18_db_and_unmeasured_audio_fail_closed(self):
+        voice = AudioMeasurements(integrated_lufs=-16.0, true_peak_db=-2.0, duration_s=5.0)
+        track = AudioMeasurements(integrated_lufs=-10.0, true_peak_db=-3.0, duration_s=30.0)
+        with self.assertRaises(ValueError):
+            lib.compute_voice_margin_mix(
+                voice, track, max_db_below_voice=12.0, blocked_error=ValueError)
+        for label, bad_voice, bad_track in (
+                ("missing voice lufs", AudioMeasurements(integrated_lufs=None),
+                 track),
+                ("silent track", voice,
+                 AudioMeasurements(integrated_lufs=-75.0, duration_s=30.0, peak_db=-60.0)),
+                ("nan track", voice,
+                 AudioMeasurements(integrated_lufs=math.nan, duration_s=30.0)),
+                ("missing track duration", voice,
+                 AudioMeasurements(integrated_lufs=-10.0, duration_s=None))):
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    lib.compute_voice_margin_mix(
+                        bad_voice, bad_track, max_db_below_voice=18.0,
+                        blocked_error=ValueError)
 
 
 class GateTests(unittest.TestCase):
@@ -366,6 +547,54 @@ class GateTests(unittest.TestCase):
         gates.apply_project_config(self.project, intent)
         self.assertEqual((self.project / "project.yaml").read_text(encoding="utf-8"), text)
 
+    def test_reanswer_refreshes_track_and_disables_library_for_none_or_local_asset(self):
+        first = self._intent(bgm_track="lifetime")
+        gates.apply_project_config(self.project, first)
+        text = (self.project / "project.yaml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("bgm_library:"), 1)
+        self.assertIn("enabled: true", text)
+        self.assertIn("track: lifetime", text)
+
+        second = self._intent(bgm_track="the-king")
+        gates.apply_project_config(self.project, second)
+        text = (self.project / "project.yaml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("bgm_library:"), 1)
+        self.assertIn("track: the-king", text)
+        self.assertNotIn("track: lifetime", text)
+
+        off = self._intent(bgm_policy="none", bgm_track=None)
+        gates.apply_project_config(self.project, off)
+        text = (self.project / "project.yaml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("bgm_library:"), 1)
+        self.assertIn("bgm_library:\n  enabled: false", text)
+        self.assertNotIn("enabled: true", text)
+        gates.apply_project_config(self.project, off)
+        self.assertEqual((self.project / "project.yaml").read_text(encoding="utf-8"), text)
+
+        manual = self._intent(bgm_policy="local-asset", bgm_track=None)
+        gates.apply_project_config(self.project, manual)
+        text = (self.project / "project.yaml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("bgm_library:"), 1)
+        self.assertIn("bgm_library:\n  enabled: false", text)
+
+    def test_interactive_default_keeps_previous_none_policy(self):
+        args = SimpleNamespace(
+            interactive=True, account="explorer", asset_policy="supplement",
+            avatar_intro="no", avatar_outro="no", avatar_quota_budget=None,
+            narration="sapi", motion="none", bgm=None, bgm_track=None,
+            reviewer="Fixture Reviewer", opinion="fixture intent")
+        prompts = []
+
+        def fake_ask(prompt, choices, default=""):
+            prompts.append((prompt, choices, default))
+            return default
+
+        with mock.patch.object(make_content, "_ask", side_effect=fake_ask):
+            answers = make_content._answers_from_args(args, self.project)
+        self.assertEqual(answers["bgm_policy"], "none")
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(prompts[0][2], "none")
+
     def test_track_option_requires_library_policy_and_known_id(self):
         with self.assertRaises(gates.GateError) as ctx:
             self._intent(bgm_policy="none", bgm_track="lifetime")
@@ -380,10 +609,12 @@ class GateTests(unittest.TestCase):
         (root / "config" / "media" / "bgm-library.json").write_text(json.dumps({
             "schema": lib.LIBRARY_SCHEMA,
             "local_root": "assert/bgm",
-            "default_volume": 0.18,
             "max_db_below_voice": 18,
             "tracks": [{"id": "the-king", "title": "The king"}],
         }), encoding="utf-8")
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+            encoding="utf-8")
         (root / "script").mkdir(parents=True)
         (root / "sources").mkdir(parents=True)
         (root / "script" / "script.json").write_text('{"lines": []}', encoding="utf-8")
@@ -408,6 +639,18 @@ class GateTests(unittest.TestCase):
             "id: fixture\nbgm_library:\n  enabled: false\n", encoding="utf-8")
         report = gates.runtime_readiness(self.project, intent, root=root)
         self.assertTrue(any("disabled" in item for item in report["problems"]))
+        (self.project / "project.yaml").write_text(
+            "id: fixture\nbgm_library:\n  enabled: true\n  track: auto\n",
+            encoding="utf-8")
+        for policy in ("none", "local-asset"):
+            report = gates.runtime_readiness(
+                self.project, dict(intent, bgm_policy=policy), root=root)
+            self.assertTrue(any("bgm_library is enabled" in item
+                                for item in report["problems"]))
+        (self.project / "project.yaml").write_text("id: fixture\n", encoding="utf-8")
+        report = gates.runtime_readiness(self.project, intent, root=root)
+        self.assertTrue(any("no bgm_library block" in item
+                            for item in report["problems"]))
 
     def test_make_content_accepts_bgm_track_argument(self):
         parser = make_content.build_parser()
@@ -451,6 +694,16 @@ class M5BuildIntegrationTests(unittest.TestCase):
             "lines": [{"id": "s1", "asset_id": "support_visual",
                        "narration": "fixture narration", "caption": "fixture"}],
         }), encoding="utf-8")
+        voice = project / "assets" / "voice" / "narration.wav"
+        voice.parent.mkdir(parents=True, exist_ok=True)
+        narration_bytes = b"synthetic-m5-narration-audio"
+        voice.write_bytes(narration_bytes)
+        narration_payload = {
+            "schema": "contentops.m5-narration/v1",
+            "audio": "assets/voice/narration.wav",
+            "sha256": hashlib.sha256(narration_bytes).hexdigest(),
+            "duration_s": 1.0, "engine": "fixture",
+            "lines": [{"line_id": "s1", "start": 0.0, "duration": 1.0}]}
         config = {"id": project.name, "source_refs": [],
                   "bgm_library": {"enabled": True, "track": "the-king"}}
         captured = {}
@@ -461,26 +714,39 @@ class M5BuildIntegrationTests(unittest.TestCase):
             captured["assets"] = assets
             return {"shots": len(assets), "storyboard": {}}
 
+        real_stage_mix = stage_mod.stage_bgm_library_mix
+
+        def fake_mix(project_arg, config_arg, *, bgm_library, narration):
+            return real_stage_mix(
+                project_arg, config_arg, bgm_library=bgm_library, narration=narration,
+                repo_root=ROOT, blocked_error=m5.M5Blocked, write_json=m5._write_json,
+                measure=_measure_stub(track_lufs=-10.0, voice_duration=1.0))
+
         originals = (m5._read_yaml, m5.stage_narration, m5.stage_subtitles,
-                     m5.stage_storyboard)
+                     m5.stage_storyboard, m5.stage_bgm_library_mix)
         try:
             m5._read_yaml = lambda path: config
-            m5.stage_narration = lambda project_arg, script, **kwargs: {
-                "duration_s": 1.0, "engine": "fixture",
-                "lines": [{"line_id": "s1", "start": 0.0, "duration": 1.0}]}
+            m5.stage_narration = lambda project_arg, script, **kwargs: narration_payload
             m5.stage_subtitles = lambda project_arg, script, narration: {"cues": 0}
             m5.stage_storyboard = fake_storyboard
+            m5.stage_bgm_library_mix = fake_mix
             with mock.patch.dict(os.environ, {"CONTENTOPS_BGM_LIBRARY": str(library_dir)}):
                 result = m5.build(project, skip_compose=True, require_copy_review=False)
         finally:
             (m5._read_yaml, m5.stage_narration, m5.stage_subtitles,
-             m5.stage_storyboard) = originals
+             m5.stage_storyboard, m5.stage_bgm_library_mix) = originals
         self.assertEqual(result["stages"]["bgm_library"]["state"], "OK")
         self.assertEqual(result["stages"]["bgm_library"]["track"], "the-king")
+        self.assertEqual(result["stages"]["bgm_library_mix"]["state"], "OK")
+        self.assertEqual(result["stages"]["bgm_library_mix"]["gain_db"], -24.0)
+        self.assertAlmostEqual(result["stages"]["bgm_library_mix"]["volume"],
+                               0.06309573, places=6)
         self.assertIn("bgm-the-king", captured["assets"])
         bgm = captured["media_audio"]["bgm"]
-        self.assertEqual(bgm["volume"], 0.18)
+        self.assertAlmostEqual(bgm["volume"], 0.06309573, places=6)
+        self.assertEqual(bgm["volume"], result["stages"]["bgm_library_mix"]["volume"])
         self.assertTrue(bgm["repo_path"].endswith("assets/bgm/the-king.mp3"))
+        self.assertTrue((project / "receipts" / "bgm-library-mix.json").is_file())
         self.assertFalse(result["production_ready"])
 
 

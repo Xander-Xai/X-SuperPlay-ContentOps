@@ -129,13 +129,19 @@ python scripts\preresearch.py approve --project projects\my-video `
   "reviewed_by": "Your Name",
   "reviewed_at": "2026-12-26",
   "attribution": "The king — Your Name",
-  "synthetic": false
+  "synthetic": false,
+  "audio_sha256": "<被审音频字节的 sha256>"
 }
 ```
 
-`license_id` 必须被 `src/contentops/media/rights_gate.py` 的媒体权利策略支持（例如
+`audio_sha256` 必须等于当前音频文件，使用现有的
+`contentops.media.fingerprint.sha256_file` 计算（例如在 `sys.path` 含 `src` 时运行
+`python -c "from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`）。
+共享的 `contentops.media-rights-review/v1` 结构本身没有素材摘要字段，因此曲库要求此字段；
+缺失或对应不同字节时失败关闭，替换音频不能复用旧审核。把摘要提升进共享 sidecar 契约是单独的
+owner/schema 决策。`license_id` 必须被 `src/contentops/media/rights_gate.py` 的媒体权利策略支持（例如
 `Pixabay-Content-License` 这类第三方许可必须给出真实的 `https://` 来源链接）。目录本身
-不会放行权利；缺失或被拒绝的记录保持 `RIGHTS_PENDING`。
+不会放行权利；缺失、被拒绝或未绑定当前字节的记录保持 `RIGHTS_PENDING`。
 
 ```powershell
 # 逐首报告：文件是否存在、权利状态与原因。只读，不下载。
@@ -152,12 +158,22 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 
 `--bgm-track` 可省略：默认 `auto` 会按项目 id 在可用曲目里做确定性轮换，同一项目重跑保持同一首，
 不同项目轮换使用曲库。`answer` 会在 `project.yaml` 写入 `bgm_library` 块（`enabled: true`、
-`track: ...`）。M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利记录复制到
+`track: ...`）。重新 answer 会刷新该块的曲目；改为 `--bgm none` 或 `--bgm local-asset` 会把已有块
+重写为 `enabled: false`，避免手动或 media-use 运行继续沿用旧曲库曲目。交互式 BGM 提示保持原有默认值
+`none`。
+
+M5 链中的 `stage_bgm_library` 选择一首可用曲目，把音频和权利记录复制到
 `projects/<slug>/assets/bgm/`，在 `sources/assets.json` 登记 `bgm-<id>`，并写入
-`receipts/bgm-library-stage.json`。随后分镜阶段写入 `bgm` 与 `bgm_volume`（默认 `0.18`，
-曲库保持账号规则的“低于人声至少 18 dB”），由钉死的 Easel 合成器混在旁白之下。
-`bgm=library` 没有可用本地曲目时，`runtime_readiness` 会失败关闭（退出码 4）。曲库不能与
-`media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
+`receipts/bgm-library-stage.json`。固定的 `bgm_library.volume` 会被拒绝：旁白生成后，
+`stage_bgm_library_mix` 用 `contentops.media.audio.measure_audio` 实测旁白与导入曲目，套用现有
+`bgm_planner.build_mix_plan` 增益计算，使曲目实测综合响度等于旁白减去曲库的
+`max_db_below_voice`（至少 `18 dB`），并写入 `receipts/bgm-library-mix.json`（实测值、增益与线性
+`bgm_volume`）。缺失、静音或无效测量失败关闭。分镜阶段写入计算得到的 `bgm_volume`，钉死的 Easel
+合成器将其作为旁白下的静态 `bgm` 增益保留。这是基于实测源轨的目标，不是渲染或试听验收；最终混音
+响度与原生音频/数字人片头片尾路径仍未验证。`bgm=library` 没有可用本地曲目或未启用的配置块时，
+以及 `none`/`local-asset` 方案下 `project.yaml` 仍启用曲库时，`runtime_readiness` 会失败关闭（退出码 4）。
+曲库不能与 `media_use` 的 BGM 请求或其它 BGM 素材同时启用；它不会下载、调用 Provider、花费或批准发布。
+本地曲库音频与 `<id>.rights.json` sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持后缀并保持忽略。
 
 ## 4. 运行生产流水线
 

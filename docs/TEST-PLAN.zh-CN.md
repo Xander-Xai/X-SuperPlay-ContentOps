@@ -11,7 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
-> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 新增 18 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝、确定性选择、项目导入/冲突、M5 阶段、门禁策略与 M5 构建集成；测试夹具现提供实测旁白行以通过 main 的旁白对齐校验。无真实音频、清权、渲染或发布。
+> 最后验证：2026-12-26（`feat/437-bgm-library`，Refs #437，已与 `main` @ `1ee47d5c` 对齐）。`tests/test_bgm_library.py` 现为 25 项离线检查，使用合成字节覆盖五首曲目目录、本地 id/标题匹配、权利拒绝与 `audio_sha256` 绑定、确定性选择、项目导入/冲突、M5 阶段、旁白后的实测增益计算（18 dB 目标、静音/无效拒绝、真峰值钳制）、重新回答/交互门禁策略与 M5 构建集成；`tests/test_gitignore_evidence_policy.py` 为 20 项，覆盖自有曲库与项目本地输出下所有支持音频后缀及权利 sidecar。无真实音频、清权、渲染或发布，也不宣称最终混音试听验收。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#311 离线候选）。核对只给目标传强制标志、拒用旧缓存、失败恢复、兄弟镜头及制品摘要；FFmpeg 样本不代替 Remotion 实测。
@@ -117,12 +117,12 @@ python tests/test_media_convergence.py
 | Golden 语音资产 | `tests/test_golden_voice_assets.py` | 10 | 是 |
 | Golden 干净检出重建 | `tests/test_golden_voice_rebuildability.py` | 6 | 是 |
 | 锁定输入可复现性 | `tests/test_locked_input_reproducibility.py` | 10 | 是 |
-| 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 14 | 是 |
+| 源证据 gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | 是 |
 | 本地审批 gitignore | `tests/test_local_approval_gitignore.py` | 5 | 是 |
 | M5 证据 | `tests/test_m5_evidence.py` | 22 | 是 |
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
-| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 18 | 是 |
+| 运营者 BGM 曲库 | `tests/test_bgm_library.py` | 25 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
 | 平台注册表 | `tests/test_platform_registry.py` | 22 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |

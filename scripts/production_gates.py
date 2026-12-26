@@ -119,6 +119,18 @@ def _yaml_top_level(text: str, key: str) -> Optional[str]:
     return match.group(1).strip() if match and match.group(1) else (match.group(0) if match else None)
 
 
+_BGM_LIBRARY_BLOCK = re.compile(
+    r"^bgm_library[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*\n?", re.MULTILINE)
+
+
+def _bgm_library_block(intent: Dict[str, Any]) -> str:
+    """The single authoritative project.yaml block for the current BGM answer."""
+    if intent.get("bgm_policy") == "library":
+        track = str(intent.get("bgm_track") or "auto").strip() or "auto"
+        return f"bgm_library:\n  enabled: true\n  track: {track}\n"
+    return "bgm_library:\n  enabled: false\n"
+
+
 def _project_yaml_value(project: Path, key: str) -> Optional[str]:
     text = (project / "project.yaml").read_text(encoding="utf-8")
     match = re.search(rf"^{re.escape(key)}\s*:\s*(.+)$", text, re.MULTILINE)
@@ -196,6 +208,7 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         # minimum so the same account contract applies to both lines.
         original = f"id: {project.name}\ntitle: {project.name}\nstatus: initialized\n"
         path.write_text(original, encoding="utf-8")
+    base_original = original
     additions: List[str] = []
     slug = intent["account_slug"]
 
@@ -228,20 +241,37 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
         # back to account DNA and silently re-enable motion.
         additions.append(f"motion:\n  backend: {motion}")
 
-    if (intent.get("bgm_policy") == "library"
-            and not re.search(r"^bgm_library\s*:", original, re.MULTILINE)):
-        track = str(intent.get("bgm_track") or "auto").strip() or "auto"
-        additions.append(f"bgm_library:\n  enabled: true\n  track: {track}")
+    # Re-answering must reconcile the existing block: a new library track
+    # refreshes it, while none/local-asset disables an older library choice so
+    # manual and media_use runs cannot silently keep playing the library track.
+    bgm_changed = False
+    existing_bgm = _BGM_LIBRARY_BLOCK.search(original)
+    if intent.get("bgm_policy") == "library":
+        desired_bgm = _bgm_library_block(intent)
+        if existing_bgm:
+            if existing_bgm.group(0) != desired_bgm:
+                original = _BGM_LIBRARY_BLOCK.sub(desired_bgm, original, count=1)
+                bgm_changed = True
+        else:
+            additions.append(desired_bgm.rstrip("\n"))
+    elif intent.get("bgm_policy") in ("none", "local-asset") and existing_bgm:
+        desired_bgm = _bgm_library_block(intent)
+        if existing_bgm.group(0) != desired_bgm:
+            original = _BGM_LIBRARY_BLOCK.sub(desired_bgm, original, count=1)
+            bgm_changed = True
 
-    if not additions:
+    if not additions and not bgm_changed:
         return {"changed": False, "added": [], "backup": None}
 
     backup = project / BACKUP_FILE
     backup.parent.mkdir(parents=True, exist_ok=True)
     if not backup.exists():
-        backup.write_text(original, encoding="utf-8")
-    path.write_text(original.rstrip() + "\n\n# Added by production_gates.apply_project_config\n"
-                    + "\n".join(additions) + "\n", encoding="utf-8")
+        backup.write_text(base_original, encoding="utf-8")
+    updated = original
+    if additions:
+        updated = (updated.rstrip() + "\n\n# Added by production_gates.apply_project_config\n"
+                   + "\n".join(additions) + "\n")
+    path.write_text(updated, encoding="utf-8")
     return {"changed": True, "added": additions,
             "backup": backup.relative_to(project).as_posix()}
 
@@ -651,6 +681,13 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("bgm=local-asset needs CONTENTOPS_MEDIA_USE_RUNTIME_LOCK "
                             "pointing at a verified media-use runtime (RUNBOOK §10)")
 
+    if intent.get("bgm_policy") in ("none", "local-asset"):
+        settings = _project_bgm_library(project)
+        if settings and settings.get("enabled") is True:
+            problems.append(
+                f"bgm={intent.get('bgm_policy')} but project.yaml bgm_library is enabled; "
+                "re-answer to disable the library or select --bgm library")
+
     if intent.get("bgm_policy") == "library":
         from contentops.media.bgm_library import (
             BgmLibraryError,
@@ -661,12 +698,15 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
 
         settings = _project_bgm_library(project)
         track_setting = intent.get("bgm_track") or "auto"
-        if settings is not None:
-            if settings.get("enabled") is not True:
-                problems.append("bgm=library but project.yaml bgm_library is disabled")
-                track_setting = None
-            else:
-                track_setting = settings.get("track", track_setting) or "auto"
+        if settings is None:
+            problems.append(
+                "bgm=library but project.yaml has no bgm_library block; re-run answer")
+            track_setting = None
+        elif settings.get("enabled") is not True:
+            problems.append("bgm=library but project.yaml bgm_library is disabled")
+            track_setting = None
+        else:
+            track_setting = settings.get("track", track_setting) or "auto"
         if track_setting is not None:
             if not isinstance(track_setting, str):
                 problems.append("bgm_library.track must be 'auto' or a catalog track id")

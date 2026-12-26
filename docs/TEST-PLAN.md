@@ -5,7 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
-> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `1ee47d5c`). `tests/test_bgm_library.py` adds 18 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal, deterministic selection, project import/conflict, the M5 stage, gate policy and M5 build integration; the fixture now supplies measured narration rows for main's narration-alignment validation. No real audio, rights clearance, render or publication.
+> Last verified: 2026-12-26 (`feat/437-bgm-library`, Refs #437, reconciled with `main` @ `1ee47d5c`). `tests/test_bgm_library.py` is now 25 offline checks with synthetic bytes for the five-track catalog, local id/title matching, rights refusal and `audio_sha256` binding, deterministic selection, project import/conflict, the M5 stage, measured post-narration gain math (18 dB target, silence/invalid refusal, true-peak clamp), re-answer/interactive gate policy and M5 build integration; `tests/test_gitignore_evidence_policy.py` is 20 checks and covers every supported audio suffix and rights sidecar under the owned library and project-local output. No real audio, rights clearance, render or publication, and no final-mix auditory claim.
 > Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#311 offline candidate). Check target-only flag, stale/reused refusal, failure restore, sibling bytes and current digest. FFmpeg fixtures do not substitute for Remotion runtime acceptance.
@@ -109,7 +109,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Golden voice assets | `tests/test_golden_voice_assets.py` | 10 | yes |
 | Golden clean-checkout rebuild | `tests/test_golden_voice_rebuildability.py` | 6 | yes |
 | Locked input reproducibility | `tests/test_locked_input_reproducibility.py` | 10 | yes |
-| Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 14 | yes |
+| Source-evidence gitignore | `tests/test_gitignore_evidence_policy.py` | 20 | yes |
 | Local-approval gitignore | `tests/test_local_approval_gitignore.py` | 5 | yes |
 | M5 evidence | `tests/test_m5_evidence.py` | 22 | yes |
 | GitHub repository source adapter | `tests/test_repo_source_adapter.py` | 3 | yes |
@@ -148,7 +148,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Governance ledger | `tests/test_governance_ledger.py` | list-driven | yes |
 | M5 motion integration | `tests/test_m5_motion_integration.py` | 65 | yes |
 | M5 media-use workflow | `tests/test_m5_media_use_workflow.py` | list-driven | yes |
-| Operator BGM library | `tests/test_bgm_library.py` | 18 | yes |
+| Operator BGM library | `tests/test_bgm_library.py` | 25 | yes |
 | M5 media traceability | `tests/test_m5_media_traceability.py` | list-driven | yes |
 | Platform registry | `tests/test_platform_registry.py` | 22 | yes |
 | Content Bundle contract | `tests/test_content_bundle_contract.py` | 13 | yes |

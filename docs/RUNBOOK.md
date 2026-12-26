@@ -265,14 +265,23 @@ a sibling review record `<id>.rights.json` with the existing
   "reviewed_by": "Your Name",
   "reviewed_at": "2026-12-26",
   "attribution": "The king — Your Name",
-  "synthetic": false
+  "synthetic": false,
+  "audio_sha256": "<sha256 of the reviewed audio bytes>"
 }
 ```
 
-`license_id` must be supported by the media rights policy in
+`audio_sha256` must equal the current audio file, computed with the existing
+`contentops.media.fingerprint.sha256_file` primitive (for example
+`python -c "from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`
+with `src` on `sys.path`). The shared
+`contentops.media-rights-review/v1` schema does not itself carry an asset digest,
+so the library requires this field and fails closed when it is missing or names
+different bytes: replacing an audio file cannot reuse an older approval.
+Promoting the digest into the shared sidecar contract is a separate owner/schema
+decision. `license_id` must be supported by the media rights policy in
 `src/contentops/media/rights_gate.py` (for example a third-party licence such
 as `Pixabay-Content-License` requires its real `https://` source URL). The
-catalog never clears rights, and a missing or refused record stays
+catalog never clears rights, and a missing, refused or unbound record stays
 `RIGHTS_PENDING`.
 
 ```powershell
@@ -292,16 +301,33 @@ python scripts\make_content.py run --project projects\my-video --mode STRICT
 the usable tracks using the project id, so one project keeps its track across
 reruns while different projects rotate through the library. `answer` writes a
 `bgm_library` block (`enabled: true`, `track: ...`) into `project.yaml`.
+Re-answering refreshes that block to the selected track; answering
+`--bgm none` or `--bgm local-asset` rewrites an existing block to
+`enabled: false` so manual and media-use runs never keep the old library track.
+The interactive BGM prompt keeps its original default `none`.
+
 During the M5 chain, `stage_bgm_library` selects one usable track, copies the
 audio and its rights record into `projects/<slug>/assets/bgm/`, registers the
 row as `bgm-<id>` in `sources/assets.json` and writes
-`receipts/bgm-library-stage.json`. The storyboard stage then writes `bgm` and
-`bgm_volume` (default `0.18`; the catalog keeps the account rule of at least
-`18 dB` below the voice), and the pinned Easel assembler mixes it under the
-narration. `runtime_readiness` fails closed (exit 4) when `bgm=library` has no
-usable local track. The library cannot be combined with a `media_use` BGM
+`receipts/bgm-library-stage.json`. A fixed `bgm_library.volume` is refused:
+after narration exists, `stage_bgm_library_mix` measures the staged narration
+and the imported track with `contentops.media.audio.measure_audio`, applies the
+existing `bgm_planner.build_mix_plan` gain math so the track's measured
+integrated loudness is the narration's minus the catalog's
+`max_db_below_voice` (at least `18 dB`), and writes
+`receipts/bgm-library-mix.json` with the measured values, gain and linear
+`bgm_volume`. Missing, silent or invalid measurements fail closed. The
+storyboard stage writes that computed `bgm_volume`, and the pinned Easel
+assembler preserves it as a static `bgm` gain under narration. This is a
+measured source-track target, not a render/auditory acceptance; final-mix
+loudness and native-audio/avatar paths remain unverified. `runtime_readiness`
+fails closed (exit 4) when `bgm=library` has no usable local track or enabled
+block, and when `project.yaml` still enables the library for a `none` or
+`local-asset` answer. The library cannot be combined with a `media_use` BGM
 request or another BGM asset, and it never downloads, calls a provider, spends
-or approves publication.
+or approves publication. Local library audio and `<id>.rights.json` sidecars
+stay ignored under `assert/bgm/` and `projects/*/assets/bgm/` for every
+supported suffix.
 
 ## 5. Run V1 pipeline
 

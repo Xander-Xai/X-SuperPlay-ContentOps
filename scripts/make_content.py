@@ -79,8 +79,9 @@ def _answers_from_args(args, project: Path) -> Dict[str, Any]:
                                         "minimax-clone") if interactive else "")
     motion = args.motion or (_ask("动效后端", gates.MOTION_CHOICES,
                                   "huashu-art-motion") if interactive else "")
-    bgm = args.bgm or (_ask("是否加入 BGM（library=运营者曲库，local-asset=media-use 运行时）",
-                            gates.BGM_POLICIES, "library") if interactive else "none")
+    bgm = args.bgm or (_ask(
+        "是否加入 BGM（none=不加，library=运营者曲库，local-asset=media-use 运行时）",
+        gates.BGM_POLICIES, "none") if interactive else "none")
     reviewer = args.reviewer or (_ask("本次 gate 由谁确认（具名）", (), "")
                                  if interactive else "")
     opinion = args.opinion or (_ask("确认理由（书面）", (), "") if interactive else "")

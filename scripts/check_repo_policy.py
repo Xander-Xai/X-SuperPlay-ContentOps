@@ -111,6 +111,47 @@ def check_no_tracked_task_state():
 #: of a normal source layout, but nothing stops `git add -A` from staging them.
 LOCAL_STATE_DIRS = (".openclaw", ".hyperframes")
 
+#: Local BGM library/output locations (Issue #437). Audio bytes and their
+#: `contentops.media-rights-review/v1` sidecars are host-local: the operator
+#: library lives under `assert/bgm/` and each project import under
+#: `projects/<slug>/assets/bgm/`. `.gitignore` keeps them out; this predicate is
+#: the second line for `git add -f`.
+BGM_AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
+
+
+def is_bgm_local_asset(path):
+    """Whether a repo-relative path is local BGM audio or its rights sidecar."""
+    parts = Path(path).parts
+    lowered = [part.lower() for part in parts]
+    in_owned_library = (
+        len(parts) >= 2 and lowered[0] == "assert" and lowered[1] == "bgm"
+    )
+    in_project_output = (
+        len(parts) >= 4 and lowered[0] == "projects"
+        and lowered[2] == "assets" and lowered[3] == "bgm"
+    )
+    if not (in_owned_library or in_project_output):
+        return False
+    name = lowered[-1]
+    return name.endswith(BGM_AUDIO_SUFFIXES) or name.endswith(".rights.json")
+
+
+def check_no_tracked_bgm_local_assets():
+    """No local BGM audio or rights sidecar may ever be tracked.
+
+    Both the operator library and the per-project import copy hold audio that
+    is not rights-cleared for redistribution, plus the review sidecar. They are
+    ignored; a force-add or a loosened rule would publish them permanently.
+    """
+    failures = []
+    for path in _git_files():
+        if is_bgm_local_asset(path):
+            failures.append(
+                f"tracked local BGM asset: {path} -- audio bytes and rights "
+                f"sidecars must stay local; untrack it and let `.gitignore` keep it out"
+            )
+    return failures
+
 
 def is_local_agent_state(path):
     """Whether a repo-relative path sits inside a per-host runtime-state directory.
@@ -329,6 +370,7 @@ def main():
         ("index_tracking", check_index_tracking),
         ("no_tracked_task_state", check_no_tracked_task_state),
         ("no_tracked_agent_state", check_no_tracked_agent_state),
+        ("no_tracked_bgm_assets", check_no_tracked_bgm_local_assets),
         ("test_suites_in_ci", check_test_suites_registered_in_ci),
     ]
     for name, fn in checks:

@@ -154,7 +154,11 @@ config/
 
 `config/media/bgm-library.json` is metadata only. Downloaded BGM audio and
 `<id>.rights.json` review records live under `assert/bgm/` or
-`CONTENTOPS_BGM_LIBRARY`; they are never committed.
+`CONTENTOPS_BGM_LIBRARY`; they are never committed. Library review records must
+bind the current audio bytes with `audio_sha256`
+(`contentops.media.fingerprint.sha256_file`) and local audio/rights sidecars
+stay ignored under `assert/bgm/` and `projects/*/assets/bgm/` for every
+supported audio suffix.
 
 `config/registry/` is the only platform registry. A second registry in another
 directory or format is a defect, not an alternative. Only account

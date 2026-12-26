@@ -13,25 +13,35 @@ A track is ``USABLE`` only when all three hold:
 * an audio file exists directly under the library root and matches the track by
   its id or title, ignoring case and punctuation (``The king.mp3`` matches the
   track ``the-king`` / ``The king``);
-* a sibling ``<id>.rights.json`` passes the existing ``rights_gate`` policy;
+* a sibling ``<id>.rights.json`` passes the existing ``rights_gate`` policy
+  and binds the current audio bytes through ``audio_sha256`` (computed with
+  ``contentops.media.fingerprint.sha256_file``), so a replacement file cannot
+  reuse an earlier approval;
 * the bytes can be read and hashed.
 
 Anything else is reported with a named state and reasons, never guessed.
 Importing happens per project: the selected audio and its review record are
 copied into ``<project>/assets/bgm/`` and registered in
 ``<project>/sources/assets.json`` so the pinned assembler can verify them.
+After narration exists, ``compute_voice_margin_mix`` uses the existing
+``bgm_planner`` gain math and measured loudness to derive the linear
+``bgm_volume`` for the ``max_db_below_voice`` target (at least 18 dB); no
+fixed percentage is accepted.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
-from contentops.media.bgm_planner import AUDIO_SUFFIXES
+from contentops.media.audio import AudioMeasurements
+from contentops.media.bgm_planner import AUDIO_SUFFIXES, build_mix_plan
+from contentops.media.fingerprint import sha256_file
 from contentops.media.rights_gate import (
     RIGHTS_CLAIM_SCHEMA,
     RIGHTS_SCHEMA,
@@ -42,11 +52,14 @@ from contentops.media.rights_gate import (
 
 LIBRARY_SCHEMA = "contentops.bgm-library/v1"
 STAGE_SCHEMA = "contentops.m5-bgm-library/v1"
+MIX_SCHEMA = "contentops.m5-bgm-library-mix/v1"
 ASSET_MANIFEST_SCHEMA = "contentops.m5-assets/v1"
 DEFAULT_LOCAL_ROOT = "assert/bgm"
 LOCAL_ROOT_ENV = "CONTENTOPS_BGM_LIBRARY"
-DEFAULT_VOLUME = 0.18
 MIN_DB_BELOW_VOICE = 18.0
+#: Integrated loudness at or below this is silence/unmeasured, not quiet music.
+SILENCE_LUFS_FLOOR = -70.0
+SILENCE_PEAK_DB = -50.0
 TRACK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 USABLE = "USABLE"
@@ -65,14 +78,6 @@ class BgmLibraryError(ValueError):
         super().__init__(detail)
         self.code = code
         self.detail = detail
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _normalise(value: Any) -> str:
@@ -122,9 +127,14 @@ def load_library(path: Path) -> Dict[str, Any]:
         clean_tracks.append({"id": track_id, "title": title,
                              "moods": [item.strip().lower() for item in moods if item.strip()]})
 
-    default_volume = _number(data.get("default_volume", DEFAULT_VOLUME), label="default_volume")
-    if not 0.0 < default_volume <= 1.0:
-        raise BgmLibraryError("BGM_LIBRARY_INVALID", "default_volume must be greater than 0 and at most 1")
+    if "default_volume" in data:
+        # Legacy metadata only. Mixing no longer accepts a fixed volume; the
+        # gain is measured after narration exists. Keep validating the field so
+        # an older catalog stays readable without changing its behaviour.
+        legacy_volume = _number(data.get("default_volume"), label="default_volume")
+        if not 0.0 < legacy_volume <= 1.0:
+            raise BgmLibraryError("BGM_LIBRARY_INVALID",
+                                  "default_volume must be greater than 0 and at most 1")
     margin = _number(data.get("max_db_below_voice", MIN_DB_BELOW_VOICE), label="max_db_below_voice")
     if margin < MIN_DB_BELOW_VOICE:
         raise BgmLibraryError(
@@ -141,7 +151,6 @@ def load_library(path: Path) -> Dict[str, Any]:
         "schema": LIBRARY_SCHEMA,
         "local_root": local_root.replace("\\", "/"),
         "local_root_env": local_root_env,
-        "default_volume": default_volume,
         "max_db_below_voice": margin,
         "tracks": clean_tracks,
     }
@@ -167,7 +176,8 @@ def _display_root(root: Path, repo_root: Path) -> str:
 
 
 def _rights_for_track(track_id: str, root_dir: Path,
-                      problems: List[str]) -> Optional[Dict[str, Any]]:
+                      problems: List[str], *,
+                      audio_sha256: Optional[str] = None) -> Optional[Dict[str, Any]]:
     rights_name = f"{track_id}.rights.json"
     rights_path = root_dir / rights_name
     if rights_path.is_symlink():
@@ -184,6 +194,26 @@ def _rights_for_track(track_id: str, root_dir: Path,
     if not isinstance(record, dict) or record.get("schema") != RIGHTS_SCHEMA:
         problems.append(f"rights record {rights_name} is not {RIGHTS_SCHEMA}")
         return None
+    # The current `contentops.media-rights-review/v1` schema has no asset digest
+    # field, so a historical approval would otherwise clear any replacement file
+    # with the same track name. The library requires `audio_sha256` (computed
+    # with the existing `contentops.media.fingerprint.sha256_file` primitive)
+    # and fails closed when it is missing or names different bytes. Promoting
+    # this digest into the shared sidecar contract itself needs an owner/schema
+    # decision; until then this is the narrow, fail-closed binding for BGM.
+    if audio_sha256 is not None:
+        bound = record.get("audio_sha256")
+        if not isinstance(bound, str) or not re.fullmatch(r"[0-9a-f]{64}", bound.strip().lower()):
+            problems.append(
+                f"rights record {rights_name} does not bind current audio bytes: "
+                "audio_sha256 is missing or invalid (use the sha256_file digest "
+                "of the reviewed audio)")
+            return None
+        if bound.strip().lower() != audio_sha256:
+            problems.append(
+                f"rights record {rights_name} binds different audio bytes: "
+                f"audio_sha256 {bound.strip().lower()[:12]} != current {audio_sha256[:12]}")
+            return None
     claim = {
         "schema": RIGHTS_CLAIM_SCHEMA,
         "license_id": record.get("license_id"),
@@ -195,10 +225,13 @@ def _rights_for_track(track_id: str, root_dir: Path,
         "synthetic": bool(record.get("synthetic", False)),
     }
     try:
-        return validate_request_rights({"rights": claim}, root_dir)
+        validated = validate_request_rights({"rights": claim}, root_dir)
     except RightsError as exc:
         problems.append(f"rights record refused: {exc}")
         return None
+    if audio_sha256 is not None:
+        validated["reviewed_audio_sha256"] = audio_sha256
+    return validated
 
 
 def resolve_track(track: Mapping[str, Any], root_dir: Path) -> Dict[str, Any]:
@@ -240,13 +273,14 @@ def resolve_track(track: Mapping[str, Any], root_dir: Path) -> Dict[str, Any]:
             else:
                 file_path = candidate
                 try:
-                    digest = _sha256(candidate)
+                    digest = sha256_file(candidate)
                 except OSError as exc:
                     problems.append(f"audio file is unreadable: {candidate.name}: {exc}")
                     file_state = INVALID_FILE
                     file_path = None
 
-    rights = _rights_for_track(track_id, root_dir, problems)
+    rights = _rights_for_track(track_id, root_dir, problems,
+                               audio_sha256=digest)
     if file_state is None and rights is not None:
         state = USABLE
     elif file_state is not None:
@@ -320,6 +354,134 @@ def select_track(resolved: Mapping[str, Any], *, track_id: Optional[str] = None,
     }
 
 
+def _finite_number(value: Any) -> bool:
+    return (not isinstance(value, bool) and isinstance(value, (int, float))
+            and math.isfinite(float(value)))
+
+
+def _measurement_summary(measurement: Any) -> Dict[str, Any]:
+    return {
+        "codec": getattr(measurement, "codec", None),
+        "duration_s": getattr(measurement, "duration_s", None),
+        "integrated_lufs": getattr(measurement, "integrated_lufs", None),
+        "true_peak_db": getattr(measurement, "true_peak_db", None),
+        "peak_db": getattr(measurement, "peak_db", None),
+        "loudness_range_lu": getattr(measurement, "loudness_range_lu", None),
+    }
+
+
+def _validate_measurement(measurement: Any, label: str, *,
+                          blocked_error: type[Exception]) -> float:
+    if measurement is None:
+        raise blocked_error(f"bgm library mix: {label} measurement is missing")
+    lufs = getattr(measurement, "integrated_lufs", None)
+    if not _finite_number(lufs):
+        raise blocked_error(
+            f"bgm library mix: {label} integrated loudness is missing, silent or "
+            "invalid; refusing a fixed volume fallback")
+    lufs = float(lufs)
+    if lufs <= SILENCE_LUFS_FLOOR:
+        raise blocked_error(
+            f"bgm library mix: {label} integrated loudness {lufs:.1f} LUFS is at or "
+            f"below the silence floor {SILENCE_LUFS_FLOOR:.1f} LUFS")
+    peak = getattr(measurement, "peak_db", None)
+    if peak is not None:
+        if not _finite_number(peak):
+            raise blocked_error(f"bgm library mix: {label} sample peak is invalid")
+        if float(peak) <= SILENCE_PEAK_DB:
+            raise blocked_error(
+                f"bgm library mix: {label} peak {float(peak):.1f} dB is at or below "
+                f"the silence floor {SILENCE_PEAK_DB:.1f} dB")
+    true_peak = getattr(measurement, "true_peak_db", None)
+    if true_peak is not None and not _finite_number(true_peak):
+        raise blocked_error(f"bgm library mix: {label} true peak is invalid")
+    duration = getattr(measurement, "duration_s", None)
+    if not _finite_number(duration) or float(duration) <= 0:
+        raise blocked_error(
+            f"bgm library mix: {label} duration is missing, non-positive or invalid")
+    loudness_range = getattr(measurement, "loudness_range_lu", None)
+    if loudness_range is not None and (not _finite_number(loudness_range)
+                                       or float(loudness_range) < 0):
+        raise blocked_error(f"bgm library mix: {label} loudness range is invalid")
+    return lufs
+
+
+def compute_voice_margin_mix(
+    voice: AudioMeasurements,
+    track: AudioMeasurements,
+    *,
+    max_db_below_voice: float,
+    blocked_error: type[Exception] = ValueError,
+    track_asset_id: str = "",
+) -> Dict[str, Any]:
+    """Derive the pinned Easel linear ``bgm_volume`` from measured loudness.
+
+    Uses the existing ``contentops.media.bgm_planner.build_mix_plan`` gain math:
+    target track LUFS = measured narration LUFS - ``max_db_below_voice``; the
+    resulting dB gain is converted to the linear multiplier the pinned Easel
+    storyboard's ``bgm_volume`` field applies (default 0.25 in ADR-008, and
+    ``assemble_easel`` passes the finite nonnegative value through unchanged).
+    The planner may clamp an upward gain to its true-peak ceiling, which only
+    moves the track further below the voice. Missing, silent or invalid
+    measurements fail closed; no fixed percentage fallback exists.
+    """
+    if not _finite_number(max_db_below_voice):
+        raise blocked_error("bgm library mix: max_db_below_voice must be a finite number")
+    margin = float(max_db_below_voice)
+    if margin < MIN_DB_BELOW_VOICE:
+        raise blocked_error(
+            f"bgm library mix: max_db_below_voice must be at least "
+            f"{MIN_DB_BELOW_VOICE:g} dB, got {margin:g}")
+    voice_lufs = _validate_measurement(voice, "narration", blocked_error=blocked_error)
+    track_lufs = _validate_measurement(track, "bgm track", blocked_error=blocked_error)
+    try:
+        plan = build_mix_plan(
+            voice, track, target_duration_s=float(voice.duration_s),
+            max_db_below_voice=margin, track_asset_id=track_asset_id)
+    except (TypeError, ValueError) as exc:
+        raise blocked_error(f"bgm library mix: planner refused measurements: {exc}") from None
+    if plan.get("state") != "PLANNED":
+        raise blocked_error(
+            f"bgm library mix: {plan.get('state') or 'UNPLANNED'}: "
+            f"{plan.get('reason') or 'no measured gain'}")
+    gain_db = plan.get("gain_db")
+    if not _finite_number(gain_db):
+        raise blocked_error("bgm library mix: planner produced a non-finite gain")
+    gain_db = float(gain_db)
+    try:
+        volume = 10 ** (gain_db / 20.0)
+    except OverflowError:
+        raise blocked_error("bgm library mix: gain overflows a linear volume") from None
+    if not math.isfinite(volume) or volume <= 0:
+        raise blocked_error("bgm library mix: linear volume must be finite and positive")
+    effective_track_lufs = round(track_lufs + gain_db, 2)
+    measured_margin_db = round(voice_lufs - effective_track_lufs, 2)
+    if measured_margin_db < margin - 1e-9:
+        raise blocked_error(
+            f"bgm library mix: measured margin {measured_margin_db} dB is below "
+            f"{margin:g} dB")
+    return {
+        "schema": MIX_SCHEMA,
+        "state": "PLANNED",
+        "max_db_below_voice": margin,
+        "voice_integrated_lufs": round(voice_lufs, 2),
+        "track_integrated_lufs": round(track_lufs, 2),
+        "target_track_lufs": plan["target_track_lufs"],
+        "effective_track_lufs": effective_track_lufs,
+        "measured_margin_db": measured_margin_db,
+        "gain_db": gain_db,
+        "volume": volume,
+        "volume_basis": ("linear 10**(gain_db/20) for the pinned Easel storyboard "
+                         "bgm_volume; target = measured narration LUFS - "
+                         "max_db_below_voice"),
+        "gain_basis": plan["gain_basis"],
+        "loudness_checks": list(plan["loudness_checks"]),
+        "duck": plan["duck"],
+        "voice": _measurement_summary(voice),
+        "track": _measurement_summary(track),
+    }
+
+
 def credits_text(track: Mapping[str, Any]) -> str:
     """Human-readable credit line for the selected track; never invents an author."""
     rights = track.get("rights") or {}
@@ -368,13 +530,24 @@ def import_track(project: Path, track: Mapping[str, Any], library_root: Path, *,
         raise BgmLibraryError("BGM_TARGET_UNSAFE", "imported audio target is a link")
     if not audio_target.is_file() or audio_target.read_bytes() != audio_bytes:
         audio_target.write_bytes(audio_bytes)
-    if _sha256(audio_target) != digest:
+    if sha256_file(audio_target) != digest:
         raise BgmLibraryError("BGM_IMPORT_FAILED", "copied audio digest does not match the source")
 
     rights_source = library_root / f"{track['id']}.rights.json"
     if not rights_source.is_file() or rights_source.is_symlink():
         raise BgmLibraryError("BGM_RIGHTS_MISSING", "library rights record is missing or unsafe")
     rights_bytes = rights_source.read_bytes()
+    try:
+        rights_record = json.loads(rights_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise BgmLibraryError("BGM_RIGHTS_INVALID",
+                              f"library rights record is unreadable: {exc}") from None
+    bound = (rights_record.get("audio_sha256")
+             if isinstance(rights_record, dict) else None)
+    if not isinstance(bound, str) or bound.strip().lower() != digest:
+        raise BgmLibraryError(
+            "BGM_RIGHTS_UNBOUND",
+            "library rights record no longer binds these audio bytes; re-review the file")
     rights_target = target_dir / f"{track['id']}.rights.json"
     if rights_target.is_symlink():
         raise BgmLibraryError("BGM_TARGET_UNSAFE", "imported rights target is a link")
@@ -406,6 +579,7 @@ def import_track(project: Path, track: Mapping[str, Any], library_root: Path, *,
         "license": rights_info.get("license_id"),
         "attribution": rights_info.get("attribution") or "",
         "rights": rights_claim,
+        "rights_review_audio_sha256": rights_info.get("reviewed_audio_sha256"),
     }
     try:
         validate_declared_asset(row, project)
@@ -455,9 +629,14 @@ __all__ = [
     "BgmLibraryError",
     "LIBRARY_SCHEMA",
     "LOCAL_ROOT_ENV",
+    "MIX_SCHEMA",
+    "MIN_DB_BELOW_VOICE",
     "NO_USABLE_TRACK",
+    "SILENCE_LUFS_FLOOR",
+    "SILENCE_PEAK_DB",
     "STAGE_SCHEMA",
     "USABLE",
+    "compute_voice_margin_mix",
     "credits_text",
     "import_track",
     "load_library",

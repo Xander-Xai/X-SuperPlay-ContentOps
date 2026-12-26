@@ -57,7 +57,9 @@ config/
 ```
 
 `config/media/bgm-library.json` 只记录元数据。下载的 BGM 音频与 `<id>.rights.json`
-审核记录放在 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`，不提交到仓库。
+审核记录放在 `assert/bgm/` 或 `CONTENTOPS_BGM_LIBRARY`，不提交到仓库。曲库审核记录须用
+`audio_sha256`（`contentops.media.fingerprint.sha256_file`）绑定当前音频字节；本地音频与权利
+sidecar 在 `assert/bgm/` 与 `projects/*/assets/bgm/` 下覆盖所有支持音频后缀并保持忽略。
 
 ```config/registry/``` 是唯一的平台注册表。换目录或换格式再建一套是缺陷，不是备选方案。
 只允许登记本仓库已跟踪的账号配置；私有账号的 DNA 就是不出现，不使用占位身份替代。
