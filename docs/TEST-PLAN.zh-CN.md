@@ -12,6 +12,7 @@ translation_status: synced
 >
 
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。CI 新增接入 `tests/test_account_profiles.py` 与 `tests/test_gzh_bridge_channel.py`；同步更新 image-router、platform-registry、batch-deliver、daily、operations、copy-review、GZH、掘金与平台交付套件，以覆盖账号 profile、回执落盘路径和自检路由检查。离线通过不等于平台实跑验收。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。ASR 边界测试只用合成音频、假传输、零凭据，覆盖账号绑定默认离线/人工复听阻断回执、插桩验证公开入口拒绝前不读音频/凭据/网络、假传输的允许/拒绝路径，以及未知结果须先对账；未调用真实检测服务。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。CI 新增接入 `tests/test_creator_grill.py`、`tests/test_batch_deliver.py`、`tests/test_workflow_review_links.py`、`tests/test_browser_runtime.py`、`tests/test_wcs_bridge_version.py`、`tests/test_draft_attempts_retry.py`、`tests/test_image_router.py` 与 `tests/test_unified_graphic_gates.py`。离线通过不等于平台实收。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。CI 点名 `tests/test_delivery_brief.py`、`tests/test_bundle_draft.py`、`tests/test_graphic_studio.py`、`tests/test_graphic_daily.py`、`tests/test_graphic_operations.py` 与 `tests/test_x_longform.py`。离线通过不是平台实收。
 >
@@ -90,7 +91,7 @@ python tests/test_media_convergence.py
 | 脚本冒烟 | `scripts/test_basic.py` | 10 | 是 |
 | X 增长与文案 Skill 样本/草稿/指标契约 | `tests/test_x_organic_growth.py` | unittest（新增 11 项文案回归） | 是 |
 | Windows 子进程 | `tests/test_windows_subprocess.py` | 47 | 是 |
-| Windows 路径 | `tests/test_windows_paths.py` | 6 | 是 |
+| Windows 路径 | `tests/test_windows_paths.py` | 7 | 是 |
 | M2 语音 | `tests/test_minimax_speech.py` | 88 | 是 |
 | M2.1 声音克隆 | `tests/test_minimax_voice_clone.py` | 41 | 是 |
 | M2.2 克隆路由 | `tests/test_minimax_clone_route.py` | 23 | 是 |
@@ -132,8 +133,8 @@ python tests/test_media_convergence.py
 | 卡片渲染器 | `tests/test_render_cards.py` | 19 | 是 |
 | 公众号文章渲染器 | `tests/test_render_articles.py` | 36 | 是 |
 | 公众号运行时适配器 | `tests/test_gzh_runtime.py` | 13 | 是 |
-| ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 14 | 是 |
-| M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 6 | 是 |
+| ASR 传输（SiliconFlow） | `tests/test_asr_siliconflow.py` | 16 | 是 |
+| M5 ASR 门禁 | `tests/test_m5_asr_gate.py` | 8 | 是 |
 | 公众号草稿 | `tests/test_wechat_draft.py` | 15 | 是 |
 | 公众号指标 | `tests/test_wechat_metrics.py` | 11 | 是 |
 | SAU 登录 | `tests/test_sau_login.py` | 9 | 是 |

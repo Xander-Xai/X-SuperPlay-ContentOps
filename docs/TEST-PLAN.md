@@ -6,6 +6,7 @@
 >
 
 > Last verified: 2026-12-26 (`feat/graphic-account-isolation-image-strategy`, based on `main` @ `bf1a62f2`). CI wires `tests/test_account_profiles.py` and `tests/test_gzh_bridge_channel.py`; the image-router, platform-registry, batch-deliver, daily, operations, copy-review, GZH, Juejin and platform delivery suites are updated for account profiles, receipt destinations, and the self-test route check. Offline pass is not live platform acceptance.
+> Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). ASR boundary tests use synthetic audio, fake transports and no credentials; they cover the account-bound default offline/manual gated receipt, instrumented no-audio/key/network public refusal, fake-transport allowed/denied paths and unknown outcomes requiring reconciliation. No live detector call.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). CI wires `tests/test_creator_grill.py`, `tests/test_batch_deliver.py`, `tests/test_workflow_review_links.py`, `tests/test_browser_runtime.py`, `tests/test_wcs_bridge_version.py`, `tests/test_draft_attempts_retry.py`, `tests/test_image_router.py`, and `tests/test_unified_graphic_gates.py`. Offline pass is not live platform acceptance.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. CI names `tests/test_delivery_brief.py`, `tests/test_bundle_draft.py`, `tests/test_graphic_studio.py`, `tests/test_graphic_daily.py`, `tests/test_graphic_operations.py` and `tests/test_x_longform.py`. Offline pass is not live platform acceptance.
 >
@@ -82,7 +83,7 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Script smoke | `scripts/test_basic.py` | 10 | yes |
 | X organic growth + copywriter corpus/draft/metrics contract | `tests/test_x_organic_growth.py` | unittest (includes 11 copywriter checks) | yes |
 | Windows subprocess | `tests/test_windows_subprocess.py` | 47 | yes |
-| Windows paths | `tests/test_windows_paths.py` | 6 | yes |
+| Windows paths | `tests/test_windows_paths.py` | 7 | yes |
 | M2 speech | `tests/test_minimax_speech.py` | 88 | yes |
 | M2.1 voice clone | `tests/test_minimax_voice_clone.py` | 41 | yes |
 | M2.2 clone route | `tests/test_minimax_clone_route.py` | 23 | yes |
@@ -121,8 +122,8 @@ Function counts inside a suite are floors, not totals, because list-driven and u
 | Card renderer | `tests/test_render_cards.py` | 19 | yes |
 | GZH article renderer | `tests/test_render_articles.py` | 36 | yes |
 | GZH runtime adapter | `tests/test_gzh_runtime.py` | 13 | yes |
-| ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 14 | yes |
-| M5 ASR gate | `tests/test_m5_asr_gate.py` | 6 | yes |
+| ASR transport (SiliconFlow) | `tests/test_asr_siliconflow.py` | 16 | yes |
+| M5 ASR gate | `tests/test_m5_asr_gate.py` | 8 | yes |
 | WeChat draft | `tests/test_wechat_draft.py` | 15 | yes |
 | WeChat metrics | `tests/test_wechat_metrics.py` | 11 | yes |
 | SAU login | `tests/test_sau_login.py` | 9 | yes |

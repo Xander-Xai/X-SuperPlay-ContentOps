@@ -10,6 +10,7 @@ translation_status: synced
 
 
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增 `src/contentops/platforms/account_profiles.py`，负责按账号隔离浏览器 profile 并匹配登录身份；`image_router` 将技能卡、内置参考原文与编译规则注入 prompt 与 HTML 规则校验；`graphic_brief.write_delivery_receipt` 把预览/尝试回执与已验证回执分开落盘。
+> 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。旁白回检不再自动启动线上检测通道；缺少检测证据不等于通过，账号绑定自动准备检查失败即关闭。机检证据和人工批准仍分离。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `src/contentops/graphic/image_router.py`、`src/contentops/graphic/browser_runtime.py`、`src/contentops/workflow/creator_grill.py`、`scripts/batch_deliver.py` 与 `scripts/draft_attempts.py`；掘金 profile 与 WeChatSync 隔离，旧批量/dispatch 保持失败即关闭。
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。
 >
