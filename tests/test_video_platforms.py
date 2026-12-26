@@ -936,6 +936,15 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
         _, ready = _cli(project, "pack", "--platforms", "bilibili", "--tid", "231")
         row = json.loads((project / "06_delivery/bilibili.json").read_text(encoding="utf-8"))
         assert row["metadata"]["title"] == docs["bilibili"]["title"] and ready["video_sha256"] == digest
+        package_file = project / "06_delivery/video-package.json"
+        cached = json.loads(package_file.read_text(encoding="utf-8"))
+        cached["platforms"] = []
+        package_file.write_text(json.dumps(cached, ensure_ascii=False, indent=2), encoding="utf-8")
+        unchanged = package_file.read_text(encoding="utf-8")
+        code, stale_scope = _cli(project, "status")
+        assert code == 2 and "STALE_VIDEO_PLATFORM_SCOPE" in stale_scope["reason"], stale_scope
+        assert package_file.read_text(encoding="utf-8") == unchanged
+        assert not (project / "06_delivery/kuaishou.json").exists()
         (project / "project.yaml").write_text("account_slug: x-superplay-future-intelligence\n", encoding="utf-8")
         code, refused = _cli(project, "plan", "--platforms", "xhs")
         assert code == 2 and "VIDEO_PLATFORM_NOT_DECLARED" in refused["reason"]
