@@ -639,7 +639,7 @@ def _load_or_pack(project_dir: Path, args: argparse.Namespace) -> dict[str, Any]
             raise DeliverySelectionError(
                 "STALE_VIDEO_PLATFORM_SCOPE: run pack for the current account platforms")
         if args.command == "status" and getattr(args, "platforms", "") and (
-                _requested_targets(current_account, args.platforms) != recorded):
+                sorted(_requested_targets(current_account, args.platforms)) != sorted(recorded)):
             raise DeliverySelectionError("VIDEO_PACKAGE_SCOPE_CHANGED: run pack for the requested subset")
         copy, proof = _project_platform_copy(project_dir)
         if proof != package.get("platform_copy_review"):

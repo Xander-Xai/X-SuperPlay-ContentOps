@@ -950,6 +950,55 @@ def test_topic_specific_four_platform_handoff_and_stale_copy():
         assert code == 2 and "VIDEO_PLATFORM_NOT_DECLARED" in refused["reason"]
 
 
+def test_status_platforms_set_order_does_not_change_scope_and_execute_stays_closed():
+    from contentops.workflow import copy_review
+    pids = ["douyin", "bilibili"]
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        (project / "project.yaml").write_text("account_slug: x-superplay-1024\n", encoding="utf-8")
+        (project / "final").mkdir()
+        (project / "script").mkdir()
+        path = project / "final/timing-test.mp4"
+        _test_media(path, "blue", 1)
+        digest = _select_media(project, path)
+        (project / "receipts/human-review.json").write_text(json.dumps({
+            "decision": "APPROVE", "reviewer": "synthetic fixture",
+            "reviewed_at": "2026-12-24T00:00:00Z",
+            "video_target": "project://final/timing-test.mp4",
+            "video_sha256": digest}), encoding="utf-8")
+        docs = {p: {"title": "Git " + p[:8], "description": "Fixture: two parent commits.",
+                    "hashtags": ["git"]} for p in pids}
+        (project / "script/platform-copy.json").write_text(json.dumps(docs), encoding="utf-8")
+        copy_review.decide(project, status_value="APPROVED", reviewer="fixture",
+                           opinion="synthetic only", reviewed_at="2026-12-24T00:00:00Z")
+        code, packed = _cli(project, "pack", "--platforms", "douyin,bilibili",
+                            "--thumbnails", "--tid", "231")
+        assert code == 0, packed
+        assert [r["platform_id"] for r in packed["platforms"]] == ["douyin", "bilibili"]
+        # Same target set in a different flag order is the same recorded scope.
+        code, reordered = _cli(project, "status", "--platforms", "bilibili,douyin")
+        assert code == 0 and reordered["state"] == packed["state"], reordered
+        assert [r["platform_id"] for r in reordered["platforms"]] == ["douyin", "bilibili"]
+        assert not reordered["publish_authorized"] and not reordered["production_ready"]
+        # A proper subset or superset still requires a new pack; nothing is silently widened.
+        for requested in ("douyin", "bilibili,douyin,shipinhao"):
+            code, refused = _cli(project, "status", "--platforms", requested)
+            assert code == 2 and "VIDEO_PACKAGE_SCOPE_CHANGED" in refused["reason"], refused
+        # A requested platform that is not in the package is refused, even with --execute.
+        code, absent = _cli(project, "dispatch", "--platforms", "shipinhao", "--execute")
+        assert code == 2
+        row = absent["results"][0]
+        assert row["platform_id"] == "shipinhao" and row["outcome"] == "REFUSED"
+        assert any("NOT_IN_PACKAGE" in reason for reason in row["reasons"]), row
+        # Current video targets have no verified draft path; execute fails closed.
+        code, closed = _cli(project, "dispatch", "--platforms", "bilibili",
+                            "--execute", "--draft", "--tid", "231")
+        assert code == 2
+        row = closed["results"][0]
+        assert row["platform_id"] == "bilibili" and row["outcome"] == "REFUSED", row
+        assert any("PLATFORM_DRAFT_NOT_VERIFIED" in reason for reason in row["reasons"]), row
+
+
 def test_video_draft_flags_cannot_promote_unverified_accounts():
     for pid in video_specs.platform_ids():
         for requested in (True, False):
