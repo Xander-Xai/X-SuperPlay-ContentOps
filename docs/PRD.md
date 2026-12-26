@@ -3,6 +3,7 @@
 [English](PRD.md) | [简体中文](PRD.zh-CN.md)
 
 
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 — Draft #370: an authored material has priority; if it cannot substantiate the declared observation, advice blocks instead of silently switching to a diagram. Human judgment and approval remain separate.
 > Last verified: 2026-12-26 (Draft PR #376, Refs #294). Only an explicitly declared non-muted looping BGM promises coverage through the picture timeline; a failed span check blocks before captions or final replacement.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).

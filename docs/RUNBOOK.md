@@ -4,6 +4,7 @@
 
 > Real executable commands. Derived from actual script behavior, not assumptions.
 
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 (re-cut of #424 on `main` @ `176973ae`; Refs #253 #255 #295; supersedes the remaining #421 graphic clauses). Current graphic briefs that declare `visual_evidence_required` enforce the declared per-image role/origin/ALT/AIGC/rights/placement contract, bind image and rights-document bytes into copy approval and receipts (`visual_binding`), and require a bound receipt before handoff (an unbound local receipt is `RECONCILE_DELIVERY`, never promoted). The Studio preview check normalises Windows newlines; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 — A legacy or non-M5 storyboard without `receipts/narration.json` keeps a passing `voice_not_silence` signal check marked `PROVENANCE_UNVERIFIED`; a present corrupt, missing-source or SHA-mismatched receipt still fails closed.
 > Last verified: 2026-12-26 — Draft #370 adds opt-in `python scripts/make_content.py check --project <dir> --visual-advice`. It is read-only, never approves or renders, exits 4 on a blocked advisory while `production_gates_ok` preserves the original preflight.

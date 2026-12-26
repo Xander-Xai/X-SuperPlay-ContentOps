@@ -3,6 +3,7 @@
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > Authoritative local verification strategy, suite inventory and CI wiring.
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected main @ 176973ae; Issue #319). CI wires `tests/test_m5_compose_recovery.py`: real separate-process lock contention, interrupted-compose rollback preserving the prior final SHA-256 and receipts, failed declared post-processing refusal, and stale QC/review non-inheritance. Offline synthetic media only; no provider, real avatar, voice or platform run.
 >
 

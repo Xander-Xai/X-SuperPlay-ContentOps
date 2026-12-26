@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26 — 草稿 #370（`fix/visual-material-advice`）：视频制作预检支持按需只读的本地分镜取材建议（`check --visual-advice`）。建议不代表许可制作或发布，也不改文件。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294）。明确声明循环 BGM 的作品须在交接前核对音轨覆盖画面时序（首尾缺口 ≤ 0.12 秒）；显式零 `bgm_volume` 保持静音，检查失败不替换已有终版。

@@ -9,6 +9,7 @@ translation_status: synced
 [English](TEST-PLAN.md) | [简体中文](TEST-PLAN.zh-CN.md)
 
 > 本地验证策略权威文档、套件清单与 CI 接线。
+> 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（fix/319-compose-lock-and-recovery，基于受保护的 main @ 176973ae；Issue #319）。CI 接入 `tests/test_m5_compose_recovery.py`：真实独立进程锁竞争、中断合成后回滚并保留先前终版 SHA-256 与回执、声明的后处理失败拒绝进入审核、过期 QC/人工审核不继承。仅离线合成媒体；未调用服务提供方、真实数字人、配音或平台实跑。
 >
 

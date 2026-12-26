@@ -1,6 +1,7 @@
 # Current State
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
 > Last verified: 2026-12-26 (fix/319-compose-lock-and-recovery, based on protected `main` @ `176973ae`; Issue #319 extraction from PR #423). Adds a project-level video transaction lock and crash recovery around compose, M5 and packaging writes; interrupted attempts restore the previous canonical video SHA-256 and receipts; failed declared avatar/post-processing blocks review promotion; successful replacement invalidates old byte-bound QC and human review. Offline tests only; no real voice, avatar or live platform acceptance.
 
 > Last verified: 2026-12-26 (Draft PR #377 re-cut on `main` @ `e381b5d0`; Refs #294). The fixed v0.3 adapter mixes declared narration, music and effects over the rendered native bed without padding the audible native bus; a short native bed or failed mix leaves the reviewed final untouched. Local candidate only; no engine upgrade, publication or listening acceptance.
@@ -52,6 +53,12 @@ The current Easel pin is `v0.3.0` at `bb3c8ff0463f`. TrendRadar is pinned to `v6
 | Which platform actions and account scopes are supported? | [Platform status](PLATFORM-INTEGRATION-STATUS.md) · [Graphic config](../config/platforms/graphic-platforms.yaml) · [Video config](../config/platforms/video-platforms.yaml) |
 | What proves a run or policy change? | A receipt for the exact operation and artifact, the adopted spec or ADR, and the linked acceptance issue. Use the [test plan](TEST-PLAN.md) for verification scope. |
 | Where are older states and validation details? | [2026-12-22 frozen English record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [Chinese record](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [Documentation index](INDEX.md) |
+
+### Git — 2026-12-27 (main sync for PR #443)
+
+| Item | Verification baseline |
+| --- | --- |
+| Default branch | `main` @ `d631ab4e` |
 
 ### Git — 2026-12-26 (#377 re-cut candidate)
 
