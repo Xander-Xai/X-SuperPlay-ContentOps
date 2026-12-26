@@ -7,6 +7,7 @@
 > Last verified: 2026-12-26 (#320 offline ASR boundary, based on `main` @ `2f5d5987`). Recovers the bounded #332 offline narration ASR boundary: no default online provider or MiniMax CLI call; missing evidence is `SKIPPED` with manual listening required, and account-bound automated review stops before render. No live provider, credential, spend or publication.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, based on `main` @ `63b46a20`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.
+> Last verified: 2026-12-26 (#374 Easel subtitle size override, based on `main` @ `224c2066`). `scripts/assemble_easel.py` accepts an optional `--sub-size` for SRT/shot-caption base size, keeps the default and authored ASS styles, and refuses invalid or conflicting values before rendering. Local tests only; no platform or human acceptance.
 
 ## What runs
 
