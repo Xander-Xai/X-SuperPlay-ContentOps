@@ -1,6 +1,6 @@
 {
   "schema": "contentops.branch-registry/v1",
-  "verified_at": "2026-12-27T01:46:00+08:00",
+  "verified_at": "2026-12-27T12:00:00+08:00",
   "policy": {
     "persistent": [
       "main"
@@ -141,7 +141,7 @@
       "name": "feat/226-editorial-score-review",
       "pr": 227,
       "created": "2026-11-26",
-      "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 stays OPEN pending Owner approval to close the superseded record",
+      "purpose": "Original editorial score-review branch; superseded by the merged re-cut feat/226-editorial-score-review-v2 (#240). PR #227 CLOSED on 2026-12-21",
       "status": "closed",
       "expires": "2027-01-17"
     },
@@ -149,7 +149,7 @@
       "name": "feat/216-native-editorial-variants",
       "pr": 223,
       "created": "2026-11-26",
-      "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 stays OPEN pending Owner approval to close the superseded record",
+      "purpose": "Original native editorial variants branch; superseded by the merged re-cut feat/216-native-editorial-variants-v2 (#241). PR #223 CLOSED on 2026-12-21",
       "status": "closed",
       "expires": "2027-01-17"
     },
@@ -757,9 +757,9 @@
       "name": "docs/easel-business-proof-20261218",
       "pr": 288,
       "created": "2026-12-18",
-      "purpose": "Draft PR #288 open as observed 2026-12-26; remote head e8fc5ea8 retained; not merged; status=active records the observed open disposition",
+      "purpose": "Draft PR #288 open as observed 2026-12-27; remote head e8fc5ea8 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "fix/312-measured-video-aspect",
@@ -773,9 +773,9 @@
       "name": "review/contentops-two-line-consolidated-20261220",
       "pr": 367,
       "created": "2026-12-20",
-      "purpose": "Draft PR #367 open as observed 2026-12-26; remote head a0f28a90 retained; not merged; status=active records the observed open disposition",
+      "purpose": "Draft PR #367 open as observed 2026-12-27; remote head a0f28a90 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "fix/294-native-audio-tail-20261220",
@@ -797,25 +797,25 @@
       "name": "docs/graphic-platform-ops-review-20261224",
       "pr": 422,
       "created": "2026-12-24",
-      "purpose": "Draft PR #422 open as observed 2026-12-26; remote head e305b2d9 retained; not merged; status=active records the observed open disposition",
+      "purpose": "Draft PR #422 open as observed 2026-12-27; remote head e305b2d9 retained; not merged; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "feat/video-reviewed-platform-chain",
       "pr": 423,
       "created": "2026-12-24",
-      "purpose": "Draft PR #423 open as observed 2026-12-27; its #319 project-lock/crash-recovery slice landed via #442 (d631ab4e), while the full mixed Draft #423 remains open for Owner review; remote head 405ede23 retained; status=active records the observed open disposition",
+      "purpose": "Draft PR #423 open as observed 2026-12-27; its #319 project-lock/crash-recovery slice landed via #442 (d631ab4e), while the full mixed Draft #423 remains open for Owner review; remote head 405ede23 retained; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "fix/graphic-visual-evidence-20261225",
       "pr": 424,
       "created": "2026-12-25",
-      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; remote head 5845d207 retained; status=active records the observed open disposition",
+      "purpose": "Draft PR #424 open as observed 2026-12-27; its visual-evidence/Studio/receipt core landed via #443 (d3f7fb43), while remaining deferred slices stay open on Draft #424; remote head 6733a6b5 (updated from 5845d207) retained; status=active records the observed open disposition; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "active",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "feat/437-bgm-library",
@@ -853,25 +853,25 @@
       "name": "fix/291-narration-pronunciation-review",
       "pr": 359,
       "created": "2026-12-19",
-      "purpose": "PR #359 closed without merge on 2026-12-22; remote branch still exists at 34d1868e as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "purpose": "PR #359 closed without merge on 2026-12-22; remote branch still exists at 34d1868e as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "fix/426-graphic-chain-tests-perf",
       "pr": 427,
       "created": "2026-12-26",
-      "purpose": "PR #427 closed without merge on 2026-12-26; remote branch still exists at f3092494 as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "purpose": "PR #427 closed without merge on 2026-12-26; remote branch still exists at f3092494 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "Xander-Xai/feat-ai-hero-dev",
       "pr": 428,
       "created": "2026-12-26",
-      "purpose": "PR #428 closed without merge on 2026-12-26; remote branch still exists at 73e253d1 as observed 2026-12-26; no historical archive decision, so not marked archived",
+      "purpose": "PR #428 closed without merge on 2026-12-26; remote branch still exists at 73e253d1 as observed 2026-12-27; no historical archive decision, so not marked archived; remote cleanup/archive decision pending Owner review; review date extended from 2027-01-11 to 2027-01-26 on 2026-12-27 after live GitHub re-verification",
       "status": "closed",
-      "expires": "2027-01-11"
+      "expires": "2027-01-26"
     },
     {
       "name": "chore/reconcile-live-branch-registry-20261226",
@@ -935,6 +935,30 @@
       "created": "2026-12-27",
       "purpose": "Wave 3 governance closeout: reconcile branch registry after #421 closed superseded, annotate #423/#424 with landed slices, and sync CURRENT-STATE EN/ZH to main @ 0bbe073d; status=merged records the branch disposition on landing per the schema note, conditional on PR #446 actually landing on main",
       "status": "merged",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "refactor/251-video-chain-ai-hero",
+      "pr": null,
+      "created": "2026-12-26",
+      "purpose": "Unregistered remote branch observed 2026-12-27; 30 commits ahead of origin/main and 37 behind (merge-base bf1a62f2), head ae88fd75 (2026-12-26) stacking PR #423's reviewed video chain at 405ede23 with further video-chain, AI Hero workflow and Tier-1 freshness commits; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
+      "status": "archived",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "wip/local-sync-20261220",
+      "pr": null,
+      "created": "2026-12-20",
+      "purpose": "Unregistered remote backup branch observed 2026-12-27; head 99907610 'wip: backup local uncommitted changes before clean sync (2026-12-20)'; 8 commits ahead of origin/main and 66 behind, carrying feat/251-m2-bundle-draft-entry history; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
+      "status": "archived",
+      "expires": "2027-01-26"
+    },
+    {
+      "name": "wip/local-sync-20261226",
+      "pr": null,
+      "created": "2026-12-26",
+      "purpose": "Unregistered remote backup branch observed 2026-12-27; head 03105569 'wip: backup local graphic account-identity and image-strategy changes before sync (2026-12-26)'; 11 commits ahead of origin/main and 38 behind, carrying graphic account-identity and ops changes; no PR exists, so archived is the only schema-permitted status without a PR; recorded as a retained remote snapshot pending Owner disposition; remote branch not deleted",
+      "status": "archived",
       "expires": "2027-01-26"
     }
   ]
