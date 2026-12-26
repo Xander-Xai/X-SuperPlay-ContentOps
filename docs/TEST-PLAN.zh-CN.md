@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
 > 最后验证：2026-12-26（#374 Easel 字幕字号覆盖 + #431 原子合成，基于 `main` @ `01d89150`）。`tests/test_windows_paths.py` 现为 8 项，覆盖默认/显式 `--sub-size`、作者 ASS 与渲染前拒绝，以及失败时保留原成片的暂存/解码/提升流程。
 > 最后验证：2026-12-26（`fix/video-current-evidence-source-bytes`，PR #365，基于 `main` @ `ce963883`）。`tests/test_production_gates.py` 新增 `VideoSourceBytesTests`（有效、过期、缺失与无法解析的视频来源字节，固定的 `sha256`/`bytes` 与实际文件漂移时报过期，摘要大小写归一化，以及 `make_content.py check` 对过期来源字节的阻断）；稳定生产门禁套件共 50 项。

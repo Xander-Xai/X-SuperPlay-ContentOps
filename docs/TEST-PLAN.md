@@ -5,6 +5,7 @@
 > Authoritative local verification strategy, suite inventory and CI wiring.
 >
 
+> Last verified: 2026-12-26 — Draft #370 adds S4 CLI regression coverage comparing unchanged default gates, screenshot vs diagram, authored conflicts, evidence-only or stale materials, and no file writes.
 > Last verified: 2026-12-26 (fix/306-qc-artifact-binding-governed, based on protected main @ 2f5d5987; Issue #306). Technical QC receipts bind the measured video SHA-256; unchanged bytes stay current, same-path replacement or legacy path-only receipts are stale, mutable input or a failed QC process cannot promote an old PASS, and fresh QC on current bytes restores validity. Human review and publication gates remain closed; assembler atomicity is separate (#319).
 > Last verified: 2026-12-26 (#374 Easel subtitle size override + #431 atomic compose, based on `main` @ `01d89150`). `tests/test_windows_paths.py` is now 8 checks, covering absent/explicit `--sub-size`, authored ASS and pre-render refusals, plus staging/decode/promotion that preserves the prior final on failure.
 > Last verified: 2026-12-26 (`fix/video-current-evidence-source-bytes`, PR #365, based on `main` @ `ce963883`). `tests/test_production_gates.py` adds `VideoSourceBytesTests` (valid, stale, missing and unresolved VIDEO source bytes, pinned `sha256`/`bytes` drift reported as stale, case-normalized digests, plus a `make_content.py check` refusal on stale source bytes); the stable production gates suite is 50 tests.
