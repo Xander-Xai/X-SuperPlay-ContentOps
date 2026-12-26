@@ -896,6 +896,14 @@
       "purpose": "Offline-verifiable #320 slice on post-#377 main: explicit online ASR egress/cost grant bound to (audio_sha256, processor, purpose, expires_at, cost_scope), fail-closed zero-egress denials, explicit UNKNOWN reconciliation receipt blocking blind retry/acceptance, and preserved #430 default-offline/manual path; PR #441 open for dual-axis review, real provider egress/credentials/billing/human listening NOT_RUN",
       "status": "active",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/256-easel-runtime-safety-ac2-ac4",
+      "pr": 444,
+      "created": "2026-12-27",
+      "purpose": "Issue #256 AC2-AC4 runtime safety on post-#441 main: easel_engine switch keeps active/role coherent and refuses alias/overlap roots; easel_host resolves the active engine tree and blocks lock mismatch or alias/overlap; resolve_easel rejects alias/escape/overlap paths; media-use trusted lock binds verb_prefix to the approved baseline; M5 preflight blocks missing visual-QC/Easel runtimes before high-cost stages; AC5 pin v0.3.0 @ bb3c8ff unchanged. PR #444 open for dual-axis review; real engine switch/render/provider/publication NOT_RUN",
+      "status": "active",
+      "expires": "2027-01-26"
     }
   ]
 }
