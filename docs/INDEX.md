@@ -118,6 +118,9 @@ tracked doc was checked against the code it describes (see [DOC-SYNC.md](DOC-SYN
 ## Agent Rules
 
 - [../AGENTS.md](../AGENTS.md) — AI agent execution discipline
+- [agents/issue-tracker.md](agents/issue-tracker.md) — AI Hero local markdown tracker conventions (`.scratch/`)
+- [agents/triage-labels.md](agents/triage-labels.md) — Canonical triage label mapping for engineering skills
+- [agents/domain.md](agents/domain.md) — Domain docs consumer rules (`docs/GLOSSARY.md` and `docs/adr/`)
 
 ## Research
 
