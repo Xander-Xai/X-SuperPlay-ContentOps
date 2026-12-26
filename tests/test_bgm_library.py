@@ -1212,6 +1212,8 @@ class NativeTailLibraryCoexistenceTests(unittest.TestCase):
         result, calls, _seen = self._run_adapter(bed=self.short, workbench=False)
         self.assertEqual(result["status"], "BLOCKED", result)
         self.assertEqual(result["stage"], "native_tail_mix", result)
+        self.assertIn("native bed does not cover the picture",
+                      str(result.get("detail", "")))
         self.assertEqual(result["upstream"], str(self.upstream))
         self.assertEqual(previous.read_bytes(), prior_bytes)
         self._assert_native_bus_unpadded(calls)
