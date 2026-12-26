@@ -584,7 +584,7 @@ def write_workflow(project_dir: Path, package: Dict[str, Any],
     })
     draft_target = artifacts["draft"]
     draft_target.parent.mkdir(parents=True, exist_ok=True)
-    draft_target.write_text(draft_text, encoding="utf-8")
+    draft_target.write_text(draft_text, encoding="utf-8", newline="")
     _write_json(artifacts["images"], {
         "schema": "contentops.graphic-images/v1",
         "image_plan": "WITH_IMAGES" if package.get("images") else "TEXT_ONLY",
@@ -663,7 +663,8 @@ def write_package(project_dir: Path, package: Dict[str, Any],
         raise GraphicPackageError("DRAFT_CHANGED", "current text differs from the prepared package")
     draft = draft_bytes.decode("utf-8")
     verify_package_visuals(project, package, draft, repo_root)
-    lines = [f"# {package['title']}", "", draft.strip(), "", "## Images", ""]
+    visible = draft.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [f"# {package['title']}", "", visible.strip(), "", "## Images", ""]
     if not package["images"]:
         lines.append("No images declared (text-only draft).")
     for image in package.get("images") or []:

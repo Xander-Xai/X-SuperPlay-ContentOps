@@ -294,8 +294,9 @@ def _current_preview(root, project, package):
     from contentops.graphic.package import _inside
     try:
         source, _ = _inside(project, package["draft"]["path"], "draft", root)
-        text = source.read_text(encoding="utf-8")
+        text = re.sub(r"\r+\n", "\n", source.read_text(encoding="utf-8")).replace("\r", "\n")
         preview = shared_copy.read(_canonical_file(project, PREVIEW)).decode("utf-8")
+        preview = re.sub(r"\r+\n", "\n", preview).replace("\r", "\n")
         return preview.startswith(f"# {package['title']}\n\n{text.strip()}\n\n## Images\n")
     except READ_ERRORS:
         return False

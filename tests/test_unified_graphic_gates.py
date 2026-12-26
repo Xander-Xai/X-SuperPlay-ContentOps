@@ -359,7 +359,7 @@ def test_copy_review_cli_accepts_nested_delivery_path() -> None:
             assert resolved == sample.resolve()
 
 
-def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: Path) -> None:
+def test_graphic_operations_does_not_promote_unbound_local_receipt(tmp_path: Path) -> None:
     research_dir = tmp_path / "projects" / "_local" / "b1" / "research"
     target_dir = tmp_path / "projects" / "_local" / "b1" / "targets" / "csdn"
     _seed_research(research_dir, approve=True)
@@ -397,8 +397,8 @@ def test_graphic_operations_uses_batch_review_without_double_handoff(tmp_path: P
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/b1/research",
     )
-    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["stage"] == "RECONCILE_DELIVERY", wf
+    assert not wf.get("handoff_source"), wf
 
 
 def test_user_topic_research_co_signs_with_batch_copy_approval(tmp_path: Path) -> None:
@@ -574,8 +574,8 @@ def test_graphic_operations_recognizes_x_batch_review_and_unified_fingerprint(tm
         tmp_path, row, "AWAITING_PUBLICATION_RECORD", {}, None,
         research_project="projects/_local/bx/research",
     )
-    assert wf["stage"] == "AWAITING_MANUAL_PUBLICATION", wf
-    assert wf["handoff_source"] == "BATCH_REVIEW", wf
+    assert wf["stage"] == "RECONCILE_DELIVERY", wf
+    assert not wf.get("handoff_source"), wf
     # A historical bridge receipt does not grant a current release decision.
     receipt_path = target_dir / "deliveries" / "20261224-x" / "x-delivery-receipt.json"
     previous = json.loads(receipt_path.read_text(encoding="utf-8"))
