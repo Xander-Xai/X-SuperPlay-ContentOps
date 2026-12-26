@@ -231,11 +231,12 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
         "scripts/wechat_metrics.py",
     }
     bilibili = routes["bilibili"]
-    assert [item["effect"] for item in bilibili["commands"]] == ["public_metrics"]
+    assert [item["effect"] for item in bilibili["commands"]] == [
+        "platform_plan", "video_production", "offline_video_package", "public_metrics"]
     assert bilibili["publish_mode"] == "NOT_IMPLEMENTED"
     assert routes["xiaohongshu_video"]["connected"] is True
     assert [item["script"] for item in routes["xiaohongshu_video"]["commands"]] == [
-        "scripts/video_deliver.py",
+        "scripts/platform_adapt.py", "scripts/produce_video.py", "scripts/video_deliver.py",
     ]
     assert routes["xiaohongshu_video"]["publish_authorized"] is False
     for item in routes.values():
@@ -274,11 +275,18 @@ def test_platform_route_cli_distinguishes_primary_from_support_without_registry_
         assert by_id[name]["status"] == "UNREGISTERED", by_id[name]
     assert "DELIVERY_SPEC_ONLY" not in json.dumps(routes)
     assert by_id["douyin"]["status"] == "PLANNED"
-    assert by_id["douyin"]["commands"] == [{
-        "script": "scripts/video_deliver.py",
-        "effect": "upload-video",
-        "requires_execute": True,
-    }], by_id["douyin"]["commands"]
+    assert by_id["douyin"]["primary_command"] == "scripts/produce_video.py"
+    assert by_id["douyin"]["commands"] == [
+        {"script": "scripts/platform_adapt.py", "effect": "platform_plan",
+         "args": ["plan", "--project", "<project>", "--platform", "douyin", "--no-write"],
+         "role": "support", "requires_execute": False},
+        {"script": "scripts/produce_video.py", "effect": "video_production",
+         "args": ["--project", "<project>", "--mode", "STRICT"],
+         "role": "primary", "requires_execute": True},
+        {"script": "scripts/video_deliver.py", "effect": "offline_video_package",
+         "args": ["plan", "--project", "<project>", "--platforms", "douyin"],
+         "role": "support", "requires_execute": False},
+    ], by_id["douyin"]["commands"]
     assert all(item["publish_authorized"] is False and item["production_ready"] is False
                for item in routes)
 
@@ -419,13 +427,14 @@ def test_video_workflow_lists_every_video_platform_without_publish():
     for pid in ("douyin", "xiaohongshu_video", "shipinhao", "youtube"):
         row = next(item for item in payload["routes"] if item["platform_id"] == pid)
         assert row["connected"] is True
-        assert row["commands"][0]["script"] == "scripts/video_deliver.py"
+        assert row["primary_command"] == "scripts/produce_video.py"
+        assert row["commands"][2]["args"][-1] == pid
         assert row["publish_authorized"] is False
     assert payload["publish_authorized"] is False
     assert payload["production_ready"] is False
     xhs = next(item for item in payload["routes"] if item["platform_id"] == "xiaohongshu_video")
     assert xhs["connected"] is True
-    assert xhs["commands"][0]["script"] == "scripts/video_deliver.py"
+    assert xhs["primary_command"] == "scripts/produce_video.py"
     assert xhs["publish_authorized"] is False
     bili = next(item for item in payload["routes"] if item["platform_id"] == "bilibili")
     assert bili["connected"] is True
