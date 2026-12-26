@@ -255,3 +255,33 @@ A copied sharing instruction is not approval: distinguish candidate selection, p
   2. **Content balance**: lead with the domain concept, evolution, contrasts, and transferable engineering lessons (≥60%); use a single repo only as grounded evidence, never as a bare filename walkthrough.
   3. **Public URLs over local paths**: if a repo is public on GitHub, cite its public URL — never write `我本地的…` / `本地源码` / host paths (`D:\Projects\...`).
   4. **Reference-link parity**: keep every authoritative URL from `shared/master-article.md` inside every Chinese platform adaptation (checked automatically by `platform_audit.audit_reference_link_parity()` inside `scripts/copy_review.py --batch --check`).
+
+## Agent skills
+
+The Matt Pocock engineering skills (`mattpocock/skills`, pinned at `255351f0` in `skills-lock.json`) read three repo-local configuration docs. [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), [docs/agents/triage-labels.md](docs/agents/triage-labels.md), [docs/agents/domain.md](docs/agents/domain.md) and `skills-lock.json` landed on `main` in PR #452 (`999253d9`). AGENTS.md stays consistent with these docs without duplicating their tables; the paths below are the contract.
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `Xander-Xai/X-SuperPlay-ContentOps` via `gh`; this is the single task authority (`#251` epic + child issues). See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md). No second task tracker: no local-markdown tracker under `.scratch/` and no separate spec/task directory.
+
+### Triage labels
+
+The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) sit alongside the existing `priority:*`, `track:*`, `area:*` labels. See [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context: `docs/GLOSSARY.md` + `docs/adr/`, with `docs/CURRENT-STATE.md`, `docs/DEVELOPMENT-STANDARD.md` and `AGENTS.md` as canonical. See [docs/agents/domain.md](docs/agents/domain.md); `docs/DOC-SYNC.md` maps which docs must change together with which code.
+
+## Matt Pocock Workflow Hard Gates
+
+Process hard gates and exception handling (流程硬门禁与异常处理规则) for engineering work run with the Matt Pocock skills. They stack on top of the Core Rules, §9 Commit Discipline, §10 Session Hygiene and the L0–L3 policy in `docs/TEST-PLAN.md`: where they overlap, the stricter existing rule wins, and nothing here waives a safety, approval, human-review or publication gate.
+
+- **Change backflow (变更回流).** When implementation reveals that the spec, an ADR, the data model or the issue is wrong, STOP coding. Post the change delta and the affected tickets to the GitHub issue; update the issue or ADR after confirmation, then edit code. Surface ADR conflicts explicitly instead of silently overriding them. This never authorizes Easel upstream edits — rules 5/6 and `docs/UPSTREAM-EASEL.md` still govern the pinned runtime.
+- **TDD integrity (TDD 防作弊).** Write the failing test first as a standalone `tests/test_<name>.py` suite and wire it into `.github/workflows/ci.yml` (see §9). Most suites run as `python tests/test_<name>.py`; a few are executed through `python -m pytest` in CI, so follow the nearest existing suite. Record the red output before implementing, `git add tests/` before writing the fix, and after green `git diff tests/` must be empty unless a test change was explicitly approved. A test edited to make it pass is a failed gate, not a pass.
+- **3-strike circuit breaker (3 次熔断).** The same failure unresolved after 3 consecutive fix rounds → STOP. Report what was tried, the root-cause hypothesis and the decision options (including escalate or descope). No fourth blind attempt; this extends the "diagnose first, no blind retries" rule in `docs/TEST-PLAN.md`.
+- **Spike isolation (Spike 隔离).** Exploratory probes live under `.scratch/spikes/<H-id>/`, are never merged into `src/`, `scripts/` or a tracked project, and only measured conclusions — or an explicit `NOT_RUN` — go back to the GitHub issue. Honest status: `.gitignore` has no `.scratch/` rule yet. `git check-ignore .scratch/` can report a match from a blank line in the CRLF `.gitignore` (line 360 at `a4525c59`), but the nested probe `git check-ignore .scratch/spikes/<H-id>/probe.md` exits 1 and `git status` would list those files, so they are **not** ignored today. Until a separate governance PR adds the ignore rule: never `git add` anything under `.scratch/`, and clean or archive the spike before the session ends (§10: untracked non-gitignored files count as uncommitted work). A spike directory is not a task tracker.
+- **Independent dual-axis review (独立评审).** Run `code-review` in a fresh context that sees only the `git diff` plus the spec / issue / standards. Report the Standards axis and the Spec axis separately; a silent gap — something the spec requires that nobody checked — is a finding, not a pass.
+- **Escape hatch (逃生舱).** Small bugfixes — fewer than 3 files, with no schema, public-API, compliance, credential or gate change — may skip the full TDD ritual: reproduce with a focused test, apply the minimal fix, then run the targeted tests plus the checks the change's risk level requires (L0–L3 in `docs/TEST-PLAN.md`). The escape hatch never waives an L3 safety check, CI, branch protection or a human gate.
+- **Dev-time safety (开发期安全).** Use desensitized fixtures and restricted test keys only; never print environment variables, tokens or cookies, and never touch production data or real accounts in a test or probe. Paid/network calls keep their existing authorization gates.
+- **Single-ticket budget (单票封顶).** Pause and re-slice any single ticket that exceeds roughly 45 minutes of work or 2 context compactions. This is an advisory threshold; it never overrides the "budget does not waive a required safety check" rule in `docs/TEST-PLAN.md`.
+- **Coach discipline (教练规矩).** Read repository state before acting — config, the GitHub issue, the relevant ADR, `config/governance/branch-registry.json`, `git status` — and work one ticket at a time. No claim without a receipt or command output; anything not run is reported as `NOT_RUN`.
