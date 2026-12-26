@@ -15,7 +15,9 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+from contentops.media import asr_egress_auth
 
 __all__ = [
     "API_KEY_ENV",
@@ -25,9 +27,11 @@ __all__ = [
     "MAX_FILE_BYTES",
     "MODEL_ENV",
     "AsrTransportError",
+    "AuthorizedTranscription",
     "Transcription",
     "redact",
     "transcribe",
+    "transcribe_authorized",
 ]
 
 #: Historical provider defaults used as constants in protocol fixtures only.
@@ -188,6 +192,73 @@ def transcribe(audio_path: Path, **kwargs: Any) -> Transcription:
     """Online ASR is unavailable until current transfer and spend grants bind the request."""
     raise AsrTransportError("ONLINE_ASR_BLOCKED",
                             "independent audio transfer and cost authorization is not implemented")
+
+
+@dataclass(frozen=True)
+class AuthorizedTranscription:
+    """A fake-transport transcription plus the grant binding that allowed it."""
+
+    transcription: Transcription
+    authorization: Dict[str, Any]
+
+
+def transcribe_authorized(
+    audio_path: Path,
+    *,
+    opt_in: bool,
+    grant: Optional[Mapping[str, Any]],
+    processor: Optional[str],
+    purpose: Optional[str],
+    credential_loader: Optional[Callable[[], str]] = None,
+    opener: Optional[Callable[[urllib.request.Request, float], Tuple[int, bytes]]] = None,
+    model: Optional[str] = None,
+    endpoint: Optional[str] = None,
+    timeout: float = 180.0,
+    now: Optional[Any] = None,
+    requests_used: int = 0,
+    estimated_cost_units: float = 0.0,
+) -> AuthorizedTranscription:
+    """Run one explicitly authorized online transcription through a fake opener.
+
+    The grant is validated against the current audio digest, processor,
+    purpose, expiry and cost scope **before** the credential loader is called
+    and **before** the transport opener runs. Without ``opt_in`` the request
+    never reaches the transport. No network opener exists in this module.
+    """
+    if not opt_in:
+        raise asr_egress_auth.EgressAuthorizationError(
+            asr_egress_auth.ONLINE_ASR_NOT_OPTED_IN,
+            "online ASR requires an explicit opt-in request",
+        )
+    summary = asr_egress_auth.authorize_for_audio(
+        grant,
+        Path(audio_path),
+        processor=processor,
+        purpose=purpose,
+        requests_used=requests_used,
+        estimated_cost_units=estimated_cost_units,
+        now=now,
+    )
+    if opener is None:
+        raise AsrTransportError(
+            "ONLINE_ASR_BLOCKED",
+            "no authorized fake transport opener was supplied; no request was made",
+        )
+    if credential_loader is None:
+        raise AsrTransportError(
+            MISSING_CREDENTIAL,
+            "no credential loader was supplied; no request was made",
+        )
+    key = _resolve_key(credential_loader())
+    transcription = _transcribe_with_test_transport(
+        Path(audio_path),
+        model=model,
+        api_key=key,
+        endpoint=endpoint,
+        timeout=timeout,
+        opener=opener,
+    )
+    return AuthorizedTranscription(transcription=transcription, authorization=summary)
 
 
 def _transcribe_with_test_transport(
