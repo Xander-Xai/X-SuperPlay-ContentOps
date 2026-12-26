@@ -888,6 +888,14 @@
       "purpose": "Retire obsolete vendor WeChat workspace routing (Refs #253): keep a historical WeChat workspace read-only with account_slug unset as NEEDS_INPUT, guide operators to graphic_daily.py / graphic_brief.py / gzh_deliver.py, and keep wechat_article CLI presentation aligned with the current registry model; draft PR #440; status=merged records the branch disposition on landing per the schema note, conditional on PR #440 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/319-compose-lock-and-recovery",
+      "pr": 442,
+      "created": "2026-12-26",
+      "purpose": "Extract Issue #319 compose project lock, crash recovery, failed declared post-processing refusal and stale QC/review invalidation slice from PR #423 onto post-#377 main; PR #442 open, not merged; status=active records the observed open disposition",
+      "status": "active",
+      "expires": "2027-01-25"
     }
   ]
 }
