@@ -330,7 +330,12 @@ def _execute_wechatsync_draft(
             html_text, {ref: url for ref, url in ref_map.items() if url})
         upload_html_path = project_dir / "article.wechat.upload.html"
         upload_html_path.write_text(upload_html, encoding="utf-8")
-        substitutions = [(f'src="{ref}"', f'src="{url}"') for ref, url in ref_map.items() if url]
+        substitutions = []
+        for ref, url in ref_map.items():
+            if not url:
+                continue
+            substitutions.append((f'src="{ref}"', f'src="{url}"'))
+            substitutions.append((f"src='{ref}'", f"src='{url}'"))
         delivery_gate.register_transport_file(PLATFORM, project_dir / "article.html", upload_html_path, substitutions)
 
         def _send() -> dict[str, Any]:

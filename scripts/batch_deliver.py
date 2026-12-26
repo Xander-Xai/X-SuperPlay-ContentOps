@@ -674,6 +674,22 @@ def _run(args) -> int:
                 "error": "X_CONTENT_ID_NOT_PROVIDED",
             }
             continue
+        if (args.execute and not args.manifest and pid != "x"
+                and callable(getattr(MODULES[pid], "run_delivery", None))):
+            # The structured run_delivery seam bypasses each native CLI's own
+            # refuse_unreviewed_execute() entry guard. A legacy --root execute
+            # has no manifest authority, so refuse before preview, login probe
+            # or transport and never report an external attempt.
+            with redirect_stdout(StringIO()):
+                refused = delivery_gate.refuse_unreviewed_execute(pid, Path(pdir))
+            if refused:
+                stage1_results[key] = {
+                    "target": key, "platform_id": pid, "stage": "stage1_offline_gate",
+                    "ok": False, "returncode": 2, "duration_s": 0.0,
+                    "error": "FORMAL_DRAFT_AUTHORITY_REQUIRED",
+                    "refused": "LEGACY_ROOT_EXECUTE_REQUIRES_CURRENT_MANIFEST",
+                }
+                continue
         if args.execute and args.manifest and pid != "x":
             # Formal execute consumes the EXISTING human-reviewed actual
             # preview; re-rendering here would invalidate its signature.
@@ -732,6 +748,10 @@ def _run(args) -> int:
                       require_ready=bool(args.manifest), session=session, profile_dir=profile_dir,
                       wechat_channel=args.wechat_channel)
         if pid == "x" or not args.manifest:
+            if (not args.manifest and pid != "x"
+                    and callable(getattr(MODULES[pid], "run_delivery", None))):
+                return {**_failure_result(entry, "FORMAL_DRAFT_AUTHORITY_REQUIRED", stage=stage),
+                        "external_attempted": False}
             return _invoke_platform(pid, pdir, **common)
         code = _authority_error(key)
         if code:
