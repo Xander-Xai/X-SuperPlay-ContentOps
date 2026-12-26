@@ -14,10 +14,14 @@ track, and a sidechain duck reacts to the actual voice, not to a constant.
 from __future__ import annotations
 
 import json
+import math
+import random
 import re
+import struct
+import wave
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from contentops.media.audio import (
     NORMALISATION_TRUE_PEAK_DB,
@@ -44,6 +48,59 @@ CONTENT_MOOD_PREFERENCE: Dict[str, Sequence[str]] = {
 AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
 DEFAULT_MAX_DB_BELOW_VOICE = 18.0
 DEFAULT_TRUE_PEAK_CEILING_DB = NORMALISATION_TRUE_PEAK_DB
+
+# Chapter transitions stay short and hard cuts stay dominant (ported from #238).
+MAX_CHAPTER_TRANSITION_S = 0.18
+MIN_HARD_CUT_RATIO = 0.80
+
+# BGM dropout spans are anchored at a cue and clamped to a 0.35-0.45 s window.
+MIN_DROPOUT_S = 0.35
+MAX_DROPOUT_S = 0.45
+DEFAULT_DROPOUT_S = 0.40
+MIN_DROPOUT_KEEP_S = 0.20
+DROPOUT_FADE_OUT_S = 0.045
+DROPOUT_FADE_IN_S = 0.065
+
+# Procedural SFX synthesis parameters (stdlib only, deterministic seeds).
+SFX_SAMPLE_RATE = 48000
+SFX_TARGET_PEAK = 0.708  # -3.0 dBFS
+
+_BGM_PLAN_ROOT = Path(__file__).resolve().parents[3]
+_SFX_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+# Semantic SFX cue names and their legacy fallbacks. These name local files;
+# they are not a BGM catalog.
+SEMANTIC_SFX_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "camera_whoosh": ("camera_whoosh", "whoosh_soft"),
+    "card_pop": ("card_pop", "pop_crisp"),
+    "node_tick": ("node_tick", "tick_mech"),
+    "alert_buzz": ("alert_buzz", "thud_low"),
+    "insight_chime": ("insight_chime", "pop_crisp"),
+    "counter_rise": ("counter_rise", "tick_mech"),
+    "whoosh": ("camera_whoosh", "whoosh_soft"),
+    "pop": ("card_pop", "pop_crisp"),
+    "tick": ("node_tick", "tick_mech"),
+    "success": ("insight_chime", "pop_crisp"),
+    "whoosh_soft": ("whoosh_soft", "camera_whoosh"),
+    "pop_crisp": ("pop_crisp", "card_pop"),
+    "tick_mech": ("tick_mech", "node_tick"),
+    "thud_low": ("thud_low", "alert_buzz"),
+}
+
+# The ten procedural SFX cues, in stable generation order, with their default
+# duration in milliseconds (legacy 4 first, then the V3-A 6 semantic cues).
+PROCEDURAL_SFX_DURATION_MS: Dict[str, int] = {
+    "whoosh_soft": 190,
+    "pop_crisp": 95,
+    "tick_mech": 85,
+    "thud_low": 180,
+    "camera_whoosh": 180,
+    "card_pop": 90,
+    "node_tick": 75,
+    "alert_buzz": 190,
+    "insight_chime": 210,
+    "counter_rise": 200,
+}
 
 
 @dataclass
@@ -89,6 +146,26 @@ def _moods_from(row: Mapping[str, Any], path: Path) -> List[str]:
 def _sha256(path: Path) -> str:
     import hashlib
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _finite_float(value: Any) -> Optional[float]:
+    """Return a finite float, or ``None`` for missing/bool/non-numeric/NaN."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    """Whether ``path`` resolves to ``root`` or a descendant."""
+    try:
+        path.resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def index_local_tracks(project_dir: Path, *,
@@ -184,6 +261,182 @@ def index_local_tracks(project_dir: Path, *,
         "usable_count": len(usable), "total_count": len(records),
         "license_policy": "local-only; no automatic download of third-party music",
     }
+
+
+def index_audio_library(
+    library_dir: Path,
+    *,
+    measure: Optional[Callable[[Path], AudioMeasurements]] = None,
+) -> Dict[str, Any]:
+    """Index cleared local audio assets under an explicit root directory.
+
+    This is a host-local helper, not a second BGM catalog: the canonical
+    operator catalog remains ``config/media/bgm-library.json`` (resolved by
+    ``contentops.media.bgm_library``), and no manifest or audio bytes are
+    tracked here. Every path in the local manifest must stay inside
+    ``library_dir``; synthetic placeholders and unlicensed rows are refused.
+
+    Trust boundary: ``library_dir/manifest.json`` is self-declared. A row
+    marked ``rights_state: CLEARED_LOCAL`` is only accepted after the local
+    bytes hash-verify against the manifest ``sha256``; rows that omit
+    ``sha256`` stay ``PENDING_HUMAN_REVIEW``. This helper does **not** replace
+    ``contentops.media.rights_gate.validate_declared_asset`` for
+    ``production_ready`` paths, where the real Rights Gate decision (and its
+    review record) is still required.
+    """
+    lib = Path(library_dir).resolve()
+    base: Dict[str, Any] = {
+        "schema": SCHEMA,
+        "state": "NO_LOCAL_TRACKS",
+        "tracks": [],
+        "usable_count": 0,
+        "total_count": 0,
+        "library_dir": str(lib),
+    }
+    manifest_path = lib / "manifest.json"
+    if not manifest_path.is_file():
+        return {**base, "reason": f"audio library manifest absent: {manifest_path}"}
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {**base, "reason": f"audio library manifest unreadable: {exc}"}
+    if not isinstance(manifest, Mapping):
+        return {**base, "reason": "audio library manifest must be a JSON object"}
+
+    meter = measure or measure_audio
+    records: List[TrackRecord] = []
+    for row in manifest.get("bgm_tracks") or []:
+        if not isinstance(row, Mapping):
+            continue
+        rel = str(row.get("path") or row.get("file") or "").strip()
+        if not rel or not rel.lower().endswith(AUDIO_SUFFIXES):
+            continue
+        candidate = (lib / rel).resolve()
+        if not _is_within(candidate, lib):
+            continue
+        record = TrackRecord(
+            asset_id=str(row.get("id") or candidate.stem),
+            path=candidate,
+            sha256=str(row.get("sha256") or ""),
+            license_id=str(row.get("license") or row.get("license_id") or ""),
+            author=str(row.get("author") or ""),
+            source_url=str(row.get("source_url") or ""),
+            moods=_moods_from(row, candidate),
+        )
+        if row.get("synthetic"):
+            record.rights_state = "REJECTED_SYNTHETIC"
+            record.reasons.append("reject: synthetic wave cannot serve as real BGM")
+            records.append(record)
+            continue
+        declared_rights = str(row.get("rights_state") or "").strip()
+        if declared_rights != "CLEARED_LOCAL" or not record.license_id:
+            record.rights_state = (
+                declared_rights
+                if declared_rights and declared_rights != "CLEARED_LOCAL"
+                else "PENDING_HUMAN_REVIEW"
+            )
+            record.reasons.append(
+                "reject: rights_state must be CLEARED_LOCAL with declared license")
+            records.append(record)
+            continue
+        if not record.sha256:
+            record.rights_state = "PENDING_HUMAN_REVIEW"
+            record.reasons.append(
+                "reject: manifest row omits sha256; bytes cannot be verified")
+            records.append(record)
+            continue
+        if not candidate.is_file():
+            record.reasons.append("reject: BGM file missing on disk")
+            records.append(record)
+            continue
+        try:
+            actual_sha = _sha256(candidate)
+        except OSError as exc:
+            record.reasons.append(f"reject: unreadable bytes: {exc}")
+            records.append(record)
+            continue
+        if record.sha256 and actual_sha != record.sha256:
+            record.reasons.append("reject: sha256 mismatch")
+            records.append(record)
+            continue
+        record.sha256 = actual_sha
+        record.rights_state = "CLEARED_LOCAL"
+        metrics = meter(candidate)
+        record.duration_s = metrics.duration_s
+        record.integrated_lufs = metrics.integrated_lufs
+        record.true_peak_db = metrics.true_peak_db
+        record.peak_db = metrics.peak_db
+        record.usable = True
+        record.reasons.append("accept: cleared local audio track")
+        records.append(record)
+
+    usable = [r for r in records if r.usable]
+    return {
+        "schema": SCHEMA,
+        "state": "READY" if usable else "NO_LICENSED_TRACK",
+        "tracks": [r.as_dict() for r in records],
+        "usable_count": len(usable),
+        "total_count": len(records),
+        "library_dir": str(lib),
+        "license_policy": "local-only; no download and no synthetic placeholder BGM",
+    }
+
+
+def resolve_sfx_asset(
+    event_name: str,
+    *,
+    library_dir: Optional[Path] = None,
+    fallback_sfx_dir: Optional[Path] = None,
+) -> Optional[Path]:
+    """Resolve a semantic or legacy SFX cue name inside explicit local roots.
+
+    Looks the name (or its semantic aliases) up in an optional
+    ``library_dir/manifest.json`` ``sfx`` map, then in ``library_dir/sfx`` and
+    ``fallback_sfx_dir`` for ``<name>.wav``/``<name>.mp3``. Unsafe names, paths
+    that escape a search root and missing cues all return ``None``.
+    """
+    key = str(event_name or "").strip().lower()
+    if not _SFX_NAME_RE.fullmatch(key):
+        return None
+    candidates = SEMANTIC_SFX_ALIASES.get(key, (key,))
+    lib = Path(library_dir).resolve() if library_dir else None
+    legacy_dir: Optional[Path]
+    if fallback_sfx_dir is not None:
+        legacy_dir = Path(fallback_sfx_dir).resolve()
+    elif lib is None:
+        legacy_dir = (_BGM_PLAN_ROOT / "assets" / "sfx").resolve()
+    else:
+        # An explicit library root never silently falls back to a repo directory.
+        legacy_dir = None
+    sfx_map: Dict[str, Any] = {}
+    if lib is not None:
+        manifest_path = lib / "manifest.json"
+        if manifest_path.is_file():
+            try:
+                raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raw_manifest = {}
+            if isinstance(raw_manifest, Mapping) and isinstance(raw_manifest.get("sfx"), Mapping):
+                sfx_map = dict(raw_manifest["sfx"])
+    search_roots: List[Path] = []
+    if lib is not None:
+        search_roots.append((lib / "sfx").resolve())
+    if legacy_dir is not None:
+        search_roots.append(legacy_dir)
+    for candidate_name in candidates:
+        if not _SFX_NAME_RE.fullmatch(candidate_name):
+            continue
+        meta = sfx_map.get(candidate_name)
+        if lib is not None and isinstance(meta, Mapping) and meta.get("file"):
+            target = (lib / str(meta["file"])).resolve()
+            if _is_within(target, lib) and target.is_file():
+                return target
+        for ext in (".wav", ".mp3"):
+            for base in search_roots:
+                candidate = (base / f"{candidate_name}{ext}").resolve()
+                if _is_within(candidate, base) and candidate.is_file():
+                    return candidate
+    return None
 
 
 def select_track(index: Mapping[str, Any], *, account_slug: str,
@@ -338,3 +591,515 @@ def no_bgm_plan(reason: str) -> Dict[str, Any]:
     return {"schema": SCHEMA, "state": "NO_BGM", "bgm_enabled": False,
             "reason": reason, "download_attempted": False,
             "attribution": attribution_manifest({})}
+
+
+def normalize_bgm_dropouts(
+    dropouts: Sequence[Mapping[str, Any]],
+    *,
+    max_duration_s: Optional[float] = None,
+) -> List[Tuple[float, float]]:
+    """Convert dropout cues into clamped, sorted, non-overlapping spans.
+
+    A cue is anchored by ``dropout_ms``, ``at_ms`` or ``at`` (seconds). When
+    the anchor is at least one window in, the dropout ends at the anchor;
+    otherwise it starts at the anchor. Durations clamp to ``0.35-0.45 s``
+    (default ``0.40 s``), spans clamp to ``max_duration_s``, malformed cues and
+    spans shorter than ``0.20 s`` are ignored, and overlapping or touching
+    spans merge into one. A ``max_duration_s`` that is zero, negative or
+    non-finite describes an empty timeline and yields ``[]``.
+    """
+    if max_duration_s is None:
+        max_duration: Optional[float] = None
+    else:
+        max_duration = _finite_float(max_duration_s)
+        if max_duration is None or max_duration <= 0.0:
+            return []
+    spans: List[Tuple[float, float]] = []
+    for item in dropouts or ():
+        if not isinstance(item, Mapping):
+            continue
+        anchor_s: Optional[float] = None
+        if item.get("dropout_ms") is not None:
+            raw_ms = _finite_float(item.get("dropout_ms"))
+            if raw_ms is None:
+                continue
+            anchor_s = raw_ms / 1000.0
+        elif item.get("at_ms") is not None:
+            raw_ms = _finite_float(item.get("at_ms"))
+            if raw_ms is None:
+                continue
+            anchor_s = raw_ms / 1000.0
+        elif item.get("at") is not None:
+            anchor_s = _finite_float(item.get("at"))
+        if anchor_s is None or anchor_s < 0.0:
+            continue
+
+        duration_s: Optional[float]
+        if item.get("duration_s") is not None:
+            duration_s = _finite_float(item.get("duration_s"))
+            if duration_s is None:
+                continue
+        elif item.get("duration_ms") is not None:
+            duration_ms = _finite_float(item.get("duration_ms"))
+            if duration_ms is None:
+                continue
+            duration_s = duration_ms / 1000.0
+        else:
+            duration_s = DEFAULT_DROPOUT_S
+        duration_s = max(MIN_DROPOUT_S, min(MAX_DROPOUT_S, duration_s))
+
+        start_s = max(0.0, anchor_s - duration_s) if anchor_s >= duration_s else anchor_s
+        end_s = start_s + duration_s
+        if max_duration is not None:
+            if start_s >= max_duration:
+                continue
+            end_s = min(end_s, max_duration)
+        if end_s - start_s < MIN_DROPOUT_KEEP_S:
+            continue
+        spans.append((round(start_s, 4), round(end_s, 4)))
+
+    spans.sort()
+    merged: List[Tuple[float, float]] = []
+    for start_s, end_s in spans:
+        if merged and start_s <= merged[-1][1]:
+            prev_start, prev_end = merged[-1]
+            merged[-1] = (prev_start, max(prev_end, end_s))
+        else:
+            merged.append((start_s, end_s))
+    return merged
+
+
+def build_bgm_dropout_filter(spans: Sequence[Tuple[float, float]]) -> str:
+    """Build an FFmpeg per-frame ``volume`` expression dropping BGM in spans.
+
+    Empty or invalid spans yield ``""`` so callers can leave the BGM chain
+    untouched. Valid spans are sorted so the expression is deterministic.
+    """
+    clean: List[Tuple[float, float]] = []
+    for span in spans or ():
+        try:
+            raw_start, raw_end = span
+        except (TypeError, ValueError):
+            continue
+        start_s = _finite_float(raw_start)
+        end_s = _finite_float(raw_end)
+        if start_s is None or end_s is None or end_s <= start_s:
+            continue
+        clean.append((start_s, end_s))
+    if not clean:
+        return ""
+    clean.sort()
+    fade_out_s = DROPOUT_FADE_OUT_S
+    fade_in_s = DROPOUT_FADE_IN_S
+    expr = "1"
+    for start_s, end_s in reversed(clean):
+        fo_end = round(start_s + fade_out_s, 4)
+        fi_start = round(max(fo_end, end_s - fade_in_s), 4)
+        fo_expr = f"max(0.005,1-(t-{start_s:.4f})/{fade_out_s:.4f})"
+        fi_expr = (
+            f"max(0.005,min(1,(t-{fi_start:.4f})/"
+            f"{max(0.01, end_s - fi_start):.4f}))"
+        )
+        inner = (
+            f"if(lt(t,{fo_end:.4f}),{fo_expr},"
+            f"if(lt(t,{fi_start:.4f}),0.005,{fi_expr}))"
+        )
+        expr = f"if(between(t,{start_s:.4f},{end_s:.4f}),{inner},{expr})"
+    return f"asetnsamples=n=480:p=0,volume='{expr}':eval=frame"
+
+
+def plan_chapter_transitions(
+    segments: Sequence[Tuple[Any, float, bool]],
+    *,
+    transition_s: float = MAX_CHAPTER_TRANSITION_S,
+    min_hard_cut_ratio: float = MIN_HARD_CUT_RATIO,
+) -> Dict[str, Any]:
+    """Plan hard cuts plus duration-preserving chapter micro-transitions.
+
+    ``segments`` is a sequence of ``(path_or_id, duration_s, chapter_boundary)``
+    where ``chapter_boundary`` on segment ``i`` marks the cut before it. Hard
+    cuts stay at or above ``min_hard_cut_ratio`` (80% by default) on every
+    timeline, transitions are capped at ``MAX_CHAPTER_TRANSITION_S``, and an
+    xfade is only planned when both adjacent segments are at least
+    ``transition_s`` long. Each xfade is paired with a matching ``tpad`` stop,
+    so the total output duration equals the sum of the segment durations
+    (``duration_delta_s == 0``).
+    """
+    raw_transition = _finite_float(transition_s)
+    if raw_transition is None:
+        raise ValueError("transition_s must be a finite number")
+    effective_transition = min(max(0.0, raw_transition), MAX_CHAPTER_TRANSITION_S)
+    ratio_guard = _finite_float(min_hard_cut_ratio)
+    if ratio_guard is None or not 0.0 <= ratio_guard <= 1.0:
+        raise ValueError("min_hard_cut_ratio must be between 0 and 1")
+
+    rows = list(segments or ())
+    durations: List[float] = []
+    boundaries: List[bool] = []
+    for row in rows:
+        if not isinstance(row, (tuple, list)) or len(row) < 3:
+            raise ValueError("each segment must be (path, duration_s, chapter_boundary)")
+        duration = _finite_float(row[1])
+        if duration is None or duration < 0.0:
+            raise ValueError(f"segment duration must be non-negative: {row[1]!r}")
+        durations.append(duration)
+        boundaries.append(bool(row[2]))
+
+    total_duration = round(math.fsum(durations), 4)
+    plan: Dict[str, Any] = {
+        "state": "PLANNED",
+        "cuts_total": 0,
+        "fade_flags": [],
+        "chapter_transitions": 0,
+        "hard_cuts": 0,
+        "hard_cut_ratio": 1.0,
+        "transition_s": effective_transition,
+        "pad_s": effective_transition,
+        "overlap_s": effective_transition,
+        "offsets_s": [],
+        "duration_s": total_duration,
+        "duration_delta_s": 0.0,
+        "duration_preserved": True,
+    }
+    if len(durations) <= 1:
+        return plan
+
+    total_cuts = len(durations) - 1
+    max_xfades = int(total_cuts * (1.0 - ratio_guard) + 1e-9)
+    if effective_transition <= 0.0:
+        max_xfades = 0
+
+    fade_flags: List[bool] = []
+    offsets: List[float] = []
+    used_xfades = 0
+    # Per-transition totals: each xfade is planned as a matching tpad stop plus
+    # an overlap, so duration_delta_s is the real sum of pad_s - overlap_s.
+    pad_total_s = 0.0
+    overlap_total_s = 0.0
+    accumulated = durations[0]
+    for idx in range(total_cuts):
+        is_chapter = boundaries[idx + 1]
+        segment_long_enough = (
+            durations[idx] >= effective_transition
+            and durations[idx + 1] >= effective_transition
+        )
+        fade = bool(is_chapter and segment_long_enough and used_xfades < max_xfades)
+        fade_flags.append(fade)
+        if fade:
+            offsets.append(round(accumulated, 4))
+            pad_total_s += effective_transition
+            overlap_total_s += effective_transition
+            used_xfades += 1
+        accumulated += durations[idx + 1]
+
+    hard_cuts = total_cuts - used_xfades
+    duration_delta_s = round(pad_total_s - overlap_total_s, 4)
+    plan.update({
+        "cuts_total": total_cuts,
+        "fade_flags": fade_flags,
+        "chapter_transitions": used_xfades,
+        "hard_cuts": hard_cuts,
+        "hard_cut_ratio": round(hard_cuts / total_cuts, 4) if total_cuts else 1.0,
+        "offsets_s": offsets,
+        "duration_delta_s": duration_delta_s,
+        "duration_preserved": abs(duration_delta_s) < 1e-9,
+    })
+    return plan
+
+
+# ---------------------------------------------------------------------------
+# Procedural SFX synthesis (pure stdlib, deterministic, no committed audio)
+# ---------------------------------------------------------------------------
+
+def _sfx_normalize_and_edge_fade(
+    samples: List[float],
+    *,
+    fade_in_ms: float = 3.0,
+    fade_out_ms: float = 12.0,
+    peak: float = SFX_TARGET_PEAK,
+) -> List[float]:
+    if not samples:
+        return samples
+    mean = sum(samples) / len(samples)
+    centered = [s - mean for s in samples]
+    fade_in_n = max(1, int(SFX_SAMPLE_RATE * fade_in_ms / 1000.0))
+    fade_out_n = max(1, int(SFX_SAMPLE_RATE * fade_out_ms / 1000.0))
+    n = len(centered)
+    for i in range(min(fade_in_n, n)):
+        centered[i] *= 0.5 * (1.0 - math.cos(math.pi * i / fade_in_n))
+    for i in range(min(fade_out_n, n)):
+        centered[n - 1 - i] *= 0.5 * (1.0 - math.cos(math.pi * i / fade_out_n))
+    max_abs = max((abs(s) for s in centered), default=0.0)
+    if max_abs > 1e-9:
+        scale = peak / max_abs
+        centered = [s * scale for s in centered]
+    return centered
+
+
+def _sfx_biquad_step(
+    samples: List[float],
+    cutoff_fn: Callable[[int, int], float],
+    *,
+    mode: str = "lowpass",
+    q: float = 0.85,
+) -> List[float]:
+    out: List[float] = []
+    x1 = x2 = y1 = y2 = 0.0
+    n = len(samples)
+    for idx, x0 in enumerate(samples):
+        fc = max(40.0, min(SFX_SAMPLE_RATE * 0.42, cutoff_fn(idx, n)))
+        w0 = 2.0 * math.pi * fc / SFX_SAMPLE_RATE
+        cos_w0 = math.cos(w0)
+        alpha = math.sin(w0) / (2.0 * max(0.2, q))
+        if mode == "bandpass":
+            b0, b1, b2 = alpha, 0.0, -alpha
+        else:
+            b0 = (1.0 - cos_w0) * 0.5
+            b1 = 1.0 - cos_w0
+            b2 = (1.0 - cos_w0) * 0.5
+        a0 = 1.0 + alpha
+        a1 = -2.0 * cos_w0
+        a2 = 1.0 - alpha
+        y0 = (b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1 = x1, x0
+        y2, y1 = y1, y0
+        out.append(y0)
+    return out
+
+
+def _synth_whoosh_soft(duration_ms: int = 190) -> List[float]:
+    """Airy low-pass swept noise for scene beat transitions."""
+    rng = random.Random(102401)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    raw = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+
+    def cutoff(i: int, total: int) -> float:
+        p = i / max(1, total - 1)
+        return 180.0 + 1180.0 * (math.sin(math.pi * p) ** 1.35)
+
+    filtered = _sfx_biquad_step(raw, cutoff, mode="lowpass", q=0.9)
+    smoothed = _sfx_biquad_step(filtered, lambda i, total: 1650.0, mode="lowpass", q=0.707)
+    env = [smoothed[i] * (math.sin(math.pi * (i / max(1, n - 1))) ** 1.2) for i in range(n)]
+    return _sfx_normalize_and_edge_fade(env, fade_in_ms=6.0, fade_out_ms=22.0)
+
+
+def _synth_camera_whoosh(duration_ms: int = 180) -> List[float]:
+    """Crisp editorial camera pan/zoom whoosh (bandpass + sub body)."""
+    rng = random.Random(102411)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    raw = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+
+    def cutoff(i: int, total: int) -> float:
+        p = i / max(1, total - 1)
+        return 260.0 + 1850.0 * (math.sin(math.pi * p) ** 1.15)
+
+    swept = _sfx_biquad_step(raw, cutoff, mode="bandpass", q=1.15)
+    cleaned = _sfx_biquad_step(swept, lambda i, total: 2400.0, mode="lowpass", q=0.707)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        p = i / max(1, n - 1)
+        sub = 0.22 * math.sin(2.0 * math.pi * (110.0 - 45.0 * p) * t) * math.sin(math.pi * p)
+        out.append(cleaned[i] * (math.sin(math.pi * p) ** 1.1) + sub)
+    return _sfx_normalize_and_edge_fade(out, fade_in_ms=5.0, fade_out_ms=20.0)
+
+
+def _synth_pop_crisp(duration_ms: int = 95) -> List[float]:
+    """Crisp woody/bubble upward-settled pop for PiP and evidence spotlights."""
+    rng = random.Random(102402)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    phase1 = phase2 = 0.0
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        freq = 290.0 + 350.0 * math.exp(-t / 0.011)
+        phase1 += 2.0 * math.pi * freq / SFX_SAMPLE_RATE
+        phase2 += 2.0 * math.pi * (freq * 1.92) / SFX_SAMPLE_RATE
+        body = math.sin(phase1) * math.exp(-t / 0.019)
+        overtone = 0.24 * math.sin(phase2) * math.exp(-t / 0.008)
+        knock = 0.12 * rng.uniform(-1.0, 1.0) * math.exp(-t / 0.0022)
+        samples.append(body + overtone + knock)
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 2400.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.5, fade_out_ms=14.0)
+
+
+def _synth_card_pop(duration_ms: int = 90) -> List[float]:
+    """Bright UI card pop with crisp upward pitch settle."""
+    rng = random.Random(102412)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    phase1 = phase2 = 0.0
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        freq = 360.0 + 460.0 * math.exp(-t / 0.009)
+        phase1 += 2.0 * math.pi * freq / SFX_SAMPLE_RATE
+        phase2 += 2.0 * math.pi * (freq * 1.5) / SFX_SAMPLE_RATE
+        body = math.sin(phase1) * math.exp(-t / 0.017)
+        sparkle = 0.30 * math.sin(phase2) * math.exp(-t / 0.009)
+        snap = 0.10 * rng.uniform(-1.0, 1.0) * math.exp(-t / 0.0018)
+        samples.append(body + sparkle + snap)
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 2800.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.2, fade_out_ms=12.0)
+
+
+def _synth_tick_mech(duration_ms: int = 85) -> List[float]:
+    """Light mechanical shutter / tactile switch tick for numbers and highlights."""
+    rng = random.Random(102403)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    noise = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SFX_SAMPLE_RATE) / 0.0025) for i in range(n)]
+    click_band = _sfx_biquad_step(noise, lambda i, total: 1750.0, mode="bandpass", q=2.2)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        body = 0.65 * math.sin(2.0 * math.pi * 540.0 * t) * math.exp(-t / 0.009)
+        snap = 0.35 * math.sin(2.0 * math.pi * 1120.0 * t) * math.exp(-t / 0.0045)
+        out.append(click_band[i] * 0.9 + body + snap)
+    cleaned = _sfx_biquad_step(out, lambda i, total: 2900.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.0, fade_out_ms=12.0)
+
+
+def _synth_node_tick(duration_ms: int = 75) -> List[float]:
+    """Crisp graph-node / step activation tick."""
+    rng = random.Random(102413)
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    noise = [rng.uniform(-1.0, 1.0) * math.exp(-(i / SFX_SAMPLE_RATE) / 0.0020) for i in range(n)]
+    click = _sfx_biquad_step(noise, lambda i, total: 2100.0, mode="bandpass", q=2.5)
+    out: List[float] = []
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        ping = 0.72 * math.sin(2.0 * math.pi * 680.0 * t) * math.exp(-t / 0.008)
+        over = 0.30 * math.sin(2.0 * math.pi * 1360.0 * t) * math.exp(-t / 0.004)
+        out.append(click[i] * 0.8 + ping + over)
+    cleaned = _sfx_biquad_step(out, lambda i, total: 3200.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=1.0, fade_out_ms=10.0)
+
+
+def _synth_thud_low(duration_ms: int = 180) -> List[float]:
+    """Controlled low-frequency thud for problem / warning beats."""
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    phase = 0.0
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        freq = 48.0 + 92.0 * math.exp(-t / 0.022)
+        phase += 2.0 * math.pi * freq / SFX_SAMPLE_RATE
+        sub = math.sin(phase) * math.exp(-t / 0.048)
+        punch = 0.32 * math.sin(2.0 * math.pi * 185.0 * t) * math.exp(-t / 0.011)
+        samples.append(math.tanh((sub + punch) * 1.15))
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 680.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=3.5, fade_out_ms=26.0)
+
+
+def _synth_alert_buzz(duration_ms: int = 190) -> List[float]:
+    """Controlled double-pulse low warning alert (never a harsh buzzer)."""
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        p1 = math.exp(-((t - 0.018) ** 2) / (2 * 0.016 ** 2))
+        p2 = 0.85 * math.exp(-((t - 0.095) ** 2) / (2 * 0.022 ** 2))
+        env = p1 + p2
+        tone = (
+            0.70 * math.sin(2.0 * math.pi * 150.0 * t)
+            + 0.35 * math.sin(2.0 * math.pi * 225.0 * t)
+            + 0.16 * math.sin(2.0 * math.pi * 300.0 * t)
+        )
+        samples.append(math.tanh(tone * env * 1.25))
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 980.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=3.0, fade_out_ms=22.0)
+
+
+def _synth_insight_chime(duration_ms: int = 210) -> List[float]:
+    """Warm harmonic chime for conclusions and aha insights."""
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    f1, f2 = 587.33, 880.00
+    for i in range(n):
+        t = i / SFX_SAMPLE_RATE
+        env1 = math.exp(-t / 0.055)
+        env2 = math.exp(-max(0.0, t - 0.025) / 0.058) if t >= 0.025 else 0.0
+        s1 = 0.65 * math.sin(2.0 * math.pi * f1 * t) * env1
+        s2 = 0.55 * math.sin(2.0 * math.pi * f2 * max(0.0, t - 0.025)) * env2
+        shimmer = (0.16 * math.sin(2.0 * math.pi * (f2 * 2.0) * max(0.0, t - 0.025))
+                   * math.exp(-max(0.0, t - 0.025) / 0.025))
+        samples.append(s1 + s2 + shimmer)
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 3600.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=2.5, fade_out_ms=28.0)
+
+
+def _synth_counter_rise(duration_ms: int = 200) -> List[float]:
+    """Ascending tonal micro-glide for numeric rollup metrics."""
+    n = int(SFX_SAMPLE_RATE * duration_ms / 1000.0)
+    samples: List[float] = []
+    phase = 0.0
+    for i in range(n):
+        p = i / max(1, n - 1)
+        freq = 320.0 + 340.0 * (p ** 1.15)
+        phase += 2.0 * math.pi * freq / SFX_SAMPLE_RATE
+        env = math.sin(math.pi * p) ** 0.85
+        samples.append((0.72 * math.sin(phase) + 0.22 * math.sin(phase * 2.0)) * env)
+    cleaned = _sfx_biquad_step(samples, lambda i, total: 2600.0, mode="lowpass", q=0.707)
+    return _sfx_normalize_and_edge_fade(cleaned, fade_in_ms=4.0, fade_out_ms=24.0)
+
+
+_PROCEDURAL_SFX_SYNTHS: Dict[str, Callable[[int], List[float]]] = {
+    "whoosh_soft": _synth_whoosh_soft,
+    "pop_crisp": _synth_pop_crisp,
+    "tick_mech": _synth_tick_mech,
+    "thud_low": _synth_thud_low,
+    "camera_whoosh": _synth_camera_whoosh,
+    "card_pop": _synth_card_pop,
+    "node_tick": _synth_node_tick,
+    "alert_buzz": _synth_alert_buzz,
+    "insight_chime": _synth_insight_chime,
+    "counter_rise": _synth_counter_rise,
+}
+
+
+def procedural_sfx_samples(name: str, *, duration_ms: Optional[int] = None) -> List[float]:
+    """Synthesize one procedural SFX cue as normalized mono float samples."""
+    key = str(name or "").strip().lower()
+    synth = _PROCEDURAL_SFX_SYNTHS.get(key)
+    if synth is None:
+        raise ValueError(f"unknown procedural SFX cue: {name!r}")
+    milliseconds = PROCEDURAL_SFX_DURATION_MS[key] if duration_ms is None else int(duration_ms)
+    if milliseconds <= 0:
+        raise ValueError("duration_ms must be positive")
+    return synth(milliseconds)
+
+
+def _write_sfx_wav(path: Path, samples: Sequence[float]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pcm = bytearray()
+    for sample in samples:
+        clamped = max(-1.0, min(1.0, sample))
+        pcm.extend(struct.pack("<h", int(round(clamped * 32767.0))))
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SFX_SAMPLE_RATE)
+        wf.writeframes(bytes(pcm))
+
+
+def generate_procedural_sfx(
+    out_dir: Path,
+    *,
+    names: Optional[Sequence[str]] = None,
+) -> List[Path]:
+    """Write the ten deterministic procedural SFX cues as mono 48 kHz WAVs.
+
+    Pure stdlib (``wave``/``math``/``random``/``struct``): no committed audio,
+    no network. Tests generate into a temp directory for hermetic fixtures.
+    """
+    target_dir = Path(out_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    chosen = [str(n).strip().lower()
+              for n in (names if names is not None else PROCEDURAL_SFX_DURATION_MS)]
+    written: List[Path] = []
+    for key in chosen:
+        if key not in _PROCEDURAL_SFX_SYNTHS:
+            raise ValueError(f"unknown procedural SFX cue: {key!r}")
+        target = target_dir / f"{key}.wav"
+        _write_sfx_wav(target, procedural_sfx_samples(key))
+        written.append(target)
+    return written

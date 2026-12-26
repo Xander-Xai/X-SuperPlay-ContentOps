@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,18 @@ def _manifest(project, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"schema": bgm.MANIFEST_SCHEMA, "assets": rows},
                                ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def _tiny_wav(path, frames=4800):
+    """Write a tiny mono 48 kHz PCM WAV and return its path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(48000)
+        wf.writeframes(b"\x00\x00" * frames)
     return path
 
 
@@ -179,6 +192,400 @@ class MixPlanTests(unittest.TestCase):
         self.assertLess(
             bgm.build_mix_plan(quiet_voice, track, target_duration_s=30.0)["duck"]["threshold_db"],
             bgm.build_mix_plan(loud_voice, track, target_duration_s=30.0)["duck"]["threshold_db"])
+
+
+class DropoutTests(unittest.TestCase):
+    def test_dropouts_are_sorted_merged_and_clamped_to_the_timeline(self):
+        spans = bgm.normalize_bgm_dropouts([
+            {"dropout_ms": 3000, "duration_s": 0.40},
+            {"dropout_ms": 1750, "duration_s": 0.40},
+            {"dropout_ms": 1500, "duration_s": 0.40},
+        ], max_duration_s=2.9)
+        self.assertEqual(spans, [(1.1, 1.75), (2.6, 2.9)])
+
+    def test_dropout_duration_bounds_and_anchor_forms(self):
+        self.assertEqual(bgm.normalize_bgm_dropouts([{"at": 2.0}]), [(1.6, 2.0)])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts([{"at_ms": 2000, "duration_s": 2.0}]),
+            [(1.55, 2.0)])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts([{"at_ms": 2000, "duration_s": 0.01}]),
+            [(1.65, 2.0)])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts([{"at": 1.5, "duration_ms": 500}]),
+            [(1.05, 1.5)])
+
+    def test_invalid_empty_and_out_of_range_dropouts_are_ignored(self):
+        self.assertEqual(bgm.normalize_bgm_dropouts([]), [])
+        self.assertEqual(bgm.normalize_bgm_dropouts([
+            None, "x", 42, {},
+            {"dropout_ms": "abc"},
+            {"dropout_ms": float("nan")},
+            {"at_ms": -500},
+            {"at": -1.0},
+            {"dropout_ms": 1000, "duration_s": float("inf")},
+            {"dropout_ms": 1000, "duration_s": "long"},
+        ]), [])
+        # A clamped span shorter than 0.20 s is dropped.
+        self.assertEqual(bgm.normalize_bgm_dropouts(
+            [{"dropout_ms": 1000, "duration_s": 0.40}], max_duration_s=0.75), [])
+        # A span starting at or after the timeline end is dropped.
+        self.assertEqual(bgm.normalize_bgm_dropouts(
+            [{"dropout_ms": 5000, "duration_s": 0.40}], max_duration_s=3.0), [])
+
+    def test_zero_negative_or_non_finite_max_duration_yields_no_spans(self):
+        cue = [{"dropout_ms": 1000, "duration_s": 0.40}]
+        self.assertEqual(bgm.normalize_bgm_dropouts(cue, max_duration_s=0.0), [])
+        self.assertEqual(bgm.normalize_bgm_dropouts(cue, max_duration_s=0), [])
+        self.assertEqual(bgm.normalize_bgm_dropouts(cue, max_duration_s=-3.0), [])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts(cue, max_duration_s=float("nan")), [])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts(cue, max_duration_s=float("inf")), [])
+        self.assertEqual(
+            bgm.normalize_bgm_dropouts(cue, max_duration_s=float("-inf")), [])
+        # An explicit None still means "no timeline clamp".
+        self.assertEqual(bgm.normalize_bgm_dropouts(cue, max_duration_s=None),
+                         [(0.6, 1.0)])
+
+    def test_build_bgm_dropout_filter_is_exact_and_empty_without_dropouts(self):
+        self.assertEqual(bgm.build_bgm_dropout_filter([]), "")
+        self.assertEqual(
+            bgm.build_bgm_dropout_filter([(1.2, 1.2), (2.0, 1.9)]), "")
+        single = bgm.build_bgm_dropout_filter([(1.1, 1.5)])
+        self.assertEqual(
+            single,
+            "asetnsamples=n=480:p=0,volume='if(between(t,1.1000,1.5000),"
+            "if(lt(t,1.1450),max(0.005,1-(t-1.1000)/0.0450),"
+            "if(lt(t,1.4350),0.005,max(0.005,min(1,(t-1.4350)/0.0650)))),1)':eval=frame",
+        )
+        forward = bgm.build_bgm_dropout_filter([(1.1, 1.5), (2.6, 3.0)])
+        reversed_spans = bgm.build_bgm_dropout_filter([(2.6, 3.0), (1.1, 1.5)])
+        self.assertEqual(forward, reversed_spans)
+        self.assertTrue(
+            forward.startswith(
+                "asetnsamples=n=480:p=0,volume='if(between(t,1.1000,1.5000),"))
+        self.assertIn("if(between(t,2.6000,3.0000),", forward)
+
+
+class ChapterTransitionTests(unittest.TestCase):
+    XFADE_SEGMENTS = [
+        ("s0", 1.0, False), ("s1", 1.0, False), ("s2", 1.0, True),
+        ("s3", 1.0, False), ("s4", 1.0, False), ("s5", 1.0, False),
+    ]
+
+    def test_chapter_xfade_plan_preserves_duration_and_keeps_hard_cuts_dominant(self):
+        segments = self.XFADE_SEGMENTS
+        plan = bgm.plan_chapter_transitions(segments)
+        self.assertEqual(plan["state"], "PLANNED")
+        self.assertEqual(plan["cuts_total"], 5)
+        self.assertEqual(plan["fade_flags"], [False, True, False, False, False])
+        self.assertEqual(plan["chapter_transitions"], 1)
+        self.assertEqual(plan["hard_cuts"], 4)
+        self.assertEqual(plan["hard_cut_ratio"], 0.8)
+        self.assertGreaterEqual(plan["hard_cut_ratio"], bgm.MIN_HARD_CUT_RATIO)
+        self.assertEqual(plan["offsets_s"], [2.0])
+        self.assertEqual(plan["transition_s"], bgm.MAX_CHAPTER_TRANSITION_S)
+        self.assertEqual(plan["pad_s"], plan["overlap_s"])
+        self.assertLessEqual(plan["transition_s"], 0.18)
+        self.assertEqual(plan["duration_s"], 6.0)
+        self.assertEqual(plan["duration_delta_s"], 0.0)
+        self.assertTrue(plan["duration_preserved"])
+        self.assertAlmostEqual(
+            sum(d for _, d, _ in segments)
+            + plan["chapter_transitions"] * plan["pad_s"]
+            - plan["chapter_transitions"] * plan["overlap_s"],
+            plan["duration_s"],
+            places=4,
+        )
+
+    def test_long_timeline_keeps_at_least_80_percent_hard_cuts(self):
+        segments = [(f"s{i}", 1.0, True) for i in range(10)]
+        plan = bgm.plan_chapter_transitions(segments)
+        self.assertEqual(plan["cuts_total"], 9)
+        self.assertEqual(plan["chapter_transitions"], 1)
+        self.assertEqual(plan["hard_cuts"], 8)
+        self.assertGreaterEqual(
+            plan["hard_cuts"] / plan["cuts_total"], bgm.MIN_HARD_CUT_RATIO)
+        self.assertEqual(plan["offsets_s"], [1.0])
+        self.assertEqual(plan["duration_s"], 10.0)
+
+    def test_short_timeline_stays_all_hard_cuts(self):
+        plan = bgm.plan_chapter_transitions([
+            ("s0", 1.0, False), ("s1", 1.0, False),
+            ("s2", 1.0, True), ("s3", 1.0, False)])
+        self.assertEqual(plan["fade_flags"], [False, False, False])
+        self.assertEqual(plan["chapter_transitions"], 0)
+        self.assertEqual(plan["hard_cuts"], 3)
+        self.assertEqual(plan["hard_cut_ratio"], 1.0)
+        self.assertEqual(plan["duration_s"], 4.0)
+
+    def test_short_adjacent_segment_disables_the_xfade(self):
+        plan = bgm.plan_chapter_transitions([
+            ("s0", 1.0, False), ("s1", 1.0, False),
+            ("s2", 0.10, True), ("s3", 1.0, False),
+            ("s4", 1.0, False), ("s5", 1.0, False)])
+        self.assertEqual(plan["chapter_transitions"], 0)
+        self.assertEqual(plan["hard_cut_ratio"], 1.0)
+        self.assertEqual(plan["duration_delta_s"], 0.0)
+        self.assertTrue(plan["duration_preserved"])
+
+    def test_short_chapter_boundary_and_edge_cases(self):
+        two = bgm.plan_chapter_transitions([("a", 1.0, False), ("b", 1.0, True)])
+        self.assertEqual(two["fade_flags"], [False])
+        self.assertEqual(two["chapter_transitions"], 0)
+        self.assertEqual(two["hard_cut_ratio"], 1.0)
+        empty = bgm.plan_chapter_transitions([])
+        self.assertEqual(empty["cuts_total"], 0)
+        self.assertEqual(empty["chapter_transitions"], 0)
+        self.assertEqual(empty["duration_s"], 0.0)
+        self.assertEqual(empty["hard_cut_ratio"], 1.0)
+        single = bgm.plan_chapter_transitions([("only", 2.5, True)])
+        self.assertEqual(single["cuts_total"], 0)
+        self.assertEqual(single["duration_s"], 2.5)
+        clamped = bgm.plan_chapter_transitions(
+            self.XFADE_SEGMENTS, transition_s=1.0)
+        self.assertEqual(clamped["transition_s"], bgm.MAX_CHAPTER_TRANSITION_S)
+        self.assertEqual(clamped["pad_s"], bgm.MAX_CHAPTER_TRANSITION_S)
+        self.assertEqual(clamped["chapter_transitions"], 1)
+        disabled = bgm.plan_chapter_transitions(
+            self.XFADE_SEGMENTS, transition_s=0.0)
+        self.assertEqual(disabled["chapter_transitions"], 0)
+        self.assertEqual(disabled["hard_cut_ratio"], 1.0)
+        with self.assertRaises(ValueError):
+            bgm.plan_chapter_transitions([("bad", -1.0, False)])
+        with self.assertRaises(ValueError):
+            bgm.plan_chapter_transitions(
+                self.XFADE_SEGMENTS, min_hard_cut_ratio=1.5)
+
+
+class ProceduralSfxTests(unittest.TestCase):
+    EXPECTED_NAMES = (
+        "whoosh_soft", "pop_crisp", "tick_mech", "thud_low",
+        "camera_whoosh", "card_pop", "node_tick", "alert_buzz",
+        "insight_chime", "counter_rise",
+    )
+    EXPECTED_MS = {
+        "whoosh_soft": 190, "pop_crisp": 95, "tick_mech": 85, "thud_low": 180,
+        "camera_whoosh": 180, "card_pop": 90, "node_tick": 75, "alert_buzz": 190,
+        "insight_chime": 210, "counter_rise": 200,
+    }
+
+    def test_generates_ten_hermetic_mono_48k_wavs_deterministically(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "sfx"
+            written = bgm.generate_procedural_sfx(out)
+            self.assertEqual(
+                [p.name for p in written],
+                [f"{name}.wav" for name in self.EXPECTED_NAMES])
+            for path in written:
+                name = path.stem
+                with wave.open(str(path), "rb") as wf:
+                    self.assertEqual(wf.getnchannels(), 1)
+                    self.assertEqual(wf.getsampwidth(), 2)
+                    self.assertEqual(wf.getframerate(), 48000)
+                    frames = wf.getnframes()
+                expected_ms = self.EXPECTED_MS[name]
+                self.assertEqual(frames, int(48000 * expected_ms / 1000.0))
+                self.assertGreater(path.stat().st_size, 1000)
+            second = Path(td) / "sfx2"
+            bgm.generate_procedural_sfx(second)
+            for name in self.EXPECTED_NAMES:
+                self.assertEqual(
+                    (out / f"{name}.wav").read_bytes(),
+                    (second / f"{name}.wav").read_bytes())
+        with self.assertRaises(ValueError):
+            bgm.procedural_sfx_samples("not_a_cue")
+
+
+class SfxResolutionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.sfx_dir = self.root / "sfx"
+        bgm.generate_procedural_sfx(self.sfx_dir)
+
+    def test_semantic_aliases_and_legacy_fallback_resolve_inside_explicit_root(self):
+        resolve = bgm.resolve_sfx_asset
+        self.assertEqual(
+            resolve("camera_whoosh", fallback_sfx_dir=self.sfx_dir),
+            (self.sfx_dir / "camera_whoosh.wav").resolve())
+        self.assertEqual(
+            resolve("whoosh", fallback_sfx_dir=self.sfx_dir),
+            (self.sfx_dir / "camera_whoosh.wav").resolve())
+        self.assertEqual(
+            resolve("success", fallback_sfx_dir=self.sfx_dir),
+            (self.sfx_dir / "insight_chime.wav").resolve())
+        self.assertEqual(
+            resolve("POP", fallback_sfx_dir=self.sfx_dir),
+            (self.sfx_dir / "card_pop.wav").resolve())
+        self.assertEqual(
+            resolve("tick_mech", fallback_sfx_dir=self.sfx_dir),
+            (self.sfx_dir / "tick_mech.wav").resolve())
+        legacy_only = self.root / "legacy_only"
+        legacy_only.mkdir()
+        (legacy_only / "whoosh_soft.wav").write_bytes(
+            (self.sfx_dir / "whoosh_soft.wav").read_bytes())
+        self.assertEqual(
+            resolve("camera_whoosh", fallback_sfx_dir=legacy_only),
+            (legacy_only / "whoosh_soft.wav").resolve())
+        lib_only = self.root / "lib_only"
+        (lib_only / "sfx").mkdir(parents=True)
+        (lib_only / "sfx" / "card_pop.wav").write_bytes(
+            (self.sfx_dir / "card_pop.wav").read_bytes())
+        self.assertEqual(
+            resolve("card_pop", library_dir=lib_only),
+            (lib_only / "sfx" / "card_pop.wav").resolve())
+
+    def test_manifest_sfx_map_resolves_and_refuses_path_escape(self):
+        lib = self.root / "lib"
+        target = lib / "custom" / "swoosh.wav"
+        _tiny_wav(target)
+        _tiny_wav(self.root / "outside.wav")
+        (lib / "manifest.json").write_text(json.dumps({
+            "sfx": {
+                "camera_whoosh": {"file": "custom/swoosh.wav"},
+                "alert_buzz": {"file": "../outside.wav"},
+            },
+        }), encoding="utf-8")
+        self.assertEqual(
+            bgm.resolve_sfx_asset("camera_whoosh", library_dir=lib),
+            target.resolve())
+        empty = self.root / "empty"
+        empty.mkdir()
+        self.assertIsNone(bgm.resolve_sfx_asset(
+            "alert_buzz", library_dir=lib, fallback_sfx_dir=empty))
+
+    def test_unsafe_names_and_missing_cues_return_none(self):
+        empty = self.root / "empty"
+        empty.mkdir()
+        for bad in ("", "   ", "../outside", "../../etc/passwd",
+                    "camera/whoosh", "whoosh.wav"):
+            self.assertIsNone(bgm.resolve_sfx_asset(
+                bad, library_dir=empty, fallback_sfx_dir=empty))
+        self.assertIsNone(bgm.resolve_sfx_asset(
+            "alert_buzz", library_dir=empty, fallback_sfx_dir=empty))
+        self.assertIsNone(bgm.resolve_sfx_asset(
+            "totally_unknown", fallback_sfx_dir=empty))
+        bad_manifest = self.root / "bad_manifest"
+        bad_manifest.mkdir()
+        (bad_manifest / "manifest.json").write_text("{not json", encoding="utf-8")
+        self.assertIsNone(bgm.resolve_sfx_asset(
+            "card_pop", library_dir=bad_manifest, fallback_sfx_dir=empty))
+
+
+class AudioLibraryIndexTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.lib = self.root / "audio_library"
+        (self.lib / "bgm").mkdir(parents=True)
+
+    def _write_manifest(self, rows):
+        (self.lib / "manifest.json").write_text(
+            json.dumps({"bgm_tracks": rows}), encoding="utf-8")
+
+    def test_index_rejects_synthetic_pending_missing_and_sha_mismatch(self):
+        _tiny_wav(self.lib / "bgm" / "real.wav")
+        _tiny_wav(self.lib / "bgm" / "fake.wav")
+        _tiny_wav(self.lib / "bgm" / "pending.wav")
+        _tiny_wav(self.lib / "bgm" / "mismatch.wav")
+        real_bytes = (self.lib / "bgm" / "real.wav").read_bytes()
+        self._write_manifest([
+            {"id": "bgm-synth", "file": "bgm/fake.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "synthetic": True, "moods": ["focused"]},
+            {"id": "bgm-real", "file": "bgm/real.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "synthetic": False, "moods": ["focused"],
+             "sha256": hashlib.sha256(real_bytes).hexdigest()},
+            {"id": "bgm-pending", "file": "bgm/pending.wav",
+             "rights_state": "PENDING_HUMAN_REVIEW", "license": "CC0",
+             "moods": ["focused"]},
+            {"id": "bgm-missing", "file": "bgm/missing.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "moods": ["focused"]},
+            {"id": "bgm-mismatch", "file": "bgm/mismatch.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "sha256": "0" * 64, "moods": ["focused"]},
+            {"id": "bgm-nolicense", "file": "bgm/real.wav",
+             "rights_state": "CLEARED_LOCAL", "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["schema"], bgm.SCHEMA)
+        self.assertEqual(index["state"], "READY")
+        self.assertEqual(index["usable_count"], 1)
+        self.assertEqual(index["total_count"], 6)
+        by_id = {row["asset_id"]: row for row in index["tracks"]}
+        self.assertEqual(by_id["bgm-synth"]["rights_state"], "REJECTED_SYNTHETIC")
+        self.assertFalse(by_id["bgm-synth"]["usable"])
+        self.assertTrue(by_id["bgm-real"]["usable"])
+        self.assertEqual(by_id["bgm-real"]["integrated_lufs"], -20.0)
+        self.assertFalse(by_id["bgm-pending"]["usable"])
+        self.assertFalse(by_id["bgm-missing"]["usable"])
+        self.assertFalse(by_id["bgm-mismatch"]["usable"])
+        self.assertTrue(any("sha256" in r for r in by_id["bgm-mismatch"]["reasons"]))
+        self.assertEqual(by_id["bgm-nolicense"]["rights_state"], "PENDING_HUMAN_REVIEW")
+        self.assertFalse(by_id["bgm-nolicense"]["usable"])
+        selection = bgm.select_track(
+            index, account_slug="x-superplay-future-intelligence")
+        self.assertEqual(selection["state"], "SELECTED")
+        self.assertEqual(selection["selected"]["asset_id"], "bgm-real")
+
+    def test_index_marks_missing_sha256_as_pending_human_review(self):
+        _tiny_wav(self.lib / "bgm" / "nosha.wav")
+        self._write_manifest([
+            {"id": "bgm-nosha", "file": "bgm/nosha.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["usable_count"], 0)
+        row = index["tracks"][0]
+        self.assertEqual(row["asset_id"], "bgm-nosha")
+        self.assertEqual(row["rights_state"], "PENDING_HUMAN_REVIEW")
+        self.assertFalse(row["usable"])
+        self.assertTrue(any("sha256" in r for r in row["reasons"]))
+
+    def test_index_refuses_path_escape_and_requires_explicit_root(self):
+        outside = _tiny_wav(self.root / "outside.wav")
+        self._write_manifest([
+            {"id": "escape-rel", "file": "../outside.wav",
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "moods": ["focused"]},
+            {"id": "escape-abs", "file": str(outside),
+             "rights_state": "CLEARED_LOCAL", "license": "CC0",
+             "moods": ["focused"]},
+        ])
+        index = bgm.index_audio_library(self.lib, measure=_measure)
+        self.assertEqual(index["state"], "NO_LICENSED_TRACK")
+        self.assertEqual(index["usable_count"], 0)
+        self.assertEqual(index["tracks"], [])
+        self.assertNotIn("contentops.audio-library/v1", json.dumps(index))
+        empty = self.root / "empty"
+        empty.mkdir()
+        missing = bgm.index_audio_library(empty, measure=_measure)
+        self.assertEqual(missing["state"], "NO_LOCAL_TRACKS")
+        self.assertEqual(missing["usable_count"], 0)
+        with self.assertRaises(TypeError):
+            bgm.index_audio_library()
+
+
+class CatalogNonInterferenceTests(unittest.TestCase):
+    def test_bgm_planner_declares_no_second_audio_library_catalog(self):
+        source = Path(bgm.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("contentops.audio-library/v1", source)
+        self.assertFalse(hasattr(bgm, "AUDIO_LIB_SCHEMA"))
+        catalog = json.loads(
+            (ROOT / "config" / "media" / "bgm-library.json").read_text(encoding="utf-8"))
+        self.assertEqual(catalog["schema"], "contentops.bgm-library/v1")
+        self.assertEqual(
+            [track["id"] for track in catalog["tracks"]],
+            ["the-king", "winning-game", "among-the-stars", "lifetime", "coming-days"])
+        self.assertFalse((ROOT / "assets" / "audio_library" / "manifest.json").exists())
 
 
 if __name__ == "__main__":
