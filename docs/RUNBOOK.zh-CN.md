@@ -11,6 +11,7 @@ translation_status: synced
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
+> 最后验证：2026-12-26（#374 Easel 字幕字号覆盖，基于 `main` @ `01d89150`）。参见“本地字幕字号”：仅为本次 SRT 或镜头字幕选择基础字号。
 > 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。补充按账号浏览器 profile、`--account` / `--expect-account` 身份校验、`platform_delivery.py auth`、预览/尝试回执文件、`juejin_deliver.py --reconcile-draft`，以及 `gzh_workflow_run.py` / `x_longform.py --sync-draft` 的转发入口。
 > 最后验证：2026-12-26（#320 离线 ASR 边界，基于 `main` @ `2f5d5987`）。账号绑定的自动产线不沿用缺失的 ASR 证据，配置凭据也不是外发授权。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
@@ -63,6 +64,10 @@ bootstrap 只写入当前引擎在 pin 注册表中声明的根目录（v0.3.0�
 ```powershell
 python scripts/verify_easel_runtime.py --resolve-tag
 ```
+
+### 本地字幕字号
+
+用 `python scripts/assemble_easel.py <project> --workbench-runtime --sub-size 42` 可调整本次 SRT/镜头字幕的基础字号（以输出画布像素计；42 是示例，不是通用推荐）。不指定沿用短边的 5%；显式取值为 1 到短边四分之一，原有长句适配不变。作者 ASS 请直接修改样式；同时传字号会被拒绝。实际按目标尺寸看最长那句及原画底部文字，字号本身不能保证可读或不遮挡。
 
 ## 3. 创建新项目
 
@@ -634,3 +639,14 @@ media-use 演示通过另一套已验证的 Easel 运行时合成。演示成功
 原生改写离线交付：native_editorial_draft.py approve 后 export（见 EDITORIAL-OPS.md）；人工复核实际预览，检查证据与素材，不发布。
 
 本地生命周期：editorial_lifecycle.py init/status；工作台可选 --metrics-dir .local/platform-learning 展示同一视图。见 EDITORIAL-OPS.md。
+
+### 受限安全分流（#314）
+
+| 证据 | 能证明什么 | 谁负责跟进 |
+|---|---|---|
+| ContentOps 仓规 CI | 该版本的仓库治理结果，不等于安全处置结案 | CI 维护者 |
+| 单独获权的 Workbench 检查或托管告警 | 声明范围内存在信号，不等于确认或与 CI 等价 | 仓库安全维护者 |
+
+在现有受限事件记录或权限受控的告警界面记录准确提交、获批准检查及其版本、范围和受限证据引用。范围或状态未证实就记 UNKNOWN。只有安全维护者明确确认同一不透明案号时，才归并，并保留受限的各项观察，不按类别、数量或措辞归并。例如 A、B 归入同一已确认案号；C 同类别但案号不同，D 尚未确认案号，均须独立保留。这只是抽象示例，不是扫描结果。
+
+安全维护者负责分派和复验。确认夹具后的例外须经最小授权并明确复验时间，不降低阈值；确认事件按现行获权响应流程处理。公开只报聚合处置状态（夹具、受限调查、已处置、未知），不报告案号、位置、数值或原始输出。本次不扫描、不处置、不改豁免或托管设置。参考 [GitHub 告警](https://docs.github.com/zh/code-security/concepts/secret-security/about-alerts)、[GitLab 工程流程](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/)和[华为云告警处置](https://support.huaweicloud.com/intl/zh-cn/usermanual-dsc/dsc_01_4394.html)。

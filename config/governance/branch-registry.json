@@ -586,10 +586,26 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/428-mainline-delivery-recut",
+      "pr": 435,
+      "created": "2026-12-26",
+      "purpose": "mainline re-cut of historical PR #428 onto e1e9ed6d after #429, delivered as draft PR #435: port unique diff f3092494..73e253d1 (Toutiao gate_dict fix + offline 7-platform E2E suite, platform_audit O(K) DSA, single-pass preflight/single-read research, operations/theme/article DSA + shared Chromium session, shared delivery_runner seam, two-axis review fixes, Windows receipt path + precomputed root resolve) without #427 style/layout or an AI Hero .scratch/docs/agents workflow ledger; local candidate pending coordinator review",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
       "name": "fix/320-offline-boundary-governed",
       "pr": 430,
       "created": "2026-12-26",
       "purpose": "offline ASR boundary for #320 only: disable the default online narration backcheck, keep missing detector evidence as SKIPPED with manual listening required, and stop account-bound automated review without detector evidence; draft PR #430 at 7f12e028; status=merged records the branch disposition on eventual landing per the schema note, conditional on PR #430 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/easel-subtitle-size-override",
+      "pr": 374,
+      "created": "2026-12-20",
+      "purpose": "Restore one explicit Easel adapter subtitle size for #292, preserve defaults and authored ASS; no engine or media release change.",
       "status": "merged",
       "expires": "2027-01-25"
     },
@@ -616,6 +632,22 @@
       "purpose": "reviewed video selection for #300: pack and handoff pinned to the STRICT production target and its CURRENT PASS QC SHA-256, named human review bound to the exact video_target/video_sha256, missing/replaced/stale selections refused, blurred horizontal carrier diagnostic-only; draft PR #334; status=merged records the branch disposition on landing per the schema note, conditional on PR #334 actually landing on main",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/remotion-preflight-browser-readiness",
+      "pr": 368,
+      "created": "2026-12-20",
+      "purpose": "Report broken local browsers honestly in pinned Remotion preflight without changing any authorization",
+      "status": "merged",
+      "expires": "2027-01-25"
+    },
+    {
+      "name": "docs/314-restricted-security-triage",
+      "pr": 350,
+      "created": "2026-12-19",
+      "purpose": "Define restricted security triage evidence, responsibility and aggregate reporting (Refs #314).",
+      "status": "merged",
+      "expires": "2027-01-18"
     }
   ]
 }
