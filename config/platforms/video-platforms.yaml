@@ -225,10 +225,13 @@ platforms:
     publish_semantics: immediate
     note: >-
       The account DNA wants a longer horizontal cut (1920x1080) for B站. The
-      vertical delivery convention does not describe that second product. A
-      native 1920x1080 cut must be selected explicitly, with the project native
-      relayout contract, its storyboard geometry QC and review of the same
-      decoded file. A blurred-pad carrier does not satisfy this gate.
+      vertical delivery convention does not describe that second product. This
+      slice adds no renderer and no actual 16:9 media: the native 1920x1080 cut
+      must be supplied as an independently reviewed external selection, with
+      the project native relayout contract, its storyboard geometry QC and
+      human review of the same decoded file. Native end-to-end rendering
+      remains unverified here and no gate is relaxed. A blurred-pad carrier
+      remains diagnostic and does not satisfy this gate.
 
   - platform_id: kuaishou
     display_name: 快手
