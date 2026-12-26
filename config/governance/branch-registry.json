@@ -754,6 +754,14 @@
       "expires": "2027-01-25"
     },
     {
+      "name": "fix/312-measured-video-aspect",
+      "pr": 351,
+      "created": "2026-12-19",
+      "purpose": "Verify exact selected-video display ratio rather than guessing by coded orientation (Refs #312).",
+      "status": "active",
+      "expires": "2027-01-18"
+    },
+    {
       "name": "fix/294-native-audio-tail-20261220",
       "pr": 377,
       "created": "2026-12-20",
