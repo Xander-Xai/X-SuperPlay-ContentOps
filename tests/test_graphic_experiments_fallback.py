@@ -8,7 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -52,9 +52,15 @@ class GraphicExperimentTests(unittest.TestCase):
         self.m = self.base / "metrics"
         feedback.init_links(self.d)
         learning.initialize(self.m)
-        self.today = date(2026, 12, 24)
-        self.start = "2026-12-25"
-        self.end = "2026-12-31"
+        # Dates are relative to today (UTC) so the preregistration window
+        # ("start must not be in the past") never expires as the clock moves.
+        self.today = datetime.now(timezone.utc).date()
+        self.start_day = self.today + timedelta(days=1)
+        self.end_day = self.start_day + timedelta(days=6)
+        self.start = self.start_day.isoformat()
+        self.end = self.end_day.isoformat()
+        self.published_at = self.start_day.isoformat() + "T10:00:00+08:00"
+        self.observed_at = (self.start_day + timedelta(days=1)).isoformat() + "T10:00:00+08:00"
 
     def _kw(self, platform, account, **changes):
         kw = dict(experiment="gexp", account=account, platform=platform, topic="agent",
@@ -114,10 +120,10 @@ class GraphicExperimentTests(unittest.TestCase):
             row = dict(content_id=ident, post_url=url, platform="zhihu",
                        account_alias="x-superplay-1024", content_format="article", discovery_source="search",
                        topic_cluster="agent", experiment_id="gexp",
-                       published_at="2026-12-26T10:00:00+08:00", publish_status="reported_published")
+                       published_at=self.published_at, publish_status="reported_published")
             self._append_csv(self.m / "content-index.csv", learning.INDEX_COLUMNS, row)
             snap = {k: v for k, v in row.items() if k in learning.SNAPSHOT_COLUMNS}
-            snap.update(observed_at="2026-12-27T10:00:00+08:00", window="T+24H",
+            snap.update(observed_at=self.observed_at, window="T+24H",
                         metric_definition_version="native_v1", organic_paid="organic", data_access="available",
                         metric_source="native_manual", views_or_reads="200",
                         saves="5" if arm == "a" else "12")
