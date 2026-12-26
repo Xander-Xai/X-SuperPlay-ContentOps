@@ -79,6 +79,9 @@ EXCLUDE_DIRS = {
     "02-Runtime",      # will be archived in Commit 7
     "projects",        # checked separately below
     ".claude",         # local Claude state and worktrees
+    ".agents",         # local Codex/agent installed skills (gitignored)
+    ".scratch",        # local AI Hero specs, tickets, and spikes (gitignored)
+    ".x-superplay",    # local Dev-Workbench install receipts (gitignored)
 }
 
 

@@ -57,6 +57,9 @@ runtime-diagnostics/
 cookies/
 *.cookie.json
 .claude/
+.agents/
+.scratch/
+.x-superplay/
 .workbuddy/
 
 # Outputs / cache (build artifacts)

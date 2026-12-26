@@ -127,6 +127,9 @@ Tier-1 文档默认英文为原文、中文为 `.zh-CN.md` 镜像。**README 是
 ## Agent 规则
 
 - [../AGENTS.md](../AGENTS.md) — AI Agent 执行纪律
+- [agents/issue-tracker.md](agents/issue-tracker.md) — AI Hero 本地 Markdown 票据约定
+- [agents/triage-labels.md](agents/triage-labels.md) — AI Hero 规范分诊标签词汇表
+- [agents/domain.md](agents/domain.md) — AI Hero 领域文档消费约定（`GLOSSARY.md` + `docs/adr/`）
 
 ## 研究
 

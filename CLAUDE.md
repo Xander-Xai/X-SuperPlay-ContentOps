@@ -228,3 +228,29 @@ research:
 ```
 
 Always include `Refs #N` or `Closes #N`.
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown files under `.scratch/<feature>/` (with GitHub Issue cross-references). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`docs/GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain.md`.
+
+## 流程硬门禁与异常处理规则
+
+- **变更回流**：实现中发现 spec / ADR / 数据模型有误，禁止直接改代码跳过；先提出变更点及受影响票，经 Owner 确认并回写 spec / ADR 及受影响票后，再改代码。
+- **TDD 防作弊**：先展示失败测试输出，红灯确认后先 `git add tests/` 暂存；绿灯写完 `git diff tests/` 必须为空。未经批准禁止修改或削弱测试断言、禁止硬编码绕过真实逻辑。
+- **3 次熔断**：同一错误连续修复 3 轮未通过，停机汇报已试方案、根因判断与需拍板选项。
+- **Spike 隔离**：假设验证脚本放 `.scratch/spikes/`（已写入 `.gitignore`），不走 TDD、不污染正式代码，只回写实测结论。
+- **独立评审**：`code-review` 使用全新无历史上下文，仅对照 `git diff` 与 spec / `AGENTS.md` 红线双轴核验（Standards 轴与 Spec 轴分开报，静默缺失标红）。
+- **逃生舱**：改动少于 3 个文件且不改接口/数据模型的 bugfix，直接复现测试 → 修复 → 定向测试，不走完整流程。
+- **开发期安全**：只用脱敏 Fixture 与受限测试环境，禁止打印环境变量、接触生产数据或触发付费/自动发布。
+- **单票封顶**：单票超约 45 分钟未收尾，停工拆票。
+- **教练规矩**：每次开工先读 `docs/agents/` 配置、spec 与票状态再汇报下一步，不凭聊天记忆猜进度；一次只推进一张票，扩 scope 前先请示；汇报完成必须附实测证据，没跑写 `NOT_RUN`。
