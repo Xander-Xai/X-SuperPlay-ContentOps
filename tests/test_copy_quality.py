@@ -144,6 +144,42 @@ def test_report_states_it_is_not_a_verdict() -> None:
     assert "不是" in r["disclaimer"] and "播放量" in r["disclaimer"]
 
 
+def test_filler_phrase_detection_parity_across_multiple_phrases_and_lines() -> None:
+    lines = [
+        "你为什么总在写完才发现问题？",
+        "众所周知，需要注意的是，这套规则里 3 个检查点缺一不可。",
+        "这一行没有套话，只有具体路径 scripts/dev_check.py。",
+        "总的来说，事实上大家都知道，换句话说别跳过门禁。",
+        "关注我，下一条看实测。",
+    ]
+    r = copy_quality.diagnose(lines)
+    expected_hits = sorted({"众所周知", "需要注意的是", "总的来说", "事实上", "大家都知道", "换句话说"})
+    assert r["body"]["filler_hits"] == expected_hits, r["body"]
+    assert r["body"]["filler_lines"] == [2, 4], r["body"]
+    assert any("删除空洞套话：" + "、".join(expected_hits) in s for s in r["suggestions"]), r["suggestions"]
+
+    # Script-dict inputs produce identical filler detection.
+    r_dict = copy_quality.diagnose([{"narration": line} for line in lines])
+    assert r_dict["body"]["filler_hits"] == expected_hits
+    assert r_dict["body"]["filler_lines"] == [2, 4]
+    assert r_dict["score"] == r["score"]
+
+    # Clean script without any filler phrases produces empty hits and lines.
+    clean = copy_quality.diagnose([
+        "你花三天做的片子，为什么 30 秒就没人看？",
+        "先查前 3 秒钩子，再看 scripts/dev_check.py 的输出。",
+        "关注我，下一条拆分镜。",
+    ])
+    assert clean["body"]["filler_hits"] == []
+    assert clean["body"]["filler_lines"] == []
+    assert not any("删除空洞套话" in s for s in clean["suggestions"])
+
+    # Single-line script with filler preserves duplicated line numbering.
+    single = copy_quality.diagnose(["众所周知，你先看这 1 条结论。关注我。"])
+    assert single["body"]["filler_hits"] == ["众所周知"]
+    assert single["body"]["filler_lines"] == [1, 2]
+
+
 TESTS: List[Tuple[str, Callable[[], None]]] = [
     (name, obj) for name, obj in sorted(globals().items())
     if name.startswith("test_") and callable(obj)
