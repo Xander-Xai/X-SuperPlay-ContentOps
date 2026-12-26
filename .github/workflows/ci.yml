@@ -456,6 +456,9 @@ jobs:
       - name: Run current video audio contract tests
         run: python tests/test_current_video_audio_contract.py
 
+      - name: Run media probe cache tests
+        run: python tests/test_media_probe_cache.py
+
       # Eight VIDEO gates / six GRAPHIC_TEXT gates must pass before a producer
       # runs, including the signed pre-copy research gate. Also guards QC
       # receipts against a degraded overwrite.

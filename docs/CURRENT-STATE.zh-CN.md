@@ -8,6 +8,7 @@ translation_status: synced
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> 最后验证：2026-12-26。视频制作、质检和交接在进程内复用文件哈希和媒体探测；合成旁白直接读取 PCM WAV 时长。
 > 最后验证：2026-12-25（`bf1a62f2`）。视频链候选 #423，非 main：已离线验证账号目标分版与当前文件质检归属，B 站原生 1920×1080、抖音/视频号/小红书账号竖版各有独立静音诊断项目。不代表真人听审、作品审美或真实平台验收。
 > 最后验证：2026-12-24（`feat/x-articles-wechatsync-draft`，PR #420，已合入 `main` @ `bf1a62f2`）。新增 X Articles `wechatsync:x` 仅草稿同步、日计划首发/节奏字段（`graphic_daily.py`）、平台合规与时效台账（`graphic-platforms.yaml`）、离线通道预检（`platform_delivery.py health`），以及统一 `image_router`、`browser_runtime`、`creator_grill` 门禁、`batch_deliver.py --manifest` 与 `draft_attempts.py supersede`；掘金默认使用独立 profile（`.runtime/juejin-browser`），WeChatSync 启动前校验扩展 `>= 2.0.11`。实盘验收、掘金登录与 token 轮换仍为外部操作项。
 > 最后验证：2026-12-22，生产代码基线为 `main` @ `dc1620d5`。仓库验证与平台实跑验收分别记录。

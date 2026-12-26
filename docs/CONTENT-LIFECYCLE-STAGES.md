@@ -8,6 +8,7 @@
 
 > Status: reference — 2026-11-12.
 
+> Last verified: 2026-12-26. Local video QC shares media facts with packaging. Failed production restores the previous edition from the transaction journal, including on Windows paths above the legacy limit.
 > Last verified: 2026-12-25 (video-chain candidate #423, not merged). The existing VIDEO producer gains separately prepared platform-cut projects bound to the same approved source; M5 and standalone QC share the project lock. The stage order and the human-only publication boundary do not change.
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). Adds the `creator_grill` companion gate after `precopy-research` for new briefs/manifests, unified `image_router`, `batch_deliver.py --manifest`, and audited `draft_attempts.py supersede`; stage order and `DRAFT_ONLY` terminal state unchanged.
 > Last verified: 2026-12-22, `main` @ `b23c3870`. `PLATFORM_PACKAGING` uses seven `scripts/*_deliver.py` entries, `contentops.graphic-delivery-brief/v1`, and `draft_attempts`. Legacy `graphic_deliver.py` and `platform_delivery.py dispatch` are fail-closed.

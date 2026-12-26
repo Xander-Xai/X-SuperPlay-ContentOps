@@ -20,13 +20,19 @@ def markdown_quote_key(text: str) -> str:
     return " ".join(value.split())
 
 
-def quote_occurs(quote: str, text: str, path: str = "") -> bool:
+def is_markdown(path: str) -> bool:
+    return PurePosixPath(str(path).replace("\\", "/")).suffix.casefold() in (".md", ".markdown")
+
+
+def quote_occurs(quote: str, text: str, path: str = "", *,
+                 normalized_markdown: str | None = None) -> bool:
     """Check a literal quote, or a Markdown-rendered quote in a Markdown file."""
     if not quote or not text:
         return False
     if quote in text:
         return True
-    if PurePosixPath(str(path).replace("\\", "/")).suffix.casefold() not in (
-            ".md", ".markdown"):
+    if not is_markdown(path):
         return False
-    return markdown_quote_key(quote) in markdown_quote_key(text)
+    if normalized_markdown is None:
+        normalized_markdown = markdown_quote_key(text)
+    return markdown_quote_key(quote) in normalized_markdown

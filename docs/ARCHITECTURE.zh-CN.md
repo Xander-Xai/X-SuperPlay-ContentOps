@@ -9,6 +9,7 @@ translation_status: synced
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
 
+> 最后验证：2026-12-26。视频制作与质检在 `contentops.media.probe` 复用文件哈希和媒体事实；事务快照只在已经封存的副本之间共享硬链接。
 > 最后验证：2026-12-25。视频链候选 #423：同一获批母 Brief/Bundle 派生独立平台制作项目，由原适配回执索引。视频生产/质检共享项目 OS 锁并回滚旧审片记录；已有正式记录时独立质检只留隔离证据。不新增渲染引擎或外部写权限。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `src/contentops/graphic/image_router.py`、`src/contentops/graphic/browser_runtime.py`、`src/contentops/workflow/creator_grill.py`、`scripts/batch_deliver.py` 与 `scripts/draft_attempts.py`；掘金 profile 与 WeChatSync 隔离，旧批量/dispatch 保持失败即关闭。
 > 最后验证：2026-12-22，PR #404 (`28e1ef58`). 旧批量入口与 dispatch 保留门禁拒绝原因，门禁允许时也在传输前阻断。`graphic_specs` 分别读取 `pack_projection` 和 `native_format`，并提供 `allowed_accounts`。

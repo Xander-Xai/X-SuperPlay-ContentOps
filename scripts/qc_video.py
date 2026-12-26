@@ -17,12 +17,12 @@ Status: PASS / WARN / FAIL. FAIL -> final is not production-ready.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 
 from process_utils import hidden_run
 
@@ -32,6 +32,11 @@ for _candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(_candidate))
 
 from contentops.media.video_qc import primary_video_stream, video_timeline_check  # noqa: E402
+from contentops.media.probe import (  # noqa: E402
+    display_geometry as _display_geometry,
+    probe_media,
+    sha256_file as _file_sha256,
+)
 from contentops.media.real_source_duration import (  # noqa: E402
     BLOCKED as RSD_BLOCKED,
     PASS as RSD_PASS,
@@ -272,16 +277,9 @@ def audio_is_not_silence(path: Path) -> dict:
 
 
 def ffprobe_meta(path: Path) -> dict:
-    out = hidden_run(
-        ["ffprobe", "-v", "error", "-print_format", "json",
-         "-show_format", "-show_streams", str(path)],
-        timeout=30,
-    )
-    if out.returncode != 0:
-        return {}
     try:
-        return json.loads(out.stdout)
-    except Exception:
+        return probe_media(path, timeout=30).as_dict()
+    except (OSError, ValueError, TimeoutExpired):
         return {}
 
 
@@ -373,36 +371,10 @@ def _expected_canvas(project: Path) -> tuple[int, int, str]:
 
 
 def display_geometry(stream: dict) -> tuple[int, int]:
-    """Return the width/height a player shows, not the coded frame size.
-
-    Portrait phone video is normally stored landscape-coded with a 90-degree
-    display matrix, so coded dimensions alone would accept the exact portrait
-    source a 16:9 gate must reject. Non-square pixels are honoured too.
-    """
-    width = int(stream.get("width") or 0)
-    height = int(stream.get("height") or 0)
-    rotation = 0
-    for side in stream.get("side_data_list") or []:
-        if "rotation" not in side:
-            continue
-        try:
-            rotation = int(float(side["rotation"]))
-        except (TypeError, ValueError):
-            pass
-    if not rotation:
-        try:
-            rotation = int(float((stream.get("tags") or {}).get("rotate") or 0))
-        except (TypeError, ValueError):
-            pass
-    if rotation % 180:
-        width, height = height, width
-    numerator, _, denominator = str(stream.get("sample_aspect_ratio") or "1:1").partition(":")
-    try:
-        sar = float(numerator) / float(denominator)
-    except (TypeError, ValueError, ZeroDivisionError):
-        sar = 1.0
-    if sar > 0 and sar != 1.0:
-        width = int(round(width * sar))
+    """Retain the legacy dimensions-only helper for callers using unspecified SAR."""
+    if stream.get("sample_aspect_ratio") == "0:1":
+        stream = {**stream, "sample_aspect_ratio": "1:1"}
+    width, height, _ = _display_geometry(stream)
     return width, height
 
 
@@ -445,9 +417,12 @@ def _native_source_geometry_check(project: Path, storyboard: dict) -> dict:
         meta = ffprobe_meta(source_path)
         stream = next((row for row in meta.get("streams", [])
                        if row.get("codec_type") == "video"), {})
-        width, height = display_geometry(stream)
         checked += 1
-        if width <= 0 or height <= 0 or abs(width * 9 - height * 16) > 2:
+        try:
+            _, _, aspect = _display_geometry(stream)
+        except ValueError:
+            aspect = None
+        if aspect != "16:9":
             failed.append(index)
 
     ok = checked == len(shots) and not failed
@@ -462,7 +437,7 @@ def _native_source_geometry_check(project: Path, storyboard: dict) -> dict:
 
 
 def _canvas_checks(width: int, height: int, expected_w: int,
-                   expected_h: int, aspect: str) -> list[dict]:
+                   expected_h: int, aspect: str, *, display_aspect: str | None = None) -> list[dict]:
     """Exact dimensions and aspect are separate failure checks."""
     resolved = width == expected_w and height == expected_h
     if aspect == "16:9":
@@ -471,6 +446,8 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     else:
         aspect_ok = width > 0 and height > 0 and abs(width * 16 - height * 9) <= 2
         aspect_id = "aspect_ratio_9_16"
+    if display_aspect is not None:
+        aspect_ok = display_aspect == aspect
     return [
         {"id": "resolution", "ok": resolved,
          "severity": "PASS" if resolved else "FAIL",
@@ -481,7 +458,7 @@ def _canvas_checks(width: int, height: int, expected_w: int,
     ]
 
 
-def _subtitles_burned(video: Path, sb: dict) -> dict:
+def _subtitles_burned(video: Path, sb: dict, meta: dict) -> dict:
     """Decide whether subtitles are visible: a real subtitle stream, or burned in.
 
     A subtitle file existing next to the video is NOT evidence that anything is
@@ -489,7 +466,6 @@ def _subtitles_burned(video: Path, sb: dict) -> dict:
     middle of the video and check whether bright pixels appeared in the lower
     band (the subtitle zone) compared with the source frames' own brightness.
     """
-    meta = ffprobe_meta(video)
     for s in meta.get("streams", []):
         if s.get("codec_type") == "subtitle":
             return {"ok": True, "method": "subtitle_stream"}
@@ -508,11 +484,10 @@ def _subtitles_burned(video: Path, sb: dict) -> dict:
     # Sample several points, not just the midpoint: a single frame can land in a
     # gap between cues and wrongly report "no subtitles".
     # Examine the actual decoded canvas: a 16:9 source is not a 9:16 byte grid.
-    video_stream = next((stream for stream in meta.get("streams", [])
-                         if stream.get("codec_type") == "video"), {})
-    frame_w = int(video_stream.get("width") or 0)
-    frame_h = int(video_stream.get("height") or 0)
-    if frame_w <= 0 or frame_h <= 0:
+    video_stream = primary_video_stream(meta) or {}
+    try:
+        frame_w, frame_h, _ = _display_geometry(video_stream)
+    except ValueError:
         return {"ok": False, "method": "unknown", "note": "video geometry unavailable"}
     band_start = int(frame_h * 0.82) * frame_w
     expected = frame_w * frame_h
@@ -522,6 +497,7 @@ def _subtitles_burned(video: Path, sb: dict) -> dict:
             out = Path(td) / f"f{frac}.png"
             r = hidden_run(
                 ["ffmpeg", "-y", "-ss", f"{dur * frac:.2f}", "-i", str(video),
+                 "-map", f"0:{video_stream['index']}", "-vf", f"scale={frame_w}:{frame_h}",
                  "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", str(out)],
                 timeout=120,
             )
@@ -537,14 +513,6 @@ def _subtitles_burned(video: Path, sb: dict) -> dict:
     ok = best > 0.002
     return {"ok": ok, "method": "burned_in_scan",
             "note": f"max bright-pixel ratio across {samples} samples = {best:.5f}"}
-
-
-def _file_sha256(path: Path) -> str:
-    sha = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
 
 
 def _native_full_decode(path: Path, expected_sha: str) -> dict:
@@ -647,14 +615,16 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
     if not coverage["ok"]:
         return emit(checks)
 
-    width = video.get("width", 0)
-    height = video.get("height", 0)
+    try:
+        width, height, display_aspect = _display_geometry(video)
+    except ValueError:
+        width, height, display_aspect = 0, 0, None
     duration = coverage["media_end_s"] - coverage["media_start_s"]
     picture_duration = coverage["video_end_s"] - coverage["video_start_s"]
 
     # 4–5) native resolution and aspect, based on an explicit project target.
     checks.extend(_canvas_checks(
-        int(width or 0), int(height or 0), expected_w, expected_h, expected_aspect))
+        width, height, expected_w, expected_h, expected_aspect, display_aspect=display_aspect))
 
     # 6) duration
     checks.append(duration_check(project, picture_duration))
@@ -823,7 +793,7 @@ def _qc(project: Path, final: Path, receipts: Path, diagnostic: bool) -> dict:
         })
 
     # --- subtitles are burned in ---------------------------------------------
-    burned = _subtitles_burned(final, sb)
+    burned = _subtitles_burned(final, sb, meta)
     checks.append({
         "id": "subtitle_burned_or_track", "ok": burned["ok"],
         "severity": "WARN" if not burned["ok"] else "PASS",

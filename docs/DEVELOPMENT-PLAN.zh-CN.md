@@ -11,6 +11,7 @@ translation_status: synced
 > 基于里程碑执行。每个里程碑都有退出标准。
 >
 
+> 最后验证：2026-12-26。视频链第 02 项已实现共享媒体探测、文件哈希复用和 PCM 旁白快读，并用离线测试验证缓存失效与回滚。
 > 最后验证：2026-12-25。视频链候选 #423：已离线实现独立原生槽准备与生产/QC 协作恢复。下一步按槽聚合当前交付和运营状态，再做真实原创内容、动效/声音/字幕及本人实际账号审核；#199/#290 保持开放。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。WF-01..WF-17 整改与验收结论见 [GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md](GRAPHIC-WORKFLOW-REMEDIATION-2026-12-24.zh-CN.md)；剩余外部操作为扩展升级（`>= 2.0.11`）、桥接 token 轮换与掘金新 profile 登录/实盘回读。
 > 最后验证：2026-12-22，`main` @ `dc1620d5`。七平台的账号白名单与交付入口以[平台交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)为准。开放任务以 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues) 为准。

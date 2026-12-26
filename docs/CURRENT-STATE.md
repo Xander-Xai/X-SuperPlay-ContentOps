@@ -2,6 +2,7 @@
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
 
+> Last verified: 2026-12-26. Video production, QC and handoff reuse file digests and media facts within the process. Narration measures PCM WAV duration from the header.
 > Last verified: 2026-12-25 (`bf1a62f2`). Video-chain candidate #423, not main: native target scaffolding and current-file QC ownership have been exercised offline, with separate 1920x1080 Bilibili and portrait Douyin/Channels/Xiaohongshu diagnostic files according to the account. No real platform, human listening or works-quality acceptance is claimed.
 > Last verified: 2026-12-24 (`feat/x-articles-wechatsync-draft`, PR #420, now merged at `main` @ `bf1a62f2`). Adds X Articles draft-only sync (`wechatsync:x`), first-release distribution planning (`graphic_daily.py`), platform compliance/provenance ledger (`graphic-platforms.yaml`), offline channel health (`platform_delivery.py health`), and unified `image_router`, `browser_runtime`, `creator_grill` gate, `batch_deliver.py --manifest`, and `draft_attempts.py supersede`; isolates Juejin profile (`.runtime/juejin-browser`) and enforces WeChatSync extension `>= 2.0.11`. Live platform acceptance, Juejin login, and token rotation remain external operator steps.
 > Last verified: 2026-12-22 against production code on `main` at `dc1620d5`. Live platform acceptance is recorded separately from repository verification.

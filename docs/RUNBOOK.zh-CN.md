@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-26。`qc_video.py` 和 `video_deliver.py` 根据像素宽高比及旋转计算显示画幅；尺寸无法读取或旋转元数据冲突时拒绝通过。
 > 最后验证：2026-12-25。先查平台路由与项目适配，再走 STRICT 制作，最后仅对目标平台运行 video_deliver.py plan/pack。用本期签审的 script/platform-copy.json，详见[平台矩阵第 4 节](DUAL-LINE-PLATFORM-MATRIX.md)。本地包不是已投平台草稿。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py --manifest`、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与一次性重试 `scripts/draft_attempts.py supersede --attempt <sha> --reviewer <name> --reason <text> --confirm-no-draft`。`copy_review.py --batch` 已纳入 `x` 并支持同批 co-sign。
 > 更新：2026-12-24。图文批量审稿/交付现在消费统一计划、图片门禁和写作上下文回执；`scaffold`、`handoff-review`、`metrics-review` 采用显式预览/确认流程。本轮未实机验证代码；平台登录身份和草稿回读仍待实机确认。

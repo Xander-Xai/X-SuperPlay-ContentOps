@@ -4,6 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
+> 最后验证：2026-12-26。视频链候选 #423 的本地制作与交接复用媒体探测和文件哈希，PCM 旁白直接读取 WAV 头。
 > 最后验证：2026-12-25。视频链候选 #423（未合并）：`platform_adapt.py prepare` 为同一已批准母 Brief / Bundle 创建账号声明的独立平台项目。仍用 `make_content.py` / M5 生产、QC、人审与 `video_deliver.py` 本地交接，不开启自动发布。
 > 最后验证：2026-12-24（图文闭环整改分支，基于 `main` @ `63b46a20`）。新增 `scripts/batch_deliver.py`（支持 `--manifest`）、`scripts/creator_grill.py`、`scripts/graphic_image.py` 与 `scripts/draft_attempts.py supersede`；七平台仍走各自 `scripts/*_deliver.py`，旧 `graphic_deliver.py` 与 dispatch 保持失败即关闭。WeChatSync 扩展低于 `2.0.11` 时拒绝启动；掘金默认使用 `.runtime/juejin-browser`；注册表与人工发布边界不变。
 > 最后验证：2026-12-22，`main` @ `b23c3870`。交接用 `scripts/*_deliver.py` 与 `x_longform.py`。旧批量入口与 dispatch 失败即关闭（`DEPRECATED_ENTRY_POINT`）。X 仅人工。注册表仍为 1 `INTEGRATED` / 8 `PLANNED`。实账号回读为 `NOT_RUN`。

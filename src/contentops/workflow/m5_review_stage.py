@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from contentops.paths import relative_label
+from contentops.media.probe import sha256_file
 
 
 # The existing QUALITY-STANDARD 100-point scorecard, shared by M5 and its
@@ -39,7 +40,7 @@ def delivery_context(project: Path, root: Path) -> dict | None:
     from contentops.workflow.copy_review import film_fingerprint
 
     def sha(path: Path):
-        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        return sha256_file(path) if path.is_file() else None
 
     try:
         config = project / "project.yaml"
@@ -215,7 +216,7 @@ def local_audio_review_ready(review: dict, context: dict, video_sha: str) -> boo
 
 def platform_text_digest(project: Path) -> str | None:
     path = project / "script/platform-copy.json"
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    return sha256_file(path) if path.is_file() else None
 
 
 def current_quality_evidence(project: Path, target: str, video_sha: str) -> dict | None:

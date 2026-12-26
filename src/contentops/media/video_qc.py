@@ -50,11 +50,14 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from contentops.media.probe import display_geometry, probe_media  # noqa: E402
 
 __all__ = [
     "ASPECT_TOLERANCE",
@@ -204,11 +207,7 @@ def _run(
 
 
 def _probe(path: Path) -> Dict[str, Any]:
-    import json as _json  # noqa: PLC0415
-
-    from contentops.media.transport import ffprobe_json  # noqa: PLC0415
-
-    return ffprobe_json(path)
+    return probe_media(path).as_dict()
 
 
 #: ffprobe reports a comma-separated family, not one container. An MP4 written by
@@ -423,8 +422,12 @@ def measure_video(path) -> VideoTechnicalQC:
         result.reasons.append("file contains no video stream")
         return result
     result.codec = video.get("codec_name")
-    result.width = int(video.get("width") or 0)
-    result.height = int(video.get("height") or 0)
+    try:
+        result.width, result.height, ratio = display_geometry(video)
+    except ValueError:
+        result.reasons.append("decoded video display geometry is unavailable or conflicting")
+        return result
+    result.aspect_ratio = round(float(Fraction(ratio.replace(":", "/"))), 6)
     result.fps = _parse_rate(video.get("avg_frame_rate"))
     result.has_audio = audio is not None
     result.audio_codec = audio.get("codec_name") if audio else None
@@ -438,11 +441,6 @@ def measure_video(path) -> VideoTechnicalQC:
             result.duration_s = float(video["duration"])
         except (TypeError, ValueError):
             result.duration_s = None
-    if result.width and result.height:
-        result.aspect_ratio = round(result.width / result.height, 6)
-    if not result.width or not result.height:
-        result.reasons.append("decoded video has a zero dimension")
-        return result
     result.video_timeline = video_timeline_check(target, payload)
     if not result.video_timeline["ok"]:
         result.reasons.append(f"video timeline coverage failed: {result.video_timeline['code']}")

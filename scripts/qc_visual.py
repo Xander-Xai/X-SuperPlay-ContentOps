@@ -15,7 +15,6 @@ Usage:
 """
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -23,12 +22,15 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from subprocess import TimeoutExpired
 
 from process_utils import hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
+
+from contentops.media.probe import probe_media, sha256_file  # noqa: E402
 
 SAMPLE_FRACTIONS = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
 THUMB_W = 320
@@ -55,11 +57,7 @@ def file_sha256(path: Path) -> str | None:
     """Bind the QC receipt to the exact bytes it graded."""
     if not path.is_file():
         return None
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def technical_state(canonical_qc: dict) -> str:
@@ -99,13 +97,9 @@ def human_review_states(project: Path, video: Path | None = None) -> tuple[str, 
 
 
 def ffprobe_duration(path: Path) -> float:
-    r = hidden_run(
-        ["ffprobe", "-v", "error", "-show_format", "-print_format", "json", str(path)],
-        timeout=30,
-    )
     try:
-        return float(json.loads(r.stdout).get("format", {}).get("duration", 0))
-    except Exception:
+        return float(probe_media(path, timeout=30).format.get("duration", 0))
+    except (OSError, TypeError, ValueError, TimeoutExpired):
         return 0.0
 
 
@@ -375,13 +369,7 @@ def _shot_contact(project: Path, video: Path, storyboard_path: Path,
                 source_path = project / source_ref[len("project://"):]
             else:
                 source_path = ROOT / source_ref
-            source_digest = None
-            if source_path.is_file():
-                digest = hashlib.sha256()
-                with source_path.open("rb") as handle:
-                    for block in iter(lambda: handle.read(1 << 20), b""):
-                        digest.update(block)
-                source_digest = digest.hexdigest()
+            source_digest = file_sha256(source_path)
             shot_id = shot.get("shot_id") or f"shot-{index + 1:03d}"
             content_delta, content_mae = (None, None)
             if extracted and previous_frame is not None:

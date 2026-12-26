@@ -2,6 +2,7 @@
 
 [English](QUALITY-STANDARD.md) | [简体中文](QUALITY-STANDARD.zh-CN.md)
 
+> Last verified: 2026-12-26. Video QC checks the exact display ratio from coded dimensions, sample aspect ratio and rotation. Missing dimensions or conflicting rotation metadata fail the check.
 > Last verified: 2026-12-25. A canonical PASS now identifies the selected file bytes. A decodable file and a matching display ratio are technical checks, not an editorial, listening, or platform acceptance.
 > Last verified: 2026-12-13 — no new score item; a failed or unknown paid request can no longer be silently re-created, and success is recorded only with a durable artifact (native T2A) or an intact task reference (H3).
 > Last verified: 2026-12-12 (integration branch) — added no new quality score item; three hard gate behaviours were tightened: a human-rejected derived asset is `REJECTED` before the derived short-circuit, media type is verified from the file (image sniff / ffprobe) so a mislabeled file cannot pass, and each evidence beat writes its own receipt.

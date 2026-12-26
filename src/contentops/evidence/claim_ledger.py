@@ -16,12 +16,15 @@ Rules, deliberately strict:
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Sequence
+from typing import Any, Dict, Iterable, List, Mapping
 
-from .source_artifact import SourceArtifact
-from .text_matching import quote_occurs
+from contentops.media.probe import FileKey, HashCache, file_key, sha256_file
+
+from . import text_matching
+from .source_artifact import SourceArtifact, TEXT_SUFFIXES
 
 CLAIM_SCHEMA = "contentops.claim-ledger/v1"
 
@@ -96,6 +99,8 @@ class ClaimLedger:
     def verify(self, artifacts: Mapping[str, SourceArtifact], repo_root: Path) -> List[str]:
         """Return every problem. An empty list means each claim is supported."""
         problems: List[str] = []
+        documents: dict[tuple[FileKey, str], tuple[str, str, str | None]] = {}
+        hashes = HashCache()
         for claim in self.claims:
             quoted = False
             for artifact_id in claim.artifacts:
@@ -103,16 +108,17 @@ class ClaimLedger:
                 if artifact is None:
                     problems.append(f"{claim.id}: unknown artifact {artifact_id}")
                     continue
-                if not artifact.verify_bytes(repo_root):
+                digest, text, normalized = _document(artifact.path, repo_root, documents, hashes)
+                if digest != artifact.sha256:
                     problems.append(f"{claim.id}: artifact {artifact_id} bytes changed")
                 if not artifact.evidence_capable:
                     problems.append(
                         f"{claim.id}: artifact {artifact_id} has permission "
                         f"{artifact.permission} and cannot back a claim"
                     )
-                text = artifact.text(repo_root)
                 matching = [q for q in claim.quotes
-                            if quote_occurs(q, text or "", artifact.path)]
+                            if text_matching.quote_occurs(q, text, artifact.path,
+                                                          normalized_markdown=normalized)]
                 if matching:
                     quoted = True
             if not quoted:
@@ -129,3 +135,30 @@ class ClaimLedger:
 
     def as_dict(self) -> Dict[str, Any]:
         return {"schema": CLAIM_SCHEMA, "claims": [claim.as_dict() for claim in self.claims]}
+
+
+def _document(relative: str, root: Path,
+              documents: dict[tuple[FileKey, str], tuple[str, str, str | None]],
+              hashes: HashCache) -> tuple[str, str, str | None]:
+    path = root / relative
+    if not path.is_file():
+        return "", "", None
+    key = file_key(path)
+    suffix = path.suffix.casefold()
+    entry = (key, suffix)
+    if entry not in documents:
+        text = ""
+        if suffix in TEXT_SUFFIXES:
+            raw = path.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            try:
+                text = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            except UnicodeDecodeError:
+                pass
+        else:
+            digest = sha256_file(path, hashes)
+        if file_key(path) != key:
+            raise OSError(f"evidence changed while reading: {path}")
+        normalized = text_matching.markdown_quote_key(text) if text and text_matching.is_markdown(relative) else None
+        documents[entry] = digest, text, normalized
+    return documents[entry]

@@ -1,5 +1,6 @@
 # ASR Backcheck
 
+> Last verified: 2026-12-26. M5 reads PCM WAV duration and sample rate directly from the header before binding narration to the existing ASR evidence.
 > Last verified: 2026-12-25, Draft #423 (not main), AB07. Explicit pinned
 > local detector adapter and current review gate verified by offline protocol /
 > metadata fixtures only. The Dot host has no installed Whisper executable or

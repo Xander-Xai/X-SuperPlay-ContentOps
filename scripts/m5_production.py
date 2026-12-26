@@ -37,6 +37,7 @@ from process_utils import hidden_run, python_executable  # noqa: E402
 
 from contentops.evidence import ClaimLedger, build_artifacts  # noqa: E402
 from contentops.paths import relative_label, resolve_label  # noqa: E402
+from contentops.media.probe import probe_media, sha256_file as _sha256  # noqa: E402
 from contentops.content_kernel.handoff import (  # noqa: E402
     VIDEO,
     HandoffError,
@@ -51,6 +52,7 @@ from contentops.media.rights_gate import (  # noqa: E402
 )
 from contentops.workflow import copy_review  # noqa: E402
 from contentops.workflow.m5_stage_runner import RunContext  # noqa: E402
+from contentops.workflow.m5_asset_stage import AssetChecks  # noqa: E402
 
 RUN_SCHEMA = "contentops.m5-run/v1"
 SCRIPT_SCHEMA = "contentops.m5-script/v1"
@@ -59,14 +61,6 @@ SILENCE_SECONDS = 0.28
 
 class M5Blocked(RuntimeError):
     """A stage refused to continue; the run records the reason."""
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _select_motion_backend(shot: Dict[str, Any], default: Optional[str]) -> Optional[str]:
@@ -236,28 +230,25 @@ def _resolve_narration_defaults(project_config: Dict[str, Any]) -> Dict[str, Opt
 
 
 def _duration(path: Path) -> float:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
+    from contentops.workflow.m5_narration_stage import audio_metadata
+
     try:
-        return float((proc.stdout or "").strip())
-    except ValueError:
+        duration, _ = audio_metadata(path)
+    except (OSError, ValueError):
+        duration = None
+    if duration is None:
         raise M5Blocked(f"cannot measure duration of {path}")
+    return duration
 
 
 def _audio_sample_rate(path: Path) -> int:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0",
-         "-show_entries", "stream=sample_rate", "-of", "default=nw=1:nk=1", str(path)],
-        timeout=60,
-    )
+    from contentops.workflow.m5_narration_stage import audio_metadata
+
     try:
-        rate = int((proc.stdout or "").strip())
-    except ValueError:
-        rate = 0
-    if rate <= 0:
+        _, rate = audio_metadata(path)
+    except (OSError, ValueError):
+        rate = None
+    if rate is None or rate <= 0:
         raise M5Blocked(f"cannot read audio sample rate of {path}")
     return rate
 
@@ -386,14 +377,15 @@ def stage_media_use(project: Path, config: Dict[str, Any], *, adapter: Any = Non
     )
 
 
-def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None, *,
+                 asset_checks: AssetChecks | None = None) -> Dict[str, Any]:
     """Backward-compatible M5 asset stage using the existing evidence and rights gates."""
     from contentops.workflow.m5_asset_stage import stage_assets as verify_assets
 
     return verify_assets(
         project, extra_assets=extra_assets, repo_root=ROOT, blocked_error=M5Blocked,
         file_sha=_sha256, validate_rights=validate_declared_asset,
-        rights_error_type=RightsError, write_json=_write_json)
+        rights_error_type=RightsError, write_json=_write_json, asset_checks=asset_checks)
 
 
 def stage_claims(project: Path, artifacts: Dict[str, Any]) -> Dict[str, Any]:
@@ -744,20 +736,15 @@ def stage_visual_qc(project: Path, slug: str) -> Dict[str, Any]:
 
 
 def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return _sha256(path)
 
 
 def _has_audio(video: Path) -> bool:
-    proc = hidden_run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
-         "stream=codec_type", "-of", "csv=p=0", str(video)],
-        timeout=60,
-    )
-    return "audio" in (proc.stdout or "")
+    try:
+        return any(stream.get("codec_type") == "audio"
+                   for stream in probe_media(video, timeout=60).streams)
+    except (OSError, ValueError):
+        return False
 
 
 def _read_json_or_none(path: Path) -> Optional[Dict[str, Any]]:
@@ -1021,7 +1008,9 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             claims = run_stage("claims", stage_claims, project, sources["artifacts"])
             stages["claims"] = {"count": claims["count"]}
             script_payload = _load_script(project)
-            assets = run_stage("assets", stage_assets, project, extra_assets=media["assets"])
+            asset_checks = AssetChecks()
+            assets = run_stage("assets", stage_assets, project, extra_assets=media["assets"],
+                               asset_checks=asset_checks)
             stages["assets"] = {"count": len(assets)}
             script = run_stage("script", stage_script, project, claims["ledger"], assets)
             stages["script"] = {"lines": script["lines"]}
@@ -1065,7 +1054,7 @@ def build(project: Path, *, skip_compose: bool = False, media_adapter: Any = Non
             if motion["state"] != "NOT_CONFIGURED":
                 stages["motion"] = motion
                 assets = run_stage("motion_assets", stage_assets, project,
-                                   extra_assets=media["assets"])
+                                   extra_assets=media["assets"], asset_checks=asset_checks)
                 stages["assets"] = {"count": len(assets)}
             subtitles = run_stage("subtitles", stage_subtitles, project, script["script"], narration)
             stages["subtitles"] = {"cues": subtitles["cues"]}

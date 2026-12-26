@@ -40,7 +40,6 @@ Honesty rules baked in
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -57,6 +56,11 @@ for candidate in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(candidate))
 
 from contentops.accounts import load_account  # noqa: E402
+from contentops.media.probe import (  # noqa: E402
+    display_geometry as _strict_display_geometry,
+    probe_media,
+    sha256_file as _sha256,
+)
 from contentops.media.qc_canonical import (  # noqa: E402
     CURRENCY_CURRENT, QC_CANONICAL_SCHEMA, matches_graded_video,
 )
@@ -114,14 +118,6 @@ def _stamp() -> str:
 
 def _emit(payload: dict[str, Any]) -> None:
     print(json.dumps(payload, ensure_ascii=False, indent=2))
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _project_yaml(project_dir: Path) -> dict[str, Any]:
@@ -245,34 +241,10 @@ def _stream_duration(stream: dict[str, Any], fallback: float) -> float:
     return duration if 0 < duration < float("inf") else fallback
 
 
-def _strict_display_geometry(stream: dict[str, Any]) -> tuple[int, int, str]:
-    """Get an exact display ratio; integer display pixels are only descriptive."""
-    width, height = int(stream["width"]), int(stream["height"])
-    raw = stream.get("sample_aspect_ratio")
-    sar = Fraction(1) if raw in (None, "", "N/A") else Fraction(str(raw).replace(":", "/"))
-    if min(width, height) <= 0 or sar <= 0:
-        raise ValueError("unknown geometry")
-    rotation = next((row["rotation"] for row in stream.get("side_data_list") or []
-                     if isinstance(row, dict) and "rotation" in row), None)
-    if rotation is None:
-        rotation = (stream.get("tags") or {}).get("rotate", 0)
-    rotation = Fraction(str(rotation))
-    if rotation % 90:
-        raise ValueError("unsupported display rotation")
-    display_w, display_h = width * sar, Fraction(height)
-    if rotation % 180:
-        display_w, display_h = display_h, display_w
-    dar = display_w / display_h
-    if min(round(display_w), round(display_h)) <= 0:
-        raise ValueError("unknown display size")
-    return round(display_w), round(display_h), f"{dar.numerator}:{dar.denominator}"
-
-
 def _probe(path: Path) -> dict[str, Any]:
-    from qc_video import ffprobe_meta
     from contentops.media.video_qc import primary_video_stream, video_timeline_check
     try:
-        payload = ffprobe_meta(path)
+        payload = probe_media(path, timeout=30).as_dict()
         stream = primary_video_stream(payload)
         if stream is None:
             raise ValueError("no display video")

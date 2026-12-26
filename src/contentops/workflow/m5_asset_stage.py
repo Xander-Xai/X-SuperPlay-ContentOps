@@ -8,14 +8,25 @@ writing are delegated to the exact existing dependencies, not copied.
 from __future__ import annotations
 
 import json
+from copy import deepcopy
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+from contentops.media.probe import FileKey, file_key
+
+
+@dataclass
+class AssetChecks:
+    """Successful in-run checks for assets with self-contained ownership."""
+
+    reusable: dict[str, tuple[FileKey, Dict[str, Any]]] = field(default_factory=dict)
 
 
 def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]] = None, *,
                  repo_root: Path, blocked_error: type[Exception], file_sha: Any,
                  validate_rights: Any, rights_error_type: type[Exception],
-                 write_json: Any) -> Dict[str, Any]:
+                 write_json: Any, asset_checks: AssetChecks | None = None) -> Dict[str, Any]:
     """Check every declared visual against its recorded hash before it is used."""
     from contentops.media.local_assets import is_valid_local_preview_asset
     from contentops.media.media_paths import checked_asset_path
@@ -29,6 +40,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
         raise blocked_error("sources/assets.json is missing")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     verified = {}
+    reusable = {}
     problems = []
     generated = list((extra_assets or {}).values())
     declared = list(manifest.get("assets") or [])
@@ -42,6 +54,7 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
     selected_stock_ids=selected_ids(project) if any(stock_media.is_stock(row) for row in declared) else set()
     unused_stock=[]
     for asset in declared + generated:
+        asset_id = asset["id"]
         if raw_recording(asset):
             # The original is retained for traceable private provenance, not
             # part of the set of visuals the script is allowed to select.
@@ -62,13 +75,20 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
                 verify_registered(project,root,asset)
             elif recording_path(path,project):
                 raise ValueError("RECORDING_DERIVATIVE_REVIEW_REQUIRED")
+            reusable_owned = (asset_checks is not None
+                              and asset.get("permission") in {"OWNED", "CREATED_BY_OWNER"}
+                              and not asset.get("rights") and not stock_media.is_stock(asset)
+                              and not derivative_recording(asset))
+            identity = file_key(path) if reusable_owned else None
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
             reason = str(exc).split(":")[0]
             if reason == "unsafe asset reference":
                 reason = "path escapes the repository or declared project root"
             problems.append(f"{asset['id']}: {reason}")
             continue
-        actual = file_sha(path)
+        previous = asset_checks.reusable.get(asset_id) if reusable_owned else None
+        reused = previous is not None and previous == (identity, asset)
+        actual = asset["sha256"] if reused else file_sha(path)
         if actual in stock_hashes and not stock_media.is_stock(asset):
             problems.append(f"{asset['id']}: STOCK_ALIAS_REVIEW_REQUIRED")
             continue
@@ -77,6 +97,10 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
             continue
         if actual != asset.get("sha256"):
             problems.append(f"{asset['id']}: sha256 {actual[:12]} != recorded {str(asset.get('sha256'))[:12]}")
+            continue
+        if reused:
+            reusable[asset_id] = previous
+            verified[asset_id] = {**asset, "verified_sha256": actual}
             continue
         local_preview = is_valid_local_preview_asset(asset, project, repo_root)
         if (asset.get("permission") not in {"OWNED", "CREATED_BY_OWNER", "LICENSED"}
@@ -89,7 +113,9 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
             except rights_error_type as exc:
                 problems.append(f"{asset['id']}: {exc}")
                 continue
-        verified[asset["id"]] = {**asset, "verified_sha256": actual}
+        if identity is not None and file_key(path) == identity:
+            reusable[asset_id] = identity, deepcopy(asset)
+        verified[asset_id] = {**asset, "verified_sha256": actual}
     payload = {
         "schema": "contentops.m5-assets-check/v1",
         "ok": not problems,
@@ -101,4 +127,6 @@ def stage_assets(project: Path, extra_assets: Optional[Dict[str, Dict[str, Any]]
     write_json(project / "receipts" / "asset-manifest.json", payload)
     if problems:
         raise blocked_error("; ".join(problems[:4]))
+    if asset_checks is not None:
+        asset_checks.reusable = reusable
     return verified

@@ -11,8 +11,35 @@ import hashlib
 import json
 import os
 import shutil
+import wave
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from contentops.media.probe import probe_media
+
+
+def audio_metadata(path: Path) -> tuple[float | None, int | None]:
+    """Read PCM WAV headers, with the shared media probe for other audio."""
+    try:
+        with path.open("rb") as source, wave.open(source, "rb") as clip:
+            rate = clip.getframerate()
+            frames = clip.getnframes()
+            pcm_bytes = frames * clip.getsampwidth() * clip.getnchannels()
+            if source.tell() + pcm_bytes <= os.fstat(source.fileno()).st_size:
+                return round(frames / rate, 6), rate
+    except (wave.Error, EOFError):
+        pass
+    facts = probe_media(path, timeout=60)
+    audio = next((stream for stream in facts.streams if stream.get("codec_type") == "audio"), {})
+    try:
+        duration = float(facts.format["duration"])
+    except (KeyError, ValueError, TypeError):
+        duration = None
+    try:
+        rate = int(audio["sample_rate"])
+    except (KeyError, ValueError, TypeError):
+        rate = None
+    return duration, rate
 
 
 def text_sha(text: str) -> str:

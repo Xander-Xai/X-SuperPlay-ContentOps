@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 from contentops.easel.path_safety import is_linklike as _linklike  # noqa: E402
+from contentops.media.probe import sha256_file as _hash_file  # noqa: E402
 
 DEFAULT_SUB_FONT = "Noto Sans CJK SC"
 
@@ -1033,14 +1034,6 @@ def _run_impl(project: Path, out_name: str = "easel", *,
     }
 
 
-def _hash_file(path: Path) -> str:
-    sha = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
-
-
 def _candidate_input_path(value: str, project: Path, *, allow_declared_project_asset: bool = False) -> Path:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ValueError("empty or invalid media path")
@@ -1396,11 +1389,7 @@ def run(project: Path, out_name: str = "easel", *,
         video = None
     if video is not None and video.is_file():
         try:
-            sha = hashlib.sha256()
-            with video.open("rb") as source:
-                for block in iter(lambda: source.read(1024 * 1024), b""):
-                    sha.update(block)
-            digest = sha.hexdigest()
+            digest = _hash_file(video)
         except OSError:
             result = {"status": "BLOCKED", "reason": "candidate output could not be hashed"}
     if result.get("status") == "OK" and digest is None:

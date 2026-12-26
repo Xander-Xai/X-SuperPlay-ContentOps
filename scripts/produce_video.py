@@ -37,6 +37,7 @@ for item in (ROOT / "src", ROOT / "scripts"):
         sys.path.insert(0, str(item))
 
 import m5_production  # noqa: E402
+from contentops.media.probe import sha256_file as _hash_file  # noqa: E402
 
 RECEIPT = "produce-video.json"
 RAW_DRAFT_VERSION = "raw-draft-v7"
@@ -55,14 +56,6 @@ def _relative_to_root(path: Path) -> Path | None:
 
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def _hash_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _input_digest(project: Path, *, assets_dir: Path | None = None,
@@ -300,6 +293,7 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     visual_path = project / "receipts" / "visual-gate.json"
     if not video.is_file() or not report_path.is_file() or not visual_path.is_file():
         return None
+    video_sha = _hash_file(video)
     from contentops.workflow.m5_transaction import check_final
     from contentops.workflow.m5_review_stage import current_quality_evidence
     selected = f"project://final/{project.name}.mp4"
@@ -317,8 +311,8 @@ def _reusable(project: Path, digest: str, *, require_avatar: bool = False) -> di
     contact_sheet = project / "receipts" / "visual-contact-sheet.png"
     if (report.get("overall") != "PASS"
             or report.get("graded_target") != f"project://final/{project.name}.mp4"
-            or receipt.get("video_sha256") != _hash_file(video)
-            or visual.get("video_sha256") != _hash_file(video)
+            or receipt.get("video_sha256") != video_sha
+            or visual.get("video_sha256") != video_sha
             or visual.get("state") not in {"PASS", "WARN"}
             or contact_sheet_ref != "project://receipts/visual-contact-sheet.png"
             or not contact_sheet.is_file()):

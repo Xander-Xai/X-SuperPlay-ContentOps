@@ -2,6 +2,7 @@
 
 [English](PRD-EASEL-V030-FOUNDATION.en.md) | [简体中文](PRD-EASEL-V030-FOUNDATION.md)
 
+> Last verified: 2026-12-26. The adapter uses the shared hash reader to bind local candidates. Transactions can hardlink sealed snapshots and fall back to a copy.
 > Last verified: 2026-12-25. The frozen renderer remains unchanged. Its adapter stages and verifies a complete local candidate before replacing the prior output; reviewed platform handoff uses the selected film, not filename order.
 > Last verified: 2026-12-22 (PR-R2-2 delivery brief and gate unification). Re-checked `src/contentops/easel/pins.py` and `scripts/resolve_easel.py`: the active Easel engine root is now resolved from `runtime/easel-pins.json` (`pins.active_root`) by `scripts/gzh_deliver.py`, `scripts/production_gates.py`, `scripts/make_content.py`, `scripts/render_article.py` and `src/contentops/graphic/articles.py` instead of hardcoding `.runtime/easel` or `.runtime/easel-v030`; the pin and engine bytes are unchanged. Status stays **Proposed**.
 > Last verified: 2026-12-21 (7-platform convergence PR 1). Re-checked `platforms/delivery_gate.py` and `config/registry/platforms.json`: the six draft-writing graphic entrypoints call `delivery_gate.authorize_delivery` before `--execute`. The Easel runtime, pin and video delivery are unchanged. Status stays **Proposed**.

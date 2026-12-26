@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 import uuid
 
@@ -23,6 +22,7 @@ from contentops.easel.path_safety import is_linklike
 from contentops.easel.offline_task import (
     OfflineTaskError, _acquire_project_lock, _release_project_lock,
 )
+from contentops.media.probe import BLOCK_SIZE, file_key, sha256_file as _sha
 
 STATE_DIR = Path("work/video-transactions")
 ID = re.compile(r"^[0-9a-f]{32}$")
@@ -34,12 +34,14 @@ class VideoTransactionError(RuntimeError):
     pass
 
 
-def _sha(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+def _journal_io(path: Path) -> Path:
+    """Use extended Windows paths for journal names beyond legacy MAX_PATH."""
+    value = str(path)
+    if os.name != "nt" or value.startswith("\\\\?\\") or len(value) < 248:
+        return path
+    if value.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + value[2:])
+    return Path("\\\\?\\" + value)
 
 
 def _safe(project: Path, relative: str | Path, *, directory: bool = False) -> Path:
@@ -49,22 +51,24 @@ def _safe(project: Path, relative: str | Path, *, directory: bool = False) -> Pa
     current = project
     for part in rel.parts:
         current = current / part
-        if is_linklike(current):
+        if is_linklike(_journal_io(current)):
             raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
-    if current.exists() and (not current.is_dir() if directory else not current.is_file()):
+    checked = _journal_io(current)
+    if checked.exists() and (not checked.is_dir() if directory else not checked.is_file()):
         raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
     return current
 
 
 def _dir(project: Path, relative: Path) -> Path:
     path = _safe(project, relative, directory=True)
-    path.mkdir(parents=True, exist_ok=True)
+    _journal_io(path).mkdir(parents=True, exist_ok=True)
     if _safe(project, relative, directory=True) != path:
         raise VideoTransactionError("VIDEO_TRANSACTION_UNSAFE_PATH")
     return path
 
 
 def _atomic_json(path: Path, data: dict) -> None:
+    path = _journal_io(path)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
                                      dir=path.parent, prefix=".txn-", delete=False) as stream:
         temporary = Path(stream.name)
@@ -85,7 +89,7 @@ def _atomic_json(path: Path, data: dict) -> None:
 
 def _read(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(_journal_io(path).read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return data
     except (OSError, ValueError):
@@ -93,15 +97,20 @@ def _read(path: Path) -> dict:
     raise VideoTransactionError("VIDEO_TRANSACTION_JOURNAL_UNREADABLE")
 
 
-def _copy(source: Path, destination: Path, expected: str) -> None:
+def _copy(source: Path, destination: Path, expected: str | None = None) -> str:
+    source, destination = _journal_io(source), _journal_io(destination)
     if is_linklike(source) or not source.is_file():
         raise VideoTransactionError("VIDEO_TRANSACTION_SNAPSHOT_MISSING")
+    identity = file_key(source)
+    digest = hashlib.sha256()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".txn-", delete=False) as stream:
         temporary = Path(stream.name)
         try:
             with source.open("rb") as reader:
-                shutil.copyfileobj(reader, stream, length=1024 * 1024)
+                for block in iter(lambda: reader.read(BLOCK_SIZE), b""):
+                    stream.write(block)
+                    digest.update(block)
             stream.flush()
             os.fsync(stream.fileno())
         except BaseException:
@@ -109,11 +118,37 @@ def _copy(source: Path, destination: Path, expected: str) -> None:
             temporary.unlink(missing_ok=True)
             raise
     try:
-        if _sha(temporary) != expected or _sha(source) != expected:
+        actual = digest.hexdigest()
+        if (expected is not None and actual != expected) or file_key(source) != identity:
             raise VideoTransactionError("VIDEO_TRANSACTION_SOURCE_CHANGED")
         os.replace(temporary, destination)
+        return actual
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _snapshot(project: Path, slot: Path, relative: str,
+              previous: tuple[Path, dict] | None) -> str | None:
+    source = _journal_io(_safe(project, relative))
+    if not source.is_file():
+        return None
+    destination = _journal_io(_safe(project, slot.relative_to(project) / "previous" / relative))
+    expected = previous[1]["files"].get(relative) if previous else None
+    if expected and source.stat().st_size >= BLOCK_SIZE:
+        backup = _journal_io(_safe(project, previous[0].relative_to(project) / "previous" / relative))
+        identity = file_key(source)
+        if backup.is_file() and _sha(source) == expected and _sha(backup) == expected:
+            # Journal snapshots are immutable. A live target can be overwritten
+            # in place, so it must never share the snapshot's inode.
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(backup, destination)
+            except OSError:
+                return _copy(source, destination, expected)
+            if file_key(source) != identity:
+                raise VideoTransactionError("VIDEO_TRANSACTION_SOURCE_CHANGED")
+            return expected
+    return _copy(source, destination)
 
 
 def _safe_slug(value: str) -> str:
@@ -180,11 +215,11 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
     previous = slot.relative_to(project) / "previous"
     for relative, expected in journal["files"].items():
         if expected is not None:
-            backup = _safe(project, previous / relative)
+            backup = _journal_io(_safe(project, previous / relative))
             if not backup.is_file() or _sha(backup) != expected:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_SNAPSHOT_INVALID")
     for relative, expected in journal["files"].items():
-        target = _safe(project, relative)
+        target = _journal_io(_safe(project, relative))
         now = _sha(target) if target.is_file() else None
         if now == expected:
             continue
@@ -203,7 +238,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 continue
         if now is not None:
             # Preserve even failed/new candidate bytes instead of deleting them.
-            archived = _safe(project, slot.relative_to(project) / "failed" / now / relative)
+            archived = _journal_io(_safe(project, slot.relative_to(project) / "failed" / now / relative))
             if archived.is_file() and _sha(archived) != now:
                 raise VideoTransactionError("VIDEO_TRANSACTION_RECOVERY_ARCHIVE_INVALID")
             if expected is None:
@@ -211,7 +246,7 @@ def _rollback(project: Path, slot: Path, journal: dict) -> None:
                 if archived.exists():
                     # A prior interrupted recovery had already saved identical bytes.
                     archived = archived.with_name(archived.name + "-" + uuid.uuid4().hex)
-                os.replace(target, archived)
+                os.replace(target, _journal_io(archived))
             elif not archived.is_file():
                 _copy(target, archived, now)
         if expected is not None:
@@ -261,13 +296,8 @@ def production(project: Path, *, slugs: Iterable[str]):
         token = uuid.uuid4().hex
         relative_slot = STATE_DIR / token
         slot = _dir(project, relative_slot)
-        files = {}
-        for relative in _protected(names):
-            actual = _safe(project, relative)
-            expected = _sha(actual) if actual.is_file() else None
-            files[relative] = expected
-            if expected is not None:
-                _copy(actual, _safe(project, relative_slot / "previous" / relative), expected)
+        files = {relative: _snapshot(project, slot, relative, prior)
+                 for relative in _protected(names)}
         journal = {"attempt": token, "slugs": names, "files": files, "state": "RUNNING"}
         _atomic_json(_safe(project, relative_slot / "journal.json"), journal)
         _atomic_json(_safe(project, STATE_DIR / "active.json"), {"attempt": token})

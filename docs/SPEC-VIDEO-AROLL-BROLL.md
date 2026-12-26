@@ -1,5 +1,6 @@
 # 视频 A-roll / B-roll 制作专项（SPEC）
 
+> Last verified: 2026-12-26. 第 02 项的离线测试覆盖探测复用、精确显示画幅、PCM 旁白时长、引文匹配及事务恢复。
 > Last verified: 2026-12-25. Draft #423, not main. 以 main `bf1a62f2` 与专项启动时的 Draft `9ffa7cf6` 为基线。此文件是可执行契约及验收计划，不是已实现/真实运营报告。AB01–AB10 的下述程序证据仅属 Draft #423，不是已合入主线。
 
 关联任务：[VNext #251](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/251) · [分镜与字幕 #290](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues/290) · [唯一视频候选 #423](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/pull/423)。图文/视频仍仅两条生产主线；不再造素材库、渲染器或发布系统。
