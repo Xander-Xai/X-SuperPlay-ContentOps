@@ -398,15 +398,14 @@ def stage_bgm_library(project: Path, config: Dict[str, Any], *,
 def stage_bgm_library_mix(project: Path, config: Dict[str, Any], *,
                           bgm_library: Dict[str, Any],
                           narration: Dict[str, Any],
-                          measure: Any = None,
-                          library_manifest: Optional[Path] = None) -> Dict[str, Any]:
+                          measure: Any = None) -> Dict[str, Any]:
     """Compatibility facade for the post-narration measured BGM gain stage."""
     from contentops.workflow.m5_bgm_library_stage import stage_bgm_library_mix as run_mix
 
     return run_mix(
         project, config, bgm_library=bgm_library, narration=narration,
         repo_root=ROOT, blocked_error=M5Blocked, write_json=_write_json,
-        measure=measure, library_manifest=library_manifest,
+        measure=measure,
     )
 
 

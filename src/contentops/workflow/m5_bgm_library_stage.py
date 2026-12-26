@@ -56,34 +56,20 @@ def _sha256_if_file(path: Path, label: str, *, blocked_error: type[Exception]) -
         raise blocked_error(f"bgm library mix: {label} is unreadable: {exc}") from None
 
 
-def _project_audio_path(project: Path, value: Any, label: str, *,
-                        blocked_error: type[Exception]) -> tuple[Path, str]:
+def _contained_audio_path(root: Path, value: Any, label: str, *,
+                          blocked_error: type[Exception]) -> tuple[Path, str]:
     if not isinstance(value, str) or not value.strip():
         raise blocked_error(f"bgm library mix: {label} path is missing")
-    raw = value.removeprefix("project://")
-    relative = Path(raw)
-    if relative.is_absolute() or ".." in relative.parts:
-        raise blocked_error(f"bgm library mix: {label} must be project-relative")
-    root = Path(project).resolve()
-    target = (root / relative).resolve()
+    relative = Path(value.removeprefix("project://"))
+    if relative.is_absolute():
+        raise blocked_error(f"bgm library mix: {label} must be relative")
+    resolved_root = Path(root).resolve()
+    target = (resolved_root / relative).resolve()
     try:
-        target.relative_to(root)
+        target.relative_to(resolved_root)
     except ValueError:
-        raise blocked_error(f"bgm library mix: {label} escapes the project") from None
+        raise blocked_error(f"bgm library mix: {label} escapes the allowed root") from None
     return target, relative.as_posix()
-
-
-def _repo_audio_path(repo_root: Path, value: Any, label: str, *,
-                     blocked_error: type[Exception]) -> Path:
-    if not isinstance(value, str) or not value.strip():
-        raise blocked_error(f"bgm library mix: {label} path is missing")
-    root = Path(repo_root).resolve()
-    target = (root / value.removeprefix("project://")).resolve()
-    try:
-        target.relative_to(root)
-    except ValueError:
-        raise blocked_error(f"bgm library mix: {label} escapes the repository") from None
-    return target
 
 
 def stage_bgm_library(
@@ -213,7 +199,6 @@ def stage_bgm_library_mix(
     blocked_error: type[Exception],
     write_json: Any,
     measure: Any = None,
-    library_manifest: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Measure real narration and imported BGM, then derive ``bgm_volume``.
 
@@ -230,13 +215,6 @@ def stage_bgm_library_mix(
         raise blocked_error("bgm library mix: imported BGM audio record is missing")
 
     margin = bgm_library.get("max_db_below_voice")
-    if margin is None:
-        manifest_path = (Path(library_manifest) if library_manifest is not None
-                         else Path(repo_root) / "config" / "media" / "bgm-library.json")
-        try:
-            margin = load_library(manifest_path)["max_db_below_voice"]
-        except BgmLibraryError as exc:
-            raise blocked_error(f"bgm library manifest: {exc.code}: {exc.detail}") from None
     if (isinstance(margin, bool) or not isinstance(margin, (int, float))
             or float(margin) < MIN_DB_BELOW_VOICE):
         raise blocked_error(
@@ -245,7 +223,7 @@ def stage_bgm_library_mix(
 
     if not isinstance(narration, Mapping):
         raise blocked_error("bgm library mix: narration record is missing")
-    narration_path, narration_rel = _project_audio_path(
+    narration_path, narration_rel = _contained_audio_path(
         Path(project), narration.get("audio"), "narration audio",
         blocked_error=blocked_error)
     narration_actual = _sha256_if_file(
@@ -255,7 +233,7 @@ def stage_bgm_library_mix(
         raise blocked_error(
             "bgm library mix: narration audio bytes do not match the narration receipt sha256")
 
-    bgm_path = _repo_audio_path(
+    bgm_path, _ = _contained_audio_path(
         Path(repo_root), bgm_audio.get("repo_path"), "BGM audio",
         blocked_error=blocked_error)
     bgm_actual = _sha256_if_file(bgm_path, "BGM audio", blocked_error=blocked_error)
@@ -306,14 +284,22 @@ def stage_bgm_library_mix(
         "measurements": {"voice": mix["voice"], "track": mix["track"]},
         "engine": {
             "contract": "storyboard bgm + bgm_volume",
-            "volume_semantics": "linear gain multiplier; the adapter preserves 0 as muted",
+            "volume_semantics": (
+                "assumed linear amplitude multiplier (10**(gain_db/20)); the adapter "
+                "preserves finite nonnegative values and treats 0 as muted"),
             "verified_from": [
-                "scripts/assemble_easel.py (passes finite nonnegative bgm_volume "
-                "unchanged and notes Easel v0.3 uses `value or 0.25`)",
-                "docs/adr/ADR-008-media-use-adapter.md (contract accepts bgm and "
-                "bgm_volume; upstream default 0.25; no per-track fade field)",
-                "research/CONTENT-MEDIA-WORKFLOW-2026-12-18.md (pinned Easel BGM "
-                "uses only the fixed bgm_volume mix; native clip ducking is not BGM ducking)",
+                "scripts/assemble_easel.py: passes finite nonnegative bgm_volume "
+                "unchanged, treats 0 as muted, and notes Easel v0.3 uses "
+                "`value or 0.25`",
+                "docs/adr/ADR-008-media-use-adapter.md: storyboard accepts bgm and "
+                "bgm_volume; defaults mirror upstream 0.25 (BGM) / 0.9 (SFX) and "
+                "there is no per-track fade field",
+            ],
+            "unverified_from_checked_in_sources": [
+                "that upstream bgm_volume is a linear amplitude multiplier rather "
+                "than another scale",
+                "upstream mixing, normalization order and ducking behaviour; no "
+                "BGM ducking field exists in the checked-in contract",
             ],
             "ducking_applied": False,
             "duck_plan_not_applied": mix["duck"],
@@ -335,9 +321,11 @@ def stage_bgm_library_mix(
                 "state": "REQUIRED_IF_FINAL_MIX_IS_THE_ACCEPTANCE_BAR",
                 "detail": (
                     "This receipt bounds the measured source track against the measured "
-                    "narration. If the 18 dB rule must hold in the rendered mix, including "
-                    "native-audio shots, H3 avatar bookends or upstream mixing order, that "
-                    "needs a pinned-engine measurement or mixer decision; it is not claimed here."
+                    "narration under the assumed linear bgm_volume convention. If the "
+                    "18 dB rule must hold in the rendered mix, including native-audio "
+                    "shots, H3 avatar bookends, upstream linear-scale meaning or mixing "
+                    "order, that needs a pinned-engine measurement or mixer decision; "
+                    "it is not claimed here."
                 ),
             },
         },

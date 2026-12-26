@@ -71,10 +71,6 @@ projects/*/assets/captions/
 *.mov
 *.wav
 *.mp3
-*.m4a
-*.aac
-*.flac
-*.ogg
 *.png
 *.jpg
 *.jpeg
@@ -85,11 +81,11 @@ projects/*/assets/captions/
 
 # Local operator BGM library (Issue #437). Audio bytes and their
 # `contentops.media-rights-review/v1` rights sidecars stay on the host: the
-# owned library lives under `assert/` (ignored as a whole below) and each M5
-# run copies one track plus its `<id>.rights.json` into
-# `projects/<slug>/assets/bgm/`. That project-local copy is ignored as a whole
-# so every supported audio suffix (`*.wav`, `*.mp3`, `*.m4a`, `*.aac`,
-# `*.flac`, `*.ogg`) and the rights sidecar can never be committed.
+# owned library lives under `assert/bgm/` (also covered by `assert/` below) and
+# each M5 run copies one track plus its `<id>.rights.json` into
+# `projects/<slug>/assets/bgm/`. Both directories are ignored as a whole so
+# every supported audio suffix (`*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`,
+# `*.ogg`) and the rights sidecar can never be committed from those outputs.
 assert/bgm/
 projects/*/assets/bgm/
 

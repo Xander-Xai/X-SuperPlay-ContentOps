@@ -22,6 +22,11 @@ from pathlib import Path
 from process_utils import hidden_run
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from contentops.media.bgm_planner import AUDIO_SUFFIXES as BGM_AUDIO_SUFFIXES  # noqa: E402
+
 GIT_DIAGNOSTIC_LIMIT = 400
 
 
@@ -116,9 +121,6 @@ LOCAL_STATE_DIRS = (".openclaw", ".hyperframes")
 #: library lives under `assert/bgm/` and each project import under
 #: `projects/<slug>/assets/bgm/`. `.gitignore` keeps them out; this predicate is
 #: the second line for `git add -f`.
-BGM_AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
-
-
 def is_bgm_local_asset(path):
     """Whether a repo-relative path is local BGM audio or its rights sidecar."""
     parts = Path(path).parts

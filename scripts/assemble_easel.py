@@ -838,14 +838,11 @@ def _candidate_inputs(project: Path) -> tuple[dict, list[dict], str]:
                     raise ValueError(f"{kind} rights review is unreadable") from None
                 bound = (review_record.get("audio_sha256")
                          if isinstance(review_record, dict) else None)
-                if asset.get("origin") == "BGM_LIBRARY":
-                    if (not isinstance(bound, str)
-                            or bound.strip().lower() != digest):
-                        raise ValueError(f"{kind} library rights review does not bind current bytes")
-                elif (bound is not None
-                      and (not isinstance(bound, str)
-                           or bound.strip().lower() != digest)):
-                    raise ValueError(f"{kind} rights review does not bind current bytes")
+                if asset.get("origin") == "BGM_LIBRARY" and (
+                        not isinstance(bound, str)
+                        or bound.strip().lower() != digest):
+                    raise ValueError(
+                        f"{kind} library rights review does not bind current bytes")
                 evidence.append({"kind": "rights_review", "path": rights_path.relative_to(ROOT.resolve()).as_posix(),
                                  "sha256": rights_digest})
         for key in ("candidate_receipt", "candidate_sidecar"):

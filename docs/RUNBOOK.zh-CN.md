@@ -136,7 +136,7 @@ python scripts\preresearch.py approve --project projects\my-video `
 
 `audio_sha256` 必须等于当前音频文件，使用现有的
 `contentops.media.fingerprint.sha256_file` 计算（例如在 `sys.path` 含 `src` 时运行
-`python -c "from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`）。
+`python -c "import sys; sys.path.insert(0, 'src'); from contentops.media.fingerprint import sha256_file; print(sha256_file(r'assert/bgm/The king.mp3'))"`）。
 共享的 `contentops.media-rights-review/v1` 结构本身没有素材摘要字段，因此曲库要求此字段；
 缺失或对应不同字节时失败关闭，替换音频不能复用旧审核。把摘要提升进共享 sidecar 契约是单独的
 owner/schema 决策。`license_id` 必须被 `src/contentops/media/rights_gate.py` 的媒体权利策略支持（例如

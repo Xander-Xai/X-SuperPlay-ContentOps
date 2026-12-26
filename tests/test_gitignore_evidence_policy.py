@@ -32,6 +32,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 from process_utils import hidden_run  # noqa: E402
+from check_repo_policy import BGM_AUDIO_SUFFIXES  # noqa: E402
 
 GITIGNORE = ROOT / ".gitignore"
 SHOTS = "projects/easel-review/sources/screenshots"
@@ -422,7 +423,6 @@ def test_no_agent_state_is_tracked_right_now():
 
 # --- local BGM library audio and rights sidecars (Issue #437) ---------------
 
-BGM_AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
 BGM_LOCAL_OUTPUTS = [
     *[f"assert/bgm/the-king{suffix}" for suffix in BGM_AUDIO_SUFFIXES],
     "assert/bgm/the-king.rights.json",
@@ -446,14 +446,10 @@ def test_supported_bgm_audio_and_rights_sidecars_stay_ignored():
         f"{leaked}. Both owned library and project-local output must stay ignored."
     )
     text = GITIGNORE.read_text(encoding="utf-8")
-    for suffix in BGM_AUDIO_SUFFIXES:
-        assert re.search(rf"^\s*\*{re.escape(suffix)}\s*$", text, re.MULTILINE), (
-            f"global audio ignore *{suffix} is missing for BGM library files"
+    for pattern in (r"assert/bgm/", r"projects/\*/assets/bgm/"):
+        assert re.search(rf"^\s*{pattern}\s*$", text, re.MULTILINE), (
+            f"BGM local directory ignore {pattern!r} is missing"
         )
-    assert re.search(r"^\s*projects/\*/assets/bgm/\s*$", text, re.MULTILINE), (
-        "projects/*/assets/bgm/ must be ignored as a whole so rights sidecars "
-        "and every audio suffix in the import copy stay out of Git"
-    )
     print(f"[ok] 19. all {len(BGM_LOCAL_OUTPUTS)} BGM library audio/sidecar paths stay ignored")
 
 

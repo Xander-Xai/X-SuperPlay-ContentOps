@@ -66,6 +66,7 @@ GATES = (
 
 ASSET_POLICIES = ("supplement", "local-free", "minimax-authorized")
 BGM_POLICIES = ("none", "local-asset", "library")
+BGM_OFF_POLICIES = ("none", "local-asset")
 NARRATION_CHOICES = ("minimax-clone", "sapi")
 MOTION_CHOICES = ("huashu-art-motion", "huashu-motion", "none")
 YES_NO = ("yes", "no")
@@ -246,19 +247,17 @@ def apply_project_config(project: Path, intent: Dict[str, Any]) -> Dict[str, Any
     # manual and media_use runs cannot silently keep playing the library track.
     bgm_changed = False
     existing_bgm = _BGM_LIBRARY_BLOCK.search(original)
-    if intent.get("bgm_policy") == "library":
+    policy = intent.get("bgm_policy")
+    desired_bgm = None
+    if policy == "library" or (policy in BGM_OFF_POLICIES and existing_bgm):
         desired_bgm = _bgm_library_block(intent)
+    if desired_bgm is not None:
         if existing_bgm:
             if existing_bgm.group(0) != desired_bgm:
                 original = _BGM_LIBRARY_BLOCK.sub(desired_bgm, original, count=1)
                 bgm_changed = True
-        else:
+        elif policy == "library":
             additions.append(desired_bgm.rstrip("\n"))
-    elif intent.get("bgm_policy") in ("none", "local-asset") and existing_bgm:
-        desired_bgm = _bgm_library_block(intent)
-        if existing_bgm.group(0) != desired_bgm:
-            original = _BGM_LIBRARY_BLOCK.sub(desired_bgm, original, count=1)
-            bgm_changed = True
 
     if not additions and not bgm_changed:
         return {"changed": False, "added": [], "backup": None}
@@ -681,7 +680,7 @@ def runtime_readiness(project: Path, intent: Dict[str, Any],
             problems.append("bgm=local-asset needs CONTENTOPS_MEDIA_USE_RUNTIME_LOCK "
                             "pointing at a verified media-use runtime (RUNBOOK §10)")
 
-    if intent.get("bgm_policy") in ("none", "local-asset"):
+    if intent.get("bgm_policy") in BGM_OFF_POLICIES:
         settings = _project_bgm_library(project)
         if settings and settings.get("enabled") is True:
             problems.append(
