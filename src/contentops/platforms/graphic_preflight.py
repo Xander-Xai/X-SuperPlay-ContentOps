@@ -96,8 +96,15 @@ def evaluate_preflight(
     root: Path | str = graphic_brief.ROOT,
     check_writing_context: bool = True,
     extra_image_refs: Iterable[str] = (),
+    cover_ref: str | None = None,
 ) -> PreflightReport:
-    """Run brief validation and upstream review in a single request-scoped pass."""
+    """Run brief validation and upstream review in a single request-scoped pass.
+
+    ``cover_ref`` binds the actual cover file being delivered into the effective
+    brief before *both* image visual-review evidence and the copy-review
+    semantic fingerprint are evaluated, so an explicit ``--cover`` swap or a
+    regenerated cover cannot leave a stale ``APPROVED`` record behind.
+    """
     project = Path(project_dir).resolve()
     with graphic_brief.scoped_read_cache():
         doc = (
@@ -105,6 +112,8 @@ def evaluate_preflight(
             if isinstance(brief, dict)
             else graphic_brief.load_delivery_brief(project, platform)
         )
+        if cover_ref:
+            doc = {**doc, "cover": cover_ref}
         audit_doc = {**doc, "platform": platform}
         writing_doc = dict(doc)
         writing_doc.setdefault("platform", platform)

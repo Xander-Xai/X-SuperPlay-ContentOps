@@ -511,9 +511,33 @@ def _deliver(
     if not cover_ok:
         return _fail_res("cover_check", cover_detail, gate=gate_dict)
 
-    image_evidence = delivery_runner.check_regen_image_review(
-        project_dir, brief, regenerated=bool(regen_cover or regen_images), preflight=preflight,
-    )
+    assets_changed = bool(regen_cover or regen_images or cover)
+    if assets_changed:
+        actual_cover_ref = delivery_runner.effective_cover_ref(project_dir, cover_path)
+        preflight = delivery_runner.revalidate_after_asset_change(
+            project_dir,
+            PLATFORM,
+            brief,
+            require_upstream=require_upstream_review,
+            cover_ref=actual_cover_ref,
+        )
+        brief = preflight.brief
+        brief_validation = preflight.validation
+        upstream = preflight.upstream
+        upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
+        brief_warnings = list(brief_validation.warnings)
+        image_evidence = preflight.image_evidence
+        gate = delivery_runner.authorize_delivery(
+            PLATFORM,
+            blockers=[*list(lint.errors), *list(upstream.get("blockers") or [])],
+            publish_authorized_claim=bool(brief.get("publish_authorized")),
+            mode="draft",
+        )
+        gate_dict = gate.to_dict()
+    else:
+        image_evidence = delivery_runner.check_regen_image_review(
+            project_dir, brief, regenerated=False, preflight=preflight,
+        )
     if not image_evidence.get("ok"):
         image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
         image_gate = delivery_runner.authorize_delivery(
@@ -527,6 +551,14 @@ def _deliver(
             "; ".join(image_blockers),
             {"image_evidence": image_evidence, "blockers": image_blockers},
             gate=image_gate.to_dict(),
+            img_ev=image_evidence,
+        )
+    if assets_changed and not upstream.get("ok"):
+        return _fail_res(
+            "upstream_review",
+            "; ".join(upstream.get("blockers") or ["UPSTREAM_REVIEW_BLOCKED"]),
+            {"blockers": list(upstream.get("blockers") or []), "upstream": upstream},
+            gate=gate_dict,
             img_ev=image_evidence,
         )
 

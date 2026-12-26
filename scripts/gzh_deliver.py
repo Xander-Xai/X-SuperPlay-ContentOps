@@ -458,21 +458,23 @@ def _deliver(
         return _fail_res("brief_check", str(exc))
 
     cover_path = Path(cover).expanduser().resolve() if cover else (project_dir / "assets" / "cover-235.png")
-    custom_cover_ref = ""
-    if cover:
-        try:
-            custom_cover_ref = cover_path.relative_to(project_dir).as_posix()
-        except ValueError:
-            custom_cover_ref = str(cover_path)
+    cover_blockers: list[str] = []
+    if cover and (cover_path == project_dir or project_dir not in cover_path.parents):
+        cover_blockers.append(f"REF_ESCAPES_PROJECT:cover:{cover_path}")
+    actual_cover_ref = "" if cover_blockers else cover_path.relative_to(project_dir).as_posix()
+    effective_brief = (
+        {**brief, "cover": actual_cover_ref} if actual_cover_ref else brief
+    )
 
     preflight = graphic_preflight.evaluate_preflight(
-        project_dir, PLATFORM, brief, require_upstream=require_upstream_review,
+        project_dir, PLATFORM, effective_brief, require_upstream=require_upstream_review,
     )
     brief_validation = preflight.validation
     account_slug = preflight.account_slug
     upstream = preflight.upstream
     upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
     warnings = list(brief_validation.warnings)
+    image_evidence = preflight.image_evidence
 
     title = str(brief.get("title") or "").strip()
     digest = str(brief.get("digest") or "").strip()
@@ -485,10 +487,19 @@ def _deliver(
     # Shared brief/account/gate validation runs before any render, cover
     # Playwright or network probe.
     limit_set = set(limit_blockers)
-    non_limit_brief_blockers = [b for b in brief_validation.blockers if b not in limit_set]
-    early_blockers = list(dict.fromkeys(
-        list(non_limit_brief_blockers) + list(upstream.get("blockers") or []) + limit_blockers
-    ))
+    image_blockers = list(image_evidence.get("blockers") or [])
+    image_blocker_set = set(image_blockers)
+    non_limit_brief_blockers = [
+        b for b in brief_validation.blockers
+        if b not in limit_set and b not in image_blocker_set
+    ]
+    early_blockers = list(dict.fromkeys([
+        *non_limit_brief_blockers,
+        *image_blockers,
+        *list(upstream.get("blockers") or []),
+        *limit_blockers,
+        *cover_blockers,
+    ]))
     gate = delivery_runner.authorize_delivery(
         PLATFORM,
         blockers=early_blockers,
@@ -497,17 +508,36 @@ def _deliver(
     )
     gate_dict = gate.to_dict()
 
-    if cover and cover_path != project_dir and project_dir not in cover_path.parents:
-        blocker = f"REF_ESCAPES_PROJECT:cover:{cover_path}"
+    if cover_blockers:
         return _fail_res(
             "brief_check",
-            blocker,
-            {"blockers": [blocker]},
+            "; ".join(cover_blockers),
+            {"blockers": cover_blockers},
             account_slug=account_slug,
             gate=gate_dict,
             upstream_gate=upstream_gate,
             warnings=warnings,
             preflight=preflight,
+            image_evidence=image_evidence,
+        )
+
+    if image_blockers:
+        image_gate = delivery_runner.authorize_delivery(
+            PLATFORM,
+            blockers=image_blockers,
+            publish_authorized_claim=bool(brief.get("publish_authorized")),
+            mode="draft",
+        )
+        return _fail_res(
+            "image_review",
+            "; ".join(image_blockers),
+            {"image_evidence": image_evidence, "blockers": image_blockers},
+            account_slug=account_slug,
+            gate=image_gate.to_dict(),
+            upstream_gate=upstream_gate,
+            warnings=warnings,
+            preflight=preflight,
+            image_evidence=image_evidence,
         )
 
     if non_limit_brief_blockers:
@@ -625,27 +655,34 @@ def _deliver(
             preflight=preflight,
         )
 
-    extra_image_refs = [custom_cover_ref] if custom_cover_ref else []
-    assets_changed = bool(regen_cover or regen_images or cover)
+    assets_changed = bool(regen_cover or regen_images)
     if assets_changed:
         preflight = delivery_runner.revalidate_after_asset_change(
             project_dir,
             PLATFORM,
-            brief,
+            effective_brief,
             require_upstream=require_upstream_review,
-            extra_image_refs=extra_image_refs,
         )
         brief_validation = preflight.validation
         account_slug = preflight.account_slug
         upstream = preflight.upstream
         upstream_gate = str(upstream.get("status") or "NOT_CONFIGURED")
         warnings = list(brief_validation.warnings)
+        image_evidence = preflight.image_evidence
         limit_blockers = list(shared_shape.get("blockers") or [])
         limit_set = set(limit_blockers)
-        non_limit_brief_blockers = [b for b in brief_validation.blockers if b not in limit_set]
-        early_blockers = list(dict.fromkeys(
-            list(non_limit_brief_blockers) + list(upstream.get("blockers") or []) + limit_blockers
-        ))
+        image_blockers = list(image_evidence.get("blockers") or [])
+        image_blocker_set = set(image_blockers)
+        non_limit_brief_blockers = [
+            b for b in brief_validation.blockers
+            if b not in limit_set and b not in image_blocker_set
+        ]
+        early_blockers = list(dict.fromkeys([
+            *non_limit_brief_blockers,
+            *image_blockers,
+            *list(upstream.get("blockers") or []),
+            *limit_blockers,
+        ]))
         gate = delivery_runner.authorize_delivery(
             PLATFORM,
             blockers=early_blockers,
@@ -653,13 +690,6 @@ def _deliver(
             mode="draft",
         )
         gate_dict = gate.to_dict()
-        image_evidence = delivery_runner.check_regen_image_review(
-            project_dir,
-            brief,
-            regenerated=bool(regen_cover or regen_images),
-            preflight=preflight,
-            extra_refs=extra_image_refs,
-        )
         if not image_evidence.get("ok"):
             image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
             image_gate = delivery_runner.authorize_delivery(
@@ -679,15 +709,11 @@ def _deliver(
                 preflight=preflight,
                 image_evidence=image_evidence,
             )
-        non_image_brief_blockers = [
-            b for b in non_limit_brief_blockers
-            if not str(b).startswith("IMAGE_VISUAL_REVIEW_REQUIRED")
-        ]
-        if non_image_brief_blockers:
+        if non_limit_brief_blockers:
             return _fail_res(
                 "brief_check",
-                "; ".join(non_image_brief_blockers),
-                {"blockers": non_image_brief_blockers, "schema_state": brief_validation.schema_state},
+                "; ".join(non_limit_brief_blockers),
+                {"blockers": non_limit_brief_blockers, "schema_state": brief_validation.schema_state},
                 account_slug=account_slug,
                 gate=gate_dict,
                 upstream_gate=upstream_gate,
@@ -726,29 +752,6 @@ def _deliver(
                 {"gate": gate_dict},
                 account_slug=account_slug,
                 gate=gate_dict,
-                upstream_gate=upstream_gate,
-                warnings=warnings,
-                preflight=preflight,
-                image_evidence=image_evidence,
-            )
-    else:
-        image_evidence = delivery_runner.check_regen_image_review(
-            project_dir, brief, regenerated=False, preflight=preflight,
-        )
-        if not image_evidence.get("ok"):
-            image_blockers = list(image_evidence.get("blockers") or ["IMAGE_VISUAL_REVIEW_REQUIRED"])
-            image_gate = delivery_runner.authorize_delivery(
-                PLATFORM,
-                blockers=image_blockers,
-                publish_authorized_claim=bool(brief.get("publish_authorized")),
-                mode="draft",
-            )
-            return _fail_res(
-                "image_review",
-                "; ".join(image_blockers),
-                {"image_evidence": image_evidence, "blockers": image_blockers},
-                account_slug=account_slug,
-                gate=image_gate.to_dict(),
                 upstream_gate=upstream_gate,
                 warnings=warnings,
                 preflight=preflight,

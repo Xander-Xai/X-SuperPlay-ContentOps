@@ -310,6 +310,71 @@ class TestXDeliver(unittest.TestCase):
             self.assertIsNotNone(executed.receipt_path)
             self.assertTrue(executed.receipt_path.is_file())
 
+    def test_run_delivery_ignores_stale_attempt_and_preview_receipts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _write_project(Path(tmp), _base_post())
+            out_dir = project / "deliveries" / "20261220-test"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stale_attempt = out_dir / "x-delivery-receipt-attempt.json"
+            stale_preview = out_dir / "x-delivery-receipt-preview.json"
+            stale_attempt.write_text('{"stale": "attempt"}\n', encoding="utf-8")
+            stale_preview.write_text('{"stale": "preview"}\n', encoding="utf-8")
+
+            dry = x_deliver.run_delivery(
+                x_deliver.delivery_runner.DeliveryRequest(
+                    platform="x",
+                    project_dir=project,
+                    content_id="20261220-test",
+                    execute=False,
+                    emit=False,
+                )
+            )
+            self.assertTrue(dry.ok)
+            self.assertIsNone(dry.receipt_path)
+            self.assertEqual(json.loads(stale_attempt.read_text(encoding="utf-8")), {"stale": "attempt"})
+            self.assertEqual(json.loads(stale_preview.read_text(encoding="utf-8")), {"stale": "preview"})
+
+            missing_dir = project / "deliveries" / "20261220-missing"
+            missing_dir.mkdir(parents=True, exist_ok=True)
+            stale_missing = missing_dir / "x-delivery-receipt-attempt.json"
+            stale_missing.write_text('{"stale": "missing"}\n', encoding="utf-8")
+            refused = x_deliver.run_delivery(
+                x_deliver.delivery_runner.DeliveryRequest(
+                    platform="x",
+                    project_dir=project,
+                    content_id="20261220-missing",
+                    execute=False,
+                    emit=False,
+                )
+            )
+            self.assertFalse(refused.ok)
+            self.assertEqual(refused.failed_stage, "POST_NOT_FOUND")
+            self.assertIsNone(refused.receipt_path)
+            self.assertEqual(json.loads(stale_missing.read_text(encoding="utf-8")), {"stale": "missing"})
+
+            fake_ready = {
+                "schema": "contentops.x-deliver/v1",
+                "platform": "x",
+                "executed": False,
+                "status": "READY",
+                "verdict": "READY",
+                "published": False,
+                "publish_authorized": False,
+            }
+            with patch.object(x_deliver, "deliver", return_value=fake_ready):
+                ready = x_deliver.run_delivery(
+                    x_deliver.delivery_runner.DeliveryRequest(
+                        platform="x",
+                        project_dir=project,
+                        content_id="20261220-test",
+                        execute=False,
+                        emit=False,
+                    )
+                )
+            self.assertTrue(ready.ok)
+            self.assertIsNone(ready.receipt_path)
+            self.assertEqual(json.loads(stale_preview.read_text(encoding="utf-8")), {"stale": "preview"})
+
 
 if __name__ == "__main__":
     unittest.main()

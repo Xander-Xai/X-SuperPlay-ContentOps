@@ -331,6 +331,20 @@ def check_regen_image_review(
     )
 
 
+def effective_cover_ref(
+    project_dir: Path | str,
+    cover_path: Path | str | None,
+) -> str:
+    """Return the project-relative cover ref, or ``""`` when it escapes."""
+    if cover_path is None:
+        return ""
+    project = Path(project_dir).expanduser().resolve()
+    path = Path(cover_path).expanduser().resolve()
+    if path == project or project not in path.parents:
+        return ""
+    return path.relative_to(project).as_posix()
+
+
 def revalidate_after_asset_change(
     project_dir: Path | str,
     platform: str,
@@ -340,8 +354,17 @@ def revalidate_after_asset_change(
     research_project: Path | str | None = None,
     root: Path | str = graphic_brief.ROOT,
     extra_image_refs: Iterable[str] = (),
+    cover_ref: str | None = None,
+    cover_path: Path | str | None = None,
 ) -> graphic_preflight.PreflightReport:
-    """Re-run full preflight after asset bytes or paths changed."""
+    """Re-run full preflight after asset bytes or paths changed.
+
+    ``cover_ref`` (or the project-relative form of ``cover_path``) binds the
+    actual cover file into the effective brief so image visual-review evidence
+    and the copy-review semantic fingerprint hash the same bytes.
+    """
+    if cover_ref is None and cover_path is not None:
+        cover_ref = effective_cover_ref(project_dir, cover_path)
     return graphic_preflight.evaluate_preflight(
         project_dir,
         platform,
@@ -350,6 +373,7 @@ def revalidate_after_asset_change(
         research_project=research_project,
         root=root,
         extra_image_refs=extra_image_refs,
+        cover_ref=cover_ref or None,
     )
 
 

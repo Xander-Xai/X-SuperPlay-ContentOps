@@ -259,6 +259,7 @@ def _deliver_article_draft(
     research_project: Optional[Path],
     require_ready: bool,
     session: Optional[Dict[str, Any]],
+    _written_receipts: Optional[List[Path]] = None,
 ) -> Dict[str, Any]:
     """Deliver an X Article draft via ``wechatsync:x`` (from ``longform/<id>.json`` or ``brief.json``+``article.md``)."""
     longform_file = project / "longform" / f"{content_id}.json"
@@ -464,7 +465,9 @@ def _deliver_article_draft(
         writing_context=writing_context,
         content_id=content_id,
     )
-    graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
+    written_receipt = graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
+    if _written_receipts is not None:
+        _written_receipts.append(written_receipt)
     if not sync_res.get("ok"):
         raise x_post.Refusal(
             str(sync_res.get("failed_stage") or "SYNC_DRAFT_FAILED").upper(),
@@ -481,7 +484,8 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             regen_image: bool = False,
             image_mode: str = "auto",
             sync_article_draft: bool = False,
-            session: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+            session: Optional[Dict[str, Any]] = None,
+            _written_receipts: Optional[List[Path]] = None) -> Dict[str, Any]:
     project = Path(project).resolve()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", content_id):
         raise x_post.Refusal("CONTENT_ID_INVALID", "Use a local X content ID.")
@@ -502,6 +506,7 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             research_project=research_project,
             require_ready=require_ready,
             session=session,
+            _written_receipts=_written_receipts,
         )
 
     account = x_post.account_for(project)
@@ -710,13 +715,16 @@ def deliver(project: Path, content_id: str, *, execute: bool = False,
             writing_context=writing_context,
             content_id=content_id,
         )
-        graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
+        written_receipt = graphic_brief.write_delivery_receipt(receipt_path, disk_receipt)
+        if _written_receipts is not None:
+            _written_receipts.append(written_receipt)
     return receipt
 
 
 def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.DeliveryResult:
     project = Path(request.project_dir).resolve()
     base_receipt = delivery_runner.canonical_receipt_path("x", project, content_id=request.content_id)
+    written_receipts: List[Path] = []
     try:
         receipt = deliver(
             project,
@@ -726,6 +734,7 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
             require_ready=request.require_ready,
             sync_article_draft=request.x_article_sync,
             session=request.session,
+            _written_receipts=written_receipts,
         )
     except x_post.Refusal as refusal:
         err_payload = {
@@ -740,13 +749,12 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
         )
         if request.emit:
             print(json.dumps(clean_err, indent=2, ensure_ascii=False))
-        attempt_path = base_receipt.with_name(f"{base_receipt.stem}-attempt{base_receipt.suffix}")
         return delivery_runner.DeliveryResult(
             platform="x",
             returncode=1,
             ok=False,
             receipt=clean_err,
-            receipt_path=attempt_path if attempt_path.is_file() else None,
+            receipt_path=written_receipts[-1] if written_receipts else None,
             failed_stage=refusal.code,
             reason=str(clean_err.get("detail") or refusal.detail),
         )
@@ -761,7 +769,11 @@ def run_delivery(request: delivery_runner.DeliveryRequest) -> delivery_runner.De
         returncode=0,
         ok=True,
         receipt=clean_receipt,
-        receipt_path=actual_path if actual_path.is_file() else None,
+        receipt_path=(
+            actual_path
+            if request.execute and actual_path.is_file()
+            else None
+        ),
     )
 
 
