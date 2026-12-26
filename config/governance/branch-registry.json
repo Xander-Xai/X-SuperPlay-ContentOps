@@ -728,6 +728,14 @@
       "purpose": "Draft: block truncated mixes for explicitly looping BGM; preserve zero gain, previous output and all existing production/review gates (#294).",
       "status": "merged",
       "expires": "2027-01-25"
+    },
+    {
+      "name": "fix/323-portable-video-delivery",
+      "pr": 349,
+      "created": "2026-12-19",
+      "purpose": "Draft project-relative reviewed video, thumbnail and caption paths plus migration verification; stacked on #343. Refs #323.",
+      "status": "merged",
+      "expires": "2027-01-25"
     }
   ]
 }
