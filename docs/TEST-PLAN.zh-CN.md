@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-26（`fix/421-historical-wechat-routing-20261226`，基于 `main` @ `4d6898da`；Refs #253）。`tests/test_account_route.py` 现为 13 项：历史公众号工作区保持只读，`account_slug` 保持未设置并标 `NEEDS_INPUT`，引导到 `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py`，不再给出 vendor 命令。`tests/test_platform_registry.py` 新增 CLI 呈现检查：`wechat_article` 用当前注册模型区分 `gzh_deliver.py` 为 primary、`wechat_metrics.py` 为 support，不改变其他平台状态或条目。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 main @ 2f5d5987；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
@@ -125,7 +126,7 @@ python tests/test_media_convergence.py
 | GitHub 仓库来源适配器 | `tests/test_repo_source_adapter.py` | 3 | 是 |
 | M5 media-use 工作流 | `tests/test_m5_media_use_workflow.py` | 列表驱动 | 是 |
 | M5 媒体可追溯性 | `tests/test_m5_media_traceability.py` | 列表驱动 | 是 |
-| 平台注册表 | `tests/test_platform_registry.py` | 22 | 是 |
+| 平台注册表 | `tests/test_platform_registry.py` | 26 | 是 |
 | 稳定生产门禁 | `tests/test_production_gates.py` | 50 | 是 |
 | 内容路由 | `tests/test_content_router.py` | 63 | 是 |
 | 热点源 | `tests/test_hotspot_sources.py` | 51 | 是 |
@@ -133,7 +134,7 @@ python tests/test_media_convergence.py
 | 账号发现 | `tests/test_account_discovery.py` | 23 | 是 |
 | 脚本草稿 | `tests/test_script_draft.py` | 20 | 是 |
 | 来源质量 | `tests/test_source_quality.py` | 21 | 是 |
-| 账号路线 | `tests/test_account_route.py` | 12 | 是 |
+| 账号路线 | `tests/test_account_route.py` | 13 | 是 |
 | X 有机增长与文案契约 | `tests/test_x_organic_growth.py` | unittest（47 个测试方法，含 11 项文案检查） | 是（最新 main） |
 | X 本地学习闭环 | `tests/test_x_learning_loop.py` | unittest，含确认、未知和冲突账号 | 是 |
 | X 私有写作经验 | `tests/test_x_experience_ledger.py` | unittest，含离线反馈和格式适用性 | 候选已接入 |

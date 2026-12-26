@@ -880,6 +880,14 @@
       "purpose": "reconcile branch registry against live GitHub PR and remote branch dispositions as of 2026-12-26; draft PR #439; status=merged records the branch disposition on landing per the schema note, conditional on PR #439 actually landing on main",
       "status": "merged",
       "expires": "2027-01-11"
+    },
+    {
+      "name": "fix/421-historical-wechat-routing-20261226",
+      "pr": 440,
+      "created": "2026-12-26",
+      "purpose": "Retire obsolete vendor WeChat workspace routing (Refs #253): keep a historical WeChat workspace read-only with account_slug unset as NEEDS_INPUT, guide operators to graphic_daily.py / graphic_brief.py / gzh_deliver.py, and keep wechat_article CLI presentation aligned with the current registry model; draft PR #440; status=merged records the branch disposition on landing per the schema note, conditional on PR #440 actually landing on main",
+      "status": "merged",
+      "expires": "2027-01-11"
     }
   ]
 }

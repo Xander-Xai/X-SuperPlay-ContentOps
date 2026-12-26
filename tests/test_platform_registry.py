@@ -246,6 +246,43 @@ def test_workflow_routes_connect_tracked_commands_without_publish():
             assert command["script"] not in {"scripts/graphic_deliver.py", "scripts/wechat_draft.py"}
 
 
+def test_platform_route_cli_distinguishes_primary_from_support_without_registry_changes():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from process_utils import hidden_run
+
+    result = hidden_run(
+        [sys.executable, str(ROOT / "scripts" / "platforms.py"),
+         "route", "--platform", "wechat_article"],
+        cwd=str(ROOT), timeout=120)
+    assert result.returncode == 0, (result.stdout or "") + (result.stderr or "")
+    output = result.stdout or ""
+    assert "primary: scripts/gzh_deliver.py  draft" in output, output
+    assert "support: scripts/wechat_metrics.py  metrics" in output, output
+    assert "DRAFT_ONLY" in output, output
+
+    wechat = workflow_routes(ROOT, "wechat_article")[0]
+    roles = {item["script"]: item.get("role") for item in wechat["commands"]}
+    assert roles == {
+        "scripts/gzh_deliver.py": "primary",
+        "scripts/wechat_metrics.py": "support",
+    }, roles
+
+    routes = workflow_routes(ROOT)
+    by_id = {item["platform_id"]: item for item in routes}
+    assert {"juejin", "toutiao", "weibo"} <= set(by_id), sorted(by_id)
+    for name in ("juejin", "toutiao", "weibo"):
+        assert by_id[name]["status"] == "UNREGISTERED", by_id[name]
+    assert "DELIVERY_SPEC_ONLY" not in json.dumps(routes)
+    assert by_id["douyin"]["status"] == "PLANNED"
+    assert by_id["douyin"]["commands"] == [{
+        "script": "scripts/video_deliver.py",
+        "effect": "upload-video",
+        "requires_execute": True,
+    }], by_id["douyin"]["commands"]
+    assert all(item["publish_authorized"] is False and item["production_ready"] is False
+               for item in routes)
+
+
 def test_precanonical_candidates_are_not_executable():
     payload = json.loads((REGISTRY_DIR / "channel-candidates.json").read_text(encoding="utf-8"))
     assert payload["schema"] == "contentops.channel-candidates/v1"
@@ -422,6 +459,7 @@ def main() -> int:
         test_easel_coverage_is_recorded_as_an_upstream_declaration,
         test_no_platform_claims_a_verified_host_capability_yet,
         test_workflow_routes_connect_tracked_commands_without_publish,
+        test_platform_route_cli_distinguishes_primary_from_support_without_registry_changes,
         test_precanonical_candidates_are_not_executable,
         test_unknown_platform_route_is_refused,
         test_graphic_status_carries_the_registry_route,
