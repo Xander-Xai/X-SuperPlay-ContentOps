@@ -620,6 +620,187 @@ def test_stage_subtitles_refuses_poor_coverage() -> None:
     print("[ok] 17. subtitle coverage below 0.8 blocks the run")
 
 
+def test_subtitle_malformed_revision_preserves_prior_srt_and_receipt() -> None:
+    work = _project()
+    script = {"lines": [{"id": "l1", "caption": "One"}, {"id": "l2", "caption": "Two"}]}
+    a = {"line_id": "l1", "start": 0, "duration": 4}
+    b = {"line_id": "l2", "start": 4, "duration": 5}
+    valid = {"duration_s": 10, "lines": [a, b]}
+    result = m5_production.stage_subtitles(work, script, valid)
+    assert result["coverage_ratio"] == 0.9
+    paths = [work / result["path"], work / "receipts/subtitles.json"]
+    previous = [p.read_bytes() for p in paths]
+    variants = [
+        (script, {"duration_s": 10, "lines": [a, {**b, "duration": 7}]}),
+        (script, {"duration_s": 10, "lines": [b, a]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "start": 3}]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "line_id": "l1"}]}),
+        (script, {"duration_s": 10, "lines": [a, {**b, "duration": float("nan")}]}),
+        ({"lines": script["lines"][:1]}, valid),
+        ({"lines": [script["lines"][0], {"id": "l2", "caption": "  "}]}, valid),
+        ({"lines": script["lines"][:1]},
+         {"duration_s": 10, "lines": [{"line_id": "l1", "start": 0, "duration": 1}]}),
+    ]
+    for text, timing in variants:
+        _raises(m5_production.M5Blocked, m5_production.stage_subtitles, work, text, timing)
+        assert [p.read_bytes() for p in paths] == previous
+
+
+def test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels() -> None:
+    import qc_video
+    from process_utils import hidden_run
+    from shutil import which
+
+    if not which("ffmpeg") or not which("ffprobe"):
+        print("SKIP subtitle media fixtures: ffmpeg/ffprobe unavailable")
+        return
+    work = _project()
+    expected = work / "expected.srt"
+    expected.write_text("1\n00:00:00,200 --> 00:00:01,700\nExpected words\n", encoding="utf-8")
+    other = work / "other.srt"
+    other.write_text(expected.read_text(encoding="utf-8").replace("Expected", "Unrelated"),
+                     encoding="utf-8")
+    late = work / "late.srt"
+    late.write_text(expected.read_text(encoding="utf-8").replace("00:00:00,200", "00:00:00,600"),
+                    encoding="utf-8")
+    for name, source, match in (("bright", None, False), ("wrong", other, False),
+                                ("late", late, False), ("right", expected, True)):
+        out = work / f"{name}.mp4"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=white:s=160x96:d=2"]
+        if source is not None:
+            cmd += ["-i", str(source), "-map", "0:v", "-map", "1:s", "-c:s", "mov_text"]
+        result = hidden_run([*cmd, "-c:v", "mpeg4", str(out)], timeout=30)
+        assert result.returncode == 0, result.stderr
+        check = qc_video._subtitles_burned(out, {"subtitle": expected.name}, work)
+        assert check["ok"] is match, check
+        if match:
+            assert check["method"] == "decoded_matching_subtitle_track"
+
+
+def _fake_easel_subtitle_burn(project: Path, subtitle_name: str, subtitle_body: str,
+                              burned_bytes: bytes) -> tuple[Path, Path]:
+    from types import SimpleNamespace
+    from unittest import mock
+
+    (project / "script").mkdir(parents=True, exist_ok=True)
+    (project / "final").mkdir(parents=True, exist_ok=True)
+    subtitle = project / subtitle_name
+    subtitle.write_text(subtitle_body, encoding="utf-8")
+    (project / "script" / "storyboard.json").write_text(json.dumps({
+        "size": "960x540", "subtitle": subtitle_name, "shots": [{"duration": 1}],
+    }), encoding="utf-8")
+    upstream = project.parent / "runtime" / "a" / "b" / "c" / "d" / "assemble.py"
+
+    def fake_run(argv, **kwargs):
+        if argv[1] == str(upstream):
+            Path(argv[argv.index("-o") + 1]).write_bytes(b"unburned composition")
+        elif "-vf" in argv:
+            Path(argv[-1]).write_bytes(burned_bytes)
+        elif "-xerror" not in argv:
+            raise AssertionError(argv)
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    with mock.patch.object(assemble_easel, "_upstream_assemble", return_value=upstream), \
+            mock.patch.object(assemble_easel, "hidden_run", side_effect=fake_run):
+        result = assemble_easel.run(project)
+    assert result["status"] == "OK", result
+    return project / "final" / "easel.mp4", subtitle
+
+
+def test_non_m5_easel_burn_sidecar_binds_current_video_subtitle_and_path() -> None:
+    import qc_video
+    from types import SimpleNamespace
+
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td).resolve() / "subtitle sidecar"
+        out, srt = _fake_easel_subtitle_burn(
+            project, "author.srt",
+            "1\n00:00:00,000 --> 00:00:01,000\nCurrent line\n",
+            b"burned srt composition",
+        )
+        sidecar = out.with_suffix(out.suffix + ".subtitle-burn.json")
+        assert sidecar.is_file(), "non-M5 Easel burn must persist an output-bound sidecar"
+        meta = {"streams": [{"codec_type": "video", "duration": "2.0"}],
+                "format": {"duration": "2.0"}}
+        with mock.patch.object(qc_video, "ffprobe_meta", return_value=meta):
+            ok = qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)
+            assert ok["ok"] is True and ok["method"] == "easel_burn_bound_to_current_bytes", ok
+            original_video = out.read_bytes()
+            out.write_bytes(original_video + b"x")
+            assert qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)["ok"] is False
+            out.write_bytes(original_video)
+            original_srt = srt.read_bytes()
+            srt.write_bytes(original_srt + b"\n")
+            assert qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)["ok"] is False
+            srt.write_bytes(original_srt)
+
+            # A sidecar copied next to another MP4 path must not be accepted.
+            other = out.with_name("other.mp4")
+            shutil.copyfile(out, other)
+            other_sidecar = other.with_suffix(other.suffix + ".subtitle-burn.json")
+            shutil.copyfile(sidecar, other_sidecar)
+            moved = qc_video._subtitles_burned(other, {"subtitle": srt.name}, project)
+            assert moved["ok"] is False, moved
+
+            # The canonical M5 compose receipt is the other accepted source.
+            sidecar.unlink()
+            (project / "receipts").mkdir(parents=True, exist_ok=True)
+            (project / "receipts" / "compose.json").write_text(json.dumps({
+                "status": "OK",
+                "subtitle_burn_evidence": {
+                    "method": "easel_ffmpeg_srt_burn/v1",
+                    "srt_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
+                    "source_sha256": hashlib.sha256(srt.read_bytes()).hexdigest(),
+                    "video_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+                },
+            }), encoding="utf-8")
+            receipt_ok = qc_video._subtitles_burned(out, {"subtitle": srt.name}, project)
+            assert receipt_ok["ok"] is True, receipt_ok
+
+
+def test_authored_ass_burn_proof_passes_current_bytes_and_fails_closed() -> None:
+    import qc_video
+
+    authored_ass = (
+        "[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Same line\n"
+    )
+    with tempfile.TemporaryDirectory() as td:
+        project = Path(td).resolve() / "authored ass"
+        out, ass = _fake_easel_subtitle_burn(
+            project, "authored.ass", authored_ass, b"burned ass composition")
+        ass_sha = hashlib.sha256(ass.read_bytes()).hexdigest()
+        sidecar = out.with_suffix(out.suffix + ".subtitle-burn.json")
+        assert sidecar.is_file(), "authored ASS burn must persist output-bound evidence"
+        saved = json.loads(sidecar.read_text(encoding="utf-8"))
+        proof = saved.get("subtitle_burn_evidence") or {}
+        assert proof.get("ass_sha256") == ass_sha, saved
+        meta = {"streams": [{"codec_type": "video", "duration": "2.0"}],
+                "format": {"duration": "2.0"}}
+        with mock.patch.object(qc_video, "ffprobe_meta", return_value=meta):
+            ok = qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)
+            assert ok["ok"] is True and ok["method"] == "easel_burn_bound_to_current_bytes", ok
+            original_video = out.read_bytes()
+            out.write_bytes(original_video + b"x")
+            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is False
+            out.write_bytes(original_video)
+            original_ass = ass.read_bytes()
+            ass.write_bytes(original_ass + b"\n")
+            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is False
+            ass.write_bytes(original_ass)
+            assert qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)["ok"] is True
+
+            # The same authored ASS proof is accepted from the M5 compose receipt.
+            sidecar.unlink()
+            (project / "receipts").mkdir(parents=True, exist_ok=True)
+            (project / "receipts" / "compose.json").write_text(json.dumps({
+                "status": "OK", "subtitle_burn_evidence": proof,
+            }), encoding="utf-8")
+            receipt_ok = qc_video._subtitles_burned(out, {"subtitle": ass.name}, project)
+            assert receipt_ok["ok"] is True, receipt_ok
+
+
 # --- subtitle timing ---------------------------------------------------------
 
 def test_ass_timestamps_are_centiseconds_and_match_the_srt() -> None:
@@ -917,6 +1098,10 @@ TESTS = [
     test_stage_script_refuses_duplicate_ids_and_empty_narration,
     test_stage_subtitles_writes_legacy_srt_and_receipt,
     test_stage_subtitles_refuses_poor_coverage,
+    test_subtitle_malformed_revision_preserves_prior_srt_and_receipt,
+    test_qc_matches_actual_subtitle_track_and_never_plain_bright_pixels,
+    test_non_m5_easel_burn_sidecar_binds_current_video_subtitle_and_path,
+    test_authored_ass_burn_proof_passes_current_bytes_and_fails_closed,
     test_ass_timestamps_are_centiseconds_and_match_the_srt,
     test_storyboard_timeline_covers_the_pauses_between_lines,
     test_a_screen_recording_is_classified_as_video_not_a_still,

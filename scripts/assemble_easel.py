@@ -426,6 +426,11 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             refused = _promote_render(staged_mp4, out_mp4, env=env)
             if refused:
                 return refused
+            stale_sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            try:
+                stale_sidecar.unlink(missing_ok=True)
+            except OSError:
+                pass
             return {"status": "OK", "video": str(out_mp4), "subtitles_burned": False,
                     "upstream": str(upstream_assemble)}
 
@@ -440,13 +445,21 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             sub_path = generated_subtitle
 
         ass_path = Path(td) / "sub.ass"
+        source_digest = None
+        subtitle_kind = None
         try:
+            source_bytes = sub_path.read_bytes()
+            source_digest = hashlib.sha256(source_bytes).hexdigest()
             if sub_path.suffix.lower() == ".ass":
                 # Upstream accepts authored ASS directly. Keep its styles and
                 # still use a relative filename for Windows FFmpeg escaping.
-                shutil.copyfile(sub_path, ass_path)
+                subtitle_kind = "ass"
+                ass_path.write_bytes(source_bytes)
             else:
-                _srt_to_ass(sub_path, ass_path, w, h, DEFAULT_SUB_FONT,
+                subtitle_kind = "srt"
+                snapshot = Path(td) / "source.srt"
+                snapshot.write_bytes(source_bytes)
+                _srt_to_ass(snapshot, ass_path, w, h, DEFAULT_SUB_FONT,
                             font_size, int(h * 0.07), strict=True)
         except (OSError, UnicodeError, ValueError, OverflowError) as exc:
             return {"status": "BLOCKED", "stage": "subtitle_conversion",
@@ -466,14 +479,62 @@ def _run_impl(project: Path, out_name: str = "easel", *,
             return {"status": "BLOCKED", "stage": "subtitle_burn",
                     "reason": (burn.stderr or "")[-800:]}
 
+        proof = None
+        if source_digest:
+            digest = hashlib.sha256()
+            try:
+                with staged_mp4.open("rb") as handle:
+                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                        digest.update(chunk)
+            except OSError:
+                return {"status": "BLOCKED", "stage": "subtitle_burn",
+                        "reason": "staged video could not be fingerprinted"}
+            proof = {
+                "method": ("easel_ffmpeg_ass_burn/v1" if subtitle_kind == "ass"
+                           else "easel_ffmpeg_srt_burn/v1"),
+                "source_sha256": source_digest,
+                "video_sha256": digest.hexdigest(),
+            }
+            if subtitle_kind == "ass":
+                proof["ass_sha256"] = source_digest
+            else:
+                proof["srt_sha256"] = source_digest
         refused = _promote_render(staged_mp4, out_mp4, env=env)
         if refused:
             return refused
+        if proof is not None:
+            sidecar = out_mp4.with_suffix(out_mp4.suffix + ".subtitle-burn.json")
+            payload = {
+                "schema": "contentops.subtitle-burn-evidence/v1",
+                "status": "OK",
+                "video": str(out_mp4.resolve()),
+                "video_sha256": proof["video_sha256"],
+                "subtitles_burned": True,
+                "subtitle_burn_evidence": proof,
+            }
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                        mode="w", encoding="utf-8", newline="\n",
+                        dir=final_dir, prefix=".subtitle-burn-",
+                        suffix=".json", delete=False) as stream:
+                    temporary = Path(stream.name)
+                    json.dump(payload, stream, ensure_ascii=False, indent=2)
+                    stream.write("\n")
+                os.replace(temporary, sidecar)
+                temporary = None
+            except (OSError, TypeError, ValueError):
+                return {"status": "BLOCKED", "stage": "subtitle_burn_evidence",
+                        "reason": "subtitle burn evidence could not be written"}
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
 
     return {
         "status": "OK",
         "video": str(out_mp4),
         "subtitles_burned": True,
+        "subtitle_burn_evidence": proof,
         "upstream": str(upstream_assemble),
         "upstream_intermediate": str(upstream_out),
     }
