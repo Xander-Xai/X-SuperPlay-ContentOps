@@ -10,6 +10,7 @@ translation_status: synced
 
 > 真实可执行命令。从实际脚本行为推导，非假设。
 
+> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）。`python scripts/dev_check.py` 现在为每项检查标注 `repo` 或 `host_specific`，把宿主/环境阻塞的跳过子项明确打印为 SKIP（绝不算通过），并支持 `--json`；干净全量运行的末尾会给出 passed/failed/skipped 与实际执行数。可跳过的独立套件改用 `scripts/test_harness.py`：含跳过时打印 `K passed, S skipped, 0 failed (E of N executed)`，零执行打印 `NOT_RUN`，两者都不再声称 `All N passed`。`python scripts/check_skill_references.py` 先读工作树本地 `.agents/skills`，再读 `~/.agents/skills`，两者均只读；无任何 store 时报告 `[SKIP] host skill store scan`。本机未执行跨仓库的宿主全局 Skill 同步。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。`easel_engine switch` 保持 active/role 一致并拒绝别名/重叠根；`easel_host` 默认使用活动引擎树（`.runtime/easel-v030`）并在锁不一致或别名/重叠根时阻断；M5 预检在必需运行时缺失时于高成本阶段前阻断。仅合成夹具。
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。

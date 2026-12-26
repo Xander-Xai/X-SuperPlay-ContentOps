@@ -1128,22 +1128,8 @@ def test_new_records_scaffold_the_rewards_boundary_by_default():
 
 
 def main() -> int:
-    failures = []
-    for fn in TESTS:
-        try:
-            fn()
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-    print()
-    if failures:
-        print(f"{len(failures)} of {len(TESTS)} test(s) failed")
-        return 1
-    print(f"All {len(TESTS)} X post gate tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'X post gate')
 
 
 if __name__ == "__main__":

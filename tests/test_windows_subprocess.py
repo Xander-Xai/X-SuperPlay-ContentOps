@@ -807,23 +807,8 @@ TESTS = [
 
 
 def main() -> int:
-    failures = []
-    for fn in TESTS:
-        try:
-            fn()
-        except AssertionError as e:
-            failures.append((fn.__name__, str(e)))
-            print(f"[FAIL] {fn.__name__}: {e}")
-        except Exception as e:
-            failures.append((fn.__name__, repr(e)))
-            print(f"[ERR ] {fn.__name__}: {e!r}")
-
-    print()
-    if failures:
-        print(f"{len(failures)} of {len(TESTS)} test(s) failed")
-        return 1
-    print(f"All {len(TESTS)} Windows subprocess regression tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'Windows subprocess regression')
 
 
 if __name__ == "__main__":

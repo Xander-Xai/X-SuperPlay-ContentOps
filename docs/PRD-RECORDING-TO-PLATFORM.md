@@ -2,8 +2,9 @@
 
 [简体中文](PRD-RECORDING-TO-PLATFORM.md) | [English](PRD-RECORDING-TO-PLATFORM.en.md)
 
+> Last verified: 2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增 `config/platforms/platform_account_identities.json`，记录 Owner 确认的平台显示名，供登录身份校验追加接受；未改动录屏证据、账号权限、语言约束或人工发布要求。
+> 最后验证：2026-12-27（Issue #319/#442 实施同步）——录制到平台的交付需求未变；#319 为合成与交付写入增加锁与崩溃恢复，失败恢复旧成片并使旧字节绑定 QC/人审失效。仅离线测试，平台实跑仍为 NOT_RUN。
 > Last verified: 2026-12-27 (main sync for PR #443: `main` @ `d631ab4e` includes #441 ASR egress/cost authorization and #442 compose lock/recovery alongside the #424 graphic visual-evidence re-cut). Offline only; live platform delivery remains `NOT_RUN`.
-> Last verified: 2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`）。新增 `config/platforms/platform_account_identities.json`，记录 Owner 确认的平台显示名，供登录身份校验追加接受；未改动录屏证据、账号权限、语言约束或人工发布要求。
 > Last verified: 2026-12-24 (graphic-workflow remediation branch, based on `main` @ `63b46a20`). 本分支仅补充图文风格样本读取（`style_samples`），未改动录屏证据、账号权限、语言约束或人工发布要求。
 > Last verified: 2026-12-22 (PR #405). 两个账号各自声明 `x_editorial` 栏目。中文账号 `x-superplay-1024` 使用 `ai_exploration`，英文账号 `x-superplay-future-intelligence` 使用 `engineering_breakdown`。两者的发布用户名均为 `null`（`UNKNOWN`），可在本地起草。登记发布链接前，须将对应账号的用户名确认为 `CONFIRMED`。录屏证据、授权和人工发布要求保持不变。
 > Last verified: 2026-12-09 — behavioural diff reviewed for this change; unrelated facts in this document unchanged.

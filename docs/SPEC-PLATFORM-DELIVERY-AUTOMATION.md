@@ -4,10 +4,11 @@
 
 > v1.0 · 核对基线 `main` @ `eaf7af12`（2026-12-22）。
 >
+> 最后验证：2026-12-27（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
+> 最后验证：2026-12-27（Issue #258，`fix/258-ci-skill-baseline`）——交付行为未变；仅更新验证/汇报基线（诚实 SKIP 计数、dev_check 分类、本地只读 Skill store）；平台交付仍为离线/人工，实跑验收为 `NOT_RUN`。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。仅同步 `config/governance/branch-registry.json` 的核对日期并登记该分支；本规范的门禁、路由与平台语义未变。
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295）。声明 `visual_evidence_required` 的图文 brief 使用 `graphic/visual_evidence.py` 校验逐图 role/origin/ALT/AIGC/权利/位置及声明字节，把图片与权利文档字节绑定进文案审核与交付回执（`visual_binding`）；未绑定当前成品的本地回执进入 `RECONCILE_DELIVERY` 对账而非交接。Studio 预览比较兼容 Windows 换行。仅离线验证，真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26（`feat/graphic-account-isolation-image-strategy`，基于 `main` @ `bf1a62f2`；按账号隔离浏览器 profile 与登录身份校验、`--expect-account`、预览/尝试回执分离与 `--reconcile-draft` 回读补回执、`platform_delivery.py auth`、旧入口 `wcs_bridge_run.py` 仅诊断与 `x_longform.py --sync-draft` 转发、生图统一 `codex → minimax → html` 与 skill/参考原文注入）
 > 最后验证：2026-12-24（基于 `main` @ `fb86ce73` 的 PR #420 `feat/x-articles-wechatsync-draft`；含 `creator_grill`、`batch_deliver.py --manifest`、知乎 `sync_input_format: html`、掘金独立 profile、WeChatSync `>= 2.0.11` 校验、X Articles `wechatsync:x` 草稿同步、日计划首发/节奏字段、`graphic-platforms.yaml` 合规与时效台账、及只读 `platform_delivery.py health`）
 >
 > 本文件是 7 个图文平台交付链的现行契约。离线单测与干跑通过不等于平台实收。注册表保持 **1 `INTEGRATED` / 8 `PLANNED`**。M1-C/D/E 的真实账号回读、重放与 X 实帖 URL 仍为 `NOT_RUN`，等待授权试点。

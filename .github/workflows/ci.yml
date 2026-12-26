@@ -536,6 +536,11 @@ jobs:
       - name: Run skill reference integrity tests
         run: python tests/test_skill_references.py
 
+      # Honest reporting: skipped checks never inflate PASS, 0-executed is not
+      # "All N passed", and dev_check classifies repo vs host/environment-blocked.
+      - name: Run honest test reporting tests
+        run: python tests/test_honest_test_reporting.py
+
       # Slice S1 of the content router: the deterministic workflow contract and
       # stage gate. Both suites are self-contained (contract/gate only).
       - name: Run workflow contract tests

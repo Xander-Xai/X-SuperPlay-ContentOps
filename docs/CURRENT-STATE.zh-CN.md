@@ -7,11 +7,13 @@ translation_status: synced
 # 当前状态
 
 [English](CURRENT-STATE.md) | [简体中文](CURRENT-STATE.zh-CN.md)
+> 最后验证：2026-12-27（Issue #258 AC1–AC4，`fix/258-ci-skill-baseline`，基于 `main` @ `fa527ff5`）。仓库基线优先解析工作树本地的 `.agents/skills`，再解析宿主全局 `~/.agents/skills`，且绝不写入全局库；`runtime/content-skill-status.json` 记录 `verified_on: 2026-12-27` / `verified_branch: main`。各可跳过的独立测试套件改用 `scripts/test_harness.py`：PASS 与 SKIP 分开计数并给出实际执行数，有跳过或零执行时不再打印 `All N passed`，零声明套件直接失败。`scripts/dev_check.py` 将可复现的仓库检查与宿主相关/环境阻塞检查分开分类，绝不把 SKIP 当作 PASS。仅完成离线仓库验证；`#433` Git 失败即关闭行为保持不变；跨仓库的宿主全局 Skill 同步为 `NOT_RUN`。
 > 最后验证：2026-12-27（PR #443 主线同步：`main` @ `d631ab4e` 已含 #441 ASR 外发/成本授权与 #442 合成锁/恢复，并保留 #424 图文视觉证据复切）。仅离线验证，真实平台交付仍为 `NOT_RUN`。
-> 最后验证：2026-12-26（fix/319-compose-lock-and-recovery，基于受保护的 `main` @ `176973ae`；Issue #319，从 PR #423 提取）。为合成、M5 与打包写入加入项目级视频事务锁与崩溃恢复：中断的尝试恢复先前规范的视频 SHA-256 与回执；声明的人像/后处理失败会阻止进入审核；成功替换会使绑定旧字节的 QC 与人工审核失效。仅离线测试；未做真实配音、数字人或平台实跑验收。
 > 最后验证：2026-12-27（Issue #256 AC2–AC4 运行时安全，基于 `main` @ `84d788a5`）。引擎切换保持 active/role 一致，宿主解析活动引擎树并在锁不一致或别名/重叠路径时阻断，解析器拒绝别名/逃逸/重叠路径，media-use 受信锁将 `verb_prefix` 绑定到已批准基线，M5 预检在必需视觉 QC/Easel 运行时缺失时于高成本阶段前失败关闭。仅合成夹具与模拟验证；pin 仍为 v0.3.0 @ `bb3c8ff`。
-> 最后验证：2026-12-26（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295，承接 #421 剩余图文条款）。声明 `visual_evidence_required` 的当前图文 brief 执行逐图 role/origin/ALT/AIGC/权利/位置契约，把图片与权利文档字节绑定进文案审核和回执（`visual_binding`），交付前须有已绑定回执（未绑定的本地回执进入 `RECONCILE_DELIVERY`，不会升级）。Studio 预览检查兼容 Windows 换行；真实平台交付仍为 `NOT_RUN`。
+> 最后验证：2026-12-27（fix/319-compose-lock-and-recovery，基于受保护的 `main` @ `d631ab4e`；Issue #319，从 PR #423 提取）。为合成、M5 与打包写入加入项目级视频事务锁与崩溃恢复：中断的尝试恢复先前规范的视频 SHA-256 与回执；声明的人像/后处理失败会阻止进入审核；成功替换会使绑定旧字节的 QC 与人工审核失效。仅离线测试；未做真实配音、数字人或平台实跑验收。
+
+> 最后验证：2026-12-27（草稿 PR #377 复切，基于 `main` @ `e381b5d0`；Refs #294）。固定 v0.3 适配器在已渲染的原生底轨上混入声明的旁白、音乐与音效，不补静音到可听原生音轨；原生底轨偏短或混音失败时保留已审终版。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（草稿 #370 `fix/visual-material-advice` 候选，基于 `main` @ `2f5d5987`）。为 `make_content.py check --visual-advice` 新增按需只读的本地分镜素材建议；不渲染、不授权、不写文件，且该草稿尚未合并。
 > 最后验证：2026-12-26（草稿 PR #376，Refs #294，基于 `main` @ `2f5d5987`）。明确声明循环 BGM 时，适配器在复制或烧录字幕前核对音轨覆盖画面时序；保留零 `bgm_volume`、已有终版及全部审核/发布门禁。仅本地候选；未升级引擎，未完成发布或试听验收。
 > 最后验证：2026-12-26（fix/306-qc-artifact-binding-governed，基于受保护的 `main` @ `2f5d5987`；Issue #306）。技术 QC 回执绑定实测视频 SHA-256：字节未变才保持有效，同路径替换或旧版仅路径回执视为过期，可变输入或 QC 进程失败不能把旧 PASS 升级，重新对当前字节执行 QC 可恢复有效性。人工审核与发布门禁保持关闭；assembler 原子化留在独立任务（#319）。
@@ -45,8 +47,6 @@ Easel 固定为 `v0.3.0`（`bb3c8ff0463f`），TrendRadar 固定为 `v6.11.0`（
 
 `resolve_easel.py --bootstrap` 只以当前引擎声明的 pin 根目录为目标；若该目录与另一已声明引擎根目录（例如 `.runtime/easel` 的 v0.2.1 回滚树）重叠，或经过符号链接/junction 别名，则在任何改动之前失败关闭。`bootstrap.ps1` / `bootstrap.sh` 完成既有工具链与锁文件检查后转交给同一受保护解析器，并透传其退出码。该行为仅由合成夹具、静态检查与仅解析的原生语法检查验证，不代表真实运行时结果；本次未对实机运行时执行重新引导。
 
-Issue #256 AC2–AC4 运行时安全已在仓库代码中实现：`easel_engine.py switch` 在改写 `active` 的同时保持所有引擎的 `role` 一致（仅活动引擎为 `production`，原生产引擎降为 `rollback`）并重新派生锁文件；若目标根目录经过符号链接/junction 别名、解析到仓库之外，或与另一已声明引擎根目录重叠，则在验证前拒绝；`pins.load` 拒绝 active/role 不一致的注册表。`easel_host.py` 与 `host_status` 解析活动引擎声明的运行时树（v0.3.0 为 `.runtime/easel-v030`），不再指向回滚树 `.runtime/easel`；当锁投影与活动引擎不一致，或路径经过别名/重叠时阻断。`resolve_easel.py` 在接受候选前同样执行别名/逃逸/重叠检查；media-use 受信锁在任何启动前将 `verb_prefix` 精确绑定到已批准基线。M5 `build()` 在需要合成时于任何高成本阶段之前执行预检：缺少 `scripts/qc_visual.py`、Huashu 运行时缺失或未声明版本或缺少 `scripts/film_gate.py`，或 Easel 运行时被阻断，都会写入 `receipts/m5-preflight.json` 并在生成前停止。仅合成夹具与模拟验证；未执行真实引擎切换、渲染、Provider 调用或发布。
-
 ## 实跑验收
 
 - **图文。** 微信公众号、知乎、CSDN、X、掘金、头条号、微博共同验收原生交接、人工发布和 URL、指标观测、反馈复盘和资产归档。核对基线的实跑验收仍为 `NOT_RUN`。各平台、账号和动作的具体任务见[交付 Spec](SPEC-PLATFORM-DELIVERY-AUTOMATION.md)和 [GitHub Issues](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/issues)。
@@ -62,16 +62,11 @@ Issue #256 AC2–AC4 运行时安全已在仓库代码中实现：`easel_engine.
 | 运行及规则变化的证据 | 查实际动作与产物对应的回执、现行 Spec 或 ADR 及验收 Issue。核验范围见[测试计划](TEST-PLAN.zh-CN.md)。 |
 | 历次状态与核验细节 | [2026-12-22 中文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.zh-CN.md) · [英文冻结快照](https://github.com/Xander-Xai/X-SuperPlay-ContentOps/blob/dc1620d54c11d3d20770a690f44aa6bc57a43836/docs/CURRENT-STATE.md) · [文档索引](INDEX.zh-CN.md) |
 
-### Git — 2026-12-27（PR #443 主线同步）
-
-| Item | Verification baseline |
-| --- | --- |
-| 默认分支 | `main` @ `d631ab4e` |
-### Git — 2026-12-27（Issue #256 AC2–AC4 运行时安全）
+### Git — 2026-12-27（PR #445 主线同步至 origin/main @ `fa527ff5`）
 
 | 项目 | 核对基线 |
 | --- | --- |
-| 默认分支 | `main` @ `84d788a5`（本地 fetch 后的 `origin/main`） |
+| 默认分支 | `main` @ `fa527ff5` |
 
 ### Git — 2026-12-26（#377 复切候选）
 

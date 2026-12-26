@@ -932,20 +932,9 @@ TESTS: List[Tuple[str, Callable[[], None]]] = [
 
 
 def main() -> int:
-    failures: List[Tuple[str, str]] = []
-    for name, fn in TESTS:
-        try:
-            fn()
-            print(f"[ OK ] {name}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((name, repr(exc)))
-            print(f"[FAIL] {name}: {exc!r}")
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        return 1
-    print(f"\nAll {len(TESTS)} video platform tests passed.")
-    return 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'video platform')
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

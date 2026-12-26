@@ -228,6 +228,14 @@ The record of what these skills actually reference lives in
 matching this checkout: an unrecorded dangling reference, a recorded reference
 that has landed, or a skill marked merged whose code is missing.
 
+Skill store resolution is read-only and ordered: `CONTENTOPS_SKILL_STORE` when
+set, then a worktree-local `<worktree>/.agents/skills`, then the host-wide
+`~/.agents/skills`. A worktree-local copy wins for the same skill, and the
+check never writes to either store. When no store exists (CI), the host scan is
+reported as `[SKIP]` and only the repository-record-versus-branch checks run.
+`verified_on` / `verified_branch` in the status file name the baseline last
+inspected (`2026-12-26` on `main`).
+
 ## Track status
 
 | Track | Status | Why |

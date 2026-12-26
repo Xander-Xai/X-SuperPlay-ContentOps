@@ -374,6 +374,7 @@ def test_live_render_if_the_runtime_is_available():
         return
     if shutil.which("node") is None:
         print("     [skip] node is not on PATH")
+        return
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -420,24 +421,9 @@ TESTS = [value for name, value in sorted(globals().items())
 
 
 def main() -> int:
-    failures = 0
-    skipped = 0
-    for test in TESTS:
-        try:
-            test()
-        except Exception as exc:  # noqa: BLE001 - a runner reports, it does not raise
-            failures += 1
-            print(f"FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-        else:
-            if "live" in test.__name__:
-                skipped += 1
-                print(f"ok   {test.__name__} (see [skip]/[live] line above)")
-            else:
-                print(f"ok   {test.__name__}")
-    print(f"{len(TESTS) - failures}/{len(TESTS)} ok"
-          f"{f' ({skipped} optional live check)' if skipped else ''}")
-    return 1 if failures else 0
+    from test_harness import run_suite
+    return run_suite(TESTS, 'render card')
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

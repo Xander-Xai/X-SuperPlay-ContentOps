@@ -311,6 +311,23 @@ class RealRepositoryTests(unittest.TestCase):
         code, out = self._silent(freshness.main, [])
         self.assertEqual(code, 0, out)
 
+    def test_issue258_doc_facts_and_em_dashes_are_clean(self):
+        for rel in ("docs/CURRENT-STATE.md", "docs/CURRENT-STATE.zh-CN.md"):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("fa527ff5", source, f"{rel} must name main @ fa527ff5")
+            baseline = source.split("### Git", 1)[1].split("###", 1)[0]
+            self.assertIn("fa527ff5", baseline)
+            self.assertNotIn("176973ae", baseline)
+        for rel in (
+            "README.en.md",
+            "docs/ARCHITECTURE.md",
+            "docs/CONTENT-LIFECYCLE-STAGES.md",
+            "docs/DEVELOPMENT-PLAN.md",
+            "docs/PRD.md",
+        ):
+            source = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn(") ? ", source, f"{rel} has a mojibake em dash")
+
     def test_readme_is_chinese_primary(self):
         self.assertEqual(i18n._mirror_rel("README.md"), "README.en.md")
         self.assertFalse((ROOT / "README.zh-CN.md").exists(),

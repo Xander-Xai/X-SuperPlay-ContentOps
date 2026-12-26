@@ -176,6 +176,8 @@ content-router 层；该层已通过 PR #114/#118 合并到 `main`，本检出�
 的指针，会让 `RESOLVABLE` 变成假话，而这正是本注册表要防止的失败。在此之前，
 这些 Skill 可被发现，但解析受阻。
 
+Skill store 的解析只读且有序：若设置了 `CONTENTOPS_SKILL_STORE` 则优先使用，其后是工作树本地的 `<worktree>/.agents/skills`，最后才是宿主全局的 `~/.agents/skills`。同名 Skill 以工作树本地副本优先，检查绝不写入任一 store。没有任何 store 时（CI），宿主扫描报告为 `[SKIP]`，只执行仓库记录与当前分支的核对。状态文件中的 `verified_on` / `verified_branch` 标明最近核对的基线（`2026-12-26`，`main`）。
+
 ## 轨道状态
 
 | 轨道 | 状态 | 原因 |

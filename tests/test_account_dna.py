@@ -323,7 +323,7 @@ def _mutated(dna: dict, step: str, **changes) -> dict:
 def test_a_route_entry_naming_an_unknown_skill_fails():
     """The gap this closes: the DNA read as sound while pointing at nothing."""
     if not _easel_catalog_present():
-        print("Easel catalog absent on this checkout; skipping membership assertion")
+        print("[skip] Easel catalog absent on this checkout; skipping membership assertion")
         return
     dna = _mutated(_dna(EXPLORE), "script", skill="video-script-that-does-not-exist")
     warnings: list = []
@@ -359,7 +359,7 @@ def test_an_undeclared_path_base_is_not_silently_assumed():
     if not _easel_catalog_present():
         # The gzh vendor is a catalog root too, but the route this mutates is
         # an Easel entry. Without Easel, base resolution is unverifiable.
-        print("Easel catalog absent on this checkout; skipping base-resolution assertion")
+        print("[skip] Easel catalog absent on this checkout; skipping base-resolution assertion")
         return
     dna = _mutated(_dna(EXPLORE), "qc")
     entry = next(item for item in dna["skill_route"] if item["step"] == "qc")
@@ -534,8 +534,8 @@ def test_dna_checker_reports_stale_generated_easel_yaml():
 
 
 def main() -> int:
-    failures = []
-    tests = (
+    from test_harness import run_suite
+    return run_suite((
         test_both_accounts_declare_the_v2_schema,
         test_one_brand_base_serves_both_accounts,
         test_the_accent_has_exactly_one_owner,
@@ -579,22 +579,7 @@ def main() -> int:
         test_yaml_export_preserves_evidence_mode_specific_source_floor,
         test_yaml_export_rejects_non_video_account_schema,
         test_dna_checker_reports_stale_generated_easel_yaml,
-    )
-    for fn in tests:
-        try:
-            fn()
-            print(f"[ok] {fn.__name__}")
-        except AssertionError as exc:
-            failures.append((fn.__name__, str(exc)))
-            print(f"[FAIL] {fn.__name__}: {exc}")
-        except Exception as exc:  # noqa: BLE001
-            failures.append((fn.__name__, repr(exc)))
-            print(f"[ERR ] {fn.__name__}: {exc!r}")
-    if failures:
-        print(f"\n{len(failures)} test(s) failed")
-        return 1
-    print("\nAll account DNA tests passed.")
-    return 0
+    ), "account DNA")
 
 
 if __name__ == "__main__":
