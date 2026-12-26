@@ -61,8 +61,8 @@ evidence and review machinery, then diverge into their own production flow**:
 
 | Line | Produces | Targets |
 |---|---|---|
-| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站 |
-| **Graphic** | Markdown / HTML, image set, preview | X, 小红书, 公众号, 知乎 |
+| **Video** | MP4, cover, title, description, tags | 抖音, 视频号, B站, 小红书 (video only); 快手/YouTube remain separately scoped candidates |
+| **Graphic** | Markdown / HTML, native posts/threads/articles, image set as needed, preview | X, 公众号, 知乎, CSDN, 掘金, 今日头条, 微博 |
 
 Both lines share: account positioning, topic selection, `SourceArtifact` evidence,
 `ClaimLedger` claims, the rights check, and the same review principles. They diverge
@@ -70,9 +70,7 @@ earlier than the render step — a video script and a graphic outline are alread
 objects, and a video needs voice, storyboard and composition while a post does not.
 Review principles are shared; **each line's artifact is approved separately**.
 
-Content form and delivery target are separate axes. 小红书 and X can carry video; B站 can
-carry graphic posts. Lines are split by **content form** for the first phase; platform
-adapters stay reusable across forms. Do not split the repository by platform.
+Content form and delivery target are separate axes; native platform rules remain distinct. Xiaohongshu is video-only in this scope; there is no Xiaohongshu graphic workflow. X graphic work is inside the graphic line, not another production line. Do not split the repository by platform.
 
 **Every platform delivery is manual.** The system stops at a reviewable delivery package
 and a receipt; a human publishes and a human records the URL. See §6.

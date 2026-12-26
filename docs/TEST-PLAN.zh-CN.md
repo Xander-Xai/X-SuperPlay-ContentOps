@@ -11,6 +11,7 @@ translation_status: synced
 > 本地验证策略权威文档、套件清单与 CI 接线。
 >
 
+> 最后验证：2026-12-26（#424 复切，基于 `main` @ `176973ae`；Refs #253 #255 #295）。CI 接入 `tests/test_graphic_visual_evidence.py`（视觉证据契约、文案审核字节绑定、回执/成品版本绑定、CSDN 本地预览 CLI）与 `tests/test_graphic_adapter_visible_images.py`（可见 Markdown 选择器不把代码示例当素材）；`tests/test_graphic_studio.py` 新增 Windows 换行预览检查，`tests/test_unified_graphic_gates.py` 新增未绑定视觉回执的 `RECONCILE_DELIVERY` 门。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（`fix/421-historical-wechat-routing-20261226`，基于 `main` @ `4d6898da`；Refs #253）。`tests/test_account_route.py` 现为 13 项：历史公众号工作区保持只读，`account_slug` 保持未设置并标 `NEEDS_INPUT`，引导到 `graphic_daily.py` / `graphic_brief.py` / `gzh_deliver.py`，不再给出 vendor 命令。`tests/test_platform_registry.py` 新增 CLI 呈现检查：`wechat_article` 用当前注册模型区分 `gzh_deliver.py` 为 primary、`wechat_metrics.py` 为 support，不改变其他平台状态或条目。仅离线，不登录、不投草稿、不发布。
 > 最后验证：2026-12-26（#312，PR #351）。`tests/test_video_platforms.py` 覆盖 1:1 附着封面之后仍选主显示视频流，以及仅有附着图的文件阻断；使用合成元数据夹具，保持离线。
 > 最后验证：2026-12-26 — 草稿 #370 新增 S4 真实 CLI 回归，比较原门禁不变、实录与示意、作者指定冲突、仅供查证或过期素材及无写盘。

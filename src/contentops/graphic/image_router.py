@@ -85,16 +85,16 @@ def visual_review_state(image_path: Path | str) -> Dict[str, Any] | None:
     """Return a generated-image receipt and digest-bound human visual review."""
     image = Path(image_path).expanduser().resolve()
     sidecar = image.with_suffix(image.suffix + ".receipt.json")
-    if not sidecar.is_file():
-        return None
     try:
-        receipt = json.loads(sidecar.read_text(encoding="utf-8"))
+        receipt = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else None
     except (OSError, ValueError):
         return {"ok": False, "status": "GENERATION_RECEIPT_UNREADABLE", "image": image.name}
-    if not image.is_file() or not isinstance(receipt, dict):
+    if not image.is_file() and not sidecar.is_file():
+        return None
+    if not image.is_file() or (sidecar.is_file() and not isinstance(receipt, dict)):
         return {"ok": False, "status": "GENERATION_RECEIPT_INVALID", "image": image.name}
     digest = _sha256(image)
-    if (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("ok") is not True
+    if receipt is not None and (receipt.get("schema") != RECEIPT_SCHEMA or receipt.get("ok") is not True
             or receipt.get("sha256") != digest):
         return {"ok": False, "status": "GENERATION_RECEIPT_STALE", "image": image.name,
                 "sha256": digest}
@@ -105,6 +105,8 @@ def visual_review_state(image_path: Path | str) -> Dict[str, Any] | None:
             review = json.loads(review_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             review = None
+    if receipt is None and review is None:
+        return None  # An untouched legacy image has no visual review record.
     valid_review = (
         isinstance(review, dict)
         and review.get("schema") == VISUAL_REVIEW_SCHEMA
@@ -115,7 +117,9 @@ def visual_review_state(image_path: Path | str) -> Dict[str, Any] | None:
         and bool(str(review.get("reviewed_at") or "").strip())
     )
     status = str(review.get("status")) if valid_review else "NOT_REVIEWED"
-    policy = chain_policy_state(receipt)
+    # Imported rasters have a human visual review but no generation receipt;
+    # the provider-chain policy only applies to generated outputs.
+    policy = chain_policy_state(receipt) if receipt is not None else {"ok": True, "status": "NOT_REQUIRED"}
     approved = valid_review and status == "APPROVED"
     if approved and not policy.get("ok"):
         status = str(policy.get("status") or "PROVIDER_CHAIN_BYPASSED")
@@ -124,9 +128,9 @@ def visual_review_state(image_path: Path | str) -> Dict[str, Any] | None:
         "status": status,
         "image": image.name,
         "image_sha256": digest,
-        "provider_used": receipt.get("provider_used"),
-        "strategy_id": receipt.get("strategy_id"),
-        "generation_receipt": sidecar.name,
+        "provider_used": receipt.get("provider_used") if receipt else None,
+        "strategy_id": receipt.get("strategy_id") if receipt else None,
+        "generation_receipt": sidecar.name if receipt else None,
         "review_receipt": review_path.name if valid_review else None,
         "reviewer": review.get("reviewer") if valid_review else None,
         "chain_policy": policy,
@@ -140,7 +144,7 @@ def record_visual_review(
     opinion: str,
     status: str = "APPROVED",
 ) -> Dict[str, Any]:
-    """Write an append-only visual decision bound to one generated image digest."""
+    """Write an append-only visual decision bound to generated or imported raster bytes."""
     if status not in {"APPROVED", "CHANGES_REQUESTED"}:
         raise ValueError("visual review status must be APPROVED or CHANGES_REQUESTED")
     if not str(reviewer or "").strip() or not str(opinion or "").strip():
@@ -149,13 +153,11 @@ def record_visual_review(
     if not image.is_file():
         raise ValueError("image file is missing")
     state = visual_review_state(image)
-    if state is None:
-        raise ValueError("image has no current image_router generation receipt")
-    if state.get("status") in {"GENERATION_RECEIPT_UNREADABLE", "GENERATION_RECEIPT_INVALID",
+    if state is not None and state.get("status") in {"GENERATION_RECEIPT_UNREADABLE", "GENERATION_RECEIPT_INVALID",
                                 "GENERATION_RECEIPT_STALE", "PROVIDER_CHAIN_BYPASSED",
                                 "PROVIDER_CHAIN_UNVERIFIABLE"}:
         raise ValueError(str(state.get("status")))
-    digest = str(state.get("image_sha256") or "") or _sha256(image)
+    digest = str((state or {}).get("image_sha256") or "") or _sha256(image)
     target = image.with_suffix(image.suffix + f".review-{digest}.json")
     payload = {
         "schema": VISUAL_REVIEW_SCHEMA,
@@ -1595,13 +1597,21 @@ def ensure_inline_images(
     write_receipt: bool = True,
 ) -> List[Dict[str, Any]]:
     """Ensure local Markdown inline images exist via the unified fallback pipeline."""
+    from contentops.graphic_article_images import markdown_image_items
+    from contentops.graphic.visual_evidence import required
+
     project = Path(project_dir).resolve()
     receipts: List[Dict[str, Any]] = []
     seen: set[Path] = set()
+    protected = {str(row.get("path")) for row in brief.get("images") or []
+                 if isinstance(row, dict) and row.get("role") in {"evidence", "data"}}
     with HtmlRenderSession() as html_session:
-        for match in re.finditer(r"!\[([^\]]*)\]\(([^)]+)\)", md_text or ""):
-            alt = match.group(1).strip()
-            ref = match.group(2).strip()
+        for alt, ref in markdown_image_items(md_text or ""):
+            alt, ref = alt.strip(), ref.strip()
+            if required(brief) and ref in protected:
+                # Real proof or deterministic figures need their existing source
+                # pipeline. Never synthesize substitute evidence from ALT alone.
+                continue
             if not ref or ref.startswith(("http://", "https://", "data:")):
                 continue
             target = (Path(ref) if Path(ref).is_absolute() else (project / ref)).resolve()
