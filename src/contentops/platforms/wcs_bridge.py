@@ -23,7 +23,9 @@ this extension.
 
 from __future__ import annotations
 
+import base64
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -515,15 +517,18 @@ def preupload_images(
     *,
     platform: str,
     token: str = "",
-    retries: int = 3,
     timeout_ms: int = 45_000,
     expected_host_substrings: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Fail-closed image pre-uploader using the WeChatSync extension bridge.
 
     Returns ``{"ok": bool, "uploads": {abs_path_str: cdn_url}, "failed": [...]}``.
-    Retries transient failures per image and rejects any response missing a
-    valid HTTPS CDN URL (optionally matching ``expected_host_substrings``).
+    The reviewed bytes are read and verified once here; the Node child receives
+    those exact bytes and the live formal-scope binding, never a file path.
+    Images are attempted in order, once each; the batch stops at the first
+    failure and an ambiguous outcome is reported, never retried.
+    Rejects any response missing a valid HTTPS CDN URL (optionally matching
+    ``expected_host_substrings``).
     """
     platform = str(platform).strip().casefold()
     if platform not in _BRIDGE_DRAFT_ADAPTERS:
@@ -531,20 +536,25 @@ def preupload_images(
     # The active reviewed batch is the authority, not a bridge token or an
     # independently callable image-upload CLI. Check before reading any paths.
     from contentops.platforms.delivery_gate import (
-        require_formal_draft, require_transport_file, register_uploaded_url,
+        read_transport_file, register_uploaded_url, require_formal_draft, scope_upload_binding,
     )
     scope_id = scope_platform(platform)
-    require_formal_draft(scope_id)
-    unique_paths: list[Path] = []
+    payload_project, scope_nonce = scope_upload_binding(require_formal_draft(scope_id))
+    entries: list[dict[str, Any]] = []
     seen: set[str] = set()
     for p in image_paths:
-        require_transport_file(scope_id, p, visual=True)
-        resolved = Path(p).resolve()
-        key = str(resolved)
-        if key not in seen:
-            seen.add(key)
-            unique_paths.append(resolved)
-    if not unique_paths:
+        path, rel, data = read_transport_file(scope_id, p, visual=True)
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append({
+            "path": path,
+            "ref": rel,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "data": base64.b64encode(data).decode("ascii"),
+        })
+    if not entries:
         return {"ok": True, "uploads": {}, "failed": []}
 
     helper = ROOT / "scripts" / "wcs_upload_images.cjs"
@@ -554,29 +564,33 @@ def preupload_images(
     env = dict(os.environ)
     if token:
         env["WECHATSYNC_TOKEN"] = token
-    upload_args = [
-        "--platform",
-        platform,
-        "--retries",
-        str(retries),
-        "--timeout",
-        str(timeout_ms),
-        *(str(p) for p in unique_paths),
-    ]
+    payload = {
+        "schema": "contentops.wcs-upload-batch/v1",
+        "platform": platform,
+        "scope_platform": scope_id,
+        "project": payload_project,
+        "scope_nonce": scope_nonce,
+        "timeout_ms": timeout_ms,
+        "images": [
+            {"ref": entry["ref"], "sha256": entry["sha256"], "data": entry["data"]}
+            for entry in entries
+        ],
+    }
     # The child is a transport implementation, not an independently usable
-    # upload command. Pass the exact arguments on stdin only after scope check.
-    cmd = ["node", "-e", "require(process.argv[1])._uploadFromStdin()", str(helper)]
+    # upload command. It gets exact reviewed bytes and rechecks the scope
+    # attestation published inside the held batch lock.
+    cmd = ["node", str(helper), "--internal-batch-stdin"]
     try:
         proc = hidden_run(
             cmd,
-            cwd=str(CLI_DIR),
+            cwd=str(CLI_DIR) if CLI_DIR.is_dir() else str(ROOT),
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             env=env,
-            input=json.dumps(upload_args),
-            timeout=(timeout_ms / 1000) * max(1, retries) * len(unique_paths) + 30,
+            input=json.dumps(payload),
+            timeout=(timeout_ms / 1000) * len(entries) + 30,
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "uploads": {}, "failed": [{"file": "*", "error": "PREUPLOAD_TIMEOUT"}]}
@@ -591,8 +605,24 @@ def preupload_images(
             "stderr_tail": (proc.stderr or "")[-500:],
         }
 
-    uploads = dict(data.get("uploads") or {})
-    failed = list(data.get("failed") or [])
+    ref_to_path = {entry["ref"]: entry["path"] for entry in entries}
+    uploads: dict[str, str] = {}
+    for ref, url in dict(data.get("uploads") or {}).items():
+        path = ref_to_path.get(str(ref))
+        if path is not None and isinstance(url, str) and url.strip():
+            uploads[str(path)] = url.strip()
+    failed: list[dict[str, Any]] = []
+    for item in list(data.get("failed") or []):
+        if not isinstance(item, dict):
+            continue
+        ref = str(item.get("ref") or "")
+        path = ref_to_path.get(ref)
+        failed.append({
+            "file": str(path) if path is not None else ref,
+            "error": str(item.get("error") or "UPLOAD_FAILED"),
+        })
+    if isinstance(data.get("error"), str) and data["error"] and not failed:
+        failed.append({"file": "*", "error": data["error"]})
     if expected_host_substrings:
         for k, url in list(uploads.items()):
             try:
@@ -607,17 +637,20 @@ def preupload_images(
                 failed.append({"file": k, "error": "UNEXPECTED_CDN_HOST"})
 
     # Verify every requested file succeeded.
-    for p in unique_paths:
-        if str(p) not in uploads and not any(str(f.get("file") or "") == str(p) for f in failed):
-            failed.append({"file": str(p), "error": "MISSING_UPLOAD_RESULT"})
+    for entry in entries:
+        p = str(entry["path"])
+        if p not in uploads and not any(str(f.get("file") or "") == p for f in failed):
+            failed.append({"file": p, "error": "MISSING_UPLOAD_RESULT"})
 
     # Register only actual successful responses corresponding to approved
     # images. The scope subsequently authorizes use of these exact CDN URLs.
-    if proc.returncode == 0 and not failed and len(uploads) == len(unique_paths):
-        for p in unique_paths:
-            register_uploaded_url(scope_id, p, uploads[str(p)])
+    expected_paths = {str(entry["path"]) for entry in entries}
+    if (proc.returncode == 0 and not failed and len(uploads) == len(entries)
+            and set(uploads) == expected_paths):
+        for entry in entries:
+            register_uploaded_url(scope_id, entry["path"], uploads[str(entry["path"])])
     return {
-        "ok": proc.returncode == 0 and not failed and len(uploads) == len(unique_paths),
+        "ok": proc.returncode == 0 and not failed and len(uploads) == len(entries),
         "uploads": uploads,
         "failed": failed,
     }

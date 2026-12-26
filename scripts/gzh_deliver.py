@@ -310,7 +310,7 @@ def _execute_wechatsync_draft(
             upload_paths.append(cover_resolved)
         up = wcs_bridge.preupload_images(
             upload_paths, platform="weixin", token=str(active_session.get("token") or ""),
-            retries=3, timeout_ms=45_000, expected_host_substrings=WECHATSYNC_CDN_HOSTS,
+            timeout_ms=45_000, expected_host_substrings=WECHATSYNC_CDN_HOSTS,
         )
         if not up.get("ok"):
             return _fail_res(
@@ -330,13 +330,9 @@ def _execute_wechatsync_draft(
             html_text, {ref: url for ref, url in ref_map.items() if url})
         upload_html_path = project_dir / "article.wechat.upload.html"
         upload_html_path.write_text(upload_html, encoding="utf-8")
-        substitutions = []
-        for ref, url in ref_map.items():
-            if not url:
-                continue
-            substitutions.append((f'src="{ref}"', f'src="{url}"'))
-            substitutions.append((f"src='{ref}'", f"src='{url}'"))
-        delivery_gate.register_transport_file(PLATFORM, project_dir / "article.html", upload_html_path, substitutions)
+        delivery_gate.register_transport_file(
+            PLATFORM, project_dir / "article.html", upload_html_path,
+            wechat_draft_mod.image_src_substitutions(ref_map))
 
         def _send() -> dict[str, Any]:
             return wcs_bridge.run_cli(

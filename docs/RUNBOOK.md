@@ -711,8 +711,12 @@ python scripts\graphic_studio.py --help
   and exact title/cover in the same-process scope, and refuses `--regen-cover` / `--regen-images`
   (`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`); report a mutated rendition as
   `CURRENT_REVIEWED_ARTIFACT_CHANGED`. Standalone `wechat_draft.py publish`, `probe` without
-  `--execute`, and direct `node scripts/wcs_upload_images.cjs` are refused before transport: the
-  Node uploader runs only as the bridge's internal stdin library. Do not use
+  `--execute`, direct `node scripts/wcs_upload_images.cjs`, and legacy library imports are refused
+  before transport. The Node uploader runs only through `--internal-batch-stdin`, receives the
+  exact reviewed image bytes instead of file paths, rechecks the live formal-scope attestation
+  inside the held batch lock, and attempts images in order once each, stopping at the first
+  failure with an ambiguous timeout reported as `UPLOAD_OUTCOME_UNKNOWN` rather than retried. The WeChat SDK API inline-image rewrite uses the
+  same reviewed-visual URL registration and CDN-only derivative check as the WeChatSync bridge. Do not use
   `graphic_deliver.py --all`. That entry and `platform_delivery.py dispatch` are fail-closed
   (`DEPRECATED_ENTRY_POINT`) before Playwright or the bridge. `login --then-deliver` is refused.
 - `graphic_daily.py plan` is read-only. Preview `graphic_daily.py scaffold --manifest <path>` before

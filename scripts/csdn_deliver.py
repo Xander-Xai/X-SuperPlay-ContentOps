@@ -485,7 +485,6 @@ def _deliver(
                     csdn_assets,
                     platform=PLATFORM,
                     token=token,
-                    retries=3,
                     expected_host_substrings=("csdnimg.cn", "csdn.net"),
                 )
                 if not up.get("ok"):

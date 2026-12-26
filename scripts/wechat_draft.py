@@ -475,14 +475,26 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
             if resolved_inline:
                 url_map: dict[str, str] = {}
                 uploaded_inline: list[dict[str, str]] = []
-                for ref, img_path in resolved_inline:
+                for (ref, img_path), (_, original_path) in zip(resolved_inline, original_inline):
                     with img_path.open("rb") as handle:
-                        cdn_url = str(client.media.upload_image(handle) or "").strip()
-                    if not cdn_url:
+                        raw_url = str(client.media.upload_image(handle) or "").strip()
+                    if not raw_url:
                         raise RuntimeError(f"INLINE_IMAGE_UPLOAD_EMPTY: {ref}")
+                    try:
+                        cdn_url = wechat_draft.normalise_cdn_url(raw_url)
+                    except ValueError as exc:
+                        raise delivery_gate.DraftAuthorityError(str(exc)) from None
+                    # The SDK returns the platform CDN URL directly instead of
+                    # the browser bridge's pre-upload result. Bind that exact
+                    # URL to the current reviewed source bytes before rewriting.
+                    delivery_gate.register_uploaded_url("wechat_article", original_path, cdn_url)
                     url_map[ref] = cdn_url
                     uploaded_inline.append({"ref": ref, "sha256": _sha256_file(img_path), "url": cdn_url})
-                article["content"] = wechat_draft.rewrite_image_urls(raw_html, url_map)
+                rewritten = wechat_draft.rewrite_image_urls(raw_html, url_map)
+                delivery_gate.require_transport_derivative(
+                    "wechat_article", Path(args.html), rewritten,
+                    wechat_draft.image_src_substitutions(url_map))
+                article["content"] = rewritten
                 receipt["inline_images"] = uploaded_inline
 
             thumb_id = ""
@@ -525,7 +537,10 @@ def _run_transport(argv: list[str] | None, *, delivery: bool = False) -> int:
         receipt["status"] = "BLOCKED"
         if claimed:
             receipt["status"] = "RECONCILIATION_REQUIRED"
-            receipt["reason"] = "公众号草稿尝试结果未确认；请人工对账，不重新上传或创建"
+            receipt["reason"] = (
+                exc.code if isinstance(exc, delivery_gate.DraftAuthorityError)
+                else "公众号草稿尝试结果未确认；请人工对账，不重新上传或创建"
+            )
         else:
             receipt["reason"] = _wechat_error(exc)
 

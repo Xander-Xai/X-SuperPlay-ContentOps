@@ -207,6 +207,26 @@ def test_extract_and_rewrite_inline_local_images() -> None:
     assert "data:image/png;base64,AAA" in rewritten
 
 
+def test_official_cdn_url_normalises_http_and_refuses_other_hosts() -> None:
+    assert wechat_draft.normalise_cdn_url("http://mmbiz.qpic.cn/a.png") == "https://mmbiz.qpic.cn/a.png"
+    assert wechat_draft.normalise_cdn_url("https://mmbiz.qpic.cn/a.png") == "https://mmbiz.qpic.cn/a.png"
+    assert wechat_draft.normalise_cdn_url("") == ""
+    for value in (
+        "https://example.invalid/a.png",
+        "http://mmbiz.qpic.cn.evil.invalid/a.png",
+        "https://user@mmbiz.qpic.cn/a.png",
+        "https://mmbiz.qpic.cn:444/a.png",
+        "https://mmbiz.qpic.cn/a b.png",
+        "https://[malformed/a.png",
+    ):
+        try:
+            wechat_draft.normalise_cdn_url(value)
+        except ValueError as exc:
+            assert str(exc) == "FORMAL_DRAFT_UPLOAD_URL_INVALID"
+        else:
+            raise AssertionError(f"expected refusal for {value!r}")
+
+
 def test_over_hard_title_and_body_are_blockers_not_silent_truncation() -> None:
     long_title = wechat_draft.build_articles(dict(ARTICLE, title="超" * 65), DNA, thumb_media_id="mid")
     assert long_title["state"] == "BLOCKED"

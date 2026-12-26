@@ -494,9 +494,11 @@ python scripts\graphic_studio.py --help
   `batch_deliver.py --manifest <path> --account <slug> --platforms <ids> --confirm-account platform:actual_handle --confirmed-by <姓名> --execute`。
   正式执行消费该已签预演，在同一进程范围内复核当前清单、源文、选中图片与精确标题/封面，并拒绝
   `--regen-cover` / `--regen-images`（`CURRENT_REVIEWED_ASSET_REGENERATION_REFUSED`）；成品被改动时报
-  `CURRENT_REVIEWED_ARTIFACT_CHANGED`。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`
-  与直接运行 `node scripts/wcs_upload_images.cjs` 均在传输前拒绝；Node 上传器只作为桥接的内部标准输入库。
-  不要使用 `graphic_deliver.py --all`。
+  `CURRENT_REVIEWED_ARTIFACT_CHANGED`。独立 `wechat_draft.py publish`、未带 `--execute` 的 `probe`、
+  直接运行 `node scripts/wcs_upload_images.cjs` 以及旧库导入均在传输前拒绝。Node 上传器只能以
+  `--internal-batch-stdin` 运行，接收精确的已审图片字节而不是文件路径，在已持有的批次锁内复核当前正式范围证明，
+  按序对每张图片至多尝试一次并在首个失败处停止，超时等未知结果记为 `UPLOAD_OUTCOME_UNKNOWN` 且不重试。公众号官方 API 的内联图片改写
+  与 WeChatSync 桥接使用相同的已审图片 URL 登记及仅 CDN 改写派生校验。不要使用 `graphic_deliver.py --all`。
   该入口与 `platform_delivery.py dispatch` 在 Playwright 或桥接之前失败即关闭（`DEPRECATED_ENTRY_POINT`）。
   `login --then-deliver` 被拒绝。
 - `graphic_daily.py plan` 只读。先用 `graphic_daily.py scaffold --manifest <path>` 预览，再加 `--confirm` 创建缺失目标；

@@ -57,38 +57,56 @@ def test_non_x_transport_requires_active_formal_authority_before_child(tmp_path,
         ["sync", "body.md", "-p", "csdn", "--title", "t", "--cover", "c"]) == "csdn"
 
 
-def test_internal_upload_transport_requires_scope_and_uses_private_library(tmp_path, monkeypatch):
+def test_internal_upload_transport_uses_reviewed_bytes_not_paths(tmp_path, monkeypatch):
+    import base64
+    import hashlib
     from types import SimpleNamespace
     from contentops.platforms import delivery_gate
 
     events = []
+    project = tmp_path / "project"
+    project.mkdir()
+    p = project / "fixture.png"
+    image_bytes = b"synthetic-reviewed-image-bytes"
 
-    def authority_fixture(platform, project=None):
+    def authority_fixture(platform, project_arg=None):
         assert platform == "csdn"
         events.append("scope")
-
-    p = tmp_path / "fixture.png"
-
-    def child(cmd, **kwargs):
-        assert events == ["scope", "approved-file"]
-        assert cmd[0] == "node" and cmd[1] == "-e"
-        assert cmd[-1].endswith("wcs_upload_images.cjs")
-        args = json.loads(kwargs["input"])
-        assert args[:2] == ["--platform", "csdn"] and args[-1] == str(p)
-        events.append("child-fixture")
-        return SimpleNamespace(returncode=0, stdout=json.dumps(
-            {"uploads": {str(p): "https://img.csdn.net/fixture"}}), stderr="")
+        return SimpleNamespace(root=tmp_path, project=project, _attestation_nonce="fixture-nonce")
 
     def file_fixture(platform, path, *, visual=False):
         assert platform == "csdn" and path == p and visual
         events.append("approved-file")
+        return p.resolve(), "assets/fixture.png", image_bytes
+
+    def child(cmd, **kwargs):
+        assert events == ["scope", "approved-file"]
+        assert cmd[0] == "node"
+        assert cmd[1].endswith("wcs_upload_images.cjs")
+        assert cmd[2:] == ["--internal-batch-stdin"]
+        payload = json.loads(kwargs["input"])
+        assert payload["schema"] == "contentops.wcs-upload-batch/v1"
+        assert payload["platform"] == "csdn" and payload["scope_platform"] == "csdn"
+        assert payload["project"] == "project"
+        assert payload["scope_nonce"] == "fixture-nonce"
+        assert payload["timeout_ms"] == 45000
+        assert payload["images"] == [{
+            "ref": "assets/fixture.png",
+            "sha256": hashlib.sha256(image_bytes).hexdigest(),
+            "data": base64.b64encode(image_bytes).decode("ascii"),
+        }]
+        assert str(project.resolve()) not in json.dumps(payload)
+        events.append("child-fixture")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(
+            {"ok": True, "uploads": {"assets/fixture.png": "https://img.csdn.net/fixture"}}),
+            stderr="")
 
     def url_fixture(platform, path, url):
-        assert platform == "csdn" and path == p and url == "https://img.csdn.net/fixture"
+        assert platform == "csdn" and path == p.resolve() and url == "https://img.csdn.net/fixture"
         events.append("registered-url")
 
     monkeypatch.setattr(delivery_gate, "require_formal_draft", authority_fixture)
-    monkeypatch.setattr(delivery_gate, "require_transport_file", file_fixture)
+    monkeypatch.setattr(delivery_gate, "read_transport_file", file_fixture)
     monkeypatch.setattr(delivery_gate, "register_uploaded_url", url_fixture)
     monkeypatch.setattr(wcs_bridge, "hidden_run", child)
     result = wcs_bridge.preupload_images([p], platform="csdn", token="fixture")
@@ -115,6 +133,40 @@ def test_direct_supported_node_upload_cli_refused_without_runtime(tmp_path):
         doc = json.loads(result.stdout)
         assert doc["error"] == "FORMAL_DRAFT_AUTHORITY_REQUIRED"
         assert doc["uploads"] == {}
+
+
+def test_internal_node_batch_entry_requires_live_formal_scope_and_no_library_export(tmp_path):
+    import shutil
+    from process_utils import hidden_run
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node unavailable")
+    helper = ROOT / "scripts" / "wcs_upload_images.cjs"
+    payload = {
+        "schema": "contentops.wcs-upload-batch/v1",
+        "platform": "csdn",
+        "scope_platform": "csdn",
+        "project": "projects/_local/fixture",
+        "timeout_ms": 5000,
+        "images": [{"ref": "assets/not-reviewed.png", "sha256": "0" * 64, "data": "eA=="}],
+    }
+    result = hidden_run(
+        [node, str(helper), "--internal-batch-stdin"],
+        input=json.dumps(payload), cwd=str(ROOT), timeout=15,
+    )
+    assert result.returncode == 2, result
+    doc = json.loads(result.stdout)
+    assert doc["error"] == "FORMAL_DRAFT_AUTHORITY_REQUIRED"
+    assert doc["uploads"] == {}
+    exported = hidden_run(
+        [node, "-e",
+         "const m = require(process.argv[1]); "
+         "if (Object.keys(m).length) process.exit(9);",
+         str(helper)],
+        cwd=str(ROOT), timeout=15,
+    )
+    assert exported.returncode == 0, exported
 
 
 def test_sync_rechecks_exact_body_and_cover_before_transport(tmp_path, monkeypatch):

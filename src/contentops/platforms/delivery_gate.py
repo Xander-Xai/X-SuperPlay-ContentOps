@@ -52,7 +52,9 @@ from typing import Any, Iterable
 import hashlib
 import html
 import json
+import os
 import re
+import secrets
 from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
 
@@ -286,6 +288,8 @@ class DraftAuthorityError(RuntimeError):
 
 _LOCK = ContextVar("graphic_batch_lock", default=None)
 _SCOPE = ContextVar("graphic_draft_execution_scope", default=None)
+_SCOPE_ATTESTATION = "active-scope.json"
+_SCOPE_ATTESTATION_SCHEMA = "contentops.formal-draft-scope/v1"
 
 
 @contextmanager
@@ -333,6 +337,7 @@ class DraftExecutionScope:
     stamp: dict
     _derived: dict = field(default_factory=dict)
     _uploads: dict = field(default_factory=dict)
+    _attestation_nonce: str = ""
 
 
 def _current_formal_stamp(root, entry, context, *, preview_required):
@@ -351,6 +356,51 @@ def _current_formal_stamp(root, entry, context, *, preview_required):
         raise DraftAuthorityError(code) from None
 
 
+def scope_upload_binding(scope) -> tuple[str, str]:
+    """Return the project ref and per-scope nonce for the internal child transport."""
+    root = getattr(scope, "root", None)
+    project = getattr(scope, "project", None)
+    if root is None or project is None:
+        raise DraftAuthorityError("FORMAL_DRAFT_SCOPE_PROJECT_INVALID")
+    try:
+        project_ref = Path(project).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        raise DraftAuthorityError("FORMAL_DRAFT_SCOPE_PROJECT_INVALID") from None
+    nonce = getattr(scope, "_attestation_nonce", "")
+    if not isinstance(nonce, str) or not nonce:
+        raise DraftAuthorityError("FORMAL_DRAFT_AUTHORITY_REQUIRED")
+    return project_ref, nonce
+
+
+def _write_scope_attestation(scope: "DraftExecutionScope") -> Path:
+    """Publish the reviewed visual bytes to the internal child transport.
+
+    The child process cannot see this process's ``ContextVar``. This short-lived
+    file inside the already-exclusive batch lock is the only bridge-side record
+    of an active revision; it stores only a digest of a per-scope nonce that the
+    parent hands to its own child, is bound to this process id so a crashed
+    scope does not authorize an upload, and is removed when the scope exits.
+    This is a normal-path boundary inside the gate's existing local trust model,
+    not an OS security boundary against a local writer forging gate state.
+    """
+    active = _LOCK.get()
+    if active is None:
+        raise DraftAuthorityError("FORMAL_DRAFT_BATCH_LOCK_REQUIRED")
+    scope._attestation_nonce = secrets.token_hex(32)
+    project, nonce = scope_upload_binding(scope)
+    path = active[1] / _SCOPE_ATTESTATION
+    payload = {
+        "schema": _SCOPE_ATTESTATION_SCHEMA,
+        "platform": scope.platform,
+        "project": project,
+        "pid": os.getpid(),
+        "nonce_sha256": hashlib.sha256(nonce.encode("ascii")).hexdigest(),
+        "visual_sha256": dict(scope.stamp["reviewed_visual_sha256"]),
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    return path
+
+
 @contextmanager
 def reviewed_draft_execution(root, entry, context, expected_stamp):
     """Enter only a real selected manifest target within the held batch lock."""
@@ -367,9 +417,17 @@ def reviewed_draft_execution(root, entry, context, expected_stamp):
     scope = DraftExecutionScope(root, Path(entry["project_dir"]).resolve(), entry["platform_id"],
                                 snapshot, selected, stamp)
     token = _SCOPE.set(scope)
+    attestation: Path | None = None
     try:
+        attestation = _write_scope_attestation(scope)
         yield scope
     finally:
+        scope._attestation_nonce = ""
+        if attestation is not None:
+            try:
+                attestation.unlink()
+            except OSError:
+                pass
         _SCOPE.reset(token)
 
 
@@ -403,19 +461,41 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def _approved_digest(scope, rel, *, visual=False, source=False):
+    if visual:
+        return scope.stamp["reviewed_visual_sha256"].get(rel)
+    if source:
+        return scope.stamp["reviewed_source_sha256"].get(rel)
+    return scope.stamp["reviewed_rendition_sha256"].get(rel) or scope._derived.get(rel)
+
+
 def require_transport_file(platform_id, file, *, visual=False, source=False):
     """This exact local file was reviewed, or is a bound CDN-only derivative."""
     scope = require_formal_draft(platform_id)
     path, rel = _actual_project_file(scope, file)
-    if visual:
-        approved = scope.stamp["reviewed_visual_sha256"].get(rel)
-    elif source:
-        approved = scope.stamp["reviewed_source_sha256"].get(rel)
-    else:
-        approved = scope.stamp["reviewed_rendition_sha256"].get(rel) or scope._derived.get(rel)
+    approved = _approved_digest(scope, rel, visual=visual, source=source)
     if not approved or _sha256_file(path) != approved:
         raise DraftAuthorityError("FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT")
     return path
+
+
+def read_transport_file(platform_id, file, *, visual=False, source=False):
+    """Verify and return the exact reviewed bytes in one read.
+
+    Transport code must upload the bytes it verified, not re-open a path later.
+    """
+    scope = require_formal_draft(platform_id)
+    path, rel = _actual_project_file(scope, file)
+    approved = _approved_digest(scope, rel, visual=visual, source=source)
+    if not approved:
+        raise DraftAuthorityError("FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT")
+    try:
+        data = path.read_bytes()
+    except OSError:
+        raise DraftAuthorityError("FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT") from None
+    if hashlib.sha256(data).hexdigest() != approved:
+        raise DraftAuthorityError("FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT")
+    return path, rel, data
 
 
 def register_uploaded_url(platform_id, source, url):
@@ -457,20 +537,20 @@ def require_transport_title(platform_id, title):
         raise DraftAuthorityError("FORMAL_DRAFT_TITLE_NOT_CURRENT")
 
 
-def register_transport_file(platform_id, source, output, substitutions):
-    """Prove an in-process derivative differs only by approved CDN URL rewrites."""
-    scope = require_formal_draft(platform_id)
-    original = require_transport_file(platform_id, source)
-    derived, rel = _actual_project_file(scope, output)
-    if rel in scope.stamp["reviewed_rendition_sha256"] or original == derived:
-        raise DraftAuthorityError("FORMAL_DRAFT_CANNOT_REPLACE_REVIEWED_RENDITION")
-    expected = original.read_text(encoding="utf-8")
+def _validated_substitutions(platform_id, substitutions):
     if not isinstance(substitutions, (list, tuple)):
         raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
-    for old, new in substitutions:
+    validated = []
+    for item in substitutions:
+        try:
+            old, new = item
+        except (TypeError, ValueError):
+            raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID") from None
         match = None
         for prefix, suffix in (('src="', '"'), ("src='", "'"), ("](", ")")):
-            if old.startswith(prefix) and old.endswith(suffix) and new.startswith(prefix) and new.endswith(suffix):
+            if (isinstance(old, str) and isinstance(new, str)
+                    and old.startswith(prefix) and old.endswith(suffix)
+                    and new.startswith(prefix) and new.endswith(suffix)):
                 match = (html.unescape(old[len(prefix):-len(suffix)]),
                          html.unescape(new[len(prefix):-len(suffix)]))
                 break
@@ -483,11 +563,45 @@ def register_transport_file(platform_id, source, output, substitutions):
             ref_path = Path(unquote(old_ref))
         source_image = require_transport_file(platform_id, ref_path, visual=True)
         require_uploaded_url(platform_id, url, source=source_image)
+        validated.append((old, new))
+    return validated
+
+
+def _expected_derivative_text(platform_id, original, substitutions):
+    expected = original.read_text(encoding="utf-8")
+    for old, new in _validated_substitutions(platform_id, substitutions):
         expected = expected.replace(old, new)
+    return expected
+
+
+def register_transport_file(platform_id, source, output, substitutions):
+    """Prove an in-process derivative differs only by approved CDN URL rewrites."""
+    scope = require_formal_draft(platform_id)
+    original = require_transport_file(platform_id, source)
+    derived, rel = _actual_project_file(scope, output)
+    if rel in scope.stamp["reviewed_rendition_sha256"] or original == derived:
+        raise DraftAuthorityError("FORMAL_DRAFT_CANNOT_REPLACE_REVIEWED_RENDITION")
+    expected = _expected_derivative_text(platform_id, original, substitutions)
     if derived.read_text(encoding="utf-8") != expected:
         raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_CHANGED")
     scope._derived[rel] = _sha256_file(derived)
     return derived
+
+
+def require_transport_derivative(platform_id, source, content, substitutions):
+    """Verify an in-memory derivative differs only by approved CDN URL rewrites.
+
+    This is the same reviewed-source binding as ``register_transport_file`` for
+    transports whose draft payload is built in memory rather than written to a
+    fourth project file (for example the WeChat official API path).
+    """
+    require_formal_draft(platform_id)
+    original = require_transport_file(platform_id, source)
+    if not isinstance(content, str):
+        raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_INVALID")
+    if content != _expected_derivative_text(platform_id, original, substitutions):
+        raise DraftAuthorityError("FORMAL_DRAFT_DERIVATIVE_CHANGED")
+    return content
 
 
 def refuse_unreviewed_execute(platform_id, project, *, regenerate=False):

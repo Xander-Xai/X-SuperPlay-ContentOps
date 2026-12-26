@@ -640,7 +640,6 @@ def _deliver(
                 zhihu_assets,
                 platform=PLATFORM,
                 token=active_session["token"],
-                retries=3,
                 expected_host_substrings=("zhimg.com",),
             )
             if not up.get("ok"):

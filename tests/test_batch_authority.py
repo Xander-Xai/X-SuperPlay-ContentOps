@@ -3,9 +3,12 @@
 All pictures, authors, sources and provider readbacks are fixtures. No real
 account, browser session, platform API, publication or paid resource is used.
 """
+import base64
 import contextlib
+import hashlib
 import io
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -19,8 +22,12 @@ import batch_deliver
 import csdn_deliver
 import graphic_daily
 import gzh_deliver
+import wechat_draft as wechat_draft_script
 from contentops.graphic import visual_evidence
-from contentops.platforms import delivery_gate, delivery_runner, draft_attempts, graphic_brief, wcs_bridge
+from contentops.platforms import (
+    delivery_gate, delivery_runner, draft_attempts, graphic_brief, wcs_bridge,
+    wechat_draft as wechat_draft_library,
+)
 from test_graphic_visual_evidence import raster, signed_asset
 from workflow_fixtures import prepare_research_and_grill, approve_delivery_copy
 from contentops.workflow import preresearch
@@ -142,6 +149,297 @@ def wechat_single_quote_current(monkeypatch, tmp_path):
     monkeypatch.setattr(gzh_deliver, "render_markdown_to_wechat_html", single_quoted)
     with _current_batch("wechat_article") as value:
         yield value
+
+
+@pytest.fixture
+def wechat_sdk_current(monkeypatch, tmp_path):
+    validator = tmp_path / "validate_gzh_html.py"
+    validator.write_text("raise SystemExit(0)\n", encoding="utf-8")
+    monkeypatch.setattr(gzh_deliver, "VALIDATOR", validator)
+    with _current_batch("wechat_article") as value:
+        yield value
+
+
+def _wechat_sdk_fixture(monkeypatch, tmp_path, project, upload_url):
+    calls: list[str] = []
+    sent: list[dict] = []
+    content_images = project / "assets" / "logic.png"
+    cover = project / "assets" / "cover-235.png"
+
+    def upload_image(handle):
+        assert handle.read() == content_images.read_bytes()
+        calls.append("upload_image")
+        return upload_url
+
+    def material_add(**kwargs):
+        assert kwargs["media_file"].read() == cover.read_bytes()
+        calls.append("material_add")
+        return {"media_id": "fixture-cover"}
+
+    def draft_add(**kwargs):
+        calls.append("draft_add")
+        sent.extend(kwargs["articles"])
+        return {"media_id": "fixture-draft"}
+
+    def draft_get(_media_id):
+        calls.append("draft_get")
+        return {"news_item": sent}
+
+    def client_factory(*_args, **kwargs):
+        assert kwargs == {"timeout": 30, "auto_retry": False}
+        calls.append("client")
+        return types.SimpleNamespace(
+            media=types.SimpleNamespace(upload_image=upload_image),
+            material=types.SimpleNamespace(add=material_add),
+            draft=types.SimpleNamespace(add=draft_add, get=draft_get),
+        )
+
+    env_file = tmp_path / "synthetic-wechat.env"
+    env_file.write_text(
+        "WECHAT_1_APPID=wx1234567890abcdef\n"
+        "WECHAT_1_APPSECRET=0123456789abcdef0123456789abcdef\n",
+        encoding="utf-8",
+    )
+    attempts = tmp_path / "sdk-attempts"
+    monkeypatch.setattr(wechat_draft_script, "_import_client", lambda: client_factory)
+    monkeypatch.setattr(wechat_draft_script, "ATTEMPT_ROOT", attempts)
+    monkeypatch.setattr(gzh_deliver, "ATTEMPT_ROOT", attempts)
+    monkeypatch.setattr(
+        gzh_deliver, "_run_py",
+        lambda script, args, *, cwd: (0, json.dumps({"status": "OK"})),
+    )
+    return calls, sent, env_file
+
+
+def test_wechat_sdk_inline_rewrite_binds_current_reviewed_source(
+        wechat_sdk_current, monkeypatch, tmp_path):
+    batch, project, manifest, _, _ = wechat_sdk_current
+    manifest_path = batch / "daily-manifest.json"
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = _context_for(batch, manifest_path, "wechat_article")
+    calls, sent, env_file = _wechat_sdk_fixture(
+        monkeypatch, tmp_path, project,
+        "http://mmbiz.qpic.cn/mmbiz_png/synthetic-fixture.png")
+    normalized_url = "https://mmbiz.qpic.cn/mmbiz_png/synthetic-fixture.png"
+    image_path = project / "assets" / "logic.png"
+    reviewed_html = (project / "article.html").read_text(encoding="utf-8")
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp):
+            result = gzh_deliver._deliver(
+                project_dir=project, channel="api", env=str(env_file),
+                require_upstream_review=True, execute=True, emit=False)
+            delivery_gate.require_uploaded_url(
+                "wechat_article", normalized_url, source=image_path)
+    assert result.ok is True, result.receipt
+    assert calls == ["client", "upload_image", "material_add", "draft_add", "draft_get"]
+    content = str(sent[0]["content"])
+    expected_content = reviewed_html.replace(
+        'src="assets/logic.png"', f'src="{normalized_url}"')
+    assert content == expected_content
+    assert normalized_url in content and "assets/logic.png" not in content
+    assert sent[0]["thumb_media_id"] == "fixture-cover"
+    assert (project / "article.html").read_text(encoding="utf-8") == reviewed_html
+    receipt = json.loads((project / "publish-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["inline_images"] == [{
+        "ref": "assets/logic.png",
+        "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+        "url": normalized_url,
+    }]
+
+
+@pytest.mark.parametrize("scenario,code", [
+    ("foreign_cdn", "FORMAL_DRAFT_UPLOAD_URL_INVALID"),
+    ("derivative_changed", "FORMAL_DRAFT_DERIVATIVE_CHANGED"),
+])
+def test_wechat_sdk_inline_rewrite_refuses_unreviewed_result(
+        wechat_sdk_current, monkeypatch, tmp_path, scenario, code):
+    batch, project, manifest, _, _ = wechat_sdk_current
+    manifest_path = batch / "daily-manifest.json"
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = _context_for(batch, manifest_path, "wechat_article")
+    upload_url = (
+        "https://cdn.example.invalid/synthetic.png" if scenario == "foreign_cdn"
+        else "https://mmbiz.qpic.cn/mmbiz_png/synthetic-fixture.png"
+    )
+    calls, sent, env_file = _wechat_sdk_fixture(monkeypatch, tmp_path, project, upload_url)
+    if scenario == "derivative_changed":
+        original = wechat_draft_library.rewrite_image_urls
+        monkeypatch.setattr(
+            wechat_draft_library, "rewrite_image_urls",
+            lambda html, url_map: original(html, url_map) + "<p>unreviewed synthetic change</p>",
+        )
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp):
+            result = gzh_deliver._deliver(
+                project_dir=project, channel="api", env=str(env_file),
+                require_upstream_review=True, execute=True, emit=False)
+    assert result.ok is False
+    assert "draft_add" not in calls and sent == []
+    receipt = json.loads((project / "publish-receipt.json").read_text(encoding="utf-8"))
+    assert receipt["status"] == "RECONCILIATION_REQUIRED"
+    assert receipt["reason"] == code
+
+
+def _fake_ws_preload(path: Path) -> Path:
+    path.write_text(
+        r'''
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const Module = require("module");
+const counter = process.env.FAKE_WS_COUNTER;
+const mode = process.env.FAKE_WS_MODE || "success";
+function record() { if (counter) fs.appendFileSync(counter, "send\n"); }
+class FakeWebSocketServer {
+  constructor() {
+    this.handlers = {};
+    setImmediate(() => this.emit("listening"));
+  }
+  on(event, cb) {
+    (this.handlers[event] = this.handlers[event] || []).push(cb);
+    if (event === "connection") {
+      setImmediate(() => {
+        const messageHandlers = [];
+        const ws = {
+          readyState: 1,
+          on(ev, fn) { if (ev === "message") messageHandlers.push(fn); },
+          close() {},
+          send(text) {
+            record();
+            const msg = JSON.parse(text);
+            const reply = mode === "timeout"
+              ? { id: msg.id, error: "UPLOAD_TIMEOUT_uploadImage" }
+              : { id: msg.id, result: { url: "https://img.csdn.net/fixture.png" } };
+            setImmediate(() => {
+              for (const fn of messageHandlers) fn(Buffer.from(JSON.stringify(reply)));
+            });
+          },
+        };
+        this.emit("connection", ws, { headers: { origin: "chrome-extension://fixture" } });
+      });
+    }
+    return this;
+  }
+  emit(event, ...args) { for (const cb of this.handlers[event] || []) cb(...args); }
+  close() {}
+}
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (path.basename(request) === "ws") return { WebSocketServer: FakeWebSocketServer };
+  return originalLoad.apply(this, arguments);
+};
+''', encoding="utf-8")
+    return path
+
+
+def test_node_image_transport_uses_reviewed_bytes_and_never_retries_unknown(
+        current, monkeypatch, tmp_path):
+    if shutil.which("node") is None:
+        pytest.skip("Node unavailable")
+    batch, project, manifest, _, _ = current
+    manifest_path = batch / "daily-manifest.json"
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = _context_for(batch, manifest_path, "csdn")
+    image_path = project / "assets" / "logic.png"
+    preload = _fake_ws_preload(batch / "fake-ws-preload.cjs")
+    monkeypatch.setenv("NODE_OPTIONS", f"--require={preload}")
+    monkeypatch.delenv("WECHATSYNC_TOKEN", raising=False)
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        for mode in ("success", "timeout"):
+            counter = batch / f"fake-ws-count-{mode}.txt"
+            monkeypatch.setenv("FAKE_WS_COUNTER", str(counter))
+            monkeypatch.setenv("FAKE_WS_MODE", mode)
+            with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp):
+                result = wcs_bridge.preupload_images(
+                    [image_path], platform="csdn", token="", timeout_ms=5000)
+                if mode == "success":
+                    url = "https://img.csdn.net/fixture.png"
+                    assert result == {
+                        "ok": True,
+                        "uploads": {str(image_path.resolve()): url},
+                        "failed": [],
+                    }
+                    delivery_gate.require_uploaded_url("csdn", url, source=image_path)
+                else:
+                    assert result["ok"] is False
+                    assert result["uploads"] == {}
+                    assert result["failed"] == [{
+                        "file": str(image_path.resolve()),
+                        "error": "UPLOAD_OUTCOME_UNKNOWN:UPLOAD_TIMEOUT_uploadImage",
+                    }]
+            assert counter.read_text(encoding="utf-8").splitlines() == ["send"]
+
+
+def test_node_image_transport_refuses_unreviewed_or_changed_bytes_before_child(current, monkeypatch):
+    batch, project, manifest, _, _ = current
+    manifest_path = batch / "daily-manifest.json"
+    row = next(r for r in manifest["targets"] if r.get("project") == project.relative_to(ROOT).as_posix())
+    entry = _entry_for(project, row)
+    context = _context_for(batch, manifest_path, "csdn")
+    image_path = project / "assets" / "logic.png"
+    unreviewed = project / "assets" / "unused.png"
+    unreviewed.write_bytes(image_path.read_bytes())
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("unreviewed image bytes must not spawn the Node transport")
+
+    monkeypatch.setattr(wcs_bridge, "hidden_run", forbidden)
+    with delivery_gate.graphic_batch_lock(ROOT):
+        stamp, _ = delivery_gate._current_formal_stamp(ROOT, entry, context, preview_required=True)
+        with delivery_gate.reviewed_draft_execution(ROOT, entry, context, stamp) as scope:
+            with pytest.raises(
+                    delivery_gate.DraftAuthorityError,
+                    match="FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT"):
+                wcs_bridge.preupload_images([unreviewed], platform="csdn", token="")
+            node = shutil.which("node")
+            if node is not None:
+                helper = ROOT / "scripts" / "wcs_upload_images.cjs"
+                project_ref = project.resolve().relative_to(ROOT).as_posix()
+                scope_ref, scope_nonce = delivery_gate.scope_upload_binding(scope)
+                assert scope_ref == project_ref
+
+                def _payload(ref, data, *, nonce=None):
+                    return {
+                        "schema": "contentops.wcs-upload-batch/v1",
+                        "platform": "csdn",
+                        "scope_platform": "csdn",
+                        "project": project_ref,
+                        "scope_nonce": scope_nonce if nonce is None else nonce,
+                        "timeout_ms": 5000,
+                        "images": [{
+                            "ref": ref,
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                            "data": base64.b64encode(data).decode("ascii"),
+                        }],
+                    }
+
+                for ref, data, nonce in (
+                    ("assets/unused.png", unreviewed.read_bytes(), None),
+                    ("assets/logic.png", b"synthetic-unreviewed-bytes", None),
+                    ("assets/logic.png", image_path.read_bytes(), "0" * 64),
+                ):
+                    refused = hidden_run(
+                        [node, str(helper), "--internal-batch-stdin"],
+                        input=json.dumps(_payload(ref, data, nonce=nonce)),
+                        cwd=str(ROOT), timeout=15,
+                    )
+                    assert refused.returncode == 2, refused
+                    doc = json.loads(refused.stdout)
+                    expected = (
+                        "FORMAL_DRAFT_AUTHORITY_REQUIRED" if nonce is not None
+                        else "FORMAL_DRAFT_FILE_NOT_CURRENT_REVIEWED_ARTIFACT"
+                    )
+                    assert doc["error"] == expected
+                    assert doc["uploads"] == {}
+            image_path.write_bytes(image_path.read_bytes() + b"changed-after-scope")
+            with pytest.raises(delivery_gate.DraftAuthorityError):
+                wcs_bridge.preupload_images([image_path], platform="csdn", token="")
 
 
 def _entry_for(project: Path, row: dict) -> dict:

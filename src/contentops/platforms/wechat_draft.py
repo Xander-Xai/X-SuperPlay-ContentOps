@@ -42,6 +42,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 #: Official WeChat Draft API rejects HTML payloads over 1 MB (1,048,576 bytes).
 HTML_MAX_BYTES_HARD = 1_000_000
@@ -57,11 +58,14 @@ __all__ = [
     "ATTEMPT_ROOT",
     "CREDENTIAL_KEYS",
     "DRAFT_ENDPOINTS",
+    "WECHAT_CDN_HOSTS",
     "author_for",
     "build_articles",
     "content_digest",
     "existing_attempt_outcome",
     "extract_local_image_refs",
+    "image_src_substitutions",
+    "normalise_cdn_url",
     "normalise_html",
     "plan",
     "preflight",
@@ -70,6 +74,7 @@ __all__ = [
 ]
 
 PLATFORM = "wechat_article"
+WECHAT_CDN_HOSTS = ("mmbiz.qpic.cn",)
 ATTEMPT_ROOT = Path(__file__).resolve().parents[3] / ".runtime" / "wechat-official-draft-attempts"
 RETRY_AUTH_SCHEMA = "contentops.wechat-draft-retry/v1"
 RETRY_AUTH_FILE = "retry-authorization.json"
@@ -125,6 +130,37 @@ def rewrite_image_urls(html: str, url_map: dict[str, str]) -> str:
         return f"{prefix}{mapped}{suffix}" if mapped else match.group(0)
 
     return _IMG_SRC_RE.sub(_replace, str(html or ""))
+
+
+def image_src_substitutions(url_map: dict[str, str]) -> list[tuple[str, str]]:
+    """The exact ``src=`` rewrite shapes shared by WeChat draft transports."""
+    substitutions: list[tuple[str, str]] = []
+    for ref, url in url_map.items():
+        if not ref or not url:
+            continue
+        substitutions.append((f'src="{ref}"', f'src="{url}"'))
+        substitutions.append((f"src='{ref}'", f"src='{url}'"))
+    return substitutions
+
+
+def normalise_cdn_url(raw: str) -> str:
+    """Return an official WeChat CDN URL, normalising its documented http form."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = urlsplit(text)
+        port = parsed.port
+        host = (parsed.hostname or "").casefold()
+    except ValueError:
+        raise ValueError("FORMAL_DRAFT_UPLOAD_URL_INVALID") from None
+    if (parsed.scheme not in {"http", "https"}
+            or not any(host == item or host.endswith("." + item) for item in WECHAT_CDN_HOSTS)
+            or parsed.username or parsed.password or port not in {None, 80, 443}
+            or any(char.isspace() or char in "\"'<>" for char in text)):
+        raise ValueError("FORMAL_DRAFT_UPLOAD_URL_INVALID")
+    scheme = "https" if parsed.scheme == "http" else parsed.scheme
+    return urlunsplit((scheme, parsed.netloc, parsed.path, parsed.query, parsed.fragment))
 
 
 def normalise_html(html: str) -> str:

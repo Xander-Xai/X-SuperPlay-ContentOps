@@ -741,7 +741,6 @@ def _run_publish_delivery(
                 [cover_path],
                 platform=PLATFORM,
                 token=active_session["token"],
-                retries=3,
                 expected_host_substrings=("sinaimg.cn",),
             )
             if not up.get("ok"):
@@ -761,7 +760,6 @@ def _run_publish_delivery(
                 weibo_assets,
                 platform=PLATFORM,
                 token=active_session["token"],
-                retries=3,
                 expected_host_substrings=("sinaimg.cn",),
             )
             if not image_upload.get("ok"):
